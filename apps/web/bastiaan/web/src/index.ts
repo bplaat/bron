@@ -6,6 +6,7 @@
 
 import { V86, type V86Options } from 'v86';
 import wasmUrl from 'v86/build/v86.wasm?url';
+import { requestDevice } from './gpu/d3d/webgpu.ts';
 import { GuestHost, type Clipboard, type Image } from './guest-host.ts';
 import { cpu, DISK_CHUNK_SIZE, MACHINE, patchNetworkCard } from './machine.ts';
 import { SessionStore } from './persist.ts';
@@ -107,11 +108,21 @@ const host = await new Promise<GuestHost>((resolve) =>
     emulator.add_listener('emulator-loaded', () => resolve(new GuestHost(emulator))),
 );
 patchNetworkCard(emulator);
+// Direct3D, while the snapshot loads; without WebGPU programs find no Direct3D device
+const gpuDevice = requestDevice().then((device) => {
+    if (device) host.gpu.d3d.enable(device);
+    return device;
+});
 
 // Session: saved when the page is hidden and every few minutes, a click on the notice starts over
 const hda = cpu(emulator).devices.ide.primary.master.buffer;
 if (sessions && session) {
     sessions.restore(hda, session.chunks);
+    // The Direct3D contexts of the session need the WebGPU device again
+    if (session.gpu) {
+        await gpuDevice;
+        host.gpu.d3d.restore(session.gpu);
+    }
     emulator.run();
     notify('Welcome back', `Your previous session was restored. ${BEST_EFFORT} Click here to start fresh.`, {
         onClick: async () => {
@@ -129,7 +140,13 @@ if (sessions && session) {
 if (RELAY_URL) host.renewNetwork();
 if (sessions) {
     sessions.track(hda, DISK_CHUNK_SIZE);
-    const save = () => sessions.save(emulator).catch((error) => console.warn('Could not save the session', error));
+    const save = () =>
+        sessions
+            .save(emulator, async () => {
+                await host.gpu.d3d.surfaces.settle();
+                return host.gpu.d3d.snapshot();
+            })
+            .catch((error) => console.warn('Could not save the session', error));
     document.addEventListener('visibilitychange', () => document.visibilityState === 'hidden' && save());
     setInterval(() => document.visibilityState === 'visible' && save(), SAVE_INTERVAL);
 }
@@ -172,6 +189,9 @@ const COUNTERS = [
     ['invalid', '    invalid'],
     ['bytes', 'data'],
     ['scanlines', 'scanline reads'],
+    ['draws', 'Direct3D draws'],
+    ['uploads', '  uploads'],
+    ['readbacks', '  readbacks'],
 ] as const;
 let gpuLast = COUNTERS.map(() => 0);
 const amount = (value: number, bytes: boolean) =>

@@ -24,6 +24,8 @@ export interface Chunk {
 export interface Session {
     state: ArrayBuffer;
     chunks: Chunk[];
+    // What the page knows of the guest's Direct3D, which the machine state doesn't hold
+    gpu: unknown;
 }
 
 const request = <T>(req: IDBRequest<T>) =>
@@ -70,13 +72,15 @@ export class SessionStore {
     // Resolves to the saved session or null without a save
     async load(): Promise<Session | null> {
         const tx = this.db.transaction(STORES, 'readonly');
-        const [state, chunks] = await Promise.all([
+        const [state, gpu, chunks] = await Promise.all([
             request<Uint8Array<ArrayBuffer> | undefined>(tx.objectStore('state').get('state')),
+            request<unknown>(tx.objectStore('state').get('gpu')),
             request<Chunk[]>(tx.objectStore('chunks').getAll()),
         ]);
         if (!state) return null;
         return {
             state: (await decompress(state)).buffer,
+            gpu,
             chunks: await Promise.all(chunks.map(async (chunk) => ({ ...chunk, data: await decompress(chunk.data) }))),
         };
     }
@@ -127,30 +131,39 @@ export class SessionStore {
         return { index, mask, data };
     }
 
-    async save(emulator: V86) {
+    // `gpu` gives what the page keeps of the guest's Direct3D, taken while the machine stands still before its state:
+    // what only the GPU rendered goes into the VRAM first
+    async save(emulator: V86, gpu: () => Promise<unknown>) {
         if (this.saving) return;
         this.saving = true;
         const running = emulator.is_running();
         try {
             // Capture state and changed chunks at the same instant, leave the disk out of the state. The network card
             // keeps the guest's MAC: with MAC translation v86 would store this page's random one, which Windows never saw
-            if (running) await emulator.stop();
-            const net = cpu(emulator).devices.net;
-            const mac = net?.mac;
-            const diskState = this.disk.get_state;
-            this.disk.get_state = () => [[]];
-            if (net?.mac_address_in_state) net.mac = net.mac_address_in_state;
             let state: ArrayBuffer;
+            let tables: unknown;
+            let dirty: number[];
+            let chunks: Chunk[];
+            if (running) await emulator.stop();
             try {
-                state = await emulator.save_state();
+                tables = await gpu();
+                const net = cpu(emulator).devices.net;
+                const mac = net?.mac;
+                const diskState = this.disk.get_state;
+                this.disk.get_state = () => [[]];
+                if (net?.mac_address_in_state) net.mac = net.mac_address_in_state;
+                try {
+                    state = await emulator.save_state();
+                } finally {
+                    this.disk.get_state = diskState;
+                    if (net && mac) net.mac = mac;
+                }
+                dirty = [...this.dirty];
+                this.dirty.clear();
+                chunks = dirty.map((index) => this.readChunk(index));
             } finally {
-                this.disk.get_state = diskState;
-                if (net && mac) net.mac = mac;
+                if (running) emulator.run();
             }
-            const dirty = [...this.dirty];
-            this.dirty.clear();
-            const chunks = dirty.map((index) => this.readChunk(index));
-            if (running) emulator.run();
 
             const packed = await compress(state);
             const packedChunks = await Promise.all(
@@ -158,6 +171,7 @@ export class SessionStore {
             );
             const tx = this.db.transaction(STORES, 'readwrite');
             tx.objectStore('state').put(packed, 'state');
+            tx.objectStore('state').put(tables, 'gpu');
             for (const chunk of packedChunks) tx.objectStore('chunks').put(chunk, chunk.index);
             await new Promise((resolve, reject) => {
                 tx.oncomplete = resolve;

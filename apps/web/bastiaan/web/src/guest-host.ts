@@ -9,6 +9,7 @@
 
 import type { V86 } from 'v86';
 import { GpuDevice } from './gpu/device.ts';
+import { V86_CMD_GPU, V86_CMD_GPU_FENCE, V86_CMD_GPU_SCANLINE } from './gpu/protocol.ts';
 import { readLinear } from './guest-memory.ts';
 import { cpu as emulatorCpu, type Cpu } from './machine.ts';
 
@@ -28,8 +29,6 @@ const CMD_RECV = 0x8602;
 const CMD_SEND = 0x8603;
 const CMD_POINTER_SHAPE = 0x8604;
 const CMD_POINTER_MOVE = 0x8605;
-const CMD_GPU = 0x8610;
-const CMD_GPU_SCANLINE = 0x8611;
 const POINTER_HIDDEN = 0xffffffff;
 const POINTER_RESEND = 1;
 const POINTER_ATTRIBUTES = 24; // VIDEO_POINTER_ATTRIBUTES before its pixels
@@ -217,10 +216,12 @@ export class GuestHost extends EventTarget {
                         );
                     case CMD_POINTER_MOVE:
                         return this.movePointer(reg[REG_EBX] >>> 0);
-                    case CMD_GPU:
+                    case V86_CMD_GPU:
                         return this.gpu.execute(reg[REG_EBX] >>> 0, reg[REG_ESI] >>> 0);
-                    case CMD_GPU_SCANLINE:
+                    case V86_CMD_GPU_SCANLINE:
                         return this.gpu.scanline();
+                    case V86_CMD_GPU_FENCE:
+                        return this.gpu.fence(reg[REG_EBX] >>> 0);
                     case CMD_HELLO:
                         return HELLO_REPLY;
                     case CMD_GETSIZE:

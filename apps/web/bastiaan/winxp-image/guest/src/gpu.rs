@@ -70,6 +70,83 @@ pub const XLATE_MAX: usize = 256;
 pub const ROP_SRCCOPY: u32 = 0xCC;
 pub const ROP_PATCOPY: u32 = 0xF0;
 
+// Direct3D. The page renders with WebGPU: surfaces live in the VRAM or guest memory, the page keeps
+// GPU copies and syncs the side that is behind before use. Handles are CreateSurfaceEx's surface
+// handles, unique per DirectDraw local, which is the kernel address of its DD_DIRECTDRAW_LOCAL.
+
+/// EBX = a fence of [`GPU_OP_D3D_ACCESS`]; returns 1 once the page finished it, the driver polls
+pub const V86_CMD_GPU_FENCE: u32 = 0x8612;
+
+/// A surface Direct3D uses. Header words: op, local, handle, surface local (its kernel address),
+/// flags, format, width, height, kind, address, pitch, color key, level count. Then for each mip
+/// level after the first: handle, surface local, address, pitch, width and height.
+pub const GPU_OP_D3D_SURFACE: u32 = 16;
+/// Forgets a surface by surface local, or by local and handle when the surface local is 0, or all
+/// of a local when both are 0. Words: op, local, handle, surface local.
+pub const GPU_OP_D3D_DESTROY: u32 = 17;
+/// A rendering context, [`V86_GPU_PUNT`] when the page has no WebGPU. Words: op, context, local,
+/// process ID, render target handle, Z buffer handle (0 for none).
+pub const GPU_OP_D3D_CONTEXT: u32 = 18;
+/// Words: op, context (0 for all of the process), process ID.
+pub const GPU_OP_D3D_CONTEXT_DESTROY: u32 = 19;
+/// Executes a DrawPrimitives2 command buffer. Words: op, context, flags, FVF, commands address,
+/// commands length, vertices address, vertex count, render states address (0 for none), and the
+/// error offset, which the page writes on [`V86_GPU_INVALID`].
+pub const GPU_OP_D3D_DRAW: u32 = 20;
+/// Words: op, context, D3DCLEAR flags, color, depth (f32 bits), stencil, address and count of the
+/// D3DRECTs.
+pub const GPU_OP_D3D_CLEAR: u32 = 21;
+/// The CPU is about to read or write a VRAM rectangle: the page brings the VRAM up to date with
+/// what the GPU rendered there and, for a write, uploads it again before the GPU's next use. Words:
+/// op, offset, bytes of a row, write, the fence to wait for (0 for none, which the page writes), row
+/// count and pitch. Rectangles of the heap share rows with their neighbors. Answers
+/// [`V86_GPU_PUNT`] when no Direct3D surface is in the VRAM, then the driver stops asking.
+pub const GPU_OP_D3D_ACCESS: u32 = 22;
+/// The source color key of a surface changed. Words: op, surface local, whether it has one, the key.
+pub const GPU_OP_D3D_COLOR_KEY: u32 = 23;
+
+pub const GPU_D3D_TEXTURE: u32 = 0x1;
+pub const GPU_D3D_RENDER_TARGET: u32 = 0x2;
+pub const GPU_D3D_Z_BUFFER: u32 = 0x4;
+/// The source color key is transparent for COLORKEYENABLE
+pub const GPU_D3D_COLOR_KEY: u32 = 0x8;
+/// A vertex or index buffer of [`GPU_FORMAT_BUFFER`], its size in bytes as the width
+pub const GPU_D3D_BUFFER: u32 = 0x10;
+/// A cube map: its levels are the six faces (+X, -X, +Y, -Y, +Z, -Z) one after the other, each with
+/// its mip levels
+pub const GPU_D3D_CUBE: u32 = 0x20;
+
+pub const D3D_SURFACE_HEADER_WORDS: usize = 13;
+pub const D3D_LEVEL_WORDS: usize = 6;
+pub const D3D_MAX_LEVELS: usize = 72;
+pub const D3D_DRAW_WORDS: usize = 10;
+pub const D3D_DRAW_ERROR: usize = 9;
+pub const D3D_CLEAR_WORDS: usize = 8;
+pub const D3D_ACCESS_WORDS: usize = 7;
+pub const D3D_ACCESS_FENCE: usize = 4;
+
+/// Surface formats: rows of pixels in the VRAM's byte order, DXT as 4x4 blocks
+pub const GPU_FORMAT_P8: u32 = 1;
+pub const GPU_FORMAT_RGB565: u32 = 2;
+pub const GPU_FORMAT_XRGB1555: u32 = 3;
+pub const GPU_FORMAT_ARGB1555: u32 = 4;
+pub const GPU_FORMAT_ARGB4444: u32 = 5;
+pub const GPU_FORMAT_XRGB8888: u32 = 6;
+pub const GPU_FORMAT_ARGB8888: u32 = 7;
+pub const GPU_FORMAT_L8: u32 = 8;
+pub const GPU_FORMAT_A8L8: u32 = 9;
+pub const GPU_FORMAT_A8: u32 = 10;
+pub const GPU_FORMAT_V8U8: u32 = 11;
+pub const GPU_FORMAT_DXT1: u32 = 12;
+pub const GPU_FORMAT_DXT2: u32 = 13;
+pub const GPU_FORMAT_DXT3: u32 = 14;
+pub const GPU_FORMAT_DXT4: u32 = 15;
+pub const GPU_FORMAT_DXT5: u32 = 16;
+pub const GPU_FORMAT_Z16: u32 = 17;
+pub const GPU_FORMAT_Z24X8: u32 = 18;
+pub const GPU_FORMAT_Z24S8: u32 = 19;
+pub const GPU_FORMAT_BUFFER: u32 = 20;
+
 /// Whether a ROP3 reads the source
 pub const fn rop_uses_source(rop: u32) -> bool {
     ((rop >> 2) ^ rop) & 0x33 != 0

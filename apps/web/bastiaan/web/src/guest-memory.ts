@@ -54,3 +54,18 @@ export function readLinear(cpu: GuestCpu, address: number, length: number) {
     const out = new Uint8Array(length);
     return readInto(cpu, address, length, out) ? out : null;
 }
+
+// Copies `data` into guest memory, false when a page is not present (then nothing is written)
+export function writeLinear(cpu: GuestCpu, address: number, data: Uint8Array) {
+    const pages: [number, number, number][] = [];
+    for (let done = 0; done < data.length;) {
+        const linear = (address + done) >>> 0;
+        const physical = translate(cpu, linear);
+        const count = Math.min(data.length - done, 0x1000 - (linear & 0xfff));
+        if (physical < 0 || physical + count > cpu.mem8.length) return false;
+        pages.push([physical, done, count]);
+        done += count;
+    }
+    for (const [physical, at, count] of pages) cpu.mem8.set(data.subarray(at, at + count), physical);
+    return true;
+}

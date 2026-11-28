@@ -8,8 +8,9 @@
 // commands on the VRAM while the guest waits in its port access, and keeps the 60 Hz timeline of DirectDraw's
 // vertical blanks.
 
-import { readInto, type GuestCpu } from '../guest-memory.ts';
+import { readInto, writeLinear, type GuestCpu } from '../guest-memory.ts';
 import { alpha, blt, Invalid, Punt, text, type Glyph, type Memory, type Rect, type Surface } from './blit.ts';
+import { D3dHost } from './d3d/host.ts';
 import {
     ALPHA_HEADER_WORDS,
     BLT_HEADER_WORDS,
@@ -23,10 +24,13 @@ import {
     GPU_BLT_SOURCE_KEY,
     GPU_OP_ALPHA,
     GPU_OP_BLT,
+    GPU_OP_D3D_SURFACE,
     GPU_OP_TEXT,
+    GPU_SURFACE_VRAM,
     GPU_TEXT_OPAQUE,
     PATTERN_PIXELS,
     RECT_WORDS,
+    ROP_PATCOPY,
     TEXT_HEADER_WORDS,
     V86_GPU_DONE,
     V86_GPU_INVALID,
@@ -91,8 +95,8 @@ class Reader {
     }
 }
 
-// Decodes and draws one command
-export function execute(memory: Memory, words: Uint32Array) {
+// Executes a 2D command: the surface it drew into and the clips it drew within
+export function execute(memory: Memory, words: Uint32Array): { dst: Surface; clips: Rect[] } {
     const read = new Reader(words);
     const op = read.word();
     if (op === GPU_OP_BLT) {
@@ -115,6 +119,7 @@ export function execute(memory: Memory, words: Uint32Array) {
         if (xlateCount > XLATE_MAX) throw new Invalid('translation table');
         const pattern = flags & GPU_BLT_PATTERN ? read.words32(PATTERN_PIXELS) : null;
         const xlate = xlateCount ? read.words32(xlateCount) : null;
+        const clips = read.rects(clipCount);
         blt(memory, {
             rop,
             dst,
@@ -130,8 +135,9 @@ export function execute(memory: Memory, words: Uint32Array) {
             dstKey: flags & GPU_BLT_DEST_KEY ? dstKey : null,
             mirrorX: (flags & GPU_BLT_MIRROR_X) !== 0,
             mirrorY: (flags & GPU_BLT_MIRROR_Y) !== 0,
-            clips: read.rects(clipCount),
+            clips,
         });
+        return { dst, clips };
     } else if (op === GPU_OP_TEXT) {
         if (words.length < TEXT_HEADER_WORDS) throw new Invalid('text header');
         const flags = read.word();
@@ -148,14 +154,9 @@ export function execute(memory: Memory, words: Uint32Array) {
             height: read.int(),
             bits: read.word(),
         }));
-        text(memory, {
-            dst,
-            fore,
-            back,
-            opaque: flags & GPU_TEXT_OPAQUE ? opaque : null,
-            glyphs,
-            clips: read.rects(clipCount),
-        });
+        const clips = read.rects(clipCount);
+        text(memory, { dst, fore, back, opaque: flags & GPU_TEXT_OPAQUE ? opaque : null, glyphs, clips });
+        return { dst, clips };
     } else if (op === GPU_OP_ALPHA) {
         if (words.length < ALPHA_HEADER_WORDS) throw new Invalid('alpha header');
         const flags = read.word();
@@ -164,6 +165,7 @@ export function execute(memory: Memory, words: Uint32Array) {
         const src = read.surface();
         const dstRect = read.rect();
         const srcRect = read.rect();
+        const clips = read.rects(read.word());
         alpha(memory, {
             dst,
             dstRect,
@@ -171,11 +173,39 @@ export function execute(memory: Memory, words: Uint32Array) {
             srcRect,
             alpha: constant,
             perPixel: (flags & GPU_ALPHA_PER_PIXEL) !== 0,
-            clips: read.rects(read.word()),
+            clips,
         });
-    } else {
-        throw new Invalid(`unknown operation ${op}`);
+        return { dst, clips };
     }
+    throw new Invalid(`unknown operation ${op}`);
+}
+
+// The color of a blit that fills its whole destination with it, like Direct3D's clears through DirectDraw: no
+// source, pattern, key or translation table and one clip, all covering the surface
+function solidFill(words: Uint32Array) {
+    if (words[0] !== GPU_OP_BLT || words.length < BLT_HEADER_WORDS + RECT_WORDS) return null;
+    const [flags, rop] = [words[1], words[2]];
+    const [width, height] = [words[7], words[8]];
+    const full = (at: number) =>
+        words[at] === 0 && words[at + 1] === 0 && words[at + 2] === width && words[at + 3] === height;
+    const plain = !(flags & (GPU_BLT_SOURCE | GPU_BLT_PATTERN | GPU_BLT_DEST_KEY)) && rop === ROP_PATCOPY;
+    return plain && full(15) && words[28] === 0 && words[29] === 1 && full(BLT_HEADER_WORDS) ? words[23] : null;
+}
+
+// The memory a command drew into: the bounds of its clips within the surface
+function drawnArea(dst: Surface, clips: Rect[]) {
+    const left = Math.max(0, Math.min(...clips.map((clip) => clip.left)));
+    const top = Math.max(0, Math.min(...clips.map((clip) => clip.top)));
+    const right = Math.min(dst.width, Math.max(...clips.map((clip) => clip.right)));
+    const bottom = Math.min(dst.height, Math.max(...clips.map((clip) => clip.bottom)));
+    if (right <= left || bottom <= top) return null;
+    const bytes = dst.bpp >> 3;
+    return {
+        address: dst.address + top * dst.pitch + left * bytes,
+        rowBytes: (right - left) * bytes,
+        rows: bottom - top,
+        pitch: dst.pitch,
+    };
 }
 
 export class GpuDevice {
@@ -190,9 +220,24 @@ export class GpuDevice {
     invalid = 0;
     bytes = 0;
     scanlines = 0;
+    d3d: D3dHost;
+
+    // Direct3D's draws, the uploads of surfaces the CPU wrote and the readbacks of what the GPU rendered
+    get draws() {
+        return this.d3d.draws;
+    }
+
+    get uploads() {
+        return this.d3d.surfaces.uploads;
+    }
+
+    get readbacks() {
+        return this.d3d.surfaces.readbacks;
+    }
 
     constructor(cpu: GpuCpu) {
         this.cpu = cpu;
+        this.d3d = new D3dHost(cpu);
     }
 
     memory(): Memory {
@@ -212,8 +257,22 @@ export class GpuDevice {
         this.bytes += length;
         const words = new Uint32Array(bytes.buffer);
         try {
-            execute(this.memory(), words);
+            if (words[0] >= GPU_OP_D3D_SURFACE) {
+                const status = this.d3d.execute(words, (index, value) =>
+                    writeLinear(this.cpu, address + index * 4, new Uint8Array(new Uint32Array([value]).buffer)),
+                );
+                if (status === V86_GPU_INVALID) this.invalid++;
+                return status;
+            }
+            const { dst, clips } = execute(this.memory(), words);
             this.cpu.svga_mark_dirty();
+            // Direct3D uploads what the 2D engine drew into its surfaces again
+            const area = dst.kind === GPU_SURFACE_VRAM && drawnArea(dst, clips);
+            if (area) {
+                const color = solidFill(words);
+                if (color !== null) this.d3d.surfaces.filled(area, color);
+                else this.d3d.surfaces.cpuWrote(area);
+            }
             if (words[0] === GPU_OP_BLT) this.blits++;
             else if (words[0] === GPU_OP_TEXT) this.texts++;
             else this.alphas++;
@@ -221,13 +280,17 @@ export class GpuDevice {
         } catch (error) {
             this.declined++;
             if (error instanceof Punt) return V86_GPU_PUNT;
-            if (error instanceof Invalid) {
-                this.invalid++;
-                console.debug('[winxp] invalid display command:', error.message);
-                return V86_GPU_INVALID;
-            }
-            throw error;
+            // Anything else is a bug of the page, which mustn't stop the emulator in its port access
+            this.invalid++;
+            if (error instanceof Invalid) console.debug('[winxp] invalid display command:', error.message);
+            else console.error('[winxp] display command failed:', error);
+            return V86_GPU_INVALID;
         }
+    }
+
+    // The V86_CMD_GPU_FENCE backdoor command: 1 once a fence of GPU_OP_D3D_ACCESS completed
+    fence(fence: number) {
+        return this.d3d.surfaces.fenceDone(fence) ? 1 : 0;
     }
 
     // The V86_CMD_GPU_SCANLINE backdoor command: where a 60 Hz display would be now
