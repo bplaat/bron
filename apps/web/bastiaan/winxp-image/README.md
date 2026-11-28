@@ -151,13 +151,15 @@ configuration: [`web/src/machine.ts`](../web/src/machine.ts).
 ## Testing
 
 ```sh
-npm test --workspace bastiaan                                                  # the 2D engine on the host
+npm test --workspace bastiaan                                                  # the 2D engine and Direct3D on the host
 cargo test --manifest-path apps/web/bastiaan/winxp-image/guest/Cargo.toml --lib # the command encoding
 apps/web/bastiaan/winxp-image/gpu-test.mjs                                     # the display driver in XP
 ```
 
-`gpu-test.mjs` boots a copy of `out/site.img` headless with `v86gputest.exe` at logon. It draws every GDI case into a
-DIB section, which only the engine draws, and onto the screen through the display driver, in 32 and 16 bpp, and
-compares them. Then DirectDraw in 8, 16 and 32 bpp: fills, copies, color keys, stretching, mirroring, overlap, vertical
-blanks, flips and palettes, with the shown picture checked by the page. It takes a few minutes and fails on any
-difference.
+`gpu-test.mjs` boots a copy of `out/site.img` headless with `v86gputest.exe` at logon, Direct3D renders with Dawn, the
+WebGPU of the `webgpu` package. It draws every GDI case into a DIB section, which only the engine draws, and onto the screen
+through the display driver, in 32 and 16 bpp, and compares them. Then DirectDraw in 8, 16 and 32 bpp: fills, copies,
+color keys, stretching, mirroring, overlap, vertical blanks, flips and palettes, with the shown picture checked by the
+page. Then Direct3D 8.1 and 7 in 32 and 16 bpp: transforms, lighting, textures, stages, blending, fog, stencil, buffers,
+point sprites, vertex blending, streams, tweening, cube maps and color keys, read back through locks. It takes a few
+minutes and fails on any difference.

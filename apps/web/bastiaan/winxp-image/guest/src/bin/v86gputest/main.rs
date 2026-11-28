@@ -10,11 +10,15 @@
 //! GDI: every case draws into a DIB section, which only the engine draws, and onto the screen,
 //! which the display driver hands to the page; the screen is read back and has to match. Then
 //! DirectDraw in 8, 16 and 32 bpp: fills, copies, keys, stretching, mirroring, overlap, vertical
-//! blanks, flips and palettes, with the shown picture checked by the page. Results go to COM1 as
-//! `LOG` lines and end with `GPUTEST DONE <passed> <failed>`.
+//! blanks, flips and palettes, with the shown picture checked by the page. Then Direct3D 8 with the
+//! fixed function pipeline at 32 and 16 bpp, read back through locks, and Direct3D 7 on DirectDraw
+//! surfaces. Results go to COM1 as `LOG` lines and end with `GPUTEST DONE <passed> <failed>`.
 
 #![allow(non_snake_case, clippy::upper_case_acronyms)]
 
+#[macro_use]
+mod d3d;
+mod d3d7;
 mod ddraw;
 mod gdi;
 
@@ -305,7 +309,9 @@ fn main() {
 
     let depth = screen_depth();
     report.log(&format!("desktop at {depth} bpp"));
-    for bpp in [32, 16] {
+    // `d3d` runs only the Direct3D cases
+    let only_d3d = std::env::args().nth(1).is_some_and(|arg| arg == "d3d");
+    for bpp in [32, 16].into_iter().filter(|_| !only_d3d) {
         if set_depth(bpp) {
             gdi::run(&mut report, bpp);
         } else {
@@ -316,8 +322,14 @@ fn main() {
         }
     }
     set_depth(depth);
-    for bpp in [8, 16, 32] {
+    for bpp in [8, 16, 32].into_iter().filter(|_| !only_d3d) {
         ddraw::run(&mut report, bpp);
+    }
+    for bpp in [32, 16] {
+        if set_depth(bpp) {
+            d3d::run(&mut report, bpp);
+            d3d7::run(&mut report, bpp);
+        }
     }
     set_depth(depth);
 

@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import zlib from 'node:zlib';
+import { requestDevice } from '../web/src/gpu/d3d/webgpu.ts';
 import { GuestHost } from '../web/src/guest-host.ts';
 import { MACHINE, patchNetworkCard } from '../web/src/machine.ts';
 
@@ -13,6 +14,13 @@ const { V86 } = require('v86');
 const root = path.dirname(new URL(import.meta.url).pathname);
 const file = (name) => new Uint8Array(fs.readFileSync(path.join(root, 'bios', name))).buffer;
 export const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+// Dawn, kept for the whole process: it lives as long as its GPU object is referenced
+let gpu;
+async function dawn() {
+    gpu ??= (await import('webgpu')).create([]);
+    return gpu;
+}
 
 export async function boot(hda, options = {}) {
     const emulator = new V86({
@@ -26,7 +34,11 @@ export async function boot(hda, options = {}) {
     });
     await new Promise((resolve) => emulator.add_listener('emulator-loaded', resolve));
     patchNetworkCard(emulator);
-    return { emulator, host: new GuestHost(emulator) };
+    const host = new GuestHost(emulator);
+    // Direct3D with Dawn, the WebGPU of the webgpu package
+    const device = await requestDevice(await dawn());
+    if (device) host.gpu.d3d.enable(device);
+    return { emulator, host };
 }
 
 // Prints the "LOG <text>" lines guest scripts write to COM1, "ERROR <text>" stops the build

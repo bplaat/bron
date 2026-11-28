@@ -41,18 +41,18 @@ const DDPCAPS_ALLOW256: u32 = 0x40;
 const DDCAPS_BLT: u32 = 0x40;
 const DDERR_VERTICALBLANKINPROGRESS: i32 = 0x8876_0219_u32 as i32;
 const DD_OK: i32 = 0;
-const IID_IDIRECTDRAW7: GUID = GUID(
+pub(crate) const IID_IDIRECTDRAW7: GUID = GUID(
     0x15e6_5ec0,
     0x3b9c,
     0x11d2,
     [0xb9, 0x2f, 0x00, 0x60, 0x97, 0x97, 0xea, 0x5b],
 );
 
-type Method = *const c_void;
+pub(crate) type Method = *const c_void;
 
 /// A COM object: a pointer to its table of methods
 #[repr(C)]
-struct Object {
+pub(crate) struct Object {
     vtable: *const Method,
 }
 
@@ -62,7 +62,7 @@ impl Object {
     /// # Safety
     ///
     /// The object is alive and `F` is the method's signature.
-    unsafe fn method<F: Copy>(this: *mut Object, index: usize) -> F {
+    pub(crate) unsafe fn method<F: Copy>(this: *mut Object, index: usize) -> F {
         // SAFETY: The caller names a method of the interface with its signature
         unsafe { std::mem::transmute_copy(&*(*this).vtable.add(index)) }
     }
@@ -70,7 +70,7 @@ impl Object {
     /// # Safety
     ///
     /// The object is alive.
-    unsafe fn release(this: *mut Object) {
+    pub(crate) unsafe fn release(this: *mut Object) {
         if !this.is_null() {
             // SAFETY: IUnknown::Release is the third method of every interface
             unsafe { Self::method::<unsafe extern "system" fn(*mut Object) -> u32>(this, 2)(this) };
@@ -80,34 +80,34 @@ impl Object {
 
 #[repr(C)]
 #[derive(Clone, Copy, Default)]
-struct PixelFormat {
-    size: u32,
-    flags: u32,
-    four_cc: u32,
-    bits: u32,
-    red: u32,
-    green: u32,
-    blue: u32,
-    alpha: u32,
+pub(crate) struct PixelFormat {
+    pub(crate) size: u32,
+    pub(crate) flags: u32,
+    pub(crate) four_cc: u32,
+    pub(crate) bits: u32,
+    pub(crate) red: u32,
+    pub(crate) green: u32,
+    pub(crate) blue: u32,
+    pub(crate) alpha: u32,
 }
 
 #[repr(C)]
 #[derive(Clone, Copy, Default)]
-struct SurfaceDesc2 {
-    size: u32,
-    flags: u32,
-    height: u32,
-    width: u32,
-    pitch: i32,
-    back_buffer_count: u32,
-    mip_map_count: u32,
-    alpha_bit_depth: u32,
-    reserved: u32,
-    surface: usize,
-    color_keys: [u32; 8],
-    pixel_format: PixelFormat,
-    caps: [u32; 4],
-    texture_stage: u32,
+pub(crate) struct SurfaceDesc2 {
+    pub(crate) size: u32,
+    pub(crate) flags: u32,
+    pub(crate) height: u32,
+    pub(crate) width: u32,
+    pub(crate) pitch: i32,
+    pub(crate) back_buffer_count: u32,
+    pub(crate) mip_map_count: u32,
+    pub(crate) alpha_bit_depth: u32,
+    pub(crate) reserved: u32,
+    pub(crate) surface: usize,
+    pub(crate) color_keys: [u32; 8],
+    pub(crate) pixel_format: PixelFormat,
+    pub(crate) caps: [u32; 4],
+    pub(crate) texture_stage: u32,
 }
 const _: () = assert!(size_of::<SurfaceDesc2>() == 124);
 
@@ -146,7 +146,7 @@ struct Rect {
 
 #[link(name = "ddraw")]
 unsafe extern "system" {
-    fn DirectDrawCreateEx(
+    pub(crate) fn DirectDrawCreateEx(
         guid: *const GUID,
         dd: *mut *mut Object,
         iid: *const GUID,

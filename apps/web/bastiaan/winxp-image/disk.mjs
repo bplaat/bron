@@ -4,7 +4,8 @@
 //        disk.mjs setup <disk.img>    - copy the guest integration and music in, v86setup runs at logon (v86)
 //        disk.mjs finish <disk.img>   - drop the setup files and caches, zero the free space
 //        disk.mjs apps <disk.img>     - copy the freshly built native apps over the installed ones
-//        disk.mjs test <disk.img>     - the fresh display drivers, their conformance test runs at the next logon
+//        disk.mjs test <disk.img> [program.exe [arguments]] - the fresh display drivers, their conformance test (or
+//                                     the program) runs at the next logon
 
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -240,10 +241,15 @@ if (mode === 'software') {
     copy(path.join(drivers, 'v86disp.sys'), '/WINDOWS/system32/v86disp.dll');
     copy(path.join(drivers, 'v86vid.sys'), '/WINDOWS/system32/drivers/v86vid.sys');
     tryMtools('mmd', `::${V86}`);
-    copyBuilt('i686-winxp-windows-gnu', 'v86gputest.exe');
-    runAtLogon('v86gputest.cmd', '"%SystemRoot%\\v86\\v86gputest.exe"');
+    const program = process.argv[4];
+    if (program) copy(program, `${V86}/${path.basename(program)}`);
+    else copyBuilt('i686-winxp-windows-gnu', 'v86gputest.exe');
+    const name = program ? path.basename(program) : 'v86gputest.exe';
+    runAtLogon('v86gputest.cmd', [`"%SystemRoot%\\v86\\${name}"`, ...process.argv.slice(5)].join(' '));
 } else {
-    throw new Error('usage: disk.mjs software|setup|finish|apps|test <disk.img>');
+    throw new Error(
+        'usage: disk.mjs software|setup|finish|apps <disk.img>, disk.mjs test <disk.img> [program.exe [arguments]]',
+    );
 }
 fs.closeSync(fd);
 
