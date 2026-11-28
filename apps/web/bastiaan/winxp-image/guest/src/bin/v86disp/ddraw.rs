@@ -7,8 +7,8 @@
 //! The DirectDraw HAL: VRAM surfaces in the display format from a rectangular heap DirectDraw
 //! manages, blits by the page, flips through the VBE's first row and the page's 60 Hz timeline for
 //! vertical blanks. 8 bpp palettes reach the DAC through GDI's DrvSetPalette: DirectDraw refuses
-//! the HAL of 8 bpp modes that claim palette support. 3D, texture, Z and overlay surfaces come with
-//! the Direct3D DDI of a later phase.
+//! the HAL of 8 bpp modes that claim palette support. Texture, Z and 3D surfaces belong to the
+//! Direct3D DDI in `d3d.rs`, overlays aren't supported.
 
 use core::{ptr, slice};
 
@@ -20,7 +20,7 @@ use v86::ddk::{
 use v86::gpu::*;
 use v86::{port, vbe};
 
-use crate::{MAX_RECTS, Pdev, gdi, ioctl, pdev};
+use crate::{MAX_RECTS, Pdev, d3d, gdi, ioctl, pdev};
 
 const TRUE: Bool = 1;
 /// Spins of a vertical blank wait before giving up on the page
@@ -68,7 +68,7 @@ pub(crate) unsafe extern "system" fn drv_get_direct_draw_info(
     heap_count: *mut u32,
     heaps: *mut VideoMemory,
     four_cc_count: *mut u32,
-    _four_cc: *mut u32,
+    four_cc: *mut u32,
 ) -> Bool {
     // SAFETY: GDI passes the PDEV and the output structures, the heap list only on the second call
     unsafe {
@@ -87,7 +87,12 @@ pub(crate) unsafe extern "system" fn drv_get_direct_draw_info(
         info.vmi_data.dw_display_height = mode.height;
         info.vmi_data.l_display_pitch = mode.pitch as i32;
         info.vmi_data.ddpf_display = pixel_format(mode.bpp);
+        // Textures and Z buffers come from the heap like offscreen surfaces. DirectDraw refuses a
+        // HAL with texture surfaces and no alignment for them, also after a switch to a mode without.
         info.vmi_data.dw_offscreen_align = 4;
+        info.vmi_data.dw_texture_align = 4;
+        info.vmi_data.dw_z_buffer_align = 4;
+        info.vmi_data.dw_alpha_align = 4;
         info.vmi_data.pv_primary = pdev.screen.cast();
 
         let caps = &mut info.dd_caps;
@@ -118,6 +123,7 @@ pub(crate) unsafe extern "system" fn drv_get_direct_draw_info(
             | DDSCAPS_LOCALVIDMEM;
         info.get_driver_info = Some(dd_get_driver_info);
         info.dw_flags = DDHALINFO_GETDRIVERINFOSET;
+        d3d::fill_hal_info(pdev, &mut info);
         hal.write(info);
 
         // One rectangular heap as wide as the primary, so full width surfaces start on a row
@@ -132,7 +138,12 @@ pub(crate) unsafe extern "system" fn drv_get_direct_draw_info(
                 height: rows as usize,
             });
         }
-        *four_cc_count = 0;
+        // The compressed texture formats, DirectDraw checks the texture formats against them
+        let codes = &d3d::FOUR_CC_CODES;
+        *four_cc_count = codes.len() as u32;
+        if !four_cc.is_null() {
+            ptr::copy_nonoverlapping(codes.as_ptr(), four_cc, codes.len());
+        }
         TRUE
     }
 }
@@ -143,16 +154,17 @@ pub(crate) unsafe extern "system" fn drv_enable_direct_draw(
     surface_callbacks: *mut DdSurfaceCallbacks,
     palette_callbacks: *mut DdPaletteCallbacks,
 ) -> Bool {
-    // SAFETY: GDI passes the callback tables to fill
+    // SAFETY: GDI passes the callback tables to fill, DirectDraw only runs with the page
     unsafe {
         callbacks.write(DdCallbacks {
             dw_size: size_of::<DdCallbacks>() as u32,
-            dw_flags: DDHAL_CB32_WAITFORVERTICALBLANK
+            dw_flags: DDHAL_CB32_CREATESURFACE
+                | DDHAL_CB32_WAITFORVERTICALBLANK
                 | DDHAL_CB32_CANCREATESURFACE
                 | DDHAL_CB32_GETSCANLINE
                 | DDHAL_CB32_MAPMEMORY,
             destroy_driver: ptr::null(),
-            create_surface: ptr::null(),
+            create_surface: Some(dd_create_surface),
             set_color_key: ptr::null(),
             set_mode: ptr::null(),
             wait_for_vertical_blank: Some(dd_wait_for_vertical_blank),
@@ -163,17 +175,21 @@ pub(crate) unsafe extern "system" fn drv_enable_direct_draw(
         });
         surface_callbacks.write(DdSurfaceCallbacks {
             dw_size: size_of::<DdSurfaceCallbacks>() as u32,
-            dw_flags: DDHAL_SURFCB32_FLIP
+            // Surface destruction, locks and color keys are for Direct3D's surfaces
+            dw_flags: DDHAL_SURFCB32_DESTROYSURFACE
+                | DDHAL_SURFCB32_LOCK
+                | DDHAL_SURFCB32_SETCOLORKEY
+                | DDHAL_SURFCB32_FLIP
                 | DDHAL_SURFCB32_BLT
                 | DDHAL_SURFCB32_GETBLTSTATUS
                 | DDHAL_SURFCB32_GETFLIPSTATUS,
-            destroy_surface: ptr::null(),
+            destroy_surface: Some(dd_destroy_surface),
             flip: Some(dd_flip),
             set_clip_list: ptr::null(),
-            lock: ptr::null(),
+            lock: Some(dd_lock),
             unlock: ptr::null(),
             blt: Some(dd_blt),
-            set_color_key: ptr::null(),
+            set_color_key: Some(dd_set_color_key),
             add_attached_surface: ptr::null(),
             get_blt_status: Some(dd_get_status),
             get_flip_status: Some(dd_get_status),
@@ -202,6 +218,9 @@ unsafe extern "system" fn dd_get_driver_info(data: *mut DdGetDriverInfoData) -> 
     unsafe {
         let data = &mut *data;
         data.dd_r_val = DDERR_CURRENTLYNOTAVAIL;
+        if d3d::get_driver_info(data) {
+            return DDHAL_DRIVER_HANDLED;
+        }
         if data.guid_info == GUID_NT_CALLBACKS
             && data.dw_expected_size as usize >= size_of::<DdNtCallbacks>()
         {
@@ -267,26 +286,138 @@ unsafe extern "system" fn dd_map_memory(data: *mut DdMapMemoryData) -> u32 {
 }
 
 unsafe extern "system" fn dd_can_create_surface(data: *mut DdCanCreateSurfaceData) -> u32 {
-    const LATER: u32 = DDSCAPS_TEXTURE
-        | DDSCAPS_3DDEVICE
-        | DDSCAPS_ZBUFFER
-        | DDSCAPS_OVERLAY
-        | DDSCAPS_EXECUTEBUFFER;
     // SAFETY: DirectDraw passes the request with its surface description
     unsafe {
         let data = &mut *data;
-        let caps = (*data.lp_dd_surface_desc).dds_caps;
+        let pdev = device(data.lp_dd);
+        let desc = &*data.lp_dd_surface_desc;
+        let caps = desc.dds_caps;
+        let different = data.b_is_different_pixel_format != 0;
+        let format = (desc.dw_flags & DDSD_PIXELFORMAT != 0)
+            .then(|| d3d::format(&desc.ddpf_pixel_format))
+            .flatten();
         data.dd_r_val = if caps & DDSCAPS_SYSTEMMEMORY != 0 {
             DD_OK
-        } else if caps & LATER != 0 {
+        } else if caps & DDSCAPS_OVERLAY != 0
+            || (caps & DDSCAPS_3DDEVICE != 0 && d3d::display_format(pdev).is_none())
+        {
             DDERR_UNSUPPORTED
-        } else if data.b_is_different_pixel_format != 0 {
-            DDERR_INVALIDPIXELFORMAT
+        } else if caps & DDSCAPS_ZBUFFER != 0 {
+            let depth = desc.dw_mip_map_count;
+            if format.is_some()
+                || (desc.dw_flags & DDSD_ZBUFFERBITDEPTH != 0 && matches!(depth, 16 | 32))
+            {
+                DD_OK
+            } else {
+                DDERR_INVALIDPIXELFORMAT
+            }
+        } else if caps & DDSCAPS_EXECUTEBUFFER != 0 {
+            // Vertex and index buffers, which the page reads where they are
+            DD_OK
+        } else if different {
+            // Textures of every format, render targets of the ones the page renders into
+            match format {
+                Some(format) if caps & DDSCAPS_3DDEVICE != 0 && d3d::renders(format) => DD_OK,
+                Some(_) if caps & (DDSCAPS_TEXTURE | DDSCAPS_3DDEVICE) == DDSCAPS_TEXTURE => DD_OK,
+                _ => DDERR_INVALIDPIXELFORMAT,
+            }
         } else {
             DD_OK
         };
         DDHAL_DRIVER_HANDLED
     }
+}
+
+/// Surfaces in other formats than the display's, or wider than the heap, get their bytes from the
+/// heap by blocks: rows of their width in bytes, or linear in whole heap rows for DXT and surfaces
+/// wider than the heap. DirectDraw allocates the rest.
+unsafe extern "system" fn dd_create_surface(data: *mut DdCreateSurfaceData) -> u32 {
+    // SAFETY: DirectDraw passes the surfaces to create with their global parts
+    unsafe {
+        let data = &mut *data;
+        let pdev = device(data.lp_dd);
+        let pitch = pdev.mode.pitch;
+        for i in 0..data.dw_s_cnt as usize {
+            let local = &*(*data.lplp_s_list.add(i));
+            let global = &mut *local.lp_gbl;
+            if local.dds_caps & (DDSCAPS_SYSTEMMEMORY | DDSCAPS_PRIMARYSURFACE) != 0 {
+                continue;
+            }
+            // Vertex and index buffers in whole heap rows, their linear size
+            if local.dds_caps & DDSCAPS_EXECUTEBUFFER != 0 {
+                let size = global.l_pitch as u32;
+                global.fp_vid_mem = DDHAL_PLEASEALLOC_BLOCKSIZE;
+                global.lp_vid_mem_heap = pitch as usize as *mut _;
+                global.dw_block_size_y = size.div_ceil(pitch.max(1));
+                continue;
+            }
+            let Some(format) = d3d::surface_format(pdev, local) else {
+                continue;
+            };
+            let bytes = d3d::bytes_per_pixel(format);
+            let row = global.w_width * bytes;
+            let display =
+                Some(format) == d3d::display_format(pdev) && local.dds_caps & DDSCAPS_ZBUFFER == 0;
+            if display && row <= pitch {
+                continue;
+            }
+            let (width, rows, row_pitch) = if bytes != 0 && row <= pitch {
+                (row, global.w_height, pitch)
+            } else {
+                // DXT's pitch is its size
+                let size = if bytes == 0 {
+                    d3d::dxt_size(format, global.w_width, global.w_height)
+                } else {
+                    row * global.w_height
+                };
+                (
+                    pitch,
+                    size.div_ceil(pitch.max(1)),
+                    if bytes == 0 { size } else { row },
+                )
+            };
+            global.fp_vid_mem = DDHAL_PLEASEALLOC_BLOCKSIZE;
+            global.lp_vid_mem_heap = width as usize as *mut _;
+            global.dw_block_size_y = rows;
+            global.l_pitch = row_pitch as i32;
+        }
+        data.dd_r_val = DD_OK;
+        DDHAL_DRIVER_NOTHANDLED
+    }
+}
+
+unsafe extern "system" fn dd_destroy_surface(data: *mut DdDestroySurfaceData) -> u32 {
+    // SAFETY: DirectDraw passes a surface of this PDEV, then frees its memory itself
+    unsafe {
+        let data = &mut *data;
+        d3d::destroy_surface(device(data.lp_dd), data.lp_dd_surface);
+    }
+    DDHAL_DRIVER_NOTHANDLED
+}
+
+/// Tells the page a texture's color key, DirectDraw keeps it itself
+unsafe extern "system" fn dd_set_color_key(data: *mut DdSetColorKeyData) -> u32 {
+    // SAFETY: DirectDraw passes a surface of this PDEV
+    unsafe {
+        let data = &mut *data;
+        if data.dw_flags & DDCKEY_SRCBLT != 0 {
+            d3d::color_key(device(data.lp_dd), data.lp_dd_surface, data.ck_new.low);
+        }
+    }
+    DDHAL_DRIVER_NOTHANDLED
+}
+
+/// Brings the VRAM up to date with what the GPU rendered, DirectDraw then maps the surface
+unsafe extern "system" fn dd_lock(data: *mut DdLockData) -> u32 {
+    // SAFETY: DirectDraw passes a surface of this PDEV
+    unsafe {
+        let data = &mut *data;
+        let pdev = device(data.lp_dd);
+        if let Some(span) = d3d::vram_span(pdev, data.lp_dd_surface) {
+            d3d::access(pdev, span, data.dw_flags & DDLOCK_READONLY == 0);
+        }
+    }
+    DDHAL_DRIVER_NOTHANDLED
 }
 
 /// The page's scanline, with [`V86_GPU_VBLANK`] during the blank
@@ -487,6 +618,15 @@ unsafe extern "system" fn dd_blt(data: *mut DdBltData) -> u32 {
     unsafe {
         let data = &mut *data;
         let pdev = device(data.lp_dd);
+        // The GPU's pixels first, the engine may draw when the page declines
+        for (surface, write) in [
+            (data.lp_dd_dest_surface, true),
+            (data.lp_dd_src_surface, false),
+        ] {
+            if let Some(span) = d3d::vram_span(pdev, surface) {
+                d3d::access(pdev, span, write);
+            }
+        }
         if blt(pdev, data).is_none() {
             return DDHAL_DRIVER_NOTHANDLED;
         }
@@ -502,6 +642,9 @@ unsafe extern "system" fn dd_flip(data: *mut DdFlipData) -> u32 {
     unsafe {
         let data = &mut *data;
         let pdev = device(data.lp_dd);
+        if let Some(span) = d3d::vram_span(pdev, data.lp_surf_targ) {
+            d3d::access(pdev, span, false);
+        }
         let pitch = pdev.mode.pitch as usize;
         let offset = (*(*data.lp_surf_targ).lp_gbl).fp_vid_mem;
         let row = offset / pitch.max(1);

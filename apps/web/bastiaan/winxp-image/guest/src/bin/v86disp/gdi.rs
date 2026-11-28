@@ -15,7 +15,7 @@ use v86::ddi::*;
 use v86::gpu::*;
 use v86::port::{self, Regs};
 
-use crate::{COMMAND_WORDS, MAX_RECTS, Pdev, pdev};
+use crate::{COMMAND_WORDS, MAX_RECTS, Pdev, d3d, pdev};
 
 const TRUE: Bool = 1;
 const SOLID_NONE: u32 = u32::MAX;
@@ -29,12 +29,13 @@ struct Rbrush {
     pixels: [u32; PATTERN_PIXELS],
 }
 
-/// Executes a command, returns whether the page drew it
+/// Executes a command, returns the page's `V86_GPU_*` status. The page may write result words of
+/// the command back into the buffer.
 ///
 /// # Safety
 ///
-/// Kernel mode, the command is in the nonpaged command buffer of a PDEV.
-unsafe fn submit(command: &Command) -> bool {
+/// Kernel mode, the command is in resident memory: the command buffer of a PDEV or Direct3D's.
+pub(crate) unsafe fn call(command: &Command) -> u32 {
     let words = command.as_words();
     let regs = Regs {
         ebx: words.as_ptr() as u32,
@@ -43,7 +44,17 @@ unsafe fn submit(command: &Command) -> bool {
         ..Regs::default()
     };
     // SAFETY: The command buffer is nonpaged and the page reads it during the call
-    unsafe { port::backdoor(regs) }.eax == V86_GPU_DONE
+    unsafe { port::backdoor(regs) }.eax
+}
+
+/// Executes a command, returns whether the page drew it
+///
+/// # Safety
+///
+/// Kernel mode, the command is in the nonpaged command buffer of a PDEV.
+unsafe fn submit(command: &Command) -> bool {
+    // SAFETY: The caller upholds the contract of call
+    unsafe { call(command) == V86_GPU_DONE }
 }
 
 const fn bpp(format: u32) -> Option<u32> {
@@ -101,6 +112,29 @@ unsafe fn device<'a>(surfaces: &[*mut SurfObj]) -> Option<&'a mut Pdev> {
         let pdev = unsafe { pdev(so.dhpdev) };
         (pdev.host && pdev.hdev == so.hdev).then_some(pdev)
     })
+}
+
+/// Brings the VRAM surfaces of a call up to date with what Direct3D rendered before anything draws
+/// them, the page or the engine: the target to write, the source to read. Free without Direct3D
+/// surfaces in VRAM.
+///
+/// # Safety
+///
+/// Kernel mode, the surfaces are null or valid.
+unsafe fn sync(dst: *mut SurfObj, src: *mut SurfObj) {
+    // SAFETY: GDI passes valid surfaces or none
+    unsafe {
+        let Some(pdev) = device(&[dst, src]) else {
+            return;
+        };
+        for (so, write) in [(dst, true), (src, false)] {
+            if pdev.d3d.used
+                && let Some(surface) = so.as_ref().and_then(|so| surface(pdev, so))
+            {
+                d3d::access_surface(pdev, &surface, write);
+            }
+        }
+    }
 }
 
 /// The destination when it is in VRAM
@@ -366,6 +400,7 @@ pub(crate) unsafe extern "system" fn drv_bit_blt(
 ) -> Bool {
     // SAFETY: GDI's arguments, which go to the engine unchanged when the page can't draw them
     unsafe {
+        sync(trg, src);
         if mask.is_null()
             && bit_blt(
                 trg, src, pco, pxlo, prcl_trg, pptl_src, pbo, pptl_brush, rop4,
@@ -390,6 +425,7 @@ pub(crate) unsafe extern "system" fn drv_copy_bits(
     const SRCCOPY4: u32 = 0xCCCC;
     // SAFETY: GDI's arguments, a blit without brush
     unsafe {
+        sync(dst, src);
         if bit_blt(
             dst,
             src,
@@ -680,6 +716,7 @@ pub(crate) unsafe extern "system" fn drv_text_out(
 ) -> Bool {
     // SAFETY: GDI's arguments, which go to the engine unchanged when the page can't draw them
     unsafe {
+        sync(pso, ptr::null_mut());
         if text_out(
             pso,
             pstro,
@@ -858,6 +895,7 @@ pub(crate) unsafe extern "system" fn drv_stroke_path(
 ) -> Bool {
     // SAFETY: GDI's arguments, which go to the engine unchanged when the page can't draw them
     unsafe {
+        sync(pso, ptr::null_mut());
         let cosmetic = plineattrs.as_ref().is_some_and(|attrs| {
             attrs.fl & (LA_GEOMETRIC | LA_ALTERNATE | LA_STYLED) == 0 && attrs.pstyle.is_null()
         });
@@ -891,6 +929,7 @@ pub(crate) unsafe extern "system" fn drv_line_to(
 ) -> Bool {
     // SAFETY: GDI's arguments, which go to the engine unchanged when the page can't draw them
     unsafe {
+        sync(pso, ptr::null_mut());
         if let Some((pdev, dst, color)) = line_target(pso, pbo, mix)
             && let Some(segment) = line_rect(x1, y1, x2, y2)
             && fill_segments(pdev, dst, pco, color, mix, &[segment])
@@ -1003,6 +1042,7 @@ pub(crate) unsafe extern "system" fn drv_stretch_blt(
     // SAFETY: GDI's arguments, which go to the engine unchanged when the page can't draw them.
     // Every mode picks the nearest pixel when enlarging, only COLORONCOLOR does when shrinking.
     unsafe {
+        sync(dst, src);
         if mask.is_null()
             && mode != HALFTONE
             && stretch(
@@ -1047,6 +1087,7 @@ pub(crate) unsafe extern "system" fn drv_transparent_blt(
     // SAFETY: GDI's arguments, which go to the engine unchanged when the page can't draw them.
     // The key is in the source's format.
     unsafe {
+        sync(dst, src);
         if stretch(
             dst,
             src,
@@ -1147,6 +1188,7 @@ pub(crate) unsafe extern "system" fn drv_alpha_blend(
 ) -> Bool {
     // SAFETY: GDI's arguments, which go to the engine unchanged when the page can't draw them
     unsafe {
+        sync(dst, src);
         if alpha_blend(dst, src, pco, pxlo, prcl_dst, prcl_src, blend) {
             return TRUE;
         }

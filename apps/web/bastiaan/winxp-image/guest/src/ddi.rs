@@ -5,8 +5,9 @@
  */
 
 //! The display driver interface of Windows XP for `v86disp.dll`: the GDI DDI (`winddi.h`) and the
-//! DirectDraw HAL of NT (`ddrawint.h`), the subset the driver uses. Display drivers may only import
-//! from `win32k.sys`. Sizes and offsets are checked against the DDK headers.
+//! DirectDraw and Direct3D HAL of NT (`ddrawint.h`, `d3dnthal.h`, `d3dhal.h`), the subset the driver
+//! uses. Display drivers may only importnfrom `win32k.sys`. Sizes and offsets are checked against the
+//! DDK headers.
 
 #![allow(non_snake_case)]
 
@@ -767,8 +768,8 @@ pub struct DdSurfaceLocal {
     pub dw_reserved1: usize,
     pub ddck_ck_src_blt: DdColorKey,
     pub ddck_ck_dest_blt: DdColorKey,
-    pub lp_surf_more: *mut c_void,
-    pub lp_attach_list: *mut c_void,
+    pub lp_surf_more: *mut DdSurfaceMore,
+    pub lp_attach_list: *mut DdAttachList,
     pub lp_attach_list_from: *mut c_void,
     pub rc_overlay_src: Rectl,
 }
@@ -982,7 +983,7 @@ pub struct DdCallbacks {
     pub dw_size: u32,
     pub dw_flags: u32,
     pub destroy_driver: *const c_void,
-    pub create_surface: *const c_void,
+    pub create_surface: Option<DdCallback<DdCreateSurfaceData>>,
     pub set_color_key: *const c_void,
     pub set_mode: *const c_void,
     pub wait_for_vertical_blank: Option<DdCallback<DdWaitForVerticalBlankData>>,
@@ -997,13 +998,13 @@ const _: () = assert!(size_of::<DdCallbacks>() == 44);
 pub struct DdSurfaceCallbacks {
     pub dw_size: u32,
     pub dw_flags: u32,
-    pub destroy_surface: *const c_void,
+    pub destroy_surface: Option<DdCallback<DdDestroySurfaceData>>,
     pub flip: Option<DdCallback<DdFlipData>>,
     pub set_clip_list: *const c_void,
-    pub lock: *const c_void,
+    pub lock: Option<DdCallback<DdLockData>>,
     pub unlock: *const c_void,
     pub blt: Option<DdCallback<DdBltData>>,
-    pub set_color_key: *const c_void,
+    pub set_color_key: Option<DdCallback<DdSetColorKeyData>>,
     pub add_attached_surface: *const c_void,
     pub get_blt_status: Option<DdCallback<DdGetStatusData>>,
     pub get_flip_status: Option<DdCallback<DdGetStatusData>>,
@@ -1032,16 +1033,22 @@ pub const GUID_NT_CALLBACKS: Guid = Guid {
 
 pub const DDHAL_DRIVER_NOTHANDLED: u32 = 0;
 pub const DDHAL_DRIVER_HANDLED: u32 = 1;
+pub const DDHAL_CB32_CREATESURFACE: u32 = 0x2;
 pub const DDHAL_CB32_WAITFORVERTICALBLANK: u32 = 0x10;
 pub const DDHAL_CB32_CANCREATESURFACE: u32 = 0x20;
 pub const DDHAL_CB32_GETSCANLINE: u32 = 0x80;
 pub const DDHAL_CB32_MAPMEMORY: u32 = 0x8000_0000;
+pub const DDHAL_SURFCB32_DESTROYSURFACE: u32 = 0x1;
 pub const DDHAL_SURFCB32_FLIP: u32 = 0x2;
+pub const DDHAL_SURFCB32_LOCK: u32 = 0x8;
+pub const DDHAL_SURFCB32_SETCOLORKEY: u32 = 0x40;
+pub const DDCKEY_SRCBLT: u32 = 0x8;
 pub const DDHAL_SURFCB32_BLT: u32 = 0x20;
 pub const DDHAL_SURFCB32_GETBLTSTATUS: u32 = 0x100;
 pub const DDHAL_SURFCB32_GETFLIPSTATUS: u32 = 0x200;
 pub const DDHAL_NTCB32_FLIPTOGDISURFACE: u32 = 0x4;
 pub const DDHALINFO_GETDRIVERINFOSET: u32 = 0x4;
+pub const DDHALINFO_GETDRIVERINFO2: u32 = 0x8;
 pub const VIDMEM_ISRECTANGULAR: u32 = 0x2;
 
 pub const DD_OK: i32 = 0;
@@ -1054,6 +1061,7 @@ pub const DDERR_CURRENTLYNOTAVAIL: i32 = dd_error(40);
 pub const DDERR_INVALIDPIXELFORMAT: i32 = dd_error(145);
 pub const DDERR_VERTICALBLANKINPROGRESS: i32 = dd_error(537);
 
+pub const DDCAPS_3D: u32 = 0x1;
 pub const DDCAPS_BLT: u32 = 0x40;
 pub const DDCAPS_BLTSTRETCH: u32 = 0x200;
 pub const DDCAPS_COLORKEY: u32 = 0x40_0000;
@@ -1086,9 +1094,27 @@ pub const DDSCAPS_3DDEVICE: u32 = 0x2000;
 pub const DDSCAPS_VIDEOMEMORY: u32 = 0x4000;
 pub const DDSCAPS_ZBUFFER: u32 = 0x2_0000;
 pub const DDSCAPS_EXECUTEBUFFER: u32 = 0x80_0000;
+pub const DDSCAPS_MIPMAP: u32 = 0x40_0000;
 pub const DDSCAPS_LOCALVIDMEM: u32 = 0x1000_0000;
+pub const DDPF_ALPHAPIXELS: u32 = 0x1;
+pub const DDPF_ALPHA: u32 = 0x2;
+pub const DDPF_FOURCC: u32 = 0x4;
 pub const DDPF_PALETTEINDEXED8: u32 = 0x20;
 pub const DDPF_RGB: u32 = 0x40;
+pub const DDPF_ZBUFFER: u32 = 0x400;
+pub const DDPF_STENCILBUFFER: u32 = 0x4000;
+pub const DDPF_LUMINANCE: u32 = 0x2_0000;
+pub const DDPF_BUMPDUDV: u32 = 0x8_0000;
+pub const DDSD_CAPS: u32 = 0x1;
+pub const DDSD_PIXELFORMAT: u32 = 0x1000;
+pub const DDSD_ZBUFFERBITDEPTH: u32 = 0x40;
+pub const DDBD_16: u32 = 0x400;
+pub const DDBD_32: u32 = 0x100;
+pub const DDLOCK_READONLY: u32 = 0x10;
+/// `fpVidMem` of `DdCreateSurface`: DirectDraw allocates `dwBlockSizeX` bytes by `dwBlockSizeY` rows
+pub const DDHAL_PLEASEALLOC_BLOCKSIZE: usize = 0x2;
+pub const DDRAWISURF_HASCKEYSRCBLT: u32 = 0x800;
+pub const DDRAWISURF_HASPIXELFORMAT: u32 = 0x2000;
 pub const DDBLT_COLORFILL: u32 = 0x400;
 pub const DDBLT_DDFX: u32 = 0x800;
 pub const DDBLT_KEYDEST: u32 = 0x2000;
@@ -1103,3 +1129,459 @@ pub const DDWAITVB_BLOCKEND: u32 = 0x4;
 pub const DDWAITVB_I_TESTVB: u32 = 0x8000_0006;
 /// The Win32 ROP that DirectDraw passes in `dwROP`, SRCCOPY
 pub const DD_SRCCOPY: u32 = 0x00CC_0020;
+
+#[repr(C)]
+pub struct DdSurfaceMore {
+    pub dw_mip_map_count: u32,
+    pub lp_video_port: *mut c_void,
+    pub dw_overlay_flags: u32,
+    pub dds_caps_ex: [u32; 3],
+    pub dw_surface_handle: u32,
+}
+const _: () = assert!(size_of::<DdSurfaceMore>() == 28);
+const _: () = assert!(offset_of!(DdSurfaceMore, dw_surface_handle) == 24);
+
+#[repr(C)]
+pub struct DdAttachList {
+    pub lp_link: *mut DdAttachList,
+    pub lp_attached: *mut DdSurfaceLocal,
+}
+
+#[repr(C)]
+pub struct DdCreateSurfaceData {
+    pub lp_dd: *mut DdDirectDrawGlobal,
+    pub lp_dd_surface_desc: *mut DdSurfaceDesc,
+    pub lplp_s_list: *mut *mut DdSurfaceLocal,
+    pub dw_s_cnt: u32,
+    pub dd_r_val: i32,
+    pub create_surface: *mut c_void,
+}
+const _: () = assert!(size_of::<DdCreateSurfaceData>() == 24);
+
+#[repr(C)]
+pub struct DdDestroySurfaceData {
+    pub lp_dd: *mut DdDirectDrawGlobal,
+    pub lp_dd_surface: *mut DdSurfaceLocal,
+    pub dd_r_val: i32,
+    pub destroy_surface: *mut c_void,
+}
+const _: () = assert!(size_of::<DdDestroySurfaceData>() == 16);
+
+#[repr(C)]
+pub struct DdSetColorKeyData {
+    pub lp_dd: *mut DdDirectDrawGlobal,
+    pub lp_dd_surface: *mut DdSurfaceLocal,
+    pub dw_flags: u32,
+    pub ck_new: DdColorKey,
+    pub dd_r_val: i32,
+    pub set_color_key: *mut c_void,
+}
+const _: () = assert!(size_of::<DdSetColorKeyData>() == 28);
+
+#[repr(C)]
+pub struct DdLockData {
+    pub lp_dd: *mut DdDirectDrawGlobal,
+    pub lp_dd_surface: *mut DdSurfaceLocal,
+    pub b_has_rect: u32,
+    pub r_area: Rectl,
+    pub lp_surf_data: *mut c_void,
+    pub dd_r_val: i32,
+    pub lock: *mut c_void,
+    pub dw_flags: u32,
+    pub fp_process: usize,
+}
+const _: () = assert!(size_of::<DdLockData>() == 48);
+const _: () = assert!(offset_of!(DdLockData, dw_flags) == 40);
+
+// CreateSurfaceEx: the surface handles of DirectX 7 and later
+
+/// `DD_DIRECTDRAW_LOCAL`, the DirectDraw object of a process
+#[repr(C)]
+pub struct DdDirectDrawLocal {
+    pub lp_gbl: *mut DdDirectDrawGlobal,
+}
+
+#[repr(C)]
+pub struct DdCreateSurfaceExData {
+    pub dw_flags: u32,
+    pub lp_dd_lcl: *mut DdDirectDrawLocal,
+    pub lp_dd_s_lcl: *mut DdSurfaceLocal,
+    pub dd_r_val: i32,
+}
+const _: () = assert!(size_of::<DdCreateSurfaceExData>() == 16);
+
+#[repr(C)]
+pub struct DdGetDriverStateData {
+    pub dw_flags: u32,
+    pub dwh_context: usize,
+    pub lpdw_states: *mut u32,
+    pub dw_length: u32,
+    pub dd_r_val: i32,
+}
+const _: () = assert!(size_of::<DdGetDriverStateData>() == 20);
+
+#[repr(C)]
+pub struct DdDestroyDdLocalData {
+    pub dw_flags: u32,
+    pub p_dd_lcl: *mut DdDirectDrawLocal,
+    pub dd_r_val: i32,
+}
+const _: () = assert!(size_of::<DdDestroyDdLocalData>() == 12);
+
+#[repr(C)]
+pub struct DdMiscellaneous2Callbacks {
+    pub dw_size: u32,
+    pub dw_flags: u32,
+    pub alpha_blt: *const c_void,
+    pub create_surface_ex: Option<DdCallback<DdCreateSurfaceExData>>,
+    pub get_driver_state: Option<DdCallback<DdGetDriverStateData>>,
+    pub destroy_dd_local: Option<DdCallback<DdDestroyDdLocalData>>,
+}
+const _: () = assert!(size_of::<DdMiscellaneous2Callbacks>() == 24);
+
+pub const DDHAL_MISC2CB32_CREATESURFACEEX: u32 = 0x2;
+pub const DDHAL_MISC2CB32_GETDRIVERSTATE: u32 = 0x4;
+pub const DDHAL_MISC2CB32_DESTROYDDLOCAL: u32 = 0x8;
+
+// Direct3D
+
+#[repr(C)]
+#[derive(Clone, Copy, Default)]
+pub struct D3dPrimCaps {
+    pub dw_size: u32,
+    pub dw_misc_caps: u32,
+    pub dw_raster_caps: u32,
+    pub dw_z_cmp_caps: u32,
+    pub dw_src_blend_caps: u32,
+    pub dw_dest_blend_caps: u32,
+    pub dw_alpha_cmp_caps: u32,
+    pub dw_shade_caps: u32,
+    pub dw_texture_caps: u32,
+    pub dw_texture_filter_caps: u32,
+    pub dw_texture_blend_caps: u32,
+    pub dw_texture_address_caps: u32,
+    pub dw_stipple_width: u32,
+    pub dw_stipple_height: u32,
+}
+const _: () = assert!(size_of::<D3dPrimCaps>() == 56);
+
+/// Every `D3DDD_*` flag: all fields of a [`D3dNtHalDeviceDescV1`] are valid
+pub const D3DDD_ALL: u32 = 0x7FF;
+
+/// `D3DNTHALDEVICEDESC_V1`
+#[repr(C)]
+#[derive(Clone, Copy, Default)]
+pub struct D3dNtHalDeviceDescV1 {
+    pub dw_size: u32,
+    pub dw_flags: u32,
+    pub dcm_color_model: u32,
+    pub dw_dev_caps: u32,
+    pub dtc_transform_caps: [u32; 2],
+    pub b_clipping: Bool,
+    /// `D3DLIGHTINGCAPS`: size, caps, lighting model, number of lights
+    pub dlc_lighting_caps: [u32; 4],
+    pub dpc_line_caps: D3dPrimCaps,
+    pub dpc_tri_caps: D3dPrimCaps,
+    pub dw_device_render_bit_depth: u32,
+    pub dw_device_z_buffer_bit_depth: u32,
+    pub dw_max_buffer_size: u32,
+    pub dw_max_vertex_count: u32,
+}
+const _: () = assert!(size_of::<D3dNtHalDeviceDescV1>() == 172);
+const _: () = assert!(offset_of!(D3dNtHalDeviceDescV1, dpc_tri_caps) == 100);
+
+#[repr(C)]
+pub struct D3dNtHalGlobalDriverData {
+    pub dw_size: u32,
+    pub hw_caps: D3dNtHalDeviceDescV1,
+    pub dw_num_vertices: u32,
+    pub dw_num_clip_vertices: u32,
+    pub dw_num_texture_formats: u32,
+    pub lp_texture_formats: *const DdSurfaceDesc,
+}
+const _: () = assert!(size_of::<D3dNtHalGlobalDriverData>() == 192);
+
+/// `D3DHAL_D3DEXTENDEDCAPS`, up to DirectX 7
+#[repr(C)]
+#[derive(Clone, Copy, Default)]
+pub struct D3dExtendedCaps {
+    pub dw_size: u32,
+    pub dw_min_texture_width: u32,
+    pub dw_max_texture_width: u32,
+    pub dw_min_texture_height: u32,
+    pub dw_max_texture_height: u32,
+    pub dw_min_stipple_width: u32,
+    pub dw_max_stipple_width: u32,
+    pub dw_min_stipple_height: u32,
+    pub dw_max_stipple_height: u32,
+    pub dw_max_texture_repeat: u32,
+    pub dw_max_texture_aspect_ratio: u32,
+    pub dw_max_anisotropy: u32,
+    pub dv_guard_band_left: f32,
+    pub dv_guard_band_top: f32,
+    pub dv_guard_band_right: f32,
+    pub dv_guard_band_bottom: f32,
+    pub dv_extents_adjust: f32,
+    pub dw_stencil_caps: u32,
+    pub dw_fvf_caps: u32,
+    pub dw_texture_op_caps: u32,
+    pub w_max_texture_blend_stages: u16,
+    pub w_max_simultaneous_textures: u16,
+    pub dw_max_active_lights: u32,
+    pub dv_max_vertex_w: f32,
+    pub w_max_user_clip_planes: u16,
+    pub w_max_vertex_blend_matrices: u16,
+    pub dw_vertex_processing_caps: u32,
+    pub dw_reserved: [u32; 4],
+}
+const _: () = assert!(size_of::<D3dExtendedCaps>() == 116);
+const _: () = assert!(offset_of!(D3dExtendedCaps, dw_max_active_lights) == 84);
+
+#[repr(C)]
+pub struct D3dContextCreateData {
+    pub lp_dd_lcl: *mut DdDirectDrawLocal,
+    pub lp_dd_s_lcl: *mut DdSurfaceLocal,
+    pub lp_dd_sz_lcl: *mut DdSurfaceLocal,
+    pub dw_pid: u32,
+    pub dwh_context: usize,
+    pub ddrval: i32,
+}
+const _: () = assert!(size_of::<D3dContextCreateData>() == 24);
+
+#[repr(C)]
+pub struct D3dContextDestroyData {
+    pub dwh_context: usize,
+    pub ddrval: i32,
+}
+
+#[repr(C)]
+pub struct D3dContextDestroyAllData {
+    pub dw_pid: u32,
+    pub ddrval: i32,
+}
+
+pub type D3dCallback<T> = unsafe extern "system" fn(*mut T) -> u32;
+
+/// `D3DNTHAL_CALLBACKS`, of which DrawPrimitives2 drivers fill the contexts
+#[repr(C)]
+pub struct D3dNtHalCallbacks {
+    pub dw_size: u32,
+    pub context_create: Option<D3dCallback<D3dContextCreateData>>,
+    pub context_destroy: Option<D3dCallback<D3dContextDestroyData>>,
+    pub context_destroy_all: Option<D3dCallback<D3dContextDestroyAllData>>,
+    pub reserved: [usize; 31],
+}
+const _: () = assert!(size_of::<D3dNtHalCallbacks>() == 140);
+
+#[repr(C)]
+pub struct D3dClear2Data {
+    pub dwh_context: usize,
+    pub dw_flags: u32,
+    pub dw_fill_color: u32,
+    pub dv_fill_depth: f32,
+    pub dw_fill_stencil: u32,
+    pub lp_rects: *const c_void,
+    pub dw_num_rects: u32,
+    pub ddrval: i32,
+}
+const _: () = assert!(size_of::<D3dClear2Data>() == 32);
+
+#[repr(C)]
+pub struct D3dValidateTextureStageStateData {
+    pub dwh_context: usize,
+    pub dw_flags: u32,
+    pub dw_reserved: usize,
+    pub dw_num_passes: u32,
+    pub ddrval: i32,
+}
+const _: () = assert!(size_of::<D3dValidateTextureStageStateData>() == 20);
+
+#[repr(C)]
+pub struct D3dDrawPrimitives2Data {
+    pub dwh_context: usize,
+    pub dw_flags: u32,
+    pub dw_vertex_type: u32,
+    pub lp_dd_commands: *mut DdSurfaceLocal,
+    pub dw_command_offset: u32,
+    pub dw_command_length: u32,
+    /// `lpDDVertex`, or `lpVertices` with [`D3DHALDP2_USERMEMVERTICES`]
+    pub lp_vertices: *mut c_void,
+    pub dw_vertex_offset: u32,
+    pub dw_vertex_length: u32,
+    pub dw_req_vertex_buf_size: u32,
+    pub dw_req_command_buf_size: u32,
+    pub lpdw_r_states: *mut u32,
+    /// `dwVertexSize` in, `ddrval` out
+    pub ddrval: i32,
+    pub dw_error_offset: u32,
+}
+const _: () = assert!(size_of::<D3dDrawPrimitives2Data>() == 56);
+const _: () = assert!(offset_of!(D3dDrawPrimitives2Data, lpdw_r_states) == 44);
+
+#[repr(C)]
+pub struct D3dNtHalCallbacks3 {
+    pub dw_size: u32,
+    pub dw_flags: u32,
+    pub clear2: Option<D3dCallback<D3dClear2Data>>,
+    pub lpv_reserved: *const c_void,
+    pub validate_texture_stage_state: Option<D3dCallback<D3dValidateTextureStageStateData>>,
+    pub draw_primitives2: Option<D3dCallback<D3dDrawPrimitives2Data>>,
+}
+const _: () = assert!(size_of::<D3dNtHalCallbacks3>() == 24);
+
+pub const D3DHAL3_CB32_CLEAR2: u32 = 0x1;
+pub const D3DHAL3_CB32_VALIDATETEXTURESTAGESTATE: u32 = 0x4;
+pub const D3DHAL3_CB32_DRAWPRIMITIVES2: u32 = 0x8;
+pub const D3DHALDP2_USERMEMVERTICES: u32 = 0x1;
+pub const D3DERR_COMMAND_UNPARSED: i32 = dd_error(3000);
+
+pub const GUID_D3D_CALLBACKS3: Guid = Guid {
+    data1: 0xddf4_1230,
+    data2: 0xec0a,
+    data3: 0x11d0,
+    data4: [0xa9, 0xb6, 0x00, 0xaa, 0x00, 0xc0, 0x99, 0x3e],
+};
+pub const GUID_D3D_EXTENDED_CAPS: Guid = Guid {
+    data1: 0x7de4_1f80,
+    data2: 0x9d93,
+    data3: 0x11d0,
+    data4: [0x89, 0xab, 0x00, 0xa0, 0xc9, 0x05, 0x41, 0x29],
+};
+pub const GUID_Z_PIXEL_FORMATS: Guid = Guid {
+    data1: 0x9386_9880,
+    data2: 0x36cf,
+    data3: 0x11d1,
+    data4: [0x9b, 0x1b, 0x00, 0xaa, 0x00, 0xbb, 0xb8, 0xae],
+};
+pub const GUID_MISCELLANEOUS2_CALLBACKS: Guid = Guid {
+    data1: 0x406b_2f00,
+    data2: 0x3e5a,
+    data3: 0x11d1,
+    data4: [0xb6, 0x40, 0x00, 0xaa, 0x00, 0xa1, 0xf9, 0x6a],
+};
+pub const GUID_D3D_PARSE_UNKNOWN_COMMAND_CALLBACK: Guid = Guid {
+    data1: 0x2e04_ffa0,
+    data2: 0x98e4,
+    data3: 0x11d1,
+    data4: [0x8c, 0xe1, 0x00, 0xa0, 0xc9, 0x06, 0x29, 0xa8],
+};
+
+// DirectX 8: the requests of `GUID_GetDriverInfo2`, which DirectDraw sends as `GUID_DDStereoMode`
+
+pub const GUID_GET_DRIVER_INFO2: Guid = Guid {
+    data1: 0xf828_169c,
+    data2: 0xa8e8,
+    data3: 0x11d2,
+    data4: [0xa1, 0xf2, 0x00, 0xa0, 0xc9, 0x83, 0xea, 0xf6],
+};
+pub const D3DGDI2_MAGIC: u32 = 0xFFFF_FFFF;
+pub const D3DGDI2_TYPE_GETD3DCAPS8: u32 = 0x1;
+pub const D3DGDI2_TYPE_GETFORMATCOUNT: u32 = 0x2;
+pub const D3DGDI2_TYPE_GETFORMAT: u32 = 0x3;
+pub const D3DGDI2_TYPE_DXVERSION: u32 = 0x4;
+
+/// `DD_GETDRIVERINFO2DATA`, the header of each request
+#[repr(C)]
+pub struct DdGetDriverInfo2Data {
+    pub dw_reserved: u32,
+    pub dw_magic: u32,
+    pub dw_type: u32,
+    pub dw_expected_size: u32,
+}
+
+#[repr(C)]
+pub struct DdGetFormatCountData {
+    pub gdi2: DdGetDriverInfo2Data,
+    pub dw_format_count: u32,
+    pub dw_reserved: u32,
+}
+
+#[repr(C)]
+pub struct DdGetFormatData {
+    pub gdi2: DdGetDriverInfo2Data,
+    pub dw_format_index: u32,
+    pub format: DdPixelFormat,
+}
+
+pub const D3DTEXOPCAPS_PREMODULATE: u32 = 0x1_0000;
+pub const D3DFORMAT_OP_TEXTURE: u32 = 0x1;
+pub const D3DFORMAT_OP_CUBETEXTURE: u32 = 0x4;
+pub const D3DFORMAT_OP_OFFSCREEN_RENDERTARGET: u32 = 0x8;
+pub const D3DFORMAT_OP_SAME_FORMAT_RENDERTARGET: u32 = 0x10;
+pub const D3DFORMAT_OP_ZSTENCIL: u32 = 0x40;
+pub const D3DFORMAT_OP_ZSTENCIL_WITH_ARBITRARY_COLOR_DEPTH: u32 = 0x80;
+pub const D3DFORMAT_OP_SAME_FORMAT_UP_TO_ALPHA_RENDERTARGET: u32 = 0x100;
+pub const D3DFORMAT_OP_DISPLAYMODE: u32 = 0x400;
+pub const D3DFORMAT_OP_3DACCELERATION: u32 = 0x800;
+pub const D3DFORMAT_OP_OFFSCREENPLAIN: u32 = 0x4000;
+
+/// A pixel format of DirectX 8's format list: the D3DFORMAT in `dw_four_cc`, its D3DFORMAT_OP
+/// operations in `dw_r_bit_mask` (`dwOperations`)
+pub const DDPF_D3DFORMAT: u32 = 0x20_0000;
+
+#[repr(C)]
+#[derive(Clone, Copy, Default)]
+pub struct D3dCaps8 {
+    pub device_type: u32,
+    pub adapter_ordinal: u32,
+    pub caps: u32,
+    pub caps2: u32,
+    pub caps3: u32,
+    pub presentation_intervals: u32,
+    pub cursor_caps: u32,
+    pub dev_caps: u32,
+    pub primitive_misc_caps: u32,
+    pub raster_caps: u32,
+    pub z_cmp_caps: u32,
+    pub src_blend_caps: u32,
+    pub dest_blend_caps: u32,
+    pub alpha_cmp_caps: u32,
+    pub shade_caps: u32,
+    pub texture_caps: u32,
+    pub texture_filter_caps: u32,
+    pub cube_texture_filter_caps: u32,
+    pub volume_texture_filter_caps: u32,
+    pub texture_address_caps: u32,
+    pub volume_texture_address_caps: u32,
+    pub line_caps: u32,
+    pub max_texture_width: u32,
+    pub max_texture_height: u32,
+    pub max_volume_extent: u32,
+    pub max_texture_repeat: u32,
+    pub max_texture_aspect_ratio: u32,
+    pub max_anisotropy: u32,
+    pub max_vertex_w: f32,
+    pub guard_band_left: f32,
+    pub guard_band_top: f32,
+    pub guard_band_right: f32,
+    pub guard_band_bottom: f32,
+    pub extents_adjust: f32,
+    pub stencil_caps: u32,
+    pub fvf_caps: u32,
+    pub texture_op_caps: u32,
+    pub max_texture_blend_stages: u32,
+    pub max_simultaneous_textures: u32,
+    pub vertex_processing_caps: u32,
+    pub max_active_lights: u32,
+    pub max_user_clip_planes: u32,
+    pub max_vertex_blend_matrices: u32,
+    pub max_vertex_blend_matrix_index: u32,
+    pub max_point_size: f32,
+    pub max_primitive_count: u32,
+    pub max_vertex_index: u32,
+    pub max_streams: u32,
+    pub max_stream_stride: u32,
+    pub vertex_shader_version: u32,
+    pub max_vertex_shader_const: u32,
+    pub pixel_shader_version: u32,
+    pub max_pixel_shader_value: f32,
+}
+const _: () = assert!(size_of::<D3dCaps8>() == 212);
+const _: () = assert!(offset_of!(D3dCaps8, max_vertex_w) == 112);
+const _: () = assert!(offset_of!(D3dCaps8, max_point_size) == 176);
+
+pub const DDSCAPS2_CUBEMAP: u32 = 0x200;
+pub const DDSCAPS2_MIPMAPSUBLEVEL: u32 = 0x1_0000;
+/// The face bits of a cube map, +X, -X, +Y, -Y, +Z and -Z from here on
+pub const DDSCAPS2_CUBEMAP_POSITIVEX: u32 = 0x400;
+pub const DDSCAPS2_CUBEMAP_ALLFACES: u32 = 0xFC00;

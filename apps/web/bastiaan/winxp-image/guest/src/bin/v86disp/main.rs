@@ -14,6 +14,7 @@
 #![no_std]
 #![no_main]
 
+mod d3d;
 mod ddraw;
 mod gdi;
 
@@ -111,6 +112,7 @@ pub(crate) struct Pdev {
     pub commands: *mut u32,
     pub clips: *mut Rect,
     pub rects: *mut Rect,
+    pub d3d: d3d::D3d,
 }
 
 impl Pdev {
