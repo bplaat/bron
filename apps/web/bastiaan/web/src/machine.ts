@@ -50,7 +50,7 @@ export interface Cpu {
     devices: {
         net?: NetworkCard;
         vmware: { port_read32(): number; queue: unknown[] };
-        vga: { svga_width: number; svga_height: number; svga_memory: Uint8Array };
+        vga: { svga_width: number; svga_height: number; svga_bpp: number; svga_memory: Uint8Array };
         ide: { primary: { master: { buffer: AsyncDisk } } };
     };
     write_blob(data: Uint8Array, address: number): void;

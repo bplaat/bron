@@ -180,8 +180,16 @@ export function execute(memory: Memory, words: Uint32Array) {
 
 export class GpuDevice {
     cpu: GpuCpu;
+    // Counters since boot: the commands, those the engine drew by operation, the declined ones of which invalid, the
+    // bytes read from the guest and the scanline reads of DirectDraw's vertical blank waits
     commands = 0;
+    blits = 0;
+    texts = 0;
+    alphas = 0;
     declined = 0;
+    invalid = 0;
+    bytes = 0;
+    scanlines = 0;
 
     constructor(cpu: GpuCpu) {
         this.cpu = cpu;
@@ -201,14 +209,20 @@ export class GpuDevice {
         const bytes = new Uint8Array(length);
         if (!readInto(this.cpu, address, length, bytes)) return V86_GPU_PUNT;
         this.commands++;
+        this.bytes += length;
+        const words = new Uint32Array(bytes.buffer);
         try {
-            execute(this.memory(), new Uint32Array(bytes.buffer));
+            execute(this.memory(), words);
             this.cpu.svga_mark_dirty();
+            if (words[0] === GPU_OP_BLT) this.blits++;
+            else if (words[0] === GPU_OP_TEXT) this.texts++;
+            else this.alphas++;
             return V86_GPU_DONE;
         } catch (error) {
             this.declined++;
             if (error instanceof Punt) return V86_GPU_PUNT;
             if (error instanceof Invalid) {
+                this.invalid++;
                 console.debug('[winxp] invalid display command:', error.message);
                 return V86_GPU_INVALID;
             }
@@ -218,6 +232,7 @@ export class GpuDevice {
 
     // The V86_CMD_GPU_SCANLINE backdoor command: where a 60 Hz display would be now
     scanline(now = performance.now()) {
+        this.scanlines++;
         const height = this.cpu.devices.vga.svga_height || 768;
         const total = height + Math.max(1, Math.round(height * BLANK_SHARE));
         const line = Math.floor(((now % FRAME_MS) / FRAME_MS) * total);

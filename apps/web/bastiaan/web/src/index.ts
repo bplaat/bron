@@ -160,6 +160,48 @@ host.setSize(...guestSize());
 window.addEventListener('resize', resize);
 new ResizeObserver(fitScreen).observe(screen);
 
+// The graphics adapter's counters, totals and the rates of the last second
+const GPU_STATS_INTERVAL = 1000;
+const gpuStats = element('gpu-stats');
+const COUNTERS = [
+    ['commands', 'GPU commands'],
+    ['blits', '  blits'],
+    ['texts', '  text'],
+    ['alphas', '  alpha'],
+    ['declined', '  declined'],
+    ['invalid', '    invalid'],
+    ['bytes', 'data'],
+    ['scanlines', 'scanline reads'],
+] as const;
+let gpuLast = COUNTERS.map(() => 0);
+const amount = (value: number, bytes: boolean) =>
+    bytes
+        ? value >= 1 << 20
+            ? `${(value / (1 << 20)).toFixed(1)} MB`
+            : `${(value / 1024).toFixed(1)} KB`
+        : value.toLocaleString('en-US');
+setInterval(() => {
+    const gpu = host.gpu;
+    const vga = cpu(emulator).devices.vga;
+    const values = COUNTERS.map(([name]) => gpu[name]);
+    const rows = COUNTERS.map(([name, label], i) => {
+        const bytes = name === 'bytes';
+        const rate = (values[i] - gpuLast[i]) / (GPU_STATS_INTERVAL / 1000);
+        return [label, amount(values[i], bytes), `${amount(rate, bytes)}/s`];
+    });
+    rows.push(['mode', `${vga.svga_width}x${vga.svga_height}x${vga.svga_bpp}`, '']);
+    const width = rows
+        .map((row) => row.map((cell) => cell.length))
+        .reduce((a, b) => a.map((n, i) => Math.max(n, b[i])));
+    gpuStats.textContent = rows
+        .map(
+            ([label, total, rate]) =>
+                `${label.padEnd(width[0])}  ${total.padStart(width[1])}  ${rate.padStart(width[2])}`,
+        )
+        .join('\n');
+    gpuLast = values;
+}, GPU_STATS_INTERVAL);
+
 // Reveal the desktop once it runs at the window size and Windows had a moment to repaint, or after a while regardless
 const REVEAL_SETTLE = 800;
 const REVEAL_TIMEOUT = 8000;
