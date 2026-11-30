@@ -36,6 +36,7 @@ export interface NetworkCard {
 export interface Cpu {
     mem8: Uint8Array;
     reg32: Int32Array;
+    wasm_memory: WebAssembly.Memory;
     cr: Int32Array;
     io: {
         ports: { write8: (this: unknown, value: number) => void }[];
@@ -58,6 +59,30 @@ export interface Cpu {
 }
 
 export const cpu = (emulator: V86): Cpu => (emulator as unknown as { v86: { cpu: Cpu } }).v86.cpu;
+
+// v86 hands out its memory, control and general registers as proxies that make a new typed array on every access, which
+// costs the guest's port calls and the host's page walks most of their time. Its CPU gets plain views of the same bytes
+// instead, made again when v86 sets new ones or growing the memory detached their buffer.
+export function patchMemoryViews(emulator: V86) {
+    const target = cpu(emulator);
+    const views = [
+        ['mem8', Uint8Array],
+        ['reg32', Int32Array],
+        ['cr', Int32Array],
+    ] as const;
+    for (const [name, Type] of views) {
+        let { byteOffset, length } = target[name];
+        let view = new Type(0);
+        Object.defineProperty(target, name, {
+            get: () =>
+                view.length || !length ? view : (view = new Type(target.wasm_memory.buffer, byteOffset, length)),
+            set: (value: ArrayLike<number> & ArrayBufferView) => {
+                ({ byteOffset, length } = value);
+                view = new Type(0);
+            },
+        });
+    }
+}
 
 // XP's RTL8029 driver selects register page 3 (Realtek's own, which v86 does not have) and then writes 0xFF, landing
 // in PSTART on page 0: a receive ring that starts past its end (PSTOP) drops every packet, keep the one set up before

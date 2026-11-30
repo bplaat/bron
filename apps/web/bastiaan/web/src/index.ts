@@ -9,7 +9,7 @@ import wasmUrl from 'v86/build/v86.wasm?url';
 import { createBackup, readBackup } from './backup.ts';
 import { requestDevice } from './gpu/d3d/webgpu.ts';
 import { GuestHost, type Clipboard, type Image } from './guest-host.ts';
-import { cpu, DISK_CHUNK_SIZE, MACHINE, patchNetworkCard } from './machine.ts';
+import { cpu, DISK_CHUNK_SIZE, MACHINE, patchMemoryViews, patchNetworkCard } from './machine.ts';
 import { setupVmMenu } from './menu.ts';
 import { saveVmState, SessionStore } from './persist.ts';
 import { setupVmStats } from './stats.ts';
@@ -110,6 +110,7 @@ emulator.add_listener('download-error', () => {
 const host = await new Promise<GuestHost>((resolve) =>
     emulator.add_listener('emulator-loaded', () => resolve(new GuestHost(emulator))),
 );
+patchMemoryViews(emulator);
 patchNetworkCard(emulator);
 // Direct3D, while the snapshot loads; without WebGPU programs find no Direct3D device
 const gpuDevice = requestDevice().then((device) => {
