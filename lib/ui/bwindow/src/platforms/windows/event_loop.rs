@@ -46,7 +46,10 @@ impl PlatformEventLoop {
             }
 
             enable_high_dpi_awareness();
-            InitCommonControls();
+            InitCommonControlsEx(&INITCOMMONCONTROLSEX {
+                dwSize: size_of::<INITCOMMONCONTROLSEX>() as u32,
+                dwICC: ICC_STANDARD_CLASSES,
+            });
 
             let mailbox = Arc::new(Mailbox::new());
             let instance = GetModuleHandleW(null());

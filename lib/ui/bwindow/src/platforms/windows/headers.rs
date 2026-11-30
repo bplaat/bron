@@ -188,9 +188,17 @@ pub(crate) struct WNDCLASSEXW {
 }
 
 // MARK: comctl32.dll
+pub(crate) const ICC_STANDARD_CLASSES: u32 = 0x4000;
+
+#[repr(C)]
+pub(crate) struct INITCOMMONCONTROLSEX {
+    pub(crate) dwSize: u32,
+    pub(crate) dwICC: u32,
+}
+
 #[link(name = "comctl32")]
 unsafe extern "system" {
-    pub(crate) fn InitCommonControls();
+    pub(crate) fn InitCommonControlsEx(picce: *const INITCOMMONCONTROLSEX) -> BOOL;
 }
 
 pub(crate) const TDF_ALLOW_DIALOG_CANCELLATION: u32 = 0x0008;
