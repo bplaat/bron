@@ -226,6 +226,7 @@ static GLuint load_materials(void) {
 @interface VoxelView : NSOpenGLView
 @property(nonatomic, weak) StatsView* statsView;
 - (void)renderFrame;
+- (BOOL)loadWorld;
 @end
 
 @implementation VoxelView {
@@ -307,34 +308,6 @@ static GLuint load_materials(void) {
     glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, _indexBuffer);
     glBufferData(GL_ELEMENT_ARRAY_BUFFER, sizeof(quadIndices), quadIndices, GL_STATIC_DRAW);
 
-    // Generate the world once and keep only its exposed faces on the GPU.
-    WorldInstances world = world_build((uint32_t)clock_gettime_nsec_np(CLOCK_REALTIME));
-    if (world.instances == NULL) {
-        NSLog(@"Could not allocate the voxel faces");
-        [NSApp terminate:nil];
-        return;
-    }
-    _opaqueCount = (GLsizei)world.opaqueCount;
-    _translucentCount = (GLsizei)world.translucentCount;
-    glBindBuffer(GL_ARRAY_BUFFER, _instanceBuffer);
-    glBufferData(GL_ARRAY_BUFFER, (GLsizeiptr)(world.opaqueCount + world.translucentCount) * sizeof(VoxelInstance),
-                 world.instances, GL_STATIC_DRAW);
-    free(world.instances);
-    // Two VAOs select the opaque and water ranges of the same instance buffer.
-    [self configureInstanceAttributesAtOffset:0];
-    glBindVertexArray(_waterArray);
-    glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, _indexBuffer);
-    [self configureInstanceAttributesAtOffset:world.opaqueCount * sizeof(VoxelInstance)];
-    glBindVertexArray(0);
-    self.statsView.faceCount = world.opaqueCount + world.translucentCount;
-    NSLog(@"Visible faces: %lu opaque, %lu water", (unsigned long)world.opaqueCount,
-          (unsigned long)world.translucentCount);
-
-    _materials = load_materials();
-    if (_materials == 0) {
-        [NSApp terminate:nil];
-        return;
-    }
     glUseProgram(_voxelProgram);
     _viewProjectionLocation = glGetUniformLocation(_voxelProgram, "viewProjection");
     _cameraPositionLocation = glGetUniformLocation(_voxelProgram, "cameraPosition");
@@ -351,6 +324,36 @@ static GLuint load_materials(void) {
     glEnable(GL_CULL_FACE);
     glEnable(GL_DEPTH_TEST);
     glDepthFunc(GL_LESS);
+}
+
+// The slow part, done while the view already shows the sky.
+- (BOOL)loadWorld {
+    [self.openGLContext makeCurrentContext];
+    // Generate the world once and keep only its exposed faces on the GPU.
+    WorldInstances world = world_build((uint32_t)clock_gettime_nsec_np(CLOCK_REALTIME));
+    if (world.instances == NULL) {
+        NSLog(@"Could not allocate the voxel faces");
+        return NO;
+    }
+    _opaqueCount = (GLsizei)world.opaqueCount;
+    _translucentCount = (GLsizei)world.translucentCount;
+    glBindBuffer(GL_ARRAY_BUFFER, _instanceBuffer);
+    glBufferData(GL_ARRAY_BUFFER, (GLsizeiptr)(world.opaqueCount + world.translucentCount) * sizeof(VoxelInstance),
+                 world.instances, GL_STATIC_DRAW);
+    free(world.instances);
+    // Two VAOs select the opaque and water ranges of the same instance buffer.
+    glBindVertexArray(_opaqueArray);
+    [self configureInstanceAttributesAtOffset:0];
+    glBindVertexArray(_waterArray);
+    glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, _indexBuffer);
+    [self configureInstanceAttributesAtOffset:world.opaqueCount * sizeof(VoxelInstance)];
+    glBindVertexArray(0);
+    self.statsView.faceCount = world.opaqueCount + world.translucentCount;
+    NSLog(@"Visible faces: %lu opaque, %lu water", (unsigned long)world.opaqueCount,
+          (unsigned long)world.translucentCount);
+
+    _materials = load_materials();
+    return _materials != 0;
 }
 
 - (void)configureInstanceAttributesAtOffset:(size_t)offset {
@@ -423,26 +426,29 @@ static GLuint load_materials(void) {
     glBindVertexArray(_skyArray);
     glDrawArrays(GL_TRIANGLES, 0, 3);
 
-    glEnable(GL_DEPTH_TEST);
-    glEnable(GL_CULL_FACE);
-    glUseProgram(_voxelProgram);
-    glUniformMatrix4fv(_viewProjectionLocation, 1, GL_FALSE, (const GLfloat*)&viewProjection);
-    glUniform3f(_cameraPositionLocation, eye.x, eye.y, eye.z);
-    glUniform1f(glGetUniformLocation(_voxelProgram, "fogStart"), 120.0f * camera.scale);
-    glUniform1f(glGetUniformLocation(_voxelProgram, "fogEnd"), 300.0f * camera.scale);
-    glActiveTexture(GL_TEXTURE0);
-    glBindTexture(GL_TEXTURE_2D_ARRAY, _materials);
-    glBindVertexArray(_opaqueArray);
-    glDrawElementsInstanced(GL_TRIANGLES, 6, GL_UNSIGNED_SHORT, 0, _opaqueCount);
-    // Blend water after opaque faces and keep its depth writes disabled.
-    if (_translucentCount > 0) {
-        glEnable(GL_BLEND);
-        glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
-        glDepthMask(GL_FALSE);
-        glBindVertexArray(_waterArray);
-        glDrawElementsInstanced(GL_TRIANGLES, 6, GL_UNSIGNED_SHORT, 0, _translucentCount);
-        glDepthMask(GL_TRUE);
-        glDisable(GL_BLEND);
+    // Until the world is loaded only the sky is drawn.
+    if (_materials != 0) {
+        glEnable(GL_DEPTH_TEST);
+        glEnable(GL_CULL_FACE);
+        glUseProgram(_voxelProgram);
+        glUniformMatrix4fv(_viewProjectionLocation, 1, GL_FALSE, (const GLfloat*)&viewProjection);
+        glUniform3f(_cameraPositionLocation, eye.x, eye.y, eye.z);
+        glUniform1f(glGetUniformLocation(_voxelProgram, "fogStart"), 120.0f * camera.scale);
+        glUniform1f(glGetUniformLocation(_voxelProgram, "fogEnd"), 300.0f * camera.scale);
+        glActiveTexture(GL_TEXTURE0);
+        glBindTexture(GL_TEXTURE_2D_ARRAY, _materials);
+        glBindVertexArray(_opaqueArray);
+        glDrawElementsInstanced(GL_TRIANGLES, 6, GL_UNSIGNED_SHORT, 0, _opaqueCount);
+        // Blend water after opaque faces and keep its depth writes disabled.
+        if (_translucentCount > 0) {
+            glEnable(GL_BLEND);
+            glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+            glDepthMask(GL_FALSE);
+            glBindVertexArray(_waterArray);
+            glDrawElementsInstanced(GL_TRIANGLES, 6, GL_UNSIGNED_SHORT, 0, _translucentCount);
+            glDepthMask(GL_TRUE);
+            glDisable(GL_BLEND);
+        }
     }
     glBindVertexArray(0);
     [self.openGLContext flushBuffer];
@@ -538,6 +544,17 @@ static GLuint load_materials(void) {
     [self.window makeKeyAndOrderFront:nil];
     [self.window makeFirstResponder:self.voxelView];
     [self updatePausedState];
+
+    // Show the sky first and load the world once that frame is on screen.
+    [self.voxelView display];
+    [self performSelector:@selector(loadWorld) withObject:nil afterDelay:0];
+}
+
+// AppKit has no public busy cursor, the system shows its own when this takes long.
+- (void)loadWorld {
+    if (![self.voxelView loadWorld]) {
+        [NSApp terminate:nil];
+    }
 }
 
 - (void)windowDidChangeOcclusionState:(NSNotification*)notification {

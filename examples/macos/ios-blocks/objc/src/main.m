@@ -209,6 +209,8 @@ static id<MTLTexture> load_materials(id<MTLDevice> device, id<MTLCommandQueue> c
 
 @interface Renderer : NSObject <MTKViewDelegate>
 - (nullable instancetype)initWithView:(MTKView*)view statsView:(StatsLabel*)statsView;
+@property(nonatomic, readonly) BOOL loaded;
+- (BOOL)loadWorld;
 @end
 
 @implementation Renderer {
@@ -298,10 +300,26 @@ static id<MTLTexture> load_materials(id<MTLDevice> device, id<MTLCommandQueue> c
     _vertexBuffer = [device newBufferWithBytes:vertices length:sizeof(vertices) options:MTLResourceStorageModeShared];
     _indexBuffer = [device newBufferWithBytes:indices length:sizeof(indices) options:MTLResourceStorageModeShared];
 
+    MTLSamplerDescriptor* samplerDescriptor = [MTLSamplerDescriptor new];
+    samplerDescriptor.minFilter = MTLSamplerMinMagFilterLinear;
+    samplerDescriptor.magFilter = MTLSamplerMinMagFilterNearest;
+    samplerDescriptor.mipFilter = MTLSamplerMipFilterLinear;
+    samplerDescriptor.maxAnisotropy = 8;
+    _sampler = [device newSamplerStateWithDescriptor:samplerDescriptor];
+    if (_opaqueDepthState == nil || _vertexBuffer == nil || _indexBuffer == nil || _sampler == nil) {
+        NSLog(@"Could not create Metal render resources");
+        return nil;
+    }
+    return self;
+}
+
+// The slow part, done while the view already shows the sky.
+- (BOOL)loadWorld {
+    id<MTLDevice> device = _commandQueue.device;
     WorldInstances world = world_build((uint32_t)clock_gettime_nsec_np(CLOCK_REALTIME));
     if (world.instances == NULL) {
         NSLog(@"Could not allocate the voxel faces");
-        return nil;
+        return NO;
     }
     _opaqueCount = world.opaqueCount;
     _translucentCount = world.translucentCount;
@@ -309,29 +327,19 @@ static id<MTLTexture> load_materials(id<MTLDevice> device, id<MTLCommandQueue> c
                                           length:(_opaqueCount + _translucentCount) * sizeof(VoxelInstance)
                                          options:MTLResourceStorageModeShared];
     free(world.instances);
-    statsView.faceCount = _opaqueCount + _translucentCount;
-    NSLog(@"Visible faces: %lu opaque, %lu water", (unsigned long)_opaqueCount, (unsigned long)_translucentCount);
-    if (_opaqueDepthState == nil || _vertexBuffer == nil || _indexBuffer == nil || _instanceBuffer == nil) {
-        NSLog(@"Could not create Metal render resources");
-        return nil;
+    if (_instanceBuffer == nil) {
+        NSLog(@"Could not create the Metal instance buffer");
+        return NO;
     }
+    _statsView.faceCount = _opaqueCount + _translucentCount;
+    NSLog(@"Visible faces: %lu opaque, %lu water", (unsigned long)_opaqueCount, (unsigned long)_translucentCount);
 
     _materials = load_materials(device, _commandQueue);
-    if (_materials == nil) {
-        return nil;
-    }
+    return _materials != nil;
+}
 
-    MTLSamplerDescriptor* samplerDescriptor = [MTLSamplerDescriptor new];
-    samplerDescriptor.minFilter = MTLSamplerMinMagFilterLinear;
-    samplerDescriptor.magFilter = MTLSamplerMinMagFilterNearest;
-    samplerDescriptor.mipFilter = MTLSamplerMipFilterLinear;
-    samplerDescriptor.maxAnisotropy = 8;
-    _sampler = [device newSamplerStateWithDescriptor:samplerDescriptor];
-    if (_sampler == nil) {
-        NSLog(@"Could not create Metal sampler");
-        return nil;
-    }
-    return self;
+- (BOOL)loaded {
+    return _materials != nil;
 }
 
 - (void)mtkView:(MTKView*)view drawableSizeWillChange:(CGSize)size {
@@ -396,22 +404,25 @@ static id<MTLTexture> load_materials(id<MTLDevice> device, id<MTLCommandQueue> c
         [encoder setDepthStencilState:_skyDepthState];
         [encoder drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:0 vertexCount:3];
 
-        // The cube faces are wound counter-clockwise when seen from outside.
-        [encoder setFrontFacingWinding:MTLWindingCounterClockwise];
-        [encoder setCullMode:MTLCullModeBack];
-        [encoder setVertexBuffer:_vertexBuffer offset:0 atIndex:BufferIndexVertices];
-        [encoder setVertexBuffer:_instanceBuffer offset:0 atIndex:BufferIndexInstances];
-        [encoder setVertexBytes:&uniforms length:sizeof(uniforms) atIndex:BufferIndexUniforms];
-        [encoder setFragmentTexture:_materials atIndex:TextureIndexMaterials];
-        [encoder setFragmentSamplerState:_sampler atIndex:SamplerIndexMaterials];
+        // Until the world is loaded only the sky is drawn.
+        if (_materials != nil) {
+            // The cube faces are wound counter-clockwise when seen from outside.
+            [encoder setFrontFacingWinding:MTLWindingCounterClockwise];
+            [encoder setCullMode:MTLCullModeBack];
+            [encoder setVertexBuffer:_vertexBuffer offset:0 atIndex:BufferIndexVertices];
+            [encoder setVertexBuffer:_instanceBuffer offset:0 atIndex:BufferIndexInstances];
+            [encoder setVertexBytes:&uniforms length:sizeof(uniforms) atIndex:BufferIndexUniforms];
+            [encoder setFragmentTexture:_materials atIndex:TextureIndexMaterials];
+            [encoder setFragmentSamplerState:_sampler atIndex:SamplerIndexMaterials];
 
-        [encoder setRenderPipelineState:_opaquePipelineState];
-        [encoder setDepthStencilState:_opaqueDepthState];
-        [self drawVoxelsWithEncoder:encoder instanceCount:_opaqueCount baseInstance:0];
-        if (_translucentCount > 0) {
-            [encoder setRenderPipelineState:_translucentPipelineState];
-            [encoder setDepthStencilState:_translucentDepthState];
-            [self drawVoxelsWithEncoder:encoder instanceCount:_translucentCount baseInstance:_opaqueCount];
+            [encoder setRenderPipelineState:_opaquePipelineState];
+            [encoder setDepthStencilState:_opaqueDepthState];
+            [self drawVoxelsWithEncoder:encoder instanceCount:_opaqueCount baseInstance:0];
+            if (_translucentCount > 0) {
+                [encoder setRenderPipelineState:_translucentPipelineState];
+                [encoder setDepthStencilState:_translucentDepthState];
+                [self drawVoxelsWithEncoder:encoder instanceCount:_translucentCount baseInstance:_opaqueCount];
+            }
         }
 
         [encoder endEncoding];
@@ -501,6 +512,18 @@ static id<MTLTexture> load_materials(id<MTLDevice> device, id<MTLCommandQueue> c
     }
     [self updateFrameRate];
     [self setRenderingPaused:self.view.window.windowScene.activationState != UISceneActivationStateForegroundActive];
+
+    // Show the sky first and load the world once that frame is on screen.
+    if (!self.renderer.loaded) {
+        [self.metalView draw];
+        [self performSelector:@selector(loadWorld) withObject:nil afterDelay:0];
+    }
+}
+
+- (void)loadWorld {
+    if (![self.renderer loadWorld]) {
+        NSLog(@"Could not load the blocks world");
+    }
 }
 
 - (void)updateFrameRate {
