@@ -577,7 +577,10 @@ unsafe fn blt(pdev: &mut Pdev, data: &DdBltData) -> Option<()> {
             | DDBLT_DDFX
             | 0x0100_0000 // DDBLT_WAIT
             | 0x0800_0000 // DDBLT_DONOTWAIT
-            | 0x200; // DDBLT_ASYNC
+            | 0x200 // DDBLT_ASYNC
+            // Direct3D 8 marks the blits of a Present, without them the runtime copies the frame itself
+            | 0x1000_0000 // DDBLT_PRESENTATION
+            | 0x2000_0000; // DDBLT_LAST_PRESENTATION
         if flags & !supported != 0 {
             return None;
         }
