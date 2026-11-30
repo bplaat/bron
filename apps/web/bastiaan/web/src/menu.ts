@@ -9,6 +9,8 @@ const STATS_PREFERENCE = 'winxp-show-stats';
 
 interface VmActions {
     reset: (disk: boolean) => void;
+    download: () => void;
+    load: () => void;
 }
 
 export function setupVmMenu(actions: VmActions, updateStats: (visible: boolean) => void) {
@@ -57,6 +59,8 @@ export function setupVmMenu(actions: VmActions, updateStats: (visible: boolean) 
     });
     hideStats.addEventListener('keydown', (event) => event.stopPropagation());
     const commands = {
+        'vm-menu-download': actions.download,
+        'vm-menu-load': actions.load,
         'vm-menu-reset': () => actions.reset(false),
         'vm-menu-disk': () => actions.reset(true),
     };

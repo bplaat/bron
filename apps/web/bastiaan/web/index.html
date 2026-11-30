@@ -426,9 +426,13 @@
                 Show stats for nerds
             </button>
             <hr role="separator" />
+            <button type="button" role="menuitem" id="vm-menu-download" tabindex="-1">Download VM backup</button>
+            <button type="button" role="menuitem" id="vm-menu-load" tabindex="-1">Load VM backup</button>
+            <hr role="separator" />
             <button type="button" role="menuitem" id="vm-menu-reset" tabindex="-1">Reset virtual machine</button>
             <button type="button" role="menuitem" id="vm-menu-disk" tabindex="-1">Reset hard disk</button>
         </div>
+        <input id="vm-backup-file" type="file" accept=".winxp" hidden />
 
         <div id="balloon" role="status" aria-live="polite">
             <div id="balloon-title" class="balloon-title"></div>

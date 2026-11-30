@@ -6,11 +6,12 @@
 
 import { V86, type V86Options } from 'v86';
 import wasmUrl from 'v86/build/v86.wasm?url';
+import { createBackup, readBackup } from './backup.ts';
 import { requestDevice } from './gpu/d3d/webgpu.ts';
 import { GuestHost, type Clipboard, type Image } from './guest-host.ts';
 import { cpu, DISK_CHUNK_SIZE, MACHINE, patchNetworkCard } from './machine.ts';
 import { setupVmMenu } from './menu.ts';
-import { SessionStore } from './persist.ts';
+import { saveVmState, SessionStore } from './persist.ts';
 import { setupVmStats } from './stats.ts';
 import './index.css';
 
@@ -121,6 +122,7 @@ const hda = cpu(emulator).devices.ide.primary.master.buffer;
 const stats = setupVmStats(emulator, host, disk.size, !!RELAY_URL);
 let sessionBusy = false;
 let pendingSave: Promise<void> | undefined;
+const backupFile = document.querySelector<HTMLInputElement>('#vm-backup-file')!;
 
 async function captureGraphics() {
     await host.gpu.d3d.surfaces.settle();
@@ -164,6 +166,74 @@ async function resetMachine(disk: boolean) {
     }
 }
 
+async function downloadBackup() {
+    if (sessionBusy) return;
+    sessionBusy = true;
+    notify('Preparing VM backup', 'Saving the machine state and hard disk changes.', { sticky: true });
+    try {
+        await pendingSave;
+        const running = emulator.is_running();
+        let graphics: unknown;
+        let state: ArrayBuffer;
+        try {
+            await emulator.stop();
+            graphics = await captureGraphics();
+            state = await saveVmState(emulator, hda, true);
+        } finally {
+            if (running) await emulator.run();
+        }
+        const backup = await createBackup(disk.build, state, graphics);
+        const url = URL.createObjectURL(backup);
+        const date = new Date().toISOString().slice(0, 19).replaceAll(':', '-');
+        const filename = `windows-xp-${date}.winxp`;
+        const download = () => {
+            const link = Object.assign(document.createElement('a'), { href: url, download: filename });
+            document.body.append(link);
+            link.click();
+            link.remove();
+        };
+        download();
+        setTimeout(() => URL.revokeObjectURL(url), 60_000);
+        notify('VM backup ready', 'Click here if the .winxp download did not start.', { onClick: download });
+    } catch (error) {
+        console.warn('Could not export the VM backup', error);
+        notify('Download failed', 'The VM backup could not be created. Please try again.');
+    } finally {
+        sessionBusy = false;
+    }
+}
+
+function chooseBackup() {
+    if (sessionBusy) return;
+    if (sessions) backupFile.click();
+    else notify('Load unavailable', 'Allow browser storage to load a VM backup.');
+}
+
+backupFile.addEventListener('change', async () => {
+    const file = backupFile.files?.[0];
+    backupFile.value = '';
+    if (!file || !sessions || sessionBusy) return;
+    sessionBusy = true;
+    let reloading = false;
+    notify('Checking VM backup', file.name, { sticky: true });
+    try {
+        const backup = await readBackup(file, disk.build);
+        if (!window.confirm('Load VM backup?\n\nThis will replace the current machine state and hard disk changes.')) {
+            balloon.classList.remove('is-visible');
+            return;
+        }
+        await pendingSave;
+        await sessions.replace(backup);
+        location.reload();
+        reloading = true;
+    } catch (error) {
+        console.warn('Could not load the VM backup', error);
+        notify('Load failed', error instanceof Error ? error.message : 'The backup could not be loaded.');
+    } finally {
+        if (!reloading) sessionBusy = false;
+    }
+});
+
 if (sessions && session) {
     sessions.restore(hda, session.chunks);
     // The Direct3D contexts of the session need the WebGPU device again
@@ -195,7 +265,7 @@ if (sessions) {
     document.addEventListener('visibilitychange', () => document.visibilityState === 'hidden' && save());
     setInterval(() => document.visibilityState === 'visible' && save(), SAVE_INTERVAL);
 }
-setupVmMenu({ reset: resetMachine }, stats.setVisible);
+setupVmMenu({ reset: resetMachine, download: downloadBackup, load: chooseBackup }, stats.setVisible);
 
 // Follow the window size: the guest switches to it, smaller windows scale the guest down
 function guestSize(): [number, number] {

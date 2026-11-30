@@ -44,12 +44,44 @@ const committed = (tx: IDBTransaction) =>
 async function transform(
     data: ArrayBuffer | Uint8Array<ArrayBuffer>,
     Stream: typeof CompressionStream | typeof DecompressionStream,
+    expectedSize?: number,
 ) {
-    const stream = new Blob([data]).stream().pipeThrough(new Stream('gzip'));
+    let stream = new Blob([data]).stream().pipeThrough(new Stream('gzip'));
+    if (expectedSize !== undefined) {
+        let remaining = expectedSize;
+        stream = stream.pipeThrough(
+            new TransformStream<Uint8Array<ArrayBuffer>, Uint8Array<ArrayBuffer>>({
+                transform(chunk, controller) {
+                    remaining -= chunk.byteLength;
+                    if (remaining < 0) throw new Error('The backup state is larger than declared.');
+                    controller.enqueue(chunk);
+                },
+                flush() {
+                    if (remaining !== 0) throw new Error('The backup state is incomplete.');
+                },
+            }),
+        );
+    }
     return new Uint8Array(await new Response(stream).arrayBuffer());
 }
-const compress = (data: ArrayBuffer | Uint8Array<ArrayBuffer>) => transform(data, CompressionStream);
-const decompress = (data: Uint8Array<ArrayBuffer>) => transform(data, DecompressionStream);
+export const compress = (data: ArrayBuffer | Uint8Array<ArrayBuffer>) => transform(data, CompressionStream);
+export const decompress = (data: Uint8Array<ArrayBuffer>, expectedSize?: number) =>
+    transform(data, DecompressionStream, expectedSize);
+
+// Keep the guest's MAC in snapshots, even when v86 translates it to a different address for this page.
+export async function saveVmState(emulator: V86, disk: AsyncDisk, includeDisk: boolean) {
+    const net = cpu(emulator).devices.net;
+    const mac = net?.mac;
+    const diskState = disk.get_state;
+    if (!includeDisk) disk.get_state = () => [[]];
+    if (net?.mac_address_in_state) net.mac = net.mac_address_in_state;
+    try {
+        return await emulator.save_state();
+    } finally {
+        disk.get_state = diskState;
+        if (net && mac) net.mac = mac;
+    }
+}
 
 export class SessionStore {
     db: IDBDatabase;
@@ -97,15 +129,23 @@ export class SessionStore {
         };
     }
 
-    async clear() {
+    async replace(backup?: { state: Uint8Array<ArrayBuffer>; gpu: unknown }) {
         const tx = this.db.transaction(STORES, 'readwrite');
         const state = tx.objectStore('state');
         const generation = state.get(DISK_GENERATION) as IDBRequest<number | undefined>;
         generation.onsuccess = () => {
             STORES.forEach((store) => tx.objectStore(store).clear());
             state.put((generation.result ?? 0) + 1, DISK_GENERATION);
+            if (backup) {
+                state.put(backup.state, 'state');
+                state.put(backup.gpu, 'gpu');
+            }
         };
         await committed(tx);
+    }
+
+    clear() {
+        return this.replace();
     }
 
     // Disk chunks with blocks written since the last save
@@ -155,8 +195,7 @@ export class SessionStore {
         this.saving = true;
         const running = emulator.is_running();
         try {
-            // Capture state and changed chunks at the same instant, leave the disk out of the state. The network card
-            // keeps the guest's MAC: with MAC translation v86 would store this page's random one, which Windows never saw
+            // Capture state and changed chunks at the same instant, storing disk writes separately.
             let state: ArrayBuffer;
             let tables: unknown;
             let dirty: number[];
@@ -164,17 +203,7 @@ export class SessionStore {
             if (running) await emulator.stop();
             try {
                 tables = await gpu();
-                const net = cpu(emulator).devices.net;
-                const mac = net?.mac;
-                const diskState = this.disk.get_state;
-                this.disk.get_state = () => [[]];
-                if (net?.mac_address_in_state) net.mac = net.mac_address_in_state;
-                try {
-                    state = await emulator.save_state();
-                } finally {
-                    this.disk.get_state = diskState;
-                    if (net && mac) net.mac = mac;
-                }
+                state = await saveVmState(emulator, this.disk, false);
                 dirty = [...this.dirty];
                 this.dirty.clear();
                 chunks = dirty.map((index) => this.readChunk(index));
