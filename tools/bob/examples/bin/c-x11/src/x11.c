@@ -1473,8 +1473,7 @@ int x11_poll_event(x11_connection_t* conn, x11_event_t* event, int32_t timeout_m
 }
 
 bool x11_has_event_pending(x11_connection_t* conn) {
-    struct pollfd pfd = {.fd = conn->fd, .events = POLLIN};
-    return poll(&pfd, 1, 0) > 0;
+    return poll(&(struct pollfd){.fd = conn->fd, .events = POLLIN}, 1, 0) > 0;
 }
 
 uint32_t x11_sync_create_counter(x11_connection_t* conn) {
