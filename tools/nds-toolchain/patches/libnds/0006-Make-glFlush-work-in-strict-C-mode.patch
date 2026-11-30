@@ -1,0 +1,22 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Codex <codex@openai.com>
+Date: Mon, 30 Nov 2026 21:33:49 +0100
+Subject: [PATCH] Make the glFlush compiler barrier work in strict C mode
+
+Use the reserved spelling for inline assembly so C23 callers can
+include nds.h without enabling GNU language mode.
+---
+ include/nds/arm9/videoGL.h | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/include/nds/arm9/videoGL.h b/include/nds/arm9/videoGL.h
+--- a/include/nds/arm9/videoGL.h
++++ b/include/nds/arm9/videoGL.h
+@@ -721,6 +721,6 @@
+ \brief Waits for a Vblank and swaps the buffers(like swiWaitForVBlank), but lets you specify some 3D options<BR>
+ <A HREF="http://problemkaputt.de/gbatek.htm#ds3ddisplaycontrol">GBATEK http://problemkaputt.de/gbatek.htm#ds3ddisplaycontrol</A>
+ \param mode flags from GLFLUSH_ENUM for enabling Y-sorting of translucent polygons and W-Buffering of all vertices*/
+-void glFlush(u32 mode) { asm volatile("" ::: "memory"); GFX_FLUSH = mode; }
++void glFlush(u32 mode) { __asm__ volatile("" ::: "memory"); GFX_FLUSH = mode; }
+
+ GL_STATIC_INL

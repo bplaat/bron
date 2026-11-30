@@ -11,4 +11,4 @@ TOOLCHAIN := ../..
 include ../../nds.mk
 
 # Without builtins, so the C library is tested instead of what the compiler works out itself
-CFLAGS += -std=gnu23 -Wextra -fno-builtin
+CFLAGS += -std=c23 -Wextra -fno-builtin

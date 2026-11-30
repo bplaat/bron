@@ -1,6 +1,7 @@
 // Tests the toolchain on the DS: the startup code, the C library, compiler-rt, calico, libdvm
 // and ndstool. `build.sh test` reads the results from RAM, they also go to test.txt on the SD card.
 
+#include <alloca.h>
 #include <assert.h>
 #include <dirent.h>
 #include <errno.h>
@@ -183,7 +184,7 @@ static void test_stdlib(void) {
     CHECK(strtof("0e999", NULL) == 0 && strtof("x1", &end) == 0 && !strcmp(end, "x1"));
     errno = 0;
     CHECK(isinf(strtof("1e39", NULL)) && errno == ERANGE);
-    // alloca from stdlib.h like glibc's, and the byte order from sys/types.h
+    // Stack allocation and the byte order from sys/types.h
     char* stack = alloca(64);
     stack[63] = 1;
     CHECK(stack[63] == 1 && BYTE_ORDER == LITTLE_ENDIAN);
