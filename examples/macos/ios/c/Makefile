@@ -11,7 +11,7 @@ all: $(BINARY)
 
 $(BINARY): $(wildcard src/* src/assets/*) Info.plist
 	mkdir -p "$(APP)"
-	clang -Wall -Wextra -Werror -Wno-cast-function-type-mismatch \
+	clang -std=c23 -Wall -Wextra -Werror -Wno-cast-function-type-mismatch \
 		--target=arm64-apple-ios15-simulator src/main.c \
 		-isysroot "$(SDK)" \
 		-framework Foundation -framework UIKit -o "$(BINARY)"

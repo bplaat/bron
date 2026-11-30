@@ -10,7 +10,7 @@ all: $(BINARY)
 
 $(BINARY): $(wildcard src/* src/assets/*) Info.plist Entitlements.plist
 	mkdir -p "$(APP)/Contents/MacOS"
-	clang -x objective-c -fobjc-arc -mmacosx-version-min="$(MINIMUM_VERSION)" -Wall -Wextra -Werror \
+	clang -x objective-c -std=c23 -fobjc-arc -mmacosx-version-min="$(MINIMUM_VERSION)" -Wall -Wextra -Werror \
 		src/main.m -framework Cocoa -o "$(BINARY)"
 	plutil -convert binary1 -o "$(APP)/Contents/Info.plist" Info.plist
 	codesign --force --sign - --entitlements Entitlements.plist --options runtime "$(APP)"
