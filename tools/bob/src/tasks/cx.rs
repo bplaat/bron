@@ -235,7 +235,7 @@ pub(crate) fn generate_c_tasks(bobje: &Bobje, executor: &mut ExecutorBuilder) {
         inputs.push(source_file.clone());
         executor.add_task_cmd(
             format!(
-                "{} -c {} --std=c11 {} -o {}",
+                "{} -c {} --std=c23 {} -o {}",
                 vars.cc, vars.cflags, source_file, object_file
             ),
             inputs,
@@ -287,7 +287,7 @@ pub(crate) fn generate_objc_tasks(bobje: &Bobje, executor: &mut ExecutorBuilder)
         inputs.push(source_file.clone());
         executor.add_task_cmd(
             format!(
-                "{} -x objective-c -fobjc-arc -c {} --std=c11 {} -o {}",
+                "{} -x objective-c -fobjc-arc -c {} --std=c23 {} -o {}",
                 vars.cc, vars.cflags, source_file, object_file
             ),
             inputs,
