@@ -161,5 +161,5 @@ WebGPU of the `webgpu` package. It draws every GDI case into a DIB section, whic
 through the display driver, in 32 and 16 bpp, and compares them. Then DirectDraw in 8, 16 and 32 bpp: fills, copies,
 color keys, stretching, mirroring, overlap, vertical blanks, flips and palettes, with the shown picture checked by the
 page. Then Direct3D 8.1 and 7 in 32 and 16 bpp: transforms, lighting, textures, stages, blending, fog, stencil, buffers,
-point sprites, vertex blending, streams, tweening, cube maps and color keys, read back through locks. It takes a few
-minutes and fails on any difference.
+point sprites, vertex blending, streams, tweening, cube maps and color keys, read back through locks, and presented
+in a maximized window. It takes a few minutes and fails on any difference.

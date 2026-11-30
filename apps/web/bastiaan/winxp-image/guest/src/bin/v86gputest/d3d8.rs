@@ -6,7 +6,7 @@
 
 //! The Direct3D 8 cases with the fixed function pipeline: each draws into the lockable back buffer
 //! of a small window and reads its pixels back through a lock, at the desktop's 32 and 16 bpp. The
-//! last one presents, and the page checks the shown picture.
+//! last one presents, and the page checks the shown picture, like it does for a maximized window.
 
 use std::ffi::c_void;
 use std::ptr;
@@ -15,7 +15,7 @@ use v86::win32::*;
 
 use crate::d3d::*;
 use crate::ddraw::Object;
-use crate::{Report, create_window, destroy_window, settle};
+use crate::{Report, create_window, destroy_window, set_mode, settle};
 
 const D3D_SDK_VERSION: u32 = 220;
 const D3DADAPTER_DEFAULT: u32 = 0;
@@ -465,7 +465,7 @@ unsafe fn create_texture(device: *mut Object) -> *mut Object {
 /// # Safety
 ///
 /// The window is ours.
-unsafe fn open(hwnd: HWND, bpp: u32) -> Result<Test, String> {
+unsafe fn open(hwnd: HWND, bpp: u32, width: u32, height: u32) -> Result<Test, String> {
     // SAFETY: COM calls on objects created here, released by close
     unsafe {
         let d3d = Direct3DCreate8(D3D_SDK_VERSION);
@@ -473,8 +473,8 @@ unsafe fn open(hwnd: HWND, bpp: u32) -> Result<Test, String> {
             return Err("Direct3DCreate8 failed".into());
         }
         let mut present = PresentParameters {
-            width: SIZE,
-            height: SIZE,
+            width,
+            height,
             format: if bpp == 16 {
                 D3DFMT_R5G6B5
             } else {
@@ -1372,7 +1372,7 @@ pub fn run(report: &mut Report, bpp: u32) {
     let hwnd = create_window(SIZE as i32, SIZE as i32);
     settle();
     // SAFETY: The window is ours, the test's objects live until close
-    match unsafe { open(hwnd, bpp) } {
+    match unsafe { open(hwnd, bpp, SIZE, SIZE) } {
         // SAFETY: The device lives until close
         Ok(test) => unsafe {
             if test.texture.is_null() {
@@ -1388,6 +1388,66 @@ pub fn run(report: &mut Report, bpp: u32) {
             close(&test);
         },
         Err(error) => report.check(&format!("{bpp} bpp Direct3D device"), Err(error)),
+    }
+    // SAFETY: The test's own window
+    unsafe { destroy_window(hwnd) };
+    settle();
+}
+
+/// Presents a back buffer as wide as the screen, like a maximized window, in a mode whose pitch
+/// isn't a multiple of 8 at 16 bpp, where DirectDraw's own allocation doesn't fit a row in the heap
+pub fn maximized(report: &mut Report, bpp: u32) {
+    let (width, height) = (1366, 768);
+    if !set_mode(width, height, bpp) {
+        report.check(
+            &format!("{bpp} bpp {width}x{height} desktop"),
+            Err("mode change failed".into()),
+        );
+        return;
+    }
+    let hwnd = create_window(width as i32, height as i32);
+    settle();
+    // SAFETY: The window is ours, the test's objects live until close
+    match unsafe { open(hwnd, bpp, width, height) } {
+        // SAFETY: The device lives until close
+        Ok(test) => unsafe {
+            call!(
+                test.device,
+                DEVICE_CLEAR,
+                (u32, *const c_void, u32, u32, f32, u32),
+                0,
+                ptr::null(),
+                D3DCLEAR_TARGET | D3DCLEAR_ZBUFFER,
+                0x00_FF00,
+                1.0,
+                0
+            );
+            let result = call!(
+                test.device,
+                DEVICE_PRESENT,
+                (*const c_void, *const c_void, HWND, *const c_void),
+                ptr::null(),
+                ptr::null(),
+                ptr::null_mut(),
+                ptr::null()
+            );
+            report.check(
+                &format!("{bpp} bpp Direct3D maximized present"),
+                if result == 0 {
+                    Ok(())
+                } else {
+                    Err(format!("Present failed with {result:#x}"))
+                },
+            );
+            settle();
+            report.line(&format!(
+                "CHECK-SCREEN {} {} 00ff00 {bpp} bpp Direct3D maximized",
+                width - 1,
+                height - 1
+            ));
+            close(&test);
+        },
+        Err(error) => report.check(&format!("{bpp} bpp Direct3D maximized device"), Err(error)),
     }
     // SAFETY: The test's own window
     unsafe { destroy_window(hwnd) };
