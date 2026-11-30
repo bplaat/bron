@@ -483,11 +483,10 @@ export class Surfaces {
         surface.gpuNewer = false;
         surface.readback = { fence, write };
         this.readbacks++;
-        // Mapped once the copy is done: Dawn's Node binding crashes mapping buffers that work in flight writes. The
-        // fence completes whatever happens, the CPU's newer writes stay.
-        const copied = device.queue
-            .onSubmittedWorkDone()
-            .then(() => buffer.mapAsync(MapMode.READ))
+        // Mapped once the copy is done, the map waits for it. The fence completes whatever happens, the CPU's newer
+        // writes stay.
+        const copied = buffer
+            .mapAsync(MapMode.READ)
             .then(() => {
                 const level = surface.levels[0];
                 if (!this.all.has(surface) || surface.writes !== writes) return;
