@@ -96,7 +96,8 @@ export function setupVmMenu(actions: VmActions, updateStats: (visible: boolean) 
             ) {
                 event.preventDefault();
                 event.stopImmediatePropagation();
-                menuPoint = [event.clientX, event.clientY];
+                // Like Windows, the pointer sits just inside the menu's corner
+                menuPoint = [event.clientX - 1, event.clientY - 1];
             } else {
                 firstClick = event;
             }
