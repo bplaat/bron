@@ -77,6 +77,27 @@ describe('Direct3D color keys', () => {
 });
 
 describe('Direct3D surfaces', () => {
+    test('a VM reset releases surfaces and their guest handles', () => {
+        const target = surfaces();
+        assert.ok(register(target, GPU_D3D_TEXTURE, GPU_FORMAT_XRGB8888, [0, 16, 4, 4]));
+        target.palettes.set('1:1', new Uint8Array(4));
+        const [surface] = target.all;
+        let destroyed = false;
+        surface.texture = {
+            destroy() {
+                destroyed = true;
+            },
+        } as GPUTexture;
+
+        target.clear();
+
+        assert.ok(destroyed);
+        assert.equal(target.all.size, 0);
+        assert.equal(target.palettes.size, 0);
+        assert.equal(target.find(1, 1), undefined);
+        assert.ok(register(target, GPU_D3D_TEXTURE, GPU_FORMAT_XRGB8888, [0, 16, 4, 4]));
+    });
+
     test('sizes beyond the limits or the VRAM are refused', () => {
         const target = surfaces();
         assert.equal(register(target, GPU_D3D_TEXTURE, GPU_FORMAT_RGB565, [0, 512, 256, 256]), true);

@@ -226,6 +226,11 @@ export class Surfaces {
         this.all.delete(surface);
     }
 
+    clear() {
+        for (const surface of this.all) this.forget(surface);
+        this.palettes.clear();
+    }
+
     // GPU_OP_D3D_DESTROY: by surface local, by local and handle, or all of a local
     destroy(local: number, handle: number, slocal: number) {
         if (slocal) {

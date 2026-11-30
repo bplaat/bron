@@ -282,6 +282,18 @@ export class GuestHost extends EventTarget {
         return performance.now() - this.agentSeen < 2000;
     }
 
+    reset() {
+        this.queue.length = 0;
+        this.clip = [];
+        this.clipCurrent = null;
+        this.agentSeen = -Infinity;
+        this.pointerShape = undefined;
+        this.pointerAt = null;
+        this.mouse = null;
+        this.updatePointer();
+        this.gpu.d3d.reset();
+    }
+
     setSize(width: number, height: number) {
         this.size = ((width & 0xffff) << 16) | (height & 0xffff);
     }
