@@ -829,6 +829,11 @@ fn main() {
     // Until the user resizes or maximizes the window, a changed screen places it again, like the screen size
     // Windows XP follows from the browser. Only the size tells, Windows moves windows along with a new resolution
     let mut placed = window.size();
+    // Windows XP puts a window back to its size from before the screen changed, after the app placed it again
+    let mut replaced: Option<LogicalSize> = None;
+    let same = |a: LogicalSize, b: LogicalSize| {
+        (a.width - b.width).abs() < 1.0 && (a.height - b.height).abs() < 1.0
+    };
 
     event_loop.run(move |event| match event {
         Event::Window(id, event) if id == window_id => match event {
@@ -844,6 +849,11 @@ fn main() {
                 view.request_animation_frame();
             }
             WindowEvent::Resize(size) => {
+                if replaced.take_if(|replaced| same(*replaced, size)).is_some() {
+                    window.set_size(placed);
+                    window.center();
+                    return;
+                }
                 app.resize(size);
                 view.request_redraw();
             }
@@ -860,6 +870,7 @@ fn main() {
                     window.set_size(target);
                     window.center();
                     placed = window.size();
+                    replaced = Some(size);
                 }
             }
             WindowEvent::ThemeChanged(theme) => {
