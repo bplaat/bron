@@ -1,7 +1,7 @@
 .DELETE_ON_ERROR:
 
 triangle.exe: main.c resource.o Makefile
-	tcc -Wall -DUNICODE -D_UNICODE main.c resource.o -ld3d8 -lcomctl32 -o $@
+	tcc -std=c99 -Wall -DUNICODE -D_UNICODE main.c resource.o -ld3d8 -lcomctl32 -o $@
 
 resource.o: resource.rc app.manifest Makefile
 	windres $< $@

@@ -124,7 +124,7 @@ find obj/tcc -maxdepth 1 -name '*.o' \( -name 'runmain.o' -o -name 'bcheck*.o' -
     -exec cp {} Toolchain/sysroot/lib/ \;
 # The interface IDs as libraries, built by TinyCC with the kit's headers
 for library in uuid dxguid; do
-    obj/tcc-bootstrap/i386-win32-tcc -nostdinc -IToolchain/include -IToolchain/sysroot/include \
+    obj/tcc-bootstrap/i386-win32-tcc -std=c99 -nostdinc -IToolchain/include -IToolchain/sysroot/include \
         -IToolchain/sysroot/include/winapi -c "$guids/$library.c" -o "obj/tcc/$library.o"
     obj/tcc-bootstrap/i386-win32-tcc -ar rcs "Toolchain/sysroot/lib/lib$library.a" "obj/tcc/$library.o"
 done
