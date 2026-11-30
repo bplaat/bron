@@ -395,7 +395,7 @@
             </div>
         </div>
 
-        <div id="screen">
+        <div id="screen" tabindex="-1">
             <div></div>
             <canvas></canvas>
         </div>
@@ -413,7 +413,22 @@
         </div>
 
         <div id="activity" title="Loading from the network"></div>
-        <pre id="gpu-stats" aria-hidden="true"></pre>
+        <aside id="vm-stats" aria-labelledby="vm-stats-title" hidden>
+            <header class="vm-stats-header">
+                <h2 id="vm-stats-title">Stats for nerds</h2>
+                <button type="button" id="vm-stats-close" aria-label="Hide stats for nerds">&times;</button>
+            </header>
+            <div id="vm-stats-body"></div>
+        </aside>
+
+        <div id="vm-menu" popover="auto" role="menu" aria-label="Virtual machine">
+            <button type="button" role="menuitemcheckbox" aria-checked="false" id="vm-menu-stats" tabindex="-1">
+                Show stats for nerds
+            </button>
+            <hr role="separator" />
+            <button type="button" role="menuitem" id="vm-menu-reset" tabindex="-1">Reset virtual machine</button>
+            <button type="button" role="menuitem" id="vm-menu-disk" tabindex="-1">Reset hard disk</button>
+        </div>
 
         <div id="balloon" role="status" aria-live="polite">
             <div id="balloon-title" class="balloon-title"></div>

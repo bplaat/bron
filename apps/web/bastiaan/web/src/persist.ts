@@ -14,6 +14,7 @@ import { cpu, type AsyncDisk } from './machine.ts';
 
 const BLOCK_SIZE = 256; // v86's block size for chunked disks
 const STORES = ['state', 'chunks'];
+const DISK_GENERATION = 'disk-generation';
 
 export interface Chunk {
     index: number;
@@ -34,6 +35,12 @@ const request = <T>(req: IDBRequest<T>) =>
         req.onerror = () => reject(req.error);
     });
 
+const committed = (tx: IDBTransaction) =>
+    new Promise<void>((resolve, reject) => {
+        tx.oncomplete = () => resolve();
+        tx.onabort = () => reject(tx.error);
+    });
+
 async function transform(
     data: ArrayBuffer | Uint8Array<ArrayBuffer>,
     Stream: typeof CompressionStream | typeof DecompressionStream,
@@ -51,6 +58,8 @@ export class SessionStore {
     disk!: AsyncDisk;
     blocksPerChunk = 0;
     dirty = new Set<number>();
+    private generation: number | undefined;
+    private invalidated = false;
 
     static async open(build: string) {
         const name = `winxp-${build}`;
@@ -72,11 +81,14 @@ export class SessionStore {
     // Resolves to the saved session or null without a save
     async load(): Promise<Session | null> {
         const tx = this.db.transaction(STORES, 'readonly');
-        const [state, gpu, chunks] = await Promise.all([
-            request<Uint8Array<ArrayBuffer> | undefined>(tx.objectStore('state').get('state')),
-            request<unknown>(tx.objectStore('state').get('gpu')),
+        const store = tx.objectStore('state');
+        const [state, gpu, chunks, generation] = await Promise.all([
+            request<Uint8Array<ArrayBuffer> | undefined>(store.get('state')),
+            request<unknown>(store.get('gpu')),
             request<Chunk[]>(tx.objectStore('chunks').getAll()),
+            request<number | undefined>(store.get(DISK_GENERATION)),
         ]);
+        this.generation = generation;
         if (!state) return null;
         return {
             state: (await decompress(state)).buffer,
@@ -87,8 +99,13 @@ export class SessionStore {
 
     async clear() {
         const tx = this.db.transaction(STORES, 'readwrite');
-        STORES.forEach((store) => tx.objectStore(store).clear());
-        await new Promise((resolve) => (tx.oncomplete = resolve));
+        const state = tx.objectStore('state');
+        const generation = state.get(DISK_GENERATION) as IDBRequest<number | undefined>;
+        generation.onsuccess = () => {
+            STORES.forEach((store) => tx.objectStore(store).clear());
+            state.put((generation.result ?? 0) + 1, DISK_GENERATION);
+        };
+        await committed(tx);
     }
 
     // Disk chunks with blocks written since the last save
@@ -134,7 +151,7 @@ export class SessionStore {
     // `gpu` gives what the page keeps of the guest's Direct3D, taken while the machine stands still before its state:
     // what only the GPU rendered goes into the VRAM first
     async save(emulator: V86, gpu: () => Promise<unknown>) {
-        if (this.saving) return;
+        if (this.saving || this.invalidated) return;
         this.saving = true;
         const running = emulator.is_running();
         try {
@@ -170,13 +187,19 @@ export class SessionStore {
                 chunks.map(async (chunk) => ({ ...chunk, data: await compress(chunk.data) })),
             );
             const tx = this.db.transaction(STORES, 'readwrite');
-            tx.objectStore('state').put(packed, 'state');
-            tx.objectStore('state').put(tables, 'gpu');
-            for (const chunk of packedChunks) tx.objectStore('chunks').put(chunk, chunk.index);
-            await new Promise((resolve, reject) => {
-                tx.oncomplete = resolve;
-                tx.onerror = tx.onabort = () => reject(tx.error);
-            }).catch((error) => {
+            const store = tx.objectStore('state');
+            const generation = store.get(DISK_GENERATION);
+            generation.onsuccess = () => {
+                // A tab that still has the old disk open must not put it back after a reset.
+                if (generation.result !== this.generation) {
+                    this.invalidated = true;
+                    return;
+                }
+                store.put(packed, 'state');
+                store.put(tables, 'gpu');
+                for (const chunk of packedChunks) tx.objectStore('chunks').put(chunk, chunk.index);
+            };
+            await committed(tx).catch((error) => {
                 dirty.forEach((index) => this.dirty.add(index)); // try again next time
                 throw error;
             });

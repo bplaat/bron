@@ -9,7 +9,9 @@ import wasmUrl from 'v86/build/v86.wasm?url';
 import { requestDevice } from './gpu/d3d/webgpu.ts';
 import { GuestHost, type Clipboard, type Image } from './guest-host.ts';
 import { cpu, DISK_CHUNK_SIZE, MACHINE, patchNetworkCard } from './machine.ts';
+import { setupVmMenu } from './menu.ts';
 import { SessionStore } from './persist.ts';
+import { setupVmStats } from './stats.ts';
 import './index.css';
 
 const BASE = 'winxp/';
@@ -116,6 +118,52 @@ const gpuDevice = requestDevice().then((device) => {
 
 // Session: saved when the page is hidden and every few minutes, a click on the notice starts over
 const hda = cpu(emulator).devices.ide.primary.master.buffer;
+const stats = setupVmStats(emulator, host, disk.size, !!RELAY_URL);
+let sessionBusy = false;
+let pendingSave: Promise<void> | undefined;
+
+async function captureGraphics() {
+    await host.gpu.d3d.surfaces.settle();
+    return host.gpu.d3d.snapshot();
+}
+
+async function resetMachine(disk: boolean) {
+    if (sessionBusy) return;
+    const action = disk ? 'Reset hard disk' : 'Reset virtual machine';
+    const consequences = disk
+        ? "This will permanently remove your files and changes from this browser's virtual hard disk."
+        : 'Windows XP will reboot. Unsaved work may be lost. Files on the hard disk will be kept.';
+    if (!window.confirm(`${action}?\n\n${consequences}`)) return;
+
+    sessionBusy = true;
+    await pendingSave;
+    const running = emulator.is_running();
+    let reloading = false;
+    try {
+        await emulator.stop();
+        if (disk) {
+            await sessions?.clear();
+            location.reload();
+            reloading = true;
+            return;
+        }
+        await host.gpu.d3d.surfaces.settle();
+        host.reset();
+        pendingCopy = null;
+        if (RELAY_URL) host.renewNetwork();
+        emulator.restart();
+        stats.resample();
+        await emulator.run();
+        notify('Virtual machine reset', 'Windows XP is restarting.');
+    } catch (error) {
+        if (running) await emulator.run();
+        console.warn(`Could not ${action.toLowerCase()}`, error);
+        notify('Reset failed', 'Your session is still open. Please try again.');
+    } finally {
+        if (!reloading) sessionBusy = false;
+    }
+}
+
 if (sessions && session) {
     sessions.restore(hda, session.chunks);
     // The Direct3D contexts of the session need the WebGPU device again
@@ -125,10 +173,7 @@ if (sessions && session) {
     }
     emulator.run();
     notify('Welcome back', `Your previous session was restored. ${BEST_EFFORT} Click here to start fresh.`, {
-        onClick: async () => {
-            await sessions.clear();
-            location.reload();
-        },
+        onClick: () => resetMachine(true),
     });
 } else if (sessions?.outdated) {
     notify(
@@ -140,16 +185,17 @@ if (sessions && session) {
 if (RELAY_URL) host.renewNetwork();
 if (sessions) {
     sessions.track(hda, DISK_CHUNK_SIZE);
-    const save = () =>
-        sessions
-            .save(emulator, async () => {
-                await host.gpu.d3d.surfaces.settle();
-                return host.gpu.d3d.snapshot();
-            })
-            .catch((error) => console.warn('Could not save the session', error));
+    const save = () => {
+        if (sessionBusy || pendingSave) return;
+        pendingSave = sessions
+            .save(emulator, captureGraphics)
+            .catch((error) => console.warn('Could not save the session', error))
+            .finally(() => (pendingSave = undefined));
+    };
     document.addEventListener('visibilitychange', () => document.visibilityState === 'hidden' && save());
     setInterval(() => document.visibilityState === 'visible' && save(), SAVE_INTERVAL);
 }
+setupVmMenu({ reset: resetMachine }, stats.setVisible);
 
 // Follow the window size: the guest switches to it, smaller windows scale the guest down
 function guestSize(): [number, number] {
@@ -176,51 +222,6 @@ function resize() {
 host.setSize(...guestSize());
 window.addEventListener('resize', resize);
 new ResizeObserver(fitScreen).observe(screen);
-
-// The graphics adapter's counters, totals and the rates of the last second
-const GPU_STATS_INTERVAL = 1000;
-const gpuStats = element('gpu-stats');
-const COUNTERS = [
-    ['commands', 'GPU commands'],
-    ['blits', '  blits'],
-    ['texts', '  text'],
-    ['alphas', '  alpha'],
-    ['declined', '  declined'],
-    ['invalid', '    invalid'],
-    ['bytes', 'data'],
-    ['scanlines', 'scanline reads'],
-    ['draws', 'Direct3D draws'],
-    ['uploads', '  uploads'],
-    ['readbacks', '  readbacks'],
-] as const;
-let gpuLast = COUNTERS.map(() => 0);
-const amount = (value: number, bytes: boolean) =>
-    bytes
-        ? value >= 1 << 20
-            ? `${(value / (1 << 20)).toFixed(1)} MB`
-            : `${(value / 1024).toFixed(1)} KB`
-        : value.toLocaleString('en-US');
-setInterval(() => {
-    const gpu = host.gpu;
-    const vga = cpu(emulator).devices.vga;
-    const values = COUNTERS.map(([name]) => gpu[name]);
-    const rows = COUNTERS.map(([name, label], i) => {
-        const bytes = name === 'bytes';
-        const rate = (values[i] - gpuLast[i]) / (GPU_STATS_INTERVAL / 1000);
-        return [label, amount(values[i], bytes), `${amount(rate, bytes)}/s`];
-    });
-    rows.push(['mode', `${vga.svga_width}x${vga.svga_height}x${vga.svga_bpp}`, '']);
-    const width = rows
-        .map((row) => row.map((cell) => cell.length))
-        .reduce((a, b) => a.map((n, i) => Math.max(n, b[i])));
-    gpuStats.textContent = rows
-        .map(
-            ([label, total, rate]) =>
-                `${label.padEnd(width[0])}  ${total.padStart(width[1])}  ${rate.padStart(width[2])}`,
-        )
-        .join('\n');
-    gpuLast = values;
-}, GPU_STATS_INTERVAL);
 
 // Reveal the desktop once it runs at the window size and Windows had a moment to repaint, or after a while regardless
 const REVEAL_SETTLE = 800;
@@ -368,6 +369,7 @@ let metaKeys: Set<string> | null = null;
 window.addEventListener(
     'keydown',
     (event) => {
+        if (event.target instanceof HTMLElement && event.target.closest('#vm-menu, #vm-stats')) return;
         if (IS_MAC && event.key === 'Meta') {
             event.stopImmediatePropagation();
             event.preventDefault();
