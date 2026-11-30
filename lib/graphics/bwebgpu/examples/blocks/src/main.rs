@@ -11,7 +11,8 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use bcanvas::{Color, OffscreenCanvas, TextAlign, TextBaseline};
 use bwindow::{
-    Event, EventLoop, KeyCode, LogicalInsets, LogicalSize, Theme, WindowBuilder, WindowEvent,
+    CursorIcon, Event, EventLoop, KeyCode, LogicalInsets, LogicalSize, Theme, WindowBuilder,
+    WindowEvent,
 };
 
 mod world;
@@ -744,32 +745,47 @@ fn main() {
         .background_color(BACKGROUND_COLOR)
         .center()
         .build();
-    let mut gpu = Gpu::new(window.attach_content().expect("Attach graphics surface"));
-    gpu.set_safe_area(window.safe_area(), window.size());
-    let started = Instant::now();
+    let mut attachment = Some(window.attach_content().expect("Attach graphics surface"));
+    // The textures and world load in the first frame, so the window shows its background first
+    window.set_cursor(CursorIcon::Progress);
+    let mut gpu = None;
+    let mut started = Instant::now();
     let mut frame_rate = FrameRate::default();
     let window_id = window.id();
 
     window.request_animation_frame();
     event_loop.run(move |event| match event {
         Event::Window(id, WindowEvent::RedrawRequested) if id == window_id => {
+            let gpu = gpu.get_or_insert_with(|| {
+                let mut gpu = Gpu::new(attachment.take().expect("Graphics surface"));
+                gpu.set_safe_area(window.safe_area(), window.size());
+                window.set_cursor(CursorIcon::Default);
+                started = Instant::now();
+                gpu
+            });
             let elapsed = started.elapsed();
             if gpu.render(elapsed.as_secs_f32(), frame_rate.sample(elapsed)) {
                 window.request_animation_frame();
             }
         }
         Event::Window(id, WindowEvent::Resize(size)) if id == window_id => {
-            gpu.resize();
-            gpu.set_safe_area(window.safe_area(), size);
+            if let Some(gpu) = &mut gpu {
+                gpu.resize();
+                gpu.set_safe_area(window.safe_area(), size);
+            }
             window.request_animation_frame();
         }
         Event::Window(id, WindowEvent::ScaleFactorChanged(_)) if id == window_id => {
-            gpu.resize();
-            gpu.set_safe_area(window.safe_area(), window.size());
+            if let Some(gpu) = &mut gpu {
+                gpu.resize();
+                gpu.set_safe_area(window.safe_area(), window.size());
+            }
             window.request_animation_frame();
         }
         Event::Window(id, WindowEvent::SafeAreaChanged(safe_area)) if id == window_id => {
-            gpu.set_safe_area(safe_area, window.size());
+            if let Some(gpu) = &mut gpu {
+                gpu.set_safe_area(safe_area, window.size());
+            }
             window.request_animation_frame();
         }
         Event::Window(id, WindowEvent::KeyDown(event))
