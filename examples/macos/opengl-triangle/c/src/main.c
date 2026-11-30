@@ -212,8 +212,7 @@ static RendererState* renderer_state(id self) {
 
 void renderer_prepare_opengl(id self, SEL cmd) {
     (void)cmd;
-    struct objc_super super = {self, cls("NSOpenGLView")};
-    msg_super_void(&super, sel("prepareOpenGL"));
+    msg_super_void(&(struct objc_super){self, cls("NSOpenGLView")}, sel("prepareOpenGL"));
 
     id context = msg_id0(self, sel("openGLContext"));
     msg_void(context, sel("makeCurrentContext"));
@@ -249,8 +248,7 @@ void renderer_prepare_opengl(id self, SEL cmd) {
 
 void renderer_reshape(id self, SEL cmd) {
     (void)cmd;
-    struct objc_super super = {self, cls("NSOpenGLView")};
-    msg_super_void(&super, sel("reshape"));
+    msg_super_void(&(struct objc_super){self, cls("NSOpenGLView")}, sel("reshape"));
 
     id context = msg_id0(self, sel("openGLContext"));
     msg_void(context, sel("makeCurrentContext"));
@@ -295,8 +293,7 @@ void renderer_dealloc(id self, SEL cmd) {
         }
         free(state);
     }
-    struct objc_super super = {self, cls("NSOpenGLView")};
-    msg_super_void(&super, sel("dealloc"));
+    msg_super_void(&(struct objc_super){self, cls("NSOpenGLView")}, sel("dealloc"));
 }
 
 // MARK: AppDelegate
@@ -396,8 +393,7 @@ void app_delegate_dealloc(id self, SEL cmd) {
     if (window != NULL) {
         msg_void(window, sel("release"));
     }
-    struct objc_super super = {self, cls("NSObject")};
-    msg_super_void(&super, sel("dealloc"));
+    msg_super_void(&(struct objc_super){self, cls("NSObject")}, sel("dealloc"));
 }
 
 // MARK: Main

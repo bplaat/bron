@@ -90,8 +90,7 @@ extern void NSLog(id format, ...);
 // MARK: ViewController
 void view_controller_view_did_load(id self, SEL cmd) {
     (void)cmd;
-    struct objc_super super = {self, cls("UIViewController")};
-    msg_super_void(&super, sel("viewDidLoad"));
+    msg_super_void(&(struct objc_super){self, cls("UIViewController")}, sel("viewDidLoad"));
 
     id view = msg_id0(self, sel("view"));
     msg_void_id(view, sel("setBackgroundColor:"),
@@ -113,8 +112,7 @@ void view_controller_view_did_load(id self, SEL cmd) {
 
 void view_controller_view_will_layout_subviews(id self, SEL cmd) {
     (void)cmd;
-    struct objc_super super = {self, cls("UIViewController")};
-    msg_super_void(&super, sel("viewWillLayoutSubviews"));
+    msg_super_void(&(struct objc_super){self, cls("UIViewController")}, sel("viewWillLayoutSubviews"));
 
     id label;
     object_getInstanceVariable(self, "_label", (void**)&label);
@@ -128,8 +126,7 @@ void view_controller_dealloc(id self, SEL cmd) {
     if (label != NULL) {
         msg_void(label, sel("release"));
     }
-    struct objc_super super = {self, cls("UIViewController")};
-    msg_super_void(&super, sel("dealloc"));
+    msg_super_void(&(struct objc_super){self, cls("UIViewController")}, sel("dealloc"));
 }
 
 // MARK: AppDelegate
@@ -163,8 +160,7 @@ void app_delegate_dealloc(id self, SEL cmd) {
     if (window != NULL) {
         msg_void(window, sel("release"));
     }
-    struct objc_super super = {self, cls("NSObject")};
-    msg_super_void(&super, sel("dealloc"));
+    msg_super_void(&(struct objc_super){self, cls("NSObject")}, sel("dealloc"));
 }
 
 // MARK: Main

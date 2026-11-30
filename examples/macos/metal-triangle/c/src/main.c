@@ -297,8 +297,7 @@ void renderer_dealloc(id self, SEL cmd) {
     if (pipeline_state != NULL) {
         msg_void(pipeline_state, sel("release"));
     }
-    struct objc_super super = {self, cls("NSObject")};
-    msg_super_void(&super, sel("dealloc"));
+    msg_super_void(&(struct objc_super){self, cls("NSObject")}, sel("dealloc"));
 }
 
 // MARK: AppDelegate
@@ -406,8 +405,7 @@ void app_delegate_dealloc(id self, SEL cmd) {
     if (window != NULL) {
         msg_void(window, sel("release"));
     }
-    struct objc_super super = {self, cls("NSObject")};
-    msg_super_void(&super, sel("dealloc"));
+    msg_super_void(&(struct objc_super){self, cls("NSObject")}, sel("dealloc"));
 }
 
 // MARK: Main
