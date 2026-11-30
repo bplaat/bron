@@ -4,19 +4,14 @@
  * SPDX-License-Identifier: MIT
  */
 
-// The 2D engine of the display driver against straightforward reference drawing, the command decoding through
-// guest page tables and the protocol constants against the Rust side
+// The 2D engine of the display driver against straightforward reference drawing
 
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
 import { describe, test } from 'node:test';
-import { alpha, blt, combiner, rop3, text, type Blt, type Memory, type Rect, type Surface } from '../src/gpu/blit.ts';
-import { GpuDevice, type GpuCpu } from '../src/gpu/device.ts';
-import * as protocol from '../src/gpu/protocol.ts';
-import { readLinear, translate } from '../src/guest-memory.ts';
+import { alpha, blt, combiner, rop3, text, type Blt, type Memory } from '../../src/gpu/blit.ts';
+import { GUEST, pixels, rect, surface, VRAM } from './helpers.ts';
 
-const VRAM = 0;
-const GUEST = 1;
+const VRAM_SIZE = 1 << 16;
 
 // A pseudo random sequence, the same on every run
 function random(seed: number) {
@@ -30,7 +25,7 @@ function random(seed: number) {
 }
 
 // VRAM and flat guest memory where linear addresses are physical
-function machine(vramSize = 1 << 16, guestSize = 1 << 16) {
+function machine(vramSize = VRAM_SIZE, guestSize = 1 << 16) {
     const vram = new Uint8Array(vramSize);
     const guest = new Uint8Array(guestSize);
     const memory: Memory = {
@@ -43,23 +38,6 @@ function machine(vramSize = 1 << 16, guestSize = 1 << 16) {
     };
     return { vram, guest, memory };
 }
-
-const surface = (
-    kind: number,
-    address: number,
-    width: number,
-    height: number,
-    bpp: number,
-    pitch?: number,
-): Surface => ({
-    kind,
-    address,
-    pitch: pitch ?? Math.ceil((width * bpp) / 32) * 4,
-    bpp,
-    width,
-    height,
-});
-const rect = (left: number, top: number, right: number, bottom: number): Rect => ({ left, top, right, bottom });
 
 function operation(op: Partial<Blt> & Pick<Blt, 'dst' | 'dstRect'>): Blt {
     return {
@@ -80,35 +58,10 @@ function operation(op: Partial<Blt> & Pick<Blt, 'dst' | 'dstRect'>): Blt {
     };
 }
 
-// Pixels of a surface as numbers, row after row
-function pixels(bytes: Uint8Array, s: Surface) {
-    const out: number[] = [];
-    const view = new DataView(bytes.buffer, bytes.byteOffset);
-    for (let y = 0; y < s.height; y++) {
-        for (let x = 0; x < s.width; x++) {
-            const at = s.address + y * s.pitch + (x * s.bpp) / 8;
-            out.push(s.bpp === 32 ? view.getUint32(at, true) : s.bpp === 16 ? view.getUint16(at, true) : bytes[at]);
-        }
-    }
-    return out;
-}
-
 function fillRandom(bytes: Uint8Array, seed: number) {
     const next = random(seed);
     for (let i = 0; i < bytes.length; i++) bytes[i] = next() * 256;
 }
-
-describe('protocol', () => {
-    test('the constants match guest/src/gpu.rs', () => {
-        const rust = fs.readFileSync(new URL('../../winxp-image/guest/src/gpu.rs', import.meta.url), 'utf8');
-        const constants = [...rust.matchAll(/^pub const (\w+): (?:u32|usize) = ([0-9a-fx_]+);$/gim)];
-        assert.deepEqual(constants.map(([, name]) => name).sort(), Object.keys(protocol).sort());
-        for (const [, name, value] of constants) {
-            const ts = (protocol as Record<string, number>)[name];
-            assert.equal(ts >>> 0, Number(value.replaceAll('_', '')), name);
-        }
-    });
-});
 
 describe('ROP3', () => {
     test('the common ROPs equal the truth table', () => {
@@ -370,99 +323,5 @@ describe('text and alpha', () => {
             clips: [rect(0, 0, 1, 1)],
         });
         assert.equal(pixels(vram, dst)[0] & 0xffffff, 0x330033);
-    });
-});
-
-describe('device', () => {
-    // A machine without paging, so linear addresses are physical
-    function cpu(): GpuCpu & { dirty: number } {
-        const state = {
-            mem8: new Uint8Array(1 << 20),
-            cr: new Int32Array(8),
-            devices: { vga: { svga_memory: new Uint8Array(1 << 16), svga_height: 768 } },
-            dirty: 0,
-            svga_mark_dirty() {
-                state.dirty++;
-            },
-        };
-        return state;
-    }
-
-    const surfaceWords = (s: Surface) => [s.kind, s.address, s.pitch >>> 0, s.bpp, s.width, s.height];
-    const rectWords = (r: Rect) => [r.left, r.top, r.right, r.bottom].map((v) => v >>> 0);
-
-    test('decodes a blit like the driver encodes it', () => {
-        const machine = cpu();
-        const dst = surface(VRAM, 0, 4, 2, 32);
-        const src = surface(GUEST, 0x2000, 4, 2, 8);
-        machine.mem8.set([0, 1, 2, 3, 3, 2, 1, 0], 0x2000);
-        const xlate = [0x10, 0x20, 0x30, 0x40];
-        const words = [
-            protocol.GPU_OP_BLT,
-            protocol.GPU_BLT_SOURCE,
-            protocol.ROP_SRCCOPY,
-            ...surfaceWords(dst),
-            ...surfaceWords(src),
-            ...rectWords(rect(0, 0, 4, 2)),
-            ...rectWords(rect(0, 0, 4, 2)),
-            0,
-            0,
-            0,
-            0,
-            0,
-            xlate.length,
-            1,
-            ...xlate,
-            ...rectWords(rect(0, 0, 4, 2)),
-        ];
-        const at = 0x1000;
-        new Uint32Array(machine.mem8.buffer, at, words.length).set(words);
-        const device = new GpuDevice(machine);
-        assert.equal(device.execute(at, words.length * 4), protocol.V86_GPU_DONE);
-        assert.deepEqual(
-            pixels(machine.devices.vga.svga_memory, dst),
-            [0x10, 0x20, 0x30, 0x40, 0x40, 0x30, 0x20, 0x10],
-        );
-        assert.equal(machine.dirty, 1);
-
-        // A source the page tables don't reach is declined
-        words[3 + 6 + 1] = 0x200000;
-        new Uint32Array(machine.mem8.buffer, at, words.length).set(words);
-        assert.equal(device.execute(at, words.length * 4), protocol.V86_GPU_PUNT);
-        assert.equal(device.execute(at, 6), protocol.V86_GPU_INVALID);
-    });
-
-    test('keeps a 60 Hz timeline with the blank after the visible lines', () => {
-        const device = new GpuDevice(cpu());
-        const frame = 1000 / 60;
-        assert.equal(device.scanline(0), 0);
-        const middle = device.scanline(frame / 2);
-        assert.ok(middle > 300 && middle < 768);
-        assert.ok(device.scanline(frame * 0.99) & protocol.V86_GPU_VBLANK);
-    });
-});
-
-describe('guest memory', () => {
-    test('walks 32-bit and PAE page tables', () => {
-        const mem8 = new Uint8Array(1 << 22);
-        const view = new DataView(mem8.buffer);
-        const cr = new Int32Array(8);
-        // 32-bit: directory at 0x1000, table at 0x2000, linear 0x00403000 to physical 0x5000
-        cr[0] = 0x80000001;
-        cr[3] = 0x1000;
-        view.setUint32(0x1000 + 1 * 4, 0x2000 | 1, true);
-        view.setUint32(0x2000 + 3 * 4, 0x5000 | 1, true);
-        mem8.set([1, 2, 3], 0x5ffe);
-        assert.equal(translate({ mem8, cr }, 0x00403123), 0x5123);
-        assert.equal(translate({ mem8, cr }, 0x00404000), -1);
-        // Reads stop at pages that are not present
-        assert.equal(readLinear({ mem8, cr }, 0x00403ffe, 4), null);
-
-        // PAE: pointer table at 0x8000, directory at 0x9000, a 2 MiB page
-        cr[4] = 0x20;
-        cr[3] = 0x8000;
-        view.setUint32(0x8000, 0x9000 | 1, true);
-        view.setUint32(0x9000 + 2 * 8, 0x200000 | 0x81, true);
-        assert.equal(translate({ mem8, cr }, 0x00412345), 0x212345);
     });
 });
