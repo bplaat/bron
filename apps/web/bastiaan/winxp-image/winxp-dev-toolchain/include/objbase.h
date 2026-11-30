@@ -4,9 +4,12 @@
 #ifndef _OBJBASE_H_
 #define _OBJBASE_H_
 
+// Keep the Windows types and COM macros ahead of the interface declarations.
+// clang-format off
 #include <windows.h>
 #include <basetyps.h>
 #include <unknwn.h>
+// clang-format on
 
 /* C has no __uuidof, the interface ID stays a DEFINE_GUID */
 #define DECLARE_INTERFACE_IID(iface, iid) DECLARE_INTERFACE(iface)
@@ -17,11 +20,11 @@
 
 /* A stream of bytes, like GDI+ reads images from. Used through IUnknown_Release and the functions that take one. */
 typedef struct IStream IStream;
-typedef IStream *LPSTREAM;
+typedef IStream* LPSTREAM;
 
 typedef WCHAR OLECHAR;
-typedef OLECHAR *LPOLESTR;
-typedef const OLECHAR *LPCOLESTR;
+typedef OLECHAR* LPOLESTR;
+typedef const OLECHAR* LPCOLESTR;
 
 typedef enum tagCOINIT {
     COINIT_APARTMENTTHREADED = 0x2,
@@ -53,12 +56,12 @@ typedef enum tagCLSCTX {
 WINOLEAPI CoInitialize(LPVOID pvReserved);
 WINOLEAPI CoInitializeEx(LPVOID pvReserved, DWORD dwCoInit);
 WINOLEAPI_(void) CoUninitialize(void);
-WINOLEAPI CoCreateInstance(REFCLSID rclsid, LPUNKNOWN pUnkOuter, DWORD dwClsContext, REFIID riid, LPVOID *ppv);
+WINOLEAPI CoCreateInstance(REFCLSID rclsid, LPUNKNOWN pUnkOuter, DWORD dwClsContext, REFIID riid, LPVOID* ppv);
 WINOLEAPI_(LPVOID) CoTaskMemAlloc(SIZE_T cb);
 WINOLEAPI_(LPVOID) CoTaskMemRealloc(LPVOID pv, SIZE_T cb);
 WINOLEAPI_(void) CoTaskMemFree(LPVOID pv);
 WINOLEAPI CLSIDFromString(LPCOLESTR lpsz, LPCLSID pclsid);
 WINOLEAPI_(int) StringFromGUID2(REFGUID rguid, LPOLESTR lpsz, int cchMax);
-WINOLEAPI CreateStreamOnHGlobal(HGLOBAL hGlobal, WINBOOL fDeleteOnRelease, LPSTREAM *ppstm);
+WINOLEAPI CreateStreamOnHGlobal(HGLOBAL hGlobal, WINBOOL fDeleteOnRelease, LPSTREAM* ppstm);
 
 #endif

@@ -4,19 +4,22 @@
 #ifndef __unknwn_h__
 #define __unknwn_h__
 
+// Keep the Windows types ahead of the COM macros.
+// clang-format off
 #include <windows.h>
 #include <basetyps.h>
+// clang-format on
 
 #undef INTERFACE
 #define INTERFACE IUnknown
 DECLARE_INTERFACE(IUnknown) {
-    STDMETHOD(QueryInterface)(THIS_ REFIID riid, void **ppvObject) PURE;
+    STDMETHOD(QueryInterface)(THIS_ REFIID riid, void** ppvObject) PURE;
     STDMETHOD_(ULONG, AddRef)(THIS) PURE;
     STDMETHOD_(ULONG, Release)(THIS) PURE;
 };
 #undef INTERFACE
 
-typedef IUnknown *LPUNKNOWN;
+typedef IUnknown* LPUNKNOWN;
 
 #define IUnknown_QueryInterface(This, riid, ppvObject) (This)->lpVtbl->QueryInterface(This, riid, ppvObject)
 #define IUnknown_AddRef(This) (This)->lpVtbl->AddRef(This)

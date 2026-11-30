@@ -3,5 +3,7 @@
 
 #define INITGUID
 #define DECLSPEC_SELECTANY __attribute__((weak))
+// clang-format off
 #include <ddraw.h>
 #include <d3d8.h>
+// clang-format on
