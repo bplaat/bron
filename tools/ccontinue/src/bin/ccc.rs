@@ -9,7 +9,7 @@
 use std::collections::HashMap;
 use std::process::Command;
 
-use ccontinue::Transpiler;
+use ccontinue::{Transpiler, c_build};
 
 use crate::args::parse_args;
 use crate::temp::TempFileManager;
@@ -265,13 +265,13 @@ fn setup_std_headers(temp_mgr: &TempFileManager) -> Result<(), String> {
 }
 
 // Extracts the prebuilt standard library archive.
-fn setup_std_archive(temp_mgr: &TempFileManager, is_like_msvc: bool) -> Result<String, String> {
+fn setup_std_archive(temp_mgr: &TempFileManager) -> Result<String, String> {
     let archive = if std::env::var_os("CCONTINUE_SANITIZE_STD").is_some() {
         STD_SANITIZED_ARCHIVE.unwrap_or(STD_ARCHIVE)
     } else {
         STD_ARCHIVE
     };
-    let archive_path = temp_mgr.base_dir().join(if is_like_msvc {
+    let archive_path = temp_mgr.base_dir().join(if BUILD_TARGET.ends_with("msvc") {
         "ccontinue_std.lib"
     } else {
         "libccontinue_std.a"
@@ -286,7 +286,7 @@ fn setup_std_archive(temp_mgr: &TempFileManager, is_like_msvc: bool) -> Result<S
 }
 
 fn compiler_build(temp_mgr: &TempFileManager, include_paths: &[String]) -> cc::Build {
-    let mut build = cc::Build::new();
+    let mut build = c_build(BUILD_TARGET);
     build
         .cargo_metadata(false)
         .target(BUILD_TARGET)
@@ -295,7 +295,6 @@ fn compiler_build(temp_mgr: &TempFileManager, include_paths: &[String]) -> cc::B
         .opt_level(0)
         .debug(false)
         .static_crt(BUILD_STATIC_CRT)
-        .std("c11")
         .warnings(true)
         .extra_warnings(true)
         .warnings_into_errors(true)
@@ -403,20 +402,12 @@ fn link_and_run(
 
     let mut link_cmd = compiler.to_command();
     if let Some(ld) = ld {
-        if compiler.is_like_msvc() {
-            return Err("LD is not supported with an MSVC compiler".to_owned());
-        }
         link_cmd.arg(format!("-fuse-ld={ld}"));
     }
-    link_cmd.args(linker_inputs);
-    if compiler.is_like_msvc() {
-        link_cmd.arg(format!("/Fe{exe_path}"));
-        if !ldflags.is_empty() {
-            link_cmd.arg("/link").args(ldflags);
-        }
-    } else {
-        link_cmd.args(ldflags).args(["-o", &exe_path]);
-    }
+    link_cmd
+        .args(linker_inputs)
+        .args(ldflags)
+        .args(["-o", &exe_path]);
     run_tool(&mut link_cmd, "linker")?;
 
     if flag_run {
@@ -480,7 +471,7 @@ fn run() -> Result<i32, String> {
     if args.flag_compile {
         return Ok(0);
     }
-    let std_archive_path = setup_std_archive(&temp_mgr, compiler.is_like_msvc())?;
+    let std_archive_path = setup_std_archive(&temp_mgr)?;
     linker_inputs.push(std_archive_path);
 
     // Link and optionally run

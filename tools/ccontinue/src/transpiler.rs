@@ -16,7 +16,7 @@ use super::types::{Argument, Class, Field, Interface, Method};
 use super::utils::{find_matching_close, parse_arguments, to_snake_case};
 
 // MARK: Transpiler
-/// Translates cContinue source code into C11 source code.
+/// Translates cContinue source code into C23 source code.
 pub struct Transpiler {
     include_paths: Vec<String>,
     embedded_includes: HashMap<String, String>,
@@ -1588,7 +1588,7 @@ impl Transpiler {
         text
     }
 
-    /// Translates one source or header file into C11 source text.
+    /// Translates one source or header file into C23 source text.
     pub fn transpile(&mut self, path: &str, is_header: bool, text: &str) -> String {
         let text = self.step_prelude_and_includes(path, is_header, text);
         let text = self.step_interfaces(&text);

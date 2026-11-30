@@ -14,7 +14,7 @@ use std::{env, fs};
 use regex::Regex;
 
 // The library source is also compiled as this build script's ccontinue module.
-use crate::ccontinue::{Transpiler, transpiler};
+use crate::ccontinue::{Transpiler, c_build, transpiler};
 
 #[path = "src/lib.rs"]
 pub mod ccontinue;
@@ -30,6 +30,7 @@ fn sorted_files(directory: &Path) -> Vec<PathBuf> {
 }
 
 fn compile_standard_library(
+    target: &str,
     generated_dir: &Path,
     output_dir: &Path,
     c_files: &[PathBuf],
@@ -40,13 +41,12 @@ fn compile_standard_library(
     if archive_path.exists() {
         fs::remove_file(&archive_path).expect("remove old standard library archive");
     }
-    let mut build = cc::Build::new();
+    let mut build = c_build(target);
     build
         .cargo_metadata(false)
         .files(c_files)
         .include(generated_dir)
         .out_dir(output_dir)
-        .std("c11")
         .warnings(true)
         .extra_warnings(true)
         .warnings_into_errors(true);
@@ -109,11 +109,12 @@ fn generate_tests(manifest_dir: &Path, output_dir: &Path) {
 }
 
 fn main() {
-    let toolchain = cc::Build::new();
+    println!("cargo:rerun-if-env-changed=CC");
+    let target = env::var("TARGET").expect("target triple");
+    let toolchain = c_build(&target);
     let _ = toolchain.get_compiler();
     let _ = toolchain.get_archiver();
 
-    let target = env::var("TARGET").expect("target triple");
     println!("cargo:rerun-if-env-changed=CARGO_CFG_TARGET_FEATURE");
     let manifest_dir = PathBuf::from(env::var_os("CARGO_MANIFEST_DIR").expect("manifest dir"));
     let static_crt = env::var("CARGO_CFG_TARGET_FEATURE")
@@ -183,6 +184,7 @@ fn main() {
     }
 
     let archive_path = compile_standard_library(
+        &target,
         &generated_dir,
         &output_dir,
         &c_files,
@@ -194,6 +196,7 @@ fn main() {
         Ok("linux" | "macos")
     ) {
         Some(compile_standard_library(
+            &target,
             &generated_dir,
             &output_dir,
             &c_files,
