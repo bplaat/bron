@@ -129,7 +129,7 @@ static LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wparam, LP
 }
 
 int WINAPI WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR command_line, int show) {
-    InitCommonControls();
+    InitCommonControlsEx(&(INITCOMMONCONTROLSEX){sizeof(INITCOMMONCONTROLSEX), ICC_STANDARD_CLASSES});
     GdiplusStartupInput startup = {1, NULL, FALSE, FALSE};
     ULONG_PTR token;
     if (GdiplusStartup(&token, &startup, NULL) != Ok)
