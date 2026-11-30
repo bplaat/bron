@@ -7,6 +7,7 @@
 import { V86, type V86Options } from 'v86';
 import wasmUrl from 'v86/build/v86.wasm?url';
 import { createBackup, readBackup } from './backup.ts';
+import type { Surfaces } from './gpu/d3d/surfaces.ts';
 import { requestDevice } from './gpu/d3d/webgpu.ts';
 import { GuestHost, type Clipboard, type Image } from './guest-host.ts';
 import { cpu, DISK_CHUNK_SIZE, MACHINE, patchMemoryViews, patchNetworkCard } from './machine.ts';
@@ -114,9 +115,46 @@ patchMemoryViews(emulator);
 patchNetworkCard(emulator);
 // Direct3D, while the snapshot loads; without WebGPU programs find no Direct3D device
 const gpuDevice = requestDevice().then((device) => {
-    if (device) host.gpu.d3d.enable(device);
+    if (device) {
+        host.gpu.d3d.enable(device);
+        presentWhileReading(device, host.gpu.d3d.surfaces);
+    }
     return device;
 });
+
+// Firefox delivers mapped buffers only when it polls its GPU devices, 100 ms apart, which every Present's readback
+// would wait for. Presenting a WebGPU canvas makes it poll too: a hidden one is presented each frame while readbacks
+// are under way.
+function presentWhileReading(device: GPUDevice, surfaces: Surfaces) {
+    const canvas = Object.assign(document.createElement('canvas'), { width: 1, height: 1 });
+    canvas.setAttribute('aria-hidden', 'true');
+    canvas.style.cssText = 'position:fixed;right:0;bottom:0;width:1px;height:1px;opacity:0.01;pointer-events:none';
+    document.body.append(canvas);
+    const context = canvas.getContext('webgpu') as GPUCanvasContext | null;
+    if (!context) return;
+    context.configure({ device, format: navigator.gpu.getPreferredCanvasFormat(), alphaMode: 'premultiplied' });
+    let running = false;
+    const frame = () => {
+        running = surfaces.reading;
+        if (!running) return;
+        const encoder = device.createCommandEncoder();
+        encoder
+            .beginRenderPass({
+                colorAttachments: [
+                    { view: context.getCurrentTexture().createView(), loadOp: 'clear', storeOp: 'store' },
+                ],
+            })
+            .end();
+        device.queue.submit([encoder.finish()]);
+        requestAnimationFrame(frame);
+    };
+    surfaces.onReadback = () => {
+        if (!running) {
+            running = true;
+            requestAnimationFrame(frame);
+        }
+    };
+}
 
 // Session: saved when the page is hidden and every few minutes, a click on the notice starts over
 const hda = cpu(emulator).devices.ide.primary.master.buffer;

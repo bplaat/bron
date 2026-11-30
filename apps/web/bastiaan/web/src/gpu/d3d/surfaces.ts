@@ -173,6 +173,8 @@ export class Surfaces {
     private fence = 0;
     // The readbacks under way by fence
     private pending = new Map<number, Promise<void>>();
+    // Called when a readback starts, the page can help the browser deliver it
+    onReadback: (() => void) | null = null;
     uploads = 0;
     readbacks = 0;
 
@@ -360,6 +362,10 @@ export class Surfaces {
         return fence;
     }
 
+    get reading() {
+        return this.pending.size > 0;
+    }
+
     fenceDone(fence: number) {
         return !this.pending.has(fence);
     }
@@ -512,6 +518,7 @@ export class Surfaces {
                 buffer.destroy();
             });
         this.pending.set(fence, copied);
+        this.onReadback?.();
         return fence;
     }
 }
