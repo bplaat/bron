@@ -188,6 +188,11 @@ pub(crate) struct WNDCLASSEXW {
 }
 
 // MARK: comctl32.dll
+#[link(name = "comctl32")]
+unsafe extern "system" {
+    pub(crate) fn InitCommonControls();
+}
+
 pub(crate) const TDF_ALLOW_DIALOG_CANCELLATION: u32 = 0x0008;
 pub(crate) const TDCBF_OK_BUTTON: u32 = 0x0001;
 pub(crate) const TDCBF_YES_BUTTON: u32 = 0x0002;

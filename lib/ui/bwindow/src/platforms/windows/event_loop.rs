@@ -46,6 +46,7 @@ impl PlatformEventLoop {
             }
 
             enable_high_dpi_awareness();
+            InitCommonControls();
 
             let mailbox = Arc::new(Mailbox::new());
             let instance = GetModuleHandleW(null());
