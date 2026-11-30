@@ -61,7 +61,7 @@ fi
 
 # 2. Software installs in QEMU, on a copy of the base install
 if [ ! -f out/software.img ]; then
-    ./winxp-dev-toolchain/build.sh
+    ./software/toolchain/build.sh
     rm -rf software/toolchain/Toolchain
     mkdir -p software/toolchain/Toolchain
     cp -R "$root/target/winxp-dev-toolchain/Toolchain/." software/toolchain/Toolchain/

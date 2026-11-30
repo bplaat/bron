@@ -1,7 +1,7 @@
 # Windows XP development toolchain
 
 The XP image build cross-compiles the 32-bit tools from source with the
-[Windows XP toolchain](../../../../../tools/winxp-toolchain) and stages them in `target/winxp-dev-toolchain/Toolchain/`.
+[Windows XP toolchain](../../../../../../tools/winxp-toolchain) and stages them in `target/winxp-dev-toolchain/Toolchain/`.
 
 - NASM 2.16.03
 - TinyCC 0.9.28rc, upstream commit `56b75101ef323cca9e45c925ba17042ce87134de`

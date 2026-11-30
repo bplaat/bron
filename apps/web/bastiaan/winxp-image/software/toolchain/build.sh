@@ -3,7 +3,7 @@
 # target/winxp-dev-toolchain/Toolchain/, with the C compiler of the Windows XP toolchain
 set -eu
 cd "$(dirname "$0")"
-root=$(cd ../../../../.. && pwd)
+root=$(cd ../../../../../.. && pwd)
 headers=$(pwd)/include
 patches=$(pwd)/patches
 guids=$(pwd)/lib
