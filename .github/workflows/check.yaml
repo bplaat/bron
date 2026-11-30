@@ -113,19 +113,27 @@ jobs:
           save-if: ${{ github.ref == 'refs/heads/master' }}
 
       - uses: actions/cache@v6.1.0
-        id: cache-nextest
         with:
           path: ~/.cargo/bin/cargo-nextest*
           key: nextest-${{ runner.os }}-${{ runner.arch }}-${{ env.NEXTEST_VERSION }}
 
+      - name: Check for nextest
+        id: nextest
+        shell: bash
+        run: |
+          read -r name version _ <<< "$(cargo nextest --version 2>/dev/null)"
+          if [[ $name == cargo-nextest && $version == "$NEXTEST_VERSION" ]]; then
+            echo "available=true" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Install nextest (Unix)
-        if: steps.cache-nextest.outputs.cache-hit != 'true' && runner.os != 'Windows'
+        if: steps.nextest.outputs.available != 'true' && runner.os != 'Windows'
         run: |
           curl -L --proto '=https' --tlsv1.2 -sSf https://raw.githubusercontent.com/cargo-bins/cargo-binstall/main/install-from-binstall-release.sh | bash
           cargo binstall -y --locked cargo-nextest --version ${{ env.NEXTEST_VERSION }}
 
       - name: Install nextest (Windows)
-        if: steps.cache-nextest.outputs.cache-hit != 'true' && runner.os == 'Windows'
+        if: steps.nextest.outputs.available != 'true' && runner.os == 'Windows'
         run: |
           iex (iwr "https://raw.githubusercontent.com/cargo-bins/cargo-binstall/main/install-from-binstall-release.ps1").Content
           cargo binstall -y --locked cargo-nextest --version ${{ env.NEXTEST_VERSION }}

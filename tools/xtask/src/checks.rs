@@ -420,8 +420,14 @@ impl Xtask {
         println!("Checking the v86 guest integration for Windows XP...");
         let guest = "apps/web/bastiaan/winxp-image/guest/Cargo.toml";
         for (cargo, bins) in [
-            ("cargo", ["v86agent", "v86setup", "confid", "v86gputest"].as_slice()),
-            ("cargo-driver", ["v86mou", "v86tools", "v86vid", "v86disp"].as_slice()),
+            (
+                "cargo",
+                ["v86agent", "v86setup", "confid", "v86gputest"].as_slice(),
+            ),
+            (
+                "cargo-driver",
+                ["v86mou", "v86tools", "v86vid", "v86disp"].as_slice(),
+            ),
         ] {
             let mut command = Command::new(format!("tools/winxp-toolchain/bin/{cargo}"));
             command
