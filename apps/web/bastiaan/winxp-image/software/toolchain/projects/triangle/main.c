@@ -2,6 +2,7 @@
 
 #include <d3d8.h>
 #include <math.h>
+#include <stdio.h>
 #include <string.h>
 #include <windows.h>
 // After windows.h, which it needs
@@ -165,9 +166,12 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR command_line, i
     ShowWindow(window, show);
     UpdateWindow(window);
 
+    // The frame rate goes in the title, once a second
     LARGE_INTEGER frequency, started, now;
     QueryPerformanceFrequency(&frequency);
     QueryPerformanceCounter(&started);
+    LONGLONG sample_start = started.QuadPart;
+    int frames = 0;
     MSG message;
     for (;;) {
         if (PeekMessageW(&message, NULL, 0, 0, PM_REMOVE)) {
@@ -179,6 +183,15 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR command_line, i
         }
         QueryPerformanceCounter(&now);
         triangle_render(&triangle, window, (float)(now.QuadPart - started.QuadPart) / (float)frequency.QuadPart);
+        frames++;
+        if (now.QuadPart - sample_start >= frequency.QuadPart) {
+            WCHAR title[64];
+            swprintf(title, L"Direct3D 8 Triangle - %d FPS",
+                     (int)(frames * frequency.QuadPart / (now.QuadPart - sample_start)));
+            SetWindowTextW(window, title);
+            sample_start = now.QuadPart;
+            frames = 0;
+        }
     }
 
     triangle_destroy(&triangle);
