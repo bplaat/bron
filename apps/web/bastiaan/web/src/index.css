@@ -204,24 +204,30 @@ body {
 }
 
 /* Browser-side diagnostics and controls for the emulated desktop */
+/* Dark glass with the warm yellow of the notification balloons, like a developer tool overlay */
 #vm-stats {
     position: fixed;
     top: 28px;
     right: 12px;
     z-index: 4;
     box-sizing: border-box;
-    width: min(354px, calc(100vw - 24px));
+    width: min(340px, calc(100vw - 24px));
     max-height: calc(100dvh - 40px);
     overflow: auto;
     overscroll-behavior: contain;
-    border: 1px solid #4c6378;
-    border-radius: 10px;
-    background: #101c2b;
-    color: #f0f5fb;
+    border: 1px solid rgb(255 255 225 / 0.22);
+    border-radius: 8px;
+    background: rgb(12 12 10 / 0.62);
+    backdrop-filter: blur(6px) saturate(1.2);
+    color: #f4f1dc;
     color-scheme: dark;
-    box-shadow: 0 10px 32px rgb(0 0 0 / 0.45);
-    font-size: 13px;
+    box-shadow:
+        2px 2px 6px rgb(0 0 0 / 0.35),
+        inset 0 1px rgb(255 255 225 / 0.08);
+    font-size: 12px;
     line-height: 1.4;
+    /* An overlay only, the mouse goes through to the virtual machine */
+    pointer-events: none;
 }
 
 #vm-stats[hidden] {
@@ -235,61 +241,85 @@ body {
     justify-content: space-between;
     align-items: center;
     gap: 12px;
-    padding: 8px 12px;
-    border-bottom: 1px solid #32475c;
-    background: #20354c;
+    padding: 6px 6px 6px 12px;
+    border-bottom: 1px solid rgb(255 255 225 / 0.14);
+    background: linear-gradient(rgb(255 255 225 / 0.1), rgb(255 255 225 / 0.04)), rgb(12 12 10 / 0.4);
 }
 
 .vm-stats-header h2 {
     margin: 0;
-    font-size: 15px;
+    color: var(--balloon-background);
+    font-size: 12px;
+    font-weight: 700;
+}
+
+.vm-stats-header h2::before {
+    display: inline-block;
+    width: 6px;
+    height: 6px;
+    margin-right: 8px;
+    border-radius: 50%;
+    background: #9fe870;
+    box-shadow: 0 0 6px #9fe870;
+    vertical-align: 1px;
+    content: '';
 }
 
 #vm-stats-close {
-    width: 28px;
-    height: 28px;
+    width: 20px;
+    height: 20px;
     padding: 0;
     border: 1px solid transparent;
-    border-radius: 5px;
+    border-radius: 3px;
     background: transparent;
-    color: inherit;
+    color: rgb(255 255 225 / 0.7);
     font:
-        20px/1 Tahoma,
+        15px/1 Tahoma,
         sans-serif;
     cursor: pointer;
+    pointer-events: auto;
 }
 
 #vm-stats-close:hover,
 #vm-stats-close:focus-visible {
-    border-color: #6b89a5;
-    background: #304e6b;
+    outline: none;
+    border-color: rgb(255 255 225 / 0.35);
+    background: rgb(255 255 225 / 0.12);
+    color: var(--balloon-background);
 }
 
 #vm-stats-body {
-    padding: 0 12px 12px;
+    padding: 0 12px 10px;
 }
 
 #vm-stats h3 {
-    margin: 12px 0 6px;
-    padding-bottom: 4px;
-    border-bottom: 1px solid #32475c;
-    color: #9dd9fc;
-    font-size: 13px;
+    margin: 10px 0 4px;
+    color: rgb(255 236 150 / 0.75);
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
 }
 
 #vm-stats dl {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
-    gap: 3px 12px;
+    gap: 2px 12px;
     margin: 0;
+    padding: 4px 8px;
+    border-left: 2px solid rgb(255 255 225 / 0.25);
+    background: rgb(255 255 225 / 0.04);
 }
 
 #vm-stats dt {
-    color: #becde0;
+    color: rgb(244 241 220 / 0.65);
 }
 
 #vm-stats dd {
     margin: 0;
+    color: #fffff4;
+    font-family: ui-monospace, 'SF Mono', Menlo, 'Cascadia Mono', Consolas, 'Lucida Console', monospace;
+    font-size: 11px;
     text-align: right;
     font-variant-numeric: tabular-nums;
 }
