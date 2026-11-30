@@ -19,6 +19,10 @@ typedef struct {
 #define VERTEX_FVF (D3DFVF_XYZ | D3DFVF_DIFFUSE | D3DFVF_TEX1)
 // 16 bit indices reach 65536 vertices, every batch of quads starts at its own base vertex
 #define BATCH_QUADS 16384
+// The red, green and blue of the sky behind the diorama
+#define SKY_RED 46
+#define SKY_GREEN 84
+#define SKY_BLUE 158
 
 // Face order matches faceOffsets in world.h, the corners are offsets from the voxel's minimum corner
 static const BYTE corners[6][4][3] = {
@@ -105,12 +109,15 @@ static BOOL blocks_init(Blocks* blocks, HWND window) {
     blocks->present.BackBufferFormat = mode.Format;
     blocks->present.EnableAutoDepthStencil = TRUE;
     blocks->present.AutoDepthStencilFormat = D3DFMT_D16;
-    if (FAILED(IDirect3D8_CreateDevice(blocks->d3d, D3DADAPTER_DEFAULT, D3DDEVTYPE_HAL, window,
-                                       D3DCREATE_HARDWARE_VERTEXPROCESSING | D3DCREATE_FPU_PRESERVE, &blocks->present,
-                                       &blocks->device)) ||
-        !materials_load(&blocks->materials, blocks->device))
-        return FALSE;
+    return SUCCEEDED(IDirect3D8_CreateDevice(blocks->d3d, D3DADAPTER_DEFAULT, D3DDEVTYPE_HAL, window,
+                                             D3DCREATE_HARDWARE_VERTEXPROCESSING | D3DCREATE_FPU_PRESERVE,
+                                             &blocks->present, &blocks->device));
+}
 
+// The slow part, done while the window already shows the sky
+static BOOL blocks_load(Blocks* blocks) {
+    if (!materials_load(&blocks->materials, blocks->device))
+        return FALSE;
     WorldInstances world = world_build(GetTickCount());
     BOOL built = world.instances && blocks_build_mesh(blocks, &world);
     free(world.instances);
@@ -210,7 +217,8 @@ static void blocks_render(Blocks* blocks, HWND window, double seconds) {
     perspective(&projection, 50.0f * (float)M_PI / 180.0f, aspect, 1.0f, 500.0f);
     look_at(&view, eye, target);
 
-    IDirect3DDevice8_Clear(device, 0, NULL, D3DCLEAR_TARGET | D3DCLEAR_ZBUFFER, D3DCOLOR_XRGB(46, 84, 158), 1.0f, 0);
+    IDirect3DDevice8_Clear(device, 0, NULL, D3DCLEAR_TARGET | D3DCLEAR_ZBUFFER,
+                           D3DCOLOR_XRGB(SKY_RED, SKY_GREEN, SKY_BLUE), 1.0f, 0);
     if (SUCCEEDED(IDirect3DDevice8_BeginScene(device))) {
         IDirect3DDevice8_SetTransform(device, D3DTS_PROJECTION, &projection);
         IDirect3DDevice8_SetTransform(device, D3DTS_VIEW, &view);
@@ -290,6 +298,7 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR command_line, i
     window_class.lpfnWndProc = window_proc;
     window_class.hInstance = instance;
     window_class.hCursor = LoadCursorW(NULL, (LPCWSTR)IDC_ARROW);
+    window_class.hbrBackground = CreateSolidBrush(RGB(SKY_RED, SKY_GREEN, SKY_BLUE));
     window_class.lpszClassName = L"Blocks";
     RegisterClassW(&window_class);
 
@@ -297,14 +306,23 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR command_line, i
     AdjustWindowRect(&rect, WS_OVERLAPPEDWINDOW, FALSE);
     HWND window = CreateWindowExW(0, L"Blocks", L"Direct3D 8 Blocks", WS_OVERLAPPEDWINDOW, CW_USEDEFAULT, CW_USEDEFAULT,
                                   rect.right - rect.left, rect.bottom - rect.top, NULL, NULL, instance, NULL);
-    if (!blocks_init(&blocks, window)) {
-        MessageBoxW(NULL, L"This program needs a Direct3D 8 graphics adapter with hardware acceleration.",
+    // Shows the window in the sky color with the busy cursor during the slow texture decoding and world
+    // generation, no messages run until it's done so the cursor stays until the arrow comes back
+    BOOL ready = blocks_init(&blocks, window);
+    if (ready) {
+        ShowWindow(window, show);
+        UpdateWindow(window);
+        SetCursor(LoadCursorW(NULL, (LPCWSTR)IDC_APPSTARTING));
+        ready = blocks_load(&blocks);
+        SetCursor(window_class.hCursor);
+    }
+    if (!ready) {
+        MessageBoxW(window, L"This program needs a Direct3D 8 graphics adapter with hardware acceleration.",
                     L"Direct3D 8 Blocks", MB_ICONERROR);
         blocks_destroy(&blocks);
         GdiplusShutdown(token);
         return 1;
     }
-    ShowWindow(window, show);
 
     // The frame rate goes in the title, once a second
     LARGE_INTEGER frequency, started, now;
