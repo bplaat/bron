@@ -267,7 +267,8 @@ export function encode(
             continue;
         }
         for (let x = 0; x < width; x++) {
-            const [b, g, r, a] = src.subarray(from + x * 4, from + x * 4 + 4);
+            const at = from + x * 4;
+            const [b, g, r, a] = [src[at], src[at + 1], src[at + 2], src[at + 3]];
             let value;
             if (format === GPU_FORMAT_RGB565) value = ((r >> 3) << 11) | ((g >> 2) << 5) | (b >> 3);
             else if (format === GPU_FORMAT_ARGB4444)

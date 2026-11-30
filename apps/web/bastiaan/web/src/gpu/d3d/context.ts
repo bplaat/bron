@@ -407,9 +407,8 @@ export class Context {
         // Whole words, the shader addresses bytes from the vertex buffer's first word
         const words = Math.ceil(data.length / 4);
         const at = this.vertexWords.reserve(words);
-        const padded = new Uint8Array(words * 4);
-        padded.set(data);
-        this.vertexWords.data.set(new Uint32Array(padded.buffer), at);
+        if (words) this.vertexWords.data[at + words - 1] = 0;
+        new Uint8Array(this.vertexWords.data.buffer).set(data, at * 4);
         const firstWord = (at - (from * stride) / 4) >>> 0;
         this.loaded.set(key, { from, to, firstWord });
         return firstWord;
