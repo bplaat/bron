@@ -10,8 +10,8 @@ use std::collections::{HashMap, HashSet};
 use std::time::{Duration, Instant};
 
 use bwindow::{
-    Event, EventLoopBuilder, Key, KeyCode, KeyboardEvent, LogicalInsets, LogicalPoint, LogicalSize,
-    Modifiers, MouseButton, NamedKey, Theme, Window, WindowBuilder, WindowEvent,
+    CursorIcon, Event, EventLoopBuilder, Key, KeyCode, KeyboardEvent, LogicalInsets, LogicalPoint,
+    LogicalSize, Modifiers, MouseButton, NamedKey, Theme, Window, WindowBuilder, WindowEvent,
 };
 use plaatcraft::prediction::Prediction;
 use plaatcraft::{avatars, camera, particles, protocol, world};
@@ -1941,7 +1941,7 @@ pub(crate) fn main() {
         .app_id("nl", "bplaat", "PlaatCraft")
         .build();
     let worlds = worlds::Worlds::new().expect("Open worlds folder");
-    let window = WindowBuilder::new()
+    let mut window = WindowBuilder::new()
         .title(TITLE)
         .size(LogicalSize::new(1280.0, 800.0))
         .theme(Theme::Dark)
@@ -1951,163 +1951,179 @@ pub(crate) fn main() {
         .build();
     let window_id = window.id();
     let attachment = window.attach_content().expect("Attach graphics surface");
-    let mut game = Game::new(window, attachment, worlds);
-    game.window.request_animation_frame();
+    // The game loads in the first frame, so the window shows its background first
+    window.set_cursor(CursorIcon::Progress);
+    window.request_animation_frame();
+    let mut loading = Some((window, attachment, worlds));
+    let mut game = None;
 
-    event_loop.run(move |event| match event {
-        Event::Window(id, WindowEvent::CloseRequested(request)) if id == window_id => {
-            // The Android back gesture goes back a menu page, then pauses to the menu first,
-            // like a game console. Desktop close and quit requests always quit.
-            if game.touch.is_some() {
-                if game.menu_open()
-                    && !matches!(game.menu.page, menu::Page::Title | menu::Page::Pause)
-                {
-                    request.prevent_default();
-                    game.menu_back();
-                    game.save_settings();
-                    return;
+    event_loop.run(move |event| {
+        if let Event::Window(id, WindowEvent::RedrawRequested) = event
+            && id == window_id
+            && let Some((window, attachment, worlds)) = loading.take()
+        {
+            let game = game.insert(Game::new(window, attachment, worlds));
+            game.window.set_cursor(CursorIcon::Default);
+        }
+        // Input before the game has loaded is ignored
+        let Some(game) = &mut game else {
+            return;
+        };
+        match event {
+            Event::Window(id, WindowEvent::CloseRequested(request)) if id == window_id => {
+                // The Android back gesture goes back a menu page, then pauses to the menu first,
+                // like a game console. Desktop close and quit requests always quit.
+                if game.touch.is_some() {
+                    if game.menu_open()
+                        && !matches!(game.menu.page, menu::Page::Title | menu::Page::Pause)
+                    {
+                        request.prevent_default();
+                        game.menu_back();
+                        game.save_settings();
+                        return;
+                    }
+                    if !game.paused {
+                        request.prevent_default();
+                        game.pause();
+                        return;
+                    }
                 }
-                if !game.paused {
-                    request.prevent_default();
+                game.window.exit_pointer_lock();
+                // Closing the world waits for the server to save it.
+                game.leave_world();
+            }
+            Event::Window(id, WindowEvent::Blur) if id == window_id => {
+                game.menu.touch_id = None;
+                game.end_menu_drag();
+                game.window.exit_pointer_lock();
+                // Touch screens pause when the app goes to the background.
+                if game.touch.is_some() {
                     game.pause();
-                    return;
                 }
             }
-            game.window.exit_pointer_lock();
-            // Closing the world waits for the server to save it.
-            game.leave_world();
-        }
-        Event::Window(id, WindowEvent::Blur) if id == window_id => {
-            game.menu.touch_id = None;
-            game.end_menu_drag();
-            game.window.exit_pointer_lock();
-            // Touch screens pause when the app goes to the background.
-            if game.touch.is_some() {
-                game.pause();
+            Event::Window(
+                id,
+                event @ (WindowEvent::TouchStart(_)
+                | WindowEvent::TouchMove(_)
+                | WindowEvent::TouchEnd(_)
+                | WindowEvent::TouchCancel(_)),
+            ) if id == window_id => {
+                game.touch_event(&event);
             }
-        }
-        Event::Window(
-            id,
-            event @ (WindowEvent::TouchStart(_)
-            | WindowEvent::TouchMove(_)
-            | WindowEvent::TouchEnd(_)
-            | WindowEvent::TouchCancel(_)),
-        ) if id == window_id => {
-            game.touch_event(&event);
-        }
-        Event::Window(id, WindowEvent::SafeAreaChanged(safe_area)) if id == window_id => {
-            game.safe_area = safe_area;
-        }
-        Event::Window(id, WindowEvent::PointerLockChange) if id == window_id => {
-            game.pointer_lock_changed();
-        }
-        Event::Window(id, WindowEvent::MouseDown(event)) if id == window_id => {
-            game.modifiers = event.modifiers;
-            if game.inventory.open {
-                let layout = game.inventory_layout();
-                if event.button == MouseButton::Left
-                    && let Some(action) =
-                        game.inventory
-                            .click(&layout, event.position, game.hotbar.selected)
-                {
-                    game.inventory_action(action);
+            Event::Window(id, WindowEvent::SafeAreaChanged(safe_area)) if id == window_id => {
+                game.safe_area = safe_area;
+            }
+            Event::Window(id, WindowEvent::PointerLockChange) if id == window_id => {
+                game.pointer_lock_changed();
+            }
+            Event::Window(id, WindowEvent::MouseDown(event)) if id == window_id => {
+                game.modifiers = event.modifiers;
+                if game.inventory.open {
+                    let layout = game.inventory_layout();
+                    if event.button == MouseButton::Left
+                        && let Some(action) =
+                            game.inventory
+                                .click(&layout, event.position, game.hotbar.selected)
+                    {
+                        game.inventory_action(action);
+                    }
+                } else if game.window.pointer_locked() {
+                    game.click_block(event.button);
+                } else if event.button == MouseButton::Left && game.menu_open() {
+                    game.menu_press(event.position);
                 }
-            } else if game.window.pointer_locked() {
-                game.click_block(event.button);
-            } else if event.button == MouseButton::Left && game.menu_open() {
-                game.menu_press(event.position);
             }
-        }
-        Event::Window(id, WindowEvent::MouseUp(event)) if id == window_id => {
-            if event.button == MouseButton::Left {
+            Event::Window(id, WindowEvent::MouseUp(event)) if id == window_id => {
+                if event.button == MouseButton::Left {
+                    game.end_menu_drag();
+                }
+            }
+
+            Event::Window(
+                id,
+                WindowEvent::MouseMove {
+                    position,
+                    movement,
+                    modifiers,
+                },
+            ) if id == window_id => {
+                game.modifiers = modifiers;
+                game.pointer = Some(position);
+                if game.menu_open() {
+                    game.menu_drag(position);
+                }
+                if game.window.pointer_locked() {
+                    game.camera
+                        .look(f64::from(movement.x), f64::from(movement.y));
+                }
+            }
+            Event::Window(id, WindowEvent::MouseLeave) if id == window_id => {
+                game.pointer = None;
                 game.end_menu_drag();
             }
-        }
-
-        Event::Window(
-            id,
-            WindowEvent::MouseMove {
-                position,
-                movement,
-                modifiers,
-            },
-        ) if id == window_id => {
-            game.modifiers = modifiers;
-            game.pointer = Some(position);
-            if game.menu_open() {
-                game.menu_drag(position);
-            }
-            if game.window.pointer_locked() {
-                game.camera
-                    .look(f64::from(movement.x), f64::from(movement.y));
-            }
-        }
-        Event::Window(id, WindowEvent::MouseLeave) if id == window_id => {
-            game.pointer = None;
-            game.end_menu_drag();
-        }
-        Event::Window(id, WindowEvent::Wheel(delta, modifiers)) if id == window_id => {
-            game.modifiers = modifiers;
-            let steps = game.scroll.steps(delta, Instant::now());
-            if game.inventory.open {
-                let layout = game.inventory_layout();
-                game.inventory.scroll_steps(&layout, steps);
-            } else if game.playing() {
-                let mut hotbar = game.hotbar;
-                hotbar.cycle(steps);
-                game.set_hotbar(hotbar);
-            } else if game.menu_open() {
-                game.menu.scroll_steps(steps);
-            }
-        }
-        Event::Window(id, WindowEvent::KeyDown(event)) if id == window_id => {
-            game.modifiers = event.modifiers;
-            if game.chat.typing() {
-                game.chat_key(&event);
-                return;
-            }
-            if game.menu_open() && game.menu_key(&event) {
-                return;
-            }
-            if let Some(key) = event.code {
-                if game.playing()
-                    && !event.repeat
-                    && matches!(key, KeyCode::KeyT | KeyCode::Enter | KeyCode::Slash)
-                {
-                    game.keys.clear();
-                    game.open_chat(if key == KeyCode::Slash { "/" } else { "" });
-                } else if !event.repeat
-                    && (key == KeyCode::KeyE && (game.playing() || game.inventory.open)
-                        || key == KeyCode::Escape && game.inventory.open)
-                {
-                    game.toggle_inventory();
-                } else if key == KeyCode::Escape {
-                    game.window.exit_pointer_lock();
-                } else if let Some(slot) = DIGITS.iter().position(|&digit| digit == key)
-                    && (game.playing() || game.inventory.open)
-                {
-                    game.number_key(slot);
+            Event::Window(id, WindowEvent::Wheel(delta, modifiers)) if id == window_id => {
+                game.modifiers = modifiers;
+                let steps = game.scroll.steps(delta, Instant::now());
+                if game.inventory.open {
+                    let layout = game.inventory_layout();
+                    game.inventory.scroll_steps(&layout, steps);
                 } else if game.playing() {
-                    game.keys.insert(key);
+                    let mut hotbar = game.hotbar;
+                    hotbar.cycle(steps);
+                    game.set_hotbar(hotbar);
+                } else if game.menu_open() {
+                    game.menu.scroll_steps(steps);
                 }
             }
-        }
-        Event::Window(id, WindowEvent::KeyUp(event)) if id == window_id => {
-            game.modifiers = event.modifiers;
-            if let Some(key) = event.code {
-                game.keys.remove(&key);
+            Event::Window(id, WindowEvent::KeyDown(event)) if id == window_id => {
+                game.modifiers = event.modifiers;
+                if game.chat.typing() {
+                    game.chat_key(&event);
+                    return;
+                }
+                if game.menu_open() && game.menu_key(&event) {
+                    return;
+                }
+                if let Some(key) = event.code {
+                    if game.playing()
+                        && !event.repeat
+                        && matches!(key, KeyCode::KeyT | KeyCode::Enter | KeyCode::Slash)
+                    {
+                        game.keys.clear();
+                        game.open_chat(if key == KeyCode::Slash { "/" } else { "" });
+                    } else if !event.repeat
+                        && (key == KeyCode::KeyE && (game.playing() || game.inventory.open)
+                            || key == KeyCode::Escape && game.inventory.open)
+                    {
+                        game.toggle_inventory();
+                    } else if key == KeyCode::Escape {
+                        game.window.exit_pointer_lock();
+                    } else if let Some(slot) = DIGITS.iter().position(|&digit| digit == key)
+                        && (game.playing() || game.inventory.open)
+                    {
+                        game.number_key(slot);
+                    } else if game.playing() {
+                        game.keys.insert(key);
+                    }
+                }
             }
+            Event::Window(id, WindowEvent::KeyUp(event)) if id == window_id => {
+                game.modifiers = event.modifiers;
+                if let Some(key) = event.code {
+                    game.keys.remove(&key);
+                }
+            }
+            Event::Window(id, WindowEvent::Resize(_)) if id == window_id => {
+                game.resize();
+                game.window.request_animation_frame();
+            }
+            Event::Window(id, WindowEvent::RedrawRequested) if id == window_id => {
+                // Request the next frame first, so a frame that takes most of a display
+                // refresh does not miss the next one and wait for the refresh after it.
+                game.window.request_animation_frame();
+                game.render();
+            }
+            _ => {}
         }
-        Event::Window(id, WindowEvent::Resize(_)) if id == window_id => {
-            game.resize();
-            game.window.request_animation_frame();
-        }
-        Event::Window(id, WindowEvent::RedrawRequested) if id == window_id => {
-            // Request the next frame first, so a frame that takes most of a display
-            // refresh does not miss the next one and wait for the refresh after it.
-            game.window.request_animation_frame();
-            game.render();
-        }
-        _ => {}
     });
 }
