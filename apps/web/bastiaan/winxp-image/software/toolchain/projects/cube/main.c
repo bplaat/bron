@@ -153,11 +153,13 @@ static BOOL cube_init(Cube* cube, HWND window) {
     cube->present.BackBufferFormat = mode.Format;
     cube->present.EnableAutoDepthStencil = TRUE;
     cube->present.AutoDepthStencilFormat = D3DFMT_D16;
-    if (FAILED(IDirect3D8_CreateDevice(cube->d3d, D3DADAPTER_DEFAULT, D3DDEVTYPE_HAL, window,
-                                       D3DCREATE_HARDWARE_VERTEXPROCESSING | D3DCREATE_FPU_PRESERVE, &cube->present,
-                                       &cube->device)))
-        return FALSE;
+    return SUCCEEDED(IDirect3D8_CreateDevice(cube->d3d, D3DADAPTER_DEFAULT, D3DDEVTYPE_HAL, window,
+                                             D3DCREATE_HARDWARE_VERTEXPROCESSING | D3DCREATE_FPU_PRESERVE,
+                                             &cube->present, &cube->device));
+}
 
+// The slow part, done while the window already shows the background
+static BOOL cube_load(Cube* cube) {
     void* data;
     if (FAILED(IDirect3DDevice8_CreateVertexBuffer(cube->device, sizeof(vertices), D3DUSAGE_WRITEONLY, VERTEX_FVF,
                                                    D3DPOOL_MANAGED, &cube->vertices)) ||
@@ -277,6 +279,7 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR command_line, i
     window_class.lpfnWndProc = window_proc;
     window_class.hInstance = instance;
     window_class.hCursor = LoadCursorW(NULL, (LPCWSTR)IDC_ARROW);
+    window_class.hbrBackground = (HBRUSH)GetStockObject(BLACK_BRUSH);
     window_class.lpszClassName = L"Cube";
     RegisterClassW(&window_class);
 
@@ -284,14 +287,23 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR command_line, i
     AdjustWindowRect(&rect, WS_OVERLAPPEDWINDOW, FALSE);
     HWND window = CreateWindowExW(0, L"Cube", L"Direct3D 8 Cube", WS_OVERLAPPEDWINDOW, CW_USEDEFAULT, CW_USEDEFAULT,
                                   rect.right - rect.left, rect.bottom - rect.top, NULL, NULL, instance, NULL);
-    if (!cube_init(&cube, window)) {
-        MessageBoxW(NULL, L"This program needs a Direct3D 8 graphics adapter with hardware acceleration.",
+    // Shows the window in the background color with the busy cursor during the slow texture decoding, no
+    // messages run until it's done so the cursor stays until the arrow comes back
+    BOOL ready = cube_init(&cube, window);
+    if (ready) {
+        ShowWindow(window, show);
+        UpdateWindow(window);
+        SetCursor(LoadCursorW(NULL, (LPCWSTR)IDC_APPSTARTING));
+        ready = cube_load(&cube);
+        SetCursor(window_class.hCursor);
+    }
+    if (!ready) {
+        MessageBoxW(window, L"This program needs a Direct3D 8 graphics adapter with hardware acceleration.",
                     L"Direct3D 8 Cube", MB_ICONERROR);
         cube_destroy(&cube);
         GdiplusShutdown(token);
         return 1;
     }
-    ShowWindow(window, show);
 
     // The frame rate goes in the title, once a second
     LARGE_INTEGER frequency, started, now;

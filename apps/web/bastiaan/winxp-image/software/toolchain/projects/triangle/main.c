@@ -144,6 +144,7 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR command_line, i
     window_class.lpfnWndProc = window_proc;
     window_class.hInstance = instance;
     window_class.hCursor = LoadCursorW(NULL, (LPCWSTR)IDC_ARROW);
+    window_class.hbrBackground = (HBRUSH)GetStockObject(BLACK_BRUSH);
     window_class.lpszClassName = L"Triangle";
     RegisterClassW(&window_class);
 
@@ -159,6 +160,7 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR command_line, i
         return 1;
     }
     ShowWindow(window, show);
+    UpdateWindow(window);
 
     LARGE_INTEGER frequency, started, now;
     QueryPerformanceFrequency(&frequency);
