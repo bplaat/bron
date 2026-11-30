@@ -358,7 +358,9 @@ unsafe extern "system" fn dd_create_surface(data: *mut DdCreateSurfaceData) -> u
             let row = global.w_width * bytes;
             let display =
                 Some(format) == d3d::display_format(pdev) && local.dds_caps & DDSCAPS_ZBUFFER == 0;
-            if display && row <= pitch {
+            // DirectDraw rounds the rows it allocates up to 8 bytes, so a full width row doesn't
+            // fit in the heap of a mode whose pitch isn't a multiple of 8, like 1581x32
+            if display && row.next_multiple_of(8) <= pitch {
                 continue;
             }
             let (width, rows, row_pitch) = if bytes != 0 && row <= pitch {
