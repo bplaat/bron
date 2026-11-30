@@ -12,6 +12,7 @@
 //! Before the CPU reads or writes a surface the GPU may have rendered, the driver waits on a fence
 //! until the page synced the VRAM.
 
+use core::arch::asm;
 use core::ptr;
 
 use v86::ddi::*;
@@ -23,6 +24,12 @@ use crate::{Pdev, gdi, pdev};
 const TRUE: Bool = 1;
 /// Fence polls before giving up on the page
 const MAX_FENCE_POLLS: u32 = 10_000_000;
+/// Fence polls before the driver halts between polls
+const FENCE_SPINS: u32 = 1000;
+/// Halts until the next interrupt before giving up on the page, 10 to 16 seconds of clock ticks
+const MAX_FENCE_HALTS: u32 = 1000;
+/// The interrupt flag of EFLAGS
+const EFLAGS_IF: u32 = 0x200;
 const MAX_SURFACES: usize = 96;
 const TEXTURE_FORMATS: usize = 15;
 const Z_FORMATS: usize = 3;
@@ -694,12 +701,38 @@ pub(crate) unsafe fn access(pdev: &mut Pdev, span: Span, write: bool) {
         pdev.d3d.used = false;
     }
     let fence = words[D3D_ACCESS_FENCE];
-    for _ in 0..MAX_FENCE_POLLS {
+    let mut halts = 0;
+    for poll in 0..MAX_FENCE_POLLS {
         // SAFETY: Kernel mode, the backdoor is the page's
         if fence == 0 || unsafe { port::call(V86_CMD_GPU_FENCE, fence) } != 0 {
             break;
         }
+        // SAFETY: Kernel mode
+        if poll >= FENCE_SPINS && unsafe { halt() } {
+            halts += 1;
+            if halts == MAX_FENCE_HALTS {
+                break;
+            }
+        }
     }
+}
+
+/// Waits for the next interrupt, which gives the page the browser's thread to complete a fence
+/// instead of v86 running polls. False with interrupts disabled, when no interrupt would come.
+///
+/// # Safety
+///
+/// Kernel mode.
+unsafe fn halt() -> bool {
+    let flags: u32;
+    // SAFETY: Reads EFLAGS through the stack
+    unsafe { asm!("pushfd", "pop {}", out(reg) flags, options(nomem, preserves_flags)) };
+    if flags & EFLAGS_IF == 0 {
+        return false;
+    }
+    // SAFETY: Kernel mode, interrupts are enabled so one ends the halt
+    unsafe { asm!("hlt", options(nostack, preserves_flags)) };
+    true
 }
 
 /// [`access`] for a surface GDI draws, when it is in VRAM
