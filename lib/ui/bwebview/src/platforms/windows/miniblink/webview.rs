@@ -8,7 +8,7 @@ use std::cell::{Cell, RefCell};
 #[cfg(feature = "custom_protocol")]
 use std::ffi::c_char;
 use std::ffi::{CString, c_void};
-use std::ptr::null_mut;
+use std::ptr::{null, null_mut};
 use std::rc::Rc;
 use std::sync::OnceLock;
 
@@ -20,7 +20,7 @@ use super::super::file_drop::{
 };
 #[cfg(feature = "custom_protocol")]
 use super::super::headers::wide;
-use super::super::headers::{GetClientRect, RECT};
+use super::super::headers::{GetClientRect, IDC_APPSTARTING, LoadCursorW, RECT, SetCursor};
 use super::headers::{Api, Frame, JsState, JsValue, View, string};
 use crate::{InjectionTime, TrustedUrl, WebviewBuilder, WebviewEvent, is_external_url};
 
@@ -44,10 +44,13 @@ pub(crate) struct PlatformWebview(Rc<WebviewData>);
 
 impl PlatformWebview {
     pub(crate) fn new(attachment: bwindow::WindowAttachment) -> Self {
-        let api = Api::load();
         static ENGINE_THREAD: OnceLock<std::thread::ThreadId> = OnceLock::new();
         let thread = std::thread::current().id();
         let owner = ENGINE_THREAD.get_or_init(|| {
+            // Loading the engine takes a while on old machines, where the window already shows,
+            // messages don't run until it's done so the busy cursor stays until then
+            let previous = unsafe { SetCursor(LoadCursorW(null(), IDC_APPSTARTING)) };
+            let api = Api::load();
             unsafe {
                 (api.wkeInitialize)();
                 (api.wkeJsBindFunction)(
@@ -56,12 +59,13 @@ impl PlatformWebview {
                     null_mut(),
                     1,
                 );
+                SetCursor(previous);
             }
             thread
         });
         assert_eq!(*owner, thread, "MiniBlink must stay on its creating thread");
         Self(Rc::new(WebviewData {
-            api,
+            api: Api::get(),
             attachment,
             view: Cell::new(null_mut()),
             trusted_url: TrustedUrl::default(),

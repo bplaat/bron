@@ -27,7 +27,9 @@ unsafe extern "system" {
 }
 
 pub(crate) type HWND = HANDLE;
+pub(crate) type HCURSOR = HANDLE;
 pub(crate) type LPARAM = isize;
+pub(crate) const IDC_APPSTARTING: *const w_char = 32650 as *const w_char;
 
 #[repr(C)]
 pub(crate) struct POINT {
@@ -52,6 +54,8 @@ unsafe extern "system" {
         lParam: LPARAM,
     ) -> BOOL;
     pub(crate) fn GetClientRect(hWnd: HWND, rect: *mut RECT) -> i32;
+    pub(crate) fn LoadCursorW(hInstance: HMODULE, lpCursorName: *const w_char) -> HCURSOR;
+    pub(crate) fn SetCursor(hCursor: HCURSOR) -> HCURSOR;
 }
 
 pub(crate) type HDROP = HANDLE;
