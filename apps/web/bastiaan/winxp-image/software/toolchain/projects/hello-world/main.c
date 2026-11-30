@@ -1,4 +1,6 @@
 #include <windows.h>
+// After windows.h, which it needs
+#include <commctrl.h>
 
 static void paint(HWND window) {
     PAINTSTRUCT paint;
@@ -42,6 +44,7 @@ static LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wparam, LP
 }
 
 int WINAPI WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR command_line, int show) {
+    InitCommonControls();
     WNDCLASSW window_class = {0};
     window_class.style = CS_HREDRAW | CS_VREDRAW;
     window_class.lpfnWndProc = window_proc;

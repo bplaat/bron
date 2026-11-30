@@ -4,6 +4,8 @@
 #include <math.h>
 #include <string.h>
 #include <windows.h>
+// After windows.h, which it needs
+#include <commctrl.h>
 
 typedef struct {
     float position[3];
@@ -140,6 +142,7 @@ static LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wparam, LP
 }
 
 int WINAPI WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR command_line, int show) {
+    InitCommonControls();
     WNDCLASSW window_class = {0};
     window_class.lpfnWndProc = window_proc;
     window_class.hInstance = instance;

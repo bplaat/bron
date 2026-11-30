@@ -6,6 +6,8 @@
 #include <stdio.h>
 #include <string.h>
 #include <windows.h>
+// After windows.h, which it needs
+#include <commctrl.h>
 
 #include "materials.h"
 #include "world.h"
@@ -289,6 +291,7 @@ static LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wparam, LP
 }
 
 int WINAPI WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR command_line, int show) {
+    InitCommonControls();
     GdiplusStartupInput startup = {1, NULL, FALSE, FALSE};
     ULONG_PTR token;
     if (GdiplusStartup(&token, &startup, NULL) != Ok)
