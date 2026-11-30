@@ -145,8 +145,5 @@ export function setupVmStats(emulator: V86, host: GuestHost, diskSize: number, r
                 }, INTERVAL);
             }
         },
-        resample() {
-            previous = null;
-        },
     };
 }

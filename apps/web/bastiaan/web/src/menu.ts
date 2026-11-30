@@ -8,7 +8,7 @@ const RIGHT_CLICK_RADIUS = 24;
 const STATS_PREFERENCE = 'winxp-show-stats';
 
 interface VmActions {
-    reset: (disk: boolean) => void;
+    reset: () => void;
     download: () => void;
     load: () => void;
 }
@@ -61,8 +61,7 @@ export function setupVmMenu(actions: VmActions, updateStats: (visible: boolean) 
     const commands = {
         'vm-menu-download': actions.download,
         'vm-menu-load': actions.load,
-        'vm-menu-reset': () => actions.reset(false),
-        'vm-menu-disk': () => actions.reset(true),
+        'vm-menu-reset': actions.reset,
     };
     for (const [id, action] of Object.entries(commands)) {
         document.getElementById(id)!.addEventListener('click', () => {

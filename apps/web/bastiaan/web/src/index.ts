@@ -129,40 +129,24 @@ async function captureGraphics() {
     return host.gpu.d3d.snapshot();
 }
 
-async function resetMachine(disk: boolean) {
+// Back to the snapshot every visit starts from: the saved session goes and the page resumes the snapshot again
+async function resetMachine() {
     if (sessionBusy) return;
-    const action = disk ? 'Reset hard disk' : 'Reset virtual machine';
-    const consequences = disk
-        ? "This will permanently remove your files and changes from this browser's virtual hard disk."
-        : 'Windows XP will reboot. Unsaved work may be lost. Files on the hard disk will be kept.';
-    if (!window.confirm(`${action}?\n\n${consequences}`)) return;
-
+    const consequences =
+        "Windows XP will go back to its original state. This will permanently remove your files and changes from this browser's virtual hard disk.";
+    if (!window.confirm(`Reset virtual machine?\n\n${consequences}`)) return;
     sessionBusy = true;
     await pendingSave;
     const running = emulator.is_running();
-    let reloading = false;
     try {
         await emulator.stop();
-        if (disk) {
-            await sessions?.clear();
-            location.reload();
-            reloading = true;
-            return;
-        }
-        await host.gpu.d3d.surfaces.settle();
-        host.reset();
-        pendingCopy = null;
-        if (RELAY_URL) host.renewNetwork();
-        emulator.restart();
-        stats.resample();
-        await emulator.run();
-        notify('Virtual machine reset', 'Windows XP is restarting.');
+        await sessions?.clear();
+        location.reload();
     } catch (error) {
         if (running) await emulator.run();
-        console.warn(`Could not ${action.toLowerCase()}`, error);
+        sessionBusy = false;
+        console.warn('Could not reset the virtual machine', error);
         notify('Reset failed', 'Your session is still open. Please try again.');
-    } finally {
-        if (!reloading) sessionBusy = false;
     }
 }
 
@@ -243,7 +227,7 @@ if (sessions && session) {
     }
     emulator.run();
     notify('Welcome back', `Your previous session was restored. ${BEST_EFFORT} Click here to start fresh.`, {
-        onClick: () => resetMachine(true),
+        onClick: resetMachine,
     });
 } else if (sessions?.outdated) {
     notify(

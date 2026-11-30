@@ -8,7 +8,6 @@
 
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import type { Context } from '../../../src/gpu/d3d/context.ts';
 import { D3dHost } from '../../../src/gpu/d3d/host.ts';
 import {
     GPU_D3D_TEXTURE,
@@ -35,18 +34,6 @@ describe('Direct3D host', () => {
         const restored = new D3dHost(cpu);
         restored.restore(structuredClone(host.snapshot()));
         assert.equal(restored.surfaces.find(1, HANDLE)?.surface.format, GPU_FORMAT_RGB565);
-    });
-
-    test('a VM reset destroys the contexts and releases the surfaces', () => {
-        const host = new D3dHost(d3dCpu(4096));
-        host.execute(texture, () => true);
-        let destroyed = 0;
-        host.contexts.set(1, { destroy: () => destroyed++ } as unknown as Context);
-        host.reset();
-        assert.equal(destroyed, 1);
-        assert.equal(host.contexts.size, 0);
-        assert.equal(host.surfaces.find(1, HANDLE), undefined);
-        assert.deepEqual(host.snapshot(), { surfaces: { surfaces: [], palettes: new Map() }, contexts: [] });
     });
 
     test('commands shorter than their op needs are invalid', () => {

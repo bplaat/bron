@@ -53,12 +53,6 @@ export class D3dHost {
         this.surfaces.device = device;
     }
 
-    reset() {
-        for (const context of this.contexts.values()) context.destroy();
-        this.contexts.clear();
-        this.surfaces.clear();
-    }
-
     // What a saved session keeps of the guest's Direct3D next to the machine's state
     snapshot() {
         return {
