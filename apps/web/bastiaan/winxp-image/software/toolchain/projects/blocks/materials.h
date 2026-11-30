@@ -139,11 +139,11 @@ static IDirect3DTexture8* material_load(IDirect3DDevice8* device, const BYTE* im
     UINT width, height;
     GdipGetImageWidth((GpImage*)bitmap, &width);
     GdipGetImageHeight((GpImage*)bitmap, &height);
-    GpRect rect = {0, 0, (INT)width, (INT)height};
     BitmapData data;
     IDirect3DTexture8* texture = NULL;
     UINT32* pixels = malloc(width * height * 4);
-    if (pixels && GdipBitmapLockBits(bitmap, &rect, ImageLockModeRead, PixelFormat32bppARGB, &data) == Ok) {
+    if (pixels && GdipBitmapLockBits(bitmap, &(GpRect){0, 0, (INT)width, (INT)height}, ImageLockModeRead,
+                                     PixelFormat32bppARGB, &data) == Ok) {
         for (UINT y = 0; y < height; y++)
             memcpy(pixels + y * width, (BYTE*)data.Scan0 + y * data.Stride, width * 4);
         GdipBitmapUnlockBits(bitmap, &data);

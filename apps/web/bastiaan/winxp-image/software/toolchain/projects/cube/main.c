@@ -97,11 +97,11 @@ static IDirect3DTexture8* load_texture(IDirect3DDevice8* device, const BYTE* ima
     UINT width, height;
     GdipGetImageWidth((GpImage*)bitmap, &width);
     GdipGetImageHeight((GpImage*)bitmap, &height);
-    GpRect rect = {0, 0, (INT)width, (INT)height};
     BitmapData data;
     IDirect3DTexture8* texture = NULL;
     UINT32* pixels = malloc(width * height * 4);
-    if (pixels && GdipBitmapLockBits(bitmap, &rect, ImageLockModeRead, PixelFormat32bppARGB, &data) == Ok) {
+    if (pixels && GdipBitmapLockBits(bitmap, &(GpRect){0, 0, (INT)width, (INT)height}, ImageLockModeRead,
+                                     PixelFormat32bppARGB, &data) == Ok) {
         for (UINT y = 0; y < height; y++)
             memcpy(pixels + y * width, (BYTE*)data.Scan0 + y * data.Stride, width * 4);
         GdipBitmapUnlockBits(bitmap, &data);
@@ -273,9 +273,8 @@ static LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wparam, LP
 
 int WINAPI WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR command_line, int show) {
     InitCommonControlsEx(&(INITCOMMONCONTROLSEX){sizeof(INITCOMMONCONTROLSEX), ICC_STANDARD_CLASSES});
-    GdiplusStartupInput startup = {1, NULL, FALSE, FALSE};
     ULONG_PTR token;
-    if (GdiplusStartup(&token, &startup, NULL) != Ok)
+    if (GdiplusStartup(&token, &(GdiplusStartupInput){1, NULL, FALSE, FALSE}, NULL) != Ok)
         return 1;
 
     WNDCLASSW window_class = {0};

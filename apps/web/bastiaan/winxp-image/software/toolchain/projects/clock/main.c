@@ -68,8 +68,8 @@ static void draw_numbers(HDC canvas, float x, float y, float radius) {
         int cx = (int)(x + radius * 0.72f * sin(angle));
         int cy = (int)(y - radius * 0.72f * cos(angle));
         int size = (int)(radius * 0.20f);
-        RECT label = {cx - size, cy - size, cx + size, cy + size};
-        DrawTextW(canvas, labels[index], -1, &label, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+        DrawTextW(canvas, labels[index], -1, &(RECT){cx - size, cy - size, cx + size, cy + size},
+                  DT_CENTER | DT_VCENTER | DT_SINGLELINE);
     }
     if (previous)
         SelectObject(canvas, previous);
@@ -130,9 +130,8 @@ static LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wparam, LP
 
 int WINAPI WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR command_line, int show) {
     InitCommonControlsEx(&(INITCOMMONCONTROLSEX){sizeof(INITCOMMONCONTROLSEX), ICC_STANDARD_CLASSES});
-    GdiplusStartupInput startup = {1, NULL, FALSE, FALSE};
     ULONG_PTR token;
-    if (GdiplusStartup(&token, &startup, NULL) != Ok)
+    if (GdiplusStartup(&token, &(GdiplusStartupInput){1, NULL, FALSE, FALSE}, NULL) != Ok)
         return 1;
 
     WNDCLASSW window_class = {0};
