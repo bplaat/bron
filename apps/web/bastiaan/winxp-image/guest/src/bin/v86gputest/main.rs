@@ -19,6 +19,7 @@
 #[macro_use]
 mod d3d;
 mod d3d7;
+mod d3d8;
 mod ddraw;
 mod gdi;
 
@@ -327,7 +328,7 @@ fn main() {
     }
     for bpp in [32, 16] {
         if set_depth(bpp) {
-            d3d::run(&mut report, bpp);
+            d3d8::run(&mut report, bpp);
             d3d7::run(&mut report, bpp);
         }
     }

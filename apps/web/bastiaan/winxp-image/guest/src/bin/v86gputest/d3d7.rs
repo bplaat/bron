@@ -12,9 +12,7 @@ use std::ptr;
 
 use v86::win32::*;
 
-use crate::d3d::{
-    BACKGROUND, Light, SCREEN_FVF, SIZE, Screen, WORLD_FVF, World, identity, quad, world_quad,
-};
+use crate::d3d::*;
 use crate::ddraw::{DirectDrawCreateEx, IID_IDIRECTDRAW7, Object, PixelFormat, SurfaceDesc2};
 use crate::{Report, create_window, destroy_window, settle};
 
@@ -34,26 +32,11 @@ const DDPF_ZBUFFER: u32 = 0x400;
 const DDLOCK_WAIT: u32 = 0x1;
 const DDLOCK_READONLY: u32 = 0x10;
 const DDCKEY_SRCBLT: u32 = 0x8;
-const D3DCLEAR_TARGET: u32 = 0x1;
-const D3DCLEAR_ZBUFFER: u32 = 0x2;
-const D3DPT_TRIANGLELIST: u32 = 4;
 const D3DPT_TRIANGLEFAN: u32 = 6;
 const D3DTRANSFORMSTATE_WORLD: u32 = 1;
 const D3DTRANSFORMSTATE_VIEW: u32 = 2;
 const D3DTRANSFORMSTATE_PROJECTION: u32 = 3;
-const RS_ZENABLE: u32 = 7;
-const RS_CULLMODE: u32 = 22;
 const RS_COLORKEYENABLE: u32 = 41;
-const RS_LIGHTING: u32 = 137;
-const RS_COLORVERTEX: u32 = 141;
-const TSS_COLOROP: u32 = 1;
-const TSS_COLORARG1: u32 = 2;
-const TSS_ALPHAOP: u32 = 4;
-const TSS_ALPHAARG1: u32 = 5;
-const TOP_SELECTARG1: u32 = 2;
-const TA_DIFFUSE: u32 = 0;
-const TA_TEXTURE: u32 = 2;
-const LIGHT_DIRECTIONAL: u32 = 3;
 
 const IID_IDIRECT3D7: GUID = GUID(
     0xf504_9e77,
