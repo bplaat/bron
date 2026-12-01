@@ -1,5 +1,0 @@
-#!/bin/sh
-# The archiver for cc-rs build scripts of Rust programs for Windows XP
-set -eu
-. "$(dirname "$0")/../llvm.sh"
-exec "${llvm}llvm-ar" "$@"

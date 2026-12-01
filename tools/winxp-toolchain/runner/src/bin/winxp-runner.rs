@@ -76,7 +76,7 @@ fn build_dir() -> PathBuf {
     dir.canonicalize().unwrap_or(dir)
 }
 
-/// The agent, which bin/run builds for Windows XP
+/// The agent, which make.rs run builds for Windows XP
 fn agent() -> PathBuf {
     let agent = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../../../target/i686-winxp-windows-gnu/release/winxp-runner-agent.exe");

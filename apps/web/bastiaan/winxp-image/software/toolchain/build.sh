@@ -7,10 +7,12 @@ root=$(cd ../../../../../.. && pwd)
 headers=$(pwd)/include
 patches=$(pwd)/patches
 guids=$(pwd)/lib
-xp=$root/tools/winxp-toolchain/bin
 sysroot=$root/target/winxp-toolchain/sysroot
-. "$root/tools/winxp-toolchain/llvm.sh"
-"$root/tools/winxp-toolchain/build.sh"
+"$root/tools/winxp-toolchain/make.rs"
+# The C toolchain for Windows XP: CC, AR, RANLIB, WINDRES, STRIP and LLVM, the directory of the LLVM tools,
+# and LD, the linker of CC, which libtool must see as GNU compatible, else it converts paths with cygpath
+xp_env=$("$root/tools/winxp-toolchain/make.rs" env)
+eval "$xp_env"
 mkdir -p "$root/target/winxp-dev-toolchain"
 cd "$root/target/winxp-dev-toolchain"
 # TinyCC puts the commit of a git repository in its version, the sources aren't in one
@@ -18,11 +20,8 @@ export GIT_CEILING_DIRECTORIES="$root/target"
 
 triple=i686-w64-mingw32
 jobs=$(getconf _NPROCESSORS_ONLN)
-export CC="$xp/cc" AR="$xp/ar" RANLIB="${llvm}llvm-ranlib" WINDRES="$xp/windres" STRIP="${llvm}llvm-strip"
 export CFLAGS='-O2 -DWINVER=0x0501 -D_WIN32_WINNT=0x0501'
 export LDFLAGS='-static'
-# The linker of bin/cc, which libtool must see as GNU compatible, else it converts paths with cygpath
-export LD="$lld"
 rm -rf Toolchain
 mkdir -p downloads src obj Toolchain/bin Toolchain/include Toolchain/sysroot/include Toolchain/sysroot/lib
 

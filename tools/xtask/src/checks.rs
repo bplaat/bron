@@ -23,6 +23,9 @@ use crate::{Os, Xtask};
 pub(crate) const BACKEND_SWAP_PAIRS: [(&str, &str); 2] =
     [("native-tls", "vendored"), ("bsql", "sqlite-bundled")];
 
+const WINXP_TOOLCHAIN: &str = "tools/winxp-toolchain/make.rs";
+const WINXP_GUEST: &str = "apps/web/bastiaan/winxp-image/guest/Cargo.toml";
+
 impl Xtask {
     pub(crate) fn check(&self) -> Result<()> {
         self.check_copyright()?;
@@ -437,8 +440,8 @@ impl Xtask {
         println!(
             "Building Bastiaan, Reversi, the bcanvas showcase and the runner agent for Windows XP..."
         );
-        run(Command::new("tools/winxp-toolchain/bin/cargo")
-            .args(["build", "--release", "--locked", "-p", "reversi"])
+        run(cargo_script(WINXP_TOOLCHAIN)
+            .args(["cargo", "build", "--release", "--locked", "-p", "reversi"])
             .args(["-p", "bastiaan-app", "-p", "example-bcanvas-showcase"])
             .args(["-p", "winxp-runner"])
             .args([
@@ -450,31 +453,41 @@ impl Xtask {
             .env_remove("RUSTUP_TOOLCHAIN"))?;
 
         println!("Checking the v86 guest integration for Windows XP...");
-        let guest = "apps/web/bastiaan/winxp-image/guest/Cargo.toml";
-        for (cargo, bins) in [
-            (
+        run(cargo_script(WINXP_TOOLCHAIN)
+            .args([
                 "cargo",
-                ["v86agent", "v86setup", "confid", "v86gputest"].as_slice(),
-            ),
-            (
+                "clippy",
+                "--release",
+                "--locked",
+                "--manifest-path",
+                WINXP_GUEST,
+                "--bin=v86agent",
+                "--bin=v86setup",
+                "--bin=confid",
+                "--bin=v86gputest",
+            ])
+            .env_remove("RUSTUP_TOOLCHAIN"))?;
+
+        println!("Building the v86 guest drivers for Windows XP...");
+        for task in ["build", "clippy"] {
+            run(cargo_script(WINXP_TOOLCHAIN).args([
                 "cargo-driver",
-                ["v86mou", "v86tools", "v86vid", "v86disp"].as_slice(),
-            ),
-        ] {
-            let mut command = Command::new(format!("tools/winxp-toolchain/bin/{cargo}"));
-            command
-                .args(["clippy", "--release", "--locked", "--manifest-path", guest])
-                .env_remove("RUSTUP_TOOLCHAIN");
-            for bin in bins {
-                command.args(["--bin", bin]);
-            }
-            run(&mut command)?;
+                task,
+                "--release",
+                "--locked",
+                "--manifest-path",
+                WINXP_GUEST,
+                "--bin=v86mou",
+                "--bin=v86tools",
+                "--bin=v86vid",
+                "--bin=v86disp",
+            ]))?;
         }
         run(Command::new("cargo").args([
             "test",
             "--locked",
             "--manifest-path",
-            guest,
+            WINXP_GUEST,
             "--lib",
             "--bin",
             "confid",

@@ -14,7 +14,7 @@
 //! guest: EXIT <code>               the program exited, then READY again
 //! ```
 //!
-//! Built for Windows XP with `tools/winxp-toolchain/bin/cargo`, `bin/run` does that.
+//! Built for Windows XP with `tools/winxp-toolchain/make.rs cargo`, `make.rs run` does that.
 
 #![cfg_attr(windows, windows_subsystem = "windows")]
 

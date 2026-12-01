@@ -1,6 +1,0 @@
-#!/bin/sh
-# The resource compiler for winresource build scripts of Rust programs for Windows XP: LLVM's
-# windres, which compiles for the host unless it gets the target
-set -eu
-. "$(dirname "$0")/../llvm.sh"
-exec "${llvm}llvm-windres" --target=pe-i386 "$@"

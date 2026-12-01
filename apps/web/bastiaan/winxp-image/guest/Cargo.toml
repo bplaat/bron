@@ -6,7 +6,7 @@ license = "MIT"
 publish = false
 
 # The v86 guest integration for Windows XP, separate from the main Cargo workspace: the programs
-# build with tools/winxp-toolchain/bin/cargo, the drivers with tools/winxp-toolchain/bin/cargo-driver
+# build with tools/winxp-toolchain/make.rs cargo, the drivers with tools/winxp-toolchain/make.rs cargo-driver
 [workspace]
 
 [lib]

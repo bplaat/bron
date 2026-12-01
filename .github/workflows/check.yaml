@@ -200,7 +200,7 @@ jobs:
           dirname "$(readlink -f "$(command -v clang)")" >> "$GITHUB_PATH"
       - name: Install the Windows XP Rust toolchain
         run: |
-          xp_nightly=$(sed -n "s/^rust_toolchain='\(.*\)'$/\1/p" tools/winxp-toolchain/build.sh)
+          xp_nightly=$(sed -n 's/^const RUST_TOOLCHAIN: &str = "\(.*\)";$/\1/p' tools/winxp-toolchain/make.rs)
           rustup toolchain install "$xp_nightly" --profile minimal --component rust-src --component clippy
       - name: Fingerprint toolchain build inputs
         id: toolchain-cache
@@ -211,8 +211,9 @@ jobs:
           WIIU_SOURCES: ${{ hashFiles('tools/wiiu-toolchain/**', '!tools/wiiu-toolchain/test/**', 'lib/graphics/image/**', 'lib/data/deflate/**', 'lib/data/gzip/**', 'Cargo.toml', 'Cargo.lock', 'rust-toolchain.toml', '.cargo/config.toml') }}
           WINXP_SOURCES: ${{ hashFiles('tools/winxp-toolchain/**', '!tools/winxp-toolchain/test/**') }}
         run: |
-          . tools/winxp-toolchain/llvm.sh
-          native_compilers=$({ clang --version; c++ --version; "${llvm}clang" --version; "$lld" --version; } | sha256sum)
+          xp_env=$(cargo +"$RUST_NIGHTLY" -Zscript tools/winxp-toolchain/make.rs env)
+          eval "$xp_env"
+          native_compilers=$({ clang --version; c++ --version; "${LLVM}clang" --version; "$LLD" --version; } | sha256sum)
           host_rust=$(rustc -vV | sha256sum)
 
           fingerprint() {

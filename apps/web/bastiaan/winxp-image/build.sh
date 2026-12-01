@@ -21,16 +21,17 @@ clone() { cp -c "$1" "$2" 2>/dev/null || cp --reflink=auto "$1" "$2" 2>/dev/null
 target=i686-winxp-windows-gnu
 
 # The guest integration in Rust with the Windows XP toolchain: the programs, then the drivers
-xp=$root/tools/winxp-toolchain/bin
-"$xp/cargo" build --release --locked --manifest-path guest/Cargo.toml --bin v86agent --bin v86setup --bin confid \
+xp=$root/tools/winxp-toolchain/make.rs
+"$xp" cargo build --release --locked --manifest-path guest/Cargo.toml --bin v86agent --bin v86setup --bin confid \
     --bin v86gputest
-"$xp/cargo-driver" build --release --locked --manifest-path guest/Cargo.toml --bin v86mou --bin v86tools --bin v86vid --bin v86disp
+"$xp" cargo-driver build --release --locked --manifest-path guest/Cargo.toml --bin v86mou --bin v86tools --bin v86vid \
+    --bin v86disp
 
 # Software that is unpacked on the host
 for dir in software/*/; do [ ! -f "$dir/Makefile" ] || make -s -C "$dir"; done
 
 # The native apps of the repository, built with its Windows XP toolchain
-"$xp/cargo" build --release --locked -p bastiaan-app -p reversi -p game2048
+"$xp" cargo build --release --locked -p bastiaan-app -p reversi -p game2048
 release=$root/target/$target/release
 cp "$release/bastiaan-app.exe" software/bastiaan/bastiaan.exe
 for app in reversi game2048; do cp "$release/$app.exe" "software/$app/"; done
