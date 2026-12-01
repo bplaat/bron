@@ -46,6 +46,6 @@ those of COM and `-ldxguid` those of DirectDraw and Direct3D 7, 8 and 9, so prog
 
 - Hello World: centered text with GDI
 - Clock: an analog clock with GDI+ and the XP side-by-side GDI+ assembly
-- Triangle: a rotating colored triangle with Direct3D 8 fixed function
-- Cube: a rotating textured crate with Direct3D 8, the texture built in with `#embed` and decoded with GDI+
-- Blocks: a random voxel world with Direct3D 8, its textures built in with `#embed` and decoded with GDI+
+- Triangle: a rotating colored triangle with Direct3D 9 fixed function
+- Cube: a rotating textured crate with Direct3D 9, the texture built in with `#embed` and decoded with GDI+
+- Blocks: a random voxel world with Direct3D 9, its textures built in with `#embed` and decoded with GDI+

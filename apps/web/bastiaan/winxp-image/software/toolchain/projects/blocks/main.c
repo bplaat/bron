@@ -1,6 +1,6 @@
-// Generates a random 64x64x64 voxel world and renders its visible block faces with Direct3D 8.
+// Generates a random 64x64x64 voxel world and renders its visible block faces with Direct3D 9.
 
-#include <d3d8.h>
+#include <d3d9.h>
 #include <gdiplus.h>
 #include <math.h>
 #include <stdio.h>
@@ -37,10 +37,10 @@ static const float uv[4][2] = {{0, 1}, {1, 1}, {1, 0}, {0, 0}};
 static const float face_light[6] = {0.31606977f, 0, 0.47410466f, 0, 0.82178140f, 0};
 
 typedef struct {
-    IDirect3D8* d3d;
-    IDirect3DDevice8* device;
-    IDirect3DVertexBuffer8* vertices;
-    IDirect3DIndexBuffer8* indices;
+    IDirect3D9* d3d;
+    IDirect3DDevice9* device;
+    IDirect3DVertexBuffer9* vertices;
+    IDirect3DIndexBuffer9* indices;
     Materials materials;
     // The quads of every material, sorted by material so each draws one range
     UINT first[MaterialLayerCount];
@@ -63,7 +63,7 @@ static void emit_face(Vertex* vertices, const VoxelInstance* instance, BOOL wate
 }
 
 static BOOL blocks_build_mesh(Blocks* blocks, const WorldInstances* world) {
-    IDirect3DDevice8* device = blocks->device;
+    IDirect3DDevice9* device = blocks->device;
     size_t total = world->opaqueCount + world->translucentCount;
     UINT quads = 0, next[MaterialLayerCount];
     for (size_t i = 0; i < total; i++)
@@ -74,44 +74,46 @@ static BOOL blocks_build_mesh(Blocks* blocks, const WorldInstances* world) {
     }
 
     Vertex* vertices;
-    if (FAILED(IDirect3DDevice8_CreateVertexBuffer(device, quads * 4 * sizeof(Vertex), D3DUSAGE_WRITEONLY, VERTEX_FVF,
-                                                   D3DPOOL_MANAGED, &blocks->vertices)) ||
-        FAILED(IDirect3DVertexBuffer8_Lock(blocks->vertices, 0, 0, (BYTE**)&vertices, 0)))
+    if (FAILED(IDirect3DDevice9_CreateVertexBuffer(device, quads * 4 * sizeof(Vertex), D3DUSAGE_WRITEONLY, VERTEX_FVF,
+                                                   D3DPOOL_MANAGED, &blocks->vertices, NULL)) ||
+        FAILED(IDirect3DVertexBuffer9_Lock(blocks->vertices, 0, 0, (void**)&vertices, 0)))
         return FALSE;
     for (size_t i = 0; i < total; i++) {
         const VoxelInstance* instance = &world->instances[i];
         emit_face(&vertices[next[instance->material]++ * 4], instance, instance->material == MaterialLayerWater);
     }
-    IDirect3DVertexBuffer8_Unlock(blocks->vertices);
+    IDirect3DVertexBuffer9_Unlock(blocks->vertices);
 
     // Two triangles for every quad of a batch
     WORD* indices;
-    if (FAILED(IDirect3DDevice8_CreateIndexBuffer(device, BATCH_QUADS * 6 * sizeof(WORD), D3DUSAGE_WRITEONLY,
-                                                  D3DFMT_INDEX16, D3DPOOL_MANAGED, &blocks->indices)) ||
-        FAILED(IDirect3DIndexBuffer8_Lock(blocks->indices, 0, 0, (BYTE**)&indices, 0)))
+    if (FAILED(IDirect3DDevice9_CreateIndexBuffer(device, BATCH_QUADS * 6 * sizeof(WORD), D3DUSAGE_WRITEONLY,
+                                                  D3DFMT_INDEX16, D3DPOOL_MANAGED, &blocks->indices, NULL)) ||
+        FAILED(IDirect3DIndexBuffer9_Lock(blocks->indices, 0, 0, (void**)&indices, 0)))
         return FALSE;
     for (UINT quad = 0; quad < BATCH_QUADS; quad++) {
         static const WORD pattern[6] = {0, 1, 2, 0, 2, 3};
         for (int i = 0; i < 6; i++)
             indices[quad * 6 + i] = (WORD)(quad * 4 + pattern[i]);
     }
-    IDirect3DIndexBuffer8_Unlock(blocks->indices);
+    IDirect3DIndexBuffer9_Unlock(blocks->indices);
     return TRUE;
 }
 
 static BOOL blocks_init(Blocks* blocks, HWND window) {
     D3DDISPLAYMODE mode;
-    blocks->d3d = Direct3DCreate8(D3D_SDK_VERSION);
-    if (!blocks->d3d || FAILED(IDirect3D8_GetAdapterDisplayMode(blocks->d3d, D3DADAPTER_DEFAULT, &mode)))
+    blocks->d3d = Direct3DCreate9(D3D_SDK_VERSION);
+    if (!blocks->d3d || FAILED(IDirect3D9_GetAdapterDisplayMode(blocks->d3d, D3DADAPTER_DEFAULT, &mode)))
         return FALSE;
 
     memset(&blocks->present, 0, sizeof(blocks->present));
     blocks->present.Windowed = TRUE;
     blocks->present.SwapEffect = D3DSWAPEFFECT_DISCARD;
+    // Presents without waiting for the vertical blank like Direct3D 8 in a window, the title shows the frame rate
+    blocks->present.PresentationInterval = D3DPRESENT_INTERVAL_IMMEDIATE;
     blocks->present.BackBufferFormat = mode.Format;
     blocks->present.EnableAutoDepthStencil = TRUE;
     blocks->present.AutoDepthStencilFormat = D3DFMT_D16;
-    return SUCCEEDED(IDirect3D8_CreateDevice(blocks->d3d, D3DADAPTER_DEFAULT, D3DDEVTYPE_HAL, window,
+    return SUCCEEDED(IDirect3D9_CreateDevice(blocks->d3d, D3DADAPTER_DEFAULT, D3DDEVTYPE_HAL, window,
                                              D3DCREATE_HARDWARE_VERTEXPROCESSING | D3DCREATE_FPU_PRESERVE,
                                              &blocks->present, &blocks->device));
 }
@@ -180,20 +182,20 @@ static void perspective(D3DMATRIX* m, float fov, float aspect, float near_z, flo
 }
 
 static void blocks_draw_material(Blocks* blocks, int material) {
-    IDirect3DDevice8* device = blocks->device;
-    IDirect3DDevice8_SetTexture(device, 0, (IDirect3DBaseTexture8*)blocks->materials.textures[material]);
+    IDirect3DDevice9* device = blocks->device;
+    IDirect3DDevice9_SetTexture(device, 0, (IDirect3DBaseTexture9*)blocks->materials.textures[material]);
     for (UINT done = 0; done < blocks->count[material]; done += BATCH_QUADS) {
         UINT quads = blocks->count[material] - done < BATCH_QUADS ? blocks->count[material] - done : BATCH_QUADS;
-        IDirect3DDevice8_SetIndices(device, blocks->indices, (blocks->first[material] + done) * 4);
-        IDirect3DDevice8_DrawIndexedPrimitive(device, D3DPT_TRIANGLELIST, 0, quads * 4, 0, quads * 2);
+        IDirect3DDevice9_DrawIndexedPrimitive(device, D3DPT_TRIANGLELIST, (INT)(blocks->first[material] + done) * 4, 0,
+                                              quads * 4, 0, quads * 2);
     }
 }
 
 static void blocks_render(Blocks* blocks, HWND window, double seconds) {
-    IDirect3DDevice8* device = blocks->device;
+    IDirect3DDevice9* device = blocks->device;
     RECT client;
     D3DMATRIX projection, view;
-    HRESULT result = IDirect3DDevice8_TestCooperativeLevel(device);
+    HRESULT result = IDirect3DDevice9_TestCooperativeLevel(device);
     // Nothing to draw while minimized or while another program has the device
     if (result == D3DERR_DEVICELOST || IsIconic(window)) {
         Sleep(50);
@@ -203,7 +205,7 @@ static void blocks_render(Blocks* blocks, HWND window, double seconds) {
     if (result == D3DERR_DEVICENOTRESET || blocks->resized) {
         blocks->present.BackBufferWidth = 0;
         blocks->present.BackBufferHeight = 0;
-        if (FAILED(IDirect3DDevice8_Reset(device, &blocks->present)))
+        if (FAILED(IDirect3DDevice9_Reset(device, &blocks->present)))
             return;
         blocks->resized = FALSE;
     }
@@ -219,56 +221,57 @@ static void blocks_render(Blocks* blocks, HWND window, double seconds) {
     perspective(&projection, 50.0f * (float)M_PI / 180.0f, aspect, 1.0f, 500.0f);
     look_at(&view, eye, target);
 
-    IDirect3DDevice8_Clear(device, 0, NULL, D3DCLEAR_TARGET | D3DCLEAR_ZBUFFER,
+    IDirect3DDevice9_Clear(device, 0, NULL, D3DCLEAR_TARGET | D3DCLEAR_ZBUFFER,
                            D3DCOLOR_XRGB(SKY_RED, SKY_GREEN, SKY_BLUE), 1.0f, 0);
-    if (SUCCEEDED(IDirect3DDevice8_BeginScene(device))) {
-        IDirect3DDevice8_SetTransform(device, D3DTS_PROJECTION, &projection);
-        IDirect3DDevice8_SetTransform(device, D3DTS_VIEW, &view);
-        IDirect3DDevice8_SetRenderState(device, D3DRS_LIGHTING, FALSE);
-        IDirect3DDevice8_SetRenderState(device, D3DRS_ZENABLE, D3DZB_TRUE);
-        IDirect3DDevice8_SetTextureStageState(device, 0, D3DTSS_COLOROP, D3DTOP_MODULATE);
-        IDirect3DDevice8_SetTextureStageState(device, 0, D3DTSS_COLORARG1, D3DTA_TEXTURE);
-        IDirect3DDevice8_SetTextureStageState(device, 0, D3DTSS_COLORARG2, D3DTA_DIFFUSE);
-        IDirect3DDevice8_SetTextureStageState(device, 0, D3DTSS_ALPHAOP, D3DTOP_MODULATE);
-        IDirect3DDevice8_SetTextureStageState(device, 0, D3DTSS_ALPHAARG1, D3DTA_TEXTURE);
-        IDirect3DDevice8_SetTextureStageState(device, 0, D3DTSS_ALPHAARG2, D3DTA_DIFFUSE);
+    if (SUCCEEDED(IDirect3DDevice9_BeginScene(device))) {
+        IDirect3DDevice9_SetTransform(device, D3DTS_PROJECTION, &projection);
+        IDirect3DDevice9_SetTransform(device, D3DTS_VIEW, &view);
+        IDirect3DDevice9_SetRenderState(device, D3DRS_LIGHTING, FALSE);
+        IDirect3DDevice9_SetRenderState(device, D3DRS_ZENABLE, D3DZB_TRUE);
+        IDirect3DDevice9_SetTextureStageState(device, 0, D3DTSS_COLOROP, D3DTOP_MODULATE);
+        IDirect3DDevice9_SetTextureStageState(device, 0, D3DTSS_COLORARG1, D3DTA_TEXTURE);
+        IDirect3DDevice9_SetTextureStageState(device, 0, D3DTSS_COLORARG2, D3DTA_DIFFUSE);
+        IDirect3DDevice9_SetTextureStageState(device, 0, D3DTSS_ALPHAOP, D3DTOP_MODULATE);
+        IDirect3DDevice9_SetTextureStageState(device, 0, D3DTSS_ALPHAARG1, D3DTA_TEXTURE);
+        IDirect3DDevice9_SetTextureStageState(device, 0, D3DTSS_ALPHAARG2, D3DTA_DIFFUSE);
         // Sharp texels up close like the other block renderers, blended mipmaps in the distance
-        IDirect3DDevice8_SetTextureStageState(device, 0, D3DTSS_MINFILTER, D3DTEXF_POINT);
-        IDirect3DDevice8_SetTextureStageState(device, 0, D3DTSS_MAGFILTER, D3DTEXF_POINT);
-        IDirect3DDevice8_SetTextureStageState(device, 0, D3DTSS_MIPFILTER, D3DTEXF_LINEAR);
-        IDirect3DDevice8_SetVertexShader(device, VERTEX_FVF);
-        IDirect3DDevice8_SetStreamSource(device, 0, blocks->vertices, sizeof(Vertex));
+        IDirect3DDevice9_SetSamplerState(device, 0, D3DSAMP_MINFILTER, D3DTEXF_POINT);
+        IDirect3DDevice9_SetSamplerState(device, 0, D3DSAMP_MAGFILTER, D3DTEXF_POINT);
+        IDirect3DDevice9_SetSamplerState(device, 0, D3DSAMP_MIPFILTER, D3DTEXF_LINEAR);
+        IDirect3DDevice9_SetFVF(device, VERTEX_FVF);
+        IDirect3DDevice9_SetStreamSource(device, 0, blocks->vertices, 0, sizeof(Vertex));
+        IDirect3DDevice9_SetIndices(device, blocks->indices);
 
         // Faces wind counter-clockwise seen from outside, culling the clockwise ones skips those seen from behind
-        IDirect3DDevice8_SetRenderState(device, D3DRS_CULLMODE, D3DCULL_CW);
-        IDirect3DDevice8_SetRenderState(device, D3DRS_ZWRITEENABLE, TRUE);
-        IDirect3DDevice8_SetRenderState(device, D3DRS_ALPHABLENDENABLE, FALSE);
+        IDirect3DDevice9_SetRenderState(device, D3DRS_CULLMODE, D3DCULL_CW);
+        IDirect3DDevice9_SetRenderState(device, D3DRS_ZWRITEENABLE, TRUE);
+        IDirect3DDevice9_SetRenderState(device, D3DRS_ALPHABLENDENABLE, FALSE);
         for (int material = 0; material < MaterialLayerCount; material++)
             if (material != MaterialLayerWater)
                 blocks_draw_material(blocks, material);
 
         // The translucent water goes last, blended over the terrain without writing depth
-        IDirect3DDevice8_SetRenderState(device, D3DRS_CULLMODE, D3DCULL_NONE);
-        IDirect3DDevice8_SetRenderState(device, D3DRS_ZWRITEENABLE, FALSE);
-        IDirect3DDevice8_SetRenderState(device, D3DRS_ALPHABLENDENABLE, TRUE);
-        IDirect3DDevice8_SetRenderState(device, D3DRS_SRCBLEND, D3DBLEND_SRCALPHA);
-        IDirect3DDevice8_SetRenderState(device, D3DRS_DESTBLEND, D3DBLEND_INVSRCALPHA);
+        IDirect3DDevice9_SetRenderState(device, D3DRS_CULLMODE, D3DCULL_NONE);
+        IDirect3DDevice9_SetRenderState(device, D3DRS_ZWRITEENABLE, FALSE);
+        IDirect3DDevice9_SetRenderState(device, D3DRS_ALPHABLENDENABLE, TRUE);
+        IDirect3DDevice9_SetRenderState(device, D3DRS_SRCBLEND, D3DBLEND_SRCALPHA);
+        IDirect3DDevice9_SetRenderState(device, D3DRS_DESTBLEND, D3DBLEND_INVSRCALPHA);
         blocks_draw_material(blocks, MaterialLayerWater);
-        IDirect3DDevice8_EndScene(device);
+        IDirect3DDevice9_EndScene(device);
     }
-    IDirect3DDevice8_Present(device, NULL, NULL, NULL, NULL);
+    IDirect3DDevice9_Present(device, NULL, NULL, NULL, NULL);
 }
 
 static void blocks_destroy(Blocks* blocks) {
     materials_destroy(&blocks->materials);
     if (blocks->indices)
-        IDirect3DIndexBuffer8_Release(blocks->indices);
+        IDirect3DIndexBuffer9_Release(blocks->indices);
     if (blocks->vertices)
-        IDirect3DVertexBuffer8_Release(blocks->vertices);
+        IDirect3DVertexBuffer9_Release(blocks->vertices);
     if (blocks->device)
-        IDirect3DDevice8_Release(blocks->device);
+        IDirect3DDevice9_Release(blocks->device);
     if (blocks->d3d)
-        IDirect3D8_Release(blocks->d3d);
+        IDirect3D9_Release(blocks->d3d);
 }
 
 static Blocks blocks;
@@ -306,7 +309,7 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR command_line, i
 
     RECT rect = {0, 0, 960, 720};
     AdjustWindowRect(&rect, WS_OVERLAPPEDWINDOW, FALSE);
-    HWND window = CreateWindowExW(0, L"Blocks", L"Direct3D 8 Blocks", WS_OVERLAPPEDWINDOW, CW_USEDEFAULT, CW_USEDEFAULT,
+    HWND window = CreateWindowExW(0, L"Blocks", L"Direct3D 9 Blocks", WS_OVERLAPPEDWINDOW, CW_USEDEFAULT, CW_USEDEFAULT,
                                   rect.right - rect.left, rect.bottom - rect.top, NULL, NULL, instance, NULL);
     // Shows the window in the sky color with the busy cursor during the slow texture decoding and world
     // generation, no messages run until it's done so the cursor stays until the arrow comes back
@@ -319,8 +322,8 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR command_line, i
         SetCursor(window_class.hCursor);
     }
     if (!ready) {
-        MessageBoxW(window, L"This program needs a Direct3D 8 graphics adapter with hardware acceleration.",
-                    L"Direct3D 8 Blocks", MB_ICONERROR);
+        MessageBoxW(window, L"This program needs a Direct3D 9 graphics adapter with hardware acceleration.",
+                    L"Direct3D 9 Blocks", MB_ICONERROR);
         blocks_destroy(&blocks);
         GdiplusShutdown(token);
         return 1;
@@ -346,7 +349,7 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR command_line, i
         frames++;
         if (now.QuadPart - sample_start >= frequency.QuadPart) {
             WCHAR title[64];
-            swprintf(title, L"Direct3D 8 Blocks - %d FPS",
+            swprintf(title, L"Direct3D 9 Blocks - %d FPS",
                      (int)(frames * frequency.QuadPart / (now.QuadPart - sample_start)));
             SetWindowTextW(window, title);
             sample_start = now.QuadPart;

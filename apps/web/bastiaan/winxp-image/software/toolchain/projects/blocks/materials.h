@@ -1,6 +1,6 @@
 #pragma once
 
-#include <d3d8.h>
+#include <d3d9.h>
 #include <gdiplus.h>
 #include <objbase.h>
 #include <stdlib.h>
@@ -115,11 +115,11 @@ static const struct {
 };
 
 typedef struct {
-    IDirect3DTexture8* textures[MaterialLayerCount];
+    IDirect3DTexture9* textures[MaterialLayerCount];
 } Materials;
 
 // Decodes an image with GDI+ into a texture with a full mipmap chain, each level averages the one before
-static IDirect3DTexture8* material_load(IDirect3DDevice8* device, const BYTE* image, UINT size) {
+static IDirect3DTexture9* material_load(IDirect3DDevice9* device, const BYTE* image, UINT size) {
     // GDI+ decodes from a stream, over a copy of the image
     IStream* stream = NULL;
     GpBitmap* bitmap;
@@ -140,18 +140,18 @@ static IDirect3DTexture8* material_load(IDirect3DDevice8* device, const BYTE* im
     GdipGetImageWidth((GpImage*)bitmap, &width);
     GdipGetImageHeight((GpImage*)bitmap, &height);
     BitmapData data;
-    IDirect3DTexture8* texture = NULL;
+    IDirect3DTexture9* texture = NULL;
     UINT32* pixels = malloc(width * height * 4);
     if (pixels && GdipBitmapLockBits(bitmap, &(GpRect){0, 0, (INT)width, (INT)height}, ImageLockModeRead,
                                      PixelFormat32bppARGB, &data) == Ok) {
         for (UINT y = 0; y < height; y++)
             memcpy(pixels + y * width, (BYTE*)data.Scan0 + y * data.Stride, width * 4);
         GdipBitmapUnlockBits(bitmap, &data);
-        if (FAILED(IDirect3DDevice8_CreateTexture(device, width, height, 0, 0, D3DFMT_A8R8G8B8, D3DPOOL_MANAGED,
-                                                  &texture)))
+        if (FAILED(IDirect3DDevice9_CreateTexture(device, width, height, 0, 0, D3DFMT_A8R8G8B8, D3DPOOL_MANAGED,
+                                                  &texture, NULL)))
             texture = NULL;
     }
-    for (DWORD level = 0; texture && level < IDirect3DTexture8_GetLevelCount(texture); level++) {
+    for (DWORD level = 0; texture && level < IDirect3DTexture9_GetLevelCount(texture); level++) {
         D3DLOCKED_RECT locked;
         if (level > 0) {
             UINT next_width = width > 1 ? width / 2 : 1, next_height = height > 1 ? height / 2 : 1;
@@ -172,10 +172,10 @@ static IDirect3DTexture8* material_load(IDirect3DDevice8* device, const BYTE* im
             width = next_width;
             height = next_height;
         }
-        if (SUCCEEDED(IDirect3DTexture8_LockRect(texture, level, &locked, NULL, 0))) {
+        if (SUCCEEDED(IDirect3DTexture9_LockRect(texture, level, &locked, NULL, 0))) {
             for (UINT y = 0; y < height; y++)
                 memcpy((BYTE*)locked.pBits + y * locked.Pitch, pixels + y * width, width * 4);
-            IDirect3DTexture8_UnlockRect(texture, level);
+            IDirect3DTexture9_UnlockRect(texture, level);
         }
     }
     free(pixels);
@@ -184,7 +184,7 @@ static IDirect3DTexture8* material_load(IDirect3DDevice8* device, const BYTE* im
     return texture;
 }
 
-static BOOL materials_load(Materials* materials, IDirect3DDevice8* device) {
+static BOOL materials_load(Materials* materials, IDirect3DDevice9* device) {
     for (int material = 0; material < MaterialLayerCount; material++) {
         materials->textures[material] =
             material_load(device, material_images[material].data, material_images[material].size);
@@ -197,5 +197,5 @@ static BOOL materials_load(Materials* materials, IDirect3DDevice8* device) {
 static void materials_destroy(Materials* materials) {
     for (int material = 0; material < MaterialLayerCount; material++)
         if (materials->textures[material])
-            IDirect3DTexture8_Release(materials->textures[material]);
+            IDirect3DTexture9_Release(materials->textures[material]);
 }

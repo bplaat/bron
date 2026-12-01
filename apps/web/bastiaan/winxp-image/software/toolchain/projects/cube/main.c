@@ -1,6 +1,6 @@
-// Draws a rotating textured crate with Direct3D 8, the texture is built in and decoded with GDI+.
+// Draws a rotating textured crate with Direct3D 9, the texture is built in and decoded with GDI+.
 
-#include <d3d8.h>
+#include <d3d9.h>
 #include <gdiplus.h>
 #include <math.h>
 #include <objbase.h>
@@ -33,10 +33,10 @@ static const BYTE crate_jpg[] = {
 static const float normals[6][3] = {{0, 0, 1}, {0, 0, -1}, {1, 0, 0}, {-1, 0, 0}, {0, 1, 0}, {0, -1, 0}};
 
 typedef struct {
-    IDirect3D8* d3d;
-    IDirect3DDevice8* device;
-    IDirect3DVertexBuffer8* vertices;
-    IDirect3DTexture8* texture;
+    IDirect3D9* d3d;
+    IDirect3DDevice9* device;
+    IDirect3DVertexBuffer9* vertices;
+    IDirect3DTexture9* texture;
     D3DPRESENT_PARAMETERS present;
     BOOL resized;
 } Cube;
@@ -77,7 +77,7 @@ static void perspective(D3DMATRIX* m, float fov, float aspect, float near_z, flo
 }
 
 // Decodes an image with GDI+ into a texture with a full mipmap chain
-static IDirect3DTexture8* load_texture(IDirect3DDevice8* device, const BYTE* image, UINT size) {
+static IDirect3DTexture9* load_texture(IDirect3DDevice9* device, const BYTE* image, UINT size) {
     // GDI+ decodes from a stream, over a copy of the image
     IStream* stream = NULL;
     GpBitmap* bitmap;
@@ -98,19 +98,19 @@ static IDirect3DTexture8* load_texture(IDirect3DDevice8* device, const BYTE* ima
     GdipGetImageWidth((GpImage*)bitmap, &width);
     GdipGetImageHeight((GpImage*)bitmap, &height);
     BitmapData data;
-    IDirect3DTexture8* texture = NULL;
+    IDirect3DTexture9* texture = NULL;
     UINT32* pixels = malloc(width * height * 4);
     if (pixels && GdipBitmapLockBits(bitmap, &(GpRect){0, 0, (INT)width, (INT)height}, ImageLockModeRead,
                                      PixelFormat32bppARGB, &data) == Ok) {
         for (UINT y = 0; y < height; y++)
             memcpy(pixels + y * width, (BYTE*)data.Scan0 + y * data.Stride, width * 4);
         GdipBitmapUnlockBits(bitmap, &data);
-        if (FAILED(IDirect3DDevice8_CreateTexture(device, width, height, 0, 0, D3DFMT_A8R8G8B8, D3DPOOL_MANAGED,
-                                                  &texture)))
+        if (FAILED(IDirect3DDevice9_CreateTexture(device, width, height, 0, 0, D3DFMT_A8R8G8B8, D3DPOOL_MANAGED,
+                                                  &texture, NULL)))
             texture = NULL;
     }
     // Every level halves the one before, averaging each 2x2 block
-    for (DWORD level = 0; texture && level < IDirect3DTexture8_GetLevelCount(texture); level++) {
+    for (DWORD level = 0; texture && level < IDirect3DTexture9_GetLevelCount(texture); level++) {
         D3DLOCKED_RECT locked;
         if (level > 0) {
             UINT next_width = width > 1 ? width / 2 : 1, next_height = height > 1 ? height / 2 : 1;
@@ -131,10 +131,10 @@ static IDirect3DTexture8* load_texture(IDirect3DDevice8* device, const BYTE* ima
             width = next_width;
             height = next_height;
         }
-        if (SUCCEEDED(IDirect3DTexture8_LockRect(texture, level, &locked, NULL, 0))) {
+        if (SUCCEEDED(IDirect3DTexture9_LockRect(texture, level, &locked, NULL, 0))) {
             for (UINT y = 0; y < height; y++)
                 memcpy((BYTE*)locked.pBits + y * locked.Pitch, pixels + y * width, width * 4);
-            IDirect3DTexture8_UnlockRect(texture, level);
+            IDirect3DTexture9_UnlockRect(texture, level);
         }
     }
     free(pixels);
@@ -145,17 +145,19 @@ static IDirect3DTexture8* load_texture(IDirect3DDevice8* device, const BYTE* ima
 
 static BOOL cube_init(Cube* cube, HWND window) {
     D3DDISPLAYMODE mode;
-    cube->d3d = Direct3DCreate8(D3D_SDK_VERSION);
-    if (!cube->d3d || FAILED(IDirect3D8_GetAdapterDisplayMode(cube->d3d, D3DADAPTER_DEFAULT, &mode)))
+    cube->d3d = Direct3DCreate9(D3D_SDK_VERSION);
+    if (!cube->d3d || FAILED(IDirect3D9_GetAdapterDisplayMode(cube->d3d, D3DADAPTER_DEFAULT, &mode)))
         return FALSE;
 
     memset(&cube->present, 0, sizeof(cube->present));
     cube->present.Windowed = TRUE;
     cube->present.SwapEffect = D3DSWAPEFFECT_DISCARD;
+    // Presents without waiting for the vertical blank like Direct3D 8 in a window, the title shows the frame rate
+    cube->present.PresentationInterval = D3DPRESENT_INTERVAL_IMMEDIATE;
     cube->present.BackBufferFormat = mode.Format;
     cube->present.EnableAutoDepthStencil = TRUE;
     cube->present.AutoDepthStencilFormat = D3DFMT_D16;
-    return SUCCEEDED(IDirect3D8_CreateDevice(cube->d3d, D3DADAPTER_DEFAULT, D3DDEVTYPE_HAL, window,
+    return SUCCEEDED(IDirect3D9_CreateDevice(cube->d3d, D3DADAPTER_DEFAULT, D3DDEVTYPE_HAL, window,
                                              D3DCREATE_HARDWARE_VERTEXPROCESSING | D3DCREATE_FPU_PRESERVE,
                                              &cube->present, &cube->device));
 }
@@ -163,21 +165,21 @@ static BOOL cube_init(Cube* cube, HWND window) {
 // The slow part, done while the window already shows the background
 static BOOL cube_load(Cube* cube) {
     void* data;
-    if (FAILED(IDirect3DDevice8_CreateVertexBuffer(cube->device, sizeof(vertices), D3DUSAGE_WRITEONLY, VERTEX_FVF,
-                                                   D3DPOOL_MANAGED, &cube->vertices)) ||
-        FAILED(IDirect3DVertexBuffer8_Lock(cube->vertices, 0, 0, (BYTE**)&data, 0)))
+    if (FAILED(IDirect3DDevice9_CreateVertexBuffer(cube->device, sizeof(vertices), D3DUSAGE_WRITEONLY, VERTEX_FVF,
+                                                   D3DPOOL_MANAGED, &cube->vertices, NULL)) ||
+        FAILED(IDirect3DVertexBuffer9_Lock(cube->vertices, 0, 0, &data, 0)))
         return FALSE;
     memcpy(data, vertices, sizeof(vertices));
-    IDirect3DVertexBuffer8_Unlock(cube->vertices);
+    IDirect3DVertexBuffer9_Unlock(cube->vertices);
     cube->texture = load_texture(cube->device, crate_jpg, sizeof(crate_jpg));
     return cube->texture != NULL;
 }
 
 static void cube_render(Cube* cube, HWND window, float elapsed) {
-    IDirect3DDevice8* device = cube->device;
+    IDirect3DDevice9* device = cube->device;
     RECT client;
     D3DMATRIX projection, world, step;
-    HRESULT result = IDirect3DDevice8_TestCooperativeLevel(device);
+    HRESULT result = IDirect3DDevice9_TestCooperativeLevel(device);
     // Nothing to draw while minimized or while another program has the device
     if (result == D3DERR_DEVICELOST || IsIconic(window)) {
         Sleep(50);
@@ -187,7 +189,7 @@ static void cube_render(Cube* cube, HWND window, float elapsed) {
     if (result == D3DERR_DEVICENOTRESET || cube->resized) {
         cube->present.BackBufferWidth = 0;
         cube->present.BackBufferHeight = 0;
-        if (FAILED(IDirect3DDevice8_Reset(device, &cube->present)))
+        if (FAILED(IDirect3DDevice9_Reset(device, &cube->present)))
             return;
         cube->resized = FALSE;
     }
@@ -205,23 +207,23 @@ static void cube_render(Cube* cube, HWND window, float elapsed) {
     multiply(&world, &world, &step);
     world._43 = -4.5f / (aspect < 1.0f ? aspect : 1.0f);
 
-    IDirect3DDevice8_Clear(device, 0, NULL, D3DCLEAR_TARGET | D3DCLEAR_ZBUFFER, D3DCOLOR_XRGB(0, 0, 0), 1.0f, 0);
-    if (SUCCEEDED(IDirect3DDevice8_BeginScene(device))) {
-        IDirect3DDevice8_SetTransform(device, D3DTS_PROJECTION, &projection);
-        IDirect3DDevice8_SetTransform(device, D3DTS_WORLD, &world);
-        IDirect3DDevice8_SetRenderState(device, D3DRS_LIGHTING, FALSE);
-        IDirect3DDevice8_SetRenderState(device, D3DRS_ZENABLE, D3DZB_TRUE);
+    IDirect3DDevice9_Clear(device, 0, NULL, D3DCLEAR_TARGET | D3DCLEAR_ZBUFFER, D3DCOLOR_XRGB(0, 0, 0), 1.0f, 0);
+    if (SUCCEEDED(IDirect3DDevice9_BeginScene(device))) {
+        IDirect3DDevice9_SetTransform(device, D3DTS_PROJECTION, &projection);
+        IDirect3DDevice9_SetTransform(device, D3DTS_WORLD, &world);
+        IDirect3DDevice9_SetRenderState(device, D3DRS_LIGHTING, FALSE);
+        IDirect3DDevice9_SetRenderState(device, D3DRS_ZENABLE, D3DZB_TRUE);
         // Counter-clockwise from outside like the other examples, the right handed projection keeps that on screen
-        IDirect3DDevice8_SetRenderState(device, D3DRS_CULLMODE, D3DCULL_CW);
-        IDirect3DDevice8_SetTexture(device, 0, (IDirect3DBaseTexture8*)cube->texture);
-        IDirect3DDevice8_SetTextureStageState(device, 0, D3DTSS_COLOROP, D3DTOP_MODULATE);
-        IDirect3DDevice8_SetTextureStageState(device, 0, D3DTSS_COLORARG1, D3DTA_TEXTURE);
-        IDirect3DDevice8_SetTextureStageState(device, 0, D3DTSS_COLORARG2, D3DTA_TFACTOR);
-        IDirect3DDevice8_SetTextureStageState(device, 0, D3DTSS_MINFILTER, D3DTEXF_LINEAR);
-        IDirect3DDevice8_SetTextureStageState(device, 0, D3DTSS_MAGFILTER, D3DTEXF_LINEAR);
-        IDirect3DDevice8_SetTextureStageState(device, 0, D3DTSS_MIPFILTER, D3DTEXF_LINEAR);
-        IDirect3DDevice8_SetVertexShader(device, VERTEX_FVF);
-        IDirect3DDevice8_SetStreamSource(device, 0, cube->vertices, sizeof(Vertex));
+        IDirect3DDevice9_SetRenderState(device, D3DRS_CULLMODE, D3DCULL_CW);
+        IDirect3DDevice9_SetTexture(device, 0, (IDirect3DBaseTexture9*)cube->texture);
+        IDirect3DDevice9_SetTextureStageState(device, 0, D3DTSS_COLOROP, D3DTOP_MODULATE);
+        IDirect3DDevice9_SetTextureStageState(device, 0, D3DTSS_COLORARG1, D3DTA_TEXTURE);
+        IDirect3DDevice9_SetTextureStageState(device, 0, D3DTSS_COLORARG2, D3DTA_TFACTOR);
+        IDirect3DDevice9_SetSamplerState(device, 0, D3DSAMP_MINFILTER, D3DTEXF_LINEAR);
+        IDirect3DDevice9_SetSamplerState(device, 0, D3DSAMP_MAGFILTER, D3DTEXF_LINEAR);
+        IDirect3DDevice9_SetSamplerState(device, 0, D3DSAMP_MIPFILTER, D3DTEXF_LINEAR);
+        IDirect3DDevice9_SetFVF(device, VERTEX_FVF);
+        IDirect3DDevice9_SetStreamSource(device, 0, cube->vertices, 0, sizeof(Vertex));
         for (int face = 0; face < 6; face++) {
             // Like the WebGPU shader: the rotated normal against a fixed light, lit from both sides
             const float light[3] = {0.4f, 0.8f, 0.6f};
@@ -233,23 +235,23 @@ static void cube_render(Cube* cube, HWND window, float elapsed) {
                 dot += rotated * light[column];
             }
             BYTE shade = (BYTE)(255.0f * (0.35f + 0.65f * fabsf(dot) / sqrtf(1.16f)));
-            IDirect3DDevice8_SetRenderState(device, D3DRS_TEXTUREFACTOR, D3DCOLOR_XRGB(shade, shade, shade));
-            IDirect3DDevice8_DrawPrimitive(device, D3DPT_TRIANGLEFAN, (UINT)face * 4, 2);
+            IDirect3DDevice9_SetRenderState(device, D3DRS_TEXTUREFACTOR, D3DCOLOR_XRGB(shade, shade, shade));
+            IDirect3DDevice9_DrawPrimitive(device, D3DPT_TRIANGLEFAN, (UINT)face * 4, 2);
         }
-        IDirect3DDevice8_EndScene(device);
+        IDirect3DDevice9_EndScene(device);
     }
-    IDirect3DDevice8_Present(device, NULL, NULL, NULL, NULL);
+    IDirect3DDevice9_Present(device, NULL, NULL, NULL, NULL);
 }
 
 static void cube_destroy(Cube* cube) {
     if (cube->texture)
-        IDirect3DTexture8_Release(cube->texture);
+        IDirect3DTexture9_Release(cube->texture);
     if (cube->vertices)
-        IDirect3DVertexBuffer8_Release(cube->vertices);
+        IDirect3DVertexBuffer9_Release(cube->vertices);
     if (cube->device)
-        IDirect3DDevice8_Release(cube->device);
+        IDirect3DDevice9_Release(cube->device);
     if (cube->d3d)
-        IDirect3D8_Release(cube->d3d);
+        IDirect3D9_Release(cube->d3d);
 }
 
 static Cube cube;
@@ -287,7 +289,7 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR command_line, i
 
     RECT rect = {0, 0, 960, 720};
     AdjustWindowRect(&rect, WS_OVERLAPPEDWINDOW, FALSE);
-    HWND window = CreateWindowExW(0, L"Cube", L"Direct3D 8 Cube", WS_OVERLAPPEDWINDOW, CW_USEDEFAULT, CW_USEDEFAULT,
+    HWND window = CreateWindowExW(0, L"Cube", L"Direct3D 9 Cube", WS_OVERLAPPEDWINDOW, CW_USEDEFAULT, CW_USEDEFAULT,
                                   rect.right - rect.left, rect.bottom - rect.top, NULL, NULL, instance, NULL);
     // Shows the window in the background color with the busy cursor during the slow texture decoding, no
     // messages run until it's done so the cursor stays until the arrow comes back
@@ -300,8 +302,8 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR command_line, i
         SetCursor(window_class.hCursor);
     }
     if (!ready) {
-        MessageBoxW(window, L"This program needs a Direct3D 8 graphics adapter with hardware acceleration.",
-                    L"Direct3D 8 Cube", MB_ICONERROR);
+        MessageBoxW(window, L"This program needs a Direct3D 9 graphics adapter with hardware acceleration.",
+                    L"Direct3D 9 Cube", MB_ICONERROR);
         cube_destroy(&cube);
         GdiplusShutdown(token);
         return 1;
@@ -327,7 +329,7 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR command_line, i
         frames++;
         if (now.QuadPart - sample_start >= frequency.QuadPart) {
             WCHAR title[64];
-            swprintf(title, L"Direct3D 8 Cube - %d FPS",
+            swprintf(title, L"Direct3D 9 Cube - %d FPS",
                      (int)(frames * frequency.QuadPart / (now.QuadPart - sample_start)));
             SetWindowTextW(window, title);
             sample_start = now.QuadPart;

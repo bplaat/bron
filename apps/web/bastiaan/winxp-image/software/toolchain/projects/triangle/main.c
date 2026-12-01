@@ -1,6 +1,6 @@
-// Draws a rotating colored triangle with Direct3D 8.
+// Draws a rotating colored triangle with Direct3D 9.
 
-#include <d3d8.h>
+#include <d3d9.h>
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
@@ -22,9 +22,9 @@ static const Vertex vertices[3] = {
 };
 
 typedef struct {
-    IDirect3D8* d3d;
-    IDirect3DDevice8* device;
-    IDirect3DVertexBuffer8* vertices;
+    IDirect3D9* d3d;
+    IDirect3DDevice9* device;
+    IDirect3DVertexBuffer9* vertices;
     D3DPRESENT_PARAMETERS present;
     BOOL resized;
 } Triangle;
@@ -41,38 +41,40 @@ static void perspective(D3DMATRIX* m, float fov, float aspect, float near_z, flo
 }
 
 static BOOL triangle_create_resources(Triangle* triangle) {
-    IDirect3DDevice8* device = triangle->device;
+    IDirect3DDevice9* device = triangle->device;
     void* data;
-    if (FAILED(IDirect3DDevice8_CreateVertexBuffer(device, sizeof(vertices), D3DUSAGE_WRITEONLY, VERTEX_FVF,
-                                                   D3DPOOL_MANAGED, &triangle->vertices)) ||
-        FAILED(IDirect3DVertexBuffer8_Lock(triangle->vertices, 0, 0, (BYTE**)&data, 0)))
+    if (FAILED(IDirect3DDevice9_CreateVertexBuffer(device, sizeof(vertices), D3DUSAGE_WRITEONLY, VERTEX_FVF,
+                                                   D3DPOOL_MANAGED, &triangle->vertices, NULL)) ||
+        FAILED(IDirect3DVertexBuffer9_Lock(triangle->vertices, 0, 0, &data, 0)))
         return FALSE;
     memcpy(data, vertices, sizeof(vertices));
-    IDirect3DVertexBuffer8_Unlock(triangle->vertices);
+    IDirect3DVertexBuffer9_Unlock(triangle->vertices);
     return TRUE;
 }
 
 static BOOL triangle_init(Triangle* triangle, HWND window) {
     D3DDISPLAYMODE mode;
-    triangle->d3d = Direct3DCreate8(D3D_SDK_VERSION);
-    if (!triangle->d3d || FAILED(IDirect3D8_GetAdapterDisplayMode(triangle->d3d, D3DADAPTER_DEFAULT, &mode)))
+    triangle->d3d = Direct3DCreate9(D3D_SDK_VERSION);
+    if (!triangle->d3d || FAILED(IDirect3D9_GetAdapterDisplayMode(triangle->d3d, D3DADAPTER_DEFAULT, &mode)))
         return FALSE;
 
     memset(&triangle->present, 0, sizeof(triangle->present));
     triangle->present.Windowed = TRUE;
     triangle->present.SwapEffect = D3DSWAPEFFECT_DISCARD;
+    // Presents without waiting for the vertical blank like Direct3D 8 in a window, the title shows the frame rate
+    triangle->present.PresentationInterval = D3DPRESENT_INTERVAL_IMMEDIATE;
     triangle->present.BackBufferFormat = mode.Format;
-    return SUCCEEDED(IDirect3D8_CreateDevice(triangle->d3d, D3DADAPTER_DEFAULT, D3DDEVTYPE_HAL, window,
+    return SUCCEEDED(IDirect3D9_CreateDevice(triangle->d3d, D3DADAPTER_DEFAULT, D3DDEVTYPE_HAL, window,
                                              D3DCREATE_HARDWARE_VERTEXPROCESSING | D3DCREATE_FPU_PRESERVE,
                                              &triangle->present, &triangle->device)) &&
            triangle_create_resources(triangle);
 }
 
 static void triangle_render(Triangle* triangle, HWND window, float seconds) {
-    IDirect3DDevice8* device = triangle->device;
+    IDirect3DDevice9* device = triangle->device;
     RECT client;
     D3DMATRIX projection, world;
-    HRESULT result = IDirect3DDevice8_TestCooperativeLevel(device);
+    HRESULT result = IDirect3DDevice9_TestCooperativeLevel(device);
     // Nothing to draw while minimized or while another program has the device
     if (result == D3DERR_DEVICELOST || IsIconic(window)) {
         Sleep(50);
@@ -82,7 +84,7 @@ static void triangle_render(Triangle* triangle, HWND window, float seconds) {
     if (result == D3DERR_DEVICENOTRESET || triangle->resized) {
         triangle->present.BackBufferWidth = 0;
         triangle->present.BackBufferHeight = 0;
-        if (FAILED(IDirect3DDevice8_Reset(device, &triangle->present)))
+        if (FAILED(IDirect3DDevice9_Reset(device, &triangle->present)))
             return;
         triangle->resized = FALSE;
     }
@@ -100,27 +102,27 @@ static void triangle_render(Triangle* triangle, HWND window, float seconds) {
     world._43 = -3.0f;
     world._44 = 1.0f;
 
-    IDirect3DDevice8_Clear(device, 0, NULL, D3DCLEAR_TARGET, D3DCOLOR_XRGB(0, 0, 0), 1.0f, 0);
-    if (SUCCEEDED(IDirect3DDevice8_BeginScene(device))) {
-        IDirect3DDevice8_SetTransform(device, D3DTS_PROJECTION, &projection);
-        IDirect3DDevice8_SetTransform(device, D3DTS_WORLD, &world);
-        IDirect3DDevice8_SetRenderState(device, D3DRS_LIGHTING, FALSE);
-        IDirect3DDevice8_SetRenderState(device, D3DRS_CULLMODE, D3DCULL_NONE);
-        IDirect3DDevice8_SetVertexShader(device, VERTEX_FVF);
-        IDirect3DDevice8_SetStreamSource(device, 0, triangle->vertices, sizeof(Vertex));
-        IDirect3DDevice8_DrawPrimitive(device, D3DPT_TRIANGLELIST, 0, 1);
-        IDirect3DDevice8_EndScene(device);
+    IDirect3DDevice9_Clear(device, 0, NULL, D3DCLEAR_TARGET, D3DCOLOR_XRGB(0, 0, 0), 1.0f, 0);
+    if (SUCCEEDED(IDirect3DDevice9_BeginScene(device))) {
+        IDirect3DDevice9_SetTransform(device, D3DTS_PROJECTION, &projection);
+        IDirect3DDevice9_SetTransform(device, D3DTS_WORLD, &world);
+        IDirect3DDevice9_SetRenderState(device, D3DRS_LIGHTING, FALSE);
+        IDirect3DDevice9_SetRenderState(device, D3DRS_CULLMODE, D3DCULL_NONE);
+        IDirect3DDevice9_SetFVF(device, VERTEX_FVF);
+        IDirect3DDevice9_SetStreamSource(device, 0, triangle->vertices, 0, sizeof(Vertex));
+        IDirect3DDevice9_DrawPrimitive(device, D3DPT_TRIANGLELIST, 0, 1);
+        IDirect3DDevice9_EndScene(device);
     }
-    IDirect3DDevice8_Present(device, NULL, NULL, NULL, NULL);
+    IDirect3DDevice9_Present(device, NULL, NULL, NULL, NULL);
 }
 
 static void triangle_destroy(Triangle* triangle) {
     if (triangle->vertices)
-        IDirect3DVertexBuffer8_Release(triangle->vertices);
+        IDirect3DVertexBuffer9_Release(triangle->vertices);
     if (triangle->device)
-        IDirect3DDevice8_Release(triangle->device);
+        IDirect3DDevice9_Release(triangle->device);
     if (triangle->d3d)
-        IDirect3D8_Release(triangle->d3d);
+        IDirect3D9_Release(triangle->d3d);
 }
 
 static Triangle triangle;
@@ -155,11 +157,11 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR command_line, i
     RECT rect = {0, 0, 960, 720};
     AdjustWindowRect(&rect, WS_OVERLAPPEDWINDOW, FALSE);
     HWND window =
-        CreateWindowExW(0, L"Triangle", L"Direct3D 8 Triangle", WS_OVERLAPPEDWINDOW, CW_USEDEFAULT, CW_USEDEFAULT,
+        CreateWindowExW(0, L"Triangle", L"Direct3D 9 Triangle", WS_OVERLAPPEDWINDOW, CW_USEDEFAULT, CW_USEDEFAULT,
                         rect.right - rect.left, rect.bottom - rect.top, NULL, NULL, instance, NULL);
     if (!triangle_init(&triangle, window)) {
-        MessageBoxW(NULL, L"This program needs a Direct3D 8 graphics adapter with hardware acceleration.",
-                    L"Direct3D 8 Triangle", MB_ICONERROR);
+        MessageBoxW(NULL, L"This program needs a Direct3D 9 graphics adapter with hardware acceleration.",
+                    L"Direct3D 9 Triangle", MB_ICONERROR);
         triangle_destroy(&triangle);
         return 1;
     }
@@ -186,7 +188,7 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR command_line, i
         frames++;
         if (now.QuadPart - sample_start >= frequency.QuadPart) {
             WCHAR title[64];
-            swprintf(title, L"Direct3D 8 Triangle - %d FPS",
+            swprintf(title, L"Direct3D 9 Triangle - %d FPS",
                      (int)(frames * frequency.QuadPart / (now.QuadPart - sample_start)));
             SetWindowTextW(window, title);
             sample_start = now.QuadPart;

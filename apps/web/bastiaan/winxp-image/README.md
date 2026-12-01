@@ -80,7 +80,7 @@ Generated: `winxp-image/out/` (install images, screenshots), the built `.exe`/`.
 - Notepad++ without its updater, associated with text and source files; MiTeC EXE Explorer, Hexadecimal Editor and
   Task Manager DeLuxe in `Program Files\MiTeC`.
 - [Win32 development toolchain](software/toolchain/README.md) in `Program Files\Toolchain` with Hello World, Analog
-  Clock and the Direct3D 8 Triangle, Cube and Blocks sample projects in the user profile.
+  Clock and the Direct3D 9 Triangle, Cube and Blocks sample projects in the user profile.
 - Start menu entry for 7-Zip.
 
 ## Adding software
