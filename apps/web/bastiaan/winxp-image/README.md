@@ -134,8 +134,9 @@ A Rust crate with a binary per program and driver, built with the Windows XP too
   GDI blits, patterns, text, lines, stretching, alpha and color keys onto the VRAM, the engine draws what it declines.
   A DirectDraw HAL with VRAM surfaces, blits, flips, vertical blanks and 8-bit palettes. A Direct3D HAL at DirectX 8.1
   level with hardware transform and lighting: the fixed function pipeline, vertex and index buffers, cube maps and
-  point sprites, rendered by the page with WebGPU, without vertex and pixel shaders. DirectX 3 to 7 programs reach it
-  through the runtime's DirectX 7 commands.
+  point sprites, rendered by the page with WebGPU, without vertex and pixel shaders. Fixed function programs of
+  Direct3D 3 to 9 all run on it: DirectX 3 to 7 through the runtime's DirectX 7 commands, Direct3D 8 directly and
+  Direct3D 9 through the DirectX 9.0c runtime of XP SP3, which drives it with DirectX 8's commands.
 - `v86gputest.exe`: the conformance test of the display driver, see [Testing](#testing).
 - `v86agent.exe`: syncs the display size, host clock and clipboard, saves dropped files and opens HTTP/HTTPS links
   in the browser. Display resizing pauses when a game uses a different colour depth. On request, the agent disables
@@ -160,6 +161,7 @@ apps/web/bastiaan/winxp-image/gpu-test.mjs                                     #
 WebGPU of the `webgpu` package. It draws every GDI case into a DIB section, which only the engine draws, and onto the screen
 through the display driver, in 32 and 16 bpp, and compares them. Then DirectDraw in 8, 16 and 32 bpp: fills, copies,
 color keys, stretching, mirroring, overlap, vertical blanks, flips and palettes, with the shown picture checked by the
-page. Then Direct3D 8.1 and 7 in 32 and 16 bpp: transforms, lighting, textures, stages, blending, fog, stencil, buffers,
-point sprites, vertex blending, streams, tweening, cube maps and color keys, read back through locks, and presented
-in a maximized window. It takes a few minutes and fails on any difference.
+page. Then Direct3D 8.1, 9 and 7 in 32 and 16 bpp: transforms, lighting, textures, stages, blending, fog, stencil,
+buffers, point sprites, vertex blending, streams, tweening, cube maps and color keys, and for Direct3D 9 sampler states,
+stream offsets, base vertices, vertex declarations and color fills, read back through locks, and presented in a
+maximized window. It takes a few minutes and fails on any difference.

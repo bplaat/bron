@@ -10,9 +10,9 @@
 //! GDI: every case draws into a DIB section, which only the engine draws, and onto the screen,
 //! which the display driver hands to the page; the screen is read back and has to match. Then
 //! DirectDraw in 8, 16 and 32 bpp: fills, copies, keys, stretching, mirroring, overlap, vertical
-//! blanks, flips and palettes, with the shown picture checked by the page. Then Direct3D 8 with the
-//! fixed function pipeline at 32 and 16 bpp, read back through locks, Direct3D 7 on DirectDraw
-//! surfaces and Direct3D 8 in a maximized window. Results go to COM1 as `LOG` lines and end with `GPUTEST DONE <passed> <failed>`.
+//! blanks, flips and palettes, with the shown picture checked by the page. Then Direct3D 8 and 9
+//! with the fixed function pipeline at 32 and 16 bpp, read back through locks, Direct3D 7 on
+//! DirectDraw surfaces and Direct3D 8 in a maximized window. Results go to COM1 as `LOG` lines and end with `GPUTEST DONE <passed> <failed>`.
 
 #![allow(non_snake_case, clippy::upper_case_acronyms)]
 
@@ -20,6 +20,7 @@
 mod d3d;
 mod d3d7;
 mod d3d8;
+mod d3d9;
 mod ddraw;
 mod gdi;
 
@@ -333,6 +334,7 @@ fn main() {
     for bpp in [32, 16] {
         if set_depth(bpp) {
             d3d8::run(&mut report, bpp);
+            d3d9::run(&mut report, bpp);
             d3d7::run(&mut report, bpp);
             d3d8::maximized(&mut report, bpp);
         }

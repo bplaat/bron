@@ -7,6 +7,7 @@
 //! The Direct3D 8 cases with the fixed function pipeline: each draws into the lockable back buffer
 //! of a small window and reads its pixels back through a lock, at the desktop's 32 and 16 bpp. The
 //! last one presents, and the page checks the shown picture, like it does for a maximized window.
+//! The device runs the cases Direct3D 9 shares with 8 too, through the methods of [`Api`].
 
 use std::ffi::c_void;
 use std::ptr;
@@ -17,7 +18,6 @@ use crate::d3d::*;
 use crate::ddraw::Object;
 use crate::{Report, create_window, destroy_window, set_mode, settle};
 
-const D3D_SDK_VERSION: u32 = 220;
 const D3DADAPTER_DEFAULT: u32 = 0;
 const D3DDEVTYPE_HAL: u32 = 1;
 const D3DCREATE_FPU_PRESERVE: u32 = 0x2;
@@ -60,6 +60,9 @@ const TSS_COLORARG2: u32 = 3;
 const TSS_ALPHAARG2: u32 = 6;
 const TSS_MAGFILTER: u32 = 16;
 const TSS_MINFILTER: u32 = 17;
+const SAMP_MAGFILTER: u32 = 5;
+const SAMP_MINFILTER: u32 = 6;
+const TEXF_POINT: u32 = 1;
 const TOP_DISABLE: u32 = 1;
 const TOP_MODULATE: u32 = 4;
 const TOP_ADD: u32 = 7;
@@ -77,27 +80,12 @@ const BLEND_SRCALPHA: u32 = 5;
 const BLEND_INVSRCALPHA: u32 = 6;
 const FOG_LINEAR: u32 = 3;
 
-// The methods of IDirect3D8, IDirect3DDevice8, IDirect3DSurface8 and IDirect3DTexture8 in d3d8.h
-const D3D_CREATE_DEVICE: usize = 15;
-const DEVICE_PRESENT: usize = 15;
-const DEVICE_GET_BACK_BUFFER: usize = 16;
-const DEVICE_CREATE_TEXTURE: usize = 20;
-const DEVICE_BEGIN_SCENE: usize = 34;
-const DEVICE_END_SCENE: usize = 35;
-const DEVICE_CLEAR: usize = 36;
-const DEVICE_SET_TRANSFORM: usize = 37;
-const DEVICE_SET_MATERIAL: usize = 42;
-const DEVICE_SET_LIGHT: usize = 44;
-const DEVICE_LIGHT_ENABLE: usize = 46;
-const DEVICE_SET_RENDER_STATE: usize = 50;
-const DEVICE_SET_TEXTURE: usize = 61;
-const DEVICE_SET_TEXTURE_STAGE_STATE: usize = 63;
+// The methods of IDirect3DDevice8 in d3d8.h that only the Direct3D 8 cases use, EIGHT has the others
 const DEVICE_CREATE_CUBE_TEXTURE: usize = 22;
 const DEVICE_CREATE_VERTEX_BUFFER: usize = 23;
 const DEVICE_CREATE_INDEX_BUFFER: usize = 24;
 const DEVICE_DRAW_PRIMITIVE: usize = 70;
 const DEVICE_DRAW_INDEXED_PRIMITIVE: usize = 71;
-const DEVICE_DRAW_PRIMITIVE_UP: usize = 72;
 const DEVICE_CREATE_VERTEX_SHADER: usize = 75;
 const DEVICE_SET_VERTEX_SHADER: usize = 76;
 const DEVICE_DELETE_VERTEX_SHADER: usize = 78;
@@ -106,10 +94,6 @@ const DEVICE_SET_INDICES: usize = 85;
 // IDirect3DVertexBuffer8 and IDirect3DIndexBuffer8
 const BUFFER_LOCK: usize = 11;
 const BUFFER_UNLOCK: usize = 12;
-const SURFACE_LOCK_RECT: usize = 9;
-const SURFACE_UNLOCK_RECT: usize = 10;
-const TEXTURE_LOCK_RECT: usize = 16;
-const TEXTURE_UNLOCK_RECT: usize = 17;
 // IDirect3DCubeTexture8's LockRect and UnlockRect take the face first
 const CUBE_LOCK_RECT: usize = 16;
 const CUBE_UNLOCK_RECT: usize = 17;
@@ -155,13 +139,80 @@ unsafe extern "system" {
     fn Direct3DCreate8(version: u32) -> *mut Object;
 }
 
+/// What Direct3D 8 and 9 do differently in the cases they share: the creation and the numbers of
+/// the methods, the extra arguments of Direct3D 9 go by `version`
+pub(crate) struct Api {
+    pub(crate) version: u32,
+    pub(crate) create: unsafe extern "system" fn(u32) -> *mut Object,
+    pub(crate) sdk_version: u32,
+    pub(crate) create_device: usize,
+    pub(crate) present: usize,
+    pub(crate) get_back_buffer: usize,
+    pub(crate) create_texture: usize,
+    pub(crate) begin_scene: usize,
+    pub(crate) end_scene: usize,
+    pub(crate) clear: usize,
+    pub(crate) set_transform: usize,
+    pub(crate) set_material: usize,
+    pub(crate) set_light: usize,
+    pub(crate) light_enable: usize,
+    pub(crate) set_render_state: usize,
+    pub(crate) set_texture: usize,
+    pub(crate) set_texture_stage_state: usize,
+    /// SetVertexShader with a flexible vertex format in Direct3D 8, SetFVF in 9
+    pub(crate) set_fvf: usize,
+    pub(crate) draw_primitive_up: usize,
+    /// Direct3D 9's, which has the filters Direct3D 8 keeps in the texture stage states
+    pub(crate) set_sampler_state: Option<usize>,
+    pub(crate) surface_lock_rect: usize,
+    pub(crate) surface_unlock_rect: usize,
+    pub(crate) texture_lock_rect: usize,
+    pub(crate) texture_unlock_rect: usize,
+}
+
+impl Api {
+    fn nine(&self) -> bool {
+        self.version == 9
+    }
+}
+
+/// The methods of IDirect3D8, IDirect3DDevice8, IDirect3DSurface8 and IDirect3DTexture8 in d3d8.h
+const EIGHT: Api = Api {
+    version: 8,
+    create: Direct3DCreate8,
+    sdk_version: 220,
+    create_device: 15,
+    present: 15,
+    get_back_buffer: 16,
+    create_texture: 20,
+    begin_scene: 34,
+    end_scene: 35,
+    clear: 36,
+    set_transform: 37,
+    set_material: 42,
+    set_light: 44,
+    light_enable: 46,
+    set_render_state: 50,
+    set_texture: 61,
+    set_texture_stage_state: 63,
+    set_fvf: DEVICE_SET_VERTEX_SHADER,
+    draw_primitive_up: 72,
+    set_sampler_state: None,
+    surface_lock_rect: 9,
+    surface_unlock_rect: 10,
+    texture_lock_rect: 16,
+    texture_unlock_rect: 17,
+};
+
+/// D3DPRESENT_PARAMETERS, `Q` is 1 in Direct3D 9, which adds the multisample quality
 #[repr(C)]
-struct PresentParameters {
+struct PresentParameters<const Q: usize> {
     width: u32,
     height: u32,
     format: u32,
     back_buffer_count: u32,
     multi_sample: u32,
+    multi_sample_quality: [u32; Q],
     swap_effect: u32,
     window: HWND,
     windowed: BOOL,
@@ -172,16 +223,44 @@ struct PresentParameters {
     presentation_interval: u32,
 }
 
+impl<const Q: usize> PresentParameters<Q> {
+    /// A lockable back buffer of the desktop's depth with a depth buffer, in a window
+    fn new(hwnd: HWND, bpp: u32, width: u32, height: u32) -> Self {
+        Self {
+            width,
+            height,
+            format: if bpp == 16 {
+                D3DFMT_R5G6B5
+            } else {
+                D3DFMT_X8R8G8B8
+            },
+            back_buffer_count: 1,
+            multi_sample: 0,
+            multi_sample_quality: [0; Q],
+            swap_effect: D3DSWAPEFFECT_DISCARD,
+            window: hwnd,
+            windowed: 1,
+            auto_depth_stencil: 1,
+            // Direct3D 8 pairs 16 bpp back buffers with 16 bit depth only
+            depth_stencil_format: if bpp == 16 { D3DFMT_D16 } else { D3DFMT_D24S8 },
+            flags: D3DPRESENTFLAG_LOCKABLE_BACKBUFFER,
+            refresh_rate: 0,
+            presentation_interval: 0,
+        }
+    }
+}
+
 #[repr(C)]
 pub(crate) struct LockedRect {
     pub(crate) pitch: i32,
     pub(crate) bits: *mut u8,
 }
 
-struct Test {
+pub(crate) struct Test {
+    pub(crate) api: &'static Api,
     d3d: *mut Object,
-    device: *mut Object,
-    texture: *mut Object,
+    pub(crate) device: *mut Object,
+    pub(crate) texture: *mut Object,
     bpp: u32,
 }
 
@@ -194,7 +273,7 @@ impl Test {
         unsafe {
             call!(
                 self.device,
-                DEVICE_SET_RENDER_STATE,
+                self.api.set_render_state,
                 (u32, u32),
                 state,
                 value
@@ -205,12 +284,12 @@ impl Test {
     /// # Safety
     ///
     /// The device is alive.
-    unsafe fn tss(&self, stage: u32, state: u32, value: u32) {
+    pub(crate) unsafe fn tss(&self, stage: u32, state: u32, value: u32) {
         // SAFETY: A method of the device
         unsafe {
             call!(
                 self.device,
-                DEVICE_SET_TEXTURE_STAGE_STATE,
+                self.api.set_texture_stage_state,
                 (u32, u32, u32),
                 stage,
                 state,
@@ -227,7 +306,7 @@ impl Test {
         unsafe {
             call!(
                 self.device,
-                DEVICE_SET_TRANSFORM,
+                self.api.set_transform,
                 (u32, *const f32),
                 kind,
                 matrix.as_ptr()
@@ -235,16 +314,60 @@ impl Test {
         };
     }
 
+    /// Texture stage 0's texture
+    ///
     /// # Safety
     ///
     /// The device is alive.
-    unsafe fn draw<V>(&self, fvf: u32, vertices: &[V]) {
-        // SAFETY: Methods of the device, the vertices live through the call
+    pub(crate) unsafe fn set_texture(&self, texture: *mut Object) {
+        // SAFETY: A method of the device
         unsafe {
-            call!(self.device, DEVICE_SET_VERTEX_SHADER, (u32), fvf);
             call!(
                 self.device,
-                DEVICE_DRAW_PRIMITIVE_UP,
+                self.api.set_texture,
+                (u32, *mut Object),
+                0,
+                texture
+            )
+        };
+    }
+
+    /// The magnification and minification filter of stage 0, sampler states in Direct3D 9
+    ///
+    /// # Safety
+    ///
+    /// The device is alive.
+    pub(crate) unsafe fn filter(&self, filter: u32) {
+        // SAFETY: Methods of the device
+        unsafe {
+            if let Some(set_sampler_state) = self.api.set_sampler_state {
+                for state in [SAMP_MAGFILTER, SAMP_MINFILTER] {
+                    call!(
+                        self.device,
+                        set_sampler_state,
+                        (u32, u32, u32),
+                        0,
+                        state,
+                        filter
+                    );
+                }
+            } else {
+                self.tss(0, TSS_MAGFILTER, filter);
+                self.tss(0, TSS_MINFILTER, filter);
+            }
+        }
+    }
+
+    /// # Safety
+    ///
+    /// The device is alive.
+    pub(crate) unsafe fn draw<V>(&self, fvf: u32, vertices: &[V]) {
+        // SAFETY: Methods of the device, the vertices live through the call
+        unsafe {
+            call!(self.device, self.api.set_fvf, (u32), fvf);
+            call!(
+                self.device,
+                self.api.draw_primitive_up,
                 (u32, u32, *const c_void, u32),
                 D3DPT_TRIANGLELIST,
                 (vertices.len() / 3) as u32,
@@ -277,29 +400,56 @@ impl Test {
             ] {
                 self.rs(state, value);
             }
-            call!(
-                self.device,
-                DEVICE_SET_TEXTURE,
-                (u32, *mut Object),
-                0,
-                ptr::null_mut()
-            );
+            self.set_texture(ptr::null_mut());
             for (stage, state, value) in [
                 (0, TSS_COLOROP, TOP_SELECTARG1),
                 (0, TSS_COLORARG1, TA_DIFFUSE),
                 (0, TSS_ALPHAOP, TOP_SELECTARG1),
                 (0, TSS_ALPHAARG1, TA_DIFFUSE),
-                (0, TSS_MAGFILTER, 1),
-                (0, TSS_MINFILTER, 1),
                 (1, TSS_COLOROP, TOP_DISABLE),
                 (1, TSS_ALPHAOP, TOP_DISABLE),
             ] {
                 self.tss(stage, state, value);
             }
+            self.filter(TEXF_POINT);
             for kind in [D3DTS_WORLD, D3DTS_VIEW, D3DTS_PROJECTION] {
                 self.transform(kind, &identity());
             }
         }
+    }
+
+    /// The back buffer, which the caller releases
+    ///
+    /// # Safety
+    ///
+    /// The device is alive.
+    pub(crate) unsafe fn back_buffer(&self) -> *mut Object {
+        let mut surface = ptr::null_mut();
+        // SAFETY: A method of the device, Direct3D 9 has the swap chain in front and the mono
+        // back buffer type after the index
+        unsafe {
+            if self.api.nine() {
+                call!(
+                    self.device,
+                    self.api.get_back_buffer,
+                    (u32, u32, u32, *mut *mut Object),
+                    0,
+                    0,
+                    0,
+                    &mut surface
+                );
+            } else {
+                call!(
+                    self.device,
+                    self.api.get_back_buffer,
+                    (u32, u32, *mut *mut Object),
+                    0,
+                    0,
+                    &mut surface
+                );
+            }
+        }
+        surface
     }
 
     /// The back buffer's pixels as 0xRRGGBB, read through a lock
@@ -310,15 +460,7 @@ impl Test {
     unsafe fn pixels(&self) -> Result<Vec<u32>, String> {
         // SAFETY: Methods of the device and its back buffer, which is released again
         unsafe {
-            let mut surface = ptr::null_mut();
-            call!(
-                self.device,
-                DEVICE_GET_BACK_BUFFER,
-                (u32, u32, *mut *mut Object),
-                0,
-                0,
-                &mut surface
-            );
+            let surface = self.back_buffer();
             if surface.is_null() {
                 return Err("GetBackBuffer failed".into());
             }
@@ -328,7 +470,7 @@ impl Test {
             };
             let result = call!(
                 surface,
-                SURFACE_LOCK_RECT,
+                self.api.surface_lock_rect,
                 (*mut LockedRect, *const c_void, u32),
                 &mut locked,
                 ptr::null(),
@@ -354,7 +496,7 @@ impl Test {
                     });
                 }
             }
-            call!(surface, SURFACE_UNLOCK_RECT, ());
+            call!(surface, self.api.surface_unlock_rect, ());
             Object::release(surface);
             Ok(out)
         }
@@ -365,7 +507,7 @@ impl Test {
     /// # Safety
     ///
     /// The device is alive.
-    unsafe fn case(
+    pub(crate) unsafe fn case(
         &self,
         report: &mut Report,
         name: &str,
@@ -377,7 +519,7 @@ impl Test {
             self.reset();
             call!(
                 self.device,
-                DEVICE_CLEAR,
+                self.api.clear,
                 (u32, *const c_void, u32, u32, f32, u32),
                 0,
                 ptr::null(),
@@ -389,9 +531,9 @@ impl Test {
                 1.0,
                 0
             );
-            call!(self.device, DEVICE_BEGIN_SCENE, ());
+            call!(self.device, self.api.begin_scene, ());
             draw(self);
-            call!(self.device, DEVICE_END_SCENE, ());
+            call!(self.device, self.api.end_scene, ());
             self.pixels()
         };
         let tolerance = if self.bpp == 16 { 10 } else { 4 };
@@ -407,7 +549,12 @@ impl Test {
             }
             Ok(())
         });
-        report.check(&format!("{} bpp Direct3D {name}", self.bpp), result);
+        report.check(&format!("{} {name}", self.label()), result);
+    }
+
+    /// What the reports start with: the depth and the version
+    fn label(&self) -> String {
+        format!("{} bpp Direct3D {}", self.bpp, self.api.version)
     }
 }
 
@@ -416,22 +563,40 @@ impl Test {
 /// # Safety
 ///
 /// The device is alive.
-unsafe fn create_texture(device: *mut Object) -> *mut Object {
+unsafe fn create_texture(api: &Api, device: *mut Object) -> *mut Object {
     // SAFETY: Methods of the device and the new texture
     unsafe {
         let mut texture = ptr::null_mut();
-        call!(
-            device,
-            DEVICE_CREATE_TEXTURE,
-            (u32, u32, u32, u32, u32, u32, *mut *mut Object),
-            2,
-            2,
-            1,
-            0,
-            D3DFMT_A8R8G8B8,
-            D3DPOOL_MANAGED,
-            &mut texture
-        );
+        let (size, levels, usage) = (2, 1, 0);
+        if api.nine() {
+            // Without the shared handle Direct3D 9 takes last
+            call!(
+                device,
+                api.create_texture,
+                (u32, u32, u32, u32, u32, u32, *mut *mut Object, *mut c_void),
+                size,
+                size,
+                levels,
+                usage,
+                D3DFMT_A8R8G8B8,
+                D3DPOOL_MANAGED,
+                &mut texture,
+                ptr::null_mut()
+            );
+        } else {
+            call!(
+                device,
+                api.create_texture,
+                (u32, u32, u32, u32, u32, u32, *mut *mut Object),
+                size,
+                size,
+                levels,
+                usage,
+                D3DFMT_A8R8G8B8,
+                D3DPOOL_MANAGED,
+                &mut texture
+            );
+        }
         if texture.is_null() {
             return texture;
         }
@@ -441,7 +606,7 @@ unsafe fn create_texture(device: *mut Object) -> *mut Object {
         };
         if call!(
             texture,
-            TEXTURE_LOCK_RECT,
+            api.texture_lock_rect,
             (u32, *mut LockedRect, *const c_void, u32),
             0,
             &mut locked,
@@ -456,7 +621,7 @@ unsafe fn create_texture(device: *mut Object) -> *mut Object {
                 let row = locked.bits.add((i / 2) * locked.pitch as usize);
                 row.add((i % 2) * 4).cast::<u32>().write_unaligned(color);
             }
-            call!(texture, TEXTURE_UNLOCK_RECT, (u32), 0);
+            call!(texture, api.texture_unlock_rect, (u32), 0);
         }
         texture
     }
@@ -465,50 +630,36 @@ unsafe fn create_texture(device: *mut Object) -> *mut Object {
 /// # Safety
 ///
 /// The window is ours.
-unsafe fn open(hwnd: HWND, bpp: u32, width: u32, height: u32) -> Result<Test, String> {
+unsafe fn open(
+    api: &'static Api,
+    hwnd: HWND,
+    bpp: u32,
+    width: u32,
+    height: u32,
+) -> Result<Test, String> {
     // SAFETY: COM calls on objects created here, released by close
     unsafe {
-        let d3d = Direct3DCreate8(D3D_SDK_VERSION);
+        let d3d = (api.create)(api.sdk_version);
         if d3d.is_null() {
-            return Err("Direct3DCreate8 failed".into());
+            return Err(format!("Direct3DCreate{} failed", api.version));
         }
-        let mut present = PresentParameters {
-            width,
-            height,
-            format: if bpp == 16 {
-                D3DFMT_R5G6B5
-            } else {
-                D3DFMT_X8R8G8B8
-            },
-            back_buffer_count: 1,
-            multi_sample: 0,
-            swap_effect: D3DSWAPEFFECT_DISCARD,
-            window: hwnd,
-            windowed: 1,
-            auto_depth_stencil: 1,
-            // Direct3D 8 pairs 16 bpp back buffers with 16 bit depth only
-            depth_stencil_format: if bpp == 16 { D3DFMT_D16 } else { D3DFMT_D24S8 },
-            flags: D3DPRESENTFLAG_LOCKABLE_BACKBUFFER,
-            refresh_rate: 0,
-            presentation_interval: 0,
+        let mut present = PresentParameters::<0>::new(hwnd, bpp, width, height);
+        let mut present9 = PresentParameters::<1>::new(hwnd, bpp, width, height);
+        let parameters: *mut c_void = if api.nine() {
+            (&raw mut present9).cast()
+        } else {
+            (&raw mut present).cast()
         };
         let mut device = ptr::null_mut();
         let result = call!(
             d3d,
-            D3D_CREATE_DEVICE,
-            (
-                u32,
-                u32,
-                HWND,
-                u32,
-                *mut PresentParameters,
-                *mut *mut Object
-            ),
+            api.create_device,
+            (u32, u32, HWND, u32, *mut c_void, *mut *mut Object),
             D3DADAPTER_DEFAULT,
             D3DDEVTYPE_HAL,
             hwnd,
             D3DCREATE_HARDWARE_VERTEXPROCESSING | D3DCREATE_FPU_PRESERVE,
-            &mut present,
+            parameters,
             &mut device
         );
         if result != 0 || device.is_null() {
@@ -516,9 +667,10 @@ unsafe fn open(hwnd: HWND, bpp: u32, width: u32, height: u32) -> Result<Test, St
             return Err(format!("CreateDevice failed with {result:#x}"));
         }
         Ok(Test {
+            api,
             d3d,
             device,
-            texture: create_texture(device),
+            texture: create_texture(api, device),
             bpp,
         })
     }
@@ -625,13 +777,7 @@ unsafe fn cases(report: &mut Report, test: &Test) {
             report,
             "texture",
             |t| {
-                call!(
-                    t.device,
-                    DEVICE_SET_TEXTURE,
-                    (u32, *mut Object),
-                    0,
-                    t.texture
-                );
+                t.set_texture(t.texture);
                 t.tss(0, TSS_COLORARG1, TA_TEXTURE);
                 t.draw(SCREEN_FVF, &quad(0.0, 0.0, s, s, 0.5, 0xFFFF_FFFF));
             },
@@ -646,13 +792,7 @@ unsafe fn cases(report: &mut Report, test: &Test) {
             report,
             "texture stages",
             |t| {
-                call!(
-                    t.device,
-                    DEVICE_SET_TEXTURE,
-                    (u32, *mut Object),
-                    0,
-                    t.texture
-                );
+                t.set_texture(t.texture);
                 t.tss(0, TSS_COLOROP, TOP_MODULATE);
                 t.tss(0, TSS_COLORARG1, TA_TEXTURE);
                 t.tss(0, TSS_COLORARG2, TA_DIFFUSE);
@@ -702,7 +842,7 @@ unsafe fn cases(report: &mut Report, test: &Test) {
                 ];
                 call!(
                     t.device,
-                    DEVICE_SET_MATERIAL,
+                    t.api.set_material,
                     (*const f32),
                     material.as_ptr()
                 );
@@ -713,8 +853,8 @@ unsafe fn cases(report: &mut Report, test: &Test) {
                     range: 1000.0,
                     ..Light::default()
                 };
-                call!(t.device, DEVICE_SET_LIGHT, (u32, *const Light), 0, &light);
-                call!(t.device, DEVICE_LIGHT_ENABLE, (u32, BOOL), 0, 1);
+                call!(t.device, t.api.set_light, (u32, *const Light), 0, &light);
+                call!(t.device, t.api.light_enable, (u32, BOOL), 0, 1);
                 t.draw(WORLD_FVF, &world_quad(-1.0, -1.0, 1.0, 1.0, 0xFF00_0000));
             },
             &[(32, 32, 0xFF_8040)],
@@ -971,13 +1111,7 @@ unsafe fn dx8_cases(report: &mut Report, test: &Test) {
             report,
             "point sprites",
             |t| {
-                call!(
-                    t.device,
-                    DEVICE_SET_TEXTURE,
-                    (u32, *mut Object),
-                    0,
-                    t.texture
-                );
+                t.set_texture(t.texture);
                 t.tss(0, TSS_COLORARG1, TA_TEXTURE);
                 t.rs(RS_POINTSPRITEENABLE, 1);
                 t.rs(RS_POINTSIZE, float(32.0));
@@ -989,7 +1123,7 @@ unsafe fn dx8_cases(report: &mut Report, test: &Test) {
                 call!(t.device, DEVICE_SET_VERTEX_SHADER, (u32), SCREEN_FVF);
                 call!(
                     t.device,
-                    DEVICE_DRAW_PRIMITIVE_UP,
+                    t.api.draw_primitive_up,
                     (u32, u32, *const c_void, u32),
                     D3DPT_POINTLIST,
                     1,
@@ -1193,7 +1327,7 @@ unsafe fn dx8_cases(report: &mut Report, test: &Test) {
             report,
             "cube map",
             |t| {
-                call!(t.device, DEVICE_SET_TEXTURE, (u32, *mut Object), 0, cube);
+                t.set_texture(cube);
                 t.tss(0, TSS_COLORARG1, TA_TEXTURE);
                 // Pretransformed vertices with a 3D coordinate: +X on the left, -Y on the right
                 #[repr(C)]
@@ -1277,15 +1411,7 @@ unsafe fn cpu_writes(report: &mut Report, test: &Test) {
             report,
             "writes through a lock",
             |t| {
-                let mut surface = ptr::null_mut();
-                call!(
-                    t.device,
-                    DEVICE_GET_BACK_BUFFER,
-                    (u32, u32, *mut *mut Object),
-                    0,
-                    0,
-                    &mut surface
-                );
+                let surface = t.back_buffer();
                 if surface.is_null() {
                     return;
                 }
@@ -1295,7 +1421,7 @@ unsafe fn cpu_writes(report: &mut Report, test: &Test) {
                 };
                 if call!(
                     surface,
-                    SURFACE_LOCK_RECT,
+                    t.api.surface_lock_rect,
                     (*mut LockedRect, *const c_void, u32),
                     &mut locked,
                     ptr::null(),
@@ -1312,7 +1438,7 @@ unsafe fn cpu_writes(report: &mut Report, test: &Test) {
                             }
                         }
                     }
-                    call!(surface, SURFACE_UNLOCK_RECT, ());
+                    call!(surface, t.api.surface_unlock_rect, ());
                 }
                 Object::release(surface);
                 t.draw(SCREEN_FVF, &quad(32.0, 32.0, s, s, 0.5, 0xFFFF_0000));
@@ -1333,7 +1459,7 @@ unsafe fn present(report: &mut Report, test: &Test) {
         test.reset();
         call!(
             test.device,
-            DEVICE_CLEAR,
+            test.api.clear,
             (u32, *const c_void, u32, u32, f32, u32),
             0,
             ptr::null(),
@@ -1342,15 +1468,15 @@ unsafe fn present(report: &mut Report, test: &Test) {
             1.0,
             0
         );
-        call!(test.device, DEVICE_BEGIN_SCENE, ());
+        call!(test.device, test.api.begin_scene, ());
         test.draw(
             SCREEN_FVF,
             &quad(32.0, 0.0, SIZE as f32, SIZE as f32, 0.5, 0xFFFF_0000),
         );
-        call!(test.device, DEVICE_END_SCENE, ());
+        call!(test.device, test.api.end_scene, ());
         call!(
             test.device,
-            DEVICE_PRESENT,
+            test.api.present,
             (*const c_void, *const c_void, HWND, *const c_void),
             ptr::null(),
             ptr::null(),
@@ -1359,39 +1485,48 @@ unsafe fn present(report: &mut Report, test: &Test) {
         );
     }
     settle();
-    let bpp = test.bpp;
-    report.line(&format!(
-        "CHECK-SCREEN 16 32 00ff00 {bpp} bpp Direct3D present left"
-    ));
-    report.line(&format!(
-        "CHECK-SCREEN 48 32 ff0000 {bpp} bpp Direct3D present right"
-    ));
+    let label = test.label();
+    report.line(&format!("CHECK-SCREEN 16 32 00ff00 {label} present left"));
+    report.line(&format!("CHECK-SCREEN 48 32 ff0000 {label} present right"));
 }
 
-pub fn run(report: &mut Report, bpp: u32) {
+/// Runs the cases of Direct3D 8 or 9, `extra` has the cases of the version alone
+pub(crate) fn run_with(
+    report: &mut Report,
+    bpp: u32,
+    api: &'static Api,
+    extra: unsafe fn(&mut Report, &Test),
+) {
     let hwnd = create_window(SIZE as i32, SIZE as i32);
     settle();
     // SAFETY: The window is ours, the test's objects live until close
-    match unsafe { open(hwnd, bpp, SIZE, SIZE) } {
+    match unsafe { open(api, hwnd, bpp, SIZE, SIZE) } {
         // SAFETY: The device lives until close
         Ok(test) => unsafe {
             if test.texture.is_null() {
                 report.check(
-                    &format!("{bpp} bpp Direct3D texture"),
+                    &format!("{} texture", test.label()),
                     Err("CreateTexture failed".into()),
                 );
             }
             cases(report, &test);
             cpu_writes(report, &test);
-            dx8_cases(report, &test);
+            extra(report, &test);
             present(report, &test);
             close(&test);
         },
-        Err(error) => report.check(&format!("{bpp} bpp Direct3D device"), Err(error)),
+        Err(error) => report.check(
+            &format!("{bpp} bpp Direct3D {} device", api.version),
+            Err(error),
+        ),
     }
     // SAFETY: The test's own window
     unsafe { destroy_window(hwnd) };
     settle();
+}
+
+pub fn run(report: &mut Report, bpp: u32) {
+    run_with(report, bpp, &EIGHT, dx8_cases);
 }
 
 /// Presents a back buffer as wide as the screen, like a maximized window, in a mode whose pitch
@@ -1408,12 +1543,12 @@ pub fn maximized(report: &mut Report, bpp: u32) {
     let hwnd = create_window(width as i32, height as i32);
     settle();
     // SAFETY: The window is ours, the test's objects live until close
-    match unsafe { open(hwnd, bpp, width, height) } {
+    match unsafe { open(&EIGHT, hwnd, bpp, width, height) } {
         // SAFETY: The device lives until close
         Ok(test) => unsafe {
             call!(
                 test.device,
-                DEVICE_CLEAR,
+                test.api.clear,
                 (u32, *const c_void, u32, u32, f32, u32),
                 0,
                 ptr::null(),
@@ -1424,7 +1559,7 @@ pub fn maximized(report: &mut Report, bpp: u32) {
             );
             let result = call!(
                 test.device,
-                DEVICE_PRESENT,
+                test.api.present,
                 (*const c_void, *const c_void, HWND, *const c_void),
                 ptr::null(),
                 ptr::null(),
@@ -1432,7 +1567,7 @@ pub fn maximized(report: &mut Report, bpp: u32) {
                 ptr::null()
             );
             report.check(
-                &format!("{bpp} bpp Direct3D maximized present"),
+                &format!("{} maximized present", test.label()),
                 if result == 0 {
                     Ok(())
                 } else {
@@ -1441,13 +1576,17 @@ pub fn maximized(report: &mut Report, bpp: u32) {
             );
             settle();
             report.line(&format!(
-                "CHECK-SCREEN {} {} 00ff00 {bpp} bpp Direct3D maximized",
+                "CHECK-SCREEN {} {} 00ff00 {} maximized",
                 width - 1,
-                height - 1
+                height - 1,
+                test.label()
             ));
             close(&test);
         },
-        Err(error) => report.check(&format!("{bpp} bpp Direct3D maximized device"), Err(error)),
+        Err(error) => report.check(
+            &format!("{bpp} bpp Direct3D 8 maximized device"),
+            Err(error),
+        ),
     }
     // SAFETY: The test's own window
     unsafe { destroy_window(hwnd) };
