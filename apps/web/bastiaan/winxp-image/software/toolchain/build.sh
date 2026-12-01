@@ -101,11 +101,13 @@ cp -R src/tinycc/win32/include/. Toolchain/sysroot/include/
 mkdir -p Toolchain/sysroot/include/gdiplus
 install -m 644 "$sysroot/include/gdiplus.h" Toolchain/sysroot/include/
 install -m 644 "$sysroot/include/gdiplus/"*.h Toolchain/sysroot/include/gdiplus/
-# COM, DirectDraw, Direct3D 8, common controls and dialogs and multimedia from the mingw-w64 headers, TinyCC's own
-# Windows headers stop at GDI. include/ has the COM base for C, patches/mingw-w64 what TinyCC's headers lack for them.
+# COM, DirectDraw, Direct3D 7, 8 and 9, common controls and dialogs and multimedia from the mingw-w64 headers,
+# TinyCC's own Windows headers stop at GDI. include/ has the COM base for C, patches/mingw-w64 what TinyCC's headers
+# lack for them.
 for header in _mingw_unicode.h _mingw_dxhelper.h apiset.h apisetcconv.h prsht.h commctrl.h commdlg.h \
     mmsystem.h mmsyscom.h mciapi.h mmiscapi.h mmiscapi2.h playsoundapi.h mmeapi.h timeapi.h joystickapi.h \
-    ddraw.h d3d8.h d3d8types.h d3d8caps.h; do
+    ddraw.h d3d.h d3dtypes.h d3dcaps.h d3d8.h d3d8types.h d3d8caps.h d3d9.h d3d9types.h \
+    d3d9caps.h; do
     install -m 644 "$sysroot/include/$header" Toolchain/sysroot/include/
 done
 install -m 644 "$headers/"*.h Toolchain/sysroot/include/
@@ -114,7 +116,7 @@ for patch in "$patches/mingw-w64"/*.patch; do
 done
 cp src/tinycc/win32/lib/*.def obj/tcc/libtcc1.a Toolchain/sysroot/lib/
 # Import definitions of the system DLLs from mingw-w64, undecorated like TinyCC's own
-for library in advapi32 comctl32 comdlg32 d3d8 ddraw msimg32 ole32 oleaut32 shell32 winmm; do
+for library in advapi32 comctl32 comdlg32 d3d8 d3d9 ddraw msimg32 ole32 oleaut32 shell32 winmm; do
     sed -e 's/;.*//' -e 's/@[0-9][0-9]*//' -e 's/[[:space:]]*$//' -e '/^$/d' \
         "$root/target/winxp-toolchain/src/mingw-w64/mingw-w64-crt/lib32/$library.def" > "Toolchain/sysroot/lib/$library.def"
 done
@@ -122,11 +124,13 @@ done
 sed 's/@[0-9][0-9]*$//' downloads/gdiplus-v10.0.0.def > Toolchain/sysroot/lib/gdiplus.def
 find obj/tcc -maxdepth 1 -name '*.o' \( -name 'runmain.o' -o -name 'bcheck*.o' -o -name 'bt-*.o' \) \
     -exec cp {} Toolchain/sysroot/lib/ \;
-# The interface IDs as libraries, built by TinyCC with the kit's headers
+# The interface IDs as libraries, built by TinyCC with the kit's headers, lib<name>.a from <name>*.c
 for library in uuid dxguid; do
-    obj/tcc-bootstrap/i386-win32-tcc -std=c99 -nostdinc -IToolchain/include -IToolchain/sysroot/include \
-        -IToolchain/sysroot/include/winapi -c "$guids/$library.c" -o "obj/tcc/$library.o"
-    obj/tcc-bootstrap/i386-win32-tcc -ar rcs "Toolchain/sysroot/lib/lib$library.a" "obj/tcc/$library.o"
+    for source in "$guids/$library"*.c; do
+        obj/tcc-bootstrap/i386-win32-tcc -std=c99 -nostdinc -IToolchain/include -IToolchain/sysroot/include \
+            -IToolchain/sysroot/include/winapi -c "$source" -o "obj/tcc/$(basename "$source" .c).o"
+    done
+    obj/tcc-bootstrap/i386-win32-tcc -ar rcs "Toolchain/sysroot/lib/lib$library.a" obj/tcc/"$library"*.o
 done
 
 # The build machine, for the autotools cross builds

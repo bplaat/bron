@@ -22,13 +22,15 @@ TinyCC's own Windows headers cover the Win32 API and GDI. The kit adds, from the
 toolchain builds, configured like XP SP3 with Internet Explorer 6 (`_WIN32_IE` 0x0600):
 
 - GDI+ (`gdiplus.h`), its flat C API
-- Direct3D 8 (`d3d8.h`) and DirectDraw (`ddraw.h`), on the COM base of `include/` (`objbase.h`, `unknwn.h`,
-  `ole2.h`): interfaces are C structs with the `IDirect3D8_CreateDevice(...)` style macros
+- Direct3D 9 (`d3d9.h`), Direct3D 8 (`d3d8.h`), Direct3D 7 (`d3d.h`) and DirectDraw (`ddraw.h`), on the COM base of
+  `include/` (`objbase.h`, `unknwn.h`, `ole2.h`): interfaces are C structs with the `IDirect3D9_CreateDevice(...)`
+  style macros. A source file includes one Direct3D version, their headers define the same types.
 - Common controls (`commctrl.h`), common dialogs (`commdlg.h`) and multimedia (`mmsystem.h`)
 
-Import definitions: kernel32, user32, gdi32, msvcrt, ws2_32, gdiplus, advapi32, comctl32, comdlg32, d3d8, ddraw,
-msimg32, ole32, oleaut32, shell32 and winmm, link with `-l<name>`. `-luuid` and `-ldxguid` have the interface IDs of
-COM, DirectDraw and Direct3D 8, so programs need no `INITGUID`.
+Import definitions: kernel32, user32, gdi32, msvcrt, ws2_32, gdiplus, advapi32, comctl32, comdlg32, d3d8, d3d9,
+ddraw, msimg32, ole32, oleaut32, shell32 and winmm, link with `-l<name>`. Direct3D 7 is part of ddraw. The headers only
+declare interface IDs like `IID_IDirectDraw7`, which `QueryInterface` and `DirectDrawCreateEx` take: `-luuid` defines
+those of COM and `-ldxguid` those of DirectDraw and Direct3D 7, 8 and 9, so programs need no `INITGUID`.
 
 ## TinyCC patches
 

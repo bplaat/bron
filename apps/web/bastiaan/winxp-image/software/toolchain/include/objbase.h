@@ -1,5 +1,5 @@
 /* The COM base for TinyCC: the interface macros, IUnknown and the COM library of ole32.dll (link with -lole32). The
-   mingw-w64 headers of DirectDraw and Direct3D 8 include it. */
+   mingw-w64 headers of DirectDraw and Direct3D include it. */
 
 #ifndef _OBJBASE_H_
 #define _OBJBASE_H_

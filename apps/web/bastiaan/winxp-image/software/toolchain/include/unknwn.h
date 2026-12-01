@@ -1,4 +1,4 @@
-/* IUnknown for TinyCC: the base of every COM interface, like DirectDraw and Direct3D 8. TinyCC compiles C, so the
+/* IUnknown for TinyCC: the base of every COM interface, like DirectDraw and Direct3D. TinyCC compiles C, so the
    interfaces are structs with a vtable and the IUnknown_* macros call through it. */
 
 #ifndef __unknwn_h__
