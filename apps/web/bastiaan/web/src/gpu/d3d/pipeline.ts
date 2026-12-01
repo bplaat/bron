@@ -128,6 +128,8 @@ export interface StageTexture {
     alpha: boolean;
     keyed: boolean;
     cube: boolean;
+    // Samples as RGBA, WebGL2 keeps the others' channels as BGRA
+    rgba: boolean;
 }
 
 // Word offsets of the uniforms, the shaders' structs have the same layout. Floats first, then u32 controls.
@@ -322,7 +324,7 @@ export function fillUniforms(
         u32[s + 1] = alphaOp | ((aarg1 & 0xff) << 8) | ((aarg2 & 0xff) << 16);
         u32[s + 2] =
             ((index & 0xff) | (texgen << 8) | ((flags & 0xff) << 16) | (flags & TTFF_PROJECTED ? 1 << 24 : 0)) >>> 0;
-        u32[s + 3] = textures[i]?.present ? 1 : 0;
+        u32[s + 3] = (textures[i]?.present ? 1 : 0) | (textures[i]?.rgba ? 2 : 0);
         u32.set(
             [
                 state.stage(i, TSS.COLORARG0) & 0xff,

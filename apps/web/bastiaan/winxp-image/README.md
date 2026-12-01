@@ -134,8 +134,8 @@ A Rust crate with a binary per program and driver, built with the Windows XP too
   GDI blits, patterns, text, lines, stretching, alpha and color keys onto the VRAM, the engine draws what it declines.
   A DirectDraw HAL with VRAM surfaces, blits, flips, vertical blanks and 8-bit palettes. A Direct3D HAL at DirectX 8.1
   level with hardware transform and lighting: the fixed function pipeline, vertex and index buffers, cube maps and
-  point sprites, rendered by the page with WebGPU, without vertex and pixel shaders. Fixed function programs of
-  Direct3D 3 to 9 all run on it: DirectX 3 to 7 through the runtime's DirectX 7 commands, Direct3D 8 directly and
+  point sprites, rendered by the page with WebGPU or WebGL2, without vertex and pixel shaders. Fixed function programs
+  of Direct3D 3 to 9 all run on it: DirectX 3 to 7 through the runtime's DirectX 7 commands, Direct3D 8 directly and
   Direct3D 9 through the DirectX 9.0c runtime of XP SP3, which drives it with DirectX 8's commands.
 - `v86gputest.exe`: the conformance test of the display driver, see [Testing](#testing).
 - `v86agent.exe`: syncs the display size, host clock and clipboard, saves dropped files and opens HTTP/HTTPS links
@@ -145,8 +145,9 @@ A Rust crate with a binary per program and driver, built with the Windows XP too
   the Media Player library.
 
 Host integration: [`web/src/guest-host.ts`](../web/src/guest-host.ts), the display driver's 2D engine in
-[`web/src/gpu/`](../web/src/gpu) and its Direct3D renderer in [`web/src/gpu/d3d/`](../web/src/gpu/d3d), one WGSL shader for
-the whole fixed function pipeline. Protocols: `guest/src/protocol.rs` and `guest/src/gpu.rs`. Shared machine
+[`web/src/gpu/`](../web/src/gpu) and its Direct3D renderer in [`web/src/gpu/d3d/`](../web/src/gpu/d3d), with a backend
+for WebGPU and one for WebGL2, which Firefox uses first: one shader for the whole fixed function pipeline, in WGSL and
+GLSL. Protocols: `guest/src/protocol.rs` and `guest/src/gpu.rs`. Shared machine
 configuration: [`web/src/machine.ts`](../web/src/machine.ts).
 
 ## Testing

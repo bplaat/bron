@@ -424,6 +424,7 @@ export class Context {
                 alpha: texture ? hasAlpha(texture.format) || texture.colorKey !== null : false,
                 keyed: texture?.colorKey !== null && texture !== null,
                 cube: texture !== null && cube,
+                rgba: texture !== null && texture.gpuFormat(this.backend.compressed) !== 'bgra8unorm',
             });
             samplers.push(this.sampler(i, texture));
         }

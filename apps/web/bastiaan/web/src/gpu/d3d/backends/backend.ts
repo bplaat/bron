@@ -5,10 +5,12 @@
  */
 
 // What Direct3D needs from a graphics API: GPU copies of the surfaces, the batched passes of a DrawPrimitives2 call
-// rendered into them, and readbacks of what they rendered. The batches describe their state with WebGPU's names.
+// rendered into them, and readbacks of what they rendered. The batches describe their state with WebGPU's names, which
+// the WebGPU backend uses as they are and the WebGL2 backend translates.
 
 import type { Kind } from '../dp2.ts';
 import type { Surface, Surfaces } from '../surfaces.ts';
+import { WebGlBackend } from './webgl/backend.ts';
 import { requestDevice, WebGpuBackend } from './webgpu/backend.ts';
 
 // The bits of a color write mask, WebGPU's
@@ -99,8 +101,15 @@ export interface Backend {
     prune(alive: Set<Surface>): void;
 }
 
-// The backend Direct3D renders with, null without one
+// Firefox delivers WebGPU readbacks only on its device polls, which every Present would wait for, while WebGL2 reads
+// back right away. Other browsers read back WebGPU faster, so WebGL2 is their fallback. Null without either.
 export async function requestBackend(): Promise<Backend | null> {
+    const firefox = globalThis.navigator?.userAgent.includes('Firefox/');
+    if (firefox) {
+        const gl = WebGlBackend.create();
+        if (gl) return gl;
+    }
     const device = await requestDevice();
-    return device && new WebGpuBackend(device);
+    if (device) return new WebGpuBackend(device);
+    return firefox ? null : WebGlBackend.create();
 }

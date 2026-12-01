@@ -36,7 +36,7 @@ struct Uniforms {
     // Blend weights; point flags; the first index of points
     controls2: vec4u,
     // Per stage: color op and args, alpha op and args (8 bits each), coordinates (set, texgen, count, projected),
-    // texture bits (present)
+    // texture bits (present, RGBA)
     stages: array<vec4u, 8>,
     // Per stage: color arg 0, alpha arg 0, result arg, cube map
     stages2: array<vec4u, 8>,
