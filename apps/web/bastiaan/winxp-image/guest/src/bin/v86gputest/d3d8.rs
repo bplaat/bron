@@ -261,7 +261,7 @@ pub(crate) struct Test {
     d3d: *mut Object,
     pub(crate) device: *mut Object,
     pub(crate) texture: *mut Object,
-    bpp: u32,
+    pub(crate) bpp: u32,
 }
 
 impl Test {
@@ -878,6 +878,10 @@ unsafe fn cases(report: &mut Report, test: &Test) {
     }
     // SAFETY: The case uses the test's device
     unsafe {
+        // For the replay tests
+        if test.bpp == 32 {
+            report.capture(Some("d3d8-stencil"));
+        }
         test.case(
             report,
             "stencil",
@@ -893,6 +897,9 @@ unsafe fn cases(report: &mut Report, test: &Test) {
             },
             &[(16, 32, 0x00_FF00), (48, 32, BACKGROUND)],
         );
+        if test.bpp == 32 {
+            report.capture(None);
+        }
     }
 }
 

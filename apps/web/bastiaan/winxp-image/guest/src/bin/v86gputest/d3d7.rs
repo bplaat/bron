@@ -87,7 +87,7 @@ struct Test {
 /// # Safety
 ///
 /// The DirectDraw object is alive.
-unsafe fn surface(dd: *mut Object, desc: &mut SurfaceDesc2) -> *mut Object {
+pub(crate) unsafe fn surface(dd: *mut Object, desc: &mut SurfaceDesc2) -> *mut Object {
     let mut surface = ptr::null_mut();
     desc.size = size_of::<SurfaceDesc2>() as u32;
     // SAFETY: A method of the DirectDraw object
@@ -109,7 +109,7 @@ unsafe fn surface(dd: *mut Object, desc: &mut SurfaceDesc2) -> *mut Object {
 /// # Safety
 ///
 /// The surface is alive.
-unsafe fn locked<T>(
+pub(crate) unsafe fn locked<T>(
     surface: *mut Object,
     flags: u32,
     with: impl FnOnce(*mut u8, usize) -> T,
@@ -135,6 +135,58 @@ unsafe fn locked<T>(
         let out = with(desc.surface as *mut u8, desc.pitch as usize);
         call!(surface, SURFACE_UNLOCK, (*const c_void), ptr::null());
         Some(out)
+    }
+}
+
+/// Reads pixels of a render target at 16 (565) or 32 bpp and compares them with colors, every
+/// difference beyond the tolerance per channel in the error
+///
+/// # Safety
+///
+/// The target is alive.
+pub(crate) unsafe fn compare(
+    target: *mut Object,
+    bpp: u32,
+    expected: &[(u32, u32, u32)],
+    tolerance: u32,
+) -> Result<(), String> {
+    // SAFETY: The points lie within the locked target
+    let pixels = unsafe {
+        locked(target, DDLOCK_READONLY, |bits, pitch| {
+            expected
+                .iter()
+                .map(|&(x, y, _)| {
+                    let row = bits.add(y as usize * pitch);
+                    if bpp == 16 {
+                        let value =
+                            u32::from(row.add(x as usize * 2).cast::<u16>().read_unaligned());
+                        let expand =
+                            |part: u32, bits: u32| (part << (8 - bits)) | (part >> (2 * bits - 8));
+                        (expand(value >> 11, 5) << 16)
+                            | (expand((value >> 5) & 63, 6) << 8)
+                            | expand(value & 31, 5)
+                    } else {
+                        row.add(x as usize * 4).cast::<u32>().read_unaligned() & 0xFF_FFFF
+                    }
+                })
+                .collect::<Vec<_>>()
+        })
+    }
+    .ok_or_else(|| "Lock failed".to_string())?;
+    let wrong = expected
+        .iter()
+        .zip(pixels)
+        .filter(|&(&(_, _, want), got)| {
+            ![16, 8, 0]
+                .iter()
+                .all(|shift| ((got >> shift) & 0xFF).abs_diff((want >> shift) & 0xFF) <= tolerance)
+        })
+        .map(|(&(x, y, want), got)| format!("pixel {x},{y} is {got:06x}, expected {want:06x}"))
+        .collect::<Vec<_>>();
+    if wrong.is_empty() {
+        Ok(())
+    } else {
+        Err(wrong.join(", "))
     }
 }
 
@@ -204,7 +256,7 @@ impl Test {
         expected: &[(u32, u32, u32)],
     ) {
         // SAFETY: Methods of the device and its target
-        let pixels = unsafe {
+        let result = unsafe {
             for (state, value) in [
                 (RS_ZENABLE, 1),
                 (RS_CULLMODE, 1),
@@ -252,42 +304,9 @@ impl Test {
             call!(self.device, DEVICE_BEGIN_SCENE, ());
             draw(self);
             call!(self.device, DEVICE_END_SCENE, ());
-            let bpp = self.bpp;
-            locked(self.target, DDLOCK_READONLY, |bits, pitch| {
-                expected
-                    .iter()
-                    .map(|&(x, y, _)| {
-                        let row = bits.add(y as usize * pitch);
-                        if bpp == 16 {
-                            let value =
-                                u32::from(row.add(x as usize * 2).cast::<u16>().read_unaligned());
-                            let expand = |part: u32, bits: u32| {
-                                (part << (8 - bits)) | (part >> (2 * bits - 8))
-                            };
-                            (expand(value >> 11, 5) << 16)
-                                | (expand((value >> 5) & 63, 6) << 8)
-                                | expand(value & 31, 5)
-                        } else {
-                            row.add(x as usize * 4).cast::<u32>().read_unaligned() & 0xFF_FFFF
-                        }
-                    })
-                    .collect::<Vec<_>>()
-            })
+            let tolerance = if self.bpp == 16 { 10 } else { 4 };
+            compare(self.target, self.bpp, expected, tolerance)
         };
-        let tolerance = if self.bpp == 16 { 10 } else { 4 };
-        let result = pixels
-            .ok_or_else(|| "Lock failed".to_string())
-            .and_then(|pixels| {
-                for (&(x, y, want), got) in expected.iter().zip(pixels) {
-                    let close = [16, 8, 0].iter().all(|shift| {
-                        ((got >> shift) & 0xFF).abs_diff((want >> shift) & 0xFF) <= tolerance
-                    });
-                    if !close {
-                        return Err(format!("pixel {x},{y} is {got:06x}, expected {want:06x}"));
-                    }
-                }
-                Ok(())
-            });
         report.check(&format!("{} bpp Direct3D 7 {name}", self.bpp), result);
     }
 }
