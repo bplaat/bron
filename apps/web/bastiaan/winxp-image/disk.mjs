@@ -220,6 +220,11 @@ if (mode === 'software') {
         '/WINDOWS/Temp',
         '/WINDOWS/system32/dllcache',
         '/WINDOWS/Driver Cache/i386',
+        // Installer leftovers and the Internet cache of each profile, Windows recreates the cache index
+        ...['bplaat', 'Administrator', 'Default User', 'LocalService', 'NetworkService'].flatMap((user) => [
+            `/Documents and Settings/${user}/Local Settings/Temp`,
+            `/Documents and Settings/${user}/Local Settings/Temporary Internet Files/Content.IE5`,
+        ]),
     ]) {
         tryMtools('mdeltree', `::${dir}`);
         tryMtools('mmd', `::${dir}`);

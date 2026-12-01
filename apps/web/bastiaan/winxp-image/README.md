@@ -53,7 +53,7 @@ Generated: `winxp-image/out/` (install images, screenshots), the built `.exe`/`.
 3. **Setup** (`disk.mjs setup`, `setup.mjs`, `disk.mjs finish`): copies guest integration, MS Gothic and music, then
    boots v86. `v86setup.exe` installs drivers, applies settings, activates Windows and creates the `bplaat` account.
    Activation failure stops the build. The first user logon reapplies settings reset by Windows and fills the Media
-   Player library. Setup files and caches are removed and free space is zeroed. Output: `out/disk.img`.
+   Player library. Setup files, temp folders and caches are removed and free space is zeroed. Output: `out/disk.img`.
 4. **Native apps** (`disk.mjs apps`): copies freshly built Bastiaan, Reversi, RedSquare and 2048 with its
    MiniBlink DLL onto a copy of the disk. The software stage installs their shortcuts and logon entry. Output: `out/site.img`.
 5. **Site** (`make-state.mjs`, `chunks.mjs`, `bootscreen.mjs`): compresses the disk into 1 MiB zstd chunks, only the
