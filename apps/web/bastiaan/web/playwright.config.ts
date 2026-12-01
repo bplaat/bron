@@ -29,13 +29,7 @@ export default defineConfig({
             // WebGPU without a GPU too, with SwiftShader
             use: { ...devices['Desktop Chrome'], launchOptions: { args: ['--enable-unsafe-webgpu'] } },
         },
-        {
-            name: 'firefox',
-            use: { ...devices['Desktop Firefox'] },
-            // FIXME: Re-enable Firefox on macOS once its startup hang is fixed upstream.
-            // https://github.com/microsoft/playwright/issues/42082
-            testIgnore: process.platform === 'darwin' ? '**/*' : undefined,
-        },
+        { name: 'firefox', use: { ...devices['Desktop Firefox'] } },
         { name: 'webkit', use: { ...devices['Desktop Safari'] } },
     ],
     webServer: {
