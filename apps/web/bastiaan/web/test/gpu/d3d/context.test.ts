@@ -295,7 +295,30 @@ describe('Direct3D context', () => {
             () => null,
         );
         assert.equal(texture.cpuNewer, true);
-        assert.deepEqual([...surfaces.palette(texture)!.subarray(0, 4)], [0, 255, 0, 255]);
+        // The table keeps the entry's flags as alpha, which only alpha palettes use
+        assert.deepEqual([...surfaces.palette(texture)!.subarray(0, 4)], [0, 255, 0, 0]);
+    });
+
+    test('palettes of DDRAWIPAL_ALPHA give their textures the alpha of their entries', () => {
+        const { surfaces, context } = setup();
+        const level = { address: TEXTURE, pitch: 64, width: 64, height: 64 };
+        assert.ok(surfaces.register(surfaceCommand(GPU_D3D_TEXTURE, GPU_FORMAT_P8, level)));
+        const texture = surfaces.find(1, handle(TEXTURE))!.surface;
+        // A half transparent red entry, linked with the alpha flag
+        const commands = new Commands()
+            .op(OP.UPDATEPALETTE, 1)
+            .u32(3)
+            .u16(1)
+            .u16(1)
+            .u32(0x800000ff)
+            .op(OP.SETPALETTE, 1)
+            .u32(3)
+            .u32(0x2000)
+            .u32(handle(TEXTURE));
+        context.execute(commands.data, 0, 0, () => null);
+        assert.equal(texture.paletteAlpha, true);
+        const texels = decode(GPU_FORMAT_P8, new Uint8Array([1]), 1, 1, 1, surfaces.palette(texture), null, true);
+        assert.deepEqual([...texels], [0, 0, 255, 0x80]);
     });
 
     test('DirectX 5 MODULATE takes the alpha of a texture with an alpha channel', () => {

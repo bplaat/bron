@@ -94,6 +94,8 @@ export class Surface {
     colorKey: number | null;
     levels: Level[];
     palette = 0;
+    // Whether the palette's entries carry alpha in their flags, DDRAWIPAL_ALPHA
+    paletteAlpha = false;
     // The backend's GPU copy
     texture: object | null = null;
     // Which side wrote last: the CPU's writes still have to reach the GPU copy, or the GPU's the memory
@@ -215,10 +217,11 @@ export class Surfaces {
         if (!levels.every((level) => fits(level) && inVram(level))) return false;
         // A DirectDraw surface keeps its palette when it comes again, also under another handle: texture loads
         // swap the handles of two surfaces
-        const palette = this.bySlocal.get(slocal)?.palette ?? 0;
+        const previous = this.bySlocal.get(slocal);
+        const [palette, paletteAlpha] = [previous?.palette ?? 0, previous?.paletteAlpha ?? false];
         for (const level of levels) this.destroy(local, level.handle, level.slocal);
         const surface = new Surface(local, flags, format, kind, flags & GPU_D3D_COLOR_KEY ? key : null, levels);
-        surface.palette = palette;
+        Object.assign(surface, { palette, paletteAlpha });
         levels.forEach((level, i) => {
             this.byHandle.set(`${local}:${level.handle}`, { surface, level: i });
             if (level.slocal) this.bySlocal.set(level.slocal, surface);
@@ -259,15 +262,18 @@ export class Surfaces {
 
     // The surfaces and palettes as plain data for a saved session; the VRAM and guest memory hold their pixels
     snapshot() {
-        const surfaces = [...this.all].map(({ local, flags, format, kind, colorKey, levels, palette }) => ({
-            local,
-            flags,
-            format,
-            kind,
-            colorKey,
-            levels,
-            palette,
-        }));
+        const surfaces = [...this.all].map(
+            ({ local, flags, format, kind, colorKey, levels, palette, paletteAlpha }) => ({
+                local,
+                flags,
+                format,
+                kind,
+                colorKey,
+                levels,
+                palette,
+                paletteAlpha,
+            }),
+        );
         return structuredClone({ surfaces, palettes: this.palettes });
     }
 
@@ -282,6 +288,7 @@ export class Surfaces {
                 saved.levels,
             );
             surface.palette = saved.palette;
+            surface.paletteAlpha = saved.paletteAlpha ?? false;
             saved.levels.forEach((level, i) => {
                 this.byHandle.set(`${saved.local}:${level.handle}`, { surface, level: i });
                 if (level.slocal) this.bySlocal.set(level.slocal, surface);
@@ -437,7 +444,16 @@ export class Surfaces {
                 ? data
                 : surface.format === GPU_FORMAT_V8U8
                   ? decodeV8U8(data, level.pitch, width, height)
-                  : decode(surface.format, data, level.pitch, width, height, this.palette(surface), surface.colorKey);
+                  : decode(
+                        surface.format,
+                        data,
+                        level.pitch,
+                        width,
+                        height,
+                        this.palette(surface),
+                        surface.colorKey,
+                        surface.paletteAlpha,
+                    );
             // The levels of the faces of a cube map one after the other
             backend.write(surface, i % surface.mips, Math.floor(i / surface.mips), pixels, width, height);
         }
