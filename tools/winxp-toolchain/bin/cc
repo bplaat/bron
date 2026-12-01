@@ -6,8 +6,12 @@ set -eu
 dir=$(cd "$(dirname "$0")/.." && pwd)
 build=$(cd "$dir/../.." && pwd)/target/winxp-toolchain
 . "$dir/llvm.sh"
-# bin/cargo builds the toolchain before cc-rs runs this, so only build it when it's missing
-[ -e "$build/sysroot/lib/crt2.o" ] || "$dir/build.sh" >&2
+# bin/cargo builds the toolchain before cc-rs runs this. Check standalone builds for the sysroot
+# and clang's resource links, which can be missing after an interrupted build or a cache restore.
+if [ ! -e "$build/sysroot/.mingw-built" ] || [ ! -e "$build/sysroot/lib/crt2.o" ] ||
+    [ ! -d "$build/clang/include" ] || [ ! -e "$build/clang/lib/i686-w64-windows-gnu/libclang_rt.builtins.a" ]; then
+    "$dir/build.sh" >&2
+fi
 exec "${llvm}clang" --target=i686-w64-mingw32 --sysroot="$build/sysroot" -resource-dir="$build/clang" \
     -march=pentium4 -Qunused-arguments -fuse-ld=lld --ld-path="$lld" -rtlib=compiler-rt -unwindlib=none \
     -Wl,--major-os-version=5,--minor-os-version=1,--major-subsystem-version=5,--minor-subsystem-version=1 "$@"

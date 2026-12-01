@@ -13,7 +13,8 @@ wrapper runs it for you:
   `-Zbuild-std`
 - Clones [mingw-w64](https://github.com/mingw-w64/mingw-w64) v14.0.0 to `../../target/winxp-toolchain/src/` and builds its headers for
   Windows XP (`_WIN32_WINNT=0x501`), its C runtime on XP's own `msvcrt.dll` and the import
-  libraries of the system DLLs to `../../target/winxp-toolchain/sysroot/`
+  libraries of the system DLLs to `../../target/winxp-toolchain/sysroot/`. The build skips alternate
+  CRT archives such as UCRT and the versioned Visual C++ runtimes
 - Checks out LLVM's [compiler-rt](https://github.com/llvm/llvm-project/tree/main/compiler-rt/lib/builtins)
   builtins of llvmorg-23.1.3 and builds them to the sysroot
 

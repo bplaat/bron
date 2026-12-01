@@ -140,20 +140,35 @@ build_mingw() {
     # The resource directory of the toolchain has clang's own headers, like its intrinsics
     mkdir -p "$BUILD_DIR/clang"
     ln -sfn "$("${LLVM}clang" -print-resource-dir)/include" "$BUILD_DIR/clang/include"
-    outdated "$SYSROOT/lib/crt2.o" "$TOOLCHAIN_DIR/build.sh" || return 0
+    local stamp="$SYSROOT/.mingw-built"
+    if [ -e "$SYSROOT/lib/crt2.o" ] && ! outdated "$stamp" "$TOOLCHAIN_DIR/build.sh"; then
+        return 0
+    fi
     msg "Building mingw-w64"
     local objects_dir="$OBJECTS_DIR/mingw-w64"
-    rm -rf "$objects_dir" "$SYSROOT/include" "$SYSROOT/lib"
+    rm -f "$stamp"
+    rm -rf "$objects_dir" "${SYSROOT:?}/include" "${SYSROOT:?}/lib"
     mkdir -p "$objects_dir/headers" "$objects_dir/crt"
     (cd "$objects_dir/headers" && "$MINGW_DIR/mingw-w64-headers/configure" -q --host=i686-w64-mingw32 \
         --prefix="$SYSROOT" --with-default-win32-winnt=0x501 --with-default-msvcrt=msvcrt > /dev/null &&
         make -s install > /dev/null) || die "Failed to build the mingw-w64 headers"
-    (cd "$objects_dir/crt" && "$MINGW_DIR/mingw-w64-crt/configure" -q --host=i686-w64-mingw32 \
+    (cd "$objects_dir/crt" && "$MINGW_DIR/mingw-w64-crt/configure" -q \
+        --disable-dependency-tracking --host=i686-w64-mingw32 \
         --prefix="$SYSROOT" --with-default-msvcrt=msvcrt --enable-lib32 --disable-lib64 \
         --disable-libarm32 --disable-libarm64 CC="${LLVM}clang ${XP_CFLAGS[*]}" AR="${LLVM}llvm-ar" \
         RANLIB="${LLVM}llvm-ranlib" DLLTOOL="${LLVM}llvm-dlltool" CFLAGS= > "$objects_dir/crt.log" 2>&1 &&
-        make -s -j"$(getconf _NPROCESSORS_ONLN)" install >> "$objects_dir/crt.log" 2>&1) ||
+        make -s -j"$(getconf _NPROCESSORS_ONLN)" -f Makefile -f - install-xp >> "$objects_dir/crt.log" 2>&1 <<'MAKE'
+# Keep the Windows import libraries and use only XP's msvcrt.dll for the C runtime.
+# The required private archives are dependencies of libmsvcrt-os.a.
+other_crts = lib32/libcrtdll.a lib32/libmsvcr%.a lib32/libmsvcp120_app.a lib32/libucrt%.a lib32/libvcruntime%.a
+xp_crt = lib32/libmsvcrt.a lib32/libmsvcrt-os.a
+.PHONY: install-xp
+install-xp:
+	$(MAKE) install noinst_LIBRARIES= lib32_DATA='$(xp_crt) $(filter-out $(other_crts),$(lib32_DATA))'
+MAKE
+    ) ||
         { tail -20 "$objects_dir/crt.log" >&2; die "Failed to build the mingw-w64 C runtime"; }
+    touch "$stamp"
 }
 
 # Compiles sources at the same time and archives them in the sysroot,
@@ -186,6 +201,7 @@ build_archive() {
 
 build_libraries() {
     local builtins="$LLVM_DIR/compiler-rt/lib/builtins" source sources=()
+    local clang_lib="$BUILD_DIR/clang/lib/i686-w64-windows-gnu"
     if outdated "$SYSROOT/lib/libclang_rt.builtins.a" "$SYSROOT/lib/crt2.o" "$TOOLCHAIN_DIR/build.sh"; then
         # Like compiler-rt, build the bfloat16 builtins only when clang supports the type for this target.
         local has_bfloat16=false
@@ -205,9 +221,11 @@ build_libraries() {
         done
         build_archive libclang_rt.builtins.a "${XP_CFLAGS[@]}" -- "${sources[@]}" "$builtins"/i386/*.S \
             "$builtins"/i386/fp_mode.c
-        # clang looks for its runtime library in its resource directory
-        mkdir -p "$BUILD_DIR/clang/lib/i686-w64-windows-gnu"
-        ln -sf ../../../sysroot/lib/libclang_rt.builtins.a "$BUILD_DIR/clang/lib/i686-w64-windows-gnu/libclang_rt.builtins.a"
+    fi
+    # clang looks for its runtime library in its resource directory.
+    if [ ! -e "$clang_lib/libclang_rt.builtins.a" ]; then
+        mkdir -p "$clang_lib"
+        ln -sf ../../../sysroot/lib/libclang_rt.builtins.a "$clang_lib/libclang_rt.builtins.a"
     fi
 }
 
