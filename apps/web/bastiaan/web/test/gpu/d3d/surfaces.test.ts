@@ -15,6 +15,7 @@ import {
     D3D_SURFACE_HEADER_WORDS,
     GPU_D3D_CUBE,
     GPU_D3D_TEXTURE,
+    GPU_FORMAT_P8,
     GPU_FORMAT_RGB565,
     GPU_FORMAT_XRGB8888,
 } from '../../../src/gpu/protocol.ts';
@@ -66,6 +67,24 @@ describe('Direct3D surfaces', () => {
         assert.equal(target.palettes.size, 0);
         assert.equal(target.find(1, 1), undefined);
         assert.ok(register(target, GPU_D3D_TEXTURE, GPU_FORMAT_XRGB8888, [0, 16, 4, 4]));
+    });
+
+    test('a surface registered again keeps its palette, also under the handle of another', () => {
+        const target = surfaces();
+        // Handle 1 and 2 on DirectDraw surfaces 10 and 20, like a texture and the copy it loads into
+        const texture = (handle: number, slocal: number) => {
+            const words = surfaceCommand(GPU_D3D_TEXTURE, GPU_FORMAT_P8, level([0, 8, 8, 8]));
+            [words[2], words[3]] = [handle, slocal];
+            return target.register(words);
+        };
+        assert.ok(texture(1, 10));
+        assert.ok(texture(2, 20));
+        target.find(1, 2)!.surface.palette = 7;
+        // The runtime swaps their handles
+        assert.ok(texture(1, 20));
+        assert.ok(texture(2, 10));
+        assert.equal(target.find(1, 1)?.surface.palette, 7);
+        assert.equal(target.find(1, 2)?.surface.palette, 0);
     });
 
     test('sizes beyond the limits or the VRAM are refused', () => {
