@@ -2,7 +2,7 @@
 ; Written by Bastiaan van der Plaat (https://bplaat.nl/)
 
 %ifndef SIGNATURE_IDENTIFIER_SIZE
-    %error "Build with build-portable.mjs"
+    %error "Build with ../make.rs"
 %endif
 
 ; PE consts

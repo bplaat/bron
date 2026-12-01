@@ -16,13 +16,9 @@ use crate::metadata::{
     add_excludes, doctest_excludes, features_without_swap, has_target_kind, packages,
     platform_excludes,
 };
-use crate::process::{capture, npm_program, npx_program, run, run_named};
+use crate::process::{NIGHTLY, capture, cargo_script, npm_program, npx_program, run, run_named};
 use crate::utils::{relative_slash, source_files};
 use crate::{Os, Xtask};
-
-// The nightly for rustfmt and the address sanitizer, keep in sync with rust_toolchain in
-// tools/{wii,wiiu}-toolchain/build.sh, the GitHub workflow and tools/winxp-toolchain
-const NIGHTLY: &str = "+nightly-2026-11-14";
 
 pub(crate) const BACKEND_SWAP_PAIRS: [(&str, &str); 2] =
     [("native-tls", "vendored"), ("bsql", "sqlite-bundled")];
@@ -153,6 +149,23 @@ impl Xtask {
 
         println!("Checking Rust formatting...");
         run(Command::new("cargo").args([NIGHTLY, "fmt", "--", "--check"]))?;
+
+        println!("Checking Rust scripts...");
+        for script in self.rust_scripts()? {
+            run(Command::new("rustfmt")
+                .args([NIGHTLY, "--edition", "2024", "--check"])
+                .arg(&script))?;
+            run(Command::new("cargo")
+                .args([NIGHTLY, "clippy", "-Zscript", "--manifest-path"])
+                .arg(&script)
+                .args([
+                    "--",
+                    "-D",
+                    "warnings",
+                    "-W",
+                    "clippy::uninlined_format_args",
+                ]))?;
+        }
 
         println!("Linting Rust code...");
         let mut command = Command::new("cargo");
@@ -382,9 +395,23 @@ impl Xtask {
         run(Command::new(npm_program(self.os)).args(["test", "--workspace", "plaatnotes"]))
     }
 
+    /// The cargo scripts, Rust files that start with a cargo shebang
+    fn rust_scripts(&self) -> Result<Vec<PathBuf>> {
+        let shebang = format!("#!/usr/bin/env -S cargo {NIGHTLY} -Zscript");
+        let mut scripts = Vec::new();
+        for file in self.source_files(&["rs"])? {
+            let contents = fs::read_to_string(&file)
+                .with_context(|| format!("failed to read {}", file.display()))?;
+            if contents.starts_with(&shebang) {
+                scripts.push(file);
+            }
+        }
+        Ok(scripts)
+    }
+
     pub(crate) fn check_macos_examples(&self) -> Result<()> {
         println!("Building macOS application examples...");
-        run(Command::new("sh").args(["examples/macos/build.sh", "native"]))
+        run(cargo_script("examples/macos/make.rs").arg("native"))
     }
 
     pub(crate) fn check_others(&self) -> Result<()> {
@@ -393,11 +420,10 @@ impl Xtask {
         run(Command::new(npm_program(self.os)).args(["run", "build", "--workspace", "bastiaan"]))?;
         run(Command::new(npm_program(self.os)).args(["test", "--workspace", "bastiaan"]))?;
 
-        println!("Building Windows examples...");
-        run(Command::new("sh").arg("examples/windows/build.sh"))?;
-
-        println!("Building macOS assembly examples...");
-        run(Command::new("sh").arg("examples/macos/build.sh"))?;
+        println!("Building Windows and macOS assembly examples...");
+        for script in ["examples/windows/make.rs", "examples/macos/make.rs"] {
+            run(&mut cargo_script(script))?;
+        }
 
         println!("Running Nintendo DS toolchain tests...");
         run(Command::new("bash").args(["tools/nds-toolchain/build.sh", "test"]))?;

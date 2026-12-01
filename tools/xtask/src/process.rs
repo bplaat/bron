@@ -4,11 +4,24 @@
  * SPDX-License-Identifier: MIT
  */
 
+use std::ffi::OsStr;
 use std::process::{Command, Output};
 
 use anyhow::{Context, Result, bail};
 
 use crate::Os;
+
+// The nightly for rustfmt, the address sanitizer and the cargo scripts, keep in sync with
+// RUST_TOOLCHAIN in tools/*-toolchain/make.rs, the GitHub workflow and the shebangs of the cargo
+// scripts
+pub(crate) const NIGHTLY: &str = "+nightly-2026-11-14";
+
+/// Runs a cargo script with the nightly, the same way on every host
+pub(crate) fn cargo_script(script: impl AsRef<OsStr>) -> Command {
+    let mut command = Command::new("cargo");
+    command.args([NIGHTLY.as_ref(), "-Zscript".as_ref(), script.as_ref()]);
+    command
+}
 
 pub(crate) fn run(command: &mut Command) -> Result<()> {
     let label = display_command(command);

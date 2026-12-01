@@ -7,7 +7,7 @@
 ; - FIXME: linux x86_64
 ;
 ; Build instructions:
-; - build: ./build-portable.mjs alert.s
+; - build: ../make.rs alert.s
 ; - windows: ./alert.com
 ; - unix: sh ./alert.com
 

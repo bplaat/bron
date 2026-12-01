@@ -101,7 +101,7 @@ jobs:
           xcrun --find metal >/dev/null 2>&1 || xcodebuild -downloadComponent MetalToolchain
 
       - name: Install nightly Rust
-        run: rustup toolchain install ${{ env.RUST_NIGHTLY }} --profile minimal --component rust-src --component rustfmt
+        run: rustup toolchain install ${{ env.RUST_NIGHTLY }} --profile minimal --component rust-src --component rustfmt --component clippy
 
       - uses: Swatinem/rust-cache@v2.9.3
         env:
