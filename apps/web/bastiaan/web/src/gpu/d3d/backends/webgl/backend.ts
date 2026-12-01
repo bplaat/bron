@@ -19,6 +19,7 @@ import {
     type Batch,
     type Clear,
     type Draw,
+    type Pass,
     type PipelineState,
     type Pixels,
     type SamplerState,
@@ -65,6 +66,8 @@ export class WebGlBackend implements Backend {
     // Z buffers of a render target's size, Direct3D allows larger ones
     private depthTextures = new Map<Surface, { texture: GlTexture; width: number; height: number }>();
     private pixels = new Uint8Array(0);
+    // Whether flat shading takes the first vertex of a primitive, else GL's last
+    private firstVertex: boolean;
 
     // The backend on a canvas of its own, null without WebGL2
     static create() {
@@ -95,9 +98,10 @@ export class WebGlBackend implements Backend {
         this.s3tc = gl.getExtension('WEBGL_compressed_texture_s3tc');
         this.anisotropic = gl.getExtension('EXT_texture_filter_anisotropic');
         this.compressed = this.s3tc !== null;
-        // Flat shading takes the first vertex's colors, like Direct3D
+        // Flat shading takes the first vertex's colors, like Direct3D, without the extension render() rotates them last
         const provoking = gl.getExtension('WEBGL_provoking_vertex');
         provoking?.provokingVertexWEBGL(provoking.FIRST_VERTEX_CONVENTION_WEBGL);
+        this.firstVertex = provoking !== null;
         gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
         gl.pixelStorei(gl.PACK_ALIGNMENT, 1);
 
@@ -224,6 +228,7 @@ export class WebGlBackend implements Backend {
 
     render({ passes, uniforms, vertices, indices }: Batch, surfaces: Surfaces) {
         const gl = this.gl;
+        if (!this.firstVertex) indices = firstVertexLast(passes, indices);
         gl.useProgram(this.program);
         gl.bindVertexArray(this.vertexArray);
         gl.bindBuffer(gl.UNIFORM_BUFFER, this.uniformBuffer);
@@ -564,4 +569,23 @@ export class WebGlBackend implements Backend {
         };
         return factors[factor] ?? gl.ONE;
     }
+}
+
+// Rotates the vertices of flat shaded triangles and lines so that their first comes last, which GL takes the flat
+// colors of; the winding stays the same
+function firstVertexLast(passes: Pass[], indices: Uint32Array) {
+    let rotated: Uint32Array | null = null;
+    for (const pass of passes)
+        for (const item of pass.items) {
+            if (item.type !== 'draw' || !item.flat || item.pipeline.kind === 'point') continue;
+            rotated ??= indices.slice();
+            const size = item.pipeline.kind === 'line' ? 2 : 3;
+            const end = item.firstIndex + item.indexCount;
+            for (let i = item.firstIndex; i + size <= end; i += size) {
+                const first = rotated[i];
+                rotated.copyWithin(i, i + 1, i + size);
+                rotated[i + size - 1] = first;
+            }
+        }
+    return rotated ?? indices;
 }

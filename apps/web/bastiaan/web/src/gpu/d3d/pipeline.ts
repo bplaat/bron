@@ -18,6 +18,7 @@ import {
     MAX_LIGHTS,
     MCS,
     RS,
+    SHADE,
     STAGES,
     State,
     TA,
@@ -366,7 +367,7 @@ export function fillUniforms(
         // W fog for perspective projections, which the caps claim
         bit(projection[11] !== 0, F.FOG_W) |
         bit(rs[RS.RANGEFOGENABLE], F.RANGE_FOG) |
-        bit(rs[RS.SHADEMODE] === 1, F.FLAT) |
+        bit(rs[RS.SHADEMODE] === SHADE.FLAT, F.FLAT) |
         bit(rs[RS.COLORKEYENABLE] && textures[0]?.keyed, F.COLOR_KEY) |
         bit(!transformed && blend === VBF_TWEENING, F.TWEEN);
     const alphaFunc = rs[RS.ALPHATESTENABLE] ? rs[RS.ALPHAFUNC] || CMP.ALWAYS : CMP.ALWAYS;
