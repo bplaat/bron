@@ -131,16 +131,12 @@ describe('Direct3D draw uniforms', () => {
     });
 
     // Drivers without transformation and lighting never see the projection, the runtime hands them its W range
-    test(
-        'a W range of a perspective projection makes table fog of pretransformed vertices W based',
-        { todo: 'D3DDP2OP_WINFO is skipped, W fog only follows a projection set with SETTRANSFORM' },
-        () => {
-            const state = withStates(RS.FOGENABLE, 1, RS.FOGTABLEMODE, FOG.LINEAR);
-            const sink = new Proxy({}, { get: () => () => {} }) as Sink;
-            decode(new Commands().op(OP.WINFO, 1).f32(1, 1000).data, 1, 32, state, new Map(), sink, { handle: null });
-            assert.ok(has(uniforms(state, FVF.TLVERTEX).flags, F.FOG_W));
-        },
-    );
+    test('a W range of a perspective projection makes table fog of pretransformed vertices W based', () => {
+        const state = withStates(RS.FOGENABLE, 1, RS.FOGTABLEMODE, FOG.LINEAR);
+        const sink = new Proxy({}, { get: () => () => {} }) as Sink;
+        decode(new Commands().op(OP.WINFO, 1).f32(1, 1000).data, 1, 32, state, new Map(), sink, { handle: null });
+        assert.ok(has(uniforms(state, FVF.TLVERTEX).flags, F.FOG_W));
+    });
 
     test('SPECULARENABLE adds the specular color, which only untransformed lit vertices compute', () => {
         const on = withStates(RS.SPECULARENABLE, 1);

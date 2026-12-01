@@ -349,7 +349,7 @@ export function decode(
                 break;
             case OP.WINFO:
                 need(p, count * 8);
-                p += count * 8;
+                for (let i = 0; i < count; i++, p += 8) change({ kind: 'wrange', wrange: [f32(p), f32(p + 4)] });
                 break;
             case OP.ZRANGE:
                 need(p, count * 8);
