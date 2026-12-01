@@ -108,7 +108,7 @@ extern "C" fn power() {
 #[cfg(feature = "bench")]
 pub(crate) fn main() {
     println!("{}", plaatcraft::client::bench::<Wii>());
-    // Returning reloads the system menu, the script stops Dolphin after the results
+    // Returning reloads the system menu, dolphin-runner stops Dolphin after the results
     loop {
         std::hint::spin_loop();
     }

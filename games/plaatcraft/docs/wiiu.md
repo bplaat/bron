@@ -103,13 +103,16 @@ GX2's alpha test rejects cutout texels before they write color or depth.
 
 ## Benchmark
 
-`bench.sh wiiu` builds the port with the `bench` feature, which times the chunk pipeline instead of
-starting the game, runs it headless in the Wii U toolchain's
-[cemu-runner](../../../tools/wiiu-toolchain) and prints the milliseconds per chunk. cemu-runner
+Built with the `bench` feature, the port times the chunk pipeline instead of starting the game.
+Run it headless in the Wii U toolchain's
+[cemu-runner](../../../tools/wiiu-toolchain) to print the milliseconds per chunk. cemu-runner
 interprets the CPU, so the results are far slower than the real Wii U.
 
 ```sh
-./bench.sh wiiu
+tools/wiiu-toolchain/bin/cargo build --release -p plaatcraft --features bench
+tools/wiiu-toolchain/build.sh cemu
+target/wiiu-toolchain/bin/elf2rpl target/powerpc-nintendo-wiiu/release/plaatcraft.elf target/powerpc-nintendo-wiiu/release/plaatcraft.rpx
+target/wiiu-toolchain/bin/cemu-runner target/powerpc-nintendo-wiiu/release/plaatcraft.rpx run 600
 ```
 
 ## License

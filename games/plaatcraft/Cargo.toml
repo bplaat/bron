@@ -28,7 +28,7 @@ info_plist = "meta/apple/ios/Info.plist"
 [lints]
 workspace = true
 
-# Runs the chunk pipeline benchmark instead of the game on the consoles, see bench.sh
+# Runs the chunk pipeline benchmark instead of the game on the consoles, see docs/wii.md and docs/wiiu.md
 [features]
 bench = []
 
