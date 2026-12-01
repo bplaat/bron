@@ -22,12 +22,10 @@ use v86::port;
 use crate::{Pdev, gdi, pdev};
 
 const TRUE: Bool = 1;
-/// Fence polls before giving up on the page
-const MAX_FENCE_POLLS: u32 = 10_000_000;
 /// Fence polls before the driver halts between polls
 const FENCE_SPINS: u32 = 1000;
-/// Halts until the next interrupt before giving up on the page, 10 to 16 seconds of clock ticks
-const MAX_FENCE_HALTS: u32 = 1000;
+/// How long DirectDraw waits for a fence before it hears the GPU is still drawing, in milliseconds
+const FENCE_TIMEOUT_MS: i64 = 1000;
 /// The interrupt flag of EFLAGS
 const EFLAGS_IF: u32 = 0x200;
 const MAX_SURFACES: usize = 96;
@@ -691,14 +689,15 @@ unsafe fn send<const N: usize>(words: [u32; N]) -> (u32, [u32; N]) {
     (status, out)
 }
 
-/// Waits until the CPU may read, or for `write` also write, a VRAM range the GPU may have rendered
+/// Waits until the CPU may read, or for `write` also write, a VRAM range the GPU may have rendered:
+/// false when the page took longer than [`FENCE_TIMEOUT_MS`], the VRAM isn't up to date then
 ///
 /// # Safety
 ///
 /// Kernel mode.
-pub(crate) unsafe fn access(pdev: &mut Pdev, span: Span, write: bool) {
+pub(crate) unsafe fn access(pdev: &mut Pdev, span: Span, write: bool) -> bool {
     if !pdev.d3d.used || span.row_bytes == 0 {
-        return;
+        return true;
     }
     // SAFETY: Kernel mode
     let (status, words) = unsafe {
@@ -716,19 +715,29 @@ pub(crate) unsafe fn access(pdev: &mut Pdev, span: Span, write: bool) {
         pdev.d3d.used = false;
     }
     let fence = words[D3D_ACCESS_FENCE];
-    let mut halts = 0;
-    for poll in 0..MAX_FENCE_POLLS {
+    let (mut frequency, mut start) = (0, 0);
+    // SAFETY: Kernel mode
+    unsafe {
+        EngQueryPerformanceFrequency(&mut frequency);
+        EngQueryPerformanceCounter(&mut start);
+    }
+    let mut poll = 0_u32;
+    loop {
         // SAFETY: Kernel mode, the backdoor is the page's
         if fence == 0 || unsafe { port::call(V86_CMD_GPU_FENCE, fence) } != 0 {
-            break;
+            return true;
         }
-        // SAFETY: Kernel mode
-        if poll >= FENCE_SPINS && unsafe { halt() } {
-            halts += 1;
-            if halts == MAX_FENCE_HALTS {
-                break;
+        if poll >= FENCE_SPINS {
+            let mut now = 0;
+            // SAFETY: Kernel mode
+            unsafe { EngQueryPerformanceCounter(&mut now) };
+            if (now - start) * 1000 >= FENCE_TIMEOUT_MS * frequency {
+                return false;
             }
+            // SAFETY: Kernel mode
+            unsafe { halt() };
         }
+        poll = poll.saturating_add(1);
     }
 }
 
@@ -763,8 +772,9 @@ pub(crate) unsafe fn access_surface(pdev: &mut Pdev, surface: &Surface, write: b
             rows: surface.height,
             pitch: surface.pitch.unsigned_abs(),
         };
+        // GDI has no way to say the GPU is still drawing, it waits until the page is done
         // SAFETY: Kernel mode
-        unsafe { access(pdev, span, write) };
+        while !unsafe { access(pdev, span, write) } {}
     }
 }
 

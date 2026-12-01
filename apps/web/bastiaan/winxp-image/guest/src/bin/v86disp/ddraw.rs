@@ -415,8 +415,11 @@ unsafe extern "system" fn dd_lock(data: *mut DdLockData) -> u32 {
     unsafe {
         let data = &mut *data;
         let pdev = device(data.lp_dd);
-        if let Some(span) = d3d::vram_span(pdev, data.lp_dd_surface) {
-            d3d::access(pdev, span, data.dw_flags & DDLOCK_READONLY == 0);
+        if let Some(span) = d3d::vram_span(pdev, data.lp_dd_surface)
+            && !d3d::access(pdev, span, data.dw_flags & DDLOCK_READONLY == 0)
+        {
+            data.dd_r_val = DDERR_WASSTILLDRAWING;
+            return DDHAL_DRIVER_HANDLED;
         }
     }
     DDHAL_DRIVER_NOTHANDLED
@@ -639,8 +642,11 @@ unsafe extern "system" fn dd_blt(data: *mut DdBltData) -> u32 {
             (data.lp_dd_dest_surface, true),
             (data.lp_dd_src_surface, false),
         ] {
-            if let Some(span) = d3d::vram_span(pdev, surface) {
-                d3d::access(pdev, span, write);
+            if let Some(span) = d3d::vram_span(pdev, surface)
+                && !d3d::access(pdev, span, write)
+            {
+                data.dd_r_val = DDERR_WASSTILLDRAWING;
+                return DDHAL_DRIVER_HANDLED;
             }
         }
         if blt(pdev, data).is_none() {
@@ -658,8 +664,11 @@ unsafe extern "system" fn dd_flip(data: *mut DdFlipData) -> u32 {
     unsafe {
         let data = &mut *data;
         let pdev = device(data.lp_dd);
-        if let Some(span) = d3d::vram_span(pdev, data.lp_surf_targ) {
-            d3d::access(pdev, span, false);
+        if let Some(span) = d3d::vram_span(pdev, data.lp_surf_targ)
+            && !d3d::access(pdev, span, false)
+        {
+            data.dd_r_val = DDERR_WASSTILLDRAWING;
+            return DDHAL_DRIVER_HANDLED;
         }
         let pitch = pdev.mode.pitch as usize;
         let offset = (*(*data.lp_surf_targ).lp_gbl).fp_vid_mem;
