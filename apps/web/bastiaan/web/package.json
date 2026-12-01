@@ -11,12 +11,12 @@
         "test:e2e": "npm exec --node-options=--no-deprecation -- playwright test"
     },
     "dependencies": {
-        "v86": "^0.5.476"
+        "v86": "^0.5.494"
     },
     "devDependencies": {
         "@playwright/test": "1.65.1",
-        "@types/node": "^26.6.6",
+        "@types/node": "^26.6.11",
         "typescript": "^7.0.2",
-        "vite": "^8.3.8"
+        "vite": "^8.4.0"
     }
 }
