@@ -356,17 +356,25 @@ impl ID2D1RenderTarget {
             })
         }
     }
+    /// A brush of a bitmap, with an optional brush transform.
     pub(super) unsafe fn CreateBitmapBrush(
         &self,
         bitmap: *mut ID2D1Bitmap,
+        transform: Option<D2D_MATRIX_3X2_F>,
     ) -> Result<ComPtr<ID2D1Brush>, i32> {
+        let properties = transform.map(|transform| D2D1_BRUSH_PROPERTIES {
+            opacity: 1.0,
+            transform,
+        });
         unsafe {
             ComPtr::create(|out| {
                 ((*self.vtbl).CreateBitmapBrush)(
                     self as *const Self as *mut Self,
                     bitmap,
                     std::ptr::null(),
-                    std::ptr::null(),
+                    properties
+                        .as_ref()
+                        .map_or(std::ptr::null(), |properties| properties),
                     out,
                 )
             })
@@ -426,16 +434,18 @@ impl ID2D1RenderTarget {
             })
         }
     }
-    /// A bitmap render target with the size, DPI and pixel format of this one.
+    /// A bitmap render target with the DPI and pixel format of this one, of its size or of
+    /// `pixel_size`.
     pub(super) unsafe fn CreateCompatibleRenderTarget(
         &self,
+        pixel_size: Option<&D2D_SIZE_U>,
     ) -> Result<ComPtr<ID2D1BitmapRenderTarget>, i32> {
         unsafe {
             ComPtr::create(|out| {
                 ((*self.vtbl).CreateCompatibleRenderTarget)(
                     self as *const Self as *mut Self,
                     std::ptr::null(),
-                    std::ptr::null(),
+                    pixel_size.map_or(std::ptr::null(), |size| (size as *const D2D_SIZE_U).cast()),
                     std::ptr::null(),
                     0,
                     out,

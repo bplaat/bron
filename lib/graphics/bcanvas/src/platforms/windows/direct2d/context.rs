@@ -153,7 +153,11 @@ struct Offscreen {
     outer_context: ComPtr<ID2D1DeviceContext>,
     outer_brush: ComPtr<ID2D1SolidColorBrush>,
     outer_clips: Vec<Clip>,
+    outer_origin: [i32; 2],
     native: ComPtr<ID2D1BitmapRenderTarget>,
+    // The top left of the bitmap in device pixels and its size, a mask covers only its clip.
+    origin: [i32; 2],
+    size: D2D_SIZE_U,
     alpha: f32,
     transform: Transform,
     operation: CompositeOperation,
@@ -176,7 +180,12 @@ pub(crate) struct Context {
     brush: ComPtr<ID2D1SolidColorBrush>,
     resources: Rc<Resources>,
     transform: Transform,
+    // The device pixels per device-independent pixel, and the top left of the target in
+    // device pixels, which is not zero for an offscreen of a mask.
+    pixel_scale: f32,
+    origin: [i32; 2],
     stack: Vec<(Transform, usize)>,
+    // Rectangle clips are in device-independent pixels of device space.
     clips: Vec<Clip>,
     offscreens: Vec<Offscreen>,
     layers: Vec<Layer>,
@@ -189,6 +198,7 @@ impl Context {
     ) -> Self {
         let native = target.native.upcast();
         unsafe { native.SetTransform(&D2D_MATRIX_3X2_F::identity()) };
+        let pixel_scale = unsafe { native.GetDpi() }.0 / 96.0;
         Self {
             context: device_context(&native),
             target: native,
@@ -196,6 +206,8 @@ impl Context {
             brush: target.brush.clone(),
             resources,
             transform: Transform::IDENTITY,
+            pixel_scale,
+            origin: [0, 0],
             stack: Vec::new(),
             clips: Vec::new(),
             offscreens: Vec::new(),
@@ -232,22 +244,39 @@ impl Context {
     }
 
     pub(crate) fn begin_layer(&mut self, s: &CanvasState) {
-        self.begin_offscreen(s.alpha, s.composite);
+        self.begin_offscreen(s.alpha, s.composite, false);
         self.layers.push(Layer::Composited);
     }
 
-    // Pushes a Direct2D layer, which composites with source over.
-    fn push_group(&mut self, alpha: f32, mask: Option<ComPtr<ID2D1Brush>>, transform: Transform) {
+    // The transform onto the target of device space moved to `origin`, in device pixels.
+    // `place([0, 0])` maps device space, `place(origin)` a bitmap with its top left there.
+    fn place(&self, origin: [i32; 2]) -> D2D_MATRIX_3X2_F {
+        D2D_MATRIX_3X2_F {
+            dx: (origin[0] - self.origin[0]) as f32 / self.pixel_scale,
+            dy: (origin[1] - self.origin[1]) as f32 / self.pixel_scale,
+            ..D2D_MATRIX_3X2_F::identity()
+        }
+    }
+
+    // Pushes a Direct2D layer masked by the bitmap of an offscreen, which composites with
+    // source over and only covers the bitmap.
+    fn push_group(&mut self, offscreen: &Offscreen, mask: Option<ComPtr<ID2D1Brush>>) {
         let params = D2D1_LAYER_PARAMETERS {
-            contentBounds: rect(-1.0e10, -1.0e10, 2.0e10, 2.0e10),
+            contentBounds: rect(
+                0.0,
+                0.0,
+                offscreen.size.width as f32 / self.pixel_scale,
+                offscreen.size.height as f32 / self.pixel_scale,
+            ),
             maskTransform: D2D_MATRIX_3X2_F::identity(),
-            opacity: alpha,
+            opacity: offscreen.alpha,
             opacityBrush: mask.as_ref().map_or(null_mut(), ComPtr::as_ptr),
             ..Default::default()
         };
+        let transform = offscreen.transform;
         unsafe {
-            // The opacity brush maps the mask bitmap from the device origin.
-            self.target.SetTransform(&D2D_MATRIX_3X2_F::identity());
+            // The opacity brush maps the mask bitmap from its top left.
+            self.target.SetTransform(&self.place(offscreen.origin));
             self.target.PushLayer(&params, null_mut());
         }
         self.clips.push(Clip::Group {
@@ -262,20 +291,22 @@ impl Context {
         // Other operations composite the masked layer as a whole.
         let composited = s.composite != CompositeOperation::SourceOver;
         let alpha = if composited {
-            self.begin_offscreen(s.alpha, s.composite);
+            self.begin_offscreen(s.alpha, s.composite, false);
             1.0
         } else {
             s.alpha
         };
-        self.begin_offscreen(alpha, CompositeOperation::SourceOver);
+        // Outside the clip the mask hides nothing that would show, so it only covers the clip.
+        self.begin_offscreen(alpha, CompositeOperation::SourceOver, true);
         self.layers.push(Layer::Group { composited });
     }
 
     pub(crate) fn end_mask(&mut self) {
         let (offscreen, bitmap) = self.finish_offscreen();
-        let brush = bitmap
-            .and_then(|bitmap| unsafe { self.target.CreateBitmapBrush(bitmap.as_ptr()) }.ok());
-        self.push_group(offscreen.alpha, brush, offscreen.transform);
+        let brush = bitmap.and_then(|bitmap| {
+            unsafe { self.target.CreateBitmapBrush(bitmap.as_ptr(), None) }.ok()
+        });
+        self.push_group(&offscreen, brush);
     }
 
     pub(crate) fn end_layer(&mut self) {
@@ -297,9 +328,35 @@ impl Context {
         self.end_composited();
     }
 
-    // Redirects drawing into a bitmap like the target, which starts without clips.
-    fn begin_offscreen(&mut self, alpha: f32, operation: CompositeOperation) {
-        let native = unsafe { self.target.CreateCompatibleRenderTarget() }
+    // Redirects drawing into a bitmap like the target, which starts without clips. A bitmap
+    // that is `bounded` only covers the rectangle clips, in whole device pixels.
+    fn begin_offscreen(&mut self, alpha: f32, operation: CompositeOperation, bounded: bool) {
+        let mut size = unsafe { self.target.GetPixelSize() };
+        let mut origin = self.origin;
+        if bounded {
+            let scale = self.pixel_scale;
+            let (width, height) = (size.width as f32, size.height as f32);
+            let [mut left, mut top, mut right, mut bottom] = [0.0, 0.0, width, height];
+            for clip in &self.clips {
+                if let Clip::Rect(clip) = clip {
+                    left = f32::max(left, clip.left * scale - self.origin[0] as f32);
+                    top = f32::max(top, clip.top * scale - self.origin[1] as f32);
+                    right = f32::min(right, clip.right * scale - self.origin[0] as f32);
+                    bottom = f32::min(bottom, clip.bottom * scale - self.origin[1] as f32);
+                }
+            }
+            let (left, top) = (
+                left.floor().clamp(0.0, width),
+                top.floor().clamp(0.0, height),
+            );
+            let (right, bottom) = (right.ceil().min(width), bottom.ceil().min(height));
+            origin = [self.origin[0] + left as i32, self.origin[1] + top as i32];
+            size = D2D_SIZE_U {
+                width: ((right - left).max(0.0) as u32).max(1),
+                height: ((bottom - top).max(0.0) as u32).max(1),
+            };
+        }
+        let native = unsafe { self.target.CreateCompatibleRenderTarget(Some(&size)) }
             .expect("Direct2D offscreen target");
         let brush = unsafe { native.CreateSolidColorBrush(&D2D1_COLOR_F::default(), null()) }
             .expect("Direct2D offscreen brush");
@@ -311,12 +368,16 @@ impl Context {
         let outer_context = std::mem::replace(&mut self.context, device_context(&self.target));
         let outer_brush = std::mem::replace(&mut self.brush, brush);
         let outer_clips = std::mem::take(&mut self.clips);
+        let outer_origin = std::mem::replace(&mut self.origin, origin);
         self.offscreens.push(Offscreen {
             outer,
             outer_context,
             outer_brush,
             outer_clips,
+            outer_origin,
             native,
+            origin,
+            size,
             alpha,
             transform: self.transform,
             operation,
@@ -335,6 +396,7 @@ impl Context {
         self.target = offscreen.outer.clone();
         self.context = offscreen.outer_context.clone();
         self.brush = offscreen.outer_brush.clone();
+        self.origin = offscreen.outer_origin;
         let mut offscreen = offscreen;
         self.clips = std::mem::take(&mut offscreen.outer_clips);
         (offscreen, bitmap.ok())
@@ -342,6 +404,8 @@ impl Context {
 
     fn end_composited(&mut self) {
         let (offscreen, bitmap) = self.finish_offscreen();
+        // Only masks are smaller than their target, so the bitmap lines up with it.
+        debug_assert_eq!(offscreen.origin, self.origin);
         if let Some(bitmap) = bitmap {
             self.composite(&bitmap, offscreen.alpha, offscreen.operation);
         }
@@ -423,7 +487,7 @@ impl Context {
                 self.target.PopAxisAlignedClip();
             }
             let result = bitmap.CopyFromRenderTarget(self.target.as_ptr());
-            self.target.SetTransform(&D2D_MATRIX_3X2_F::identity());
+            self.target.SetTransform(&self.place([0, 0]));
             for clip in &self.clips[self.clips.len() - rectangles..] {
                 if let Clip::Rect(rect) = clip {
                     self.target
@@ -475,7 +539,7 @@ impl Context {
             let Some(backdrop) = (unsafe { self.snapshot() }) else {
                 return;
             };
-            self.begin_offscreen(1.0, CompositeOperation::SourceOver);
+            self.begin_offscreen(1.0, CompositeOperation::SourceOver, false);
             unsafe {
                 self.target.SetTransform(&D2D_MATRIX_3X2_F::identity());
                 self.target.DrawBitmap(
@@ -487,7 +551,7 @@ impl Context {
             }
             self.apply_transform();
         }
-        self.begin_offscreen(1.0, state.composite);
+        self.begin_offscreen(1.0, state.composite, false);
         draw(
             self,
             &CanvasState {
@@ -499,10 +563,16 @@ impl Context {
         if bounded {
             let (offscreen, bitmap) = self.finish_offscreen();
             let bitmap = bitmap.expect("Direct2D composite bitmap");
-            let brush = unsafe { self.target.CreateBitmapBrush(bitmap.as_ptr()) }
+            // The bounds are in device space, the bitmap starts at the top left of the target.
+            let origin = D2D_MATRIX_3X2_F {
+                dx: self.origin[0] as f32 / self.pixel_scale,
+                dy: self.origin[1] as f32 / self.pixel_scale,
+                ..D2D_MATRIX_3X2_F::identity()
+            };
+            let brush = unsafe { self.target.CreateBitmapBrush(bitmap.as_ptr(), Some(origin)) }
                 .expect("Direct2D composite brush");
             unsafe {
-                self.target.SetTransform(&D2D_MATRIX_3X2_F::identity());
+                self.target.SetTransform(&self.place([0, 0]));
                 self.context.SetPrimitiveBlend(D2D1_PRIMITIVE_BLEND_COPY);
                 self.target
                     .FillGeometry(bounds.as_ptr(), brush.as_ptr(), null_mut());
@@ -752,7 +822,7 @@ impl Context {
     }
 
     pub(crate) fn clip(&mut self, path: &Path, rule: FillRule) {
-        unsafe { self.target.SetTransform(&D2D_MATRIX_3X2_F::identity()) };
+        unsafe { self.target.SetTransform(&self.place([0, 0])) };
         if let Some(rect) = device_rect(path, self.transform) {
             unsafe {
                 self.target
@@ -850,7 +920,11 @@ impl Context {
         self.apply_transform();
     }
     fn apply_transform(&self) {
-        unsafe { self.target.SetTransform(&matrix(self.transform)) };
+        let mut transform = matrix(self.transform);
+        let device = self.place([0, 0]);
+        transform.dx += device.dx;
+        transform.dy += device.dy;
+        unsafe { self.target.SetTransform(&transform) };
     }
 
     pub(crate) fn fill_text(&mut self, s: &CanvasState, text: &str, x: f32, y: f32) {

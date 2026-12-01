@@ -434,6 +434,58 @@ mod tests {
     }
 
     #[test]
+    fn mask_layers_in_a_clip_line_up_with_it() {
+        let mut canvas = super::OffscreenCanvas::new(8, 4);
+        canvas.draw(|ctx| {
+            ctx.begin_path();
+            ctx.rect(3.0, 1.0, 4.0, 2.0);
+            ctx.clip();
+            ctx.begin_mask_layer();
+            ctx.begin_path();
+            ctx.rect(4.0, 0.0, 4.0, 4.0);
+            ctx.clip();
+            ctx.fill_rect(0.0, 0.0, 6.0, 4.0);
+            ctx.end_mask();
+            ctx.set_fill_style(Color::rgb(255, 0, 0));
+            ctx.fill_rect(0.0, 0.0, 8.0, 4.0);
+            ctx.end_layer();
+        });
+        // Only the mask in both clips shows the content.
+        for y in 0..4 {
+            for x in 0..8 {
+                let shown = (4..6).contains(&x) && (1..3).contains(&y);
+                assert_eq!(alpha_at(&mut canvas, x, y), if shown { 255 } else { 0 });
+            }
+        }
+        assert_eq!(&canvas.pixels()[(8 + 4) * 4..][..4], [255, 0, 0, 255]);
+    }
+
+    #[test]
+    fn composited_drawing_in_a_clipped_mask_lines_up_with_it() {
+        let mut canvas = super::OffscreenCanvas::new(8, 1);
+        canvas.draw(|ctx| {
+            ctx.begin_path();
+            ctx.rect(4.0, 0.0, 4.0, 1.0);
+            ctx.clip();
+            ctx.begin_mask_layer();
+            ctx.fill_rect(0.0, 0.0, 8.0, 1.0);
+            ctx.set_global_composite_operation(super::CompositeOperation::SourceIn);
+            ctx.set_fill_style(Color::rgba(0, 0, 0, 128));
+            ctx.fill_rect(4.0, 0.0, 2.0, 1.0);
+            ctx.end_mask();
+            ctx.set_fill_style(Color::rgb(255, 0, 0));
+            ctx.fill_rect(0.0, 0.0, 8.0, 1.0);
+            ctx.end_layer();
+        });
+        let alpha: Vec<i16> = (0..8)
+            .map(|x| i16::from(alpha_at(&mut canvas, x, 0)))
+            .collect();
+        assert_eq!(&alpha[..4], [0; 4]);
+        assert!(alpha[4..6].iter().all(|alpha| (alpha - 128).abs() <= 1));
+        assert_eq!(&alpha[6..], [255; 2]);
+    }
+
+    #[test]
     fn unbalanced_layers_are_closed_with_the_frame() {
         let mut canvas = super::OffscreenCanvas::new(2, 1);
         canvas.draw(|ctx| {
