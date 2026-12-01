@@ -623,7 +623,8 @@ unsafe extern "system" fn drv_enable_surface(dhpdev: Dhpdev) -> Hsurf {
             | HOOK_STROKEPATH
             | HOOK_LINETO
             | HOOK_ALPHABLEND
-            | HOOK_TRANSPARENTBLT;
+            | HOOK_TRANSPARENTBLT
+            | HOOK_SYNCHRONIZE;
         // GDI draws into the mapped VRAM itself where the page doesn't; XP refuses the surface when
         // it is marked as not in system memory
         if EngModifySurface(
@@ -901,7 +902,7 @@ macro_rules! function {
     };
 }
 
-struct Functions([DrvFn; 23]);
+struct Functions([DrvFn; 24]);
 // SAFETY: The table only holds function pointers, which GDI reads
 unsafe impl Sync for Functions {}
 
@@ -915,6 +916,7 @@ static FUNCTIONS: Functions = Functions([
     function!(INDEX_DRV_DISABLE_DRIVER, drv_disable_driver),
     function!(INDEX_DRV_GET_MODES, drv_get_modes),
     function!(INDEX_DRV_SET_PALETTE, drv_set_palette),
+    function!(INDEX_DRV_SYNCHRONIZE, gdi::drv_synchronize),
     function!(INDEX_DRV_SET_POINTER_SHAPE, drv_set_pointer_shape),
     function!(INDEX_DRV_MOVE_POINTER, drv_move_pointer),
     function!(INDEX_DRV_REALIZE_BRUSH, gdi::drv_realize_brush),

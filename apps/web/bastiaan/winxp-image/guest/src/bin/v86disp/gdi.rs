@@ -137,6 +137,31 @@ unsafe fn sync(dst: *mut SurfObj, src: *mut SurfObj) {
     }
 }
 
+/// GDI's engine is about to draw on the screen itself, also what it isn't hooked for like paths
+/// and gradients: what the GPU rendered there reaches the VRAM first, and is drawn over after
+///
+/// # Safety
+///
+/// GDI passes the PDEV of the driver.
+pub(crate) unsafe extern "system" fn drv_synchronize(dhpdev: Dhpdev, _rect: *mut Rectl) {
+    // SAFETY: GDI passes the PDEV of the driver
+    let pdev = unsafe { pdev(dhpdev) };
+    if !pdev.d3d.used {
+        return;
+    }
+    let mode = &pdev.mode;
+    let screen = Surface {
+        kind: GPU_SURFACE_VRAM,
+        address: 0,
+        pitch: mode.pitch as i32,
+        bpp: mode.bpp,
+        width: mode.width,
+        height: mode.height,
+    };
+    // SAFETY: Kernel mode
+    unsafe { d3d::access_surface(pdev, &screen, true) };
+}
+
 /// The destination when it is in VRAM
 ///
 /// # Safety
