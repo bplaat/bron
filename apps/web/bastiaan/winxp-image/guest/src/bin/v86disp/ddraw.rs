@@ -492,7 +492,8 @@ unsafe extern "system" fn dd_get_status(data: *mut DdGetStatusData) -> u32 {
     DDHAL_DRIVER_HANDLED
 }
 
-/// A VRAM surface of the display format
+/// A VRAM surface of the display format, others like textures and Z buffers are DirectDraw's to
+/// blit
 ///
 /// # Safety
 ///
@@ -502,6 +503,11 @@ unsafe fn surface(pdev: &Pdev, local: *mut DdSurfaceLocal) -> Option<Surface> {
     unsafe {
         let local = local.as_ref()?;
         let global = local.lp_gbl.as_ref()?;
+        let own_format = local.dw_flags & DDRAWISURF_HASPIXELFORMAT != 0
+            || local.dds_caps & DDSCAPS_ZBUFFER != 0;
+        if own_format && d3d::surface_format(pdev, local) != d3d::display_format(pdev) {
+            return None;
+        }
         (local.dds_caps & DDSCAPS_SYSTEMMEMORY == 0 && global.l_pitch > 0).then_some(Surface {
             kind: GPU_SURFACE_VRAM,
             address: global.fp_vid_mem as u32,
@@ -511,6 +517,11 @@ unsafe fn surface(pdev: &Pdev, local: *mut DdSurfaceLocal) -> Option<Surface> {
             height: global.w_height,
         })
     }
+}
+
+/// A color key of one color, the page has no ranges: a high value of 0 or the low one is no range
+fn key(key: &DdColorKey) -> Option<u32> {
+    (key.high == key.low || key.high == 0).then_some(key.low)
 }
 
 /// # Safety
@@ -542,20 +553,20 @@ unsafe fn blt(pdev: &mut Pdev, data: &DdBltData) -> Option<()> {
             blt.rop = rop;
             if flags & DDBLT_KEYSRCOVERRIDE != 0 {
                 blt.flags |= GPU_BLT_SOURCE_KEY;
-                blt.src_key = fx.ddck_src_colorkey.low;
+                blt.src_key = key(&fx.ddck_src_colorkey)?;
             } else if flags & DDBLT_KEYSRC != 0 {
                 blt.flags |= GPU_BLT_SOURCE_KEY;
-                blt.src_key = (*source).ddck_ck_src_blt.low;
+                blt.src_key = key(&(*source).ddck_ck_src_blt)?;
             }
         } else {
             blt.rop = rop;
         }
         if flags & DDBLT_KEYDESTOVERRIDE != 0 {
             blt.flags |= GPU_BLT_DEST_KEY;
-            blt.dst_key = fx.ddck_dest_colorkey.low;
+            blt.dst_key = key(&fx.ddck_dest_colorkey)?;
         } else if flags & DDBLT_KEYDEST != 0 {
             blt.flags |= GPU_BLT_DEST_KEY;
-            blt.dst_key = (*data.lp_dd_dest_surface).ddck_ck_dest_blt.low;
+            blt.dst_key = key(&(*data.lp_dd_dest_surface).ddck_ck_dest_blt)?;
         }
         if flags & DDBLT_DDFX != 0 {
             if fx.dw_ddfx & !(DDBLTFX_MIRRORLEFTRIGHT | DDBLTFX_MIRRORUPDOWN) != 0 {
