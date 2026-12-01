@@ -327,7 +327,8 @@ fn prim_caps() -> D3dPrimCaps {
         dw_texture_caps: 0x1 | 0x2 | 0x4 | 0x8 | 0x40 | 0x80 | 0x400 | 0x800,
         // Point, linear and anisotropic, with and without mipmaps
         dw_texture_filter_caps: 0x3F | 0x700 | 0x3_0000 | 0x700_0000,
-        dw_texture_blend_caps: 0xFF,
+        // DECAL, MODULATE, DECALALPHA, MODULATEALPHA, COPY and ADD, not the mask blends
+        dw_texture_blend_caps: 0x1 | 0x2 | 0x4 | 0x8 | 0x40 | 0x80,
         // WRAP, MIRROR, CLAMP, INDEPENDENTUV
         dw_texture_address_caps: 0x1 | 0x2 | 0x4 | 0x10,
         dw_stipple_width: 0,
