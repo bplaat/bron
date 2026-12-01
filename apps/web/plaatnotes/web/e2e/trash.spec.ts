@@ -6,25 +6,23 @@
 
 import { expect, test, type Page } from '@playwright/test';
 
-const API_URL = `http://localhost:${process.env.PLAYWRIGHT_PORT ?? '8080'}/api`;
-
 async function authState(page: Page): Promise<{ token: string; userId: string; headers: Record<string, string> }> {
     if (!page.url().startsWith('http')) await page.goto('/');
     const token = await page.evaluate(() => localStorage.getItem('token') ?? '');
     const headers = { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' };
-    const res = await page.request.get(`${API_URL}/auth/validate`, { headers });
+    const res = await page.request.get('/api/auth/validate', { headers });
     const { user } = await res.json();
     return { token, userId: user.id, headers };
 }
 
 async function createTrashedNote(page: Page, body: string): Promise<{ id: string }> {
     const { userId, headers } = await authState(page);
-    const createRes = await page.request.post(`${API_URL}/users/${userId}/notes`, {
+    const createRes = await page.request.post(`/api/users/${userId}/notes`, {
         headers,
         data: JSON.stringify({ body }),
     });
     const note = await createRes.json();
-    await page.request.put(`${API_URL}/notes/${note.id}`, {
+    await page.request.put(`/api/notes/${note.id}`, {
         headers,
         data: JSON.stringify({ body, isPinned: false, isArchived: false, isTrashed: true }),
     });
@@ -56,7 +54,7 @@ test.describe('Trash', () => {
 
         // Cleanup
         const { headers } = await authState(page);
-        await page.request.delete(`${API_URL}/notes/${note.id}`, { headers });
+        await page.request.delete(`/api/notes/${note.id}`, { headers });
     });
 
     test('restore a note from trash returns it to home', async ({ page }) => {
@@ -72,7 +70,7 @@ test.describe('Trash', () => {
 
         // Cleanup
         const { headers } = await authState(page);
-        await page.request.delete(`${API_URL}/notes/${note.id}`, { headers });
+        await page.request.delete(`/api/notes/${note.id}`, { headers });
     });
 
     test('delete forever shows confirm dialog and removes note', async ({ page }) => {
@@ -120,7 +118,7 @@ test.describe('Trash', () => {
 
         // Cleanup
         const { headers } = await authState(page);
-        await page.request.delete(`${API_URL}/notes/${note.id}`, { headers });
+        await page.request.delete(`/api/notes/${note.id}`, { headers });
     });
 
     test('search filters trashed notes', async ({ page }) => {
@@ -134,6 +132,6 @@ test.describe('Trash', () => {
         await searchInput.clear();
 
         const { headers } = await authState(page);
-        await page.request.delete(`${API_URL}/notes/${note.id}`, { headers });
+        await page.request.delete(`/api/notes/${note.id}`, { headers });
     });
 });

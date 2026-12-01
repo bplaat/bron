@@ -6,13 +6,11 @@
 
 import { expect, test, type Page } from '@playwright/test';
 
-const API_URL = `http://localhost:${process.env.PLAYWRIGHT_PORT ?? '8080'}/api`;
-
 async function authState(page: Page): Promise<{ token: string; userId: string; headers: Record<string, string> }> {
     if (!page.url().startsWith('http')) await page.goto('/');
     const token = await page.evaluate(() => localStorage.getItem('token') ?? '');
     const headers = { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' };
-    const res = await page.request.get(`${API_URL}/auth/validate`, { headers });
+    const res = await page.request.get('/api/auth/validate', { headers });
     const { user } = await res.json();
     return { token, userId: user.id, headers };
 }
@@ -54,11 +52,11 @@ test.describe('Admin - Users', () => {
 
         // Cleanup: find and delete the created user
         const { headers } = await authState(page);
-        const usersRes = await page.request.get(`${API_URL}/users`, { headers });
+        const usersRes = await page.request.get('/api/users', { headers });
         const usersData = await usersRes.json();
         const created = usersData.data.find((u: { email: string }) => u.email === email);
         if (created) {
-            await page.request.delete(`${API_URL}/users/${created.id}`, { headers });
+            await page.request.delete(`/api/users/${created.id}`, { headers });
         }
     });
 
@@ -66,7 +64,7 @@ test.describe('Admin - Users', () => {
         // Create a user to edit
         const { headers } = await authState(page);
         const email = `editme-${Date.now()}@example.com`;
-        const createRes = await page.request.post(`${API_URL}/users`, {
+        const createRes = await page.request.post('/api/users', {
             headers,
             data: JSON.stringify({
                 firstName: 'Edit',
@@ -97,14 +95,14 @@ test.describe('Admin - Users', () => {
         await expect(page.getByText('Edit Updated')).toBeVisible();
 
         // Cleanup
-        await page.request.delete(`${API_URL}/users/${created.id}`, { headers });
+        await page.request.delete(`/api/users/${created.id}`, { headers });
     });
 
     test('delete user with confirm dialog', async ({ page }) => {
         // Create a user to delete
         const { headers } = await authState(page);
         const email = `deleteme-${Date.now()}@example.com`;
-        await page.request.post(`${API_URL}/users`, {
+        await page.request.post('/api/users', {
             headers,
             data: JSON.stringify({
                 firstName: 'Delete',
@@ -140,7 +138,7 @@ test.describe('Admin - Users', () => {
         // Create a user to impersonate (keep admin headers for cleanup afterwards)
         const { headers } = await authState(page);
         const email = `hijackme-${Date.now()}@example.com`;
-        const createRes = await page.request.post(`${API_URL}/users`, {
+        const createRes = await page.request.post('/api/users', {
             headers,
             data: JSON.stringify({
                 firstName: 'Hijack',
@@ -166,14 +164,14 @@ test.describe('Admin - Users', () => {
         // Should be redirected to the app, now authenticated as the target user
         await expect(page).toHaveURL('/');
         const token = await page.evaluate(() => localStorage.getItem('token') ?? '');
-        const validateRes = await page.request.get(`${API_URL}/auth/validate`, {
+        const validateRes = await page.request.get('/api/auth/validate', {
             headers: { Authorization: `Bearer ${token}` },
         });
         const { user } = await validateRes.json();
         expect(user.email).toBe(email);
 
         // Cleanup with the original admin credentials
-        await page.request.delete(`${API_URL}/users/${created.id}`, { headers });
+        await page.request.delete(`/api/users/${created.id}`, { headers });
     });
 
     test('admin link visible in navbar dropdown for admin user', async ({ page }) => {

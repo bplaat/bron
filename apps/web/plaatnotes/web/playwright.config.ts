@@ -6,8 +6,8 @@
 
 import { defineConfig, devices } from '@playwright/test';
 
-const port = process.env.PLAYWRIGHT_PORT ?? '8080';
-const baseURL = `http://localhost:${port}`;
+// serve-e2e listens on a free port, which the webServer wait below reads from its output
+const boundPort = process.env.PLAATNOTES_TEST_PORT;
 
 export default defineConfig({
     testDir: './e2e',
@@ -20,7 +20,7 @@ export default defineConfig({
         timeout: 10_000,
     },
     use: {
-        baseURL,
+        baseURL: boundPort ? `http://127.0.0.1:${boundPort}/` : undefined,
         trace: 'on-first-retry',
     },
     projects: [
@@ -69,16 +69,11 @@ export default defineConfig({
             dependencies: ['setup-admin'],
         },
     ],
-    webServer: [
-        {
-            command: 'cargo run --locked -- serve-e2e',
-            cwd: '..',
-            env: {
-                ...process.env,
-                SERVER_PORT: port,
-            },
-            url: `${baseURL}/`,
-            reuseExistingServer: !process.env.CI,
+    webServer: {
+        command: 'cargo run --locked -- serve-e2e',
+        cwd: '..',
+        wait: {
+            stdout: /Server is listening on: http:\/\/localhost:(?<plaatnotes_test_port>\d+)\//,
         },
-    ],
+    },
 });

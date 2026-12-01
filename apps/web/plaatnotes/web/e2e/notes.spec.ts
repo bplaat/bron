@@ -6,20 +6,18 @@
 
 import { expect, test, type Page } from '@playwright/test';
 
-const API_URL = `http://localhost:${process.env.PLAYWRIGHT_PORT ?? '8080'}/api`;
-
 async function authState(page: Page): Promise<{ token: string; userId: string; headers: Record<string, string> }> {
     if (!page.url().startsWith('http')) await page.goto('/');
     const token = await page.evaluate(() => localStorage.getItem('token') ?? '');
     const headers = { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' };
-    const res = await page.request.get(`${API_URL}/auth/validate`, { headers });
+    const res = await page.request.get('/api/auth/validate', { headers });
     const { user } = await res.json();
     return { token, userId: user.id, headers };
 }
 
 async function createNote(page: Page, fields: Record<string, any>): Promise<{ id: string }> {
     const { userId, headers } = await authState(page);
-    const res = await page.request.post(`${API_URL}/users/${userId}/notes`, {
+    const res = await page.request.post(`/api/users/${userId}/notes`, {
         headers,
         data: JSON.stringify(fields),
     });
@@ -28,7 +26,7 @@ async function createNote(page: Page, fields: Record<string, any>): Promise<{ id
 
 async function deleteNote(page: Page, id: string): Promise<void> {
     const { headers } = await authState(page);
-    await page.request.delete(`${API_URL}/notes/${id}`, { headers });
+    await page.request.delete(`/api/notes/${id}`, { headers });
 }
 
 test.describe('Notes', () => {
@@ -147,7 +145,7 @@ test.describe('Notes', () => {
     test('back button on archived note navigates to archive', async ({ page }) => {
         const note = await createNote(page, { body: 'Back from archive note' });
         const { headers } = await authState(page);
-        await page.request.put(`${API_URL}/notes/${note.id}`, {
+        await page.request.put(`/api/notes/${note.id}`, {
             headers,
             data: JSON.stringify({
                 body: 'Back from archive note',
@@ -167,7 +165,7 @@ test.describe('Notes', () => {
     test('back button on trashed note navigates to trash', async ({ page }) => {
         const note = await createNote(page, { body: 'Back from trash note' });
         const { headers } = await authState(page);
-        await page.request.put(`${API_URL}/notes/${note.id}`, {
+        await page.request.put(`/api/notes/${note.id}`, {
             headers,
             data: JSON.stringify({ body: 'Back from trash note', isPinned: false, isArchived: false, isTrashed: true }),
         });

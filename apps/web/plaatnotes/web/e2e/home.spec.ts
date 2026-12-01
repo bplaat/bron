@@ -6,8 +6,6 @@
 
 import { expect, test, type Page } from '@playwright/test';
 
-const API_URL = `http://localhost:${process.env.PLAYWRIGHT_PORT ?? '8080'}/api`;
-
 test.describe('Home', () => {
     test('loads home page with correct title', async ({ page }) => {
         await page.goto('/');
@@ -81,14 +79,14 @@ test.describe('Home - Note card actions', () => {
         if (!page.url().startsWith('http')) await page.goto('/');
         const token = await page.evaluate(() => localStorage.getItem('token') ?? '');
         const headers = { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' };
-        const res = await page.request.get(`${API_URL}/auth/validate`, { headers });
+        const res = await page.request.get('/api/auth/validate', { headers });
         const { user } = await res.json();
         return { token, userId: user.id, headers };
     }
 
     async function createNote(page: Page, fields: Record<string, any>): Promise<{ id: string }> {
         const { userId, headers } = await authState(page);
-        const res = await page.request.post(`${API_URL}/users/${userId}/notes`, {
+        const res = await page.request.post(`/api/users/${userId}/notes`, {
             headers,
             data: JSON.stringify(fields),
         });
@@ -113,7 +111,7 @@ test.describe('Home - Note card actions', () => {
 
     async function deleteNote(page: Page, id: string): Promise<void> {
         const { headers } = await authState(page);
-        await page.request.delete(`${API_URL}/notes/${id}`, { headers });
+        await page.request.delete(`/api/notes/${id}`, { headers });
     }
 
     test('pin a note via note card button on home page', async ({ page }) => {
@@ -160,7 +158,7 @@ test.describe('Home - Note card actions', () => {
     test('"Pinned" section heading visible when pinned notes exist', async ({ page }) => {
         const { headers } = await authState(page);
         const note = await createNote(page, { body: 'Pinned section test' });
-        await page.request.put(`${API_URL}/notes/${note.id}`, {
+        await page.request.put(`/api/notes/${note.id}`, {
             headers,
             data: JSON.stringify({ body: 'Pinned section test', isPinned: true, isArchived: false, isTrashed: false }),
         });

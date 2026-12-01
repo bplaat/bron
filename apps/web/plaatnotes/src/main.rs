@@ -116,7 +116,8 @@ fn main() {
         log::warn!("Could not create data directory {data_path}: {e}");
     }
 
-    let context = if args.subcommand == Subcommand::ServeE2e {
+    let e2e = args.subcommand == Subcommand::ServeE2e;
+    let context = if e2e {
         use crate::context::DatabaseHelpers;
         use crate::models::{User, UserRole};
         use crate::utils::password_hash;
@@ -172,11 +173,19 @@ fn main() {
     let http_port = env::var("SERVER_PORT")
         .ok()
         .and_then(|port| port.parse::<u16>().ok())
-        .unwrap_or(8080);
-    let listener = TcpListener::bind((Ipv4Addr::UNSPECIFIED, http_port))
+        .unwrap_or(if e2e { 0 } else { 8080 });
+    let host = if e2e {
+        Ipv4Addr::LOCALHOST
+    } else {
+        Ipv4Addr::UNSPECIFIED
+    };
+    let listener = TcpListener::bind((host, http_port))
         .unwrap_or_else(|_| panic!("Can't bind to port: {http_port}"));
-    info!("Server is listening on: http://localhost:{http_port}/");
-
+    let port = listener
+        .local_addr()
+        .expect("Can't get server address")
+        .port();
     let router = router(context);
+    info!("Server is listening on: http://localhost:{port}/");
     small_http::serve(listener, move |req| router.handle(req));
 }

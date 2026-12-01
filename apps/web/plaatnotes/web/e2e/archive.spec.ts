@@ -6,26 +6,24 @@
 
 import { expect, test, type Page } from '@playwright/test';
 
-const API_URL = `http://localhost:${process.env.PLAYWRIGHT_PORT ?? '8080'}/api`;
-
 async function authState(page: Page): Promise<{ token: string; userId: string; headers: Record<string, string> }> {
     if (!page.url().startsWith('http')) await page.goto('/');
     const token = await page.evaluate(() => localStorage.getItem('token') ?? '');
     const headers = { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' };
-    const res = await page.request.get(`${API_URL}/auth/validate`, { headers });
+    const res = await page.request.get('/api/auth/validate', { headers });
     const { user } = await res.json();
     return { token, userId: user.id, headers };
 }
 
 async function createArchivedNote(page: Page, body: string): Promise<{ id: string }> {
     const { userId, headers } = await authState(page);
-    const createRes = await page.request.post(`${API_URL}/users/${userId}/notes`, {
+    const createRes = await page.request.post(`/api/users/${userId}/notes`, {
         headers,
         data: JSON.stringify({ body }),
     });
     expect(createRes.ok()).toBeTruthy();
     const note = await createRes.json();
-    const updateRes = await page.request.put(`${API_URL}/notes/${note.id}`, {
+    const updateRes = await page.request.put(`/api/notes/${note.id}`, {
         headers,
         data: JSON.stringify({ body, isPinned: false, isArchived: true, isTrashed: false }),
     });
@@ -70,7 +68,7 @@ test.describe('Archive', () => {
 
         // Cleanup
         const { headers } = await authState(page);
-        await page.request.delete(`${API_URL}/notes/${note.id}`, { headers });
+        await page.request.delete(`/api/notes/${note.id}`, { headers });
     });
 
     test('unarchive a note returns it to home', async ({ page }) => {
@@ -88,7 +86,7 @@ test.describe('Archive', () => {
 
         // Cleanup
         const { headers } = await authState(page);
-        await page.request.delete(`${API_URL}/notes/${note.id}`, { headers });
+        await page.request.delete(`/api/notes/${note.id}`, { headers });
     });
 
     test('trash a note from archive page removes it from archive', async ({ page }) => {
@@ -102,7 +100,7 @@ test.describe('Archive', () => {
 
         // Cleanup
         const { headers } = await authState(page);
-        await page.request.delete(`${API_URL}/notes/${note.id}`, { headers });
+        await page.request.delete(`/api/notes/${note.id}`, { headers });
     });
 
     test('search filters archived notes', async ({ page }) => {
@@ -115,7 +113,7 @@ test.describe('Archive', () => {
         await expect(page.getByText('No archived notes match your search.')).toBeVisible();
 
         await searchInput.clear();
-        await page.request.delete(`${API_URL}/notes/${note.id}`, { headers });
+        await page.request.delete(`/api/notes/${note.id}`, { headers });
     });
 
     test('dragging archived notes reorders them and persists after reload', async ({ page }) => {
@@ -142,7 +140,7 @@ test.describe('Archive', () => {
         await expect.poll(() => noteOrder(page, [labelA, labelB])).toEqual([labelA, labelB]);
 
         const { headers } = await authState(page);
-        await page.request.delete(`${API_URL}/notes/${noteA.id}`, { headers });
-        await page.request.delete(`${API_URL}/notes/${noteB.id}`, { headers });
+        await page.request.delete(`/api/notes/${noteA.id}`, { headers });
+        await page.request.delete(`/api/notes/${noteB.id}`, { headers });
     });
 });
