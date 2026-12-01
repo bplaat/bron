@@ -8,7 +8,7 @@
 
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { declarationInput, E, fvfInput, T } from '../../../src/gpu/d3d/shaders.ts';
+import { declarationInput, E, fvfInput, T } from '../../../src/gpu/d3d/pipeline.ts';
 
 describe('Direct3D vertex inputs', () => {
     test('FVFs become elements of stream 0', () => {

@@ -122,7 +122,7 @@ export function setupVmStats(emulator: V86, host: GuestHost, diskSize: number, r
         const io = next.io.map((total, i) => ratio(total, previous?.io[i], true));
         storage([formatBytes(diskSize), io[0], io[1], relayEnabled ? 'Enabled' : 'Disabled', io[2], io[3]]);
         graphics([
-            host.gpu.d3d.renderer ? 'WebGPU' : 'Unavailable',
+            host.gpu.d3d.backend?.name ?? 'Unavailable',
             ...next.gpu.map((total, i) => ratio(total, previous?.gpu[i], GPU_COUNTERS[i][0] === 'bytes')),
         ]);
         previous = next;

@@ -24,20 +24,19 @@ import {
     GPU_FORMAT_V8U8,
     GPU_SURFACE_VRAM,
 } from '../protocol.ts';
+import type { Backend, Pixels } from './backends/backend.ts';
 import {
     bytesPerPixel,
     decode,
     decodePixel,
     decodeV8U8,
     depthFormat,
-    dxtBlockBytes,
     encode,
     isDepth,
     isDxt,
     knownFormat,
     spanBytes,
 } from './formats.ts';
-import { BufferUsage, MapMode, TextureUsage } from './webgpu.ts';
 
 export interface Level {
     handle: number;
@@ -95,7 +94,8 @@ export class Surface {
     colorKey: number | null;
     levels: Level[];
     palette = 0;
-    texture: GPUTexture | null = null;
+    // The backend's GPU copy
+    texture: object | null = null;
     // Which side wrote last: the CPU's writes still have to reach the GPU copy, or the GPU's the memory
     cpuNewer = true;
     gpuNewer = false;
@@ -138,6 +138,11 @@ export class Surface {
         return this.kind === GPU_SURFACE_VRAM;
     }
 
+    // The mip levels of the GPU copy, only textures have more than one
+    get mipLevels() {
+        return this.flags & GPU_D3D_TEXTURE ? this.mips : 1;
+    }
+
     gpuFormat(compressed: boolean): GPUTextureFormat {
         if (isDepth(this.format)) return depthFormat(this.format);
         if (this.format === GPU_FORMAT_V8U8) return 'rg8snorm';
@@ -165,7 +170,7 @@ export class Surface {
 
 export class Surfaces {
     cpu: D3dCpu;
-    device: GPUDevice | null = null;
+    backend: Backend | null = null;
     private byHandle = new Map<string, { surface: Surface; level: number }>();
     private bySlocal = new Map<number, Surface>();
     all = new Set<Surface>();
@@ -224,7 +229,8 @@ export class Surfaces {
                 this.byHandle.delete(`${surface.local}:${level.handle}`);
             if (this.bySlocal.get(level.slocal) === surface) this.bySlocal.delete(level.slocal);
         }
-        surface.texture?.destroy();
+        if (surface.texture) this.backend?.destroyTexture(surface);
+        surface.texture = null;
         this.all.delete(surface);
     }
 
@@ -314,7 +320,7 @@ export class Surfaces {
     // The 2D engine filled an area with a color: a render target of one level that is exactly the area gets cleared on
     // the GPU too, so both copies stay the same without an upload
     filled(area: Area, value: number) {
-        const device = this.device;
+        const backend = this.backend;
         for (const surface of this.overlapping(area)) {
             const own = surface.areas[0];
             const exact =
@@ -322,25 +328,18 @@ export class Surfaces {
                 own.address === area.address &&
                 own.rowBytes === area.rowBytes &&
                 own.rows === area.rows;
-            if (!device || !surface.texture || !(surface.flags & GPU_D3D_RENDER_TARGET) || !exact || surface.readback) {
+            if (
+                !backend ||
+                !surface.texture ||
+                !(surface.flags & GPU_D3D_RENDER_TARGET) ||
+                !exact ||
+                surface.readback
+            ) {
                 this.wrote(surface);
                 continue;
             }
             const [b, g, r, a] = [...decodePixel(surface.format, value)].map((channel) => channel / 255);
-            const encoder = device.createCommandEncoder();
-            encoder
-                .beginRenderPass({
-                    colorAttachments: [
-                        {
-                            view: surface.texture.createView(),
-                            loadOp: 'clear',
-                            storeOp: 'store',
-                            clearValue: { r, g, b, a },
-                        },
-                    ],
-                })
-                .end();
-            device.queue.submit([encoder.finish()]);
+            backend.clear(surface, [r, g, b, a]);
             surface.cpuNewer = false;
             surface.gpuNewer = false;
         }
@@ -401,35 +400,22 @@ export class Surfaces {
 
     // The GPU copy, created on first use and uploaded when the CPU wrote last
     gpuTexture(surface: Surface) {
-        const device = this.device;
-        if (!device) return null;
-        const compressed = device.features.has('texture-compression-bc');
+        const backend = this.backend;
+        if (!backend) return null;
         if (!surface.texture) {
-            const color = !isDepth(surface.format);
-            const target =
-                color && surface.flags & GPU_D3D_RENDER_TARGET && surface.gpuFormat(compressed) === 'bgra8unorm';
-            surface.texture = device.createTexture({
-                size: [Math.max(1, surface.width), Math.max(1, surface.height), surface.faces],
-                format: surface.gpuFormat(compressed),
-                mipLevelCount: surface.flags & GPU_D3D_TEXTURE ? surface.mips : 1,
-                usage:
-                    (color ? TextureUsage.TEXTURE_BINDING | TextureUsage.COPY_DST : 0) |
-                    (target || !color ? TextureUsage.RENDER_ATTACHMENT : 0) |
-                    (target ? TextureUsage.COPY_SRC : 0),
-            });
-            surface.cpuNewer = color;
+            backend.createTexture(surface);
+            surface.cpuNewer = !isDepth(surface.format);
         }
-        if (surface.cpuNewer && !(surface.flags & GPU_D3D_Z_BUFFER)) this.upload(surface, compressed);
+        if (surface.cpuNewer && !(surface.flags & GPU_D3D_Z_BUFFER)) this.upload(surface, backend);
         return surface.texture;
     }
 
-    private upload(surface: Surface, compressed: boolean) {
-        const device = this.device!;
-        const texture = surface.texture!;
+    private upload(surface: Surface, backend: Backend) {
         this.uploads++;
+        const compressed = backend.compressed && surface.compressible();
         // Levels that can't be read now upload again next time
         let complete = true;
-        for (let i = 0; i < texture.mipLevelCount * surface.faces; i++) {
+        for (let i = 0; i < surface.mipLevels * surface.faces; i++) {
             const level = surface.levels[i];
             const data = level && this.read(surface, level);
             if (!data) {
@@ -437,77 +423,38 @@ export class Surfaces {
                 continue;
             }
             const [width, height] = [Math.max(1, level.width), Math.max(1, level.height)];
+            const pixels = compressed
+                ? data
+                : surface.format === GPU_FORMAT_V8U8
+                  ? decodeV8U8(data, level.pitch, width, height)
+                  : decode(surface.format, data, level.pitch, width, height, this.palette(surface), surface.colorKey);
             // The levels of the faces of a cube map one after the other
-            const mipLevel = i % surface.mips;
-            const destination = { texture, mipLevel, origin: [0, 0, Math.floor(i / surface.mips)] };
-            if (compressed && surface.compressible()) {
-                const across = Math.ceil(width / 4);
-                device.queue.writeTexture(
-                    destination,
-                    data,
-                    { bytesPerRow: across * dxtBlockBytes(surface.format), rowsPerImage: Math.ceil(height / 4) },
-                    [across * 4, Math.ceil(height / 4) * 4],
-                );
-            } else if (surface.format === GPU_FORMAT_V8U8) {
-                device.queue.writeTexture(
-                    destination,
-                    decodeV8U8(data, level.pitch, width, height),
-                    { bytesPerRow: width * 2 },
-                    [width, height],
-                );
-            } else {
-                const pixels = decode(
-                    surface.format,
-                    data,
-                    level.pitch,
-                    width,
-                    height,
-                    this.palette(surface),
-                    surface.colorKey,
-                );
-                device.queue.writeTexture(destination, pixels, { bytesPerRow: width * 4 }, [width, height]);
-            }
+            backend.write(surface, i % surface.mips, Math.floor(i / surface.mips), pixels, width, height);
         }
         surface.cpuNewer = !complete;
     }
 
-    // Copies what the GPU rendered into the VRAM, the fence completes once it is there
+    // Copies what the GPU rendered into the VRAM: right away when the backend can, else behind a fence that completes
+    // once it is there. The fence completes whatever happens, the CPU's newer writes stay.
     private readBack(surface: Surface, write: boolean) {
-        const device = this.device!;
-        const texture = surface.texture!;
-        const [width, height] = [surface.width, surface.height];
-        const bytesPerRow = Math.ceil((width * 4) / 256) * 256;
-        const buffer = device.createBuffer({
-            size: bytesPerRow * height,
-            usage: BufferUsage.COPY_DST | BufferUsage.MAP_READ,
-        });
-        const encoder = device.createCommandEncoder();
-        encoder.copyTextureToBuffer({ texture }, { buffer, bytesPerRow }, [width, height]);
-        device.queue.submit([encoder.finish()]);
-        const fence = ++this.fence;
         const writes = surface.writes;
         surface.gpuNewer = false;
-        surface.readback = { fence, write };
         this.readbacks++;
-        // Mapped once the copy is done, the map waits for it. The fence completes whatever happens, the CPU's newer
-        // writes stay.
-        const copied = buffer
-            .mapAsync(MapMode.READ)
-            .then(() => {
-                const level = surface.levels[0];
-                if (!this.all.has(surface) || surface.writes !== writes) return;
-                encode(
-                    surface.format,
-                    new Uint8Array(buffer.getMappedRange()),
-                    bytesPerRow,
-                    width,
-                    height,
-                    this.cpu.devices.vga.svga_memory,
-                    level.address,
-                    level.pitch,
-                );
-                this.cpu.svga_mark_dirty();
-            })
+        const store = ({ data, bytesPerRow }: Pixels) => {
+            if (!this.all.has(surface) || surface.writes !== writes) return;
+            const level = surface.levels[0];
+            const vram = this.cpu.devices.vga.svga_memory;
+            encode(surface.format, data, bytesPerRow, surface.width, surface.height, vram, level.address, level.pitch);
+            this.cpu.svga_mark_dirty();
+        };
+        const reading = this.backend!.read(surface, store);
+        if (!reading) {
+            if (write) surface.cpuNewer = true;
+            return 0;
+        }
+        const fence = ++this.fence;
+        surface.readback = { fence, write };
+        const done = reading
             .catch((error) => console.warn('[winxp] Direct3D readback failed:', error))
             .finally(() => {
                 this.pending.delete(fence);
@@ -515,9 +462,8 @@ export class Surfaces {
                     if (surface.readback.write) surface.cpuNewer = true;
                     surface.readback = null;
                 }
-                buffer.destroy();
             });
-        this.pending.set(fence, copied);
+        this.pending.set(fence, done);
         this.onReadback?.();
         return fence;
     }

@@ -4,11 +4,12 @@
  * SPDX-License-Identifier: MIT
  */
 
-// A Direct3D context: its state, and the draws of one DrawPrimitives2 call batched into render passes on WebGPU.
-// The shader is the same for every draw, the pipelines differ in the fixed function state WebGPU bakes in.
+// A Direct3D context: its state, and the draws of one DrawPrimitives2 call batched into render passes, which the
+// backend renders. The shader is the same for every draw, the draws differ in their uniforms and fixed function state.
 
 import { writeLinear } from '../../guest-memory.ts';
 import { GPU_D3D_CUBE, GPU_D3D_RENDER_TARGET, GPU_D3D_TEXTURE } from '../protocol.ts';
+import { ColorWrite, type Backend, type Pass, type PipelineState, type SamplerState } from './backends/backend.ts';
 import { decode as decodeDp2, Indices, primitives, type Kind, type Rect, type Sink, type StateBlocks } from './dp2.ts';
 import { bytesPerPixel, hasAlpha, hasStencil, isDxt, spanBytes } from './formats.ts';
 import {
@@ -17,24 +18,12 @@ import {
     fillUniforms,
     fvfInput,
     MAX_STREAMS,
-    SHADER,
     UNIFORM_BYTES,
     type StageTexture,
     type VertexInput,
-} from './shaders.ts';
+} from './pipeline.ts';
 import { color, CULL, FILL, RS, STAGES, State, TSS } from './state.ts';
 import { Surface, Surfaces } from './surfaces.ts';
-import { BufferUsage, ColorWrite, ShaderStage, TextureUsage } from './webgpu.ts';
-
-const CLEAR_SHADER = /* wgsl */ `
-struct Clear { color: vec4f, depth: vec4f }
-@group(0) @binding(0) var<uniform> c: Clear;
-@vertex fn vs(@builtin(vertex_index) i: u32) -> @builtin(position) vec4f {
-    let xy = vec2f(f32((i << 1u) & 2u), f32(i & 2u)) * 2.0 - 1.0;
-    return vec4f(xy, c.depth.x, 1.0);
-}
-@fragment fn fs() -> @location(0) vec4f { return c.color; }
-`;
 
 const COMPARE: GPUCompareFunction[] = [
     'never',
@@ -76,137 +65,6 @@ const D3DCLEAR = { TARGET: 1, ZBUFFER: 2, STENCIL: 4 };
 // A start vertex plus a 16 bit index
 const MAX_VERTICES = 0x20000;
 
-// The WebGPU objects every context shares
-export class Renderer {
-    device: GPUDevice;
-    module: GPUShaderModule;
-    clearModule: GPUShaderModule;
-    drawLayout: GPUPipelineLayout;
-    clearLayout: GPUPipelineLayout;
-    group0: GPUBindGroupLayout;
-    textureGroup: GPUBindGroupLayout;
-    clearGroup: GPUBindGroupLayout;
-    pipelines = new Map<string, GPURenderPipeline>();
-    samplers = new Map<string, GPUSampler>();
-    white: GPUTexture;
-    whiteCube: GPUTexture;
-    uniforms: GPUBuffer | null = null;
-    vertices: GPUBuffer | null = null;
-    indices: GPUBuffer | null = null;
-    draws = 0;
-
-    constructor(device: GPUDevice) {
-        this.device = device;
-        this.module = device.createShaderModule({ code: SHADER });
-        this.clearModule = device.createShaderModule({ code: CLEAR_SHADER });
-        this.group0 = device.createBindGroupLayout({
-            entries: [
-                {
-                    binding: 0,
-                    visibility: ShaderStage.VERTEX | ShaderStage.FRAGMENT,
-                    buffer: { type: 'uniform', hasDynamicOffset: true },
-                },
-                { binding: 1, visibility: ShaderStage.VERTEX, buffer: { type: 'read-only-storage' } },
-                { binding: 2, visibility: ShaderStage.VERTEX, buffer: { type: 'read-only-storage' } },
-            ],
-        });
-        // A texture and sampler per stage, then the cube maps of the first stages
-        this.textureGroup = device.createBindGroupLayout({
-            entries: [
-                ...Array.from({ length: STAGES * 2 }, (_, i): GPUBindGroupLayoutEntry =>
-                    i & 1
-                        ? { binding: i, visibility: ShaderStage.FRAGMENT, sampler: {} }
-                        : { binding: i, visibility: ShaderStage.FRAGMENT, texture: {} },
-                ),
-                ...Array.from({ length: CUBE_STAGES }, (_, i): GPUBindGroupLayoutEntry => ({
-                    binding: STAGES * 2 + i,
-                    visibility: ShaderStage.FRAGMENT,
-                    texture: { viewDimension: 'cube' },
-                })),
-            ],
-        });
-        this.clearGroup = device.createBindGroupLayout({
-            entries: [
-                {
-                    binding: 0,
-                    visibility: ShaderStage.VERTEX | ShaderStage.FRAGMENT,
-                    buffer: { type: 'uniform', hasDynamicOffset: true },
-                },
-            ],
-        });
-        this.drawLayout = device.createPipelineLayout({ bindGroupLayouts: [this.group0, this.textureGroup] });
-        this.clearLayout = device.createPipelineLayout({ bindGroupLayouts: [this.clearGroup] });
-        this.white = device.createTexture({
-            size: [1, 1],
-            format: 'bgra8unorm',
-            usage: TextureUsage.TEXTURE_BINDING | TextureUsage.COPY_DST,
-        });
-        device.queue.writeTexture({ texture: this.white }, new Uint8Array([255, 255, 255, 255]), {}, [1, 1]);
-        this.whiteCube = device.createTexture({
-            size: [1, 1, 6],
-            format: 'bgra8unorm',
-            usage: TextureUsage.TEXTURE_BINDING | TextureUsage.COPY_DST,
-        });
-        device.queue.writeTexture(
-            { texture: this.whiteCube },
-            new Uint8Array(24).fill(255),
-            { bytesPerRow: 4, rowsPerImage: 1 },
-            [1, 1, 6],
-        );
-    }
-
-    // A buffer of at least `size` bytes, grown by doubling
-    buffer(current: GPUBuffer | null, size: number, usage: number) {
-        if (current && current.size >= size) return current;
-        current?.destroy();
-        let grown = current ? current.size : 1 << 16;
-        while (grown < size) grown *= 2;
-        return this.device.createBuffer({ size: grown, usage: usage | BufferUsage.COPY_DST });
-    }
-
-    sampler(key: string, descriptor: GPUSamplerDescriptor) {
-        let sampler = this.samplers.get(key);
-        if (!sampler) this.samplers.set(key, (sampler = this.device.createSampler(descriptor)));
-        return sampler;
-    }
-
-    pipeline(key: string, create: () => GPURenderPipelineDescriptor) {
-        let pipeline = this.pipelines.get(key);
-        if (!pipeline) this.pipelines.set(key, (pipeline = this.device.createRenderPipeline(create())));
-        return pipeline;
-    }
-}
-
-interface Draw {
-    type: 'draw';
-    version: number;
-    kind: Kind;
-    streams: string;
-    pipeline: GPURenderPipeline;
-    uniform: number;
-    textures: (Surface | null)[];
-    samplers: GPUSampler[];
-    firstIndex: number;
-    indexCount: number;
-    viewport: [number, number, number, number, number, number];
-    scissor: [number, number, number, number];
-    stencilRef: number;
-}
-
-interface Clear {
-    type: 'clear';
-    pipeline: GPURenderPipeline;
-    uniform: number;
-    rects: [number, number, number, number][];
-    stencil: number;
-}
-
-interface Pass {
-    target: Surface;
-    zbuffer: Surface | null;
-    items: (Draw | Clear)[];
-}
-
 // Growable typed storage for one batch
 class Words {
     data = new Uint32Array(1 << 14);
@@ -228,6 +86,10 @@ class Words {
     get floats() {
         return new Float32Array(this.data.buffer);
     }
+
+    get view() {
+        return this.data.subarray(0, this.length);
+    }
 }
 
 // Where a stream's vertices come from: a vertex buffer surface, or the call's own vertices
@@ -247,7 +109,7 @@ export class Context {
     private declarations = new Map<number, VertexInput | null>();
     private streams: (Source | null)[] = new Array(MAX_STREAMS).fill(null);
     private indices: { handle: number; stride: number } | null = null;
-    private renderer: Renderer;
+    private backend: Backend;
     private surfaces: Surfaces;
     // The batch of the running DrawPrimitives2 call
     private vertexWords = new Words();
@@ -261,11 +123,11 @@ export class Context {
     // The vertices read in this call by source: the range of vertices and where they start in the batch
     private loaded = new Map<string, { from: number; to: number; firstWord: number }>();
 
-    constructor(id: number, local: number, pid: number, renderer: Renderer, surfaces: Surfaces) {
+    constructor(id: number, local: number, pid: number, backend: Backend, surfaces: Surfaces) {
         this.id = id;
         this.local = local;
         this.pid = pid;
-        this.renderer = renderer;
+        this.backend = backend;
         this.surfaces = surfaces;
     }
 
@@ -293,8 +155,8 @@ export class Context {
         return { ...structuredClone(plain), state: this.state.snapshot() };
     }
 
-    static from(snapshot: ReturnType<Context['snapshot']>, renderer: Renderer, surfaces: Surfaces) {
-        const context = new Context(snapshot.id, snapshot.local, snapshot.pid, renderer, surfaces);
+    static from(snapshot: ReturnType<Context['snapshot']>, backend: Backend, surfaces: Surfaces) {
+        const context = new Context(snapshot.id, snapshot.local, snapshot.pid, backend, surfaces);
         Object.assign(context, {
             ...snapshot,
             state: State.from(snapshot.state),
@@ -534,17 +396,22 @@ export class Context {
         this.indexWords.data.set(indices, firstIndex);
 
         const last = pass.items.at(-1);
-        if (last?.type === 'draw' && last.version === state.version && last.kind === kind && last.streams === streams) {
+        if (
+            last?.type === 'draw' &&
+            last.version === state.version &&
+            last.pipeline.kind === kind &&
+            last.streams === streams
+        ) {
             last.indexCount += indices.length;
             return;
         }
-        this.renderer.draws++;
+        this.backend.draws++;
         const target = pass.target;
         const [vx, vy, vw, vh] = this.viewport(target);
         if (vw === 0 || vh === 0) return;
         const textures: (Surface | null)[] = [];
         const stageTextures: StageTexture[] = [];
-        const samplers: GPUSampler[] = [];
+        const samplers: SamplerState[] = [];
         for (let i = 0; i < STAGES; i++) {
             let texture = this.surface(state.stage(i, TSS.TEXTUREMAP));
             // A surface can't be sampled while it is the render target, cube maps only on the first stages
@@ -585,9 +452,8 @@ export class Context {
         pass.items.push({
             type: 'draw',
             version: state.version,
-            kind,
             streams,
-            pipeline: this.drawPipeline(kind, target, pass.zbuffer),
+            pipeline: this.pipelineState(kind, target, pass.zbuffer),
             uniform,
             textures,
             samplers,
@@ -601,14 +467,14 @@ export class Context {
         });
     }
 
-    private sampler(stage: number, texture: Surface | null) {
+    private sampler(stage: number, texture: Surface | null): SamplerState {
         const s = (state: number) => this.state.stage(stage, state);
         // D3DTFN_ANISOTROPIC or D3DTFG_ANISOTROPIC, WebGPU wants every filter linear for it
         const anisotropic = s(TSS.MINFILTER) === 3 || s(TSS.MAGFILTER) === 5;
         const mag = !anisotropic && s(TSS.MAGFILTER) === 1 ? 'nearest' : 'linear';
         const min = !anisotropic && s(TSS.MINFILTER) === 1 ? 'nearest' : 'linear';
         const mip = s(TSS.MIPFILTER);
-        const levels = texture ? (texture.texture?.mipLevelCount ?? texture.levels.length) : 1;
+        const levels = texture?.mipLevels ?? 1;
         const base = Math.min(s(TSS.MAXMIPLEVEL), levels - 1);
         const descriptor: GPUSamplerDescriptor = {
             addressModeU: ADDRESS[Math.min(Math.max(s(TSS.ADDRESSU), 1), 5) - 1],
@@ -622,7 +488,7 @@ export class Context {
             lodMaxClamp: mip <= 1 ? base : 32,
             maxAnisotropy: anisotropic ? Math.min(Math.max(s(TSS.MAXANISOTROPY), 1), 16) : 1,
         };
-        return this.renderer.sampler(JSON.stringify(descriptor), descriptor);
+        return { key: JSON.stringify(descriptor), descriptor };
     }
 
     private depthStencil(kind: Kind, zbuffer: Surface | null): GPUDepthStencilState | undefined {
@@ -656,7 +522,7 @@ export class Context {
         };
     }
 
-    private drawPipeline(kind: Kind, target: Surface, zbuffer: Surface | null) {
+    private pipelineState(kind: Kind, target: Surface, zbuffer: Surface | null): PipelineState {
         const rs = this.state.rs;
         // Render targets without alpha keep the alpha of 1 that clears give them, so DESTALPHA reads as opaque
         const alpha = hasAlpha(target.format);
@@ -687,17 +553,7 @@ export class Context {
         const frontFace: GPUFrontFace = cull === CULL.CW ? 'ccw' : 'cw';
         const depthStencil = this.depthStencil(kind, zbuffer);
         const key = JSON.stringify([kind, blend, cullMode, frontFace, depthStencil, writeMask]);
-        return this.renderer.pipeline(key, () => ({
-            layout: this.renderer.drawLayout,
-            vertex: { module: this.renderer.module, entryPoint: 'vs' },
-            fragment: {
-                module: this.renderer.module,
-                entryPoint: 'fs',
-                targets: [{ format: 'bgra8unorm', blend, writeMask }],
-            },
-            primitive: { topology: kind === 'line' ? 'line-list' : 'triangle-list', cullMode, frontFace },
-            depthStencil,
-        }));
+        return { key, kind, blend, cullMode, frontFace, depthStencil, writeMask };
     }
 
     // D3DHAL_DP2CLEAR and Clear2: rectangles of the render target, clipped to the viewport
@@ -719,7 +575,8 @@ export class Context {
         const uniform = this.uniformWords.reserve(UNIFORM_BYTES / 4);
         const floats = this.uniformWords.floats;
         const [r, g, b, a] = color(value);
-        floats.set([r, g, b, hasAlpha(pass.target.format) ? a : 1, depth, 0, 0, 0], uniform);
+        const rgba: [number, number, number, number] = [r, g, b, hasAlpha(pass.target.format) ? a : 1];
+        floats.set([...rgba, depth, 0, 0, 0], uniform);
         const face: GPUStencilFaceState = s ? { compare: 'always', passOp: 'replace' } : {};
         const depthStencil: GPUDepthStencilState | undefined = zbuffer
             ? {
@@ -732,19 +589,17 @@ export class Context {
               }
             : undefined;
         const writeMask = flags & D3DCLEAR.TARGET ? ColorWrite.ALL : 0;
-        const key = JSON.stringify(['clear', writeMask, depthStencil]);
-        const pipeline = this.renderer.pipeline(key, () => ({
-            layout: this.renderer.clearLayout,
-            vertex: { module: this.renderer.clearModule, entryPoint: 'vs' },
-            fragment: {
-                module: this.renderer.clearModule,
-                entryPoint: 'fs',
-                targets: [{ format: 'bgra8unorm', writeMask }],
-            },
-            primitive: { topology: 'triangle-list' },
+        pass.items.push({
+            type: 'clear',
+            key: JSON.stringify(['clear', writeMask, depthStencil]),
+            uniform,
+            rects: clipped,
+            color: rgba,
+            depth,
+            stencil: stencil & 255,
+            writeMask,
             depthStencil,
-        }));
-        pass.items.push({ type: 'clear', pipeline, uniform, rects: clipped, stencil: stencil & 255 });
+        });
     }
 
     // D3DHAL_DP2TEXBLT: copies the levels of a texture rectangle in memory, the GPU copy uploads at its next use. The
@@ -796,141 +651,19 @@ export class Context {
         dst.cpuNewer = true;
     }
 
-    // Encodes the batch's passes and submits them
+    // Renders the batch's passes
     flush() {
         const passes = this.passes;
         this.passes = [];
-        if (!passes.length) return this.reset();
-        const renderer = this.renderer;
-        const device = renderer.device;
-        // The GPU copies of everything the passes use, uploaded where the CPU wrote last
-        const textureViews = new Map<Surface, GPUTextureView>();
-        const view = (surface: Surface) => {
-            let found = textureViews.get(surface);
-            if (!found) {
-                const texture = this.surfaces.gpuTexture(surface);
-                if (!texture) return null;
-                found = texture.createView({ dimension: surface.flags & GPU_D3D_CUBE ? 'cube' : '2d' });
-                textureViews.set(surface, found);
+        if (passes.length) {
+            const [uniforms, vertices, indices] = [this.uniformWords.view, this.vertexWords.view, this.indexWords.view];
+            this.backend.render({ passes, uniforms, vertices, indices }, this.surfaces);
+            for (const pass of passes) {
+                pass.target.gpuNewer = true;
+                pass.target.cpuNewer = false;
             }
-            return found;
-        };
-        renderer.uniforms = renderer.buffer(renderer.uniforms, this.uniformWords.length * 4, BufferUsage.UNIFORM);
-        renderer.vertices = renderer.buffer(
-            renderer.vertices,
-            Math.max(16, this.vertexWords.length * 4),
-            BufferUsage.STORAGE,
-        );
-        renderer.indices = renderer.buffer(
-            renderer.indices,
-            Math.max(16, this.indexWords.length * 4),
-            BufferUsage.INDEX | BufferUsage.STORAGE,
-        );
-        device.queue.writeBuffer(renderer.uniforms, 0, this.uniformWords.data, 0, this.uniformWords.length);
-        device.queue.writeBuffer(renderer.vertices, 0, this.vertexWords.data, 0, Math.max(4, this.vertexWords.length));
-        device.queue.writeBuffer(renderer.indices, 0, this.indexWords.data, 0, Math.max(4, this.indexWords.length));
-        const group0 = device.createBindGroup({
-            layout: renderer.group0,
-            entries: [
-                { binding: 0, resource: { buffer: renderer.uniforms, size: UNIFORM_BYTES } },
-                { binding: 1, resource: { buffer: renderer.vertices } },
-                { binding: 2, resource: { buffer: renderer.indices } },
-            ],
-        });
-        const clearGroup = device.createBindGroup({
-            layout: renderer.clearGroup,
-            entries: [{ binding: 0, resource: { buffer: renderer.uniforms, size: 32 } }],
-        });
-        const white = renderer.white.createView();
-        const whiteCube = renderer.whiteCube.createView({ dimension: 'cube' });
-        const encoder = device.createCommandEncoder();
-        for (const pass of passes) {
-            // Attachments are one level of one layer, the top level of the first face
-            const target = this.surfaces
-                .gpuTexture(pass.target)
-                ?.createView({ dimension: '2d', mipLevelCount: 1, arrayLayerCount: 1 });
-            const zbuffer = pass.zbuffer ? this.depthView(pass.zbuffer, pass.target) : null;
-            if (!target) continue;
-            const render = encoder.beginRenderPass({
-                colorAttachments: [{ view: target, loadOp: 'load', storeOp: 'store' }],
-                depthStencilAttachment: zbuffer
-                    ? {
-                          view: zbuffer,
-                          depthLoadOp: 'load',
-                          depthStoreOp: 'store',
-                          ...(hasStencil(pass.zbuffer!.format)
-                              ? { stencilLoadOp: 'load', stencilStoreOp: 'store' }
-                              : {}),
-                      }
-                    : undefined,
-            });
-            render.setIndexBuffer(renderer.indices, 'uint32');
-            for (const item of pass.items) {
-                if (item.type === 'clear') {
-                    render.setPipeline(item.pipeline);
-                    render.setBindGroup(0, clearGroup, [item.uniform * 4]);
-                    render.setStencilReference(item.stencil);
-                    render.setViewport(0, 0, pass.target.width, pass.target.height, 0, 1);
-                    for (const [x, y, w, h] of item.rects) {
-                        render.setScissorRect(x, y, w, h);
-                        render.draw(3);
-                    }
-                    continue;
-                }
-                const entries: GPUBindGroupEntry[] = [];
-                item.textures.forEach((texture, i) => {
-                    const cube = texture !== null && (texture.flags & GPU_D3D_CUBE) !== 0;
-                    entries.push({ binding: 2 * i, resource: (!cube && texture && view(texture)) || white });
-                    entries.push({ binding: 2 * i + 1, resource: item.samplers[i] });
-                    if (i < CUBE_STAGES)
-                        entries.push({
-                            binding: STAGES * 2 + i,
-                            resource: (cube && texture && view(texture)) || whiteCube,
-                        });
-                });
-                render.setPipeline(item.pipeline);
-                render.setBindGroup(0, group0, [item.uniform * 4]);
-                render.setBindGroup(1, device.createBindGroup({ layout: renderer.textureGroup, entries }));
-                render.setViewport(...item.viewport);
-                render.setScissorRect(...item.scissor);
-                render.setStencilReference(item.stencilRef);
-                // Points are quads of six vertices, the shader reads their indices itself
-                if (item.kind === 'point') render.draw(item.indexCount * 6);
-                else render.drawIndexed(item.indexCount, 1, item.firstIndex);
-            }
-            render.end();
-            pass.target.gpuNewer = true;
-            pass.target.cpuNewer = false;
         }
-        device.queue.submit([encoder.finish()]);
         this.reset();
-    }
-
-    // The Z buffer as an attachment of the render target's size, Direct3D allows a larger one
-    private depthTextures = new Map<Surface, GPUTexture>();
-    private depthView(zbuffer: Surface, target: Surface) {
-        if (zbuffer.width === target.width && zbuffer.height === target.height)
-            return this.surfaces.gpuTexture(zbuffer)?.createView() ?? null;
-        let texture = this.depthTextures.get(zbuffer);
-        if (texture?.width !== target.width || texture.height !== target.height) {
-            texture?.destroy();
-            texture = this.renderer.device.createTexture({
-                size: [target.width, target.height],
-                format: zbuffer.gpuFormat(false),
-                usage: TextureUsage.RENDER_ATTACHMENT,
-            });
-            this.depthTextures.set(zbuffer, texture);
-        }
-        return texture.createView();
-    }
-
-    // Drops the depth textures of Z buffers that were destroyed
-    prune() {
-        for (const [zbuffer, texture] of this.depthTextures)
-            if (!this.surfaces.all.has(zbuffer)) {
-                texture.destroy();
-                this.depthTextures.delete(zbuffer);
-            }
     }
 
     private reset() {
@@ -938,9 +671,5 @@ export class Context {
         this.indexWords.length = 0;
         this.uniformWords.length = 0;
         this.loaded.clear();
-    }
-
-    destroy() {
-        for (const texture of this.depthTextures.values()) texture.destroy();
     }
 }

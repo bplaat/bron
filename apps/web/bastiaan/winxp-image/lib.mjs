@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import zlib from 'node:zlib';
-import { requestDevice } from '../web/src/gpu/d3d/webgpu.ts';
+import { requestDevice, WebGpuBackend } from '../web/src/gpu/d3d/backends/webgpu/backend.ts';
 import { GuestHost } from '../web/src/guest-host.ts';
 import { MACHINE, patchNetworkCard } from '../web/src/machine.ts';
 
@@ -37,7 +37,7 @@ export async function boot(hda, options = {}) {
     const host = new GuestHost(emulator);
     // Direct3D with Dawn, the WebGPU of the webgpu package
     const device = await requestDevice(await dawn());
-    if (device) host.gpu.d3d.enable(device);
+    if (device) host.gpu.d3d.enable(new WebGpuBackend(device));
     return { emulator, host };
 }
 

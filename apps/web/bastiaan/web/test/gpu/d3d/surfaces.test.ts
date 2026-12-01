@@ -9,6 +9,7 @@
 
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
+import type { Backend } from '../../../src/gpu/d3d/backends/backend.ts';
 import { overlaps, Surfaces } from '../../../src/gpu/d3d/surfaces.ts';
 import {
     D3D_SURFACE_HEADER_WORDS,
@@ -51,11 +52,12 @@ describe('Direct3D surfaces', () => {
         target.palettes.set('1:1', new Uint8Array(4));
         const [surface] = target.all;
         let destroyed = false;
-        surface.texture = {
-            destroy() {
+        surface.texture = {};
+        target.backend = {
+            destroyTexture() {
                 destroyed = true;
             },
-        } as GPUTexture;
+        } as unknown as Backend;
 
         target.clear();
 

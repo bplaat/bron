@@ -13,7 +13,7 @@ import { create } from 'webgpu';
 import { OP } from '../../../src/gpu/d3d/dp2.ts';
 import { D3dHost } from '../../../src/gpu/d3d/host.ts';
 import { RS, TSS } from '../../../src/gpu/d3d/state.ts';
-import { requestDevice } from '../../../src/gpu/d3d/webgpu.ts';
+import { requestDevice, WebGpuBackend } from '../../../src/gpu/d3d/backends/webgpu/backend.ts';
 import * as P from '../../../src/gpu/protocol.ts';
 import { Commands, d3dCpu, surfaceCommand } from './helpers.ts';
 
@@ -37,7 +37,7 @@ describe('Direct3D rendering', () => {
     before(async () => {
         device = await requestDevice(gpu);
         if (!device) return;
-        host.enable(device);
+        host.enable(new WebGpuBackend(device));
         const surface = (flags: number, format: number, address: number, pitch: number, width = SIZE) =>
             host.execute(surfaceCommand(flags, format, { address, pitch, width, height: width }), () => true);
         surface(P.GPU_D3D_RENDER_TARGET, P.GPU_FORMAT_XRGB8888, TARGET - 1, PITCH);

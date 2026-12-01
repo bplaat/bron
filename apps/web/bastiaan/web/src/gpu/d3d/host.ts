@@ -5,7 +5,7 @@
  */
 
 // The Direct3D commands of the display driver: surfaces, contexts and their DrawPrimitives2 buffers, which the page
-// reads from the calling process's memory. Without WebGPU contexts fail to create, so Direct3D says there is no
+// reads from the calling process's memory. Without a backend contexts fail to create, so Direct3D says there is no
 // device while the surfaces and DirectDraw keep working.
 
 import { readLinear, writeLinear } from '../../guest-memory.ts';
@@ -27,7 +27,8 @@ import {
     V86_GPU_INVALID,
     V86_GPU_PUNT,
 } from '../protocol.ts';
-import { Context, Renderer } from './context.ts';
+import type { Backend } from './backends/backend.ts';
+import { Context } from './context.ts';
 import { Dp2Error } from './dp2.ts';
 import { RENDER_STATES } from './state.ts';
 import { Surfaces, type D3dCpu } from './surfaces.ts';
@@ -39,7 +40,7 @@ const MAX_COMMAND_BYTES = 1 << 24;
 export class D3dHost {
     cpu: D3dCpu;
     surfaces: Surfaces;
-    renderer: Renderer | null = null;
+    backend: Backend | null = null;
     contexts = new Map<number, Context>();
 
     constructor(cpu: D3dCpu) {
@@ -47,10 +48,10 @@ export class D3dHost {
         this.surfaces = new Surfaces(cpu);
     }
 
-    // Direct3D on a WebGPU device, which the page asked for before the guest needs it
-    enable(device: GPUDevice) {
-        this.renderer = new Renderer(device);
-        this.surfaces.device = device;
+    // Direct3D on a WebGPU or WebGL2 backend, which the page asked for before the guest needs it
+    enable(backend: Backend) {
+        this.backend = backend;
+        this.surfaces.backend = backend;
     }
 
     // What a saved session keeps of the guest's Direct3D next to the machine's state
@@ -65,14 +66,14 @@ export class D3dHost {
         const saved = snapshot as ReturnType<D3dHost['snapshot']>;
         if (!saved?.surfaces) return;
         this.surfaces.restore(saved.surfaces);
-        // Contexts need WebGPU, without it their programs get errors like a lost device
-        if (!this.renderer) return;
+        // Contexts need a backend, without one their programs get errors like a lost device
+        if (!this.backend) return;
         for (const context of saved.contexts)
-            this.contexts.set(context.id, Context.from(context, this.renderer, this.surfaces));
+            this.contexts.set(context.id, Context.from(context, this.backend, this.surfaces));
     }
 
     get draws() {
-        return this.renderer?.draws ?? 0;
+        return this.backend?.draws ?? 0;
     }
 
     // One command; `write` stores a result word of the command in guest memory
@@ -82,7 +83,7 @@ export class D3dHost {
         if (op === GPU_OP_D3D_DESTROY) {
             if (words.length < 4) return V86_GPU_INVALID;
             this.surfaces.destroy(words[1], words[2], words[3]);
-            for (const context of this.contexts.values()) context.prune();
+            this.backend?.prune(this.surfaces.all);
             return V86_GPU_DONE;
         }
         if (op === GPU_OP_D3D_COLOR_KEY) {
@@ -98,10 +99,9 @@ export class D3dHost {
         }
         if (op === GPU_OP_D3D_CONTEXT) {
             if (words.length < 6) return V86_GPU_INVALID;
-            if (!this.renderer) return V86_GPU_PUNT;
+            if (!this.backend) return V86_GPU_PUNT;
             const [, id, local, pid, target, zbuffer] = words;
-            this.contexts.get(id)?.destroy();
-            const context = new Context(id, local, pid, this.renderer, this.surfaces);
+            const context = new Context(id, local, pid, this.backend, this.surfaces);
             context.target = target;
             context.zbuffer = zbuffer;
             this.contexts.set(id, context);
@@ -110,10 +110,7 @@ export class D3dHost {
         if (op === GPU_OP_D3D_CONTEXT_DESTROY) {
             if (words.length < 3) return V86_GPU_INVALID;
             for (const [id, context] of this.contexts) {
-                if (words[1] ? id === words[1] : context.pid === words[2]) {
-                    context.destroy();
-                    this.contexts.delete(id);
-                }
+                if (words[1] ? id === words[1] : context.pid === words[2]) this.contexts.delete(id);
             }
             return V86_GPU_DONE;
         }

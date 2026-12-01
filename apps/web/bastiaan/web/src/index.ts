@@ -7,8 +7,9 @@
 import { V86, type V86Options } from 'v86';
 import wasmUrl from 'v86/build/v86.wasm?url';
 import { createBackup, readBackup } from './backup.ts';
+import { requestBackend } from './gpu/d3d/backends/backend.ts';
+import { WebGpuBackend } from './gpu/d3d/backends/webgpu/backend.ts';
 import type { Surfaces } from './gpu/d3d/surfaces.ts';
-import { requestDevice } from './gpu/d3d/webgpu.ts';
 import { GuestHost, type Clipboard, type Image } from './guest-host.ts';
 import { cpu, DISK_CHUNK_SIZE, MACHINE, patchMemoryViews, patchNetworkCard } from './machine.ts';
 import { setupVmMenu } from './menu.ts';
@@ -113,13 +114,11 @@ const host = await new Promise<GuestHost>((resolve) =>
 );
 patchMemoryViews(emulator);
 patchNetworkCard(emulator);
-// Direct3D, while the snapshot loads; without WebGPU programs find no Direct3D device
-const gpuDevice = requestDevice().then((device) => {
-    if (device) {
-        host.gpu.d3d.enable(device);
-        presentWhileReading(device, host.gpu.d3d.surfaces);
-    }
-    return device;
+// Direct3D, while the snapshot loads; without WebGPU or WebGL2 programs find no Direct3D device
+const gpuBackend = requestBackend().then((backend) => {
+    if (backend) host.gpu.d3d.enable(backend);
+    if (backend instanceof WebGpuBackend) presentWhileReading(backend.device, host.gpu.d3d.surfaces);
+    return backend;
 });
 
 // Firefox delivers mapped buffers only when it polls its GPU devices, 100 ms apart, which every Present's readback
@@ -259,9 +258,9 @@ backupFile.addEventListener('change', async () => {
 
 if (sessions && session) {
     sessions.restore(hda, session.chunks);
-    // The Direct3D contexts of the session need the WebGPU device again
+    // The Direct3D contexts of the session need the backend again
     if (session.gpu) {
-        await gpuDevice;
+        await gpuBackend;
         host.gpu.d3d.restore(session.gpu);
     }
     emulator.run();
