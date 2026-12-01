@@ -8,6 +8,8 @@
 // on the disk winxp-image/gpu-test.mjs prepares and names in GPU_TEST_DISK; skipped without one
 
 import fs from 'node:fs';
+import path from 'node:path';
+import zlib from 'node:zlib';
 import { expect, test } from '@playwright/test';
 import type { GpuTest } from './gpu-test-result.ts';
 
@@ -19,6 +21,8 @@ declare global {
 
 const TIMEOUT_MINUTES = 20;
 const disk = process.env.GPU_TEST_DISK;
+// The folder for the recorded Direct3D commands, see gpu-test.mjs --capture
+const captures = process.env.GPU_TEST_CAPTURES;
 
 test('the display driver passes its conformance test', async ({ page }, testInfo) => {
     test.skip(!disk, 'run by winxp-image/gpu-test.mjs');
@@ -29,6 +33,9 @@ test('the display driver passes its conformance test', async ({ page }, testInfo
         .waitForFunction(() => window.gpuTest?.done, null, { timeout: TIMEOUT_MINUTES * 60 * 1000, polling: 1000 })
         .then(() => page.evaluate(() => window.gpuTest!))
         .finally(async () => testInfo.attach('screen', { body: await page.screenshot(), contentType: 'image/png' }));
+    if (captures)
+        for (const { name, json } of result.captures)
+            fs.writeFileSync(path.join(captures, `${name}.json.gz`), zlib.gzipSync(json));
     const { passed, failed, commands, declined } = result.done!;
     console.log(`${passed} passed, ${failed} failed, ${commands} display commands of which ${declined} declined`);
     expect(failed, 'failed guest cases').toBe(0);

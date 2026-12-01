@@ -11,7 +11,8 @@
 import type { Backend } from '../src/gpu/d3d/backends/backend.ts';
 import { WebGlBackend } from '../src/gpu/d3d/backends/webgl/backend.ts';
 import { requestDevice, WebGpuBackend } from '../src/gpu/d3d/backends/webgpu/backend.ts';
-import { decodePixel } from '../src/gpu/d3d/formats.ts';
+import { fromJson, replay } from '../src/gpu/d3d/capture.ts';
+import { bytesPerPixel, decodePixel } from '../src/gpu/d3d/formats.ts';
 import { D3dHost } from '../src/gpu/d3d/host.ts';
 import * as P from '../src/gpu/protocol.ts';
 import { d3dCpu, surfaceCommand } from '../test/gpu/d3d/helpers.ts';
@@ -32,8 +33,31 @@ const cpu = d3dCpu(1 << 20, 1 << 20);
 const vram = cpu.devices.vga.svga_memory;
 const host = new D3dHost(cpu);
 const results: number[] = [];
-const run = (words: number[] | Uint32Array) =>
-    host.execute(new Uint32Array(words), (i, value) => ((results[i] = value), true));
+const execute = (on: D3dHost, words: number[] | Uint32Array) =>
+    on.execute(new Uint32Array(words), (i, value) => ((results[i] = value), true));
+const run = (words: number[] | Uint32Array) => execute(host, words);
+
+// Reads `rows` rows of `rowBytes` at `address` in VRAM back like a lock does, waiting on the access fence
+async function readBack(on: D3dHost, address: number, rowBytes: number, rows: number, pitch: number) {
+    execute(on, [P.GPU_OP_D3D_ACCESS, address, rowBytes, 0, 0, rows, pitch]);
+    while (!on.surfaces.fenceDone(results[P.D3D_ACCESS_FENCE])) await new Promise((resolve) => setTimeout(resolve, 5));
+    return on.surfaces.cpu.devices.vga.svga_memory;
+}
+
+// The pixels of a format at `address` as 0xRRGGBB, row by row
+function decodeRows(vram: Uint8Array, format: number, address: number, width: number, height: number, pitch: number) {
+    const size = bytesPerPixel(format);
+    const pixels = [];
+    for (let y = 0; y < height; y++)
+        for (let x = 0; x < width; x++) {
+            const i = address + y * pitch + x * size;
+            const value =
+                size === 4 ? vram[i] | (vram[i + 1] << 8) | (vram[i + 2] << 16) : vram[i] | (vram[i + 1] << 8);
+            const [b, g, r] = decodePixel(format, value);
+            pixels.push((r << 16) | (g << 8) | b);
+        }
+    return pixels;
+}
 const surface = (flags: number, format: number, address: number, pitch: number, width = SIZE, height = width) =>
     run(surfaceCommand(flags, format, { address, pitch, width, height }));
 // The render targets by handle: their format and pitch
@@ -71,18 +95,15 @@ const d3d: D3dPage = {
         const status = run([P.GPU_OP_D3D_DRAW, 7, 0, fvf, COMMANDS, commands.length, VERTICES, count, 0, 0]);
         if (status !== P.V86_GPU_DONE) throw new Error(`error at ${results[P.D3D_DRAW_ERROR]}`);
         const { format, pitch } = targets.get(target)!;
-        run([P.GPU_OP_D3D_ACCESS, target - 1, pitch, 0, 0, SIZE, pitch]);
-        while (!host.surfaces.fenceDone(results[P.D3D_ACCESS_FENCE]))
-            await new Promise((resolve) => setTimeout(resolve, 5));
-        const pixels = [];
-        const size = pitch / SIZE;
-        for (let i = target - 1; i < target - 1 + SIZE * pitch; i += size) {
-            const value =
-                size === 4 ? vram[i] | (vram[i + 1] << 8) | (vram[i + 2] << 16) : vram[i] | (vram[i + 1] << 8);
-            const [b, g, r] = decodePixel(format, value);
-            pixels.push((r << 16) | (g << 8) | b);
-        }
-        return pixels;
+        return decodeRows(await readBack(host, target - 1, pitch, SIZE, pitch), format, target - 1, SIZE, SIZE, pitch);
+    },
+    async replay(json) {
+        const replayed = replay(fromJson(json), backend!);
+        const context = [...replayed.contexts.values()].at(-1)!;
+        const target = replayed.surfaces.find(context.local, context.target)!.surface;
+        const { address, pitch, width, height } = target.levels[0];
+        const vram = await readBack(replayed, address, width * bytesPerPixel(target.format), height, pitch);
+        return { width, pixels: decodeRows(vram, target.format, address, width, height, pitch) };
     },
 };
 Object.assign(window, { d3d });

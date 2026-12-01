@@ -20,4 +20,7 @@ export interface D3dPage {
     // Draws a command buffer over vertices with a flexible vertex format, then reads the render target `target` back
     // like a lock does: its pixels as 0xRRGGBB, row by row
     draw(commands: number[], fvf: number, vertices: number[], count: number, target?: number): Promise<number[]>;
+    // Replays a capture of the conformance test (src/gpu/d3d/capture.ts) as JSON, then reads its last context's
+    // render target back: its width and pixels as 0xRRGGBB, row by row
+    replay(json: string): Promise<{ width: number; pixels: number[] }>;
 }

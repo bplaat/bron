@@ -12,13 +12,8 @@ import { OP } from '../src/gpu/d3d/dp2.ts';
 import { CULL, FOG, RS, SHADE, TSS } from '../src/gpu/d3d/state.ts';
 import * as P from '../src/gpu/protocol.ts';
 import { Commands } from '../test/gpu/d3d/helpers.ts';
-import { SIZE, TARGET, TARGET16, TEXTURE, ZBUFFER, type D3dPage } from './render-target.ts';
-
-declare global {
-    interface Window {
-        d3d?: D3dPage;
-    }
-}
+import { BACKENDS, open } from './backends.ts';
+import { SIZE, TARGET, TARGET16, TEXTURE, ZBUFFER } from './render-target.ts';
 
 // The target's pixels after a draw, at x, y as 0xRRGGBB
 async function draw(page: Page, commands: Commands, fvf: number, vertices: Commands, count: number, target = TARGET) {
@@ -93,15 +88,6 @@ const TEXELS = [
     [16, 48],
     [48, 48],
 ] as const;
-
-const BACKENDS = ['WebGPU', 'WebGL2'];
-
-// Opens render.html on a backend, its name or null when the browser has none of that kind
-async function open(page: Page, backend: string) {
-    await page.goto(`e2e/render.html?backend=${backend}`);
-    await page.waitForFunction(() => window.d3d);
-    return page.evaluate(() => window.d3d!.backend);
-}
 
 // A browser without a backend would skip every case below
 test('the browser has a Direct3D backend', async ({ page }) => {
