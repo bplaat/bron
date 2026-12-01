@@ -62,6 +62,8 @@ const STENCIL: GPUStencilOperation[] = [
 const ADDRESS: GPUAddressMode[] = ['repeat', 'mirror-repeat', 'clamp-to-edge', 'clamp-to-edge', 'mirror-repeat'];
 const BLEND_OP: GPUBlendOperation[] = ['add', 'subtract', 'reverse-subtract', 'min', 'max'];
 const D3DCLEAR = { TARGET: 1, ZBUFFER: 2, STENCIL: 4 };
+// The SETPALETTE flag of palettes whose entries have alpha in their flags
+const DDRAWIPAL_ALPHA = 0x2000;
 // A start vertex plus a 16 bit index
 const MAX_VERTICES = 0x20000;
 // The interface versions of the Direct3D runtimes a context is created by
@@ -210,10 +212,11 @@ export class Context {
                 this.flush();
                 this.texBlt(dst, src, x, y, rect);
             },
-            setPalette: (palette, _flags, surface) => {
+            setPalette: (palette, flags, surface) => {
                 const found = this.surface(surface);
                 if (found) {
                     found.palette = palette;
+                    found.paletteAlpha = (flags & DDRAWIPAL_ALPHA) !== 0;
                     found.cpuNewer = true;
                 }
             },
@@ -222,9 +225,13 @@ export class Context {
                 const key = `${this.local}:${palette}`;
                 let table = this.surfaces.palettes.get(key);
                 if (!table) this.surfaces.palettes.set(key, (table = new Uint8Array(256 * 4)));
-                // PALETTEENTRY is red, green, blue, flags; the table is BGRA
+                // PALETTEENTRY is red, green, blue, flags; the table is BGRA with the flags as alpha, which
+                // only palettes of DDRAWIPAL_ALPHA have
                 for (let i = 0; i < entries.length / 4 && start + i < 256; i++)
-                    table.set([entries[i * 4 + 2], entries[i * 4 + 1], entries[i * 4], 255], (start + i) * 4);
+                    table.set(
+                        [entries[i * 4 + 2], entries[i * 4 + 1], entries[i * 4], entries[i * 4 + 3]],
+                        (start + i) * 4,
+                    );
                 for (const surface of this.surfaces.all)
                     if (surface.local === this.local && surface.palette === palette) surface.cpuNewer = true;
             },

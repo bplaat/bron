@@ -78,11 +78,19 @@ const expand5 = (v: number) => (v << 3) | (v >> 2);
 const expand6 = (v: number) => (v << 2) | (v >> 4);
 
 // One pixel of `format` at `value` as BGRA into `out` at `at`
-function pixel(format: number, value: number, out: Uint8Array, at: number, palette: Uint8Array | null) {
+function pixel(
+    format: number,
+    value: number,
+    out: Uint8Array,
+    at: number,
+    palette: Uint8Array | null,
+    paletteAlpha = false,
+) {
     let [b, g, r, a] = [0, 0, 0, 255];
     switch (format) {
         case GPU_FORMAT_P8:
-            if (palette) [b, g, r, a] = palette.subarray(value * 4, value * 4 + 4);
+            if (palette) [b, g, r] = palette.subarray(value * 4, value * 4 + 3);
+            if (palette && paletteAlpha) a = palette[value * 4 + 3];
             break;
         case GPU_FORMAT_RGB565:
             [r, g, b] = [expand5(value >> 11), expand6((value >> 5) & 63), expand5(value & 31)];
@@ -211,6 +219,7 @@ export function decode(
     height: number,
     palette: Uint8Array | null = null,
     key: number | null = null,
+    paletteAlpha = false,
 ) {
     if (isDxt(format)) return decodeDxt(format, src, width, height);
     const out = new Uint8Array(width * height * 4);
@@ -234,7 +243,7 @@ export function decode(
             if (size === 2) value |= src[at + 1] << 8;
             else if (size === 4) value = (value | (src[at + 1] << 8) | (src[at + 2] << 16) | (src[at + 3] << 24)) >>> 0;
             const to = (y * width + x) * 4;
-            pixel(format, value, out, to, palette);
+            pixel(format, value, out, to, palette, paletteAlpha);
             if (keyed !== null && (value & mask) >>> 0 === keyed) out[to + 3] = 0;
         }
     }
