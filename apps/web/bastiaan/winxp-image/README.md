@@ -154,10 +154,12 @@ configuration: [`web/src/machine.ts`](../web/src/machine.ts).
 
 ```sh
 npm test --workspace bastiaan                                                  # the 2D engine and Direct3D on the host
+npm run test:e2e --workspace bastiaan                                          # Direct3D rendering in browsers
 cargo test --manifest-path apps/web/bastiaan/winxp-image/guest/Cargo.toml --lib # the command encoding
 apps/web/bastiaan/winxp-image/gpu-test.mjs                                     # the display driver in XP
 ```
 
+`test:e2e` renders the same Direct3D draws with WebGPU and WebGL2 in Chromium, Firefox and WebKit with Playwright.
 `gpu-test.mjs` boots a copy of `out/site.img` headless with `v86gputest.exe` at logon, Direct3D renders with Dawn, the
 WebGPU of the `webgpu` package. It draws every GDI case into a DIB section, which only the engine draws, and onto the screen
 through the display driver, in 32 and 16 bpp, and compares them. Then DirectDraw in 8, 16 and 32 bpp: fills, copies,

@@ -3,7 +3,7 @@
         "tsBuildInfoFile": "./node_modules/.tmp/tsconfig.test.tsbuildinfo",
         "target": "ES2023",
         "lib": ["ES2023", "DOM"],
-        "types": ["node"],
+        "types": ["node", "vite/client"],
         "module": "ESNext",
         "skipLibCheck": true,
 
@@ -22,5 +22,5 @@
         "noFallthroughCasesInSwitch": true,
         "noUncheckedSideEffectImports": true
     },
-    "include": ["test"]
+    "include": ["test", "e2e", "playwright.config.ts"]
 }

@@ -371,6 +371,12 @@ impl Xtask {
         ]))?;
 
         run(Command::new(npm_program(self.os)).args(["test", "--workspace", "plaatui-showcase"]))?;
+        run(Command::new(npm_program(self.os)).args([
+            "run",
+            "test:e2e",
+            "--workspace",
+            "bastiaan",
+        ]))?;
 
         run(Command::new("cargo").args(["build", "-p", "plaatnotes", "--locked"]))?;
         run(Command::new(npm_program(self.os)).args(["test", "--workspace", "plaatnotes"]))
