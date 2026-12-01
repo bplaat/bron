@@ -8,7 +8,7 @@
 // reads from the calling process's memory. Without a backend contexts fail to create, so Direct3D says there is no
 // device while the surfaces and DirectDraw keep working.
 
-import { readLinear, writeLinear } from '../../guest-memory.ts';
+import { writeLinear } from '../../guest-memory.ts';
 import {
     D3D_ACCESS_FENCE,
     D3D_ACCESS_WORDS,
@@ -119,9 +119,9 @@ export class D3dHost {
             if (words.length < D3D_CLEAR_WORDS) return V86_GPU_INVALID;
             const context = this.contexts.get(words[1]);
             const [address, count] = [words[6], Math.min(words[7], MAX_RECTS)];
-            const bytes = count ? readLinear(this.cpu, address, count * 16) : new Uint8Array(0);
+            const bytes = count ? this.surfaces.memory(address, count * 16, false) : new Uint8Array(0);
             if (!context || !bytes) return V86_GPU_INVALID;
-            const rects = new Int32Array(bytes.buffer);
+            const rects = new Int32Array(bytes.slice().buffer);
             const depth = new Float32Array(words.buffer, words.byteOffset + 16, 1)[0];
             context.clear(
                 words[2],
@@ -146,7 +146,7 @@ export class D3dHost {
         const [, id, , fvf, commandAddress, commandLength, vertexAddress, , statesAddress] = words;
         const context = this.contexts.get(id);
         const commands =
-            commandLength <= MAX_COMMAND_BYTES ? readLinear(this.cpu, commandAddress, commandLength) : null;
+            commandLength <= MAX_COMMAND_BYTES ? this.surfaces.memory(commandAddress, commandLength, false) : null;
         if (!context || !commands) {
             write(D3D_DRAW_ERROR, 0);
             return V86_GPU_INVALID;
@@ -165,7 +165,7 @@ export class D3dHost {
         try {
             // The vertices the primitives use, the runtime's vertex count doesn't always cover what its indices reach
             const load = (offset: number, length: number) =>
-                vertexAddress ? readLinear(this.cpu, vertexAddress + offset, length) : null;
+                vertexAddress ? this.surfaces.memory(vertexAddress + offset, length, false) : null;
             writeBack(context.execute(commands, commandAddress, fvf, load).renderStates);
             return V86_GPU_DONE;
         } catch (error) {

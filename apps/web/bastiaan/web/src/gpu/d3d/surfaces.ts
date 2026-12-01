@@ -389,10 +389,16 @@ export class Surfaces {
     }
 
     private bytes(surface: Surface, address: number, length: number) {
-        if (!surface.vram) return readLinear(this.cpu, address, length);
-        const vram = this.cpu.devices.vga.svga_memory;
-        return address + length <= vram.length ? vram.subarray(address, address + length) : null;
+        return this.memory(address, length, surface.vram);
     }
+
+    // Guest memory as Direct3D reads it: the calling process's linear addresses, or the VRAM. Every read of the
+    // driver's commands goes through here, which captures record and replay.
+    memory = (address: number, length: number, vram: boolean): Uint8Array | null => {
+        if (!vram) return readLinear(this.cpu, address, length);
+        const memory = this.cpu.devices.vga.svga_memory;
+        return address + length <= memory.length ? memory.subarray(address, address + length) : null;
+    };
 
     palette(surface: Surface) {
         return this.palettes.get(`${surface.local}:${surface.palette}`) ?? null;
