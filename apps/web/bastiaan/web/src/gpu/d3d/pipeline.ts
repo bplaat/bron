@@ -383,8 +383,9 @@ export function fillUniforms(
         bit(lighting && rs[RS.SPECULARENABLE], F.SPECULAR_LIGHTING) |
         bit(rs[RS.SPECULARENABLE], F.SPECULAR_ADD) |
         bit(fog, F.FOG) |
-        // W fog for perspective projections, which the caps claim
-        bit(projection[11] !== 0, F.FOG_W) |
+        // W fog for perspective projections, which the caps claim: a projection set with SETTRANSFORM or, for
+        // pretransformed vertices, the runtime's W range
+        bit(projection[11] !== 0 || (transformed && (state.wrange[0] !== 1 || state.wrange[1] !== 1)), F.FOG_W) |
         bit(rs[RS.RANGEFOGENABLE], F.RANGE_FOG) |
         bit(rs[RS.SHADEMODE] === SHADE.FLAT, F.FLAT) |
         bit(rs[RS.COLORKEYENABLE] && textures[0]?.keyed, F.COLOR_KEY) |

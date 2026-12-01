@@ -182,6 +182,7 @@ export type Recorded =
     | { kind: 'light'; index: number; enabled: boolean | null; data: Float32Array | null }
     | { kind: 'viewport'; viewport: [number, number, number, number] }
     | { kind: 'zrange'; zrange: [number, number] }
+    | { kind: 'wrange'; wrange: [number, number] }
     | { kind: 'clipplane'; index: number; plane: Float32Array };
 
 export class State {
@@ -194,6 +195,8 @@ export class State {
     lights = new Map<number, Light>();
     viewport: [number, number, number, number] | null = null;
     zrange: [number, number] = [0, 1];
+    // The W range of the projection that WINFO gives drivers of pretransformed vertices, 1 and 1 when it is affine
+    wrange: [number, number] = [1, 1];
     clipPlanes = Array.from({ length: MAX_CLIP_PLANES }, () => new Float32Array(4));
     // Bumped on every change, draws with the same version share their pipeline and uniforms
     version = 0;
@@ -248,8 +251,19 @@ export class State {
 
     // The state as plain data for a saved session, and back
     snapshot() {
-        const { rs, tss, transforms, material, lights, viewport, zrange, clipPlanes, legacyModulate } = this;
-        return structuredClone({ rs, tss, transforms, material, lights, viewport, zrange, clipPlanes, legacyModulate });
+        const { rs, tss, transforms, material, lights, viewport, zrange, wrange, clipPlanes, legacyModulate } = this;
+        return structuredClone({
+            rs,
+            tss,
+            transforms,
+            material,
+            lights,
+            viewport,
+            zrange,
+            wrange,
+            clipPlanes,
+            legacyModulate,
+        });
     }
 
     static from(snapshot: ReturnType<State['snapshot']>) {
@@ -261,6 +275,7 @@ export class State {
         state.lights = snapshot.lights;
         state.viewport = snapshot.viewport;
         state.zrange = snapshot.zrange;
+        state.wrange = snapshot.wrange ?? [1, 1];
         state.clipPlanes = snapshot.clipPlanes;
         state.legacyModulate = snapshot.legacyModulate;
         return state;
@@ -435,6 +450,10 @@ export class State {
                 return this.setViewport(change.viewport);
             case 'zrange':
                 return this.setZRange(change.zrange);
+            case 'wrange':
+                this.wrange = change.wrange;
+                this.version++;
+                return;
             case 'clipplane':
                 return this.setClipPlane(change.index, change.plane);
         }
@@ -482,6 +501,8 @@ export class State {
                 return this.viewport ? { ...change, viewport: this.viewport } : change;
             case 'zrange':
                 return { ...change, zrange: this.zrange };
+            case 'wrange':
+                return { ...change, wrange: this.wrange };
             case 'clipplane':
                 return { ...change, plane: this.clipPlanes[change.index].slice() };
         }
