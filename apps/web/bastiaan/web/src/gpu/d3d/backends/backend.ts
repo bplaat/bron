@@ -37,6 +37,8 @@ export interface Draw {
     version: number;
     streams: string;
     pipeline: PipelineState;
+    // Flat shading, which takes the colors of a primitive's first vertex
+    flat: boolean;
     // The word of the draw's uniforms in the batch
     uniform: number;
     textures: (Surface | null)[];

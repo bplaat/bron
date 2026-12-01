@@ -22,7 +22,7 @@ import {
     type StageTexture,
     type VertexInput,
 } from './pipeline.ts';
-import { color, CULL, FILL, RS, STAGES, State, TSS } from './state.ts';
+import { color, CULL, FILL, RS, SHADE, STAGES, State, TSS } from './state.ts';
 import { Surface, Surfaces } from './surfaces.ts';
 
 const COMPARE: GPUCompareFunction[] = [
@@ -455,6 +455,7 @@ export class Context {
             version: state.version,
             streams,
             pipeline: this.pipelineState(kind, target, pass.zbuffer),
+            flat: state.rs[RS.SHADEMODE] === SHADE.FLAT,
             uniform,
             textures,
             samplers,

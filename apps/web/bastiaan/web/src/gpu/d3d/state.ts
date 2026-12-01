@@ -153,6 +153,7 @@ export const CULL = { NONE: 1, CW: 2, CCW: 3 };
 export const FILL = { POINT: 1, WIREFRAME: 2, SOLID: 3 };
 export const FOG = { NONE: 0, EXP: 1, EXP2: 2, LINEAR: 3 };
 export const MCS = { MATERIAL: 0, COLOR1: 1, COLOR2: 2 };
+export const SHADE = { FLAT: 1, GOURAUD: 2, PHONG: 3 };
 export const TTFF_PROJECTED = 256;
 export const MAX_LIGHTS = 8;
 export const MAX_CLIP_PLANES = 6;
@@ -201,7 +202,7 @@ export class State {
         const rs = this.rs;
         rs[RS.ZENABLE] = 1;
         rs[RS.FILLMODE] = FILL.SOLID;
-        rs[RS.SHADEMODE] = 2;
+        rs[RS.SHADEMODE] = SHADE.GOURAUD;
         rs[RS.ZWRITEENABLE] = 1;
         rs[RS.SRCBLEND] = 2;
         rs[RS.DESTBLEND] = 1;
