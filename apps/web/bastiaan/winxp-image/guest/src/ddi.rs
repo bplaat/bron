@@ -391,6 +391,7 @@ pub const INDEX_DRV_BIT_BLT: u32 = 18;
 pub const INDEX_DRV_COPY_BITS: u32 = 19;
 pub const INDEX_DRV_STRETCH_BLT: u32 = 20;
 pub const INDEX_DRV_SET_PALETTE: u32 = 22;
+pub const INDEX_DRV_SYNCHRONIZE: u32 = 38;
 pub const INDEX_DRV_TEXT_OUT: u32 = 23;
 pub const INDEX_DRV_SET_POINTER_SHAPE: u32 = 29;
 pub const INDEX_DRV_MOVE_POINTER: u32 = 30;
@@ -425,6 +426,7 @@ pub const HOOK_TEXTOUT: u32 = 0x8;
 pub const HOOK_STROKEPATH: u32 = 0x20;
 pub const HOOK_LINETO: u32 = 0x100;
 pub const HOOK_COPYBITS: u32 = 0x400;
+pub const HOOK_SYNCHRONIZE: u32 = 0x1000;
 pub const HOOK_TRANSPARENTBLT: u32 = 0x8000;
 pub const HOOK_ALPHABLEND: u32 = 0x1_0000;
 
