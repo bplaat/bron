@@ -10,6 +10,53 @@ import { OP } from '../../../src/gpu/d3d/dp2.ts';
 import type { D3dCpu } from '../../../src/gpu/d3d/surfaces.ts';
 import { GPU_OP_D3D_SURFACE, GPU_SURFACE_VRAM } from '../../../src/gpu/protocol.ts';
 
+// The values of d3dtypes.h that the tests set and the sources don't name
+// D3DTEXTUREBLEND, DirectX 5's TEXTUREMAPBLEND
+export const TBLEND = {
+    DECAL: 1,
+    MODULATE: 2,
+    DECALALPHA: 3,
+    MODULATEALPHA: 4,
+    DECALMASK: 5,
+    MODULATEMASK: 6,
+    COPY: 7,
+    ADD: 8,
+};
+// D3DTEXTUREFILTER, DirectX 5's TEXTUREMAG and TEXTUREMIN
+export const FILTER = { NEAREST: 1, LINEAR: 2, MIPNEAREST: 3, MIPLINEAR: 4, LINEARMIPNEAREST: 5, LINEARMIPLINEAR: 6 };
+// D3DTEXTUREADDRESS
+export const ADDRESS = { WRAP: 1, MIRROR: 2, CLAMP: 3, BORDER: 4 };
+// D3DBLEND
+export const BLEND = {
+    ZERO: 1,
+    ONE: 2,
+    SRCCOLOR: 3,
+    INVSRCCOLOR: 4,
+    SRCALPHA: 5,
+    INVSRCALPHA: 6,
+    DESTALPHA: 7,
+    INVDESTALPHA: 8,
+    DESTCOLOR: 9,
+    INVDESTCOLOR: 10,
+    SRCALPHASAT: 11,
+    BOTHSRCALPHA: 12,
+    BOTHINVSRCALPHA: 13,
+};
+// D3DCMPFUNC
+export const CMPFUNC = {
+    NEVER: 1,
+    LESS: 2,
+    EQUAL: 3,
+    LESSEQUAL: 4,
+    GREATER: 5,
+    NOTEQUAL: 6,
+    GREATEREQUAL: 7,
+    ALWAYS: 8,
+};
+// The FVFs of DirectX 6's vertex types: D3DVERTEX (XYZ, NORMAL, TEX1), D3DLVERTEX (XYZ, RESERVED1, DIFFUSE,
+// SPECULAR, TEX1) and D3DTLVERTEX (XYZRHW, DIFFUSE, SPECULAR, TEX1), each 32 bytes
+export const FVF = { VERTEX: 0x112, LVERTEX: 0x1e2, TLVERTEX: 0x1c4 };
+
 // A DrawPrimitives2 command buffer or vertices, little endian
 export class Commands {
     bytes: number[] = [];

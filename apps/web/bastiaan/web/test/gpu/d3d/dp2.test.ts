@@ -4,7 +4,8 @@
  * SPDX-License-Identifier: MIT
  */
 
-// The DrawPrimitives2 decoder: primitives, state changes, DirectX 8 ops, state blocks and malformed buffers
+// The DrawPrimitives2 decoder: primitives, state changes, what DirectX 6 programs send, DirectX 8 ops, state blocks
+// and malformed buffers
 
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
@@ -21,7 +22,7 @@ import {
     type StateBlocks,
 } from '../../../src/gpu/d3d/dp2.ts';
 import { RS, State, TOP, TSS } from '../../../src/gpu/d3d/state.ts';
-import { Commands } from './helpers.ts';
+import { Commands, TBLEND } from './helpers.ts';
 
 // A sink that records what the decoder hands on
 function recorder() {
@@ -127,6 +128,153 @@ describe('DrawPrimitives2', () => {
             ['primitives', 'triangle', [10, 12, 11], null],
             ['primitives', 'triangle', [1, 2, 0], 48],
         ]);
+    });
+
+    test('DirectX 6 triangle lists come from a start vertex or from indices with edge flags', () => {
+        const commands = new Commands()
+            .op(OP.TRIANGLELIST, 2)
+            .u16(3)
+            .op(OP.INDEXEDTRIANGLELIST, 2)
+            .u16(5)
+            .u16(6)
+            .u16(7)
+            .u16(0x7)
+            .u16(9)
+            .u16(8)
+            .u16(7)
+            .u16(0);
+        const { calls } = run(commands);
+        assert.deepEqual(calls, [
+            ['primitives', 'triangle', [3, 4, 5, 6, 7, 8], null],
+            ['primitives', 'triangle', [5, 6, 7, 9, 8, 7], null],
+        ]);
+    });
+
+    test('INDEXEDTRIANGLELIST2 indices count from its start vertex', () => {
+        const commands = new Commands()
+            .op(OP.INDEXEDTRIANGLELIST2, 2)
+            .u16(100)
+            .u16(0)
+            .u16(1)
+            .u16(2)
+            .u16(2)
+            .u16(1)
+            .u16(3);
+        assert.deepEqual(run(commands).calls, [['primitives', 'triangle', [100, 101, 102, 102, 101, 103], null]]);
+    });
+
+    test('TRIANGLEFAN_IMM vertices start at the first guest dword after its edge flags', () => {
+        // The fan's header comes after a 6 byte TRIANGLELIST, its vertices after 2 bytes of padding
+        const fan = (base: number) => {
+            const commands = new Commands().op(OP.TRIANGLELIST, 1).u16(0).op(OP.TRIANGLEFAN_IMM, 1).u32(0);
+            while ((base + commands.bytes.length) % 4) commands.u8(0xee);
+            for (let i = 0; i < 3; i++) commands.u32(0xa0 + i);
+            const { calls, sink } = recorder();
+            sink.primitives = (kind, indices, immediate) =>
+                calls.push([kind, [...indices], immediate && [...new Uint32Array(immediate.slice().buffer)]]);
+            decode(commands.data, 1 << 16, 4, new State(), new Map(), sink, { handle: null }, base);
+            return calls[1];
+        };
+        assert.deepEqual(fan(0), ['triangle', [1, 2, 0], [0xa0, 0xa1, 0xa2]]);
+        // The alignment is of the guest address, not of the offset in the buffer
+        assert.deepEqual(fan(2), ['triangle', [1, 2, 0], [0xa0, 0xa1, 0xa2]]);
+    });
+
+    test('primitives past the vertex limit fail', () => {
+        const { calls, sink } = recorder();
+        const commands = new Commands().op(OP.TRIANGLELIST, 1).u16(2);
+        assert.throws(
+            () => decode(commands.data, 4, 32, new State(), new Map(), sink, { handle: null }),
+            (error: Dp2Error) => error.offset === 0,
+        );
+        assert.deepEqual(calls, []);
+    });
+
+    test('DirectX 5 texture states in RENDERSTATE set stage 0 and are written back', () => {
+        const commands = new Commands().states(RS.TEXTUREHANDLE, 5, RS.TEXTUREMAPBLEND, TBLEND.MODULATE);
+        const { state, result } = run(commands);
+        assert.equal(state.stage(0, TSS.TEXTUREMAP), 5);
+        assert.equal(state.stage(0, TSS.COLOROP), TOP.MODULATE);
+        assert.equal(state.legacyModulate, true);
+        assert.deepEqual(result.renderStates, [
+            [RS.TEXTUREHANDLE, 5],
+            [RS.TEXTUREMAPBLEND, TBLEND.MODULATE],
+        ]);
+        // A later TEXTURESTAGESTATE of stage 0 wins
+        const later = run(
+            new Commands()
+                .states(RS.TEXTUREMAPBLEND, TBLEND.MODULATE)
+                .op(OP.TEXTURESTAGESTATE, 2)
+                .u16(0)
+                .u16(TSS.ALPHAOP)
+                .u32(TOP.SELECTARG2)
+                .u16(0)
+                .u16(TSS.TEXTUREMAP)
+                .u32(9),
+        ).state;
+        assert.equal(later.legacyModulate, false);
+        assert.equal(later.stage(0, TSS.ALPHAOP), TOP.SELECTARG2);
+        assert.equal(later.stage(0, TSS.TEXTUREMAP), 9);
+    });
+
+    test('VIEWPORTINFO and ZRANGE set the viewport and depth range, WINFO is consumed', () => {
+        const commands = new Commands()
+            .op(OP.VIEWPORTINFO, 1)
+            .u32(8)
+            .u32(16)
+            .u32(320)
+            .u32(240)
+            .op(OP.WINFO, 1)
+            .f32(1, 1000)
+            .op(OP.ZRANGE, 1)
+            .f32(0.25, 0.75)
+            .op(OP.TRIANGLELIST, 1)
+            .u16(0);
+        const { state, calls } = run(commands);
+        assert.deepEqual(state.viewport, [8, 16, 320, 240]);
+        assert.deepEqual(state.zrange, [0.25, 0.75]);
+        assert.deepEqual(calls, [['primitives', 'triangle', [0, 1, 2], null]]);
+    });
+
+    test('CLEAR hands on its flags, fill values and rectangles', () => {
+        const commands = new Commands()
+            .op(OP.CLEAR, 2)
+            .u32(1 | 2 | 4)
+            .u32(0xff102030)
+            .f32(0.5)
+            .u32(0x1ff)
+            .u32(0)
+            .u32(0)
+            .u32(320)
+            .u32(240)
+            .u32(-8)
+            .u32(10)
+            .u32(20)
+            .u32(30)
+            .op(OP.CLEAR, 0)
+            .u32(2)
+            .u32(0)
+            .f32(1)
+            .u32(0);
+        assert.deepEqual(run(commands).calls, [
+            [
+                'clear',
+                7,
+                0xff102030,
+                0.5,
+                0x1ff,
+                [
+                    { left: 0, top: 0, right: 320, bottom: 240 },
+                    { left: -8, top: 10, right: 20, bottom: 30 },
+                ],
+            ],
+            ['clear', 2, 0, 1, 0, []],
+        ]);
+    });
+
+    test('SETRENDERTARGET hands on the target and Z buffer handles', () => {
+        const commands = new Commands().op(OP.SETRENDERTARGET, 1).u32(3).u32(4);
+        assert.deepEqual(run(commands).calls, [['setRenderTarget', 3, 4]]);
     });
 
     test('DirectX 8 ops reach the sink', () => {

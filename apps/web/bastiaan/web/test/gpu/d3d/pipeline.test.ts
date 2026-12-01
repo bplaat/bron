@@ -9,6 +9,7 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import { declarationInput, E, fvfInput, T } from '../../../src/gpu/d3d/pipeline.ts';
+import { FVF } from './helpers.ts';
 
 describe('Direct3D vertex inputs', () => {
     test('FVFs become elements of stream 0', () => {
@@ -29,6 +30,48 @@ describe('Direct3D vertex inputs', () => {
         const indexed = fvfInput(0x8 | 0x1000 | 0x10)!;
         assert.deepEqual(indexed.elements[E.BLENDWEIGHT], { stream: 0, offset: 12, type: T.FLOAT1 });
         assert.deepEqual(indexed.elements[E.NORMAL], { stream: 0, offset: 20, type: T.FLOAT3 });
+    });
+
+    test('D3DVERTEX has a position, a normal and one texture coordinate set, untransformed', () => {
+        const vertex = fvfInput(FVF.VERTEX)!;
+        assert.equal(vertex.transformed, false);
+        assert.deepEqual(vertex.elements[E.POSITION], { stream: 0, offset: 0, type: T.FLOAT3 });
+        assert.deepEqual(vertex.elements[E.NORMAL], { stream: 0, offset: 12, type: T.FLOAT3 });
+        assert.deepEqual(vertex.elements[E.TEXCOORD0], { stream: 0, offset: 24, type: T.FLOAT2 });
+        assert.equal(vertex.elements[E.DIFFUSE], null);
+        assert.equal(vertex.elements[E.SPECULAR], null);
+        assert.equal(vertex.elements[E.TEXCOORD0 + 1], null);
+        assert.equal(vertex.strides[0], 32);
+    });
+
+    test('D3DLVERTEX skips its reserved dword before the diffuse and specular colors', () => {
+        const lvertex = fvfInput(FVF.LVERTEX)!;
+        assert.equal(lvertex.transformed, false);
+        assert.deepEqual(lvertex.elements[E.POSITION], { stream: 0, offset: 0, type: T.FLOAT3 });
+        assert.equal(lvertex.elements[E.NORMAL], null);
+        assert.equal(lvertex.elements[E.PSIZE], null);
+        assert.deepEqual(lvertex.elements[E.DIFFUSE], { stream: 0, offset: 16, type: T.D3DCOLOR });
+        assert.deepEqual(lvertex.elements[E.SPECULAR], { stream: 0, offset: 20, type: T.D3DCOLOR });
+        assert.deepEqual(lvertex.elements[E.TEXCOORD0], { stream: 0, offset: 24, type: T.FLOAT2 });
+        assert.equal(lvertex.strides[0], 32);
+    });
+
+    test('D3DTLVERTEX is pretransformed with x, y, z and rhw, then its colors and coordinates', () => {
+        const tlvertex = fvfInput(FVF.TLVERTEX)!;
+        assert.equal(tlvertex.transformed, true);
+        assert.deepEqual(tlvertex.elements[E.POSITION], { stream: 0, offset: 0, type: T.FLOAT4 });
+        assert.equal(tlvertex.elements[E.NORMAL], null);
+        assert.deepEqual(tlvertex.elements[E.DIFFUSE], { stream: 0, offset: 16, type: T.D3DCOLOR });
+        assert.deepEqual(tlvertex.elements[E.SPECULAR], { stream: 0, offset: 20, type: T.D3DCOLOR });
+        assert.deepEqual(tlvertex.elements[E.TEXCOORD0], { stream: 0, offset: 24, type: T.FLOAT2 });
+        assert.deepEqual(tlvertex.strides, [32, 0, 0, 0, 0, 0, 0, 0]);
+        // Only stream 0 has vertices
+        assert.ok(tlvertex.elements.every((element) => element === null || element.stream === 0));
+    });
+
+    test('an FVF without a position has no vertex input', () => {
+        assert.equal(fvfInput(0), null);
+        assert.equal(fvfInput(0x40 | 0x100), null);
     });
 
     test('declarations spread elements over streams', () => {
