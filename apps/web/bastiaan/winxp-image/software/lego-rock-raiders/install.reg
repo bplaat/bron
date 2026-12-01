@@ -1,0 +1,7 @@
+REGEDIT4
+
+; What LEGO Rock Raiders reads, its command line options: -best starts it full screen on the best Direct3D device
+; without asking, the Video Card Selector (CLGen.exe) replaces them with its choice
+
+[HKEY_LOCAL_MACHINE\SOFTWARE\LEGO Media\Games\Rock Raiders]
+"StandardParameters"="-best"

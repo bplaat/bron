@@ -35,6 +35,7 @@ These files are ignored by git. Add them before building:
 | `winxp-image/software/age-of-empires-2/cd/AOE2/`                               | Age of Empires II: The Age of Kings CD contents                                                    |
 | `winxp-image/software/age-of-empires-2/cd/AOE2CONQ/`                           | Age of Empires II: The Conquerors CD contents                                                      |
 | `winxp-image/software/civilization-3/setup_civilization3_complete_2.0.0.7.exe` | Civilization III Complete (GOG)                                                                    |
+| `winxp-image/software/lego-rock-raiders/game/`                                 | LEGO Rock Raiders, the installed game folder                                                       |
 | `winxp-image/software/7zip/7z2606.exe`                                         | [7-Zip](https://www.7-zip.org/) 26.06, 32-bit                                                      |
 | `winxp-image/software/notepad-plus-plus/npp.7.9.2.Installer.exe`               | [Notepad++](https://notepad-plus-plus.org/) 7.9.2, the last version for XP                         |
 | `winxp-image/software/mitec/*.zip`                                             | [MiTeC](https://www.mitec.cz/) `EXE.zip` 2.5.5, `HEXEdit.zip` 6.3.0 and `TMX.zip` 3.5.0, see below |
@@ -76,7 +77,7 @@ Generated: `winxp-image/out/` (install images, screenshots), the built `.exe`/`.
 - Desktop shortcuts for My Computer, My Documents, Media Player, Bastiaan, Reversi, RedSquare, 2048, Minesweeper,
   Pinball and the games below. [Bastiaan](../../../desktop/bastiaan), the website as a native app, starts at logon.
 - Age of Empires with The Rise of Rome and MIDI music; Age of Empires II with The Conquerors, CD music and videos;
-  Civilization III Complete.
+  Civilization III Complete; LEGO Rock Raiders with its videos in `Program Files\LEGO Media\Games\Rock Raiders`.
 - Notepad++ without its updater, associated with text and source files; MiTeC EXE Explorer, Hexadecimal Editor and
   Task Manager DeLuxe in `Program Files\MiTeC`.
 - [Win32 development toolchain](software/toolchain/README.md) in `Program Files\Toolchain` with Hello World, Analog
@@ -112,7 +113,7 @@ Hexadecimal Editor 7.0 and Task Manager DeLuxe 3.6.0 onward. The listed versions
 ### Old Microsoft game setups (`ebu.mjs`)
 
 Silent installers run through `install.cmd`. Other installers are extracted on the host into `root/`: Civilization III
-with innoextract and Age of Empires with `ebu.mjs` and bsdtar.
+with innoextract and Age of Empires with `ebu.mjs` and bsdtar. LEGO Rock Raiders is copied from an installed game folder.
 
 `ebu.mjs` reads the Age of Empires setup file table as NUL-terminated CD path and destination pairs. It resolves
 `%APPPATH\%STRINGn` names from the setup DLL's string table and copies `SYSTEM` files to Windows. Registry values
