@@ -417,15 +417,47 @@ impl Xtask {
         run(cargo_script("examples/macos/make.rs").arg("native"))
     }
 
+    pub(crate) fn check_portable_builds(&self) -> Result<()> {
+        println!("Building Windows and macOS assembly examples...");
+        for script in ["examples/windows/make.rs", "examples/macos/make.rs"] {
+            run(&mut cargo_script(script))?;
+        }
+
+        println!("Building the v86 guest drivers for Windows XP...");
+        for task in ["build", "clippy"] {
+            run(cargo_script(WINXP_TOOLCHAIN).args([
+                "cargo-driver",
+                task,
+                "--release",
+                "--locked",
+                "--manifest-path",
+                WINXP_GUEST,
+                "--bin=v86mou",
+                "--bin=v86tools",
+                "--bin=v86vid",
+                "--bin=v86disp",
+            ]))?;
+        }
+        run(Command::new("cargo").args([
+            "test",
+            "--locked",
+            "--manifest-path",
+            WINXP_GUEST,
+            "--lib",
+            "--bin",
+            "confid",
+        ]))
+    }
+
     pub(crate) fn check_others(&self) -> Result<()> {
         println!("Building the Bastiaan website...");
         self.ensure_npm_deps()?;
         run(Command::new(npm_program(self.os)).args(["run", "build", "--workspace", "bastiaan"]))?;
         run(Command::new(npm_program(self.os)).args(["test", "--workspace", "bastiaan"]))?;
 
-        println!("Building Windows and macOS assembly examples...");
-        for script in ["examples/windows/make.rs", "examples/macos/make.rs"] {
-            run(&mut cargo_script(script))?;
+        self.check_portable_builds()?;
+        if self.os == Os::Windows {
+            return Ok(());
         }
 
         println!("Running Nintendo DS toolchain tests...");
@@ -468,31 +500,17 @@ impl Xtask {
             ])
             .env_remove("RUSTUP_TOOLCHAIN"))?;
 
-        println!("Building the v86 guest drivers for Windows XP...");
-        for task in ["build", "clippy"] {
-            run(cargo_script(WINXP_TOOLCHAIN).args([
-                "cargo-driver",
-                task,
-                "--release",
-                "--locked",
-                "--manifest-path",
-                WINXP_GUEST,
-                "--bin=v86mou",
-                "--bin=v86tools",
-                "--bin=v86vid",
-                "--bin=v86disp",
-            ]))?;
-        }
-        run(Command::new("cargo").args([
-            "test",
-            "--locked",
-            "--manifest-path",
-            WINXP_GUEST,
-            "--lib",
-            "--bin",
-            "confid",
-        ]))?;
+        self.check_console_examples()
+    }
 
+    pub(crate) fn check_console_builds(&self) -> Result<()> {
+        println!("Building the Nintendo DS test ROM...");
+        run(&mut cargo_script("tools/nds-toolchain/make.rs"))?;
+        run(Command::new("make").args(["-C", "tools/nds-toolchain/test/c"]))?;
+        self.check_console_examples()
+    }
+
+    fn check_console_examples(&self) -> Result<()> {
         for (name, console, examples) in [
             (
                 "Wii",
@@ -503,6 +521,7 @@ impl Xtask {
         ] {
             let toolchain = self.root.join(format!("tools/{console}-toolchain/make.rs"));
             println!("Building {name} examples...");
+            run(&mut cargo_script(&toolchain))?;
             for example in examples {
                 run(Command::new("make").args(["-C", &format!("examples/{console}/{example}/c")]))?;
                 run(cargo_script(&toolchain)

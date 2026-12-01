@@ -5,10 +5,13 @@
  */
 
 use std::fs;
+use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use anyhow::{Context, Result, bail};
+use base64::Engine;
+use base64::engine::general_purpose::STANDARD;
 use directories::{BaseDirs, UserDirs};
 use serde_json::Value;
 
@@ -371,14 +374,14 @@ impl Xtask {
         let mut contents = format!(
             r"$ErrorActionPreference = 'Stop'
 trap {{ $_ | Out-File -LiteralPath {} -Encoding utf8; exit 1 }}
-Add-Type -AssemblyName System.IO.Compression.FileSystem
-function Install-Bundle($Path) {{
-    $zip = [IO.Compression.ZipFile]::OpenRead($Path)
+function Install-Bundle($Path, $Manifest) {{
+    $stream = [IO.MemoryStream]::new([Convert]::FromBase64String($Manifest))
     try {{
-        $reader = New-Object IO.StreamReader($zip.GetEntry('AppxMetadata/AppxBundleManifest.xml').Open())
-        $identity = ([xml]$reader.ReadToEnd()).Bundle.Identity
+        $xml = [xml]::new()
+        $xml.Load($stream)
+        $identity = $xml.Bundle.Identity
     }} finally {{
-        $zip.Dispose()
+        $stream.Dispose()
     }}
     if ((Get-AppxPackage -Name $identity.Name).Version -ne $identity.Version) {{
         Add-AppxPackage -Path $Path -AllowUnsigned -ForceApplicationShutdown -ForceUpdateFromAnyVersion
@@ -388,7 +391,16 @@ function Install-Bundle($Path) {{
             powershell_quote(&log)
         );
         for package in packages {
-            contents.push_str(&format!("Install-Bundle {}\n", powershell_quote(package)));
+            let mut manifest = Vec::new();
+            zip::ZipArchive::new(fs::File::open(package)?)?
+                .by_name("AppxMetadata/AppxBundleManifest.xml")
+                .with_context(|| format!("reading manifest from {}", package.display()))?
+                .read_to_end(&mut manifest)?;
+            contents.push_str(&format!(
+                "Install-Bundle {} '{}'\n",
+                powershell_quote(package),
+                STANDARD.encode(manifest)
+            ));
         }
         fs::write(&script, contents.replace('\n', "\r\n"))?;
 

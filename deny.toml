@@ -100,7 +100,9 @@ confidence-threshold = 0.8
 exceptions = [
     # Each entry is the crate and version constraint, and its specific allow
     # list
-    #{ allow = ["Zlib"], crate = "adler32" },
+    # Ports of the GPL-2.0 devkitPro host tools.
+    { allow = ["GPL-2.0-only"], crate = "elf2dol" },
+    { allow = ["GPL-2.0-only"], crate = "rpl-tools" },
 ]
 
 # Some crates don't have (easily) machine readable licensing information,

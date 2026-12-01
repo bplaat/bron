@@ -6,7 +6,7 @@ Wii homebrew example programs written in both C and Rust.
 
 The examples build with a normal LLVM toolchain (clang, lld and llvm-ar). The [Wii toolchain](../../tools/wii-toolchain/)
 script clones upstream libogc, picolibc, devkitPro's tools and LLVM's compiler-rt builtins, patches
-and builds them the first time you build an example. Install LLVM, meson and ninja (to build
+and builds them before you run Make. Install LLVM, meson and ninja (to build
 picolibc) and the [Dolphin](https://dolphin-emu.org/) emulator:
 
 ```sh
@@ -20,9 +20,12 @@ sudo apt install clang lld llvm make git meson ninja-build dolphin-emu
 
 The toolchain builds its texture converter with Cargo, so all examples need [rustup](https://rustup.rs/). `make.rs cargo` installs the pinned nightly and its Rust sources.
 
-From the Bron repository root, build and run a C example with make, the program ends up in `target/<name>.dol`:
+For PowerShell setup, see [Windows console build dependencies](../../docs/windows-build-dependencies.md#console-builds).
+
+From the Bron repository root, prepare the toolchain and run a C example. The program ends up in `target/<name>.dol`:
 
 ```sh
+cargo +nightly-2026-11-14 -Zscript tools/wii-toolchain/make.rs
 cd examples/wii/triangles/c
 make run
 ```

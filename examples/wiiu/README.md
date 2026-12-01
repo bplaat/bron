@@ -6,9 +6,9 @@ Wii U homebrew example programs written in both C and Rust. For now they are onl
 ## Getting Started
 
 The examples build with a normal LLVM toolchain (clang, lld and llvm-ar). The [Wii U toolchain](../../tools/wiiu-toolchain/)
-script clones upstream wut, wut-tools, picolibc, LLVM's compiler-rt builtins and decaf-emu's shader
-assembler, patches and builds them the first time you build an example. Install LLVM, meson and
-ninja (to build picolibc), zlib and the [Cemu](https://cemu.info/) emulator:
+script clones upstream wut, picolibc, LLVM's compiler-rt builtins and decaf-emu's shader
+assembler, patches and builds them before you run Make. Install LLVM, meson and
+ninja (to build picolibc) and the [Cemu](https://cemu.info/) emulator:
 
 ```sh
 # macOS
@@ -16,14 +16,17 @@ brew install llvm lld meson ninja
 brew install --cask cemu
 
 # Debian / Ubuntu
-sudo apt install clang lld llvm make git meson ninja-build zlib1g-dev
+sudo apt install clang lld llvm make git meson ninja-build
 ```
 
 Install [rustup](https://rustup.rs/) for Rust builds. The toolchain's `cargo` command installs the pinned nightly and its Rust sources.
 
-From the Bron repository root, build and run a C example with make, the program ends up in `target/<name>.rpx`:
+For PowerShell setup, see [Windows console build dependencies](../../docs/windows-build-dependencies.md#console-builds).
+
+From the Bron repository root, prepare the toolchain and run a C example. The program ends up in `target/<name>.rpx`:
 
 ```sh
+cargo +nightly-2026-11-14 -Zscript tools/wiiu-toolchain/make.rs
 cd examples/wiiu/triangle/c
 make run
 ```

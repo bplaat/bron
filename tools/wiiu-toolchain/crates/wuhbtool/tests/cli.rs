@@ -51,6 +51,41 @@ fn prints_help_without_arguments() {
 }
 
 #[test]
+fn reads_metadata_directory_and_honors_explicit_options() {
+    let fixtures = Path::new(FIXTURES);
+    let meta = std::env::temp_dir().join(format!("wuhbtool-meta-{}", std::process::id()));
+    fs::create_dir_all(&meta).expect("create metadata directory");
+    fs::write(
+        meta.join("meta.ini"),
+        b"[menu]\r\nlongname=Metadata Name\r\nshortname=Short\r\nauthor=Packager\r\n",
+    )
+    .expect("write metadata");
+    fs::copy(fixtures.join("icon.png"), meta.join("icon.png")).expect("copy icon");
+    let output = meta.join("test.wuhb");
+    let rpx = fixtures.join("program.rpx");
+    let status = Command::new(env!("CARGO_BIN_EXE_wuhbtool"))
+        .arg(&rpx)
+        .arg(&output)
+        .arg("--name=Explicit Name")
+        .arg("--meta")
+        .arg(&meta)
+        .status()
+        .expect("run wuhbtool");
+    assert!(status.success());
+    let expected = wuhbtool::build(&Options {
+        rpx,
+        name: Some("Explicit Name".into()),
+        short_name: Some("Short".into()),
+        author: Some("Packager".into()),
+        icon: Some(meta.join("icon.png")),
+        ..Options::default()
+    })
+    .expect("build expected bundle");
+    assert!(fs::read(output).expect("read output") == expected.data);
+    fs::remove_dir_all(meta).expect("remove metadata directory");
+}
+
+#[test]
 fn rejects_unknown_options() {
     let output = Command::new(env!("CARGO_BIN_EXE_wuhbtool"))
         .args(["a.rpx", "a.wuhb", "--color=red"])

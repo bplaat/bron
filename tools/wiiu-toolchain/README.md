@@ -2,15 +2,14 @@
 
 Everything the [Wii U examples](../../examples/wiiu/) share to build Wii U programs with plain clang and lld, without devkitPro.
 `make.rs` builds the toolchain in the repository root's `target/wiiu-toolchain/`: upstream sources
-in `src/`, libraries in `lib/`, host tools in `bin/` and intermediate files in `build/`. The C
-Makefiles and its `cargo` command invoke it before building a project. For now the
-programs are only tested in the [Cemu](https://cemu.info/) emulator.
+in `src/`, libraries in `lib/`, host tools in `bin/` and intermediate files in `build/`.
+Prepare the toolchain before running Make for a C project. The toolchain's `cargo` command
+prepares it automatically. The programs are tested in the [Cemu](https://cemu.info/) emulator.
 
 - Clones devkitPro's [wut](https://github.com/devkitPro/wut) v1.9.1 and applies `patches/wut/`,
   for its headers, the export lists of the system libraries in `cafe/*.def`, libwhb and libgfd
-- Clones devkitPro's [wut-tools](https://github.com/devkitPro/wut-tools) v1.3.5 and applies
-  `patches/wut-tools/`, then builds `rplimportgen`, which writes the import stubs of the system
-  libraries, and `elf2rpl`, which converts a linked `.elf` to the `.rpx` Cafe OS loads
+- Builds [rplimportgen and elf2rpl](crates/rpl-tools) with Cargo. The first generates import stubs
+  for system libraries. The second converts a linked `.elf` to the `.rpx` that Cafe OS loads.
 - Clones [picolibc](https://github.com/picolibc/picolibc) 1.8.12 and applies `patches/picolibc/`,
   then builds it with meson as the C library, its headers and `libc.a` with the math library go
   to `../../target/wiiu-toolchain/sysroot/`
@@ -56,7 +55,7 @@ size with `-Os`, like the Rust examples (`opt-level = "s"`).
 Install the host dependencies listed in the [examples README](../../examples/wiiu/README.md#getting-started).
 Downloaded sources, compiled libraries and host tools stay in the repository root's ignored `target/wiiu-toolchain/` folder.
 
-C projects include `wiiu.mk` from their Makefile, which also assembles `src/shader.vsh` and
+C projects include `wiiu.mk` from their Makefile. Build the toolchain once with `make.rs` before invoking Make. It also assembles `src/shader.vsh` and
 `src/shader.psh` to `target/shader.gsh` and converts the textures of `src/assets/textures.toml` to
 `target/textures.gtx`. Rust projects use the toolchain's `cargo` command and the shared
 `build.rs` helper for shader assembly and texture conversion. The `crates/wut-sys` crate provides
@@ -193,7 +192,7 @@ copying them.
 
 ## Patches
 
-wut needs newlib and devkitPPC, its first patch makes it work with picolibc. The patches of wut-tools,
+wut needs newlib and devkitPPC, its first patch makes it work with picolibc. The patches of
 picolibc and decaf-emu make them build and work with LLVM, and decaf-emu without its other
 libraries. To change them, edit and commit in `../../target/wiiu-toolchain/src/<name>/`, run
 `./make.rs` to try it and `./make.rs export-patches` to write the commits back. The build stops
@@ -220,10 +219,11 @@ The libogc patches, trimmed versions of the Wii toolchain's for only the matrix 
 - `0002` writes the paired single load and store offsets as `d, rA`, which the macros can take apart
 - `0003` loads the matrix constants from `.rodata` with absolute addresses, clang has no small data
 
-The wut-tools patch:
+The [historical wut-tools patches](patches/wut-tools) describe behavior implemented by the Rust tools.
 
 - `0001` writes the import stubs in progbits sections and lets elf2rpl give the import and export
   sections their RPL types by name, because LLD rejects sections with the RPL section types
+- `0002` keeps the loader boundary read-only and reserves space for the loader's branch trampolines
 
 The picolibc patches:
 

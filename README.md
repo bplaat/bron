@@ -302,6 +302,18 @@ Most of these libraries are intended primarily for personal use, but can still b
     cargo xtask install-android
     ```
 
+### Console builds from PowerShell
+
+Install the [Windows console build dependencies](docs/windows-build-dependencies.md#console-builds).
+Use a checkout path without spaces because the console Makefiles use Make lists of paths.
+
+```powershell
+rustup toolchain install nightly-2026-11-14 --profile minimal --component rust-src
+cargo xtask check-console-builds
+```
+
+This builds the Nintendo DS test ROM, the Wii and Wii U C and Rust examples, and both PlaatCraft console ports.
+
 ## Goals
 
 This project is driven by three main goals:

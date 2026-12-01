@@ -100,6 +100,23 @@ jobs:
           brew install cunit nasm
           xcrun --find metal >/dev/null 2>&1 || xcodebuild -downloadComponent MetalToolchain
 
+      - name: Install packages (Windows)
+        if: runner.os == 'Windows'
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          $buildConsoles = '${{ matrix.runner }}' -eq 'windows-2025'
+          $packages = @('nasm')
+          if ($buildConsoles) {
+            $packages += 'make', 'llvm', 'mingw', 'meson'
+          }
+          choco install @packages -y --no-progress
+          "$env:ProgramFiles\NASM", "${env:ProgramFiles(x86)}\NASM" >> $env:GITHUB_PATH
+          if ($buildConsoles) {
+            $mingw = Join-Path $env:ProgramData 'mingw64/mingw64/bin'
+            "$env:ChocolateyInstall\bin", "$env:ProgramFiles\LLVM\bin", "$env:ProgramFiles\Meson", $mingw >> $env:GITHUB_PATH
+            "HOST_CC=$mingw\gcc.exe", "HOST_CXX=$mingw\g++.exe" >> $env:GITHUB_ENV
+          }
+
       - name: Install nightly Rust
         run: rustup toolchain install ${{ env.RUST_NIGHTLY }} --profile minimal --component rust-src --component rustfmt --component clippy
 
@@ -139,6 +156,14 @@ jobs:
           cargo binstall -y --locked cargo-nextest --version ${{ env.NEXTEST_VERSION }}
 
       - run: cargo xtask check-rust
+
+      - name: Build assembly examples and XP drivers (Windows)
+        if: runner.os == 'Windows'
+        run: cargo xtask check-portable-builds
+
+      - name: Build console examples (Windows Server)
+        if: matrix.runner == 'windows-2025'
+        run: cargo xtask check-console-builds
 
       - name: Build macOS examples
         if: runner.os == 'macOS'
@@ -208,7 +233,7 @@ jobs:
         env:
           NDS_SOURCES: ${{ hashFiles('tools/nds-toolchain/**', '!tools/nds-toolchain/test/**') }}
           WII_SOURCES: ${{ hashFiles('tools/wii-toolchain/**', '!tools/wii-toolchain/test/**', 'lib/graphics/image/**', 'lib/data/deflate/**', 'Cargo.toml', 'Cargo.lock', 'rust-toolchain.toml', '.cargo/config.toml') }}
-          WIIU_SOURCES: ${{ hashFiles('tools/wiiu-toolchain/**', '!tools/wiiu-toolchain/test/**', 'lib/graphics/image/**', 'lib/data/deflate/**', 'lib/data/gzip/**', 'Cargo.toml', 'Cargo.lock', 'rust-toolchain.toml', '.cargo/config.toml') }}
+          WIIU_SOURCES: ${{ hashFiles('tools/wiiu-toolchain/**', '!tools/wiiu-toolchain/test/**', 'lib/graphics/image/**', 'lib/data/crc/**', 'lib/data/deflate/**', 'lib/data/gzip/**', 'Cargo.toml', 'Cargo.lock', 'rust-toolchain.toml', '.cargo/config.toml') }}
           WINXP_SOURCES: ${{ hashFiles('tools/winxp-toolchain/**', '!tools/winxp-toolchain/test/**') }}
         run: |
           xp_env=$(cargo +"$RUST_NIGHTLY" -Zscript tools/winxp-toolchain/make.rs env)
@@ -231,7 +256,7 @@ jobs:
       # so date the checkout before any cached build, the exact keys keep a stale build from being used
       - name: Date toolchain sources before cached builds
         run: |
-          find tools/{nds,wii,wiiu,winxp}-toolchain lib/graphics/image lib/data/{deflate,gzip} \
+          find tools/{nds,wii,wiiu,winxp}-toolchain lib/graphics/image lib/data/{crc,deflate,gzip} \
             Cargo.toml Cargo.lock rust-toolchain.toml .cargo/config.toml -exec touch -d 2000-01-01 {} +
       - uses: actions/cache@v6.1.0
         with:

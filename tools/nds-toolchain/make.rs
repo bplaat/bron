@@ -261,8 +261,11 @@ struct Toolchain {
 impl Toolchain {
     fn new() -> Result<Self> {
         let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-        let root = fs::canonicalize(dir.join("../.."))
-            .map_err(|error| format!("can't find the repository: {error}"))?;
+        let root = dir
+            .ancestors()
+            .nth(2)
+            .ok_or("can't find the repository root")?
+            .to_owned();
         let build_dir = root.join("target/nds-toolchain");
         let (llvm, lld) = find_llvm();
         Ok(Self {
@@ -284,6 +287,11 @@ impl Toolchain {
             "export LLVM='{llvm}'\nexport LLD='{}'\nexport CC='{llvm}clang'\nexport AR='{llvm}llvm-ar'\n",
             self.lld
         )
+    }
+
+    fn host_tool(&self, name: &str) -> PathBuf {
+        self.bin_dir
+            .join(format!("{name}{}", env::consts::EXE_SUFFIX))
     }
 
     /// Writes target/nds-toolchain/env.mk with the LLVM tools for nds.mk, when they changed
@@ -679,14 +687,14 @@ impl Toolchain {
                 "-Dio-long-long=true",
             ])
             .stdout(Stdio::null()))
-        .map_err(|_| "Failed to configure picolibc".to_owned())?;
+        .map_err(|error| format!("Failed to configure picolibc: {error}"))?;
         run(self
             .command("meson")
             .arg("install")
             .arg("-C")
             .arg(&build)
             .stdout(Stdio::null()))
-        .map_err(|_| "Failed to build picolibc".to_owned())
+        .map_err(|error| format!("Failed to build picolibc: {error}"))
     }
 
     /// Compiles sources at the same time and archives them to target/lib/<library>, objects keep
@@ -895,7 +903,7 @@ impl Toolchain {
 
     /// ndstool runs on the host, it puts the ARM9 and ARM7 programs, the icon and NitroFS in a .nds
     fn build_ndstool(&self) -> Result {
-        let ndstool = self.bin_dir.join("ndstool");
+        let ndstool = self.host_tool("ndstool");
         let source_dir = self.src("ndstool/source");
         if !outdated(&ndstool, &[&source_dir, &self.script()]) {
             return Ok(());
@@ -910,7 +918,7 @@ impl Toolchain {
                 .expect("source has a name")
                 .to_string_lossy();
             run(self
-                .command("cc")
+                .command(host_compiler("cc", "clang"))
                 .args(["-O2", "-w", "-c"])
                 .arg(&source)
                 .arg("-o")
@@ -923,7 +931,7 @@ impl Toolchain {
             .version
             .trim_start_matches('v');
         run(self
-            .command("c++")
+            .command(host_compiler("c++", "clang++"))
             .args(["-O2", "-w"])
             .arg(format!("-DPACKAGE_VERSION=\"{version}\""))
             .args(files_with_extension(&source_dir, "cpp")?)
@@ -1067,6 +1075,15 @@ fn lock_build(build_dir: &Path) -> Result<File> {
 
 // MARK: Helpers
 
+fn host_compiler(unix: &str, windows: &str) -> std::ffi::OsString {
+    env::var_os(if windows == "clang" {
+        "HOST_CC"
+    } else {
+        "HOST_CXX"
+    })
+    .unwrap_or_else(|| if cfg!(windows) { windows } else { unix }.into())
+}
+
 /// Finds LLVM: Homebrew's on macOS, as Apple's clang can't target ARM bare metal, the newest
 /// /usr/lib/llvm-* on Linux, else the tools on the PATH. Returns the directory of the LLVM tools
 /// with a trailing separator or empty, and ld.lld
@@ -1107,15 +1124,15 @@ fn find_llvm() -> (String, String) {
         lld_dirs.extend(brew_bin("lld"));
     }
     let lld = lld_dirs.iter().find(|dir| has(dir, "ld.lld")).map_or_else(
-        || "ld.lld".to_owned(),
+        || format!("ld.lld{}", env::consts::EXE_SUFFIX),
         |dir| {
             dir.join(format!("ld.lld{}", env::consts::EXE_SUFFIX))
-                .display()
-                .to_string()
+                .to_string_lossy()
+                .replace('\\', "/")
         },
     );
     let llvm = llvm.map_or_else(String::new, |dir| {
-        format!("{}{}", dir.display(), std::path::MAIN_SEPARATOR)
+        format!("{}/", dir.to_string_lossy().replace('\\', "/"))
     });
     (llvm, lld)
 }

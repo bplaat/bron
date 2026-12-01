@@ -4,7 +4,8 @@
  * SPDX-License-Identifier: MIT
  */
 
-use std::fs;
+use std::fs::{self, File};
+use std::io::BufWriter;
 use std::path::Path;
 use std::process::{Command, exit};
 
@@ -171,20 +172,16 @@ pub(crate) fn sign(path: &str, target_dir: &str, bundle: &BundleMetadata) {
 }
 
 pub(crate) fn create_zip(target_dir: &str, bundle: &BundleMetadata) {
-    let zip = format!("{}/{}.zip", target_dir, bundle.name);
-    if Path::new(&zip).exists() {
-        fs::remove_file(&zip).expect("Failed to remove existing zip");
+    let app = format!("{target_dir}/{}.app", bundle.name);
+    let archive = format!("{target_dir}/{}.zip", bundle.name);
+    let temporary = format!("{archive}.{}.part", std::process::id());
+    let file = File::create_new(&temporary).expect("Failed to open temporary ZIP");
+    let result = zip::write_directory(BufWriter::new(file), Path::new(&app))
+        .and_then(|()| fs::rename(&temporary, &archive).map_err(zip::ZipError::from));
+    if let Err(error) = result {
+        let _ = fs::remove_file(&temporary);
+        panic!("Failed to create {archive}: {error}");
     }
-    let status = Command::new("zip")
-        .args([
-            "-r",
-            &format!("{}.zip", bundle.name),
-            &format!("{}.app", bundle.name),
-        ])
-        .current_dir(target_dir)
-        .status()
-        .expect("Failed to run zip");
-    assert!(status.success(), "zip command failed");
 }
 
 pub(crate) fn create_dmg(target_dir: &str, bundle: &BundleMetadata) {
@@ -241,4 +238,57 @@ fn has_icon(bundle: &BundleMetadata) -> bool {
 
 fn contents_dir(target_dir: &str, bundle: &BundleMetadata) -> String {
     format!("{target_dir}/{}.app/Contents", bundle.name)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::io::Read;
+    use std::os::unix::fs::{PermissionsExt, symlink};
+    use std::time::{Duration, UNIX_EPOCH};
+
+    use super::*;
+
+    #[test]
+    fn zip_preserves_bundle_layout_and_unix_metadata() -> Result<(), zip::ZipError> {
+        let target = std::env::temp_dir().join(format!("cargo-bundle-zip-{}", std::process::id()));
+        fs::create_dir(&target)?;
+        let bundle = BundleMetadata {
+            name: "Test App".into(),
+            ..BundleMetadata::default()
+        };
+        let app = target.join("Test App.app");
+        fs::create_dir_all(app.join("Contents/MacOS"))?;
+        fs::create_dir(app.join("Contents/Resources"))?;
+        let executable = app.join("Contents/MacOS/runner");
+        fs::write(&executable, b"example executable")?;
+        fs::set_permissions(&executable, fs::Permissions::from_mode(0o755))?;
+        let modified = UNIX_EPOCH + Duration::from_secs(1_700_000_001);
+        File::open(executable)?.set_modified(modified)?;
+        symlink("runner", app.join("Contents/MacOS/link"))?;
+        fs::write(target.join("Test App.zip"), b"old archive")?;
+
+        create_zip(target.to_str().expect("UTF-8 temp path"), &bundle);
+
+        let archive = File::open(target.join("Test App.zip"))?;
+        fs::remove_dir_all(&target)?;
+        let mut archive = zip::ZipArchive::new(archive)?;
+        assert!(archive.by_name("Test App.app/")?.is_dir());
+        assert!(
+            archive
+                .by_name("Test App.app/Contents/Resources/")?
+                .is_dir()
+        );
+        let mut runner = archive.by_name("Test App.app/Contents/MacOS/runner")?;
+        assert_eq!(runner.unix_mode(), Some(0o100755));
+        assert_eq!(runner.last_modified(), Some(modified));
+        let mut data = Vec::new();
+        runner.read_to_end(&mut data)?;
+        assert_eq!(data, b"example executable");
+        let mut link = archive.by_name("Test App.app/Contents/MacOS/link")?;
+        assert!(link.is_symlink());
+        data.clear();
+        link.read_to_end(&mut data)?;
+        assert_eq!(data, b"runner");
+        Ok(())
+    }
 }

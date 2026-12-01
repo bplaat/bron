@@ -104,6 +104,19 @@ sudo apt install clang lld llvm g++ make git curl meson ninja-build innoextract 
   tree in `target/`, then `./make.rs export-patches` writes the commits back to
   `patches/`
 
+### Building from PowerShell
+
+Follow the [Windows console build requirements](../../README.md#console-builds-from-powershell).
+From the repository root, run:
+
+```powershell
+cargo +nightly-2026-11-14 -Zscript games/nds/doom/make.rs
+```
+
+The scripts use `curl` for downloads and `tar` for tar archives.
+The latest Duke3D and Quake patches replace the old shell recipes. Existing development checkouts
+under those ports' `target/` directories need the new patch applied to pick up the portable recipes.
+
 ### melonDS
 
 In melonDS, disable the JIT recompiler (Config > Emu settings > CPU): its

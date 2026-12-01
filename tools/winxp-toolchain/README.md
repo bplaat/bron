@@ -114,8 +114,11 @@ renames, canonical paths, hard links, file locks, child processes with piped out
 and UDP on the loopback interface, name lookups and random numbers. It prints every failed check
 and `DONE <n> failed`.
 
-`cargo xtask check-others` builds the toolchain, Reversi, the bcanvas showcase, the runner agent,
-and the v86 guest drivers, then lints the guest programs and runs the host-side guest tests.
+`cargo xtask check-portable-builds` builds and lints the v86 guest drivers and runs the guest's
+host tests on Windows, Linux, and macOS. It also builds the assembly examples with NASM.
+On Linux and macOS, `cargo xtask check-others` also builds the toolchain, Reversi, the bcanvas
+showcase, and the runner agent, and lints the v86 guest programs. These checks do not need a
+Windows XP disk.
 
 ## Patches
 

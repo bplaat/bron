@@ -196,6 +196,9 @@ impl Xtask {
         let make = self
             .root
             .join(format!("tools/{console_target}-toolchain/make.rs"));
+        if programs.iter().any(|program| !program.rust) {
+            run(&mut cargo_script(&make))?;
+        }
         for program in programs {
             let directory = self.root.join(&program.directory);
             let meta = self.root.join(&program.meta);
@@ -229,9 +232,11 @@ impl Xtask {
                     fs::create_dir_all(&bundle)?;
                     let dol = bundle.join("boot.dol");
                     if program.rust {
-                        run(Command::new(toolchain.join("bin/elf2dol"))
-                            .arg(built.with_extension("elf"))
-                            .arg(&dol))?;
+                        run(Command::new(
+                            toolchain.join(format!("bin/elf2dol{}", env::consts::EXE_SUFFIX)),
+                        )
+                        .arg(built.with_extension("elf"))
+                        .arg(&dol))?;
                     } else {
                         fs::copy(built.with_extension("dol"), &dol)?;
                     }
@@ -245,9 +250,11 @@ impl Xtask {
                     let bundle = apps.join(format!("{}.wuhb", program.bundle));
                     if program.rust {
                         let rpx = built.with_extension("rpx");
-                        run(Command::new(toolchain.join("bin/elf2rpl"))
-                            .arg(built.with_extension("elf"))
-                            .arg(&rpx))?;
+                        run(Command::new(
+                            toolchain.join(format!("bin/elf2rpl{}", env::consts::EXE_SUFFIX)),
+                        )
+                        .arg(built.with_extension("elf"))
+                        .arg(&rpx))?;
                         run(cargo_script(&make)
                             .arg("bundle")
                             .arg(rpx)

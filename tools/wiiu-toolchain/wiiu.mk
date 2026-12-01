@@ -10,23 +10,23 @@
 # gtxconv.
 
 TOOLCHAIN := $(patsubst %/,%,$(dir $(lastword $(MAKEFILE_LIST))))
-TOOLCHAIN_SCRIPT := cargo +nightly-2026-11-14 -Zscript "$(TOOLCHAIN)/make.rs"
+include $(TOOLCHAIN)/../console.mk
 TOOLCHAIN_BUILD := $(abspath $(TOOLCHAIN)/../../target/wiiu-toolchain)
 BUILD ?= target
 TOOLCHAIN_LIB := $(TOOLCHAIN_BUILD)/lib
 WUT := $(TOOLCHAIN_BUILD)/src/wut
-ELF2RPL := $(TOOLCHAIN_BUILD)/bin/elf2rpl
-LATTE_ASSEMBLER := $(TOOLCHAIN_BUILD)/bin/latte-assembler
-GTXCONV := $(TOOLCHAIN_BUILD)/bin/gtxconv
-WUHBTOOL := $(TOOLCHAIN_BUILD)/bin/wuhbtool
+ELF2RPL := $(TOOLCHAIN_BUILD)/bin/elf2rpl$(EXE_SUFFIX)
+LATTE_ASSEMBLER := $(TOOLCHAIN_BUILD)/bin/latte-assembler$(EXE_SUFFIX)
+GTXCONV := $(TOOLCHAIN_BUILD)/bin/gtxconv$(EXE_SUFFIX)
+WUHBTOOL := $(TOOLCHAIN_BUILD)/bin/wuhbtool$(EXE_SUFFIX)
 
-# The toolchain script finds LLVM and writes its tools to env.mk, make builds the toolchain when
-# it's missing and then reads this file again
+# Use the LLVM paths recorded during toolchain setup or supplied to make.
 ifneq ($(MAKECMDGOALS),clean)
-include $(TOOLCHAIN_BUILD)/env.mk
+-include $(TOOLCHAIN_BUILD)/env.mk
 endif
-CC = $(LLVM)clang
-LD = $(LLD)
+CC = "$(LLVM)clang$(EXE_SUFFIX)"
+LLD ?= ld.lld$(EXE_SUFFIX)
+LD = "$(LLD)"
 
 # The Wii U has a PowerPC 750 compatible Espresso CPU, Cafe OS provides the system libraries.
 # All code is optimized for size, like the Rust examples (opt-level = "s"). Espresso has the
@@ -40,7 +40,7 @@ OBJECTS := $(patsubst src/%.c,$(BUILD)/%.o,$(wildcard src/*.c))
 LIBRARIES := $(TOOLCHAIN_LIB)/libwut.a $(TOOLCHAIN_LIB)/libgu.a $(TOOLCHAIN_BUILD)/sysroot/lib/libc.a $(TOOLCHAIN_LIB)/libcompiler-rt.a
 
 $(BUILD)/$(NAME).rpx: $(BUILD)/$(NAME).elf $(ELF2RPL)
-	$(ELF2RPL) $< $@ > /dev/null
+	"$(ELF2RPL)" "$<" "$@" > $(NULL)
 
 # elf2rpl needs the relocations to make the imports of the system libraries
 $(BUILD)/$(NAME).elf: $(OBJECTS) $(LIBRARIES) $(TOOLCHAIN)/wiiu.ld $(TOOLCHAIN_LIB)/imports.ld
@@ -50,37 +50,31 @@ $(BUILD)/$(NAME).elf: $(OBJECTS) $(LIBRARIES) $(TOOLCHAIN)/wiiu.ld $(TOOLCHAIN_L
 # The sources embed the assembled shaders and the converted textures
 SHADERS := $(if $(wildcard src/shader.vsh),$(BUILD)/shader.gsh)
 TEXTURES := $(if $(wildcard src/assets/textures.toml),$(BUILD)/textures.gtx)
-$(BUILD)/%.o: src/%.c $(SHADERS) $(TEXTURES) | $(TOOLCHAIN_LIB)/libwut.a
-	@mkdir -p $(dir $@)
+$(BUILD)/%.o: src/%.c $(SHADERS) $(TEXTURES) | $(BUILD)
 	$(CC) $(CFLAGS) -MMD -MP -c $< -o $@
 
-$(BUILD)/shader.gsh: src/shader.vsh src/shader.psh $(LATTE_ASSEMBLER)
-	@mkdir -p $(dir $@)
+$(BUILD)/shader.gsh: src/shader.vsh src/shader.psh $(LATTE_ASSEMBLER) | $(BUILD)
 	$(LATTE_ASSEMBLER) assemble --vsh=src/shader.vsh --psh=src/shader.psh $@
 
 $(BUILD)/$(NAME).wuhb: $(BUILD)/$(NAME).rpx $(wildcard meta/*) $(WUHBTOOL)
-	$(TOOLCHAIN_SCRIPT) bundle $< meta $@
+	"$(WUHBTOOL)" "$<" "$@" --meta meta
 
-$(BUILD)/textures.gtx: src/assets/textures.toml $(filter-out %.toml,$(wildcard src/assets/*)) $(GTXCONV)
-	@mkdir -p $(dir $@)
+$(BUILD)/textures.gtx: src/assets/textures.toml $(filter-out %.toml,$(wildcard src/assets/*)) $(GTXCONV) | $(BUILD)
 	$(GTXCONV) -c $< -o $@
 
-# The toolchain script knows itself when it needs to rebuild, one run builds all libraries
-$(TOOLCHAIN_LIB)/libwut.a: FORCE
-	@$(TOOLCHAIN_SCRIPT)
-$(TOOLCHAIN_BUILD)/env.mk:
-	@$(TOOLCHAIN_SCRIPT)
-$(TOOLCHAIN_LIB)/libgu.a $(TOOLCHAIN_BUILD)/sysroot/lib/libc.a $(TOOLCHAIN_LIB)/libcompiler-rt.a $(TOOLCHAIN_LIB)/imports.ld \
-	$(ELF2RPL) $(LATTE_ASSEMBLER) $(GTXCONV) $(WUHBTOOL): $(TOOLCHAIN_LIB)/libwut.a ;
+$(BUILD):
+	@$(call mkdir,$@)
 
-run: $(BUILD)/$(NAME).elf
-	$(TOOLCHAIN_SCRIPT) run $<
+CEMU ?= $(or $(wildcard /Applications/Cemu.app/Contents/MacOS/Cemu),cemu$(EXE_SUFFIX))
+
+run: $(BUILD)/$(NAME).rpx
+	"$(CEMU)" -g "$<"
 
 bundle: $(BUILD)/$(NAME).wuhb
 
 clean:
-	rm -rf $(BUILD)
+	$(call rmdir,$(BUILD))
 
-.PHONY: run bundle clean FORCE
+.PHONY: run bundle clean
 
 -include $(OBJECTS:.o=.d)

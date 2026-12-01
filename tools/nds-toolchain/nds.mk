@@ -15,17 +15,20 @@
 # and add the port's flags to CFLAGS after it. The objects go to $(BUILD)/. The port build scripts
 # run the toolchain build first and pass TOOLCHAIN. `make run` starts the program in melonDS.
 
-TOOLCHAIN_SCRIPT := cargo +nightly-2026-11-14 -Zscript "$(TOOLCHAIN)/make.rs"
+include $(TOOLCHAIN)/../console.mk
 TOOLCHAIN_TARGET := $(abspath $(TOOLCHAIN)/../../target/nds-toolchain)
 BUILD ?= build
 ARM9_OFILES = $(addprefix $(BUILD)/,$(addsuffix .o,$(SOURCES)) $(addsuffix .itcm.o,$(ITCM_SOURCES)))
 OFILES += $(ARM9_OFILES)
 
-# The LLVM tools make.rs found, it writes env.mk when it builds the toolchain, see its rule below
+# Use the LLVM paths recorded during toolchain setup or supplied to make.
+ifneq ($(MAKECMDGOALS),clean)
 -include $(TOOLCHAIN_TARGET)/env.mk
-CC := $(LLVM)clang
-AR := $(LLVM)llvm-ar
-LD := $(LLD)
+endif
+CC := "$(LLVM)clang$(EXE_SUFFIX)"
+AR := "$(LLVM)llvm-ar$(EXE_SUFFIX)"
+LLD ?= ld.lld$(EXE_SUFFIX)
+LD := "$(LLD)"
 
 # The ARM9 is an ARM946E-S (ARMv5TE) without floating point unit, there is no OS so no standard
 # library from the host but picolibc, which also declares its POSIX and BSD functions with
@@ -52,9 +55,13 @@ ARM7_ELF := $(if $(ARM7_SOURCES),$(NAME)7.elf,$(TOOLCHAIN_TARGET)/lib/ds7.elf)
 HEADER_TITLE ?= $(GAME_TITLE)
 ICON ?= $(TOOLCHAIN_TARGET)/src/calico/share/nds-icon.bmp
 
+# Directory timestamps also track additions and removals from NitroFS.
+nitro_entries = $(1) $(foreach entry,$(wildcard $(1)/* $(1)/.[!.]* $(1)/..?*),$(if $(wildcard $(entry)/),$(call nitro_entries,$(entry)),$(entry)))
+
 # Homebrew has no game code
-$(NAME).nds: $(NAME).elf $(ARM7_ELF) $(ICON) $(if $(NITRO_DIR),$(shell find $(NITRO_DIR) -type f))
-	$(TOOLCHAIN_TARGET)/bin/ndstool -c $@ -9 $< -7 $(ARM7_ELF) -b $(ICON) \
+NDSTOOL := $(TOOLCHAIN_TARGET)/bin/ndstool$(EXE_SUFFIX)
+$(NAME).nds: $(NAME).elf $(ARM7_ELF) $(ICON) $(NDSTOOL) $(if $(NITRO_DIR),$(call nitro_entries,$(NITRO_DIR)))
+	"$(NDSTOOL)" -c $@ -9 $< -7 $(ARM7_ELF) -b $(ICON) \
 		"$(GAME_TITLE);$(GAME_SUBTITLE1);$(GAME_SUBTITLE2)" -g "####" 00 "$(HEADER_TITLE)" \
 		$(if $(NITRO_DIR),-d $(NITRO_DIR))
 
@@ -69,38 +76,43 @@ $(NAME)7.elf: $(TOOLCHAIN_TARGET)/build/ds7/arm7_main.o $(ARM7_OFILES) $(ARM7_LI
 
 $(ARM9_OFILES) $(ARM7_OFILES): $(TOOLCHAIN)/nds.mk
 
-$(BUILD)/%.arm7.o: %.c
-	@mkdir -p $(dir $@)
+BUILD_DIRS := $(sort $(dir $(OFILES) $(ARM7_OFILES)))
+ifneq ($(BUILD_DIRS),)
+$(BUILD_DIRS):
+	@$(call mkdir,$@)
+endif
+
+.SECONDEXPANSION:
+.DELETE_ON_ERROR:
+$(BUILD)/%.arm7.o: %.c | $$(@D)/
 	$(CC) $(ARM7_CFLAGS) -MMD -MP -c $< -o $@
 
 # The ITCM rules come first, make 3.81 takes the first pattern rule that matches
 $(BUILD)/%.itcm.o: CFLAGS += -marm
 
-$(BUILD)/%.itcm.o: %.c
-	@mkdir -p $(dir $@)
+$(BUILD)/%.itcm.o: %.c | $$(@D)/
 	$(CC) $(CFLAGS) -MMD -MP -c $< -o $@
 
-$(BUILD)/%.itcm.o: %.s
-	@mkdir -p $(dir $@)
+$(BUILD)/%.itcm.o: %.s | $$(@D)/
 	$(CC) $(CFLAGS) -MMD -MP -x assembler-with-cpp -c $< -o $@
 
-$(BUILD)/%.o: %.c
-	@mkdir -p $(dir $@)
+$(BUILD)/%.o: %.c | $$(@D)/
 	$(CC) $(CFLAGS) -MMD -MP -c $< -o $@
 
-$(BUILD)/%.o: %.s
-	@mkdir -p $(dir $@)
+$(BUILD)/%.o: %.s | $$(@D)/
 	$(CC) $(CFLAGS) -MMD -MP -x assembler-with-cpp -c $< -o $@
+
+MELONDS ?= $(or $(wildcard /Applications/melonDS.app/Contents/MacOS/melonDS),melonDS$(EXE_SUFFIX))
 
 run: $(NAME).nds
-	$(TOOLCHAIN_SCRIPT) run $<
+	"$(MELONDS)" "$<"
 
 clean:
-	rm -rf $(BUILD) $(NAME).elf $(NAME)7.elf $(NAME).map $(NAME).nds
-
-# Builds a missing toolchain, after which make restarts with env.mk
-$(TOOLCHAIN_TARGET)/env.mk:
-	@$(TOOLCHAIN_SCRIPT)
+	$(call rmdir,$(BUILD))
+	$(call remove,$(NAME).elf)
+	$(call remove,$(NAME)7.elf)
+	$(call remove,$(NAME).map)
+	$(call remove,$(NAME).nds)
 
 .PHONY: run clean
 

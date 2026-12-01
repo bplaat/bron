@@ -1,0 +1,22 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Bastiaan van der Plaat <bastiaan.v.d.plaat@gmail.com>
+Date: Tue, 1 Dec 2026 15:51:41 +0100
+Subject: [PATCH] Use portable Nintendo DS Make recipes
+
+---
+ WinQuake/Makefile.nds | 5 ++---
+ 1 file changed, 2 insertions(+), 3 deletions(-)
+
+diff --git a/WinQuake/Makefile.nds b/WinQuake/Makefile.nds
+index 1286984..6506312 100644
+--- a/WinQuake/Makefile.nds
++++ b/WinQuake/Makefile.nds
+@@ -36,6 +36,5 @@ CFLAGS += -Wno-dangling-else -Wno-unused-variable -Wno-unused-but-set-variable \
+ 	-Wno-format-security -Wno-deprecated-non-prototype \
+ 	-fno-strict-aliasing -fno-short-enums -fcommon -cl-single-precision-constant -std=gnu17
+ 
+-$(BUILD)/softfloat/%.itcm.o: $(TOOLCHAIN_TARGET)/lib/libcompiler-rt9.a
+-	@mkdir -p $(dir $@)
+-	cd $(dir $@) && $(AR) x $(abspath $<) $*.o && mv $*.o $(notdir $@)
++$(BUILD)/softfloat/%.itcm.o: $(TOOLCHAIN_TARGET)/lib/libcompiler-rt9.a | $$(@D)/
++	$(call chdir,$(@D)) && $(AR) x "$(abspath $<)" "$*.o" && $(call move,$*.o,$(@F))

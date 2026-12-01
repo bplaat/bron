@@ -16,6 +16,8 @@ use crate::metadata::{dos_timestamp, extra_timestamp};
 
 mod metadata;
 mod write;
+#[cfg(unix)]
+pub use write::write_directory;
 pub use write::{append_file, append_stored_file};
 
 const MAX_UNCOMPRESSED_SIZE: usize = 128 * 1024 * 1024;
@@ -311,6 +313,16 @@ impl<R: Read + Seek> ZipArchive<R> {
     /// Returns `true` if the archive has no entries.
     pub const fn is_empty(&self) -> bool {
         self.entries.is_empty()
+    }
+
+    /// Reads the first entry with the given name.
+    pub fn by_name(&mut self, name: &str) -> Result<ZipFile, ZipError> {
+        let index = self
+            .entries
+            .iter()
+            .position(|entry| entry.name == name)
+            .ok_or(ZipError::FileNotFound)?;
+        self.by_index(index)
     }
 
     /// Returns the entry at the given index.

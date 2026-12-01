@@ -101,6 +101,8 @@ impl Xtask {
             "check-rust" => self.check_rust(),
             "check-e2e" => self.check_e2e(),
             "check-macos-examples" => self.check_macos_examples(),
+            "check-portable-builds" => self.check_portable_builds(),
+            "check-console-builds" => self.check_console_builds(),
             "check-others" => self.check_others(),
             "configure-vscode" => self.configure_vscode(),
             "coverage" => self.coverage(),
@@ -132,6 +134,10 @@ impl Xtask {
         println!("  check-rust       Format, lint, and test Rust code");
         println!("  check-e2e        Run PlaatNotes browser tests");
         println!("  check-macos-examples      Build native macOS examples");
+        println!(
+            "  check-portable-builds     Build assembly examples and XP drivers, and test the v86 guest library"
+        );
+        println!("  check-console-builds      Build console examples without launching emulators");
         println!(
             "  check-others     Build the Bastiaan website, examples, and games, and run console tests"
         );

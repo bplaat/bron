@@ -11,7 +11,7 @@ edition = "2024"
  * SPDX-License-Identifier: MIT
  */
 
-//! Builds the Wii U toolchain in the repository target/wiiu-toolchain/: fetches wut, wut-tools,
+//! Builds the Wii U toolchain in the repository target/wiiu-toolchain/: fetches wut,
 //! picolibc, libogc's matrix math, LLVM's compiler-rt and decaf-emu's latte-assembler to src/,
 //! applies patches/<name>/ and builds libwut.a with the import stubs of the system libraries, libwhb
 //! and wutpicolibc, picolibc (the C library) in sysroot/, libogc's paired single matrix math in
@@ -67,14 +67,6 @@ const WUT: Repo = Repo {
     commit: "2016e429c16dab366d902455b43f21ccb520e23d",
     sparse: &[],
     submodules: &[],
-};
-const WUT_TOOLS: Repo = Repo {
-    name: "wut-tools",
-    url: "https://github.com/devkitPro/wut-tools.git",
-    version: "v1.3.5",
-    commit: "07bc2575c5dc018d45e1af8800d00f12b67cb385",
-    sparse: &[],
-    submodules: &["libraries/fmt", "libraries/excmd"],
 };
 const PICOLIBC: Repo = Repo {
     name: "picolibc",
@@ -378,8 +370,11 @@ impl Toolchain {
         // also record in the debug info
         env::set_current_dir(&toolchain_dir)
             .map_err(|error| format!("can't enter {}: {error}", toolchain_dir.display()))?;
-        let root_dir = fs::canonicalize(toolchain_dir.join("../.."))
-            .map_err(|error| format!("can't find the repository: {error}"))?;
+        let root_dir = toolchain_dir
+            .ancestors()
+            .nth(2)
+            .ok_or("can't find the repository root")?
+            .to_owned();
         let build_dir = root_dir.join("target/wiiu-toolchain");
         let src_dir = build_dir.join("src");
         let (llvm, lld) = find_llvm();
@@ -426,7 +421,7 @@ impl Toolchain {
             "all" => {
                 self.lock(lock)?;
                 self.fetch(Fetch::All)?;
-                for repo in [&WUT, &WUT_TOOLS, &PICOLIBC, &LIBOGC, &DECAF_EMU] {
+                for repo in [&WUT, &PICOLIBC, &LIBOGC, &DECAF_EMU] {
                     self.patch(repo.name, repo.commit)?;
                 }
                 self.build_picolibc()?;
@@ -530,6 +525,11 @@ impl Toolchain {
         ]
     }
 
+    fn host_tool(&self, name: &str) -> PathBuf {
+        self.bin_dir
+            .join(format!("{name}{}", env::consts::EXE_SUFFIX))
+    }
+
     /// Writes the LLVM tools for wiiu.mk, only when they changed
     fn write_env_mk(&self) -> Result {
         let path = self.build_dir.join("env.mk");
@@ -588,14 +588,7 @@ impl Toolchain {
         create_dir(&self.src_dir)?;
         let mut repos = Vec::new();
         if mode != Fetch::Cemu {
-            repos.extend([
-                &WUT,
-                &WUT_TOOLS,
-                &PICOLIBC,
-                &LIBOGC,
-                &COMPILER_RT,
-                &DECAF_EMU,
-            ]);
+            repos.extend([&WUT, &PICOLIBC, &LIBOGC, &COMPILER_RT, &DECAF_EMU]);
         }
         if mode != Fetch::All {
             repos.extend([&CEMU, &FMT, &PUGIXML]);
@@ -801,15 +794,7 @@ impl Toolchain {
 
     /// Writes the commits on top of upstream back to patches/<name>/ for every patched repo
     fn export_patches(&self) -> Result {
-        for name in [
-            "wut",
-            "wut-tools",
-            "picolibc",
-            "libogc",
-            "decaf-emu",
-            "cemu",
-            "rust-std",
-        ] {
+        for name in ["wut", "picolibc", "libogc", "decaf-emu", "cemu", "rust-std"] {
             let dir = self.src_dir.join(name);
             // Cemu and Rust are only there once the cemu or std command ran
             if matches!(name, "cemu" | "rust-std") && !dir.is_dir() {
@@ -991,7 +976,7 @@ skip_sanity_check = true
             .chunks(jobs)
         {
             let compiles = batch.iter().map(|(source, object)| {
-                Command::new("c++")
+                host_cxx()
                     .args(flags)
                     .arg("-c")
                     .arg(source)
@@ -1004,11 +989,11 @@ skip_sanity_check = true
         if failed {
             return Err(format!("Failed to compile {program}"));
         }
-        run(Command::new("c++")
+        run(host_cxx()
             .args(&objects)
             .args(link_flags)
             .arg("-o")
-            .arg(self.bin_dir.join(program)))
+            .arg(self.host_tool(program)))
         .map_err(|_| format!("Failed to link {program}"))
     }
 
@@ -1019,11 +1004,7 @@ skip_sanity_check = true
         let cafe = self.src(&WUT).join("cafe");
         if !outdated(
             &self.lib_dir.join("imports.ld"),
-            &[
-                self.bin_dir.join("rplimportgen"),
-                cafe.clone(),
-                self.script(),
-            ],
+            &[self.host_tool("rplimportgen"), cafe.clone(), self.script()],
         ) {
             return Ok(());
         }
@@ -1037,7 +1018,7 @@ skip_sanity_check = true
                 .file_stem()
                 .expect("def file has a name")
                 .to_string_lossy();
-            run(Command::new(self.bin_dir.join("rplimportgen"))
+            run(Command::new(self.host_tool("rplimportgen"))
                 .arg(&def)
                 .arg(imports_dir.join(format!("{name}.S")))
                 .arg(imports_dir.join(format!("{name}.ld")))
@@ -1115,75 +1096,73 @@ skip_sanity_check = true
         Ok(())
     }
 
-    /// elf2rpl and rplimportgen from wut-tools, latte-assembler from decaf-emu and our
-    /// crates/gtxconv/ and crates/wuhbtool/ run on the host
+    /// Builds the Rust host tools and decaf-emu's Latte assembler.
     fn build_tools(&self) -> Result {
         create_dir(&self.bin_dir)?;
-        for tool in ["gtxconv", "wuhbtool"] {
-            let root = &self.root_dir;
-            if !outdated(
-                &self.bin_dir.join(tool),
-                &[
-                    self.toolchain_dir.join("crates").join(tool),
-                    root.join("lib/graphics/image"),
-                    root.join("lib/data/deflate"),
-                    root.join("lib/data/gzip"),
-                    root.join("Cargo.toml"),
-                    root.join("Cargo.lock"),
-                    root.join("rust-toolchain.toml"),
-                    root.join(".cargo/config.toml"),
-                ],
-            ) {
-                continue;
-            }
-            msg(&format!("Building {tool}"));
-            // The tools build with the workspace's toolchain, not the nightly this script runs with
+        let root = &self.root_dir;
+        let tools = ["elf2rpl", "rplimportgen", "gtxconv", "wuhbtool"];
+        let inputs = [
+            self.toolchain_dir.join("crates/rpl-tools"),
+            self.toolchain_dir.join("crates/gtxconv"),
+            self.toolchain_dir.join("crates/wuhbtool"),
+            root.join("lib/graphics/image"),
+            root.join("lib/data/crc"),
+            root.join("lib/data/deflate"),
+            root.join("lib/data/gzip"),
+            root.join("Cargo.toml"),
+            root.join("Cargo.lock"),
+            root.join("rust-toolchain.toml"),
+            root.join(".cargo/config.toml"),
+        ];
+        if tools
+            .iter()
+            .any(|tool| outdated(&self.host_tool(tool), &inputs))
+        {
+            msg("Building elf2rpl, rplimportgen, gtxconv, and wuhbtool");
+            // Use the workspace toolchain and host target even when called from a cross build.
             let mut cargo = Command::new("cargo");
             for variable in CARGO_BUILD_VARIABLES {
                 cargo.env_remove(variable);
             }
             run(cargo
-                .args(["build", "-q", "--release", "-p", tool, "--manifest-path"])
+                .args([
+                    "build",
+                    "-q",
+                    "--release",
+                    "--locked",
+                    "-p",
+                    "rpl-tools",
+                    "-p",
+                    "gtxconv",
+                    "-p",
+                    "wuhbtool",
+                    "--manifest-path",
+                ])
                 .arg(root.join("Cargo.toml"))
                 .arg("--target-dir")
-                .arg(root.join("target")))
-            .map_err(|_| format!("Failed to build {tool}"))?;
-            let program = self.bin_dir.join(tool);
-            _ = fs::remove_file(&program);
-            copy(&root.join("target/release").join(tool), &program)?;
-        }
-
-        let tools = self.src(&WUT_TOOLS);
-        let tools_inputs = [tools.join(".patched"), tools.join("src")];
-        if outdated(&self.bin_dir.join("elf2rpl"), &tools_inputs) {
-            msg("Building elf2rpl");
-            run(Command::new("c++")
-                .args(["-std=c++17", "-O2", "-w", "-DFMT_HEADER_ONLY"])
-                .args(include_flags(&[
-                    tools.join("src/common"),
-                    tools.join("libraries/excmd/src"),
-                    tools.join("libraries/fmt/include"),
-                ]))
-                .arg(tools.join("src/elf2rpl/main.cpp"))
-                .arg("-lz")
-                .arg("-o")
-                .arg(self.bin_dir.join("elf2rpl")))
-            .map_err(|_| "Failed to build elf2rpl".to_owned())?;
-        }
-        if outdated(&self.bin_dir.join("rplimportgen"), &tools_inputs) {
-            msg("Building rplimportgen");
-            run(Command::new("c++")
-                .args(["-std=c++17", "-O2", "-w"])
-                .args(include_flags(&[tools.join("src/common")]))
-                .arg(tools.join("src/rplimportgen/rplimportgen.cpp"))
-                .arg("-o")
-                .arg(self.bin_dir.join("rplimportgen")))
-            .map_err(|_| "Failed to build rplimportgen".to_owned())?;
+                .arg(root.join("target")))?;
+            for tool in tools {
+                let program = self.host_tool(tool);
+                let staged = program.with_extension("part");
+                copy(
+                    &root
+                        .join("target/release")
+                        .join(program.file_name().expect("tool has a name")),
+                    &staged,
+                )?;
+                // Cargo may reuse an executable older than one of the checked inputs.
+                File::options()
+                    .write(true)
+                    .open(&staged)
+                    .and_then(|file| file.set_modified(SystemTime::now()))
+                    .map_err(|error| format!("can't update {}: {error}", staged.display()))?;
+                rename(&staged, &program)?;
+            }
         }
 
         let decaf = self.src(&DECAF_EMU);
         if !outdated(
-            &self.bin_dir.join("latte-assembler"),
+            &self.host_tool("latte-assembler"),
             &[decaf.join(".patched"), decaf.join("tools"), self.script()],
         ) {
             return Ok(());
@@ -1414,7 +1393,7 @@ skip_sanity_check = true
             "{}.rpx",
             elf_path.strip_suffix(".elf").unwrap_or(&elf_path)
         ));
-        run(Command::new(self.bin_dir.join("elf2rpl"))
+        run(Command::new(self.host_tool("elf2rpl"))
             .arg(&elf)
             .arg(&rpx)
             .stdout(Stdio::null()))?;
@@ -1444,32 +1423,14 @@ skip_sanity_check = true
                 "Usage: make.rs bundle <program.rpx> <meta folder> <output.wuhb>".to_owned(),
             );
         };
-        let meta = Path::new(meta);
-        let ini = read_to_string(&self.cwd.join(meta).join("meta.ini"))?;
-        let value = |key: &str| {
-            ini.lines()
-                .find_map(|line| line.trim_end_matches('\r').strip_prefix(&format!("{key}=")))
-                .unwrap_or_default()
-                .to_owned()
-        };
-        let mut wuhbtool = Command::new(self.bin_dir.join("wuhbtool"));
-        wuhbtool
-            .current_dir(&self.cwd)
-            .arg(rpx)
-            .arg(output)
-            .arg(format!("--name={}", value("longname")))
-            .arg(format!("--short-name={}", value("shortname")))
-            .arg(format!("--author={}", value("author")));
-        for (image, flag) in [
-            ("icon.png", "--icon"),
-            ("tv.png", "--tv-image"),
-            ("drc.png", "--drc-image"),
-        ] {
-            if self.cwd.join(meta).join(image).is_file() {
-                wuhbtool.arg(format!("{flag}={}", path_string(&meta.join(image))));
-            }
-        }
-        exit_with(&mut wuhbtool)
+        exit_with(
+            Command::new(self.host_tool("wuhbtool"))
+                .current_dir(&self.cwd)
+                .arg(rpx)
+                .arg(output)
+                .arg("--meta")
+                .arg(meta),
+        )
     }
 
     // MARK: Test
@@ -1481,8 +1442,9 @@ skip_sanity_check = true
             self.lock(&mut lock)?;
             self.fetch(Fetch::Test)?;
             self.build_cemu()?;
+            self.run("all", &mut lock)?;
         }
-        let cemu_runner = self.bin_dir.join("cemu-runner");
+        let cemu_runner = self.host_tool("cemu-runner");
         run(Command::new("make")
             .arg("-C")
             .arg(self.toolchain_dir.join("test/c"))
@@ -1500,7 +1462,7 @@ skip_sanity_check = true
         let sdcard = user.0.join("rust/sdcard");
         create_dir(&sdcard)?;
         let rpx = sdcard.join("boot.rpx");
-        run(Command::new(self.bin_dir.join("elf2rpl"))
+        run(Command::new(self.host_tool("elf2rpl"))
             .arg(
                 self.toolchain_dir
                     .join("test/rust/target/powerpc-nintendo-wiiu/release/wiiu-std-test.elf"),
@@ -1608,10 +1570,8 @@ fn find_llvm() -> (String, String) {
         .filter(|dir| has(dir, "ld.lld"))
         .map(|dir| path_string(&dir.join(format!("ld.lld{}", env::consts::EXE_SUFFIX))))
         .next()
-        .unwrap_or_else(|| "ld.lld".to_owned());
-    let llvm = llvm.map_or_else(String::new, |bin| {
-        format!("{}{}", path_string(&bin), std::path::MAIN_SEPARATOR)
-    });
+        .unwrap_or_else(|| format!("ld.lld{}", env::consts::EXE_SUFFIX));
+    let llvm = llvm.map_or_else(String::new, |bin| format!("{}/", path_string(&bin)));
     (llvm, lld)
 }
 
@@ -1630,6 +1590,13 @@ fn brew_prefix(formula: &str) -> Option<PathBuf> {
 }
 
 // MARK: Helpers
+
+fn host_cxx() -> Command {
+    Command::new(
+        env::var_os("HOST_CXX")
+            .unwrap_or_else(|| if cfg!(windows) { "clang++" } else { "c++" }.into()),
+    )
+}
 
 /// Keeps the lock outside the build directory so it also protects clean.
 fn lock_build(build_dir: &Path) -> Result<File> {
@@ -1814,7 +1781,11 @@ fn file_name(path: &Path) -> String {
 }
 
 fn path_string(path: &Path) -> String {
-    path.display().to_string()
+    if cfg!(windows) {
+        path.to_string_lossy().replace('\\', "/")
+    } else {
+        path.display().to_string()
+    }
 }
 
 fn create_dir(dir: &Path) -> Result {

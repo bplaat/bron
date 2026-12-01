@@ -6,7 +6,7 @@ Aroma environment shows on the Wii U Menu like an installed title.
 
 ## Getting started
 
-The command line is the same as devkitPro's:
+The command line accepts devkitPro's options:
 
 ```sh
 wuhbtool cube.rpx cube.wuhb --name="Cube" --author="Bastiaan" \
@@ -19,6 +19,8 @@ wuhbtool cube.rpx cube.wuhb --name="Cube" --author="Bastiaan" \
   image our [image](../../../../lib/graphics/image) crate reads works, other sizes are resized with
   a warning
 - `--content` adds a directory as `content/`, which the program reads at runtime
+- `--meta` reads `meta.ini` and any `icon.png`, `tv.png`, and `drc.png` in the given directory.
+  Explicit options override the corresponding metadata values.
 
 Or use the library, for example from a build script:
 

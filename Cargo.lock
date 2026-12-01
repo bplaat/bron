@@ -437,6 +437,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "elf2dol"
+version = "0.1.0"
+
+[[package]]
 name = "embedded-io"
 version = "0.4.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1254,6 +1258,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "rpl-tools"
+version = "0.1.0"
+dependencies = [
+ "crc",
+ "deflate",
+]
+
+[[package]]
 name = "rusb"
 version = "0.9.4+patch"
 dependencies = [
@@ -1836,11 +1848,13 @@ name = "xtask"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "base64",
  "build-utils",
  "directories",
  "regex",
  "serde",
  "serde_json",
+ "zip",
 ]
 
 [[package]]

@@ -1,8 +1,8 @@
 # Wii Toolchain
 
 Everything the [Wii examples](../../examples/wii/) share to build Wii programs with plain clang and lld, without devkitPro.
-`make.rs` builds the toolchain in the repository root's `target/wii-toolchain/`. The C
-Makefiles and `make.rs cargo` build it before building a project.
+`make.rs` builds the toolchain in the repository root's `target/wii-toolchain/`. Prepare
+it before running Make for a C project. `make.rs cargo` prepares it automatically.
 
 - Clones upstream [libogc](https://github.com/devkitPro/libogc) v2.11.0 and applies
   `patches/libogc/` as commits, then builds the parts we use (listed in `make.rs`) to
@@ -16,9 +16,9 @@ Makefiles and `make.rs cargo` build it before building a project.
   `patches/libdvm/`, then builds it with [fatfs-mod](https://github.com/devkitPro/fatfs-mod)
   v0.15.3 to `../../target/wii-toolchain/lib/libdvm.a`, the FAT driver for SD card files
 - Clones devkitPro's [gamecube-tools](https://github.com/devkitPro/gamecube-tools) v1.0.7 and
-  builds `elf2dol` (`.elf` to `.dol`) and `gcdsptool`, which assembles libogc's AESND mixer for
+  builds `gcdsptool`, which assembles libogc's AESND mixer for
   the DSP that the audio of `libogc.a` loads
-- Builds our [gxtexconv](crates/gxtexconv) with Cargo to `../../target/wii-toolchain/bin/gxtexconv`
+- Builds [elf2dol](crates/elf2dol) and [gxtexconv](crates/gxtexconv) with Cargo
 - Checks out only the builtins of LLVM's [compiler-rt](https://github.com/llvm/llvm-project/tree/main/compiler-rt/lib/builtins)
   llvmorg-23.1.3 and builds the 64-bit integer math and conversions the PowerPC 750 can't do in
   instructions to `../../target/wii-toolchain/lib/libcompiler-rt.a`, the C examples link it (Rust has its own)
@@ -51,7 +51,7 @@ Install the host dependencies listed in the [examples README](../../examples/wii
 Downloaded sources, compiled libraries and host tools stay in the repository root's ignored `target/wii-toolchain/` folder:
 upstream sources in `src/`, libraries in `lib/`, host tools in `bin/`, intermediate files in `build/` and picolibc in `sysroot/`.
 
-C projects include `wii.mk` from their Makefile. Rust projects use the toolchain's `make.rs cargo`
+C projects include `wii.mk` from their Makefile. Build the toolchain once with `make.rs` before invoking Make. Cargo builds the [Wii DOL converter](crates/elf2dol) and texture converter for the host. Rust projects use the toolchain's `make.rs cargo`
 and access libogc and picolibc through `crates/libogc-sys`. Each project keeps its build
 output in `target/`.
 

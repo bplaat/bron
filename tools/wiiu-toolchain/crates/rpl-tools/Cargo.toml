@@ -1,0 +1,15 @@
+[package]
+name = "rpl-tools"
+version = "0.1.0"
+authors.workspace = true
+edition.workspace = true
+license = "GPL-2.0-only"
+publish = false
+repository.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+crc = "3"
+deflate = { path = "../../../../lib/data/deflate" }

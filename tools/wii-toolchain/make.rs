@@ -311,8 +311,11 @@ struct Toolchain {
 impl Toolchain {
     fn new() -> Result<Self> {
         let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-        let root_dir = fs::canonicalize(dir.join("../.."))
-            .map_err(|error| format!("can't find the repository: {error}"))?;
+        let root_dir = dir
+            .ancestors()
+            .nth(2)
+            .ok_or("can't find the repository root")?
+            .to_owned();
         let build_dir = root_dir.join("target/wii-toolchain");
         let (llvm, lld) = find_llvm();
         Ok(Self {
@@ -531,9 +534,7 @@ impl Toolchain {
         let elf =
             fs::canonicalize(program).map_err(|error| format!("can't find {program}: {error}"))?;
         let dol = elf.with_extension("dol");
-        run(Command::new(self.bin_dir.join("elf2dol"))
-            .arg(&elf)
-            .arg(&dol))?;
+        run(Command::new(self.host_tool("elf2dol")).arg(&elf).arg(&dol))?;
         let dolphin = env::var_os("DOLPHIN").map_or_else(default_dolphin, PathBuf::from);
         status_code(
             Command::new(dolphin)
@@ -553,6 +554,11 @@ impl Toolchain {
         ] {
             println!("export {name}='{value}'");
         }
+    }
+
+    fn host_tool(&self, name: &str) -> PathBuf {
+        self.bin_dir
+            .join(format!("{name}{}", env::consts::EXE_SUFFIX))
     }
 
     /// The LLVM tools for wii.mk, only written when they change
@@ -954,7 +960,7 @@ skip_sanity_check = true
     /// includes it as a C array that the DSP loads its code from
     fn build_dsp_mixer(&self) -> Result {
         let tools = self.repo_dir(&TOOLS);
-        let gcdsptool = self.bin_dir.join("gcdsptool");
+        let gcdsptool = self.host_tool("gcdsptool");
         let header = self.build_dir.join("include/aesnd_dsp_mixer_bin.h");
         let mixer = self.repo_dir(&LIBOGC).join("libaesnd/dspcode/dspmixer.s");
         if outdated(
@@ -963,7 +969,7 @@ skip_sanity_check = true
         ) {
             msg("Building gcdsptool");
             create_dir(&self.bin_dir)?;
-            run(Command::new("c++")
+            run(host_cxx()
                 .current_dir(&self.dir)
                 .args(["-O2", "-w"])
                 .arg(format!("-DPACKAGE_VERSION=\"{}\"", TOOLS.version))
@@ -1079,79 +1085,82 @@ skip_sanity_check = true
         Ok(())
     }
 
-    /// elf2dol from gamecube-tools and our crates/gxtexconv run on the host
+    /// Builds and stages the Cargo tools that run on the host.
     fn build_tools(&self) -> Result {
-        let tools = self.repo_dir(&TOOLS);
-        create_dir(&self.bin_dir)?;
-        let elf2dol = self.bin_dir.join("elf2dol");
-        if outdated(&elf2dol, &[&tools.join("elftool")]) {
-            msg("Building elf2dol");
-            run(Command::new("cc")
-                .current_dir(&self.dir)
-                .arg("-O2")
-                .arg(tools.join("elftool/elf2dol.c"))
-                .arg("-o")
-                .arg(&elf2dol))?;
-        }
-        let gxtexconv = self.bin_dir.join("gxtexconv");
         let root = &self.root_dir;
-        if outdated(
-            &gxtexconv,
-            &[
-                &self.dir.join("crates/gxtexconv"),
-                &root.join("lib/graphics/image"),
-                &root.join("lib/data/deflate"),
-                &root.join("Cargo.toml"),
-                &root.join("Cargo.lock"),
-                &root.join("rust-toolchain.toml"),
-                &root.join(".cargo/config.toml"),
-            ],
-        ) {
-            msg("Building gxtexconv");
-            // This script runs under the nightly Cargo of its shebang, maybe started by a Cargo
-            // build, so leave out its toolchain, target and profiles for the workspace's own
-            let mut command = Command::new("cargo");
-            for variable in [
-                "RUSTUP_TOOLCHAIN",
-                "RUSTC",
-                "RUSTC_WRAPPER",
-                "RUSTC_WORKSPACE_WRAPPER",
-                "CARGO_ENCODED_RUSTFLAGS",
-                "CARGO_BUILD_TARGET",
-                "CARGO_BUILD_BUILD_DIR",
-                "CARGO_UNSTABLE_BUILD_STD",
-                "CARGO_UNSTABLE_JSON_TARGET_SPEC",
-                "__CARGO_TESTS_ONLY_SRC_ROOT",
-                "CARGO_PROFILE_RELEASE_OPT_LEVEL",
-                "CARGO_PROFILE_RELEASE_PANIC",
-                "CARGO_PROFILE_RELEASE_LTO",
-                "CARGO_PROFILE_RELEASE_CODEGEN_UNITS",
-                "CARGO_PROFILE_RELEASE_STRIP",
-                "CARGO_PROFILE_RELEASE_BUILD_OVERRIDE_OPT_LEVEL",
-            ] {
-                command.env_remove(variable);
-            }
-            run(command
-                .args([
-                    "build",
-                    "-q",
-                    "--release",
-                    "-p",
-                    "gxtexconv",
-                    "--manifest-path",
-                ])
-                .arg(root.join("Cargo.toml"))
-                .arg("--target-dir")
-                .arg(root.join("target")))
-            .map_err(|_| "Failed to build gxtexconv".to_owned())?;
-            _ = fs::remove_file(&gxtexconv);
+        let tools = ["elf2dol", "gxtexconv"];
+        let inputs = [
+            self.dir.join("crates/elf2dol"),
+            self.dir.join("crates/gxtexconv"),
+            root.join("lib/graphics/image"),
+            root.join("lib/data/deflate"),
+            root.join("Cargo.toml"),
+            root.join("Cargo.lock"),
+            root.join("rust-toolchain.toml"),
+            root.join(".cargo/config.toml"),
+        ];
+        let inputs = inputs.iter().map(PathBuf::as_path).collect::<Vec<_>>();
+        if tools
+            .iter()
+            .all(|tool| !outdated(&self.host_tool(tool), &inputs))
+        {
+            return Ok(());
+        }
+        msg("Building elf2dol and gxtexconv");
+        create_dir(&self.bin_dir)?;
+        // Use the workspace toolchain and host target even when called from a cross build.
+        let mut command = Command::new("cargo");
+        for variable in [
+            "RUSTUP_TOOLCHAIN",
+            "RUSTC",
+            "RUSTC_WRAPPER",
+            "RUSTC_WORKSPACE_WRAPPER",
+            "CARGO_ENCODED_RUSTFLAGS",
+            "CARGO_BUILD_TARGET",
+            "CARGO_BUILD_BUILD_DIR",
+            "CARGO_UNSTABLE_BUILD_STD",
+            "CARGO_UNSTABLE_JSON_TARGET_SPEC",
+            "__CARGO_TESTS_ONLY_SRC_ROOT",
+            "CARGO_PROFILE_RELEASE_OPT_LEVEL",
+            "CARGO_PROFILE_RELEASE_PANIC",
+            "CARGO_PROFILE_RELEASE_LTO",
+            "CARGO_PROFILE_RELEASE_CODEGEN_UNITS",
+            "CARGO_PROFILE_RELEASE_STRIP",
+            "CARGO_PROFILE_RELEASE_BUILD_OVERRIDE_OPT_LEVEL",
+        ] {
+            command.env_remove(variable);
+        }
+        run(command
+            .args([
+                "build",
+                "-q",
+                "--release",
+                "--locked",
+                "-p",
+                "elf2dol",
+                "-p",
+                "gxtexconv",
+                "--manifest-path",
+            ])
+            .arg(root.join("Cargo.toml"))
+            .arg("--target-dir")
+            .arg(root.join("target")))?;
+        for tool in tools {
+            let program = self.host_tool(tool);
+            let staged = program.with_extension("part");
             copy(
-                &root.join(format!(
-                    "target/release/gxtexconv{}",
-                    env::consts::EXE_SUFFIX
-                )),
-                &gxtexconv,
+                &root
+                    .join("target/release")
+                    .join(program.file_name().expect("tool has a name")),
+                &staged,
             )?;
+            // Cargo may reuse an executable older than one of the checked inputs.
+            File::options()
+                .write(true)
+                .open(&staged)
+                .and_then(|file| file.set_modified(SystemTime::now()))
+                .map_err(|error| format!("can't update {}: {error}", staged.display()))?;
+            rename(&staged, &program)?;
         }
         Ok(())
     }
@@ -1252,6 +1261,7 @@ skip_sanity_check = true
         self.lock()?;
         self.fetch("test")?;
         self.build_dolphin()?;
+        self.run("all")?;
         self.lock = None;
 
         let test_dir = self.dir.join("test");
@@ -1282,9 +1292,7 @@ skip_sanity_check = true
         ]))?;
         let elf = test_dir.join("rust/target/powerpc-nintendo-wii/release/wii-std-test.elf");
         let dol = sd_dir.0.join("rust/boot.dol");
-        run(Command::new(self.bin_dir.join("elf2dol"))
-            .arg(&elf)
-            .arg(&dol))?;
+        run(Command::new(self.host_tool("elf2dol")).arg(&elf).arg(&dol))?;
         msg("Running the Rust suite in Dolphin");
         run(Command::new(&runner)
             .arg("--sd")
@@ -1374,11 +1382,15 @@ fn find_llvm() -> (String, String) {
         .into_iter()
         .find(|dir| has(dir, "ld.lld"))
         .map_or_else(
-            || "ld.lld".to_owned(),
-            |dir| dir.join("ld.lld").display().to_string(),
+            || format!("ld.lld{}", env::consts::EXE_SUFFIX),
+            |dir| {
+                dir.join(format!("ld.lld{}", env::consts::EXE_SUFFIX))
+                    .to_string_lossy()
+                    .replace('\\', "/")
+            },
         );
     let llvm = llvm_dir.map_or_else(String::new, |dir| {
-        format!("{}{}", dir.display(), std::path::MAIN_SEPARATOR)
+        format!("{}/", dir.to_string_lossy().replace('\\', "/"))
     });
     (llvm, lld)
 }
@@ -1458,6 +1470,13 @@ impl Drop for TempDir {
 }
 
 // MARK: Helpers
+
+fn host_cxx() -> Command {
+    Command::new(
+        env::var_os("HOST_CXX")
+            .unwrap_or_else(|| if cfg!(windows) { "clang++" } else { "c++" }.into()),
+    )
+}
 
 fn msg(message: &str) {
     println!("\x1b[1;34m[toolchain]\x1b[0m {message}");

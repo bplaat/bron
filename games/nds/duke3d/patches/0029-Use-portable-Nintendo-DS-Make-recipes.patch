@@ -1,0 +1,21 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Bastiaan van der Plaat <bastiaan.v.d.plaat@gmail.com>
+Date: Tue, 1 Dec 2026 15:41:48 +0100
+Subject: [PATCH] Use portable Nintendo DS Make recipes
+
+---
+ Makefile.nds | 3 +--
+ 1 file changed, 1 insertion(+), 2 deletions(-)
+
+diff --git a/Makefile.nds b/Makefile.nds
+index b27bab7..0679103 100644
+--- a/Makefile.nds
++++ b/Makefile.nds
+@@ -36,6 +36,5 @@ $(BUILD)/nds/duke3d_nds.o: CFLAGS := -I$(TOOLCHAIN_TARGET)/src/libdvm/include $(
+ 
+ $(BUILD)/%.arm.o: CFLAGS += -marm
+ 
+-$(BUILD)/%.arm.o: %.c
+-	@mkdir -p $(dir $@)
++$(BUILD)/%.arm.o: %.c | $$(@D)/
+ 	$(CC) $(CFLAGS) -MMD -MP -c $< -o $@

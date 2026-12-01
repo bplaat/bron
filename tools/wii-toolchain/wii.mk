@@ -6,19 +6,21 @@
 # Then `make` builds $(BUILD)/$(NAME).dol from src/*.c and `make run` starts it in Dolphin.
 
 TOOLCHAIN := $(patsubst %/,%,$(dir $(lastword $(MAKEFILE_LIST))))
-TOOLCHAIN_SCRIPT := cargo +nightly-2026-11-14 -Zscript "$(TOOLCHAIN)/make.rs"
+include $(TOOLCHAIN)/../console.mk
 TOOLCHAIN_BUILD := $(abspath $(TOOLCHAIN)/../../target/wii-toolchain)
 TOOLCHAIN_LIB := $(TOOLCHAIN_BUILD)/lib
 BUILD ?= target
 LIBOGC := $(TOOLCHAIN_BUILD)/src/libogc
-ELF2DOL := $(TOOLCHAIN_BUILD)/bin/elf2dol
-GXTEXCONV := $(TOOLCHAIN_BUILD)/bin/gxtexconv
+ELF2DOL := $(TOOLCHAIN_BUILD)/bin/elf2dol$(EXE_SUFFIX)
+GXTEXCONV := $(TOOLCHAIN_BUILD)/bin/gxtexconv$(EXE_SUFFIX)
 
-# The toolchain script finds LLVM (Apple's clang can't target PowerPC) and writes it to env.mk,
-# without it make runs the script first and then reads the makefiles again
+# Use the LLVM paths recorded during toolchain setup or supplied to make.
+ifneq ($(MAKECMDGOALS),clean)
 -include $(TOOLCHAIN_BUILD)/env.mk
-CC := $(LLVM)clang
-LD := $(LLD)
+endif
+CC := "$(LLVM)clang$(EXE_SUFFIX)"
+LLD ?= ld.lld$(EXE_SUFFIX)
+LD := "$(LLD)"
 
 # The Wii has a PowerPC 750 CPU and there is no OS, so no standard library from the host.
 # All code is optimized for size, like the Rust examples (opt-level = "s").
@@ -37,24 +39,20 @@ $(BUILD)/$(NAME).dol: $(BUILD)/$(NAME).elf $(ELF2DOL)
 $(BUILD)/$(NAME).elf: $(OBJECTS) $(LIBRARIES) $(TOOLCHAIN)/wii.ld
 	$(LD) -T $(TOOLCHAIN)/wii.ld --gc-sections $(OBJECTS) $(LIBRARIES) -o $@
 
-$(BUILD)/%.o: src/%.c | $(TOOLCHAIN_LIB)/libogc.a
-	@mkdir -p $(dir $@)
+$(BUILD)/%.o: src/%.c | $(BUILD)
 	$(CC) $(CFLAGS) -MMD -MP -c $< -o $@
 
-# The toolchain script knows itself when it needs to rebuild, one run builds all libraries
-$(TOOLCHAIN_BUILD)/env.mk:
-	@$(TOOLCHAIN_SCRIPT)
-$(TOOLCHAIN_LIB)/libogc.a: FORCE
-	@$(TOOLCHAIN_SCRIPT)
-$(TOOLCHAIN_LIB)/libdvm.a $(TOOLCHAIN_BUILD)/sysroot/lib/libc.a $(TOOLCHAIN_LIB)/libcompiler-rt.a \
-	$(ELF2DOL) $(GXTEXCONV): $(TOOLCHAIN_LIB)/libogc.a ;
+$(BUILD):
+	@$(call mkdir,$@)
 
-run: $(BUILD)/$(NAME).elf
-	$(TOOLCHAIN_SCRIPT) run $<
+DOLPHIN ?= $(or $(wildcard /Applications/Dolphin.app/Contents/MacOS/Dolphin /usr/games/dolphin-emu),$(if $(EXE_SUFFIX),Dolphin.exe,dolphin-emu))
+
+run: $(BUILD)/$(NAME).dol
+	"$(DOLPHIN)" "--exec=$<"
 
 clean:
-	rm -rf $(BUILD)
+	$(call rmdir,$(BUILD))
 
-.PHONY: run clean FORCE
+.PHONY: run clean
 
 -include $(OBJECTS:.o=.d)

@@ -180,13 +180,11 @@ fn main() -> ExitCode {
         build_dir: dir.join("target"),
         assets_dir: dir.join("assets"),
         src_dir: dir.join(format!("target/{}", src_name())),
-        toolchain_dir: match fs::canonicalize(dir.join("../../../tools/nds-toolchain")) {
-            Ok(toolchain_dir) => toolchain_dir,
-            Err(error) => {
-                eprintln!("\x1b[1;31m[{NAME}]\x1b[0m can't find the toolchain: {error}");
-                return ExitCode::FAILURE;
-            }
-        },
+        toolchain_dir: dir
+            .ancestors()
+            .nth(3)
+            .expect("port is in games/nds")
+            .join("tools/nds-toolchain"),
         dir,
     };
     let mut commands = env::args().skip(1).collect::<Vec<_>>();
@@ -244,11 +242,8 @@ impl Port {
         )?;
         if !self.src_dir.is_dir() {
             msg(&format!("Extracting {}", file_name(&archive)));
-            run(Command::new("tar")
-                .arg("-xf")
-                .arg(&archive)
-                .arg("-C")
-                .arg(&self.build_dir))?;
+            unpack_archive(&archive, &self.src_dir)
+                .map_err(|error| format!("can't extract {}: {error}", archive.display()))?;
         }
         fetch_assets(self)
     }
@@ -369,9 +364,21 @@ impl Port {
             .arg("-C")
             .arg(&make_dir)
             .args(["-f", "Makefile.nds", &format!("-j{jobs}")])
-            .arg(format!("TOOLCHAIN={}", self.toolchain_dir.display()))
-            .arg(format!("ICON={}", self.dir.join("icon.bmp").display()))
-            .arg(format!("NITRO_DIR={}", nitro.display())))?;
+            .arg(format!(
+                "TOOLCHAIN={}",
+                self.toolchain_dir.to_string_lossy().replace('\\', "/")
+            ))
+            .arg(format!(
+                "ICON={}",
+                self.dir
+                    .join("icon.bmp")
+                    .to_string_lossy()
+                    .replace('\\', "/")
+            ))
+            .arg(format!(
+                "NITRO_DIR={}",
+                nitro.to_string_lossy().replace('\\', "/")
+            )))?;
         copy(
             &make_dir.join(format!("{NAME}.nds")),
             &self.build_dir.join(format!("{NAME}.nds")),
@@ -505,6 +512,28 @@ fn save(dest: &Path, data: &[u8], sha256: Option<&str>) -> Result {
     let part = dest.with_file_name(format!("{name}.part"));
     fs::write(&part, data).map_err(|error| format!("can't write {}: {error}", part.display()))?;
     rename(&part, dest)
+}
+
+fn unpack_archive(path: &Path, destination: &Path) -> std::io::Result<()> {
+    // Publish the extracted source tree only after the archive has been read in full.
+    let parent = destination.parent().expect("source has a parent directory");
+    let staging = parent.join(format!(".source-{}", std::process::id()));
+    fs::create_dir(&staging)?;
+    let result = (|| {
+        let status = Command::new("tar")
+            .arg("-xf")
+            .arg(path)
+            .arg("-C")
+            .arg(&staging)
+            .status()?;
+        if !status.success() {
+            return Err(std::io::Error::other(format!("tar exited with {status}")));
+        }
+        let name = destination.file_name().expect("source has a name");
+        fs::rename(staging.join(name), destination)
+    })();
+    let cleanup = fs::remove_dir_all(staging);
+    result.and(cleanup)
 }
 
 fn sha256_file(path: &Path) -> Result<String> {
