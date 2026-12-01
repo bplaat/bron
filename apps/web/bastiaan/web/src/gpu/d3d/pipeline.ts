@@ -188,6 +188,20 @@ export const F = {
 // Bits of the point word, controls2.y
 export const P = { POINTS: 1, SPRITE: 2, SCALE: 4 };
 
+// A stage's operation and arguments 0 to 2. Like Wine, an operation that reads the texture of a stage without one
+// selects the current color instead.
+function operation(present: boolean, op: number, arg0: number, arg1: number, arg2: number) {
+    const texture = (arg: number) => (arg & 0xf) === TA.TEXTURE;
+    if (
+        !present &&
+        ((texture(arg1) && op !== TOP.SELECTARG2) ||
+            (texture(arg2) && op !== TOP.SELECTARG1) ||
+            (texture(arg0) && (op === TOP.MULTIPLYADD || op === TOP.LERP)))
+    )
+        return [TOP.SELECTARG1, 0, TA.CURRENT, TA.CURRENT];
+    return [op, arg0, arg1, arg2];
+}
+
 // Multiplies Direct3D's row vector matrices, a * b
 function multiply(a: Float32Array, b: Float32Array) {
     const out = new Float32Array(16);
@@ -320,19 +334,24 @@ export function fillUniforms(
         const flags = state.stage(i, TSS.TEXTURETRANSFORMFLAGS);
         const texgen = transformed ? 0 : (index >>> 16) & 0xff;
         const s = at + U.stages + i * 4;
-        u32[s] =
-            colorOp | ((state.stage(i, TSS.COLORARG1) & 0xff) << 8) | ((state.stage(i, TSS.COLORARG2) & 0xff) << 16);
-        u32[s + 1] = alphaOp | ((aarg1 & 0xff) << 8) | ((aarg2 & 0xff) << 16);
+        const present = textures[i]?.present ?? false;
+        const color = operation(
+            present,
+            colorOp,
+            state.stage(i, TSS.COLORARG0),
+            state.stage(i, TSS.COLORARG1),
+            state.stage(i, TSS.COLORARG2),
+        );
+        const alpha = operation(present, alphaOp, state.stage(i, TSS.ALPHAARG0), aarg1, aarg2);
+        u32[s] = color[0] | ((color[2] & 0xff) << 8) | ((color[3] & 0xff) << 16);
+        u32[s + 1] = alpha[0] | ((alpha[2] & 0xff) << 8) | ((alpha[3] & 0xff) << 16);
         u32[s + 2] =
             ((index & 0xff) | (texgen << 8) | ((flags & 0xff) << 16) | (flags & TTFF_PROJECTED ? 1 << 24 : 0)) >>> 0;
-        u32[s + 3] = (textures[i]?.present ? 1 : 0) | (textures[i]?.rgba ? 2 : 0);
+        // Without COLORKEYENABLE the keyed texels of a format without alpha are opaque again
+        const opaque = textures[i]?.keyed && !textures[i]?.alpha && !rs[RS.COLORKEYENABLE];
+        u32[s + 3] = (present ? 1 : 0) | (textures[i]?.rgba ? 2 : 0) | (opaque ? 4 : 0);
         u32.set(
-            [
-                state.stage(i, TSS.COLORARG0) & 0xff,
-                state.stage(i, TSS.ALPHAARG0) & 0xff,
-                state.stage(i, TSS.RESULTARG) & 0xf,
-                textures[i]?.cube ? 1 : 0,
-            ],
+            [color[1] & 0xff, alpha[1] & 0xff, state.stage(i, TSS.RESULTARG) & 0xf, textures[i]?.cube ? 1 : 0],
             at + U.stages2 + i * 4,
         );
         f32.set(

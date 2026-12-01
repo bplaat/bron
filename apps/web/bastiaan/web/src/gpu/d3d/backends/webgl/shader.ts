@@ -396,6 +396,7 @@ void main() {
         uint colorOp = s.x & 0xffu;
         if (isBump(colorOp)) continue;
         vec4 texel = tex[i];
+        if ((s.w & 4u) != 0u) texel.a = 1.0;
         // BUMPENVMAPLUMINANCE scales the next texel by L times the scale plus the offset, V8U8 maps have an L of 1
         if (i > 0u && (u.stages[i - 1u].x & 0xffu) == ${TOP.BUMPENVMAPLUMINANCE}u) {
             vec4 l = u.bump[2u * (i - 1u) + 1u];

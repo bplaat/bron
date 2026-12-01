@@ -28,7 +28,7 @@ import {
     V86_GPU_PUNT,
 } from '../protocol.ts';
 import type { Backend } from './backends/backend.ts';
-import { Context } from './context.ts';
+import { Context, RUNTIME_DX7 } from './context.ts';
 import { Dp2Error } from './dp2.ts';
 import { RENDER_STATES } from './state.ts';
 import { Surfaces, type D3dCpu } from './surfaces.ts';
@@ -100,8 +100,9 @@ export class D3dHost {
         if (op === GPU_OP_D3D_CONTEXT) {
             if (words.length < 6) return V86_GPU_INVALID;
             if (!this.backend) return V86_GPU_PUNT;
-            const [, id, local, pid, target, zbuffer] = words;
-            const context = new Context(id, local, pid, this.backend, this.surfaces);
+            // Captures of drivers before the runtime word have DirectX 7's filters
+            const [, id, local, pid, target, zbuffer, runtime = RUNTIME_DX7] = words;
+            const context = new Context(id, local, pid, runtime, this.backend, this.surfaces);
             context.target = target;
             context.zbuffer = zbuffer;
             this.contexts.set(id, context);

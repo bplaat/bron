@@ -342,15 +342,23 @@ for (const backend of BACKENDS) {
             });
 
             test('without COLORKEYENABLE keyed texels stay opaque under alpha blending', async ({ page }) => {
-                // The color key is decoded into the texels' alpha whether COLORKEYENABLE is on or not, and keyed
-                // textures count as having alpha, so MODULATE takes an alpha of 0 for them and blending drops them
-                test.fail();
                 const handle = await texture(page, P.GPU_FORMAT_RGB565, 1, 1, pixels16(0xf81f), 0xf81f);
                 const commands = legacy(handle).states(RS.COLORKEYENABLE, 0, ...blending);
                 const vertices = new Commands();
                 quad(vertices, FULL);
                 const pixel = await draw(page, strips(commands, 0, 1), FVF_TLVERTEX, vertices, 4);
                 expectColor(pixel(32, 32), 0xff00ff, 'the opaque texel of a texture without alpha');
+            });
+
+            test('the default stages without a texture take the diffuse color and alpha', async ({ page }) => {
+                // MODULATE and SELECTARG1 of a missing texture select the current color, like Wine does
+                const commands = new Commands()
+                    .clear(0xff000000, SIZE, SIZE)
+                    .states(RS.CULLMODE, CULL.NONE, RS.ZENABLE, 0, ...blending);
+                const vertices = new Commands();
+                quad(vertices, FULL, { diffuse: 0x80ffffff });
+                const pixel = await draw(page, strips(commands, 0, 1), FVF_TLVERTEX, vertices, 4);
+                expectColor(pixel(32, 32), 0x808080, 'white at half alpha over black');
             });
 
             test('an RGB565 render target with its Z buffer', async ({ page }) => {

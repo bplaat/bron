@@ -10,10 +10,10 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import type { Backend, Batch, Clear, Draw } from '../../../src/gpu/d3d/backends/backend.ts';
-import { Context } from '../../../src/gpu/d3d/context.ts';
+import { Context, RUNTIME_DX7, RUNTIME_DX8 } from '../../../src/gpu/d3d/context.ts';
 import { OP } from '../../../src/gpu/d3d/dp2.ts';
 import { decode } from '../../../src/gpu/d3d/formats.ts';
-import { CULL, RS, TA, TOP } from '../../../src/gpu/d3d/state.ts';
+import { CULL, RS, TA, TOP, TSS } from '../../../src/gpu/d3d/state.ts';
 import { Surfaces } from '../../../src/gpu/d3d/surfaces.ts';
 import {
     GPU_D3D_COLOR_KEY,
@@ -38,7 +38,7 @@ const handle = (address: number) => address + 1;
 // The word of a draw's uniforms where the stage words start
 const STAGES = 780;
 
-function setup({ target = GPU_FORMAT_RGB565, zbuffer = GPU_FORMAT_Z16 as number | null } = {}) {
+function setup({ target = GPU_FORMAT_RGB565, zbuffer = GPU_FORMAT_Z16 as number | null, runtime = RUNTIME_DX7 } = {}) {
     const surfaces = new Surfaces(d3dCpu(1 << 20));
     const register = (flags: number, format: number, address: number, bytes = 2) =>
         assert.ok(
@@ -55,11 +55,11 @@ function setup({ target = GPU_FORMAT_RGB565, zbuffer = GPU_FORMAT_Z16 as number 
             batches.push({ ...batch, uniforms: batch.uniforms.slice() });
         },
     } as unknown as Backend;
-    const context = new Context(1, 1, 0, backend, surfaces);
+    const context = new Context(1, 1, 0, runtime, backend, surfaces);
     context.target = handle(TARGET);
     context.zbuffer = zbuffer === null ? 0 : handle(ZBUFFER);
     const items = () => batches.flatMap((batch) => batch.passes.flatMap((pass) => pass.items));
-    return { surfaces, context, batches, items };
+    return { surfaces, backend, context, batches, items };
 }
 
 // Clears and returns what the backend got
@@ -312,15 +312,55 @@ describe('Direct3D context', () => {
         assert.deepEqual(stage0Alpha(GPU_FORMAT_RGB565), [TOP.SELECTARG2, TA.TEXTURE, TA.DIFFUSE]);
     });
 
-    test(
-        'DirectX 5 MODULATE takes the diffuse alpha of a color keyed texture without an alpha channel',
-        { todo: 'a color key counts as texture alpha, refrast looks at the pixel format only' },
-        () => {
-            const { surfaces, context, items, batches } = setup();
-            const level = { address: TEXTURE, pitch: 128, width: 64, height: 64 };
-            surfaces.register(surfaceCommand(GPU_D3D_TEXTURE | GPU_D3D_COLOR_KEY, GPU_FORMAT_RGB565, level));
-            const item = draw(context, items, [RS.TEXTUREHANDLE, handle(TEXTURE), RS.TEXTUREMAPBLEND, TBLEND.MODULATE]);
-            assert.equal(batches.at(-1)!.uniforms[item.uniform + STAGES + 1] & 255, TOP.SELECTARG2);
-        },
-    );
+    test('DirectX 5 MODULATE takes the diffuse alpha of a color keyed texture without an alpha channel', () => {
+        const { surfaces, context, items, batches } = setup();
+        const level = { address: TEXTURE, pitch: 128, width: 64, height: 64 };
+        surfaces.register(surfaceCommand(GPU_D3D_TEXTURE | GPU_D3D_COLOR_KEY, GPU_FORMAT_RGB565, level));
+        const item = draw(context, items, [RS.TEXTUREHANDLE, handle(TEXTURE), RS.TEXTUREMAPBLEND, TBLEND.MODULATE]);
+        assert.equal(batches.at(-1)!.uniforms[item.uniform + STAGES + 1] & 255, TOP.SELECTARG2);
+    });
+
+    // The filters of stage 0's sampler for a texture with two mip levels after MAGFILTER, MINFILTER and MIPFILTER
+    function filters(runtime: number, ...[mag, min, mip]: (number | null)[]) {
+        const { surfaces, context, items } = setup({ runtime });
+        const level = { address: TEXTURE, pitch: 128, width: 64, height: 64 };
+        const small = { address: TEXTURE + 0x2000, pitch: 64, width: 32, height: 32 };
+        assert.ok(surfaces.register(surfaceCommand(GPU_D3D_TEXTURE, GPU_FORMAT_RGB565, level, [small])));
+        const states = [
+            [TSS.TEXTUREMAP, handle(TEXTURE)],
+            [TSS.MAGFILTER, mag],
+            [TSS.MINFILTER, min],
+            [TSS.MIPFILTER, mip],
+        ].filter(([, value]) => value !== null) as number[][];
+        const commands = new Commands().op(OP.TEXTURESTAGESTATE, states.length);
+        for (const [state, value] of states) commands.u16(0).u16(state).u32(value);
+        context.execute(commands.data, 0, 0, () => null);
+        const { magFilter, minFilter, mipmapFilter, lodMaxClamp } = draw(context, items).samplers[0].descriptor;
+        return [magFilter, minFilter, lodMaxClamp === 0 ? 'none' : mipmapFilter];
+    }
+
+    test('DirectX 7 filters are D3DTFG, D3DTFN and D3DTFP values', () => {
+        assert.deepEqual(filters(RUNTIME_DX7), ['nearest', 'nearest', 'none']);
+        assert.deepEqual(filters(RUNTIME_DX7, 1, 1, 1), ['nearest', 'nearest', 'none']);
+        assert.deepEqual(filters(RUNTIME_DX7, 2, 2, 2), ['linear', 'linear', 'nearest']);
+        assert.deepEqual(filters(RUNTIME_DX7, 4, 1, 3), ['linear', 'nearest', 'linear']);
+        // D3DTFG_ANISOTROPIC and D3DTFN_ANISOTROPIC make every filter linear
+        assert.deepEqual(filters(RUNTIME_DX7, 5, 1, 1), ['linear', 'linear', 'none']);
+        assert.deepEqual(filters(RUNTIME_DX7, 1, 3, 2), ['linear', 'linear', 'linear']);
+    });
+
+    test('DirectX 8 and later filters are D3DTEXF values, without a mip filter by default', () => {
+        assert.deepEqual(filters(RUNTIME_DX8), ['nearest', 'nearest', 'none']);
+        assert.deepEqual(filters(RUNTIME_DX8, 1, 1, 0), ['nearest', 'nearest', 'none']);
+        assert.deepEqual(filters(RUNTIME_DX8, 1, 1, 1), ['nearest', 'nearest', 'nearest']);
+        assert.deepEqual(filters(RUNTIME_DX8, 2, 2, 2), ['linear', 'linear', 'linear']);
+        assert.deepEqual(filters(RUNTIME_DX8, 3, 1, 0), ['linear', 'linear', 'none']);
+    });
+
+    test('a saved session keeps the runtime, older sessions are DirectX 7', () => {
+        const { surfaces, backend, context } = setup({ runtime: RUNTIME_DX8 });
+        assert.equal(Context.from(context.snapshot(), backend, surfaces).runtime, RUNTIME_DX8);
+        const { runtime: _, ...old } = context.snapshot();
+        assert.equal(Context.from(old as ReturnType<Context['snapshot']>, backend, surfaces).runtime, RUNTIME_DX7);
+    });
 });
