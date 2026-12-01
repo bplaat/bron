@@ -13,6 +13,7 @@ import wasmUrl from 'v86/build/v86.wasm?url';
 import seabiosUrl from '../../winxp-image/bios/seabios.bin?url';
 import vgabiosUrl from '../../winxp-image/bios/vgabios.bin?url';
 import { requestBackend } from '../src/gpu/d3d/backends/backend.ts';
+import { record, toJson, type Capture } from '../src/gpu/d3d/capture.ts';
 import { GuestHost } from '../src/guest-host.ts';
 import { cpu, MACHINE, patchMemoryViews, patchNetworkCard, visiblePixel } from '../src/machine.ts';
 import type { GpuTest } from './gpu-test-result.ts';
@@ -21,7 +22,7 @@ import type { GpuTest } from './gpu-test-result.ts';
 const TOLERANCE = 8;
 
 const params = new URLSearchParams(location.search);
-const gpuTest: GpuTest = { done: null, failedChecks: [] };
+const gpuTest: GpuTest = { done: null, failedChecks: [], captures: [] };
 Object.assign(window, { gpuTest });
 
 // Direct3D, which the driver's contexts need the moment a program creates its device
@@ -48,11 +49,20 @@ host.setSize(1024, 768);
 const vga = cpu(emulator).devices.vga;
 const hex = (color: number) => color.toString(16).padStart(6, '0');
 let line = '';
+let capturing: (() => Capture) | null = null;
 emulator.add_listener('serial0-output-byte', (byte) => {
     if (byte !== 10 && byte !== 13) return void (line += String.fromCharCode(byte));
     const text = line.trim();
     line = '';
     if (text.startsWith('LOG ')) console.log(`guest: ${text.slice(4)}`);
+    // The Direct3D commands of a case for the replay tests, see gpu-test.mjs --capture
+    if (text === 'CAPTURE END' && capturing) {
+        const capture = capturing();
+        gpuTest.captures.push({ name: capture.name, json: toJson(capture) });
+        capturing = null;
+    } else if (text.startsWith('CAPTURE ') && !capturing) {
+        capturing = record(host.gpu.d3d, text.slice(8));
+    }
     // The guest waits in its write, so the screen is what the guest just showed
     const check = text.match(/^CHECK-SCREEN (\d+) (\d+) ([0-9a-f]{6}) (.*)$/);
     if (check) {

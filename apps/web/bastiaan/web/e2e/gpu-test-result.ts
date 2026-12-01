@@ -10,4 +10,6 @@ export interface GpuTest {
     done: { passed: number; failed: number; commands: number; declined: number } | null;
     // The CHECK-SCREEN pictures that didn't show what the guest expected
     failedChecks: string[];
+    // The Direct3D commands between the guest's CAPTURE and CAPTURE END lines, as JSON: maps don't leave the page
+    captures: { name: string; json: string }[];
 }

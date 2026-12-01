@@ -26,6 +26,8 @@ export interface Command {
 export interface Capture {
     name: string;
     vram: number;
+    // The surfaces and contexts when the recording started, like a saved session keeps them
+    start: ReturnType<D3dHost['snapshot']>;
     commands: Command[];
 }
 
@@ -36,9 +38,29 @@ const toBase64 = (data: Uint8Array) => {
 };
 const fromBase64 = (text: string) => Uint8Array.from(atob(text), (char) => char.charCodeAt(0));
 
+// Captures as JSON, which keeps the maps and typed arrays of the start
+const TYPED = { Uint8Array, Int32Array, Uint32Array, Float32Array, Float64Array } as const;
+export const toJson = (capture: Capture) =>
+    JSON.stringify(capture, (_, value: unknown) => {
+        if (value instanceof Map) return { $map: [...value] };
+        const typed = Object.entries(TYPED).find(([, Type]) => value instanceof Type);
+        return typed ? { $typed: typed[0], values: Array.from(value as ArrayLike<number>) } : value;
+    });
+export const fromJson = (text: string): Capture =>
+    JSON.parse(text, (_, value: { $map?: [unknown, unknown][]; $typed?: keyof typeof TYPED; values?: number[] }) => {
+        if (value?.$map) return new Map(value.$map);
+        if (value?.$typed) return TYPED[value.$typed].from(value.values!);
+        return value;
+    });
+
 // Records what the host executes until stop() gives the capture
 export function record(host: D3dHost, name: string) {
-    const capture: Capture = { name, vram: host.surfaces.cpu.devices.vga.svga_memory.length, commands: [] };
+    const capture: Capture = {
+        name,
+        vram: host.surfaces.cpu.devices.vga.svga_memory.length,
+        start: host.snapshot(),
+        commands: [],
+    };
     const [memory, execute] = [host.surfaces.memory, host.execute];
     let current: Command | null = null;
     host.surfaces.memory = (address, length, vram) => {
@@ -71,9 +93,13 @@ export function replay(capture: Capture, backend: Backend) {
         svga_mark_dirty() {},
     });
     host.enable(backend);
+    host.restore(structuredClone(capture.start));
     let reads: Read[] = [];
+    const memory = host.surfaces.memory;
     host.surfaces.memory = (address, length, vram) => {
         const at = reads.findIndex((read) => read.address === address && read.length === length && read.vram === vram);
+        // Surfaces from before the recording upload from the replay's VRAM, which its readbacks fill
+        if (at < 0 && vram) return memory(address, length, vram);
         if (at < 0) throw new Error(`${capture.name}: a read of ${length} bytes at ${address} that was not recorded`);
         const [read] = reads.splice(at, 1);
         return read.data === null ? null : fromBase64(read.data);

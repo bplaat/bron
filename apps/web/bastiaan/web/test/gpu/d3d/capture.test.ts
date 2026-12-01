@@ -9,7 +9,7 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import type { Backend, Batch } from '../../../src/gpu/d3d/backends/backend.ts';
-import { record, replay } from '../../../src/gpu/d3d/capture.ts';
+import { fromJson, record, replay, toJson } from '../../../src/gpu/d3d/capture.ts';
 import { OP } from '../../../src/gpu/d3d/dp2.ts';
 import { D3dHost } from '../../../src/gpu/d3d/host.ts';
 import { RS } from '../../../src/gpu/d3d/state.ts';
@@ -113,7 +113,7 @@ describe('Direct3D captures', () => {
 
         // Through JSON like the files the conformance test writes, onto a guest of its own
         const replayed = recordingBackend();
-        replay(JSON.parse(JSON.stringify(capture)), replayed.backend);
+        replay(fromJson(toJson(capture)), replayed.backend);
         assert.equal(replayed.batches.length, 1);
         assert.deepEqual(replayed.batches, recorded.batches);
         assert.deepEqual(replayed.writes, recorded.writes);
@@ -125,6 +125,7 @@ describe('Direct3D captures', () => {
         const capture = {
             name: 'clear',
             vram: 4096,
+            start: new D3dHost(d3dCpu()).snapshot(),
             // GPU_OP_D3D_CLEAR of one rectangle at 0x100
             commands: [{ words: [GPU_OP_D3D_CLEAR, 1, 1, 0, 0, 0, 0x100, 1], reads: [] }],
         };
