@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: MIT
  */
 
-// Direct3D on WebGPU, and the flag values of the WebGPU specification, which aren't globals in Node
+// Direct3D on WebGPU, and the flag values of the WebGPU specification, which TypeScript's DOM types leave out
 
 import { GPU_D3D_CUBE, GPU_D3D_RENDER_TARGET } from '../../../protocol.ts';
 import { dxtBlockBytes, hasStencil, isDepth } from '../../formats.ts';
@@ -20,8 +20,9 @@ export const ShaderStage = { VERTEX: 0x1, FRAGMENT: 0x2 };
 export const MapMode = { READ: 0x1 };
 
 // The WebGPU device Direct3D renders with, null without WebGPU. Requested before the guest runs: the driver's
-// contexts need it the moment a program creates its Direct3D device. Node passes the GPU of the webgpu package.
-export async function requestDevice(gpu: GPU | undefined = globalThis.navigator?.gpu): Promise<GPUDevice | null> {
+// contexts need it the moment a program creates its Direct3D device.
+export async function requestDevice(): Promise<GPUDevice | null> {
+    const gpu = globalThis.navigator?.gpu;
     try {
         const adapter = await gpu?.requestAdapter();
         if (!adapter) {

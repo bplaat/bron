@@ -160,11 +160,11 @@ apps/web/bastiaan/winxp-image/gpu-test.mjs                                     #
 ```
 
 `test:e2e` renders the same Direct3D draws with WebGPU and WebGL2 in Chromium, Firefox and WebKit with Playwright.
-`gpu-test.mjs` boots a copy of `out/site.img` headless with `v86gputest.exe` at logon, Direct3D renders with Dawn, the
-WebGPU of the `webgpu` package. It draws every GDI case into a DIB section, which only the engine draws, and onto the screen
-through the display driver, in 32 and 16 bpp, and compares them. Then DirectDraw in 8, 16 and 32 bpp: fills, copies,
-color keys, stretching, mirroring, overlap, vertical blanks, flips and palettes, with the shown picture checked by the
-page. Then Direct3D 8.1, 9 and 7 in 32 and 16 bpp: transforms, lighting, textures, stages, blending, fog, stencil,
-buffers, point sprites, vertex blending, streams, tweening, cube maps and color keys, and for Direct3D 9 sampler states,
-stream offsets, base vertices, vertex declarations and color fills, read back through locks, and presented in a
-maximized window. It takes a few minutes and fails on any difference.
+`gpu-test.mjs` boots a copy of `out/site.img` with `v86gputest.exe` at logon in Chromium with Playwright, like the site
+boots, so Direct3D renders with the browser's WebGPU. It draws every GDI case into a DIB section, which only the engine
+draws, and onto the screen through the display driver, in 32 and 16 bpp, and compares them. Then DirectDraw in 8, 16 and
+32 bpp: fills, copies, color keys, stretching, mirroring, overlap, vertical blanks, flips and palettes, with the shown
+picture checked by the page. Then Direct3D 8.1, 9 and 7 in 32 and 16 bpp: transforms, lighting, textures, stages,
+blending, fog, stencil, buffers, point sprites, vertex blending, streams, tweening, cube maps and color keys, and for
+Direct3D 9 sampler states, stream offsets, base vertices, vertex declarations and color fills, read back through locks,
+and presented in a maximized window. It takes a few minutes and fails on any difference.

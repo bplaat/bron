@@ -4,9 +4,8 @@ import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import zlib from 'node:zlib';
-import { requestDevice, WebGpuBackend } from '../web/src/gpu/d3d/backends/webgpu/backend.ts';
 import { GuestHost } from '../web/src/guest-host.ts';
-import { MACHINE, patchNetworkCard } from '../web/src/machine.ts';
+import { MACHINE, patchNetworkCard, visiblePixel } from '../web/src/machine.ts';
 
 const require = createRequire(new URL('../web/package.json', import.meta.url));
 const { V86 } = require('v86');
@@ -14,13 +13,6 @@ const { V86 } = require('v86');
 const root = path.dirname(new URL(import.meta.url).pathname);
 const file = (name) => new Uint8Array(fs.readFileSync(path.join(root, 'bios', name))).buffer;
 export const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-
-// Dawn, kept for the whole process: it lives as long as its GPU object is referenced
-let gpu;
-async function dawn() {
-    gpu ??= (await import('webgpu')).create([]);
-    return gpu;
-}
 
 export async function boot(hda, options = {}) {
     const emulator = new V86({
@@ -34,11 +26,8 @@ export async function boot(hda, options = {}) {
     });
     await new Promise((resolve) => emulator.add_listener('emulator-loaded', resolve));
     patchNetworkCard(emulator);
-    const host = new GuestHost(emulator);
-    // Direct3D with Dawn, the WebGPU of the webgpu package
-    const device = await requestDevice(await dawn());
-    if (device) host.gpu.d3d.enable(new WebGpuBackend(device));
-    return { emulator, host };
+    // Without Direct3D, which the build doesn't use: gpu-test.mjs tests it in a browser
+    return { emulator, host: new GuestHost(emulator) };
 }
 
 // Prints the "LOG <text>" lines guest scripts write to COM1, "ERROR <text>" stops the build
@@ -80,19 +69,6 @@ export async function waitIdle(emulator, seconds) {
         quiet = buffer.block_cache_is_write.size === writes ? quiet + 1 : 0;
         writes = buffer.block_cache_is_write.size;
     }
-}
-
-// The shown pixel at x, y as 0xRRGGBB: from the first visible row (DirectDraw flips move it) in the mode's depth
-export function visiblePixel(vga, x, y) {
-    const index = vga.svga_offset + y * vga.svga_width + x;
-    const memory = vga.svga_memory;
-    if (vga.svga_bpp === 8) return vga.vga256_palette[memory[index]] & 0xffffff;
-    if (vga.svga_bpp === 16) {
-        const value = memory[index * 2] | (memory[index * 2 + 1] << 8);
-        const expand = (part, bits) => (part << (8 - bits)) | (part >> (2 * bits - 8));
-        return (expand(value >> 11, 5) << 16) | (expand((value >> 5) & 63, 6) << 8) | expand(value & 31, 5);
-    }
-    return (memory[index * 4 + 2] << 16) | (memory[index * 4 + 1] << 8) | memory[index * 4];
 }
 
 // Saves the VGA framebuffer as PNG, for debugging the headless runs

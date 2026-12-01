@@ -33,6 +33,28 @@ export interface NetworkCard {
     mac_address_in_state?: Uint8Array;
 }
 
+export interface Vga {
+    svga_width: number;
+    svga_height: number;
+    svga_bpp: number;
+    svga_memory: Uint8Array;
+    svga_offset: number;
+    vga256_palette: Int32Array;
+}
+
+// The shown pixel at x, y as 0xRRGGBB: from the first visible row (DirectDraw flips move it) in the mode's depth
+export function visiblePixel(vga: Vga, x: number, y: number) {
+    const index = vga.svga_offset + y * vga.svga_width + x;
+    const memory = vga.svga_memory;
+    if (vga.svga_bpp === 8) return vga.vga256_palette[memory[index]] & 0xffffff;
+    if (vga.svga_bpp === 16) {
+        const value = memory[index * 2] | (memory[index * 2 + 1] << 8);
+        const expand = (part: number, bits: number) => (part << (8 - bits)) | (part >> (2 * bits - 8));
+        return (expand(value >> 11, 5) << 16) | (expand((value >> 5) & 63, 6) << 8) | expand(value & 31, 5);
+    }
+    return (memory[index * 4 + 2] << 16) | (memory[index * 4 + 1] << 8) | memory[index * 4];
+}
+
 export interface Cpu {
     mem8: Uint8Array;
     reg32: Int32Array;
@@ -51,7 +73,7 @@ export interface Cpu {
     devices: {
         net?: NetworkCard;
         vmware: { port_read32(): number; queue: unknown[] };
-        vga: { svga_width: number; svga_height: number; svga_bpp: number; svga_memory: Uint8Array };
+        vga: Vga;
         ide: { primary: { master: { buffer: AsyncDisk } } };
     };
     write_blob(data: Uint8Array, address: number): void;

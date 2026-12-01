@@ -1,0 +1,34 @@
+<!--
+    Copyright (c) 2026 Bastiaan van der Plaat
+
+    SPDX-License-Identifier: MIT
+-->
+<!doctype html>
+<html lang="en">
+    <head>
+        <meta charset="UTF-8" />
+        <title>Display driver conformance test</title>
+        <style>
+            body {
+                margin: 0;
+                background: #000;
+            }
+            #screen div {
+                white-space: pre;
+                font: 14px monospace;
+                line-height: 14px;
+                color: #fff;
+            }
+            #screen canvas {
+                display: block;
+            }
+        </style>
+        <script type="module" src="./gpu-test.ts"></script>
+    </head>
+    <body>
+        <div id="screen">
+            <div></div>
+            <canvas></canvas>
+        </div>
+    </body>
+</html>
