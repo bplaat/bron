@@ -85,7 +85,8 @@ pub const GPU_OP_D3D_SURFACE: u32 = 16;
 /// of a local when both are 0. Words: op, local, handle, surface local.
 pub const GPU_OP_D3D_DESTROY: u32 = 17;
 /// A rendering context, [`V86_GPU_PUNT`] when the page has no WebGPU. Words: op, context, local,
-/// process ID, render target handle, Z buffer handle (0 for none).
+/// process ID, render target handle, Z buffer handle (0 for none), the interface version of the
+/// runtime (3 for DirectX 7, 4 for 8, 5 for 9).
 pub const GPU_OP_D3D_CONTEXT: u32 = 18;
 /// Words: op, context (0 for all of the process), process ID.
 pub const GPU_OP_D3D_CONTEXT_DESTROY: u32 = 19;

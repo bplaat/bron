@@ -310,10 +310,23 @@ fn prim_caps() -> D3dPrimCaps {
         dw_src_blend_caps: 0x1FFF,
         dw_dest_blend_caps: 0x1FFF,
         dw_alpha_cmp_caps: 0xFF,
-        // Flat and Gouraud color, specular, alpha and fog
-        dw_shade_caps: 0x2 | 0x8 | 0x20 | 0x200 | 0x1000 | 0x4000 | 0x4_0000 | 0x8_0000,
-        // PERSPECTIVE, POW2, ALPHA, TRANSPARENCY, TEXREPEATNOTSCALEDBYSIZE, ALPHAPALETTE, PROJECTED
-        dw_texture_caps: 0x1 | 0x2 | 0x4 | 0x8 | 0x40 | 0x80 | 0x400,
+        // Flat and Gouraud color and specular in both color models, alpha and fog: Retained Mode runs
+        // the HAL in its mono model
+        dw_shade_caps: 0x1
+            | 0x2
+            | 0x4
+            | 0x8
+            | 0x40
+            | 0x80
+            | 0x100
+            | 0x200
+            | 0x1000
+            | 0x4000
+            | 0x4_0000
+            | 0x8_0000,
+        // PERSPECTIVE, POW2, ALPHA, TRANSPARENCY, TEXREPEATNOTSCALEDBYSIZE, ALPHAPALETTE, PROJECTED,
+        // CUBEMAP
+        dw_texture_caps: 0x1 | 0x2 | 0x4 | 0x8 | 0x40 | 0x80 | 0x400 | 0x800,
         // Point, linear and anisotropic, with and without mipmaps
         dw_texture_filter_caps: 0x3F | 0x700 | 0x3_0000 | 0x700_0000,
         dw_texture_blend_caps: 0xFF,
@@ -370,7 +383,9 @@ pub(crate) unsafe fn fill_hal_info(pdev: &mut Pdev, info: &mut DdHalInfo) {
             dw_device_render_bit_depth: DDBD_16 | DDBD_32,
             dw_device_z_buffer_bit_depth: DDBD_16 | DDBD_32,
             dw_max_buffer_size: 0,
-            dw_max_vertex_count: 0xFFFF,
+            // The runtime of DirectX 3 to 6 makes its execute buffer scratch from this many vertices,
+            // which fails at 65534 and more; real drivers report 1024 to 65534
+            dw_max_vertex_count: 2048,
         },
         dw_num_vertices: 0,
         dw_num_clip_vertices: 0,
@@ -1067,6 +1082,8 @@ unsafe extern "system" fn context_create(data: *mut D3dContextCreateData) -> u32
             data.dw_pid,
             target,
             zbuffer,
+            // The interface version of the runtime, until it becomes the context's handle
+            data.dwh_context as u32,
         ]);
         data.dwh_context = id as usize;
         data.ddrval = if status == V86_GPU_DONE {
