@@ -499,6 +499,8 @@ unsafe extern "system" {
         returned: *mut u32,
     ) -> u32;
     pub fn EngAllocMem(flags: u32, size: u32, tag: u32) -> *mut c_void;
+    pub fn EngQueryPerformanceCounter(count: *mut i64);
+    pub fn EngQueryPerformanceFrequency(frequency: *mut i64);
     pub fn EngFreeMem(pv: *mut c_void);
     pub fn EngCreatePalette(
         i_mode: u32,
@@ -1056,6 +1058,7 @@ const fn dd_error(code: u32) -> i32 {
     (0x8876_0000 | code) as i32
 }
 pub const DDERR_GENERIC: i32 = 0x8000_4005_u32 as i32;
+pub const DDERR_WASSTILLDRAWING: i32 = 0x8876_021C_u32 as i32;
 pub const DDERR_UNSUPPORTED: i32 = 0x8000_4001_u32 as i32;
 pub const DDERR_CURRENTLYNOTAVAIL: i32 = dd_error(40);
 pub const DDERR_INVALIDPIXELFORMAT: i32 = dd_error(145);
