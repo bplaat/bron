@@ -180,6 +180,37 @@ describe('Direct3D draw uniforms', () => {
         assert.ok(!has(uniforms(new State(), FVF.TLVERTEX, keyed).flags, F.COLOR_KEY));
     });
 
+    test('without COLORKEYENABLE the keyed texels of a texture without alpha are opaque', () => {
+        const opaque = (state: State, props: Partial<StageTexture>) =>
+            (uniforms(state, FVF.TLVERTEX, [texture(props)]).stage(0).bits & 4) !== 0;
+        assert.ok(opaque(new State(), { keyed: true }));
+        assert.ok(!opaque(new State(), { keyed: true, alpha: true }));
+        assert.ok(!opaque(new State(), {}));
+        assert.ok(!opaque(withStates(RS.COLORKEYENABLE, 1), { keyed: true }));
+    });
+
+    test('an operation reading the texture of a stage without one selects the current color, like Wine', () => {
+        const state = new State();
+        state.setStageState(0, TSS.COLORARG0, TA.TEXTURE);
+        state.setStageState(1, TSS.COLOROP, TOP.SELECTARG2);
+        state.setStageState(1, TSS.COLORARG1, TA.TEXTURE);
+        state.setStageState(1, TSS.ALPHAOP, TOP.LERP);
+        state.setStageState(1, TSS.ALPHAARG0, TA.TEXTURE | TA.COMPLEMENT);
+        const u = uniforms(state, FVF.TLVERTEX);
+        // The default MODULATE of texture and diffuse, the alpha's SELECTARG1 of the texture
+        assert.deepEqual(u.stage(0).color, [TOP.SELECTARG1, TA.CURRENT, TA.CURRENT]);
+        assert.deepEqual(u.stage(0).alpha, [TOP.SELECTARG1, TA.CURRENT, TA.CURRENT]);
+        // SELECTARG2 ignores the texture of its first argument, LERP reads its argument 0
+        assert.deepEqual(u.stage(1).color, [TOP.SELECTARG2, TA.TEXTURE, TA.CURRENT]);
+        assert.deepEqual(u.stage(1).alpha, [TOP.SELECTARG1, TA.CURRENT, TA.CURRENT]);
+        // With a texture the operations stay
+        assert.deepEqual(uniforms(state, FVF.TLVERTEX, [texture()]).stage(0).color, [
+            TOP.MODULATE,
+            TA.TEXTURE,
+            TA.CURRENT,
+        ]);
+    });
+
     test('the stages run up to the first disabled color operation', () => {
         // DirectX 7's defaults: stage 0 modulates, stage 1 is disabled
         assert.equal(uniforms(new State(), FVF.TLVERTEX).stages, 1);

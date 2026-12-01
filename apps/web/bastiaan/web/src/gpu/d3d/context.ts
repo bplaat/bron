@@ -64,6 +64,9 @@ const BLEND_OP: GPUBlendOperation[] = ['add', 'subtract', 'reverse-subtract', 'm
 const D3DCLEAR = { TARGET: 1, ZBUFFER: 2, STENCIL: 4 };
 // A start vertex plus a 16 bit index
 const MAX_VERTICES = 0x20000;
+// The interface versions of the Direct3D runtimes a context is created by
+export const RUNTIME_DX7 = 3;
+export const RUNTIME_DX8 = 4;
 
 // Growable typed storage for one batch
 class Words {
@@ -99,6 +102,8 @@ export class Context {
     id: number;
     local: number;
     pid: number;
+    // The interface version of the runtime, DirectX 8 and later send the D3DTEXF values of the filters
+    runtime: number;
     state = new State();
     blocks: StateBlocks = new Map();
     recording: { handle: number | null } = { handle: null };
@@ -123,12 +128,15 @@ export class Context {
     // The vertices read in this call by source: the range of vertices and where they start in the batch
     private loaded = new Map<string, { from: number; to: number; firstWord: number }>();
 
-    constructor(id: number, local: number, pid: number, backend: Backend, surfaces: Surfaces) {
+    constructor(id: number, local: number, pid: number, runtime: number, backend: Backend, surfaces: Surfaces) {
         this.id = id;
         this.local = local;
         this.pid = pid;
+        this.runtime = runtime;
         this.backend = backend;
         this.surfaces = surfaces;
+        // D3DTEXF_NONE is the default mip filter of DirectX 8
+        if (runtime >= RUNTIME_DX8) for (let i = 0; i < STAGES; i++) this.state.setStageState(i, TSS.MIPFILTER, 0);
     }
 
     surface(handle: number) {
@@ -137,12 +145,25 @@ export class Context {
 
     // What a saved session keeps of the context, its GPU objects come back on their own
     snapshot() {
-        const { id, local, pid, target, zbuffer, blocks, recording, vertexShader, declarations, streams, indices } =
-            this;
+        const {
+            id,
+            local,
+            pid,
+            runtime,
+            target,
+            zbuffer,
+            blocks,
+            recording,
+            vertexShader,
+            declarations,
+            streams,
+            indices,
+        } = this;
         const plain = {
             id,
             local,
             pid,
+            runtime,
             target,
             zbuffer,
             blocks,
@@ -156,9 +177,12 @@ export class Context {
     }
 
     static from(snapshot: ReturnType<Context['snapshot']>, backend: Backend, surfaces: Surfaces) {
-        const context = new Context(snapshot.id, snapshot.local, snapshot.pid, backend, surfaces);
+        // Sessions saved before the runtime was kept have DirectX 7's filters
+        const runtime = snapshot.runtime ?? RUNTIME_DX7;
+        const context = new Context(snapshot.id, snapshot.local, snapshot.pid, runtime, backend, surfaces);
         Object.assign(context, {
             ...snapshot,
+            runtime,
             state: State.from(snapshot.state),
         });
         return context;
@@ -421,7 +445,7 @@ export class Context {
             textures.push(texture);
             stageTextures.push({
                 present: texture !== null,
-                alpha: texture ? hasAlpha(texture.format) || texture.colorKey !== null : false,
+                alpha: texture !== null && hasAlpha(texture.format),
                 keyed: texture?.colorKey !== null && texture !== null,
                 cube: texture !== null && cube,
                 rgba: texture !== null && texture.gpuFormat(this.backend.compressed) !== 'bgra8unorm',
@@ -471,11 +495,18 @@ export class Context {
 
     private sampler(stage: number, texture: Surface | null): SamplerState {
         const s = (state: number) => this.state.stage(stage, state);
-        // D3DTFN_ANISOTROPIC or D3DTFG_ANISOTROPIC, WebGPU wants every filter linear for it
-        const anisotropic = s(TSS.MINFILTER) === 3 || s(TSS.MAGFILTER) === 5;
-        const mag = !anisotropic && s(TSS.MAGFILTER) === 1 ? 'nearest' : 'linear';
-        const min = !anisotropic && s(TSS.MINFILTER) === 1 ? 'nearest' : 'linear';
-        const mip = s(TSS.MIPFILTER);
+        // The filters as D3DTEXF values: NONE 0, POINT 1, LINEAR 2 and ANISOTROPIC 3. DirectX 7 numbers its D3DTFG
+        // magnification filters POINT 1, LINEAR 2, the cubics 3 and 4, ANISOTROPIC 5 and its D3DTFP mip filters
+        // from NONE 1, its D3DTFN minification filters are the same.
+        const dx7 = this.runtime < RUNTIME_DX8;
+        const magFilter = s(TSS.MAGFILTER);
+        const magnify = dx7 ? (magFilter === 5 ? 3 : Math.min(magFilter, 2)) : magFilter;
+        const minify = s(TSS.MINFILTER);
+        const mip = dx7 ? s(TSS.MIPFILTER) - 1 : s(TSS.MIPFILTER);
+        // WebGPU wants every filter linear for anisotropic filtering
+        const anisotropic = minify === 3 || magnify === 3;
+        const mag = !anisotropic && magnify <= 1 ? 'nearest' : 'linear';
+        const min = !anisotropic && minify <= 1 ? 'nearest' : 'linear';
         const levels = texture?.mipLevels ?? 1;
         const base = Math.min(s(TSS.MAXMIPLEVEL), levels - 1);
         const descriptor: GPUSamplerDescriptor = {
@@ -484,10 +515,10 @@ export class Context {
             addressModeW: ADDRESS[Math.min(Math.max(s(TSS.ADDRESSW) || 1, 1), 5) - 1],
             magFilter: mag,
             minFilter: min,
-            mipmapFilter: anisotropic || mip === 3 ? 'linear' : 'nearest',
+            mipmapFilter: anisotropic || mip >= 2 ? 'linear' : 'nearest',
             lodMinClamp: base,
             // Without a mip filter only the base level
-            lodMaxClamp: mip <= 1 ? base : 32,
+            lodMaxClamp: mip <= 0 ? base : 32,
             maxAnisotropy: anisotropic ? Math.min(Math.max(s(TSS.MAXANISOTROPY), 1), 16) : 1,
         };
         return { key: JSON.stringify(descriptor), descriptor };
