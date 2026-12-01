@@ -213,8 +213,12 @@ export class Surfaces {
             kind !== GPU_SURFACE_VRAM ||
             level.address + spanBytes(format, level.width, level.height, level.pitch) <= vram;
         if (!levels.every((level) => fits(level) && inVram(level))) return false;
+        // A DirectDraw surface keeps its palette when it comes again, also under another handle: texture loads
+        // swap the handles of two surfaces
+        const palette = this.bySlocal.get(slocal)?.palette ?? 0;
         for (const level of levels) this.destroy(local, level.handle, level.slocal);
         const surface = new Surface(local, flags, format, kind, flags & GPU_D3D_COLOR_KEY ? key : null, levels);
+        surface.palette = palette;
         levels.forEach((level, i) => {
             this.byHandle.set(`${local}:${level.handle}`, { surface, level: i });
             if (level.slocal) this.bySlocal.set(level.slocal, surface);
