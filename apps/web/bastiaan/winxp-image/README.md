@@ -167,7 +167,7 @@ draws, and onto the screen through the display driver, in 32 and 16 bpp, and com
 32 bpp: fills, copies, color keys, stretching, mirroring, overlap, vertical blanks, flips and palettes, with the shown
 picture checked by the page. Then Direct3D 8.1, 9, 7, 6 and 3 in 32 and 16 bpp: transforms, lighting, textures, stages,
 blending, fog, stencil, buffers, point sprites, vertex blending, streams, tweening, cube maps and color keys, and for
-Direct3D 9 sampler states, stream offsets, base vertices, vertex declarations and color fills, and for Direct3D 6
+Direct3D 9 sampler states, stream offsets the runtime drops, base vertices, vertex declarations and color fills, and for Direct3D 6
 palettized textures through texture handles and SetTexture, palette changes, its lights and materials, depth fills and a
 Retained Mode scene, for Direct3D 3 execute buffers with materials, lights and matrices through handles, read back
 through locks, and presented in a maximized window. It takes a few minutes and fails on any difference.
