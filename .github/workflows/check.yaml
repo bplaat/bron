@@ -171,7 +171,7 @@ jobs:
           path: ~/.npm/_cacache
           key: npm-ubuntu-26.04-${{ hashFiles('package-lock.json') }}
           restore-keys: npm-ubuntu-26.04-
-      - run: cargo xtask check-e2e
+      - run: xvfb-run -a cargo xtask check-e2e
       - name: Report E2E test results
         uses: dorny/test-reporter@v3.2.0
         if: always()
