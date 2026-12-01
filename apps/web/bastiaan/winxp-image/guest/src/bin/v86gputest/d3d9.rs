@@ -206,19 +206,17 @@ unsafe fn dx9_cases(report: &mut Report, test: &Test) {
             &[(32, 32, 0x80_8080)],
         );
 
-        // A green quad after two red vertices, which the offset of the stream skips
+        // Stream offsets need D3DDEVCAPS2_STREAMOFFSET of a DirectX 9 driver: on this DirectX 8.1 level
+        // one the runtime accepts them and sends the stream without, so the draw starts at the
+        // buffer's first vertex, a green quad before two red vertices the offset would reach
         let green = quad(16.0, 16.0, 48.0, 48.0, 0.5, 0xFF00_FF00);
         let red = quad(0.0, 0.0, s, s, 0.5, 0xFFFF_0000);
-        let mut skipped = vec![red[0], red[1]];
-        skipped.extend_from_slice(&green);
+        let mut skipped = green.to_vec();
+        skipped.extend_from_slice(&red[..2]);
         let vertices = buffer(device, false, &skipped);
-        // For the replay tests
-        if test.bpp == 32 {
-            report.capture(Some("d3d9-stream-offset"));
-        }
         test.case(
             report,
-            "vertex buffer at a stream offset",
+            "vertex buffer at a stream offset, which the runtime drops",
             |t| {
                 call!(t.device, t.api.set_fvf, (u32), SCREEN_FVF);
                 let stride = size_of::<Screen>() as u32;
@@ -227,9 +225,6 @@ unsafe fn dx9_cases(report: &mut Report, test: &Test) {
             },
             &[(32, 32, 0x00_FF00), (8, 8, BACKGROUND)],
         );
-        if test.bpp == 32 {
-            report.capture(None);
-        }
 
         // 16 bit indices past the base vertex of the draw: a red quad after 100 unused vertices
         let mut many = vec![green[0]; 104];
