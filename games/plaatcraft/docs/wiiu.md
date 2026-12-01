@@ -9,11 +9,11 @@ GamePad and the Wii Remote, AX sound, Cafe OS threads and nsysnet sockets. It's 
 
 ## Run
 
-Build it and start it in Cemu from the `games/plaatcraft` folder using the toolchain's Cargo
-wrapper and patched Rust `std`.
+Build it and start it in Cemu from the `games/plaatcraft` folder using the toolchain's `cargo`
+command and patched Rust `std`.
 
 ```sh
-../../tools/wiiu-toolchain/bin/cargo run --release --locked
+../../tools/wiiu-toolchain/make.rs cargo run --release --locked
 ```
 
 To play it on a Wii U with Aroma, run this from the repository root with the SD card connected.
@@ -109,8 +109,8 @@ Run it headless in the Wii U toolchain's
 interprets the CPU, so the results are far slower than the real Wii U.
 
 ```sh
-tools/wiiu-toolchain/bin/cargo build --release -p plaatcraft --features bench
-tools/wiiu-toolchain/build.sh cemu
+tools/wiiu-toolchain/make.rs cargo build --release -p plaatcraft --features bench
+tools/wiiu-toolchain/make.rs cemu
 target/wiiu-toolchain/bin/elf2rpl target/powerpc-nintendo-wiiu/release/plaatcraft.elf target/powerpc-nintendo-wiiu/release/plaatcraft.rpx
 target/wiiu-toolchain/bin/cemu-runner target/powerpc-nintendo-wiiu/release/plaatcraft.rpx run 600
 ```

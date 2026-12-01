@@ -8,11 +8,11 @@ see the [Wii examples](../../../examples/wii/README.md#getting-started) for the 
 
 ## Run
 
-Build it and start it in Dolphin from the `games/plaatcraft` folder using the toolchain's Cargo
-wrapper and patched Rust `std`.
+Build it and start it in Dolphin from the `games/plaatcraft` folder using the toolchain's
+`make.rs cargo` and patched Rust `std`.
 
 ```sh
-../../tools/wii-toolchain/bin/cargo run --release --locked
+../../tools/wii-toolchain/make.rs cargo run --release --locked
 ```
 
 To play it on a Wii, run this from the repository root with the SD card connected. It builds the
@@ -128,8 +128,8 @@ base counts emulated cycles, so the results are repeatable but only approximate 
 `cargo run --release -p plaatcraft --example bench` times the same chunks on the host.
 
 ```sh
-tools/wii-toolchain/bin/cargo build --release -p plaatcraft --features bench
-tools/wii-toolchain/build.sh dolphin
+tools/wii-toolchain/make.rs cargo build --release -p plaatcraft --features bench
+tools/wii-toolchain/make.rs dolphin
 target/wii-toolchain/bin/dolphin-runner target/powerpc-nintendo-wii/release/plaatcraft.elf 'await BENCH 36000'
 ```
 

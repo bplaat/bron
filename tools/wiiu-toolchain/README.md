@@ -1,9 +1,9 @@
 # Wii U Toolchain
 
 Everything the [Wii U examples](../../examples/wiiu/) share to build Wii U programs with plain clang and lld, without devkitPro.
-`build.sh` builds the toolchain in the repository root's `target/wiiu-toolchain/`: upstream sources
+`make.rs` builds the toolchain in the repository root's `target/wiiu-toolchain/`: upstream sources
 in `src/`, libraries in `lib/`, host tools in `bin/` and intermediate files in `build/`. The C
-Makefiles and the Rust Cargo wrapper invoke it before building a project. For now the
+Makefiles and its `cargo` command invoke it before building a project. For now the
 programs are only tested in the [Cemu](https://cemu.info/) emulator.
 
 - Clones devkitPro's [wut](https://github.com/devkitPro/wut) v1.9.1 and applies `patches/wut/`,
@@ -32,13 +32,21 @@ programs are only tested in the [Cemu](https://cemu.info/) emulator.
 
 ```sh
 cd tools/wiiu-toolchain
-./build.sh                 # fetch, patch and build
-./build.sh clean           # remove ../../target/wiiu-toolchain/
-./build.sh std             # prepare the patched Rust std sources
-./build.sh test            # run the C and Rust suites without a GPU or JIT
-./build.sh cemu            # build ../../target/wiiu-toolchain/bin/cemu-runner
-./build.sh export-patches  # write the commits in ../../target/wiiu-toolchain/src/<name>/ back to patches/<name>/
+./make.rs                 # fetch, patch and build
+./make.rs clean           # remove ../../target/wiiu-toolchain/
+./make.rs std             # prepare the patched Rust std sources
+./make.rs test            # run the C and Rust suites without a GPU or JIT
+./make.rs cemu            # build ../../target/wiiu-toolchain/bin/cemu-runner
+./make.rs export-patches  # write the commits in ../../target/wiiu-toolchain/src/<name>/ back to patches/<name>/
+./make.rs env             # print the LLVM tools and the Wii U C compiler as sh exports
+./make.rs cargo <args>    # run the nightly cargo for the Wii U, see below
+./make.rs run <program>   # convert a program to an .rpx and start it in Cemu, extra arguments go to Cemu
+./make.rs bundle <program.rpx> <meta folder> <output.wuhb>  # pack a program for the Wii U Menu
 ```
+
+LLVM comes from Homebrew on macOS (Apple's clang can't target PowerPC), the newest
+`/usr/lib/llvm-*` on Linux, or else the `PATH`. `eval "$(./make.rs env)"` sets `LLVM`, `LLD`, `CC`
+with the Wii U flags and headers, and `AR`.
 
 All code is compiled for the PowerPC 750 compatible Espresso CPU (`-mcpu=750`) and optimized for
 size with `-Os`, like the Rust examples (`opt-level = "s"`).
@@ -50,7 +58,7 @@ Downloaded sources, compiled libraries and host tools stay in the repository roo
 
 C projects include `wiiu.mk` from their Makefile, which also assembles `src/shader.vsh` and
 `src/shader.psh` to `target/shader.gsh` and converts the textures of `src/assets/textures.toml` to
-`target/textures.gtx`. Rust projects use the toolchain's `bin/cargo` wrapper and the shared
+`target/textures.gtx`. Rust projects use the toolchain's `cargo` command and the shared
 `build.rs` helper for shader assembly and texture conversion. The `crates/wut-sys` crate provides
 bindings to wut, libwhb, libgfd, picolibc and the libogc matrix functions. Each project
 keeps its build output in `target/`.
@@ -60,15 +68,16 @@ The toolchain and the examples build separately from the main Cargo workspace, t
 
 ### Rust standard library
 
-Run the toolchain's `bin/cargo` wrapper for standalone Cargo projects that use `std`.
+Run the toolchain's `cargo` command for standalone Cargo projects that use `std`, `cargo run`
+starts the program in Cemu.
 
 ```sh
-bin/cargo build --release --manifest-path /path/to/my-project/Cargo.toml
-bin/run /path/to/my-project/target/powerpc-nintendo-wiiu/release/my-project.elf
+./make.rs cargo build --release --manifest-path /path/to/my-project/Cargo.toml
+./make.rs run /path/to/my-project/target/powerpc-nintendo-wiiu/release/my-project.elf
 ```
 
-The wrapper uses `powerpc-nintendo-wiiu.json` and the upstream Rust nightly pinned in
-`build.sh`, and the Wii U's build profile: optimized for size, aborting panics, and no LTO, also
+The command uses `powerpc-nintendo-wiiu.json` and the upstream Rust nightly pinned in
+`make.rs`, and the Wii U's build profile: optimized for size, aborting panics, and no LTO, also
 in the Cargo workspace (its per-package optimization levels still apply). It installs the
 matching `rust-src` component when needed, applies `patches/rust-std/` to a local copy and builds
 `std` with Cargo. The Rust backend calls picolibc and Cafe OS directly. The target supports
@@ -86,18 +95,16 @@ variables are process-local, and the Rust process ID is a fixed placeholder.
   generated `../../target/wiiu-toolchain/lib/imports.ld`, at 0xC0000000. Programs are linked with
   `--emit-relocs`, elf2rpl turns the relocations into the imports of the system libraries
 - `powerpc-nintendo-wiiu.json` and `patches/rust-std/` provide the target and Rust changes used by the
-  `bin/cargo` wrapper. `build.rs` assembles shaders and converts textures for Rust projects
+  `cargo` command, which also points cc-rs build scripts at clang with the Wii U flags and the
+  picolibc, wut and libogc matrix headers. `build.rs` assembles shaders and converts textures for
+  Rust projects
 - `crates/wut-sys/` has Rust bindings for graphics, matrices, picolibc, threads, input, audio and
   networking. USB input uses the native `nsyskbd` keyboard callbacks and `nsyshid` device,
   protocol, descriptor, and asynchronous report APIs; no external HID library is required.
   Raw sockets use `socketclose` and `socketlasterr` instead of the C file functions
 - `crates/gtxconv/` converts images to `.gtx` texture files from a TOML config, as a library and a CLI
-- `bin/cc` is the C compiler for cc-rs build scripts of Rust projects: it builds the toolchain and
-  compiles with the Wii U flags and the picolibc, wut and libogc matrix headers. `bin/ar` is a separate
-  wrapper for `llvm-ar`. The Cargo wrapper selects both for target builds
-- `bin/run` converts a program to an `.rpx` and starts it in Cemu, extra arguments go to Cemu
-- `bin/bundle` packs an `.rpx` with the names and images of a metadata folder into a `.wuhb` for the
-  Wii U Menu with `crates/wuhbtool/`, which also has its library and CLI
+- `crates/wuhbtool/` packs an `.rpx` into a `.wuhb` for the Wii U Menu, as a library and a CLI, the
+  `bundle` command runs it with the names and images of a metadata folder
 - `runner/` builds a headless runner from the main branch of [Cemu](https://github.com/cemu-project/Cemu)
   with `patches/cemu/`: Cemu's own interpreter, RPL loader, coreinit (threads, scheduler, memory,
   time and the FSA file functions), nlibnss random bytes, nsysnet sockets, and the FSA of IOSU on a host folder as
@@ -105,12 +112,12 @@ variables are process-local, and the Rust process ID is a fixed placeholder.
   startup and stubs the rest of Cemu, `runner/shim/` has the few parts of boost, glm, wxWidgets, X11,
   GTK, curl and the window system that Cemu's headers need. The other system libraries aren't
   there, so it doesn't run the graphical examples, use the normal Cemu for those
-- `test/c/` and `test/rust/` hold the Wii U acceptance suites run by `./build.sh test`
+- `test/c/` and `test/rust/` hold the Wii U acceptance suites run by `./make.rs test`
 
 ## Test
 
 Install a C++20 compiler and zlib in addition to the toolchain's normal dependencies.
-Run `./build.sh test` to build both suites and `cemu-runner` in
+Run `./make.rs test` to build both suites and `cemu-runner` in
 `../../target/wiiu-toolchain/bin/`. Each guest gets a fresh user folder whose `sdcard/` is
 its SD card. `cargo xtask check-others` runs both suites and builds the Wii and Wii U C
 and Rust examples.
@@ -148,7 +155,7 @@ An optional final argument supplies space-delimited arguments to the guest.
 
 Only Cemu's `src/` is checked out, without its submodules, with [fmt](https://github.com/fmtlib/fmt)
 12.0.0 and [pugixml](https://github.com/zeux/pugixml) v1.15 next to it. Its patches work like the
-other repos, `./build.sh export-patches` also writes `../../target/wiiu-toolchain/src/cemu/` back to
+other repos, `./make.rs export-patches` also writes `../../target/wiiu-toolchain/src/cemu/` back to
 `patches/cemu/` once it is there:
 
 - `0001` truncates host files on Unix, `FSATruncateFile` was a debug break
@@ -189,7 +196,7 @@ copying them.
 wut needs newlib and devkitPPC, its first patch makes it work with picolibc. The patches of wut-tools,
 picolibc and decaf-emu make them build and work with LLVM, and decaf-emu without its other
 libraries. To change them, edit and commit in `../../target/wiiu-toolchain/src/<name>/`, run
-`./build.sh` to try it and `./build.sh export-patches` to write the commits back. The build stops
+`./make.rs` to try it and `./make.rs export-patches` to write the commits back. The build stops
 instead of applying changed patches over commits or edits in `../../target/wiiu-toolchain/src/<name>/`
 that aren't exported yet.
 

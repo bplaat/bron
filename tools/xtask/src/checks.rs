@@ -429,10 +429,10 @@ impl Xtask {
         run(cargo_script("tools/nds-toolchain/make.rs").arg("test"))?;
 
         println!("Running Wii toolchain tests...");
-        run(Command::new("bash").args(["tools/wii-toolchain/build.sh", "test"]))?;
+        run(cargo_script("tools/wii-toolchain/make.rs").arg("test"))?;
 
         println!("Running Wii U toolchain tests...");
-        run(Command::new("bash").args(["tools/wiiu-toolchain/build.sh", "test"]))?;
+        run(cargo_script("tools/wiiu-toolchain/make.rs").arg("test"))?;
 
         println!(
             "Building Bastiaan, Reversi, the bcanvas showcase and the runner agent for Windows XP..."
@@ -488,20 +488,18 @@ impl Xtask {
             ),
             ("Wii U", "wiiu", ["triangle", "cube", "blocks"].as_slice()),
         ] {
-            let cargo = self
-                .root
-                .join(format!("tools/{console}-toolchain/bin/cargo"));
+            let toolchain = self.root.join(format!("tools/{console}-toolchain/make.rs"));
             println!("Building {name} examples...");
             for example in examples {
                 run(Command::new("make").args(["-C", &format!("examples/{console}/{example}/c")]))?;
-                run(Command::new(&cargo)
-                    .args(["build", "--release", "--locked"])
+                run(cargo_script(&toolchain)
+                    .args(["cargo", "build", "--release", "--locked"])
                     .current_dir(format!("examples/{console}/{example}/rust"))
                     .env_remove("RUSTUP_TOOLCHAIN"))?;
             }
             println!("Building the PlaatCraft {name} port...");
-            run(Command::new(&cargo)
-                .args(["build", "--release", "--locked"])
+            run(cargo_script(&toolchain)
+                .args(["cargo", "build", "--release", "--locked"])
                 .current_dir("games/plaatcraft")
                 .env_remove("RUSTUP_TOOLCHAIN"))?;
         }

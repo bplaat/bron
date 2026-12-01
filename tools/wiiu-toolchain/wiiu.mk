@@ -10,6 +10,7 @@
 # gtxconv.
 
 TOOLCHAIN := $(patsubst %/,%,$(dir $(lastword $(MAKEFILE_LIST))))
+TOOLCHAIN_SCRIPT := cargo +nightly-2026-11-14 -Zscript "$(TOOLCHAIN)/make.rs"
 TOOLCHAIN_BUILD := $(abspath $(TOOLCHAIN)/../../target/wiiu-toolchain)
 BUILD ?= target
 TOOLCHAIN_LIB := $(TOOLCHAIN_BUILD)/lib
@@ -19,10 +20,13 @@ LATTE_ASSEMBLER := $(TOOLCHAIN_BUILD)/bin/latte-assembler
 GTXCONV := $(TOOLCHAIN_BUILD)/bin/gtxconv
 WUHBTOOL := $(TOOLCHAIN_BUILD)/bin/wuhbtool
 
-# Apple's clang can't target PowerPC, so prefer Homebrew's LLVM when it's installed
-LLVM := $(firstword $(wildcard /opt/homebrew/opt/llvm/bin/ /usr/local/opt/llvm/bin/))
-CC := $(LLVM)clang
-LD := ld.lld
+# The toolchain script finds LLVM and writes its tools to env.mk, make builds the toolchain when
+# it's missing and then reads this file again
+ifneq ($(MAKECMDGOALS),clean)
+include $(TOOLCHAIN_BUILD)/env.mk
+endif
+CC = $(LLVM)clang
+LD = $(LLD)
 
 # The Wii U has a PowerPC 750 compatible Espresso CPU, Cafe OS provides the system libraries.
 # All code is optimized for size, like the Rust examples (opt-level = "s"). Espresso has the
@@ -55,7 +59,7 @@ $(BUILD)/shader.gsh: src/shader.vsh src/shader.psh $(LATTE_ASSEMBLER)
 	$(LATTE_ASSEMBLER) assemble --vsh=src/shader.vsh --psh=src/shader.psh $@
 
 $(BUILD)/$(NAME).wuhb: $(BUILD)/$(NAME).rpx $(wildcard meta/*) $(WUHBTOOL)
-	$(TOOLCHAIN)/bin/bundle $< meta $@
+	$(TOOLCHAIN_SCRIPT) bundle $< meta $@
 
 $(BUILD)/textures.gtx: src/assets/textures.toml $(filter-out %.toml,$(wildcard src/assets/*)) $(GTXCONV)
 	@mkdir -p $(dir $@)
@@ -63,12 +67,14 @@ $(BUILD)/textures.gtx: src/assets/textures.toml $(filter-out %.toml,$(wildcard s
 
 # The toolchain script knows itself when it needs to rebuild, one run builds all libraries
 $(TOOLCHAIN_LIB)/libwut.a: FORCE
-	@$(TOOLCHAIN)/build.sh
+	@$(TOOLCHAIN_SCRIPT)
+$(TOOLCHAIN_BUILD)/env.mk:
+	@$(TOOLCHAIN_SCRIPT)
 $(TOOLCHAIN_LIB)/libgu.a $(TOOLCHAIN_BUILD)/sysroot/lib/libc.a $(TOOLCHAIN_LIB)/libcompiler-rt.a $(TOOLCHAIN_LIB)/imports.ld \
 	$(ELF2RPL) $(LATTE_ASSEMBLER) $(GTXCONV) $(WUHBTOOL): $(TOOLCHAIN_LIB)/libwut.a ;
 
 run: $(BUILD)/$(NAME).elf
-	$(TOOLCHAIN)/bin/run $<
+	$(TOOLCHAIN_SCRIPT) run $<
 
 bundle: $(BUILD)/$(NAME).wuhb
 

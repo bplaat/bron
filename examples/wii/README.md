@@ -18,7 +18,7 @@ brew install --cask dolphin
 sudo apt install clang lld llvm make git meson ninja-build dolphin-emu
 ```
 
-The toolchain builds its texture converter with Cargo, so all examples need [rustup](https://rustup.rs/). The Cargo wrapper installs the pinned nightly and its Rust sources.
+The toolchain builds its texture converter with Cargo, so all examples need [rustup](https://rustup.rs/). `make.rs cargo` installs the pinned nightly and its Rust sources.
 
 From the Bron repository root, build and run a C example with make, the program ends up in `target/<name>.dol`:
 
@@ -27,12 +27,12 @@ cd examples/wii/triangles/c
 make run
 ```
 
-Use the toolchain's Cargo wrapper to build a Rust example with patched `std` and run it in Dolphin.
+Use the toolchain's `make.rs cargo` to build a Rust example with patched `std` and run it in Dolphin.
 It writes `target/powerpc-nintendo-wii/release/<name>.dol` in the standalone project directory.
 
 ```sh
 cd examples/wii/triangles/rust
-../../../../tools/wii-toolchain/bin/cargo run --release --locked
+../../../../tools/wii-toolchain/make.rs cargo run --release --locked
 ```
 
 To run the examples on a Wii, install them all and [PlaatCraft](../../games/plaatcraft/docs/wii.md) on

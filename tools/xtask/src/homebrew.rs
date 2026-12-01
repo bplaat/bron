@@ -12,7 +12,7 @@ use std::{env, fs};
 
 use anyhow::{Context, Result, bail};
 
-use crate::process::run;
+use crate::process::{cargo_script, run};
 use crate::utils::source_files;
 use crate::{Os, Xtask};
 
@@ -193,9 +193,9 @@ impl Xtask {
             .join(console.apps().rsplit('/').next().unwrap_or_default());
         let mut bundles = Vec::new();
         let console_target = console.target();
-        let cargo = self
+        let make = self
             .root
-            .join(format!("tools/{console_target}-toolchain/bin/cargo"));
+            .join(format!("tools/{console_target}-toolchain/make.rs"));
         for program in programs {
             let directory = self.root.join(&program.directory);
             let meta = self.root.join(&program.meta);
@@ -211,8 +211,8 @@ impl Xtask {
                 program.name.clone()
             });
             if program.rust {
-                run(Command::new(&cargo)
-                    .args(["build", "--release", "--locked"])
+                run(cargo_script(&make)
+                    .args(["cargo", "build", "--release", "--locked"])
                     .current_dir(&directory)
                     .env_remove("RUSTUP_TOOLCHAIN"))?;
             } else {
@@ -248,12 +248,11 @@ impl Xtask {
                         run(Command::new(toolchain.join("bin/elf2rpl"))
                             .arg(built.with_extension("elf"))
                             .arg(&rpx))?;
-                        run(
-                            Command::new(self.root.join("tools/wiiu-toolchain/bin/bundle"))
-                                .arg(rpx)
-                                .arg(&meta)
-                                .arg(&bundle),
-                        )?;
+                        run(cargo_script(&make)
+                            .arg("bundle")
+                            .arg(rpx)
+                            .arg(&meta)
+                            .arg(&bundle))?;
                     } else {
                         fs::copy(built.with_extension("wuhb"), &bundle)?;
                     }

@@ -19,7 +19,7 @@ brew install --cask cemu
 sudo apt install clang lld llvm make git meson ninja-build zlib1g-dev
 ```
 
-Install [rustup](https://rustup.rs/) for Rust builds. The Cargo wrapper installs the pinned nightly and its Rust sources.
+Install [rustup](https://rustup.rs/) for Rust builds. The toolchain's `cargo` command installs the pinned nightly and its Rust sources.
 
 From the Bron repository root, build and run a C example with make, the program ends up in `target/<name>.rpx`:
 
@@ -28,12 +28,12 @@ cd examples/wiiu/triangle/c
 make run
 ```
 
-Use the toolchain's Cargo wrapper to build a Rust example with patched `std` and run it in Cemu.
+Use the toolchain's `cargo` command to build a Rust example with patched `std` and run it in Cemu.
 It writes `target/powerpc-nintendo-wiiu/release/<name>.rpx` in the standalone project directory.
 
 ```sh
 cd examples/wiiu/triangle/rust
-../../../../tools/wiiu-toolchain/bin/cargo run --release --locked
+../../../../tools/wiiu-toolchain/make.rs cargo run --release --locked
 ```
 
 All examples draw on the TV with libwhb and copy the image to the GamePad. Their shaders are written in Latte

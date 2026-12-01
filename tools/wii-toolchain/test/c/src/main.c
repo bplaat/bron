@@ -1,5 +1,5 @@
 // Tests the toolchain on the Wii: the startup code, the C library, compiler-rt, libogc and the
-// tools. Results go to Dolphin debug UART, where `build.sh test` reads them.
+// tools. Results go to Dolphin debug UART, where `make.rs test` reads them.
 
 #include <dirent.h>
 #include <errno.h>
@@ -803,7 +803,7 @@ int main(void) {
 
     report("DONE %d failed\n", failures);
     save_results();
-    // Wait until `build.sh test` stops Dolphin
+    // Wait until `make.rs test` stops Dolphin
     while (true)
         LWP_YieldThread();
 }

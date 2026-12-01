@@ -1,5 +1,5 @@
 // Tests the toolchain on the Wii U: the startup code, the C library, compiler-rt, wut, libgu and
-// the tools. Results go through wutpicolibc and OSReport, where `build.sh test` reads them in
+// the tools. Results go through wutpicolibc and OSReport, where `make.rs test` reads them in
 // cemu-runner.
 // picolibc only declares the monotonic and processor clocks for GNU sources
 #define _GNU_SOURCE
