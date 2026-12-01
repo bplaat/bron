@@ -212,6 +212,10 @@ unsafe fn dx9_cases(report: &mut Report, test: &Test) {
         let mut skipped = vec![red[0], red[1]];
         skipped.extend_from_slice(&green);
         let vertices = buffer(device, false, &skipped);
+        // For the replay tests
+        if test.bpp == 32 {
+            report.capture(Some("d3d9-stream-offset"));
+        }
         test.case(
             report,
             "vertex buffer at a stream offset",
@@ -223,6 +227,9 @@ unsafe fn dx9_cases(report: &mut Report, test: &Test) {
             },
             &[(32, 32, 0x00_FF00), (8, 8, BACKGROUND)],
         );
+        if test.bpp == 32 {
+            report.capture(None);
+        }
 
         // 16 bit indices past the base vertex of the draw: a red quad after 100 unused vertices
         let mut many = vec![green[0]; 104];
