@@ -102,7 +102,8 @@ export interface Backend {
 }
 
 // Firefox delivers WebGPU readbacks only on its device polls, which every Present would wait for, while WebGL2 reads
-// back right away. Other browsers read back WebGPU faster, so WebGL2 is their fallback. Null without either.
+// back as soon as the GPU is done. Other browsers read back WebGPU faster, so WebGL2 is their fallback. Null without
+// either.
 export async function requestBackend(): Promise<Backend | null> {
     const firefox = globalThis.navigator?.userAgent.includes('Firefox/');
     if (firefox) {

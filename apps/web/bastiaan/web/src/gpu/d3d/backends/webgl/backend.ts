@@ -6,7 +6,7 @@
 
 // Direct3D on WebGL2, for browsers whose WebGPU reads back slowly or that have none. It renders the same batches as
 // WebGPU with the GLSL port of the shader, applies the fixed function state with GL calls before each draw, and reads
-// render targets back synchronously, so Direct3D waits on no fences.
+// render targets back into buffers behind GL fences, so the page keeps running v86 while the GPU finishes.
 
 import { GPU_D3D_CUBE } from '../../../protocol.ts';
 import { dxtBlockBytes, hasStencil, isDepth } from '../../formats.ts';
@@ -180,16 +180,46 @@ export class WebGlBackend implements Backend {
         gl.clear(gl.COLOR_BUFFER_BIT);
     }
 
-    // readPixels waits for the GPU and gives the rows as they are, BGRA
+    // Copies the rows as they are, BGRA, into a buffer, which is read once the fence after the copy signals. Waiting in
+    // readPixels instead would block the page and v86's timers until the GPU finished.
     read(surface: Surface, use: (pixels: Pixels) => void) {
         const gl = this.gl;
         const [width, height] = [surface.width, surface.height];
-        if (this.pixels.length < width * height * 4) this.pixels = new Uint8Array(width * height * 4);
-        const data = this.pixels.subarray(0, width * height * 4);
+        const size = width * height * 4;
+        const buffer = gl.createBuffer();
+        gl.bindBuffer(gl.PIXEL_PACK_BUFFER, buffer);
+        gl.bufferData(gl.PIXEL_PACK_BUFFER, size, gl.STREAM_READ);
         this.attach(surface.texture as GlTexture, null, false);
-        gl.readPixels(0, 0, width, height, gl.RGBA, gl.UNSIGNED_BYTE, data);
-        use({ data, bytesPerRow: width * 4 });
-        return null;
+        gl.readPixels(0, 0, width, height, gl.RGBA, gl.UNSIGNED_BYTE, 0);
+        gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
+        // A lost context has no fences and fails their waits, the readback then completes without pixels
+        const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+        if (!sync) {
+            gl.deleteBuffer(buffer);
+            return null;
+        }
+        gl.flush();
+        return new Promise<void>((resolve) => {
+            const poll = () => {
+                const status = gl.clientWaitSync(sync, 0, 0);
+                if (status === gl.TIMEOUT_EXPIRED) {
+                    setTimeout(poll);
+                    return;
+                }
+                gl.deleteSync(sync);
+                if (status !== gl.WAIT_FAILED) {
+                    if (this.pixels.length < size) this.pixels = new Uint8Array(size);
+                    const data = this.pixels.subarray(0, size);
+                    gl.bindBuffer(gl.PIXEL_PACK_BUFFER, buffer);
+                    gl.getBufferSubData(gl.PIXEL_PACK_BUFFER, 0, data);
+                    gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
+                    use({ data, bytesPerRow: width * 4 });
+                }
+                gl.deleteBuffer(buffer);
+                resolve();
+            };
+            setTimeout(poll);
+        });
     }
 
     render({ passes, uniforms, vertices, indices }: Batch, surfaces: Surfaces) {
