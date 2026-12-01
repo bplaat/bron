@@ -259,6 +259,18 @@ describe('blits', () => {
         assert.deepEqual(pixels(vram, dst), [3, 1, 5, 2]);
     });
 
+    test('color keys of 32 bpp pixels skip the unused byte', () => {
+        const { vram, guest, memory } = machine();
+        // Locked pixels and readbacks often have 0xff in the unused byte
+        new Uint32Array(guest.buffer, 0, 2).set([0xff000007, 1]);
+        new Uint32Array(vram.buffer, 0, 2).set([0xff000009, 5]);
+        const dst = surface(VRAM, 0, 2, 1, 32);
+        blt(memory, operation({ dst, dstRect: rect(0, 0, 2, 1), src: surface(GUEST, 0, 2, 1, 32), srcKey: 7 }));
+        assert.deepEqual(pixels(vram, dst), [0xff000009, 1]);
+        blt(memory, operation({ dst, dstRect: rect(0, 0, 2, 1), rop: 0xf0, color: 3, dstKey: 9 }));
+        assert.deepEqual(pixels(vram, dst), [3, 1]);
+    });
+
     test('declines without drawing when guest memory is missing', () => {
         const { vram, memory } = machine();
         const dst = surface(VRAM, 0, 4, 4, 32);
