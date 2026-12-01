@@ -9,9 +9,10 @@
 
 import { expect, test, type Page } from '@playwright/test';
 import { OP } from '../src/gpu/d3d/dp2.ts';
-import { RS, TSS } from '../src/gpu/d3d/state.ts';
+import { CULL, FOG, RS, SHADE, TSS } from '../src/gpu/d3d/state.ts';
+import * as P from '../src/gpu/protocol.ts';
 import { Commands } from '../test/gpu/d3d/helpers.ts';
-import { SIZE, TEXTURE, type D3dPage } from './render-target.ts';
+import { SIZE, TARGET, TARGET16, TEXTURE, ZBUFFER, type D3dPage } from './render-target.ts';
 
 declare global {
     interface Window {
@@ -20,11 +21,78 @@ declare global {
 }
 
 // The target's pixels after a draw, at x, y as 0xRRGGBB
-async function draw(page: Page, commands: Commands, fvf: number, vertices: Commands, count: number) {
-    const args = [commands.bytes, fvf, vertices.bytes, count] as const;
-    const pixels = await page.evaluate(([c, f, v, n]) => window.d3d!.draw(c, f, v, n), args);
-    return (x: number, y: number) => pixels[y * SIZE + x].toString(16).padStart(6, '0');
+async function draw(page: Page, commands: Commands, fvf: number, vertices: Commands, count: number, target = TARGET) {
+    const args = [commands.bytes, fvf, vertices.bytes, count, target] as const;
+    const pixels = await page.evaluate(([c, f, v, n, t]) => window.d3d!.draw(c, f, v, n, t), args);
+    return (x: number, y: number) => hex(pixels[y * SIZE + x]);
 }
+
+const hex = (color: number) => color.toString(16).padStart(6, '0');
+
+// The colors a and b mixed as a * f + b * (1 - f), per channel
+const mix = (a: number, b: number, f: number) =>
+    [16, 8, 0].reduce(
+        (color, shift) => color | (Math.round(((a >> shift) & 255) * f + ((b >> shift) & 255) * (1 - f)) << shift),
+        0,
+    );
+
+// A pixel as 0xRRGGBB within `tolerance` of each channel of `expected`
+function expectColor(actual: string, expected: number, message: string, tolerance = 3) {
+    const value = parseInt(actual, 16);
+    const near = [16, 8, 0].every(
+        (shift) => Math.abs(((value >> shift) & 255) - ((expected >> shift) & 255)) <= tolerance,
+    );
+    expect(near ? hex(expected) : actual, message).toBe(hex(expected));
+}
+
+// Registers a texture of rows of pixel bytes, its handle
+async function texture(page: Page, format: number, width: number, height: number, bytes: number[], colorKey?: number) {
+    const args = [format, width, height, bytes, colorKey ?? null] as const;
+    return page.evaluate(([f, w, h, b, k]) => window.d3d!.texture(f, w, h, b, k ?? undefined), args);
+}
+
+// Little endian bytes of 16 and 32 bit pixels
+const pixels16 = (...values: number[]) => values.reduce((bytes, value) => bytes.u16(value), new Commands()).bytes;
+const pixels32 = (...values: number[]) => values.reduce((bytes, value) => bytes.u32(value), new Commands()).bytes;
+// A float render state's dword
+const float = (value: number) => new Uint32Array(new Float32Array([value]).buffer)[0];
+
+// D3DFVF_TLVERTEX of DirectX 6: XYZRHW, DIFFUSE, SPECULAR and TEX1
+const FVF_TLVERTEX = 0x4 | 0x40 | 0x80 | 0x100;
+// D3DTEXTUREBLEND and D3DBLEND values
+const TBLEND = { DECAL: 1, MODULATE: 2, MODULATEALPHA: 4, COPY: 7 };
+const BLEND = { SRCALPHA: 5, INVSRCALPHA: 6 };
+const CMP_LESSEQUAL = 4;
+
+// A screen rectangle as the four D3DTLVERTEX of a triangle strip, the texture spanning it
+function quad(
+    vertices: Commands,
+    [left, top, right, bottom]: number[],
+    { z = 0.5, rhw = 1, diffuse = 0xffffffff, specular = 0xff000000 } = {},
+) {
+    for (const [x, y, u, v] of [
+        [left, top, 0, 0],
+        [right, top, 1, 0],
+        [left, bottom, 0, 1],
+        [right, bottom, 1, 1],
+    ])
+        vertices.f32(x, y, z, rhw).u32(diffuse).u32(specular).f32(u, v);
+}
+
+// Triangle strips of the quads, four vertices each from the first on
+function strips(commands: Commands, first: number, count: number) {
+    for (let i = first; i < first + count; i++) commands.op(OP.TRIANGLESTRIP, 2).u16(i * 4);
+    return commands;
+}
+
+const FULL = [0, 0, SIZE, SIZE];
+// The texels of a 2x2 texture across the screen
+const TEXELS = [
+    [16, 16],
+    [48, 16],
+    [16, 48],
+    [48, 48],
+] as const;
 
 const BACKENDS = ['WebGPU', 'WebGL2'];
 
@@ -131,6 +199,302 @@ for (const backend of BACKENDS) {
             const pixel = await draw(page, commands, 0, vertices, 3);
             expect(pixel(32, 32)).toBe('00ff00');
             expect(pixel(63, 63)).toBe('00ff00');
+        });
+
+        // What a DirectX 6 Retained Mode game (LEGO Rock Raiders) sends through the runtime of Windows XP: D3DTLVERTEX
+        // triangles that the runtime transformed and lit, with the texture states of DirectX 5 and 6
+        test.describe('DirectX 6 pretransformed vertices', () => {
+            // The render states of a textured DirectX 6 draw, without culling and Z
+            const legacy = (handle: number, blend = TBLEND.MODULATE) =>
+                new Commands()
+                    .clear(0xff000000, SIZE, SIZE)
+                    .states(RS.CULLMODE, CULL.NONE, RS.ZENABLE, 0, RS.TEXTUREHANDLE, handle, RS.TEXTUREMAPBLEND, blend);
+            const blending = [RS.ALPHABLENDENABLE, 1, RS.SRCBLEND, BLEND.SRCALPHA, RS.DESTBLEND, BLEND.INVSRCALPHA];
+
+            test('MODULATE multiplies the texture of TEXTUREHANDLE by the diffuse color', async ({ page }) => {
+                const handle = await texture(
+                    page,
+                    P.GPU_FORMAT_ARGB8888,
+                    2,
+                    2,
+                    pixels32(0xffff8040, 0xff40ff80, 0xff8040ff, 0xffffffff),
+                );
+                const vertices = new Commands();
+                quad(vertices, FULL, { diffuse: 0xff808080 });
+                const pixel = await draw(page, strips(legacy(handle), 0, 1), FVF_TLVERTEX, vertices, 4);
+                const expected = [0x804020, 0x208040, 0x402080, 0x808080];
+                TEXELS.forEach(([x, y], i) => expectColor(pixel(x, y), expected[i], `texel ${i}`));
+            });
+
+            test('MODULATE, MODULATEALPHA, DECAL and COPY take the documented colors and alphas', async ({ page }) => {
+                // Half transparent texels and diffuse colors, blended over black
+                const handle = await texture(page, P.GPU_FORMAT_ARGB8888, 1, 1, pixels32(0x80ff8040));
+                const commands = legacy(handle).states(...blending);
+                const vertices = new Commands();
+                const blends = [TBLEND.MODULATE, TBLEND.MODULATEALPHA, TBLEND.DECAL, TBLEND.COPY];
+                blends.forEach((blend, i) => {
+                    quad(vertices, [i * 16, 0, i * 16 + 16, SIZE], { diffuse: 0x80808080 });
+                    strips(commands.states(RS.TEXTUREMAPBLEND, blend), i, 1);
+                });
+                const pixel = await draw(page, commands, FVF_TLVERTEX, vertices, 16);
+                // MODULATE: the texture's alpha; MODULATEALPHA: the texture's times the diffuse alpha; DECAL and COPY:
+                // the texel as it is
+                expectColor(pixel(8, 32), 0x402010, 'MODULATE');
+                expectColor(pixel(24, 32), 0x201008, 'MODULATEALPHA');
+                expectColor(pixel(40, 32), 0x804020, 'DECAL');
+                expectColor(pixel(56, 32), 0x804020, 'COPY');
+            });
+
+            test('MODULATE of a texture without alpha takes the diffuse alpha', async ({ page }) => {
+                const handle = await texture(page, P.GPU_FORMAT_RGB565, 1, 1, pixels16(0xffff));
+                const commands = legacy(handle).states(...blending);
+                const vertices = new Commands();
+                quad(vertices, FULL, { diffuse: 0x80ff0000 });
+                const pixel = await draw(page, strips(commands, 0, 1), FVF_TLVERTEX, vertices, 4);
+                expectColor(pixel(32, 32), 0x800000, 'red at half the diffuse alpha');
+            });
+
+            test('16 bit textures decode RGB565, ARGB1555 and ARGB4444', async ({ page }) => {
+                const BACKGROUND = 0x102030;
+                const formats = [
+                    [P.GPU_FORMAT_RGB565, [0xf800, 0x07e0, 0x001f, 0xffff], [0xff0000, 0x00ff00, 0x0000ff, 0xffffff]],
+                    // Opaque red and green, transparent blue
+                    [
+                        P.GPU_FORMAT_ARGB1555,
+                        [0xfc00, 0x83e0, 0x001f, 0xffff],
+                        [0xff0000, 0x00ff00, BACKGROUND, 0xffffff],
+                    ],
+                    // Opaque red, green at an alpha of 0x88, transparent blue
+                    [
+                        P.GPU_FORMAT_ARGB4444,
+                        [0xff00, 0x80f0, 0x000f, 0xffff],
+                        [0xff0000, mix(0x00ff00, BACKGROUND, 0x88 / 255), BACKGROUND, 0xffffff],
+                    ],
+                ] as const;
+                for (const [format, texels, expected] of formats) {
+                    const handle = await texture(page, format, 2, 2, pixels16(...texels));
+                    const commands = new Commands()
+                        .clear(0xff000000 | BACKGROUND, SIZE, SIZE)
+                        .states(RS.CULLMODE, CULL.NONE, RS.ZENABLE, 0, RS.TEXTUREHANDLE, handle, ...blending);
+                    commands.states(RS.TEXTUREMAPBLEND, TBLEND.MODULATE);
+                    const vertices = new Commands();
+                    quad(vertices, FULL);
+                    const pixel = await draw(page, strips(commands, 0, 1), FVF_TLVERTEX, vertices, 4);
+                    TEXELS.forEach(([x, y], i) => expectColor(pixel(x, y), expected[i], `format ${format} texel ${i}`));
+                }
+            });
+
+            test('8 bit palettized textures look their texels up in the palette', async ({ page }) => {
+                const source = await texture(page, P.GPU_FORMAT_P8, 2, 2, [0, 1, 2, 3]);
+                // The same texels loaded into a blank texture with TEXBLT, like IDirect3DTexture2::Load does
+                const loaded = await texture(page, P.GPU_FORMAT_P8, 2, 2, [0, 0, 0, 0]);
+                const colors = [0xff0000, 0x00ff00, 0x0000ff, 0x804020];
+                for (const handle of [source, loaded]) {
+                    const commands = legacy(handle);
+                    if (handle === loaded)
+                        commands
+                            .op(OP.TEXBLT, 1)
+                            .u32(loaded)
+                            .u32(source)
+                            .u32(0)
+                            .u32(0)
+                            .u32(0)
+                            .u32(0)
+                            .u32(2)
+                            .u32(2)
+                            .u32(0);
+                    // PALETTEENTRY: red, green, blue, flags
+                    commands.op(OP.UPDATEPALETTE, 1).u32(handle).u16(0).u16(colors.length);
+                    for (const rgb of colors) commands.u32(((rgb >> 16) & 255) | (rgb & 0xff00) | ((rgb & 255) << 16));
+                    commands.op(OP.SETPALETTE, 1).u32(handle).u32(0).u32(handle);
+                    const vertices = new Commands();
+                    quad(vertices, FULL);
+                    const pixel = await draw(page, strips(commands, 0, 1), FVF_TLVERTEX, vertices, 4);
+                    TEXELS.forEach(([x, y], i) =>
+                        expectColor(pixel(x, y), colors[i], `entry ${i} of texture ${handle}`),
+                    );
+                }
+            });
+
+            test('COLORKEYENABLE drops the texels of the source color key', async ({ page }) => {
+                // Magenta is the key of the 16 bit texture, entry 0 of the palettized one
+                const rgb = await texture(
+                    page,
+                    P.GPU_FORMAT_RGB565,
+                    2,
+                    2,
+                    pixels16(0xf81f, 0x07e0, 0x07e0, 0xf81f),
+                    0xf81f,
+                );
+                const p8 = await texture(page, P.GPU_FORMAT_P8, 2, 2, [0, 1, 1, 0], 0);
+                const keyed = async (handle: number, enabled: number) => {
+                    const commands = new Commands()
+                        .clear(0xff102030, SIZE, SIZE)
+                        .states(
+                            RS.CULLMODE,
+                            CULL.NONE,
+                            RS.ZENABLE,
+                            0,
+                            RS.TEXTUREHANDLE,
+                            handle,
+                            RS.COLORKEYENABLE,
+                            enabled,
+                        );
+                    commands.op(OP.UPDATEPALETTE, 1).u32(1).u16(0).u16(2).u32(0x00ff00ff).u32(0x0000ff00);
+                    commands.op(OP.SETPALETTE, 1).u32(1).u32(0).u32(p8);
+                    const vertices = new Commands();
+                    quad(vertices, FULL);
+                    return draw(page, strips(commands, 0, 1), FVF_TLVERTEX, vertices, 4);
+                };
+                for (const handle of [rgb, p8]) {
+                    let pixel = await keyed(handle, 1);
+                    expectColor(pixel(16, 16), 0x102030, `keyed texel of ${handle} dropped`);
+                    expectColor(pixel(48, 16), 0x00ff00, `other texel of ${handle} drawn`);
+                    pixel = await keyed(handle, 0);
+                    expectColor(pixel(16, 16), 0xff00ff, `keyed texel of ${handle} drawn without COLORKEYENABLE`);
+                }
+            });
+
+            test('without COLORKEYENABLE keyed texels stay opaque under alpha blending', async ({ page }) => {
+                // The color key is decoded into the texels' alpha whether COLORKEYENABLE is on or not, and keyed
+                // textures count as having alpha, so MODULATE takes an alpha of 0 for them and blending drops them
+                test.fail();
+                const handle = await texture(page, P.GPU_FORMAT_RGB565, 1, 1, pixels16(0xf81f), 0xf81f);
+                const commands = legacy(handle).states(RS.COLORKEYENABLE, 0, ...blending);
+                const vertices = new Commands();
+                quad(vertices, FULL);
+                const pixel = await draw(page, strips(commands, 0, 1), FVF_TLVERTEX, vertices, 4);
+                expectColor(pixel(32, 32), 0xff00ff, 'the opaque texel of a texture without alpha');
+            });
+
+            test('an RGB565 render target with its Z buffer', async ({ page }) => {
+                const handle = await texture(page, P.GPU_FORMAT_RGB565, 1, 1, pixels16(0xffff));
+                const commands = new Commands().op(OP.SETRENDERTARGET, 1).u32(TARGET16).u32(ZBUFFER);
+                commands.clear(0xff102030, SIZE, SIZE);
+                commands.states(RS.CULLMODE, CULL.NONE, RS.ZENABLE, 1, RS.TEXTUREHANDLE, handle);
+                commands.states(RS.TEXTUREMAPBLEND, TBLEND.MODULATE);
+                const vertices = new Commands();
+                quad(vertices, [32, 0, SIZE, SIZE], { diffuse: 0xff808080 });
+                const pixel = await draw(page, strips(commands, 0, 1), FVF_TLVERTEX, vertices, 4, TARGET16);
+                expectColor(pixel(16, 32), 0x102030, 'the clear color', 8);
+                expectColor(pixel(48, 32), 0x808080, 'the white texel times the grey diffuse color', 8);
+            });
+
+            test('the Z buffer is cleared by a DP2 CLEAR and tests LESSEQUAL', async ({ page }) => {
+                const commands = new Commands().op(OP.SETRENDERTARGET, 1).u32(TARGET16).u32(ZBUFFER);
+                commands.clear(0xff000000, SIZE, SIZE);
+                commands.states(RS.CULLMODE, CULL.NONE, RS.TEXTUREHANDLE, 0);
+                commands.states(RS.ZENABLE, 1, RS.ZWRITEENABLE, 1, RS.ZFUNC, CMP_LESSEQUAL);
+                const vertices = new Commands();
+                // Red in front, green behind it, blue on the right as near as red
+                quad(vertices, FULL, { z: 0.5, diffuse: 0xffff0000 });
+                quad(vertices, FULL, { z: 0.7, diffuse: 0xff00ff00 });
+                quad(vertices, [32, 0, SIZE, SIZE], { z: 0.5, diffuse: 0xff0000ff });
+                strips(commands, 0, 3);
+                // A clear of only the Z buffer to 1, then white and yellow behind what was drawn, yellow as far as 1
+                commands.op(OP.CLEAR, 1).u32(2).u32(0).f32(1).u32(0).u32(0).u32(0).u32(SIZE).u32(SIZE);
+                quad(vertices, [0, 0, 32, 32], { z: 0.9, diffuse: 0xffffffff });
+                quad(vertices, [0, 32, 32, SIZE], { z: 1, diffuse: 0xffffff00 });
+                strips(commands, 3, 2);
+                const pixel = await draw(page, commands, FVF_TLVERTEX, vertices, 20, TARGET16);
+                expectColor(pixel(16, 16), 0xffffff, 'behind, after the Z clear');
+                expectColor(pixel(48, 16), 0x0000ff, 'as near as the red');
+                expectColor(pixel(16, 48), 0xffff00, 'at the depth of the clear');
+                expectColor(pixel(48, 48), 0x0000ff, 'the green behind stays hidden');
+            });
+
+            test('vertex fog comes from the specular alpha', async ({ page }) => {
+                const commands = legacy(0).states(RS.FOGENABLE, 1, RS.FOGCOLOR, 0x0000ff, RS.FOGTABLEMODE, FOG.NONE);
+                const vertices = new Commands();
+                // Fog factors of 1, half and 0, then 0 with fog off
+                [0xff000000, 0x80000000, 0x00000000, 0x00000000].forEach((specular, i) => {
+                    quad(vertices, [i * 16, 0, i * 16 + 16, SIZE], { diffuse: 0xffff0000, specular });
+                    if (i === 3) commands.states(RS.FOGENABLE, 0);
+                    strips(commands, i, 1);
+                });
+                const pixel = await draw(page, commands, FVF_TLVERTEX, vertices, 16);
+                expectColor(pixel(8, 32), 0xff0000, 'no fog');
+                expectColor(pixel(24, 32), mix(0xff0000, 0x0000ff, 0x80 / 255), 'half fog');
+                expectColor(pixel(40, 32), 0x0000ff, 'all fog');
+                expectColor(pixel(56, 32), 0xff0000, 'fog off');
+            });
+
+            test('table fog of pretransformed vertices goes by their Z', async ({ page }) => {
+                const commands = legacy(0).states(RS.FOGENABLE, 1, RS.FOGCOLOR, 0x0000ff);
+                commands.states(RS.FOGTABLEMODE, FOG.LINEAR, RS.FOGSTART, float(0.25), RS.FOGEND, float(0.75));
+                const vertices = new Commands();
+                // LINEAR at Z 0.1, 0.5 and 0.9, then 0.5 with a vertex fog that table fog ignores
+                [0.1, 0.5, 0.9, 0.5].forEach((z, i) => {
+                    const specular = i === 3 ? 0 : 0xff000000;
+                    quad(vertices, [i * 16, 0, i * 16 + 16, 32], { z, diffuse: 0xffff0000, specular });
+                });
+                strips(commands, 0, 4);
+                // EXP with a density of 2 and EXP2 with 1, at Z 0.5
+                quad(vertices, [0, 32, 32, SIZE], { diffuse: 0xffff0000 });
+                quad(vertices, [32, 32, SIZE, SIZE], { diffuse: 0xffff0000 });
+                strips(commands.states(RS.FOGTABLEMODE, FOG.EXP, RS.FOGDENSITY, float(2)), 4, 1);
+                strips(commands.states(RS.FOGTABLEMODE, FOG.EXP2, RS.FOGDENSITY, float(1)), 5, 1);
+                const pixel = await draw(page, commands, FVF_TLVERTEX, vertices, 24);
+                expectColor(pixel(8, 16), 0xff0000, 'LINEAR before the start');
+                expectColor(pixel(24, 16), mix(0xff0000, 0x0000ff, 0.5), 'LINEAR halfway');
+                expectColor(pixel(40, 16), 0x0000ff, 'LINEAR after the end');
+                expectColor(pixel(56, 16), mix(0xff0000, 0x0000ff, 0.5), 'LINEAR over vertex fog');
+                expectColor(pixel(16, 48), mix(0xff0000, 0x0000ff, Math.exp(-1)), 'EXP');
+                expectColor(pixel(48, 48), mix(0xff0000, 0x0000ff, Math.exp(-0.25)), 'EXP2');
+            });
+
+            test('table fog goes by W when a perspective projection is set', async ({ page }) => {
+                const commands = legacy(0);
+                // A projection whose _34 is 1, the eye's W of pretransformed vertices is 1 / RHW
+                commands.op(OP.SETTRANSFORM, 1).u32(3).f32(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 1, 0, 0, 0, 0);
+                commands.states(RS.FOGENABLE, 1, RS.FOGCOLOR, 0x0000ff);
+                commands.states(RS.FOGTABLEMODE, FOG.LINEAR, RS.FOGSTART, float(0), RS.FOGEND, float(100));
+                const vertices = new Commands();
+                [20, 50, 90].forEach((w, i) =>
+                    quad(vertices, [i * 16, 0, i * 16 + 16, SIZE], { rhw: 1 / w, diffuse: 0xffff0000 }),
+                );
+                strips(commands, 0, 3);
+                quad(vertices, [48, 0, SIZE, SIZE], { rhw: 1 / 50, diffuse: 0xffff0000 });
+                strips(commands.states(RS.FOGTABLEMODE, FOG.EXP, RS.FOGDENSITY, float(0.02)), 3, 1);
+                const pixel = await draw(page, commands, FVF_TLVERTEX, vertices, 16);
+                expectColor(pixel(8, 32), mix(0xff0000, 0x0000ff, 0.8), 'LINEAR at W 20');
+                expectColor(pixel(24, 32), mix(0xff0000, 0x0000ff, 0.5), 'LINEAR at W 50');
+                expectColor(pixel(40, 32), mix(0xff0000, 0x0000ff, 0.1), 'LINEAR at W 90');
+                expectColor(pixel(56, 32), mix(0xff0000, 0x0000ff, Math.exp(-1)), 'EXP at W 50');
+            });
+
+            test('SPECULARENABLE adds the specular color after texturing', async ({ page }) => {
+                const handle = await texture(page, P.GPU_FORMAT_ARGB8888, 1, 1, pixels32(0xffff8040));
+                const commands = legacy(handle);
+                const vertices = new Commands();
+                for (const x of [0, 32])
+                    quad(vertices, [x, 0, x + 32, SIZE], { diffuse: 0xff808080, specular: 0xff402010 });
+                strips(commands.states(RS.SPECULARENABLE, 1), 0, 1);
+                strips(commands.states(RS.SPECULARENABLE, 0), 1, 1);
+                const pixel = await draw(page, commands, FVF_TLVERTEX, vertices, 8);
+                expectColor(pixel(16, 32), 0xc06030, 'modulated texel plus specular');
+                expectColor(pixel(48, 32), 0x804020, 'modulated texel');
+            });
+
+            // WebGL2 without WEBGL_provoking_vertex, like Chromium's here, rotates the first vertex last
+            test('flat shading takes the colors of the first vertex', async ({ page }) => {
+                const commands = legacy(0).states(RS.SHADEMODE, SHADE.FLAT, RS.SPECULARENABLE, 1);
+                const vertices = new Commands();
+                const v = (x: number, y: number, diffuse: number, specular: number) =>
+                    vertices.f32(x, y, 0.5, 1).u32(diffuse).u32(specular).f32(0, 0);
+                // A list's triangle, then a strip of two over the bottom right
+                v(0, 0, 0xffff0000, 0xff000040);
+                v(SIZE, 0, 0xff00ff00, 0xff004000);
+                v(0, SIZE, 0xff0000ff, 0xff400000);
+                v(SIZE, 0, 0xffff0000, 0);
+                v(SIZE, 32, 0xff00ff00, 0);
+                v(32, SIZE, 0xff0000ff, 0);
+                v(SIZE, SIZE, 0xffffffff, 0);
+                commands.op(OP.TRIANGLELIST, 1).u16(0).op(OP.TRIANGLESTRIP, 2).u16(3);
+                const pixel = await draw(page, commands, FVF_TLVERTEX, vertices, 7);
+                expectColor(pixel(10, 10), 0xff0040, 'the first vertex of the list');
+                expectColor(pixel(60, 60), 0x00ff00, "the strip's second triangle starts at its second vertex");
+            });
         });
     });
 }
