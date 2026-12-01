@@ -15,16 +15,17 @@
 # and add the port's flags to CFLAGS after it. The objects go to $(BUILD)/. The port build scripts
 # run the toolchain build first and pass TOOLCHAIN. `make run` starts the program in melonDS.
 
+TOOLCHAIN_SCRIPT := cargo +nightly-2026-11-14 -Zscript "$(TOOLCHAIN)/make.rs"
 TOOLCHAIN_TARGET := $(abspath $(TOOLCHAIN)/../../target/nds-toolchain)
 BUILD ?= build
 ARM9_OFILES = $(addprefix $(BUILD)/,$(addsuffix .o,$(SOURCES)) $(addsuffix .itcm.o,$(ITCM_SOURCES)))
 OFILES += $(ARM9_OFILES)
 
-# Apple's clang can't target ARM bare metal, so prefer Homebrew's LLVM when it's installed
-LLVM := $(firstword $(wildcard /opt/homebrew/opt/llvm/bin/ /usr/local/opt/llvm/bin/))
+# The LLVM tools make.rs found, it writes env.mk when it builds the toolchain, see its rule below
+-include $(TOOLCHAIN_TARGET)/env.mk
 CC := $(LLVM)clang
 AR := $(LLVM)llvm-ar
-LD := ld.lld
+LD := $(LLD)
 
 # The ARM9 is an ARM946E-S (ARMv5TE) without floating point unit, there is no OS so no standard
 # library from the host but picolibc, which also declares its POSIX and BSD functions with
@@ -92,10 +93,14 @@ $(BUILD)/%.o: %.s
 	$(CC) $(CFLAGS) -MMD -MP -x assembler-with-cpp -c $< -o $@
 
 run: $(NAME).nds
-	$(TOOLCHAIN)/bin/run $<
+	$(TOOLCHAIN_SCRIPT) run $<
 
 clean:
 	rm -rf $(BUILD) $(NAME).elf $(NAME)7.elf $(NAME).map $(NAME).nds
+
+# Builds a missing toolchain, after which make restarts with env.mk
+$(TOOLCHAIN_TARGET)/env.mk:
+	@$(TOOLCHAIN_SCRIPT)
 
 .PHONY: run clean
 

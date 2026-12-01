@@ -1,5 +1,5 @@
 // Tests the toolchain on the DS: the startup code, the C library, compiler-rt, calico, libdvm
-// and ndstool. `build.sh test` reads the results from RAM, they also go to test.txt on the SD card.
+// and ndstool. `make.rs test` reads the results from RAM, they also go to test.txt on the SD card.
 
 #include <alloca.h>
 #include <assert.h>

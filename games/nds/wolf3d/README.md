@@ -53,10 +53,10 @@ settings.
 ## Building
 
 ```sh
-./build.sh                  # fetch, patch and build target/wolf3d.nds
-./build.sh dev              # fetch and patch, then edit and commit in target/Wolf4SDL-*/
-./build.sh export-patches   # write those commits back to patches/
-./build.sh clean            # remove target/
+./make.rs                   # fetch, patch and build target/wolf3d.nds
+./make.rs dev               # fetch and patch, then edit and commit in target/Wolf4SDL-*/
+./make.rs export-patches    # write those commits back to patches/
+./make.rs clean             # remove target/
 ```
 
 ## Game data
@@ -77,7 +77,7 @@ root also work). The full game is played when it is found, it has the
 shareware episode too, so the shareware isn't embedded next to it. Spear of
 Destiny needs a build of its own and isn't supported.
 
-With GOG's Wolfenstein 3D installer (`setup_*.exe`) next to `build.sh`, its
+With GOG's Wolfenstein 3D installer (`setup_*.exe`) next to `make.rs`, its
 `*.wl6` files are extracted to `assets/` with
 [innoextract](https://constexpr.org/innoextract/), the shareware is only
 downloaded when that fails.

@@ -1,7 +1,7 @@
 # Nintendo DS Toolchain
 
 What the ports share to build Nintendo DS programs with plain clang and lld, without devkitPro.
-`build.sh` builds it all in `../../target/nds-toolchain/`, the port build scripts run it for you. It
+`make.rs` builds it all in `../../target/nds-toolchain/`, the port build scripts run it for you. It
 clones the sources to `src/`, builds the libraries to `lib/`, the host tools to `bin/` and keeps
 the intermediates in `build/`:
 
@@ -20,14 +20,15 @@ the intermediates in `build/`:
   `../../target/nds-toolchain/lib/libcompiler-rt9.a` and `../../target/nds-toolchain/lib/libcompiler-rt7.a`
 
 ```sh
-./build.sh                 # fetch, patch and build
-./build.sh clean           # remove ../../target/nds-toolchain/
-./build.sh export-patches  # write the commits in ../../target/nds-toolchain/src/<name>/ back to patches/<name>/
-./build.sh test            # build test/c/ and run it headless in melonDS, as a DS and as a DSi
-./build.sh melonds         # build ../../target/nds-toolchain/bin/melonds-runner
+./make.rs                  # fetch, patch and build
+./make.rs clean            # remove ../../target/nds-toolchain/
+./make.rs export-patches   # write the commits in ../../target/nds-toolchain/src/<name>/ back to patches/<name>/
+./make.rs test             # build test/c/ and run it headless in melonDS, as a DS and as a DSi
+./make.rs melonds          # build ../../target/nds-toolchain/bin/melonds-runner
 ```
 
-Building picolibc needs meson and ninja, melonDS needs CMake, ninja and zlib. The ARM9 (ARMv5TE)
+`make.rs` is a cargo script, it runs with the nightly Rust of its first line. Building picolibc
+needs meson and ninja, melonDS needs CMake, ninja and zlib. The ARM9 (ARMv5TE)
 and ARM7 (ARMv4T) have no floating point unit, picolibc's float math is single precision. Code is
 Thumb, except objects named `*.32.o` or `*.itcm.o` (a port's `ITCM_SOURCES`), which are ARM code in
 fast memory. Code is compiled with `_DEFAULT_SOURCE`, so picolibc also declares its POSIX and BSD
@@ -37,7 +38,9 @@ functions.
 
 - `nds.mk` has the make rules for the ports' `Makefile.nds`, at `-O3`. A port's own ARM7 code
   (`ARM7_SOURCES`) is linked with the default ARM7 program, which calls its `arm7PortInit`
-- `bin/run` starts a program in melonDS, `make run` uses it
+- `./make.rs run <program.nds>` starts a program in melonDS (`MELONDS` overrides which one),
+  `make run` uses it, and `eval "$(./make.rs env)"` exports the `LLVM`, `LLD`, `CC` and `AR` it
+  found: Homebrew's LLVM on macOS, the newest `/usr/lib/llvm-*` on Linux, else the ones on the PATH
 - `runner/runner.cpp` runs a `.nds` headless in [melonDS](https://github.com/melonDS-emu/melonDS)'s
   core library, with its interpreter, software renderer, free BIOSes and generated firmware, frame
   exact, for scripts and agents: it presses buttons, touches the touch screen, takes PNG
@@ -68,7 +71,7 @@ functions.
     failed tests or a frame timeout.
 
 - `test/c/` is a DS program that checks the startup code, the C library, compiler-rt, threads, ITCM,
-  FAT, NitroFS, random-byte generation and the console's escape sequences. `./build.sh test` builds melonDS and runs it
+  FAT, NitroFS, random-byte generation and the console's escape sequences. `./make.rs test` builds melonDS and runs it
   headless in DS and DSi modes, each with silent input and with synthetic microphone noise.
   The DS uses a writable R4 card and the DSi a writable SD card, both
   initialized from `test/c/target/sd/`. It prints the results and fails when a check fails or the ROM
@@ -76,7 +79,7 @@ functions.
 
 ## Patches
 
-Edit and commit in `../../target/nds-toolchain/src/<name>/`, run `./build.sh` to try it and `./build.sh export-patches`
+Edit and commit in `../../target/nds-toolchain/src/<name>/`, run `./make.rs` to try it and `./make.rs export-patches`
 to write the commits back.
 
 - calico: unified assembly syntax for LLVM, no newlib glue, linker scripts that work with lld, and
@@ -113,5 +116,5 @@ to write the commits back.
 
 From the repository root, `./meta.sh check-others` (or `cargo xtask check-others`) builds and runs
 these tests on Linux alongside the other platform checks. To run only the DS tests on Linux or
-macOS, use `tools/nds-toolchain/build.sh test`. The runner is built from melonDS's core library,
+macOS, use `tools/nds-toolchain/make.rs test`. The runner is built from melonDS's core library,
 interactive `make run` uses the melonDS app.

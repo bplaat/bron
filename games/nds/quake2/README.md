@@ -46,10 +46,10 @@ button, quits.
 ## Building
 
 ```sh
-./build.sh                  # fetch, patch and build target/quake2.nds
-./build.sh dev              # fetch and patch, then edit and commit in target/Quake-2-*/
-./build.sh export-patches   # write those commits back to patches/
-./build.sh clean            # remove target/
+./make.rs                   # fetch, patch and build target/quake2.nds
+./make.rs dev               # fetch and patch, then edit and commit in target/Quake-2-*/
+./make.rs export-patches    # write those commits back to patches/
+./make.rs clean             # remove target/
 ```
 
 melonDS emulates the Memory Expansion Pak, the [runner](../../../tools/nds-toolchain) puts
@@ -76,7 +76,7 @@ the SD card goes in `/data/quake2/baseq2/`, which is searched first, the
 config and savegames go there too. Extra command line options such as
 `+map base2` can be put in `/data/quake2/args.txt`.
 
-With GOG's Quake II installer (`setup_*.exe`) next to `build.sh`, its
+With GOG's Quake II installer (`setup_*.exe`) next to `make.rs`, its
 `baseq2/pak0.pak`, `pak1.pak` and `pak2.pak` are extracted to `assets/` with
 [innoextract](https://constexpr.org/innoextract/) instead, the demo is only
 downloaded when that fails.

@@ -57,7 +57,7 @@ Every port is a self-contained directory:
 | Path          | Contents                                                            |
 | ------------- | ------------------------------------------------------------------- |
 | `README.md`   | Game data, controls and how the port works                          |
-| `build.sh`    | Fetches, patches and builds `target/<port>.nds`                     |
+| `make.rs`     | Fetches, patches and builds `target/<port>.nds`                     |
 | `icon.bmp`    | The 32x32 icon shown in DS menus                                    |
 | `docs/`       | Screenshot and README icon                                          |
 | `patches/`    | The patch series on top of upstream                                 |
@@ -86,18 +86,22 @@ brew install llvm lld meson ninja innoextract
 brew install --cask melonds
 
 # Ubuntu 24.04 or newer, older releases need a newer clang from apt.llvm.org
-sudo apt install clang lld llvm g++ make git curl unzip meson ninja-build innoextract melonds
+sudo apt install clang lld llvm g++ make git curl meson ninja-build innoextract melonds
 ```
 
-- Build a port with its `build.sh`, the ROM ends up in `target/<port>.nds`,
+- Build a port with its `make.rs`, the ROM ends up in `target/<port>.nds`,
   for example:
 
     ```sh
-    games/nds/doom/build.sh
+    games/nds/doom/make.rs
     ```
 
-- To change a port, run `./build.sh dev`, edit and commit in the patched source
-  tree in `target/`, then `./build.sh export-patches` writes the commits back to
+    `make.rs` is a [cargo script](https://doc.rust-lang.org/cargo/reference/unstable.html#script)
+    that runs with the nightly Rust of its first line, install it with
+    `rustup toolchain install nightly-2026-11-14`
+
+- To change a port, run `./make.rs dev`, edit and commit in the patched source
+  tree in `target/`, then `./make.rs export-patches` writes the commits back to
   `patches/`
 
 ### melonDS

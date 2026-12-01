@@ -48,10 +48,10 @@ button, quits.
 ## Building
 
 ```sh
-./build.sh                  # fetch, patch and build target/quake.nds
-./build.sh dev              # fetch and patch, then edit and commit in target/Quake-*/
-./build.sh export-patches   # write those commits back to patches/
-./build.sh clean            # remove target/
+./make.rs                   # fetch, patch and build target/quake.nds
+./make.rs dev               # fetch and patch, then edit and commit in target/Quake-*/
+./make.rs export-patches    # write those commits back to patches/
+./make.rs clean             # remove target/
 ```
 
 ## Game data
@@ -70,7 +70,7 @@ always playable, even without an SD card. Add your own `pak1.pak` next to it
 in `assets/id1/` to embed it, or put it in `/data/quake/id1/` on the SD card.
 Both are searched, the SD card last.
 
-With GOG's Quake installer (`setup_*.exe`) next to `build.sh`, its
+With GOG's Quake installer (`setup_*.exe`) next to `make.rs`, its
 `id1/pak0.pak` and `id1/pak1.pak` are extracted to `assets/` with
 [innoextract](https://constexpr.org/innoextract/) instead, the shareware is only
 downloaded when that fails.

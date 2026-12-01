@@ -40,10 +40,10 @@ changes.
 ## Building
 
 ```sh
-./build.sh                  # fetch, patch and build target/doom.nds
-./build.sh dev              # fetch and patch, then edit and commit in target/doomgeneric-*/
-./build.sh export-patches   # write those commits back to patches/
-./build.sh clean            # remove target/
+./make.rs                   # fetch, patch and build target/doom.nds
+./make.rs dev               # fetch and patch, then edit and commit in target/doomgeneric-*/
+./make.rs export-patches    # write those commits back to patches/
+./make.rs clean             # remove target/
 ```
 
 ## Game data
@@ -62,7 +62,7 @@ next to it in `assets/` to embed them, or put them in `/data/doom/` on the SD
 card (the folder next to the `.nds` and the SD root also work). The shareware
 isn't embedded next to `doom.wad`, which has its episode too.
 
-With GOG's The Ultimate DOOM installer (`setup_*.exe`) next to `build.sh`,
+With GOG's The Ultimate DOOM installer (`setup_*.exe`) next to `make.rs`,
 its `doom.wad` is extracted to `assets/` with
 [innoextract](https://constexpr.org/innoextract/) instead, the shareware is only
 downloaded when that fails.

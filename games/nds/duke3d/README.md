@@ -50,10 +50,10 @@ button, quits.
 ## Building
 
 ```sh
-./build.sh                  # fetch, patch and build target/duke3d.nds
-./build.sh dev              # fetch and patch, then edit and commit in target/chocolate_duke3D-*/
-./build.sh export-patches   # write those commits back to patches/
-./build.sh clean            # remove target/
+./make.rs                   # fetch, patch and build target/duke3d.nds
+./make.rs dev               # fetch and patch, then edit and commit in target/chocolate_duke3D-*/
+./make.rs export-patches    # write those commits back to patches/
+./make.rs clean             # remove target/
 ```
 
 ## Game data
@@ -71,7 +71,7 @@ Put your own retail `duke3d.grp` in `assets/` instead to embed it, or in
 are left out, no port of the source release can play them.
 
 With GOG's Duke Nukem 3D Atomic Edition installer (`setup_*.exe`) next to
-`build.sh`, its `duke3d.grp` is extracted to `assets/` with
+`make.rs`, its `duke3d.grp` is extracted to `assets/` with
 [innoextract](https://constexpr.org/innoextract/) instead, the shareware is only
 downloaded when that fails.
 

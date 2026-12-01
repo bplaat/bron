@@ -426,7 +426,7 @@ impl Xtask {
         }
 
         println!("Running Nintendo DS toolchain tests...");
-        run(Command::new("bash").args(["tools/nds-toolchain/build.sh", "test"]))?;
+        run(cargo_script("tools/nds-toolchain/make.rs").arg("test"))?;
 
         println!("Running Wii toolchain tests...");
         run(Command::new("bash").args(["tools/wii-toolchain/build.sh", "test"]))?;
