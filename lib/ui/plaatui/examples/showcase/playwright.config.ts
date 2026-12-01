@@ -6,8 +6,8 @@
 
 import { defineConfig, devices } from '@playwright/test';
 
-const port = process.env.PLAYWRIGHT_PORT ?? '4173';
-const origin = `http://127.0.0.1:${port}`;
+// Vite listens on a free port, which the webServer wait below reads from its output
+const boundPort = process.env.PLAATUI_TEST_PORT;
 
 export default defineConfig({
     testDir: './e2e',
@@ -16,6 +16,13 @@ export default defineConfig({
     retries: process.env.CI ? 1 : 0,
     workers: process.env.CI ? 1 : undefined,
     reporter: process.env.CI ? [['list'], ['junit', { outputFile: 'test-results/junit.xml' }]] : 'list',
+    expect: {
+        timeout: 10_000,
+    },
+    use: {
+        baseURL: boundPort ? `http://127.0.0.1:${boundPort}/plaatui/` : undefined,
+        trace: 'on-first-retry',
+    },
     projects: [
         { name: 'chromium', use: { ...devices['Desktop Chrome'] } },
         {
@@ -27,16 +34,10 @@ export default defineConfig({
         },
         { name: 'webkit', use: { ...devices['Desktop Safari'] } },
     ],
-    expect: {
-        timeout: 10_000,
-    },
-    use: {
-        baseURL: `${origin}/plaatui/`,
-        trace: 'on-first-retry',
-    },
     webServer: {
-        command: `npm run dev -- --host 127.0.0.1 --port ${port}`,
-        url: `${origin}/plaatui/`,
-        reuseExistingServer: !process.env.CI,
+        command: `npm run dev -- --host 127.0.0.1 --port 0`,
+        wait: {
+            stdout: /Local:\s+http:\/\/127\.0\.0\.1:(?<plaatui_test_port>\d+)\/plaatui\//,
+        },
     },
 });
