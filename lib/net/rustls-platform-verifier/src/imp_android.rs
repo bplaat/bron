@@ -17,7 +17,6 @@ use std::sync::Arc;
 
 use jni::objects::{Global, JObject, JObjectArray, JString};
 use jni::sys::jint;
-use jni::vm::JavaVM;
 use jni::{Env, JValue, jni_sig, jni_str};
 use rustls::client::danger::ServerCertVerifier;
 use rustls::client::{WebPkiServerVerifier, verify_server_name};
@@ -33,7 +32,6 @@ const AUTH_TYPE: &str = "RSA";
 
 #[derive(Debug)]
 pub(crate) struct Verifier {
-    vm: JavaVM,
     /// The `X509TrustManagerExtensions` of the default trust manager.
     trust_manager: Global<JObject<'static>>,
     /// An X.509 `CertificateFactory`.
@@ -64,76 +62,70 @@ impl Verifier {
             )
         };
 
-        // SAFETY: ndk-context holds the Java VM of the process.
-        let vm = unsafe { JavaVM::from_raw(ndk_context::android_context().vm().cast()) };
-        let (trust_manager, certificate_factory) = vm
-            .attach_current_thread(|env| -> jni::errors::Result<_> {
-                let factory_class =
-                    env.find_class(jni_str!("javax/net/ssl/TrustManagerFactory"))?;
-                let algorithm = env
-                    .call_static_method(
-                        &factory_class,
-                        jni_str!("getDefaultAlgorithm"),
-                        jni_sig!("()Ljava/lang/String;"),
-                        &[],
-                    )?
-                    .l()?;
-                let factory = env
-                    .call_static_method(
-                        &factory_class,
-                        jni_str!("getInstance"),
-                        jni_sig!("(Ljava/lang/String;)Ljavax/net/ssl/TrustManagerFactory;"),
-                        &[JValue::Object(&algorithm)],
-                    )?
-                    .l()?;
-                // A null KeyStore selects the platform trust.
-                env.call_method(
+        let (trust_manager, certificate_factory) = ndk_context::with_env(|env| {
+            let factory_class = env.find_class(jni_str!("javax/net/ssl/TrustManagerFactory"))?;
+            let algorithm = env
+                .call_static_method(
+                    &factory_class,
+                    jni_str!("getDefaultAlgorithm"),
+                    jni_sig!("()Ljava/lang/String;"),
+                    &[],
+                )?
+                .l()?;
+            let factory = env
+                .call_static_method(
+                    &factory_class,
+                    jni_str!("getInstance"),
+                    jni_sig!("(Ljava/lang/String;)Ljavax/net/ssl/TrustManagerFactory;"),
+                    &[JValue::Object(&algorithm)],
+                )?
+                .l()?;
+            // A null KeyStore selects the platform trust.
+            env.call_method(
+                &factory,
+                jni_str!("init"),
+                jni_sig!("(Ljava/security/KeyStore;)V"),
+                &[JValue::Object(&JObject::null())],
+            )?;
+            let managers = env
+                .call_method(
                     &factory,
-                    jni_str!("init"),
-                    jni_sig!("(Ljava/security/KeyStore;)V"),
-                    &[JValue::Object(&JObject::null())],
-                )?;
-                let managers = env
-                    .call_method(
-                        &factory,
-                        jni_str!("getTrustManagers"),
-                        jni_sig!("()[Ljavax/net/ssl/TrustManager;"),
-                        &[],
-                    )?
-                    .l()?;
-                // SAFETY: getTrustManagers returns a TrustManager[] in this JNI frame.
-                let managers =
-                    unsafe { JObjectArray::<JObject>::from_raw(env, managers.into_raw()) };
-                // The platform factory returns a single X509TrustManager.
-                let manager = managers.get_element(env, 0)?;
-                let extensions_class =
-                    env.find_class(jni_str!("android/net/http/X509TrustManagerExtensions"))?;
-                let extensions = env.new_object(
-                    &extensions_class,
-                    jni_sig!("(Ljavax/net/ssl/X509TrustManager;)V"),
-                    &[JValue::Object(&manager)],
-                )?;
+                    jni_str!("getTrustManagers"),
+                    jni_sig!("()[Ljavax/net/ssl/TrustManager;"),
+                    &[],
+                )?
+                .l()?;
+            // SAFETY: getTrustManagers returns a TrustManager[] in this JNI frame.
+            let managers = unsafe { JObjectArray::<JObject>::from_raw(env, managers.into_raw()) };
+            // The platform factory returns a single X509TrustManager.
+            let manager = managers.get_element(env, 0)?;
+            let extensions_class =
+                env.find_class(jni_str!("android/net/http/X509TrustManagerExtensions"))?;
+            let extensions = env.new_object(
+                &extensions_class,
+                jni_sig!("(Ljavax/net/ssl/X509TrustManager;)V"),
+                &[JValue::Object(&manager)],
+            )?;
 
-                let certificate_factory_class =
-                    env.find_class(jni_str!("java/security/cert/CertificateFactory"))?;
-                let x509 = env.new_string("X.509")?;
-                let certificate_factory = env
-                    .call_static_method(
-                        &certificate_factory_class,
-                        jni_str!("getInstance"),
-                        jni_sig!("(Ljava/lang/String;)Ljava/security/cert/CertificateFactory;"),
-                        &[JValue::Object(&x509)],
-                    )?
-                    .l()?;
-                Ok((
-                    env.new_global_ref(extensions)?,
-                    env.new_global_ref(certificate_factory)?,
-                ))
-            })
-            .map_err(|error| Error::General(format!("Android trust manager: {error}")))?;
+            let certificate_factory_class =
+                env.find_class(jni_str!("java/security/cert/CertificateFactory"))?;
+            let x509 = env.new_string("X.509")?;
+            let certificate_factory = env
+                .call_static_method(
+                    &certificate_factory_class,
+                    jni_str!("getInstance"),
+                    jni_sig!("(Ljava/lang/String;)Ljava/security/cert/CertificateFactory;"),
+                    &[JValue::Object(&x509)],
+                )?
+                .l()?;
+            Ok((
+                env.new_global_ref(extensions)?,
+                env.new_global_ref(certificate_factory)?,
+            ))
+        })
+        .map_err(|error| Error::General(format!("Android trust manager: {error}")))?;
 
         Ok(Self {
-            vm,
             trust_manager,
             certificate_factory,
             extra_roots,
@@ -150,31 +142,29 @@ impl Verifier {
     ) -> Result<(), Error> {
         verify_server_name(&ParsedCertificate::try_from(end_entity)?, server_name)?;
         let host = server_name_str(server_name);
-        let result = self
-            .vm
-            .attach_current_thread(|env| -> jni::errors::Result<Result<(), Error>> {
-                let checked = self
-                    .check_server_trusted(env, end_entity, intermediates, &host)
-                    .and_then(|chain| self.check_ocsp_response(env, &chain, ocsp_response))
-                    .or_else(|error| match error {
-                        jni::errors::Error::JavaException => env.exception_catch(),
-                        error => Err(error),
-                    });
-                match checked {
-                    Ok(()) => Ok(Ok(())),
-                    Err(jni::errors::Error::CaughtJavaException {
-                        exception,
-                        name,
-                        msg,
-                    }) => Ok(Err(certificate_error(env, exception.as_obj())?
-                        .map_or_else(
-                            || invalid_certificate(format!("{name}: {msg}")),
-                            Error::InvalidCertificate,
-                        ))),
-                    Err(error) => Err(error),
-                }
-            })
-            .map_err(|error| Error::General(format!("Android trust manager: {error}")))?;
+        let result = ndk_context::with_env(|env| {
+            let checked = self
+                .check_server_trusted(env, end_entity, intermediates, &host)
+                .and_then(|chain| self.check_ocsp_response(env, &chain, ocsp_response))
+                .or_else(|error| match error {
+                    jni::errors::Error::JavaException => env.exception_catch(),
+                    error => Err(error),
+                });
+            match checked {
+                Ok(()) => Ok(Ok(())),
+                Err(jni::errors::Error::CaughtJavaException {
+                    exception,
+                    name,
+                    msg,
+                }) => Ok(Err(certificate_error(env, exception.as_obj())?
+                    .map_or_else(
+                        || invalid_certificate(format!("{name}: {msg}")),
+                        Error::InvalidCertificate,
+                    ))),
+                Err(error) => Err(error),
+            }
+        })
+        .map_err(|error| Error::General(format!("Android trust manager: {error}")))?;
         match (&result, &self.extra_roots) {
             (
                 Err(Error::InvalidCertificate(CertificateError::UnknownIssuer)),
