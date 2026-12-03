@@ -15,7 +15,7 @@ derive = ["dep:bsql_derive"]
 jiff = ["dep:jiff"]
 mysql = ["dep:bitflags", "dep:sha2"]
 mysql-native-password = ["mysql", "dep:sha1"]
-mysql-tls = ["mysql", "dep:native-tls"]
+mysql-tls = ["mysql", "dep:rustls", "dep:rustls-graviola", "dep:rustls-platform-verifier"]
 sqlite = ["dep:libsqlite3-sys", "libsqlite3-sys/column-metadata"]
 sqlite-bundled = ["sqlite", "libsqlite3-sys/bundled"]
 sqlite-fts5 = ["sqlite", "libsqlite3-sys/fts5"]
@@ -26,7 +26,9 @@ bitflags = { version = "2.13", optional = true }
 bsql_derive = { version = "0.1.1", optional = true }
 jiff = { version = "1.0", default-features = false, optional = true }
 libsqlite3-sys = { version = "0.39.1", optional = true }
-native-tls = { version = "0.2.18", optional = true }
+rustls = { version = "0.23.46", default-features = false, features = ["std", "tls12"], optional = true }
+rustls-graviola = { version = "0.4", optional = true }
+rustls-platform-verifier = { version = "0.7.1", optional = true }
 sha1 = { version = "0.11.0", optional = true }
 sha2 = { version = "0.11.1", optional = true }
 uuid = { version = "1.29", optional = true }

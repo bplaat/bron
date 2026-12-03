@@ -8,8 +8,6 @@ use std::fmt::Write as _;
 use std::io::{self, Read, Write};
 use std::net::{TcpStream, ToSocketAddrs};
 
-#[cfg(feature = "mysql-tls")]
-use native_tls::{HandshakeError, TlsConnector};
 #[cfg(feature = "mysql-native-password")]
 use sha1::Sha1;
 use sha2::Sha256;
@@ -106,18 +104,10 @@ impl Client {
             let request = ssl_request(capabilities);
             write_packet(&mut *stream, &mut sequence, &request)
                 .map_err(|error| error.to_string())?;
-            let connector = TlsConnector::new().map_err(|error| error.to_string())?;
-            let tls = connector
-                .connect(&host, stream)
-                .map_err(|error| match error {
-                    HandshakeError::Failure(error) => {
-                        format!("MySQL TLS handshake failed: {error}")
-                    }
-                    HandshakeError::WouldBlock(_) => {
-                        "MySQL TLS handshake was interrupted".to_string()
-                    }
-                })?;
-            stream = Box::new(tls);
+            stream = Box::new(
+                tls_connect(&host, stream)
+                    .map_err(|error| format!("MySQL TLS handshake failed: {error}"))?,
+            );
         }
 
         let plugin = handshake.auth_plugin.as_str();
@@ -371,6 +361,40 @@ impl Client {
     const fn deprecates_eof(&self) -> bool {
         self.capabilities.contains(Capabilities::DEPRECATE_EOF)
     }
+}
+
+/// Perform a TLS handshake: rustls with Graviola crypto (TLS 1.3 preferred, hybrid post-quantum
+/// key exchange) and the platform's certificate verifier.
+#[cfg(feature = "mysql-tls")]
+fn tls_connect(
+    host: &str,
+    mut stream: Box<dyn Stream>,
+) -> Result<rustls::StreamOwned<rustls::ClientConnection, Box<dyn Stream>>, String> {
+    use std::sync::{Arc, LazyLock};
+
+    use rustls::pki_types::ServerName;
+    use rustls::{ClientConfig, ClientConnection, StreamOwned};
+    use rustls_platform_verifier::BuilderVerifierExt;
+
+    static CONFIG: LazyLock<Result<Arc<ClientConfig>, String>> = LazyLock::new(|| {
+        Ok(Arc::new(
+            ClientConfig::builder_with_provider(Arc::new(rustls_graviola::default_provider()))
+                .with_safe_default_protocol_versions()
+                .map_err(|error| error.to_string())?
+                .with_platform_verifier()
+                .map_err(|error| error.to_string())?
+                .with_no_client_auth(),
+        ))
+    });
+
+    let config = CONFIG.clone()?;
+    let server_name = ServerName::try_from(host.to_string()).map_err(|error| error.to_string())?;
+    let mut conn = ClientConnection::new(config, server_name).map_err(|error| error.to_string())?;
+    while conn.is_handshaking() {
+        conn.complete_io(&mut stream)
+            .map_err(|error| error.to_string())?;
+    }
+    Ok(StreamOwned::new(conn, stream))
 }
 
 fn open_stream(options: &MysqlOptions) -> Result<OpenedStream, String> {
