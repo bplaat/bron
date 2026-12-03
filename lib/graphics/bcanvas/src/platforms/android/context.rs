@@ -31,9 +31,9 @@ const PATHS: usize = 64;
 /// Run `f` with the JNI environment of the current thread in a new local reference frame.
 /// Java exceptions and JNI errors panic.
 pub(super) fn with_env<T>(f: impl FnOnce(&mut Env) -> Result<T>) -> T {
-    JavaVM::singleton()
-        .and_then(|vm| vm.attach_current_thread(f))
-        .expect("JNI call failed")
+    // SAFETY: ndk-context holds the Java VM of the process.
+    let vm = unsafe { JavaVM::from_raw(ndk_context::android_context().vm().cast()) };
+    vm.attach_current_thread(f).expect("JNI call failed")
 }
 
 // A global object reference.
