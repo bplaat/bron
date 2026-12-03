@@ -269,6 +269,7 @@ dependencies = [
  "build-utils",
  "directories",
  "jni",
+ "ndk-context",
  "objc2",
 ]
 

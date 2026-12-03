@@ -161,6 +161,12 @@ unsafe extern "C" fn ANativeActivity_onCreate(
         JavaVM::from_raw((*activity).vm);
         let clazz = (*activity).clazz;
         let object = android_with_env(|env| env.new_global_ref(JObject::from_raw(env, clazz)));
+        // Other crates reach the Java VM and the activity through ndk-context, the activity
+        // stays registered until onDestroy ends the process.
+        ndk_context::initialize_android_context(
+            (*activity).vm.cast(),
+            object.as_obj().as_raw().cast(),
+        );
         let _ = ACTIVITY_OBJECT.set(object);
         ACTIVITY.store(activity, Ordering::Release);
         UI_QUEUE.attach();
