@@ -441,7 +441,7 @@ pub(crate) fn generate_android_final_apk_tasks(bobje: &Bobje, executor: &mut Exe
             .arg("-keyalg")
             .arg("RSA")
             .arg("-keysize")
-            .arg("2048")
+            .arg("4096")
             .arg("-validity")
             .arg("10000")
             .status()
