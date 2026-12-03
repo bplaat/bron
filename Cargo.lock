@@ -1007,17 +1007,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "native-tls"
-version = "0.2.18+patch"
-dependencies = [
- "build-utils",
- "rustls",
- "rustls-graviola",
- "rustls-pki-types",
- "webpki-roots",
-]
-
-[[package]]
 name = "navidrome"
 version = "0.1.0"
 dependencies = [

@@ -24,8 +24,10 @@ use crate::{Os, Xtask};
 // tools/{wii,wiiu}-toolchain/build.sh, the GitHub workflow and tools/winxp-toolchain
 const NIGHTLY: &str = "+nightly-2026-11-14";
 
-pub(crate) const BACKEND_SWAP_PAIRS: [(&str, &str); 2] =
-    [("native-tls", "vendored"), ("bsql", "sqlite-bundled")];
+pub(crate) const BACKEND_SWAP_PAIRS: [(&str, &str); 2] = [
+    ("rustls-platform-verifier", "vendored"),
+    ("bsql", "sqlite-bundled"),
+];
 
 impl Xtask {
     pub(crate) fn check(&self) -> Result<()> {
