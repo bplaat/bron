@@ -35,24 +35,10 @@ pub(super) fn android_activity() -> &'static JObject<'static> {
         .as_obj()
 }
 
-/// Read a resource from the APK's shared assets directory.
-pub fn android_read_asset(name: &str) -> std::io::Result<Vec<u8>> {
-    let activity = ACTIVITY.load(Ordering::Acquire);
-    if activity.is_null() {
-        return Err(std::io::Error::other(
-            "The Android activity is not initialized",
-        ));
-    }
-    // SAFETY: the NativeActivity remains live until onDestroy terminates the process.
-    super::assets::read(unsafe { (*activity).assetManager }, name)
-}
-
 /// Run `f` with the JNI environment of the current thread in a new local reference frame,
 /// attaching the thread when needed. Java exceptions and JNI errors panic.
 pub fn android_with_env<T>(f: impl FnOnce(&mut Env) -> Result<T>) -> T {
-    JavaVM::singleton()
-        .and_then(|vm| vm.attach_current_thread(f))
-        .expect("JNI call failed")
+    ndk_context::with_env(f).expect("JNI call failed")
 }
 
 /// Run `task` on the Android UI thread, callable from every thread.
@@ -158,9 +144,11 @@ unsafe extern "C" fn ANativeActivity_onCreate(
         callbacks.onContentRectChanged = Some(on_content_rect_changed);
         callbacks.onConfigurationChanged = Some(on_configuration_changed);
 
-        JavaVM::from_raw((*activity).vm);
+        let vm = JavaVM::from_raw((*activity).vm);
         let clazz = (*activity).clazz;
-        let object = android_with_env(|env| env.new_global_ref(JObject::from_raw(env, clazz)));
+        let object = vm
+            .attach_current_thread(|env| env.new_global_ref(JObject::from_raw(env, clazz)))
+            .expect("Failed to register the Android activity");
         // Other crates reach the Java VM and the activity through ndk-context, the activity
         // stays registered until onDestroy ends the process.
         ndk_context::initialize_android_context(
