@@ -9,6 +9,8 @@
 use std::any::Any;
 use std::fmt::{self, Display, Formatter};
 
+use crate::objects::JThrowable;
+use crate::refs::Global;
 use crate::strings::JNIString;
 use crate::sys::{JNI_EDETACHED, JNI_EEXIST, JNI_EINVAL, JNI_ENOMEM, JNI_EVERSION, jint};
 use crate::{Env, jni_str};
@@ -29,6 +31,8 @@ pub enum Error {
     JavaException,
     /// A Java exception was thrown and cleared, it is logged with its stack trace.
     CaughtJavaException {
+        /// The exception.
+        exception: Global<JThrowable<'static>>,
         /// The exception class name.
         name: String,
         /// The exception message.
@@ -47,7 +51,7 @@ impl Display for Error {
             }
             Self::NullPtr(context) => write!(f, "null pointer in {context}"),
             Self::JavaException => write!(f, "Java exception was thrown"),
-            Self::CaughtJavaException { name, msg } => {
+            Self::CaughtJavaException { name, msg, .. } => {
                 write!(f, "caught Java exception {name}: {msg}")
             }
             Self::JniCall(error) => write!(f, "JNI call failed: {error}"),

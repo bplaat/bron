@@ -128,16 +128,32 @@ impl<'local> Env<'local> {
             };
             Ok((string(env, name), string(env, msg)))
         });
-        self.delete_local_ref(unsafe { JObject::from_raw(self, throwable) });
+        // Describing can throw again, NewGlobalRef is not allowed with a pending exception.
         self.exception_clear();
+        let throwable = unsafe { JThrowable::from_raw(self, throwable) };
+        let exception = self.new_global_ref(&throwable);
+        self.delete_local_ref(throwable);
         let (name, msg) = describe.unwrap_or_default();
-        Some(Error::CaughtJavaException { name, msg })
+        Some(exception.map_or_else(
+            |error| error,
+            |exception| Error::CaughtJavaException {
+                exception,
+                name,
+                msg,
+            },
+        ))
     }
 
     /// The raw environment pointer.
     #[allow(clippy::missing_const_for_fn)] // Upstream API is not const
     pub fn get_raw(&self) -> *mut sys::JNIEnv {
         self.raw
+    }
+
+    /// Clear a pending Java exception and return it as [`Error::CaughtJavaException`], it is
+    /// logged with its stack trace.
+    pub fn exception_catch(&self) -> Result<()> {
+        self.catch_exception().map_or(Ok(()), Err)
     }
 
     /// Whether a Java exception is pending.
@@ -234,6 +250,21 @@ impl<'local> Env<'local> {
         let object = non_null(obj.as_ref().as_raw(), "get_object_class object")?;
         let class = unsafe { (self.table().GetObjectClass)(self.raw, object) };
         Ok(unsafe { JClass::from_raw(self, class) })
+    }
+
+    /// Whether `obj` is an instance of `class`, a null `obj` is an instance of every class.
+    pub fn is_instance_of<'other_local_1, 'other_local_2, O, C>(
+        &mut self,
+        obj: O,
+        class: C,
+    ) -> Result<bool>
+    where
+        O: AsRef<JObject<'other_local_1>>,
+        C: Desc<'local, JClass<'other_local_2>>,
+    {
+        let class = class.lookup(self)?;
+        let class = non_null(class.as_ref().as_raw(), "is_instance_of class")?;
+        Ok(unsafe { (self.table().IsInstanceOf)(self.raw, obj.as_ref().as_raw(), class) })
     }
 
     fn member_id<T>(

@@ -108,7 +108,7 @@ pub struct JNINativeInterface_ {
     pub(crate) NewObjectA:
         unsafe extern "system" fn(*mut JNIEnv, jclass, jmethodID, *const jvalue) -> jobject,
     pub(crate) GetObjectClass: unsafe extern "system" fn(*mut JNIEnv, jobject) -> jclass,
-    _reserved32: Reserved,
+    pub(crate) IsInstanceOf: unsafe extern "system" fn(*mut JNIEnv, jobject, jclass) -> jboolean,
     pub(crate) GetMethodID:
         unsafe extern "system" fn(*mut JNIEnv, jclass, *const c_char, *const c_char) -> jmethodID,
     _reserved34: [Reserved; 2],
@@ -287,6 +287,7 @@ assert_slots!(JNINativeInterface_ {
     DeleteLocalRef = 23,
     NewObjectA = 30,
     GetObjectClass = 31,
+    IsInstanceOf = 32,
     GetMethodID = 33,
     CallObjectMethodA = 36,
     CallBooleanMethodA = 39,
