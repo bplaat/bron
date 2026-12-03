@@ -81,6 +81,7 @@ regex = { path = "lib/data/regex" }
 rusb = { path = "lib/sys/rusb" }
 rust-embed = { path = "lib/build/rust-embed" }
 rust-embed-impl = { path = "lib/build/rust-embed-impl" }
+rustls-platform-verifier = { path = "lib/net/rustls-platform-verifier" }
 serde_yaml = { path = "lib/data/serde_yaml" }
 sfxr = { path = "lib/audio/sfxr" }
 sha1 = { path = "lib/crypto/sha1" }
