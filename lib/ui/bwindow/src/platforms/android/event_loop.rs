@@ -557,6 +557,7 @@ pub(super) fn start(name: CString) {
         .spawn(move || {
             unsafe { ALooper_prepare(ALOOPER_PREPARE_ALLOW_NON_CALLBACKS) };
             QUEUE.attach();
+            #[cfg(debug_assertions)]
             log_panics_to_logcat(name.clone());
             let argv = [name.as_ptr(), null()];
             unsafe { main(1, argv.as_ptr()) };
@@ -570,7 +571,9 @@ pub(super) fn start(name: CString) {
         .expect("can't start the main thread");
 }
 
-// Android discards stderr, write panics to logcat instead.
+// Android discards stderr, so debug builds write panics to logcat, release builds stay silent
+// like the other platforms.
+#[cfg(debug_assertions)]
 fn log_panics_to_logcat(tag: CString) {
     std::panic::set_hook(Box::new(move |info| {
         let message = CString::new(info.to_string().replace('\0', "")).unwrap_or_default();

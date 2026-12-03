@@ -196,7 +196,8 @@ in the framework `android.app.NativeActivity`, so the APK needs no Java code. An
   background like a native root activity. Closing the window ends the event loop, then
   the activity finishes and the process exits, a relaunch while finishing restarts the
   app in a fresh process.
-- Panics are written to logcat with the binary name as tag, stdout and stderr are discarded.
+- Debug builds write panics to logcat with the binary name as tag. Panics in release builds,
+  stdout, and stderr are discarded.
 - The `dialog`, `file_drop`, `menu`, and `progress_bar` features are unsupported.
 
 ## License

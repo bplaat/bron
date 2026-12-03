@@ -182,9 +182,11 @@ unsafe extern "C" {
 }
 
 // MARK: Logging and libc
+#[cfg(debug_assertions)]
 pub(crate) const ANDROID_LOG_ERROR: c_int = 6;
 pub(crate) const EFD_CLOEXEC: c_int = 0o2000000;
 
+#[cfg(debug_assertions)]
 #[link(name = "log")]
 unsafe extern "C" {
     pub(crate) fn __android_log_write(
