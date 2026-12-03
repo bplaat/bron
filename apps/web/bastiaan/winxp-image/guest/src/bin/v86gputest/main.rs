@@ -325,7 +325,7 @@ fn main() {
     report.log(&format!("desktop at {depth} bpp"));
     // `d3d` runs only the Direct3D cases
     let only_d3d = std::env::args().nth(1).is_some_and(|arg| arg == "d3d");
-    for bpp in [32, 16].into_iter().filter(|_| !only_d3d) {
+    for bpp in [32, 16, 8].into_iter().filter(|_| !only_d3d) {
         if set_depth(bpp) {
             gdi::run(&mut report, bpp);
         } else {
@@ -346,6 +346,11 @@ fn main() {
             d3d7::run(&mut report, bpp);
             d3d6::run(&mut report, bpp);
             d3d8::maximized(&mut report, bpp);
+        } else {
+            report.check(
+                &format!("{bpp} bpp Direct3D desktop"),
+                Err("mode change failed".into()),
+            );
         }
     }
     set_depth(depth);

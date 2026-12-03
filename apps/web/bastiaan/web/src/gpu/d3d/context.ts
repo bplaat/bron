@@ -10,14 +10,23 @@
 import { writeLinear } from '../../guest-memory.ts';
 import { GPU_D3D_CUBE, GPU_D3D_RENDER_TARGET, GPU_D3D_TEXTURE } from '../protocol.ts';
 import { ColorWrite, type Backend, type Pass, type PipelineState, type SamplerState } from './backends/backend.ts';
-import { decode as decodeDp2, Indices, primitives, type Kind, type Rect, type Sink, type StateBlocks } from './dp2.ts';
+import {
+    decode as decodeDp2,
+    fanEdges,
+    Indices,
+    primitives,
+    type Kind,
+    type Rect,
+    type Sink,
+    type StateBlocks,
+} from './dp2.ts';
 import { bytesPerPixel, hasAlpha, hasStencil, isDxt, spanBytes } from './formats.ts';
 import {
-    CUBE_STAGES,
     declarationInput,
     fillUniforms,
     fvfInput,
     MAX_STREAMS,
+    textureWrap,
     UNIFORM_BYTES,
     type StageTexture,
     type VertexInput,
@@ -215,8 +224,11 @@ export class Context {
             setPalette: (palette, flags, surface) => {
                 const found = this.surface(surface);
                 if (found) {
+                    const alpha = (flags & DDRAWIPAL_ALPHA) !== 0;
+                    if (found.palette === palette && found.paletteAlpha === alpha) return;
+                    this.flush();
                     found.palette = palette;
-                    found.paletteAlpha = (flags & DDRAWIPAL_ALPHA) !== 0;
+                    found.paletteAlpha = alpha;
                     found.cpuNewer = true;
                 }
             },
@@ -249,7 +261,7 @@ export class Context {
                 this.state.version++;
             },
             setIndices: (handle, stride) => (this.indices = { handle, stride }),
-            draw: (type, start, count, bytes) => this.draw(type, start, count, bytes),
+            draw: (type, start, count, bytes, edges) => this.draw(type, start, count, bytes, edges),
             drawIndexed: (type, base, start, count, bytes) => this.drawIndexed(type, base, start, count, bytes),
             bufferBlt: (dst, src, offset, srcOffset, size) => {
                 this.flush();
@@ -349,13 +361,15 @@ export class Context {
     }
 
     // D3DHAL_DP2DRAWPRIMITIVE(2): vertices from the first one on, by index or byte offset of stream 0
-    private draw(type: number, start: number, count: number, bytes: boolean) {
+    private draw(type: number, start: number, count: number, bytes: boolean, edges?: number) {
         const input = this.vertexInput();
         if (!input) return;
         const strides = this.strides(input);
         const first = bytes ? Math.floor(start / (strides[0] || 1)) : start;
         this.scratch.reset();
-        const kind = primitives(type, count, (i) => first + i, this.scratch);
+        const wireframe = edges !== undefined && this.state.rs[RS.FILLMODE] === FILL.WIREFRAME;
+        if (wireframe) fanEdges(count, edges, first, this.scratch);
+        const kind = wireframe ? 'line' : primitives(type, count, (i) => first + i, this.scratch);
         const indices = this.scratch.view().slice();
         const firstWords = kind && this.streamWords(input, this.streams, strides, indices);
         if (kind && firstWords) this.primitives(kind, indices, input, firstWords, strides);
@@ -445,14 +459,13 @@ export class Context {
         const samplers: SamplerState[] = [];
         for (let i = 0; i < STAGES; i++) {
             let texture = this.surface(state.stage(i, TSS.TEXTUREMAP));
-            // A surface can't be sampled while it is the render target, cube maps only on the first stages
+            // A surface can't be sampled while it is the render target
             const cube = texture !== null && (texture.flags & GPU_D3D_CUBE) !== 0;
-            if (texture === target || (texture && !(texture.flags & GPU_D3D_TEXTURE)) || (cube && i >= CUBE_STAGES))
-                texture = null;
+            if (texture === target || (texture && !(texture.flags & GPU_D3D_TEXTURE))) texture = null;
             textures.push(texture);
             stageTextures.push({
                 present: texture !== null,
-                alpha: texture !== null && hasAlpha(texture.format),
+                alpha: texture !== null && (hasAlpha(texture.format) || texture.paletteAlpha),
                 keyed: texture?.colorKey !== null && texture !== null,
                 cube: texture !== null && cube,
                 rgba: texture !== null && texture.gpuFormat(this.backend.compressed) !== 'bgra8unorm',
@@ -467,7 +480,7 @@ export class Context {
             viewport: [vx, vy, vw, vh] as [number, number, number, number],
         };
         const [floats, words] = [this.uniformWords.floats, this.uniformWords.data];
-        fillUniforms(
+        const wrap = fillUniforms(
             floats,
             words,
             uniform,
@@ -477,7 +490,7 @@ export class Context {
             strides,
             stageTextures,
             frame,
-            kind === 'point',
+            kind,
             firstIndex,
         );
         const [zmin, zmax] = transformed ? [0, 1] : state.zrange;
@@ -487,6 +500,10 @@ export class Context {
             streams,
             pipeline: this.pipelineState(kind, target, pass.zbuffer),
             flat: state.rs[RS.SHADEMODE] === SHADE.FLAT,
+            colorKey:
+                state.rs[RS.COLORKEYENABLE] && stageTextures[0].keyed ? (stageTextures[0].cube ? 'cube' : '2d') : null,
+            clipPlanes: transformed ? 0 : state.rs[RS.CLIPPLANEENABLE] & 0x3f,
+            wrap,
             uniform,
             textures,
             samplers,
@@ -516,10 +533,11 @@ export class Context {
         const min = !anisotropic && minify <= 1 ? 'nearest' : 'linear';
         const levels = texture?.mipLevels ?? 1;
         const base = Math.min(s(TSS.MAXMIPLEVEL), levels - 1);
+        const wrap = textureWrap(this.state, stage);
         const descriptor: GPUSamplerDescriptor = {
-            addressModeU: ADDRESS[Math.min(Math.max(s(TSS.ADDRESSU), 1), 5) - 1],
-            addressModeV: ADDRESS[Math.min(Math.max(s(TSS.ADDRESSV), 1), 5) - 1],
-            addressModeW: ADDRESS[Math.min(Math.max(s(TSS.ADDRESSW) || 1, 1), 5) - 1],
+            addressModeU: wrap & 1 ? 'repeat' : ADDRESS[Math.min(Math.max(s(TSS.ADDRESSU), 1), 5) - 1],
+            addressModeV: wrap & 2 ? 'repeat' : ADDRESS[Math.min(Math.max(s(TSS.ADDRESSV), 1), 5) - 1],
+            addressModeW: wrap & 4 ? 'repeat' : ADDRESS[Math.min(Math.max(s(TSS.ADDRESSW) || 1, 1), 5) - 1],
             magFilter: mag,
             minFilter: min,
             mipmapFilter: anisotropic || mip >= 2 ? 'linear' : 'nearest',
@@ -700,6 +718,7 @@ export class Context {
             this.backend.render({ passes, uniforms, vertices, indices }, this.surfaces);
             for (const pass of passes) {
                 pass.target.gpuNewer = true;
+                pass.target.gpuRevision++;
                 pass.target.cpuNewer = false;
             }
         }

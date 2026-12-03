@@ -10,12 +10,14 @@
 // Positions end up flipped in Y, so rows of the render target are the rows of Direct3D, and with GL's depth of -W to W.
 
 import { E, ELEMENTS, F, P, T } from '../../pipeline.ts';
-import { MCS, TA, TOP } from '../../state.ts';
+import { MCS, STAGES, TA, TOP } from '../../state.ts';
+import type { ColorKey } from '../backend.ts';
 
 // The width of the data textures, their words go row by row
 export const DATA_WIDTH = 2048;
 
-const COMMON = /* glsl */ `#version 300 es
+const common = (clips: boolean) => /* glsl */ `#version 300 es
+${clips ? '#extension GL_ANGLE_clip_cull_distance : require' : ''}
 precision highp float;
 precision highp int;
 precision highp sampler2D;
@@ -60,7 +62,7 @@ float fogFactor(uint mode, float depth) {
 }
 `;
 
-export const VERTEX = /* glsl */ `${COMMON}
+export const vertex = (zeroToOne: boolean, clips: boolean) => /* glsl */ `${common(clips)}
 uniform usampler2D vb;
 uniform usampler2D ib;
 
@@ -70,7 +72,7 @@ flat out vec4 vDiffuseFlat;
 flat out vec4 vSpecularFlat;
 out vec4 tc0; out vec4 tc1; out vec4 tc2; out vec4 tc3; out vec4 tc4; out vec4 tc5; out vec4 tc6; out vec4 tc7;
 // Clip plane distances 0-3, then 4 and 5, the vertex fog factor and W
-out vec4 vClip0;
+${clips ? 'out highp float gl_ClipDistance[6];' : 'out vec4 vClip0;'}
 out vec4 vClip1;
 
 uint data(usampler2D words, uint i) { return texelFetch(words, ivec2(int(i % ${DATA_WIDTH}u), int(i / ${DATA_WIDTH}u)), 0).r; }
@@ -125,14 +127,101 @@ vec4 material(uint source, vec4 fallback, vec4 c1, vec4 c2) {
     return fallback;
 }
 
+struct VertexGeometry {
+    vec4 position;
+    vec3 eye;
+    vec3 normal;
+    vec4 clip;
+};
+
+VertexGeometry vertexGeometry(uint index) {
+    vec3 p = fetchElement(${E.POSITION}u, index, vec4(0.0, 0.0, 0.0, 1.0)).xyz;
+    vec3 normal = fetchElement(${E.NORMAL}u, index, vec4(0.0)).xyz;
+    if (flag(${F.TWEEN}u)) {
+        p = mix(p, fetchElement(${E.POSITION2}u, index, vec4(p, 1.0)).xyz, u.pointScale.w);
+        normal = mix(normal, fetchElement(${E.NORMAL2}u, index, vec4(normal, 0.0)).xyz, u.pointScale.w);
+    }
+    vec4 p4 = vec4(p, 1.0);
+    vec3 eye;
+    vec3 n;
+    vec4 clip;
+    uint blend = u.controls2.x;
+    if (blend == 0u) {
+        eye = (u.worldView * p4).xyz;
+        n = (u.normalMat * vec4(normal, 0.0)).xyz;
+        clip = u.wvp * p4;
+    } else {
+        // The weights of the first matrices from the vertex, the last one what remains
+        vec4 weights = fetchElement(${E.BLENDWEIGHT}u, index, vec4(0.0));
+        float rest = 1.0;
+        eye = vec3(0.0);
+        n = vec3(0.0);
+        for (uint i = 0u; i <= blend; i++) {
+            float weight = rest;
+            if (i < blend) {
+                weight = weights[int(i)];
+                rest -= weight;
+            }
+            if (i == 0u) {
+                eye += weight * (u.worldView * p4).xyz;
+                n += weight * (u.normalMat * vec4(normal, 0.0)).xyz;
+            } else {
+                eye += weight * (u.worldViewBlend[i - 1u] * p4).xyz;
+                n += weight * (u.normalBlend[i - 1u] * vec4(normal, 0.0)).xyz;
+            }
+        }
+        clip = u.projection * vec4(eye, 1.0);
+    }
+    if (flag(${F.NORMALIZE}u)) n = normalize(n);
+    return VertexGeometry(p4, eye, n, clip);
+}
+
+vec4 stageCoords(uint stage, uint flags, uint index, vec3 eye, vec3 n) {
+    vec4 c;
+    uint texgen = (flags >> 8u) & 0xffu;
+    if (texgen == 1u) c = vec4(n, 1.0);
+    else if (texgen == 2u) c = vec4(eye, 1.0);
+    else if (texgen == 3u) c = vec4(reflect(flag(${F.LOCAL_VIEWER}u) ? normalize(eye) : vec3(0.0, 0.0, 1.0), n), 1.0);
+    else c = texcoords(index, flags & 0xffu);
+    if (!flag(${F.TRANSFORMED}u) && ((flags >> 16u) & 0xffu) != 0u) c = u.texMat[stage] * c;
+    return c;
+}
+
+vec4 adjacentCoords(uint stage, uint flags, uint index) {
+    uint texgen = (flags >> 8u) & 0xffu;
+    if (texgen >= 1u && texgen <= 3u) {
+        VertexGeometry geometry = vertexGeometry(index);
+        return stageCoords(stage, flags, index, geometry.eye, geometry.normal);
+    }
+    return stageCoords(stage, flags, index, vec3(0.0), vec3(0.0));
+}
+
+// Cut the coordinate circle at its largest gap so the primitive interpolates over the shortest arc.
+float wrapCoord(float a, float b, float c) {
+    float lo = min(a, min(b, c));
+    float hi = max(a, max(b, c));
+    float mid = max(min(a, b), min(max(a, b), c));
+    float seam = 1.0 - (hi - lo);
+    float lower = mid - lo;
+    float upper = hi - mid;
+    if (lower > seam && lower >= upper) return a < mid ? a + 1.0 : a;
+    if (upper > seam && upper > lower) return a < hi ? a + 1.0 : a;
+    return a;
+}
+
 void main() {
     uint vertexIndex = uint(gl_VertexID);
     uint points = u.controls2.y;
     bool isPoint = (points & ${P.POINTS}u) != 0u;
-    uint index = isPoint ? data(ib, u.controls2.z + vertexIndex / 6u) : vertexIndex;
+    uint primitiveSize = u.controls2.w;
+    uint index = vertexIndex;
+    if (isPoint) index = data(ib, u.controls2.z + vertexIndex / 6u);
+    if (primitiveSize != 0u) index = data(ib, u.controls2.z + vertexIndex);
     vec4 vd = fetchElement(${E.DIFFUSE}u, index, vec4(1.0));
     vec4 vsp = fetchElement(${E.SPECULAR}u, index, vec4(0.0));
     vec4 tcs[8];
+    vec3 eye = vec3(0.0);
+    vec3 n = vec3(0.0);
     float fog = vsp.a;
     float size = has(${E.PSIZE}u) ? fetchElement(${E.PSIZE}u, index, vec4(1.0)).x : u.point.x;
     vec4 position;
@@ -144,51 +233,17 @@ void main() {
         position = vec4(ndc * w, pos.z * w, w);
         vDiffuse = vd;
         vSpecular = vsp;
-        for (uint i = 0u; i < 8u; i++) tcs[i] = texcoords(index, u.stages[i].z & 0xffu);
-        vClip0 = vec4(1.0);
+        ${clips ? 'for (int i = 0; i < 6; i++) gl_ClipDistance[i] = 1.0;' : 'vClip0 = vec4(1.0);'}
         vClip1 = vec4(1.0, 1.0, fog, w);
     } else {
-        vec3 p = fetchElement(${E.POSITION}u, index, vec4(0.0, 0.0, 0.0, 1.0)).xyz;
-        vec3 normal = fetchElement(${E.NORMAL}u, index, vec4(0.0)).xyz;
-        if (flag(${F.TWEEN}u)) {
-            p = mix(p, fetchElement(${E.POSITION2}u, index, vec4(p, 1.0)).xyz, u.pointScale.w);
-            normal = mix(normal, fetchElement(${E.NORMAL2}u, index, vec4(normal, 0.0)).xyz, u.pointScale.w);
-        }
-        vec4 p4 = vec4(p, 1.0);
-        vec3 eye;
-        vec3 n;
-        vec4 clip;
-        uint blend = u.controls2.x;
-        if (blend == 0u) {
-            eye = (u.worldView * p4).xyz;
-            n = (u.normalMat * vec4(normal, 0.0)).xyz;
-            clip = u.wvp * p4;
-        } else {
-            // The weights of the first matrices from the vertex, the last one what remains
-            vec4 weights = fetchElement(${E.BLENDWEIGHT}u, index, vec4(0.0));
-            float rest = 1.0;
-            eye = vec3(0.0);
-            n = vec3(0.0);
-            for (uint i = 0u; i <= blend; i++) {
-                float weight = rest;
-                if (i < blend) {
-                    weight = weights[int(i)];
-                    rest -= weight;
-                }
-                if (i == 0u) {
-                    eye += weight * (u.worldView * p4).xyz;
-                    n += weight * (u.normalMat * vec4(normal, 0.0)).xyz;
-                } else {
-                    eye += weight * (u.worldViewBlend[i - 1u] * p4).xyz;
-                    n += weight * (u.normalBlend[i - 1u] * vec4(normal, 0.0)).xyz;
-                }
-            }
-            clip = u.projection * vec4(eye, 1.0);
-        }
+        VertexGeometry geometry = vertexGeometry(index);
+        vec4 p4 = geometry.position;
+        eye = geometry.eye;
+        n = geometry.normal;
+        vec4 clip = geometry.clip;
         clip.x += clip.w * u.viewport.z;
         clip.y -= clip.w * u.viewport.w;
         position = clip;
-        if (flag(${F.NORMALIZE}u)) n = normalize(n);
         vec3 toViewer = flag(${F.LOCAL_VIEWER}u) ? normalize(-eye) : vec3(0.0, 0.0, -1.0);
         if (flag(${F.LIGHTING}u)) {
             uint sources = u.controls.z;
@@ -237,28 +292,35 @@ void main() {
         }
         uint vertexFog = (u.controls.y >> 4u) & 15u;
         if (vertexFog != 0u) fog = fogFactor(vertexFog, flag(${F.RANGE_FOG}u) ? length(eye) : eye.z);
-        for (uint i = 0u; i < 8u; i++) {
-            uint tcFlags = u.stages[i].z;
-            vec4 c;
-            uint texgen = (tcFlags >> 8u) & 0xffu;
-            if (texgen == 1u) c = vec4(n, 1.0);
-            else if (texgen == 2u) c = vec4(eye, 1.0);
-            else if (texgen == 3u) c = vec4(reflect(flag(${F.LOCAL_VIEWER}u) ? normalize(eye) : vec3(0.0, 0.0, 1.0), n), 1.0);
-            else c = texcoords(index, tcFlags & 0xffu);
-            if (((tcFlags >> 16u) & 0xffu) != 0u) c = u.texMat[i] * c;
-            tcs[i] = c;
-        }
         vec4 wp = vec4((u.world * p4).xyz, 1.0);
         uint planes = (u.controls.y >> 16u) & 0x3fu;
         float d[6];
         for (uint i = 0u; i < 6u; i++) d[i] = (planes & (1u << i)) != 0u ? dot(u.clipPlanes[i], wp) : 1.0;
-        vClip0 = vec4(d[0], d[1], d[2], d[3]);
+        ${clips ? 'for (int i = 0; i < 6; i++) gl_ClipDistance[i] = d[i];' : 'vClip0 = vec4(d[0], d[1], d[2], d[3]);'}
         vClip1 = vec4(d[4], d[5], fog, clip.w);
         // Points shrink with the distance by the scale factors
         if ((points & ${P.SCALE}u) != 0u) {
             float distance = length(eye);
             size = size / u.viewport.w * sqrt(1.0 / max(u.pointScale.x + u.pointScale.y * distance + u.pointScale.z * distance * distance, 1e-6));
         }
+    }
+    uint stageCount = (u.controls.y >> 24u) & 15u;
+    for (uint i = 0u; i < 8u; i++) {
+        tcs[i] = vec4(0.0);
+        if (i >= stageCount) continue;
+        uint flags = u.stages[i].z;
+        vec4 c = stageCoords(i, flags, index, eye, n);
+        uint mask = u.stages[i].w >> 4u;
+        if (primitiveSize != 0u && mask != 0u) {
+            uint corner = vertexIndex % primitiveSize;
+            uint first = u.controls2.z + vertexIndex - corner;
+            vec4 b = adjacentCoords(i, flags, data(ib, first + (corner + 1u) % primitiveSize));
+            vec4 d = adjacentCoords(i, flags, data(ib, first + (corner + 2u) % primitiveSize));
+            for (int axis = 0; axis < 4; axis++) {
+                if ((mask & (1u << uint(axis))) != 0u) c[axis] = wrapCoord(c[axis], b[axis], d[axis]);
+            }
+        }
+        tcs[i] = c;
     }
     if (isPoint) {
         // A quad of the point's size in pixels around it, two triangles clockwise on the screen
@@ -276,21 +338,19 @@ void main() {
     vSpecularFlat = vSpecular;
     tc0 = tcs[0]; tc1 = tcs[1]; tc2 = tcs[2]; tc3 = tcs[3];
     tc4 = tcs[4]; tc5 = tcs[5]; tc6 = tcs[6]; tc7 = tcs[7];
-    gl_Position = vec4(position.x, -position.y, 2.0 * position.z - position.w, position.w);
+    gl_Position = vec4(position.x, -position.y, ${zeroToOne ? 'position.z' : '2.0 * position.z - position.w'}, position.w);
 }
 `;
 
-export const FRAGMENT = /* glsl */ `${COMMON}
-uniform sampler2D t0; uniform sampler2D t1; uniform sampler2D t2; uniform sampler2D t3;
-uniform sampler2D t4; uniform sampler2D t5; uniform sampler2D t6; uniform sampler2D t7;
-uniform samplerCube c0; uniform samplerCube c1; uniform samplerCube c2; uniform samplerCube c3;
+export const fragment = (key: ColorKey, clips: boolean) => /* glsl */ `${common(false)}
+${Array.from({ length: STAGES }, (_, i) => `uniform sampler${i === 0 && key === 'cube' ? 'Cube' : '2D'} t${i}; uniform sampler${i === 0 && key === '2d' ? '2D' : 'Cube'} c${i};`).join('\n')}
 
 in vec4 vDiffuse;
 in vec4 vSpecular;
 flat in vec4 vDiffuseFlat;
 flat in vec4 vSpecularFlat;
 in vec4 tc0; in vec4 tc1; in vec4 tc2; in vec4 tc3; in vec4 tc4; in vec4 tc5; in vec4 tc6; in vec4 tc7;
-in vec4 vClip0;
+${clips ? '' : 'in vec4 vClip0;'}
 in vec4 vClip1;
 out vec4 fragColor;
 
@@ -374,16 +434,22 @@ void main() {
     uint count = (u.controls.y >> 24u) & 15u;
     vec4 white = vec4(1.0);
     vec4 tex[8] = vec4[8](white, white, white, white, white, white, white, white);
+    ${key ? 'float keyMask = 1.0;' : ''}
     float bias[8] = float[8](u.lodBias[0].x, u.lodBias[0].y, u.lodBias[0].z, u.lodBias[0].w,
         u.lodBias[1].x, u.lodBias[1].y, u.lodBias[1].z, u.lodBias[1].w);
-    if (sampled(0u, count)) tex[0] = rgba(0u, cube(0u) ? texture(c0, tc0.xyz, bias[0]) : texture(t0, coords(0u, tc0, white), bias[0]));
-    if (sampled(1u, count)) tex[1] = rgba(1u, cube(1u) ? texture(c1, tc1.xyz, bias[1]) : texture(t1, coords(1u, tc1, tex[0]), bias[1]));
-    if (sampled(2u, count)) tex[2] = rgba(2u, cube(2u) ? texture(c2, tc2.xyz, bias[2]) : texture(t2, coords(2u, tc2, tex[1]), bias[2]));
-    if (sampled(3u, count)) tex[3] = rgba(3u, cube(3u) ? texture(c3, tc3.xyz, bias[3]) : texture(t3, coords(3u, tc3, tex[2]), bias[3]));
-    if (sampled(4u, count)) tex[4] = rgba(4u, texture(t4, coords(4u, tc4, tex[3]), bias[4]));
-    if (sampled(5u, count)) tex[5] = rgba(5u, texture(t5, coords(5u, tc5, tex[4]), bias[5]));
-    if (sampled(6u, count)) tex[6] = rgba(6u, texture(t6, coords(6u, tc6, tex[5]), bias[6]));
-    if (sampled(7u, count)) tex[7] = rgba(7u, texture(t7, coords(7u, tc7, tex[6]), bias[7]));
+${Array.from({ length: STAGES }, (_, i) => {
+    const previous = i === 0 ? 'white' : `tex[${i - 1}]`;
+    const sample = (cube: boolean, texture = cube ? `c${i}` : `t${i}`) =>
+        `texture(${texture}, ${cube ? `tc${i}.xyz` : `coords(${i}u, tc${i}, ${previous})`}, bias[${i}])`;
+    if (i === 0 && key) {
+        const cube = key === 'cube';
+        return `    if (sampled(0u, count)) {
+            tex[0] = rgba(0u, ${sample(cube)});
+            keyMask = ${sample(cube, cube ? 't0' : 'c0')}.a;
+        }`;
+    }
+    return `    if (sampled(${i}u, count)) tex[${i}] = rgba(${i}u, cube(${i}u) ? ${sample(true)} : ${sample(false)});`;
+}).join('\n')}
 
     bool isFlat = flag(${F.FLAT}u);
     vec4 diffuse = isFlat ? vDiffuseFlat : vDiffuse;
@@ -396,7 +462,6 @@ void main() {
         uint colorOp = s.x & 0xffu;
         if (isBump(colorOp)) continue;
         vec4 texel = tex[i];
-        if ((s.w & 4u) != 0u) texel.a = 1.0;
         // BUMPENVMAPLUMINANCE scales the next texel by L times the scale plus the offset, V8U8 maps have an L of 1
         if (i > 0u && (u.stages[i - 1u].x & 0xffu) == ${TOP.BUMPENVMAPLUMINANCE}u) {
             vec4 l = u.bump[2u * (i - 1u) + 1u];
@@ -422,8 +487,8 @@ void main() {
         current = vec4(mix(u.fogColor.rgb, current.rgb, f), current.a);
     }
     if (!compare(u.controls.y & 15u, round(current.a * 255.0), u.misc.y)) discard;
-    if (flag(${F.COLOR_KEY}u) && tex[0].a < 0.5) discard;
-    if (any(lessThan(vClip0, vec4(0.0))) || any(lessThan(vClip1.xy, vec2(0.0)))) discard;
+    ${clips ? '' : 'if (any(lessThan(vClip0, vec4(0.0))) || any(lessThan(vClip1.xy, vec2(0.0)))) discard;'}
+    ${key ? 'if (keyMask < 0.5) discard;' : ''}
     fragColor = current.bgra;
 }
 `;

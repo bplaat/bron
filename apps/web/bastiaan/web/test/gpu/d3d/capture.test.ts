@@ -46,6 +46,8 @@ function recordingBackend() {
         write: (_surface, _mip, _face, data) => writes.push(Array.from(data)),
         clear: () => {},
         read: () => null,
+        copy: () => {},
+        presenter: () => null,
         // Like the real backends, which upload the textures the draws use
         render: (batch, surfaces) => {
             for (const pass of batch.passes)

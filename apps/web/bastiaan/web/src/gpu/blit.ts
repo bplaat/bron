@@ -46,8 +46,8 @@ export interface Blt {
     patternY: number;
     // Source index to destination pixel, null when the pixels stay as they are
     xlate: Uint32Array | null;
-    srcKey: number | null;
-    dstKey: number | null;
+    srcKey: [number, number] | null;
+    dstKey: [number, number] | null;
     mirrorX: boolean;
     mirrorY: boolean;
     clips: Rect[];
@@ -234,13 +234,13 @@ export const combiner = (rop: number): Combine => COMMON[rop] ?? ((p, s, d) => r
 export const usesSource = (rop: number) => (((rop >> 2) ^ rop) & 0x33) !== 0;
 export const usesPattern = (rop: number) => (((rop >> 4) ^ rop) & 0x0f) !== 0;
 
-// The source column or row of the destination ones from `from` to `to`: the nearest pixel by its center, mirrored if
-// asked. Only the clipped part of a stretch is mapped, GDI passes its destination rectangle unclipped.
+// Choose the nearest pixel in source order, or in reversed source order for a mirror. Ties advance in that order.
+// Only the clipped part of a stretch is mapped, GDI passes its destination rectangle unclipped.
 function sampling(from: number, to: number, dstSize: number, srcSize: number, mirror: boolean) {
     const map = new Int32Array(to - from);
     for (let i = from; i < to; i++) {
-        const at = mirror ? dstSize - 1 - i : i;
-        map[i - from] = Math.floor(((2 * at + 1) * srcSize) / (2 * dstSize));
+        const at = Math.floor(((2 * i + 1) * srcSize) / (2 * dstSize));
+        map[i - from] = mirror ? srcSize - 1 - at : at;
     }
     return map;
 }
@@ -307,8 +307,9 @@ export function blt(memory: Memory, op: Blt) {
     // Keys compare the colors, not the unused byte of 32 bpp pixels
     const keyMask = (bpp: number | undefined) => (bpp === 32 ? 0xffffff : 0xffffffff);
     const [srcKeyMask, dstKeyMask] = [keyMask(op.src?.bpp), keyMask(op.dst.bpp)];
-    const srcKey = op.srcKey === null ? null : (op.srcKey & srcKeyMask) >>> 0;
-    const dstKey = op.dstKey === null ? null : (op.dstKey & dstKeyMask) >>> 0;
+    const srcKey = op.srcKey?.map((key) => (key & srcKeyMask) >>> 0);
+    const dstKey = op.dstKey?.map((key) => (key & dstKeyMask) >>> 0);
+    const inRange = (value: number, [low, high]: number[]) => value >= low && value <= high;
     const [patternX, patternY] = [op.patternX & 7, op.patternY & 7];
     const row = new Uint32Array(source ? source.rect.right - source.rect.left : 0);
     // A copy without stretching, translation or keys moves the bytes
@@ -353,11 +354,11 @@ export function blt(memory: Memory, op: Blt) {
             let at = target.index(clip.left, y);
             for (let x = clip.left; x < clip.right; x++, at++) {
                 const d = pixels[at];
-                if (dstKey !== null && (d & dstKeyMask) >>> 0 !== dstKey) continue;
+                if (dstKey && !inRange((d & dstKeyMask) >>> 0, dstKey)) continue;
                 let s = 0;
                 if (source && xs) {
                     s = row[srcRect.left + xs[x - mapLeft] - source.rect.left];
-                    if (srcKey !== null && (s & srcKeyMask) >>> 0 === srcKey) continue;
+                    if (srcKey && inRange((s & srcKeyMask) >>> 0, srcKey)) continue;
                     if (xlate) s = xlate[s] ?? 0;
                 }
                 const p = op.pattern ? op.pattern[patternRow + ((x - patternX) & 7)] : op.color;

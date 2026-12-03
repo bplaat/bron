@@ -16,7 +16,7 @@ use v86::win32::*;
 
 use crate::d3d::*;
 use crate::d3d7::{compare, locked, surface};
-use crate::ddraw::{Object, PixelFormat, SurfaceDesc2};
+use crate::ddraw::{IID_IDIRECTDRAW4, Object, PixelFormat, SurfaceDesc2};
 use crate::{Report, create_window, destroy_window, settle};
 
 const DDSCL_NORMAL: u32 = 0x8;
@@ -40,10 +40,12 @@ const DDBD_8: u32 = 0x800;
 const D3DFVF_SPECULAR: u32 = 0x80;
 const D3DFVF_TLVERTEX: u32 = D3DFVF_XYZRHW | D3DFVF_DIFFUSE | D3DFVF_SPECULAR | D3DFVF_TEX1;
 const D3DFVF_VERTEX: u32 = D3DFVF_XYZ | D3DFVF_NORMAL | D3DFVF_TEX1;
+const D3DVT_TLVERTEX: u32 = 3;
 const D3DTRANSFORMSTATE_WORLD: u32 = 1;
 const D3DTRANSFORMSTATE_VIEW: u32 = 2;
 const D3DTRANSFORMSTATE_PROJECTION: u32 = 3;
 const RS_TEXTUREHANDLE: u32 = 1;
+const RS_WRAPU: u32 = 5;
 const RS_ZWRITEENABLE: u32 = 14;
 const RS_TEXTUREMAPBLEND: u32 = 21;
 const RS_COLORKEYENABLE: u32 = 41;
@@ -66,12 +68,6 @@ const D3DRMLIGHT_DIRECTIONAL: u32 = 3;
 const D3DRMCLEAR_ALL: u32 = 0x7;
 const D3DRMFPTF_PALETTIZED: u32 = 0x4;
 
-const IID_IDIRECTDRAW4: GUID = GUID(
-    0x9c59_509a,
-    0x39bd,
-    0x11d1,
-    [0x8c, 0x4a, 0x00, 0xc0, 0x4f, 0xd9, 0x30, 0xc5],
-);
 pub(crate) const IID_IDIRECTDRAWSURFACE: GUID = GUID(
     0x6c14_db81,
     0xa733,
@@ -108,6 +104,12 @@ const IID_IDIRECT3D_TEXTURE2: GUID = GUID(
     0x11d0,
     [0x89, 0xab, 0x00, 0xa0, 0xc9, 0x05, 0x41, 0x29],
 );
+const IID_IDIRECT3DRM2: GUID = GUID(
+    0x4516_ecc8,
+    0x8f20,
+    0x11d0,
+    [0x9b, 0x6d, 0x00, 0x00, 0xc0, 0x78, 0x1b, 0xc3],
+);
 const IID_IDIRECT3DRM3: GUID = GUID(
     0x4516_ec83,
     0x8f20,
@@ -141,7 +143,10 @@ const DEVICE_DRAW_PRIMITIVE: usize = 28;
 const DEVICE_DRAW_INDEXED_PRIMITIVE: usize = 29;
 const DEVICE_SET_TEXTURE: usize = 38;
 const DEVICE_SET_TEXTURE_STAGE_STATE: usize = 40;
+const DEVICE2_BEGIN_SCENE: usize = 10;
+const DEVICE2_END_SCENE: usize = 11;
 const DEVICE2_SET_RENDER_STATE: usize = 23;
+const DEVICE2_DRAW_PRIMITIVE: usize = 29;
 const VIEWPORT_ADD_LIGHT: usize = 13;
 const VIEWPORT_DELETE_LIGHT: usize = 14;
 const VIEWPORT_SET_VIEWPORT2: usize = 17;
@@ -165,8 +170,10 @@ const RM_DEVICE_GET_DIRECT3D_DEVICE2: usize = 38;
 const RM_DEVICE_FIND_PREFERRED_TEXTURE_FORMAT: usize = 39;
 const FRAME_ADD_LIGHT: usize = 12;
 const FRAME_ADD_VISUAL: usize = 18;
-const FRAME_SET_SCENE_BACKGROUND_RGB: usize = 48;
-const FRAME_SET_POSITION: usize = 60;
+const FRAME3_SET_SCENE_BACKGROUND_RGB: usize = 48;
+const FRAME_SET_SCENE_BACKGROUND_RGB: usize = 49;
+const FRAME3_SET_POSITION: usize = 60;
+const FRAME_SET_POSITION: usize = 61;
 const BUILDER_ADD_FACES: usize = 23;
 const BUILDER_SET_TEXTURE: usize = 27;
 const BUILDER_SET_TEXTURE_COORDINATES: usize = 34;
@@ -203,6 +210,21 @@ struct TlVertex {
     specular: u32,
     u: f32,
     v: f32,
+}
+
+impl From<Screen> for TlVertex {
+    fn from(vertex: Screen) -> Self {
+        Self {
+            x: vertex.x,
+            y: vertex.y,
+            z: vertex.z,
+            rhw: vertex.rhw,
+            color: vertex.color,
+            specular: 0,
+            u: vertex.u,
+            v: vertex.v,
+        }
+    }
 }
 
 /// D3DVERTEX
@@ -552,6 +574,23 @@ impl Test {
 
     /// # Safety
     ///
+    /// The Direct3D 2 device is alive.
+    unsafe fn rs2(&self, state: u32, value: u32) -> Result<(), String> {
+        // SAFETY: A method of the device
+        let result = unsafe {
+            call!(
+                self.device2,
+                DEVICE2_SET_RENDER_STATE,
+                (u32, u32),
+                state,
+                value
+            )
+        };
+        ok(&format!("IDirect3DDevice2::SetRenderState {state}"), result)
+    }
+
+    /// # Safety
+    ///
     /// The device is alive.
     unsafe fn tss(&self, stage: u32, state: u32, value: u32) {
         // SAFETY: A method of the device
@@ -589,16 +628,7 @@ impl Test {
     ///
     /// The device is alive.
     unsafe fn draw_tl(&self, x0: f32, y0: f32, x1: f32, y1: f32, z: f32) -> Result<(), String> {
-        let vertices = quad(x0, y0, x1, y1, z, 0xFFFF_FFFF).map(|s| TlVertex {
-            x: s.x,
-            y: s.y,
-            z: s.z,
-            rhw: s.rhw,
-            color: s.color,
-            specular: 0,
-            u: s.u,
-            v: s.v,
-        });
+        let vertices = quad(x0, y0, x1, y1, z, 0xFFFF_FFFF).map(TlVertex::from);
         // SAFETY: A method of the device, the vertices live through the call
         ok("DrawPrimitive", unsafe {
             call!(
@@ -675,18 +705,11 @@ impl Test {
                 (RS_TEXTUREHANDLE, handle),
                 (RS_TEXTUREMAPBLEND, D3DTBLEND_MODULATE),
             ] {
-                let result = if device2 {
-                    call!(
-                        self.device2,
-                        DEVICE2_SET_RENDER_STATE,
-                        (u32, u32),
-                        state,
-                        value
-                    )
+                if device2 {
+                    self.rs2(state, value)?;
                 } else {
-                    self.rs(state, value)
-                };
-                ok(&format!("SetRenderState {state}"), result)?;
+                    ok(&format!("SetRenderState {state}"), self.rs(state, value))?;
+                }
             }
         }
         Ok(())
@@ -1269,10 +1292,16 @@ unsafe fn retained(
     report: &mut Report,
     hwnd: HWND,
     bpp: u32,
+    version: u32,
     device_name: &str,
     guid: Option<&GUID>,
+    capture: Option<&str>,
 ) -> Result<(), String> {
-    let name = |what: &str| format!("{bpp} bpp Direct3D 6 Retained Mode on {device_name} {what}");
+    let name =
+        |what: &str| format!("{bpp} bpp Direct3D {version} Retained Mode on {device_name} {what}");
+    if capture.is_some() {
+        report.capture(capture);
+    }
     // Objects in order of creation, released backwards
     let mut objects: Vec<*mut Object> = Vec::new();
     // SAFETY: COM calls on the objects created here, all released at the end
@@ -1292,58 +1321,82 @@ unsafe fn retained(
             let mut rm = ptr::null_mut();
             ok("Direct3DRMCreate", Direct3DRMCreate(&mut rm))?;
             objects.push(rm);
-            let (rm3, result) = query(rm, &IID_IDIRECT3DRM3);
-            ok("QueryInterface IDirect3DRM3", result)?;
-            objects.push(rm3);
+            let api = match version {
+                3 => rm,
+                _ => {
+                    let iid = if version == 5 {
+                        &IID_IDIRECT3DRM2
+                    } else {
+                        &IID_IDIRECT3DRM3
+                    };
+                    let (api, result) = query(rm, iid);
+                    ok("QueryInterface Retained Mode", result)?;
+                    objects.push(api);
+                    api
+                }
+            };
             let mut device = ptr::null_mut();
-            ok(
-                "CreateDeviceFromSurface",
+            let guid = guid.map_or(ptr::null(), ptr::from_ref);
+            let result = if version == 6 {
                 call!(
-                    rm3,
+                    api,
                     RM_CREATE_DEVICE_FROM_SURFACE,
                     (*const GUID, *mut Object, *mut Object, u32, *mut *mut Object),
-                    guid.map_or(ptr::null(), ptr::from_ref),
+                    guid,
                     dd,
                     target1,
                     0,
                     &mut device
-                ),
-            )?;
+                )
+            } else {
+                call!(
+                    api,
+                    RM_CREATE_DEVICE_FROM_SURFACE,
+                    (*const GUID, *mut Object, *mut Object, *mut *mut Object),
+                    guid,
+                    dd,
+                    target1,
+                    &mut device
+                )
+            };
+            ok("CreateDeviceFromSurface", result)?;
             objects.push(device);
-            let mut device2 = ptr::null_mut();
-            let found = call!(
-                device,
-                RM_DEVICE_GET_DIRECT3D_DEVICE2,
-                (*mut *mut Object),
-                &mut device2
-            ) as u32;
-            let model = call!(device, RM_DEVICE_GET_COLOR_MODEL, ()) as u32;
-            report.log(&format!(
+            if version == 6 {
+                let mut device2 = ptr::null_mut();
+                let found = call!(
+                    device,
+                    RM_DEVICE_GET_DIRECT3D_DEVICE2,
+                    (*mut *mut Object),
+                    &mut device2
+                ) as u32;
+                let model = call!(device, RM_DEVICE_GET_COLOR_MODEL, ()) as u32;
+                report.log(&format!(
                 "{bpp} bpp Retained Mode on {device_name} GetDirect3DDevice2 {found:08x}, color model {model}"
             ));
-            Object::release(device2);
-            let mut format = PixelFormat {
-                size: size_of::<PixelFormat>() as u32,
-                ..PixelFormat::default()
-            };
-            let found = call!(
-                device,
-                RM_DEVICE_FIND_PREFERRED_TEXTURE_FORMAT,
-                (u32, u32, *mut PixelFormat),
-                DDBD_8,
-                D3DRMFPTF_PALETTIZED,
-                &mut format
-            ) as u32;
-            let (flags, bits) = (format.flags, format.bits);
-            report.log(&format!(
+                Object::release(device2);
+                let mut format = PixelFormat {
+                    size: size_of::<PixelFormat>() as u32,
+                    ..PixelFormat::default()
+                };
+                let found = call!(
+                    device,
+                    RM_DEVICE_FIND_PREFERRED_TEXTURE_FORMAT,
+                    (u32, u32, *mut PixelFormat),
+                    DDBD_8,
+                    D3DRMFPTF_PALETTIZED,
+                    &mut format
+                ) as u32;
+                let (flags, bits) = (format.flags, format.bits);
+                report.log(&format!(
                 "{bpp} bpp Retained Mode on {device_name} FindPreferredTextureFormat(DDBD_8, PALETTIZED) {found:08x}: flags {flags:x}, {bits} bits"
             ));
+            }
 
             let mut scene = ptr::null_mut();
             ok(
                 "CreateFrame",
                 call!(
-                    rm3,
+                    api,
                     RM_CREATE_FRAME,
                     (*mut Object, *mut *mut Object),
                     ptr::null_mut(),
@@ -1355,7 +1408,7 @@ unsafe fn retained(
             ok(
                 "CreateFrame",
                 call!(
-                    rm3,
+                    api,
                     RM_CREATE_FRAME,
                     (*mut Object, *mut *mut Object),
                     scene,
@@ -1366,7 +1419,11 @@ unsafe fn retained(
             // Looking along +z at the quad from 3 away, which covers the middle two thirds
             call!(
                 camera,
-                FRAME_SET_POSITION,
+                if version == 6 {
+                    FRAME3_SET_POSITION
+                } else {
+                    FRAME_SET_POSITION
+                },
                 (*mut Object, f32, f32, f32),
                 scene,
                 0.0,
@@ -1376,7 +1433,11 @@ unsafe fn retained(
             let channel = |shift: u32| ((BACKGROUND >> shift) & 0xFF) as f32 / 255.0;
             call!(
                 scene,
-                FRAME_SET_SCENE_BACKGROUND_RGB,
+                if version == 6 {
+                    FRAME3_SET_SCENE_BACKGROUND_RGB
+                } else {
+                    FRAME_SET_SCENE_BACKGROUND_RGB
+                },
                 (f32, f32, f32),
                 channel(16),
                 channel(8),
@@ -1386,7 +1447,7 @@ unsafe fn retained(
             ok(
                 "CreateViewport",
                 call!(
-                    rm3,
+                    api,
                     RM_CREATE_VIEWPORT,
                     (
                         *mut Object,
@@ -1412,7 +1473,7 @@ unsafe fn retained(
             ok(
                 "CreateLightRGB",
                 call!(
-                    rm3,
+                    api,
                     RM_CREATE_LIGHT_RGB,
                     (u32, f32, f32, f32, *mut *mut Object),
                     D3DRMLIGHT_AMBIENT,
@@ -1432,7 +1493,7 @@ unsafe fn retained(
             ok(
                 "CreateLightRGB",
                 call!(
-                    rm3,
+                    api,
                     RM_CREATE_LIGHT_RGB,
                     (u32, f32, f32, f32, *mut *mut Object),
                     D3DRMLIGHT_DIRECTIONAL,
@@ -1474,7 +1535,7 @@ unsafe fn retained(
             ok(
                 "CreateTexture",
                 call!(
-                    rm3,
+                    api,
                     RM_CREATE_TEXTURE,
                     (*mut RmImage, *mut *mut Object),
                     &mut image,
@@ -1486,7 +1547,7 @@ unsafe fn retained(
             ok(
                 "CreateMeshBuilder",
                 call!(
-                    rm3,
+                    api,
                     RM_CREATE_MESH_BUILDER,
                     (*mut *mut Object),
                     &mut builder
@@ -1537,10 +1598,12 @@ unsafe fn retained(
                 );
             }
             let render = || -> Result<(), String> {
-                ok(
-                    "Clear",
-                    call!(viewport, RM_VIEWPORT_CLEAR, (u32), D3DRMCLEAR_ALL),
-                )?;
+                let cleared = if version == 6 {
+                    call!(viewport, RM_VIEWPORT_CLEAR, (u32), D3DRMCLEAR_ALL)
+                } else {
+                    call!(viewport, RM_VIEWPORT_CLEAR, ())
+                };
+                ok("Clear", cleared)?;
                 ok(
                     "Render",
                     call!(viewport, RM_VIEWPORT_RENDER, (*mut Object), scene),
@@ -1590,6 +1653,10 @@ unsafe fn retained(
             Ok(())
         })()
     };
+    // Keep the rendered target available for replay. Teardown releases it.
+    if capture.is_some() {
+        report.capture(None);
+    }
     // SAFETY: Each object was created once above
     unsafe {
         for &object in objects.iter().rev() {
@@ -1597,6 +1664,66 @@ unsafe fn retained(
         }
     }
     result
+}
+
+/// DirectX 5 uses a vertex type enum and translates WRAPU into the DP2 wrap state.
+///
+/// # Safety
+///
+/// The test's devices and target are alive.
+unsafe fn d3d5_wrapping(report: &mut Report, test: &Test) {
+    let s = SIZE as f32;
+    let vertices = quad(0.0, 0.0, s, s, 0.5, 0xFFFF_FFFF).map(|vertex| TlVertex {
+        u: 0.875 - vertex.u * 0.75,
+        v: 0.25,
+        ..TlVertex::from(vertex)
+    });
+    // SAFETY: Methods of the test's devices, with live vertices and texture
+    let result = unsafe {
+        (|| {
+            let texture = Palettized::new(test.dd)?;
+            test.clear()?;
+            test.bind_handle2(&texture)?;
+            test.rs2(RS_CULLMODE, 1)?;
+            test.rs2(RS_ZENABLE, 0)?;
+            test.rs2(RS_WRAPU, 1)?;
+            let drawn = (|| {
+                ok(
+                    "IDirect3DDevice2::BeginScene",
+                    call!(test.device2, DEVICE2_BEGIN_SCENE, ()),
+                )?;
+                let drawn = ok(
+                    "IDirect3DDevice2::DrawPrimitive",
+                    call!(
+                        test.device2,
+                        DEVICE2_DRAW_PRIMITIVE,
+                        (u32, u32, *const c_void, u32, u32),
+                        D3DPT_TRIANGLELIST,
+                        D3DVT_TLVERTEX,
+                        vertices.as_ptr().cast(),
+                        vertices.len() as u32,
+                        0
+                    ),
+                );
+                let ended = ok(
+                    "IDirect3DDevice2::EndScene",
+                    call!(test.device2, DEVICE2_END_SCENE, ()),
+                );
+                drawn.and(ended)?;
+                compare(
+                    test.target,
+                    test.bpp,
+                    &[(16, 16, PALETTE[1]), (48, 48, PALETTE[0])],
+                    10,
+                )
+            })();
+            drawn.and(test.rs2(RS_WRAPU, 0))
+        })()
+    };
+    report.check(
+        &format!("{} bpp Direct3D 5 palettized U wrap", test.bpp),
+        result,
+    );
 }
 
 pub fn run(report: &mut Report, bpp: u32) {
@@ -1625,6 +1752,13 @@ pub fn run(report: &mut Report, bpp: u32) {
             report.log(&format!(
                 "{bpp} bpp IDirect3DDevice3::GetCaps {code:08x}: HAL flags {flags:x}, color model {model}, device caps {caps:x}, HEL color model {hel_model}"
             ));
+            if bpp == 16 {
+                report.capture(Some("d3d5-wrap"));
+            }
+            d3d5_wrapping(report, &test);
+            if bpp == 16 {
+                report.capture(None);
+            }
             cases(report, &test);
             // Retained Mode draws through Direct3D 3's execute buffers, on the same surfaces
             crate::d3d3::run(report, &test);
@@ -1634,25 +1768,40 @@ pub fn run(report: &mut Report, bpp: u32) {
     }
     // The HAL like LEGO Rock Raiders, the device Retained Mode picks itself and its software
     // rasterizer for comparison
-    for (device, guid) in [
-        ("the HAL", Some(&IID_IDIRECT3D_HAL_DEVICE)),
-        ("its default device", None),
-        ("the RGB emulation", Some(&IID_IDIRECT3D_RGB_DEVICE)),
+    for (version, device, guid, capture) in [
+        (
+            3,
+            "the HAL",
+            Some(&IID_IDIRECT3D_HAL_DEVICE),
+            Some("d3d3-retained"),
+        ),
+        (
+            5,
+            "the HAL",
+            Some(&IID_IDIRECT3D_HAL_DEVICE),
+            Some("d3d5-retained"),
+        ),
+        (
+            6,
+            "the HAL",
+            Some(&IID_IDIRECT3D_HAL_DEVICE),
+            Some("d3d6-retained"),
+        ),
+        (6, "its default device", None, None),
+        (
+            6,
+            "the RGB emulation",
+            Some(&IID_IDIRECT3D_RGB_DEVICE),
+            None,
+        ),
     ] {
-        // Retained Mode on the HAL like LEGO Rock Raiders, for the replay tests
-        let capture = device == "the HAL" && bpp == 16;
-        if capture {
-            report.capture(Some("d3d6-retained"));
-        }
+        let capture = capture.filter(|_| bpp == 16);
         // SAFETY: The window is ours
-        if let Err(error) = unsafe { retained(report, hwnd, bpp, device, guid) } {
+        if let Err(error) = unsafe { retained(report, hwnd, bpp, version, device, guid, capture) } {
             report.check(
-                &format!("{bpp} bpp Direct3D 6 Retained Mode on {device}"),
+                &format!("{bpp} bpp Direct3D {version} Retained Mode on {device}"),
                 Err(error),
             );
-        }
-        if capture {
-            report.capture(None);
         }
     }
     // SAFETY: The test's own window

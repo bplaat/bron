@@ -10,6 +10,7 @@ import { createBackup, readBackup } from './backup.ts';
 import { requestBackend } from './gpu/d3d/backends/backend.ts';
 import { WebGpuBackend } from './gpu/d3d/backends/webgpu/backend.ts';
 import type { Surfaces } from './gpu/d3d/surfaces.ts';
+import { setupScanout } from './gpu/scanout.ts';
 import { GuestHost, type Clipboard, type Image } from './guest-host.ts';
 import { cpu, DISK_CHUNK_SIZE, MACHINE, patchMemoryViews, patchNetworkCard } from './machine.ts';
 import { setupVmMenu } from './menu.ts';
@@ -116,8 +117,12 @@ patchMemoryViews(emulator);
 patchNetworkCard(emulator);
 // Direct3D, while the snapshot loads; without WebGPU or WebGL2 programs find no Direct3D device
 const gpuBackend = requestBackend().then((backend) => {
-    if (backend) host.gpu.d3d.enable(backend);
-    if (backend instanceof WebGpuBackend) presentWhileReading(backend.device, host.gpu.d3d.surfaces);
+    if (backend) {
+        host.gpu.d3d.enable(backend);
+        setupScanout(host.gpu, backend, screen);
+    }
+    if (backend instanceof WebGpuBackend && !backend.device.adapterInfo?.isFallbackAdapter)
+        presentWhileReading(backend.device, host.gpu.d3d.surfaces);
     return backend;
 });
 

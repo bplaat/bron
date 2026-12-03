@@ -239,6 +239,21 @@ describe('blits', () => {
         assert.deepEqual(pixels(vram, dst).slice(0, 2), [4, 3]);
         assert.deepEqual(pixels(vram, dst).slice(4, 6), [2, 1]);
 
+        // Stretch the mirrored source. At a tie, take the next pixel in mirrored order.
+        const mirrored = surface(VRAM, 64, 3, 3, 32);
+        blt(
+            memory,
+            operation({
+                dst: mirrored,
+                dstRect: rect(0, 0, 3, 3),
+                src,
+                srcRect: rect(0, 0, 2, 2),
+                mirrorX: true,
+                mirrorY: true,
+            }),
+        );
+        assert.deepEqual(pixels(vram, mirrored), [4, 3, 3, 2, 1, 1, 2, 1, 1]);
+
         // Shrinking keeps every other pixel of a 4x1 row
         new Uint32Array(guest.buffer, 64, 4).set([10, 20, 30, 40]);
         blt(
@@ -253,10 +268,22 @@ describe('blits', () => {
         new Uint32Array(guest.buffer, 0, 4).set([7, 1, 7, 2]);
         new Uint32Array(vram.buffer, 0, 4).set([9, 9, 5, 5]);
         const dst = surface(VRAM, 0, 4, 1, 32);
-        blt(memory, operation({ dst, dstRect: rect(0, 0, 4, 1), src: surface(GUEST, 0, 4, 1, 32), srcKey: 7 }));
+        blt(memory, operation({ dst, dstRect: rect(0, 0, 4, 1), src: surface(GUEST, 0, 4, 1, 32), srcKey: [7, 7] }));
         assert.deepEqual(pixels(vram, dst), [9, 1, 5, 2]);
-        blt(memory, operation({ dst, dstRect: rect(0, 0, 4, 1), rop: 0xf0, color: 3, dstKey: 9 }));
+        blt(memory, operation({ dst, dstRect: rect(0, 0, 4, 1), rop: 0xf0, color: 3, dstKey: [9, 9] }));
         assert.deepEqual(pixels(vram, dst), [3, 1, 5, 2]);
+    });
+
+    test('source and destination color key ranges include both bounds', () => {
+        const { vram, guest, memory } = machine();
+        new Uint16Array(guest.buffer, 0, 5).set([6, 7, 8, 9, 10]);
+        new Uint16Array(vram.buffer, 0, 5).fill(20);
+        const dst = surface(VRAM, 0, 5, 1, 16);
+        const dstRect = rect(0, 0, 5, 1);
+        blt(memory, operation({ dst, dstRect, src: surface(GUEST, 0, 5, 1, 16), srcKey: [7, 9] }));
+        assert.deepEqual(pixels(vram, dst), [6, 20, 20, 20, 10]);
+        blt(memory, operation({ dst, dstRect, rop: 0xf0, color: 3, dstKey: [6, 10] }));
+        assert.deepEqual(pixels(vram, dst), [3, 20, 20, 20, 3]);
     });
 
     test('color keys of 32 bpp pixels skip the unused byte', () => {
@@ -265,9 +292,9 @@ describe('blits', () => {
         new Uint32Array(guest.buffer, 0, 2).set([0xff000007, 1]);
         new Uint32Array(vram.buffer, 0, 2).set([0xff000009, 5]);
         const dst = surface(VRAM, 0, 2, 1, 32);
-        blt(memory, operation({ dst, dstRect: rect(0, 0, 2, 1), src: surface(GUEST, 0, 2, 1, 32), srcKey: 7 }));
+        blt(memory, operation({ dst, dstRect: rect(0, 0, 2, 1), src: surface(GUEST, 0, 2, 1, 32), srcKey: [7, 7] }));
         assert.deepEqual(pixels(vram, dst), [0xff000009, 1]);
-        blt(memory, operation({ dst, dstRect: rect(0, 0, 2, 1), rop: 0xf0, color: 3, dstKey: 9 }));
+        blt(memory, operation({ dst, dstRect: rect(0, 0, 2, 1), rop: 0xf0, color: 3, dstKey: [9, 9] }));
         assert.deepEqual(pixels(vram, dst), [3, 1]);
     });
 

@@ -7,9 +7,23 @@
 // The fixed function pipeline of pipeline.ts as one WGSL shader, and the shader of clears
 
 import { E, ELEMENTS, F, P, T } from '../../pipeline.ts';
-import { MCS, TA, TOP } from '../../state.ts';
+import { MCS, STAGES, TA, TOP } from '../../state.ts';
+import type { ColorKey } from '../backend.ts';
 
-export const SHADER = /* wgsl */ `
+const varyings = (clips: boolean) => /* wgsl */ `
+    @builtin(position) position: vec4f,
+    @location(0) diffuse: vec4f,
+    @location(1) specular: vec4f,
+    @location(2) @interpolate(flat) diffuseFlat: vec4f,
+    @location(3) @interpolate(flat) specularFlat: vec4f,
+    @location(4) tc0: vec4f, @location(5) tc1: vec4f, @location(6) tc2: vec4f, @location(7) tc3: vec4f,
+    @location(8) tc4: vec4f, @location(9) tc5: vec4f, @location(10) tc6: vec4f, @location(11) tc7: vec4f,
+    ${clips ? '' : '@location(12) clip0: vec4f,'}
+    @location(13) clip1: vec4f,
+`;
+
+export const shader = (key: ColorKey, clips: boolean) => /* wgsl */ `
+${clips ? 'enable clip_distances;' : ''}
 struct Light { diffuse: vec4f, specular: vec4f, ambient: vec4f, position: vec4f, direction: vec4f, atten: vec4f, spot: vec4f }
 struct Uniforms {
     wvp: mat4x4f, worldView: mat4x4f, normalMat: mat4x4f, world: mat4x4f,
@@ -45,39 +59,16 @@ struct Uniforms {
 @group(0) @binding(1) var<storage, read> vb: array<u32>;
 @group(0) @binding(2) var<storage, read> ib: array<u32>;
 
-@group(1) @binding(0) var t0: texture_2d<f32>;
-@group(1) @binding(1) var s0: sampler;
-@group(1) @binding(2) var t1: texture_2d<f32>;
-@group(1) @binding(3) var s1: sampler;
-@group(1) @binding(4) var t2: texture_2d<f32>;
-@group(1) @binding(5) var s2: sampler;
-@group(1) @binding(6) var t3: texture_2d<f32>;
-@group(1) @binding(7) var s3: sampler;
-@group(1) @binding(8) var t4: texture_2d<f32>;
-@group(1) @binding(9) var s4: sampler;
-@group(1) @binding(10) var t5: texture_2d<f32>;
-@group(1) @binding(11) var s5: sampler;
-@group(1) @binding(12) var t6: texture_2d<f32>;
-@group(1) @binding(13) var s6: sampler;
-@group(1) @binding(14) var t7: texture_2d<f32>;
-@group(1) @binding(15) var s7: sampler;
-@group(1) @binding(16) var c0: texture_cube<f32>;
-@group(1) @binding(17) var c1: texture_cube<f32>;
-@group(1) @binding(18) var c2: texture_cube<f32>;
-@group(1) @binding(19) var c3: texture_cube<f32>;
+${Array.from(
+    { length: STAGES },
+    (_, i) =>
+        `@group(1) @binding(${i * 2}) var t${i}: texture_${i === 0 && key === 'cube' ? 'cube' : '2d'}<f32>;
+@group(1) @binding(${i * 2 + 1}) var s${i}: sampler;
+@group(1) @binding(${STAGES * 2 + i}) var c${i}: texture_${i === 0 && key === '2d' ? '2d' : 'cube'}<f32>;`,
+).join('\n')}
 
-struct VOut {
-    @builtin(position) position: vec4f,
-    @location(0) diffuse: vec4f,
-    @location(1) specular: vec4f,
-    @location(2) @interpolate(flat) diffuseFlat: vec4f,
-    @location(3) @interpolate(flat) specularFlat: vec4f,
-    @location(4) tc0: vec4f, @location(5) tc1: vec4f, @location(6) tc2: vec4f, @location(7) tc3: vec4f,
-    @location(8) tc4: vec4f, @location(9) tc5: vec4f, @location(10) tc6: vec4f, @location(11) tc7: vec4f,
-    // Clip plane distances 0-3, then 4 and 5, the vertex fog factor and W
-    @location(12) clip0: vec4f,
-    @location(13) clip1: vec4f,
-}
+struct VOut { ${varyings(clips)} ${clips ? '@builtin(clip_distances) distances: array<f32, 6>,' : ''} }
+${clips ? `struct FragmentInput { ${varyings(true)} }` : ''}
 
 fn flag(bit: u32) -> bool { return (u.controls.x & bit) != 0u; }
 
@@ -143,14 +134,102 @@ fn material(source: u32, fallback: vec4f, c1: vec4f, c2: vec4f) -> vec4f {
     return fallback;
 }
 
+struct VertexGeometry {
+    position: vec4f,
+    eye: vec3f,
+    normal: vec3f,
+    clip: vec4f,
+}
+
+fn vertexGeometry(index: u32) -> VertexGeometry {
+    var p = fetch(${E.POSITION}u, index, vec4f(0.0, 0.0, 0.0, 1.0)).xyz;
+    var normal = fetch(${E.NORMAL}u, index, vec4f(0.0)).xyz;
+    if (flag(${F.TWEEN}u)) {
+        p = mix(p, fetch(${E.POSITION2}u, index, vec4f(p, 1.0)).xyz, u.pointScale.w);
+        normal = mix(normal, fetch(${E.NORMAL2}u, index, vec4f(normal, 0.0)).xyz, u.pointScale.w);
+    }
+    let p4 = vec4f(p, 1.0);
+    var eye: vec3f;
+    var n: vec3f;
+    var clip: vec4f;
+    let blend = u.controls2.x;
+    if (blend == 0u) {
+        eye = (u.worldView * p4).xyz;
+        n = (u.normalMat * vec4f(normal, 0.0)).xyz;
+        clip = u.wvp * p4;
+    } else {
+        // The weights of the first matrices from the vertex, the last one what remains
+        let weights = fetch(${E.BLENDWEIGHT}u, index, vec4f(0.0));
+        var rest = 1.0;
+        eye = vec3f(0.0);
+        n = vec3f(0.0);
+        for (var i = 0u; i <= blend; i++) {
+            var weight = rest;
+            if (i < blend) {
+                weight = weights[i];
+                rest -= weight;
+            }
+            if (i == 0u) {
+                eye += weight * (u.worldView * p4).xyz;
+                n += weight * (u.normalMat * vec4f(normal, 0.0)).xyz;
+            } else {
+                eye += weight * (u.worldViewBlend[i - 1u] * p4).xyz;
+                n += weight * (u.normalBlend[i - 1u] * vec4f(normal, 0.0)).xyz;
+            }
+        }
+        clip = u.projection * vec4f(eye, 1.0);
+    }
+    if (flag(${F.NORMALIZE}u)) { n = normalize(n); }
+    return VertexGeometry(p4, eye, n, clip);
+}
+
+fn stageCoords(stage: u32, flags: u32, index: u32, eye: vec3f, n: vec3f) -> vec4f {
+    var c: vec4f;
+    switch ((flags >> 8u) & 0xffu) {
+        case 1u: { c = vec4f(n, 1.0); }
+        case 2u: { c = vec4f(eye, 1.0); }
+        case 3u: { c = vec4f(reflect(select(vec3f(0.0, 0.0, 1.0), normalize(eye), flag(${F.LOCAL_VIEWER}u)), n), 1.0); }
+        default: { c = texcoords(index, flags & 0xffu); }
+    }
+    if (!flag(${F.TRANSFORMED}u) && ((flags >> 16u) & 0xffu) != 0u) { c = u.texMat[stage] * c; }
+    return c;
+}
+
+fn adjacentCoords(stage: u32, flags: u32, index: u32) -> vec4f {
+    let texgen = (flags >> 8u) & 0xffu;
+    if (texgen >= 1u && texgen <= 3u) {
+        let geometry = vertexGeometry(index);
+        return stageCoords(stage, flags, index, geometry.eye, geometry.normal);
+    }
+    return stageCoords(stage, flags, index, vec3f(0.0), vec3f(0.0));
+}
+
+// Cut the coordinate circle at its largest gap so the primitive interpolates over the shortest arc.
+fn wrapCoord(a: f32, b: f32, c: f32) -> f32 {
+    let lo = min(a, min(b, c));
+    let hi = max(a, max(b, c));
+    let mid = max(min(a, b), min(max(a, b), c));
+    let seam = 1.0 - (hi - lo);
+    let lower = mid - lo;
+    let upper = hi - mid;
+    if (lower > seam && lower >= upper) { return select(a, a + 1.0, a < mid); }
+    if (upper > seam && upper > lower) { return select(a, a + 1.0, a < hi); }
+    return a;
+}
+
 @vertex fn vs(@builtin(vertex_index) vertexIndex: u32) -> VOut {
     var o: VOut;
     let points = u.controls2.y;
     let isPoint = (points & ${P.POINTS}u) != 0u;
-    let index = select(vertexIndex, ib[u.controls2.z + vertexIndex / 6u], isPoint);
+    let primitiveSize = u.controls2.w;
+    var index = vertexIndex;
+    if (isPoint) { index = ib[u.controls2.z + vertexIndex / 6u]; }
+    if (primitiveSize != 0u) { index = ib[u.controls2.z + vertexIndex]; }
     let vd = fetch(${E.DIFFUSE}u, index, vec4f(1.0));
     let vsp = fetch(${E.SPECULAR}u, index, vec4f(0.0));
     var tcs = array<vec4f, 8>();
+    var eye = vec3f(0.0);
+    var n = vec3f(0.0);
     var fog = vsp.a;
     var size = select(u.point.x, fetch(${E.PSIZE}u, index, vec4f(1.0)).x, has(${E.PSIZE}u));
     if (flag(${F.TRANSFORMED}u)) {
@@ -161,51 +240,17 @@ fn material(source: u32, fallback: vec4f, c1: vec4f, c2: vec4f) -> vec4f {
         o.position = vec4f(ndc * w, pos.z * w, w);
         o.diffuse = vd;
         o.specular = vsp;
-        for (var i = 0u; i < 8u; i++) { tcs[i] = texcoords(index, u.stages[i].z & 0xffu); }
-        o.clip0 = vec4f(1.0);
+        ${clips ? 'o.distances = array<f32, 6>(1, 1, 1, 1, 1, 1);' : 'o.clip0 = vec4f(1.0);'}
         o.clip1 = vec4f(1.0, 1.0, fog, w);
     } else {
-        var p = fetch(${E.POSITION}u, index, vec4f(0.0, 0.0, 0.0, 1.0)).xyz;
-        var normal = fetch(${E.NORMAL}u, index, vec4f(0.0)).xyz;
-        if (flag(${F.TWEEN}u)) {
-            p = mix(p, fetch(${E.POSITION2}u, index, vec4f(p, 1.0)).xyz, u.pointScale.w);
-            normal = mix(normal, fetch(${E.NORMAL2}u, index, vec4f(normal, 0.0)).xyz, u.pointScale.w);
-        }
-        let p4 = vec4f(p, 1.0);
-        var eye: vec3f;
-        var n: vec3f;
-        var clip: vec4f;
-        let blend = u.controls2.x;
-        if (blend == 0u) {
-            eye = (u.worldView * p4).xyz;
-            n = (u.normalMat * vec4f(normal, 0.0)).xyz;
-            clip = u.wvp * p4;
-        } else {
-            // The weights of the first matrices from the vertex, the last one what remains
-            let weights = fetch(${E.BLENDWEIGHT}u, index, vec4f(0.0));
-            var rest = 1.0;
-            eye = vec3f(0.0);
-            n = vec3f(0.0);
-            for (var i = 0u; i <= blend; i++) {
-                var weight = rest;
-                if (i < blend) {
-                    weight = weights[i];
-                    rest -= weight;
-                }
-                if (i == 0u) {
-                    eye += weight * (u.worldView * p4).xyz;
-                    n += weight * (u.normalMat * vec4f(normal, 0.0)).xyz;
-                } else {
-                    eye += weight * (u.worldViewBlend[i - 1u] * p4).xyz;
-                    n += weight * (u.normalBlend[i - 1u] * vec4f(normal, 0.0)).xyz;
-                }
-            }
-            clip = u.projection * vec4f(eye, 1.0);
-        }
+        let geometry = vertexGeometry(index);
+        let p4 = geometry.position;
+        eye = geometry.eye;
+        n = geometry.normal;
+        var clip = geometry.clip;
         clip.x += clip.w * u.viewport.z;
         clip.y -= clip.w * u.viewport.w;
         o.position = clip;
-        if (flag(${F.NORMALIZE}u)) { n = normalize(n); }
         let toViewer = select(vec3f(0.0, 0.0, -1.0), normalize(-eye), flag(${F.LOCAL_VIEWER}u));
         if (flag(${F.LIGHTING}u)) {
             let sources = u.controls.z;
@@ -254,29 +299,33 @@ fn material(source: u32, fallback: vec4f, c1: vec4f, c2: vec4f) -> vec4f {
         }
         let vertexFog = (u.controls.y >> 4u) & 15u;
         if (vertexFog != 0u) { fog = fogFactor(vertexFog, select(eye.z, length(eye), flag(${F.RANGE_FOG}u))); }
-        for (var i = 0u; i < 8u; i++) {
-            let tcFlags = u.stages[i].z;
-            var c: vec4f;
-            switch ((tcFlags >> 8u) & 0xffu) {
-                case 1u: { c = vec4f(n, 1.0); }
-                case 2u: { c = vec4f(eye, 1.0); }
-                case 3u: { c = vec4f(reflect(select(vec3f(0.0, 0.0, 1.0), normalize(eye), flag(${F.LOCAL_VIEWER}u)), n), 1.0); }
-                default: { c = texcoords(index, tcFlags & 0xffu); }
-            }
-            if (((tcFlags >> 16u) & 0xffu) != 0u) { c = u.texMat[i] * c; }
-            tcs[i] = c;
-        }
         let wp = vec4f((u.world * p4).xyz, 1.0);
         let planes = (u.controls.y >> 16u) & 0x3fu;
         var d = array<f32, 6>();
         for (var i = 0u; i < 6u; i++) { d[i] = select(1.0, dot(u.clipPlanes[i], wp), (planes & (1u << i)) != 0u); }
-        o.clip0 = vec4f(d[0], d[1], d[2], d[3]);
+        ${clips ? 'o.distances = d;' : 'o.clip0 = vec4f(d[0], d[1], d[2], d[3]);'}
         o.clip1 = vec4f(d[4], d[5], fog, clip.w);
         // Points shrink with the distance by the scale factors
         if ((points & ${P.SCALE}u) != 0u) {
             let distance = length(eye);
             size = size / u.viewport.w * sqrt(1.0 / max(u.pointScale.x + u.pointScale.y * distance + u.pointScale.z * distance * distance, 1e-6));
         }
+    }
+    let stageCount = (u.controls.y >> 24u) & 15u;
+    for (var i = 0u; i < stageCount; i++) {
+        let flags = u.stages[i].z;
+        var c = stageCoords(i, flags, index, eye, n);
+        let mask = u.stages[i].w >> 4u;
+        if (primitiveSize != 0u && mask != 0u) {
+            let corner = vertexIndex % primitiveSize;
+            let first = u.controls2.z + vertexIndex - corner;
+            let b = adjacentCoords(i, flags, ib[first + (corner + 1u) % primitiveSize]);
+            let d = adjacentCoords(i, flags, ib[first + (corner + 2u) % primitiveSize]);
+            for (var axis = 0u; axis < 4u; axis++) {
+                if ((mask & (1u << axis)) != 0u) { c[axis] = wrapCoord(c[axis], b[axis], d[axis]); }
+            }
+        }
+        tcs[i] = c;
     }
     if (isPoint) {
         // A quad of the point's size in pixels around it, two triangles clockwise on the screen
@@ -371,33 +420,30 @@ fn compare(func: u32, a: f32, r: f32) -> bool {
 fn sampled(i: u32, count: u32) -> bool { return count > i && (u.stages[i].w & 1u) != 0u; }
 fn cube(i: u32) -> bool { return u.stages2[i].w != 0u; }
 
-@fragment fn fs(in: VOut) -> @location(0) vec4f {
+@fragment fn fs(in: ${clips ? 'FragmentInput' : 'VOut'}) -> @location(0) vec4f {
     let count = (u.controls.y >> 24u) & 15u;
     let white = vec4f(1.0);
     // The samples, in uniform control flow: branches only depend on uniforms
     var tex = array<vec4f, 8>(white, white, white, white, white, white, white, white);
+    ${key ? 'var keyMask = 1.0;' : ''}
     let bias = array<f32, 8>(u.lodBias[0].x, u.lodBias[0].y, u.lodBias[0].z, u.lodBias[0].w,
         u.lodBias[1].x, u.lodBias[1].y, u.lodBias[1].z, u.lodBias[1].w);
-    if (sampled(0u, count)) {
-        if (cube(0u)) { tex[0] = textureSampleBias(c0, s0, in.tc0.xyz, bias[0]); }
-        else { tex[0] = textureSampleBias(t0, s0, coords(0u, in.tc0, white), bias[0]); }
-    }
-    if (sampled(1u, count)) {
-        if (cube(1u)) { tex[1] = textureSampleBias(c1, s1, in.tc1.xyz, bias[1]); }
-        else { tex[1] = textureSampleBias(t1, s1, coords(1u, in.tc1, tex[0]), bias[1]); }
-    }
-    if (sampled(2u, count)) {
-        if (cube(2u)) { tex[2] = textureSampleBias(c2, s2, in.tc2.xyz, bias[2]); }
-        else { tex[2] = textureSampleBias(t2, s2, coords(2u, in.tc2, tex[1]), bias[2]); }
-    }
-    if (sampled(3u, count)) {
-        if (cube(3u)) { tex[3] = textureSampleBias(c3, s3, in.tc3.xyz, bias[3]); }
-        else { tex[3] = textureSampleBias(t3, s3, coords(3u, in.tc3, tex[2]), bias[3]); }
-    }
-    if (sampled(4u, count)) { tex[4] = textureSampleBias(t4, s4, coords(4u, in.tc4, tex[3]), bias[4]); }
-    if (sampled(5u, count)) { tex[5] = textureSampleBias(t5, s5, coords(5u, in.tc5, tex[4]), bias[5]); }
-    if (sampled(6u, count)) { tex[6] = textureSampleBias(t6, s6, coords(6u, in.tc6, tex[5]), bias[6]); }
-    if (sampled(7u, count)) { tex[7] = textureSampleBias(t7, s7, coords(7u, in.tc7, tex[6]), bias[7]); }
+${Array.from({ length: STAGES }, (_, i) => {
+    const previous = i === 0 ? 'white' : `tex[${i - 1}]`;
+    const sample = (cube: boolean, texture = cube ? `c${i}` : `t${i}`) =>
+        `textureSampleBias(${texture}, s${i}, ${cube ? `in.tc${i}.xyz` : `coords(${i}u, in.tc${i}, ${previous})`}, bias[${i}])`;
+    const normal = `if (cube(${i}u)) { tex[${i}] = ${sample(true)}; }
+        else { tex[${i}] = ${sample(false)}; }`;
+    const cube = key === 'cube';
+    return `    if (sampled(${i}u, count)) {
+        ${
+            i === 0 && key
+                ? `tex[0] = ${sample(cube)};
+        keyMask = ${sample(cube, cube ? 't0' : 'c0')}.a;`
+                : normal
+        }
+    }`;
+}).join('\n')}
 
     let isFlat = flag(${F.FLAT}u);
     let diffuse = select(in.diffuse, in.diffuseFlat, isFlat);
@@ -410,7 +456,6 @@ fn cube(i: u32) -> bool { return u.stages2[i].w != 0u; }
         let colorOp = s.x & 0xffu;
         if (isBump(colorOp)) { continue; }
         var texel = tex[i];
-        if ((s.w & 4u) != 0u) { texel.a = 1.0; }
         // BUMPENVMAPLUMINANCE scales the next texel by L times the scale plus the offset, V8U8 maps have an L of 1
         if (i > 0u && (u.stages[i - 1u].x & 0xffu) == ${TOP.BUMPENVMAPLUMINANCE}u) {
             let l = u.bump[2u * (i - 1u) + 1u];
@@ -435,8 +480,8 @@ fn cube(i: u32) -> bool { return u.stages2[i].w != 0u; }
         current = vec4f(mix(u.fogColor.rgb, current.rgb, f), current.a);
     }
     if (!compare(u.controls.y & 15u, round(current.a * 255.0), u.misc.y)) { discard; }
-    if (flag(${F.COLOR_KEY}u) && tex[0].a < 0.5) { discard; }
-    if (any(in.clip0 < vec4f(0.0)) || any(in.clip1.xy < vec2f(0.0))) { discard; }
+    ${clips ? '' : 'if (any(in.clip0 < vec4f(0.0)) || any(in.clip1.xy < vec2f(0.0))) { discard; }'}
+    ${key ? 'if (keyMask < 0.5) { discard; }' : ''}
     return current;
 }
 `;

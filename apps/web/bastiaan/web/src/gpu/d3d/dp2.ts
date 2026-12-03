@@ -8,7 +8,7 @@
 // their structures. State changes go to the context's state, or into the state block being recorded; primitives
 // become index lists into the vertex buffer, or into vertices inline in the stream for the _IMM ops.
 
-import { LIGHT_WORDS, MATERIAL_WORDS, type Recorded, State } from './state.ts';
+import { FILL, LIGHT_WORDS, MATERIAL_WORDS, type Recorded, RS, State } from './state.ts';
 
 export const OP = {
     POINTS: 1,
@@ -97,7 +97,7 @@ export interface Sink {
     setStreamSource(stream: number, handle: number | null, stride: number): void;
     setIndices(handle: number, stride: number): void;
     // D3DPRIMITIVETYPE with a first vertex (or byte offset) and a primitive count
-    draw(type: number, start: number, count: number, bytes: boolean): void;
+    draw(type: number, start: number, count: number, bytes: boolean, edges?: number): void;
     drawIndexed(type: number, base: number, start: number, count: number, bytes: boolean): void;
     bufferBlt(dst: number, src: number, offset: number, srcOffset: number, size: number): void;
     dirty(surface: number): void;
@@ -105,6 +105,15 @@ export interface Sink {
 
 // D3DPRIMITIVETYPE
 export const PT = { POINTLIST: 1, LINELIST: 2, LINESTRIP: 3, TRIANGLELIST: 4, TRIANGLESTRIP: 5, TRIANGLEFAN: 6 };
+
+// A clipped fan has flags for the outside edges, starting at its center vertex.
+export function fanEdges(count: number, flags: number, first: number, out: Indices) {
+    if (count === 0) return;
+    const last = count + 1;
+    for (let edge = 0; edge <= last && edge < 32; edge++) {
+        if (flags & (1 << edge)) out.push(first + edge, edge === last ? first : first + edge + 1);
+    }
+}
 
 // The primitives of a D3DPRIMITIVETYPE as lists of points, lines or triangles over the vertices `v(0)` on
 export function primitives(type: number, count: number, v: (i: number) => number, out: Indices): Kind | null {
@@ -285,12 +294,21 @@ export function decode(
                 emit('triangle');
                 break;
             }
-            case OP.INDEXEDTRIANGLELIST:
+            case OP.INDEXEDTRIANGLELIST: {
                 need(p, count * 8);
-                for (let i = 0; i < count; i++, p += 8)
-                    indices.push(vertex(u16(p)), vertex(u16(p + 2)), vertex(u16(p + 4)));
-                emit('triangle');
+                const wireframe = state.rs[RS.FILLMODE] === FILL.WIREFRAME;
+                for (let i = 0; i < count; i++, p += 8) {
+                    const [a, b, c] = [vertex(u16(p)), vertex(u16(p + 2)), vertex(u16(p + 4))];
+                    if (wireframe) {
+                        const edges = u16(p + 6);
+                        if (edges & 0x100) indices.push(a, b);
+                        if (edges & 0x200) indices.push(b, c);
+                        if (edges & 0x400) indices.push(c, a);
+                    } else indices.push(a, b, c);
+                }
+                emit(wireframe ? 'line' : 'triangle');
                 break;
+            }
             case OP.INDEXEDTRIANGLELIST2: {
                 need(p, 2 + count * 6);
                 const start = u16(p);
@@ -318,15 +336,22 @@ export function decode(
             case OP.TRIANGLEFAN_IMM:
             case OP.LINELIST_IMM: {
                 const fan = op === OP.TRIANGLEFAN_IMM;
-                if (fan) p += 4; // D3DHAL_DP2TRIANGLEFAN_IMM, the edge flags
+                const wireframe = fan && state.rs[RS.FILLMODE] === FILL.WIREFRAME;
+                let edges = 0;
+                if (fan) {
+                    need(p, 4);
+                    edges = u32(p);
+                    p += 4;
+                }
                 p += (4 - ((base + p) & 3)) & 3;
                 const vertices = fan ? count + 2 : count * 2;
                 need(p, vertices * stride);
                 const immediate = commands.slice(p, p + vertices * stride);
-                if (fan) for (let i = 0; i < count; i++) indices.push(i + 1, i + 2, 0);
+                if (wireframe) fanEdges(count, edges, 0, indices);
+                else if (fan) primitives(PT.TRIANGLEFAN, count, (i) => i, indices);
                 else for (let i = 0; i < vertices; i++) indices.push(i);
                 p += vertices * stride;
-                emit(fan ? 'triangle' : 'line', immediate);
+                emit(fan && !wireframe ? 'triangle' : 'line', immediate);
                 break;
             }
             case OP.RENDERSTATE:
@@ -454,7 +479,8 @@ export function decode(
             case OP.CLIPPEDTRIANGLEFAN:
                 // D3DHAL_CLIPPEDTRIANGLEFAN: first vertex offset in bytes, edge flags, primitive count
                 need(p, count * 12);
-                for (let i = 0; i < count; i++, p += 12) sink.draw(PT.TRIANGLEFAN, u32(p), u32(p + 8), true);
+                for (let i = 0; i < count; i++, p += 12)
+                    sink.draw(PT.TRIANGLEFAN, u32(p), u32(p + 8), true, u32(p + 4));
                 break;
             case OP.DRAWINDEXEDPRIMITIVE:
             case OP.DRAWINDEXEDPRIMITIVE2:

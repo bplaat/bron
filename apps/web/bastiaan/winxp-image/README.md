@@ -162,12 +162,51 @@ apps/web/bastiaan/winxp-image/gpu-test.mjs                                     #
 
 `test:e2e` renders the same Direct3D draws with WebGPU and WebGL2 in Chromium, Firefox and WebKit with Playwright.
 `gpu-test.mjs` boots a copy of `out/site.img` with `v86gputest.exe` at logon in Chromium with Playwright, like the site
-boots, so Direct3D renders with the browser's WebGPU. It draws every GDI case into a DIB section, which only the engine
-draws, and onto the screen through the display driver, in 32 and 16 bpp, and compares them. Then DirectDraw in 8, 16 and
-32 bpp: fills, copies, color keys, stretching, mirroring, overlap, vertical blanks, flips and palettes, with the shown
-picture checked by the page. Then Direct3D 8.1, 9, 7, 6 and 3 in 32 and 16 bpp: transforms, lighting, textures, stages,
-blending, fog, stencil, buffers, point sprites, vertex blending, streams, tweening, cube maps and color keys, and for
-Direct3D 9 sampler states, stream offsets the runtime drops, base vertices, vertex declarations and color fills, and for Direct3D 6
-palettized textures through texture handles and SetTexture, palette changes, its lights and materials, depth fills and a
-Retained Mode scene, for Direct3D 3 execute buffers with materials, lights and matrices through handles, read back
-through locks, and presented in a maximized window. It takes a few minutes and fails on any difference.
+boots, so Direct3D renders with the browser's WebGPU. It compares GDI rendering on the screen with a reference bitmap
+at 8, 16 and 32 bpp, including mirrored stretching. At 8 bpp the reference is screen-compatible so palette mapping
+matches. GDI coverage includes mask ROPs, brush origin, clipped lines, alpha and transparent blits, and text with
+ClearType on and off plus Japanese text through font linking. DirectDraw covers interfaces 1, 2, 4 and 7 in 8, 16
+and 32 bpp, including fills, copies, color keys, stretching, mirroring, overlap, GetDC, overlay rejection, flip status,
+and palette changes while an 8 bpp surface is displayed. The page checks the displayed pixels. The suite exercises
+Direct3D 3, 5, 6, 7, 8.1 and 9 in 32 and 16 bpp. The cases cover transforms, lighting,
+texture stages, blending, fog, stencil, buffers, point sprites, vertex blending, streams, tweening, cube maps, wrapping
+and color keys. Direct3D 9 also covers sampler states, stream offsets the runtime drops, base vertices, vertex
+declarations and color fills. Direct3D 6 covers palettized textures through handles and SetTexture, palette changes,
+lights and materials, and depth fills. Direct3D 3, 5 and 6 each exercise Retained Mode directional and spot lighting.
+Direct3D 5 draws a wrapping palettized texture through IDirect3DDevice2. Direct3D 3 covers execute buffers with
+materials, lights and matrices through handles. The suite reads
+pixels back through locks and also checks presentation in a maximized window. It takes a few minutes and fails on any
+difference.
+
+### Graphics compatibility plan
+
+- **Phase 0. Stabilization.** Host unit tests, browser pixel tests and native XP conformance builds cover both rendering backends.
+  Setup failures at a required Direct3D depth count as failures.
+- **Phase 1. Specification audit.** The [DP2 and render state audit](audit/audit-dp2-renderstates.md),
+  [texture and format audit](audit/audit-stages-formats.md), [GDI and DirectDraw audit](audit/audit-gdi-ddraw.md)
+  and [capability verification index](audit/capabilities.md) map the implementation to browser and XP evidence.
+  XP captures cover DX3 execute buffers, DX5 and DX6 immediate mode, legacy Retained Mode and DX8 state-block
+  transforms. Some capability groups have representative cases with the remaining combinations listed in the index.
+- **Phase 2. Direct3D.** WINFO supplies transformed W-fog, palette changes split batches, and wireframe edge flags
+  control which edges are drawn. A separate stage 0 color-key mask preserves alpha with keying on or off. Caps
+  omit unimplemented dithering and legacy blend masks. Rock Raiders terrain was confirmed by the user.
+- **Phase 3. DirectDraw.** XP covers depth fills, GetDC, overlay rejection, color-key ranges, vblank flips and the displayed
+  palette. The harness delays a GPU readback to test that a nonblocking lock returns busy and a blocking lock reads
+  the rendered pixels. Unit tests cover out-of-order fences and readbacks of the same surface.
+- **Phase 4. GDI.** XP compares screen operations against a reference bitmap, including the text, mask and stretch cases
+  above. The harness checks that each case changes the reference pixels before comparing the two outputs.
+- **Phase 5. Presentation and performance.** The page presents eligible fullscreen flips and clipped, same-format
+  screen copies at 16 and 32 bpp on the GPU. Guest locks, GDI access and saved sessions bring the VRAM up to date
+  through the existing readback fence. Native user clip distances are selected only after feature and pipeline
+  checks, with shader clipping as the fallback. WebGL2 uses the native 0-to-1 depth convention when available.
+  In a 1024 × 768 WebKit copy benchmark the median guest-side present fell from 8 ms to under 1 ms with WebGPU,
+  and from 3 ms to under 1 ms with WebGL2. Both went from 36 readbacks in 36 frames to zero. This measures the
+  driver path through submission, including the CPU blit in the fallback. GPU compositor latency and in-game FPS
+  are separate measurements. SwiftShader WebGPU uses the readback path because its browser canvas can lose the
+  device. The cold-draw slowdown measured on SwiftShader occurs without `KHR_parallel_shader_compile`. The available
+  profiles have yet to show draw submission as the bottleneck, so multi-draw and render bundles are still optional.
+
+The XP Direct3D 9 Triangle sample on WebKit WebGPU submitted 30,016 and 28,658 direct presents in two 10-second
+intervals with 141 and 132 readbacks, respectively. A 10-second interval on the fallback path between those runs
+submitted 453 frames and performed 453 readbacks. These are guest submissions, which the browser can coalesce
+before refreshing the canvas.

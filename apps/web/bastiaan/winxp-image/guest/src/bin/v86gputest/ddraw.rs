@@ -12,6 +12,7 @@ use std::ptr;
 
 use v86::win32::*;
 
+use crate::gdi::{PatBlt, WHITENESS};
 use crate::{Report, create_window, destroy_window, settle};
 
 const DDSCL_FULLSCREEN: u32 = 0x1;
@@ -24,6 +25,7 @@ const DDSCAPS_COMPLEX: u32 = 0x8;
 const DDSCAPS_FLIP: u32 = 0x10;
 const DDSCAPS_BACKBUFFER: u32 = 0x4;
 const DDSCAPS_OFFSCREENPLAIN: u32 = 0x40;
+const DDSCAPS_OVERLAY: u32 = 0x80;
 const DDSCAPS_PRIMARYSURFACE: u32 = 0x200;
 const DDSCAPS_VIDEOMEMORY: u32 = 0x4000;
 const DDLOCK_WAIT: u32 = 0x1;
@@ -35,12 +37,39 @@ const DDBLT_WAIT: u32 = 0x100_0000;
 const DDBLTFX_MIRRORLEFTRIGHT: u32 = 0x2;
 const DDBLTFX_MIRRORUPDOWN: u32 = 0x4;
 const DDFLIP_WAIT: u32 = 0x1;
+const DDGFS_CANFLIP: u32 = 1;
+const DDGFS_ISFLIPDONE: u32 = 2;
 const DDWAITVB_BLOCKBEGIN: u32 = 0x1;
 const DDPCAPS_8BIT: u32 = 0x4;
 const DDPCAPS_ALLOW256: u32 = 0x40;
 const DDCAPS_BLT: u32 = 0x40;
 const DDERR_VERTICALBLANKINPROGRESS: i32 = 0x8876_0219_u32 as i32;
+const DDERR_WASSTILLDRAWING: i32 = 0x8876_021c_u32 as i32;
 const DD_OK: i32 = 0;
+const IID_IDIRECTDRAW: GUID = GUID(
+    0x6c14_db80,
+    0xa733,
+    0x11ce,
+    [0xa5, 0x21, 0x00, 0x20, 0xaf, 0x0b, 0xe5, 0x60],
+);
+const IID_IDIRECTDRAW2: GUID = GUID(
+    0xb3a6_f3e0,
+    0x2b43,
+    0x11cf,
+    [0xa2, 0xde, 0x00, 0xaa, 0x00, 0xb9, 0x33, 0x56],
+);
+pub(crate) const IID_IDIRECTDRAW4: GUID = GUID(
+    0x9c59_509a,
+    0x39bd,
+    0x11d1,
+    [0x8c, 0x4a, 0x00, 0xc0, 0x4f, 0xd9, 0x30, 0xc5],
+);
+const IID_IDIRECTDRAWSURFACE7: GUID = GUID(
+    0x0667_5a80,
+    0x3b9b,
+    0x11d2,
+    [0xb9, 0x2f, 0x00, 0x60, 0x97, 0x97, 0xea, 0x5b],
+);
 pub(crate) const IID_IDIRECTDRAW7: GUID = GUID(
     0x15e6_5ec0,
     0x3b9c,
@@ -137,6 +166,7 @@ impl BltFx {
 }
 
 #[repr(C)]
+#[derive(Clone, Copy)]
 struct Rect {
     left: i32,
     top: i32,
@@ -176,6 +206,10 @@ type Blt = unsafe extern "system" fn(
     *mut BltFx,
 ) -> i32;
 type Flip = unsafe extern "system" fn(*mut Object, *mut Object, u32) -> i32;
+type GetFlipStatus = unsafe extern "system" fn(*mut Object, u32) -> i32;
+type SetPaletteEntries = unsafe extern "system" fn(*mut Object, u32, u32, u32, *const u32) -> i32;
+type GetSurfaceDc = unsafe extern "system" fn(*mut Object, *mut HDC) -> i32;
+type ReleaseSurfaceDc = unsafe extern "system" fn(*mut Object, HDC) -> i32;
 type Lock =
     unsafe extern "system" fn(*mut Object, *mut Rect, *mut SurfaceDesc2, u32, HANDLE) -> i32;
 type Unlock = unsafe extern "system" fn(*mut Object, *mut Rect) -> i32;
@@ -191,9 +225,15 @@ const DD_WAIT_FOR_VERTICAL_BLANK: usize = 22;
 const SURFACE_BLT: usize = 5;
 const SURFACE_FLIP: usize = 11;
 const SURFACE_GET_ATTACHED_SURFACE: usize = 12;
+const SURFACE_GET_DC: usize = 17;
+const SURFACE_GET_FLIP_STATUS: usize = 18;
 const SURFACE_LOCK: usize = 25;
+const SURFACE_RELEASE_DC: usize = 26;
 const SURFACE_SET_PALETTE: usize = 31;
 const SURFACE_UNLOCK: usize = 32;
+const PALETTE_SET_ENTRIES: usize = 6;
+
+const LEGACY_SURFACE_DESC_BYTES: u32 = 108;
 
 const WIDTH: u32 = 640;
 const HEIGHT: u32 = 480;
@@ -371,6 +411,64 @@ fn expect(
     Ok(())
 }
 
+/// # Safety
+///
+/// The test's DirectDraw object and mode are active.
+unsafe fn legacy_surface(test: &Test, iid: &GUID, size: u32) -> Result<(), String> {
+    // SAFETY: IUnknown is a base of every DirectDraw interface. SurfaceDesc2 contains both layouts.
+    unsafe {
+        let query = |object, iid: &GUID| {
+            type Query =
+                unsafe extern "system" fn(*mut Object, *const GUID, *mut *mut Object) -> i32;
+            let mut found = ptr::null_mut();
+            let result = Object::method::<Query>(object, 0)(object, iid, &mut found);
+            if result == DD_OK && !found.is_null() {
+                Ok(found)
+            } else {
+                Err(format!("QueryInterface failed with {result:#x}"))
+            }
+        };
+        let dd = query(test.dd, iid)?;
+        let mut desc = SurfaceDesc2 {
+            size,
+            flags: DDSD_CAPS | DDSD_HEIGHT | DDSD_WIDTH,
+            width: 16,
+            height: 16,
+            caps: [DDSCAPS_OFFSCREENPLAIN | DDSCAPS_VIDEOMEMORY, 0, 0, 0],
+            ..SurfaceDesc2::default()
+        };
+        let mut surface = ptr::null_mut();
+        let result = Object::method::<CreateSurface>(dd, DD_CREATE_SURFACE)(
+            dd,
+            &mut desc,
+            &mut surface,
+            ptr::null_mut(),
+        );
+        let checked = (|| {
+            if result != DD_OK || surface.is_null() {
+                return Err(format!("CreateSurface failed with {result:#x}"));
+            }
+            let mut fill = BltFx::new();
+            fill.fill_color = test.color(42);
+            test.blt(
+                surface,
+                None,
+                ptr::null_mut(),
+                None,
+                DDBLT_COLORFILL,
+                &mut fill,
+            )?;
+            let readback = query(surface, &IID_IDIRECTDRAWSURFACE7)?;
+            let pixels = test.lock(readback, 16, 16);
+            Object::release(readback);
+            expect(&pixels?, 16, 16, |_, _| fill.fill_color)
+        })();
+        Object::release(surface);
+        Object::release(dd);
+        checked
+    }
+}
+
 /// The surfaces of the mode: a primary with a back buffer and a 64x64 offscreen surface in VRAM
 ///
 /// # Safety
@@ -504,6 +602,40 @@ pub fn run(report: &mut Report, bpp: u32) {
 
     // SAFETY: The surfaces are alive until close
     unsafe {
+        for (version, iid, size) in [
+            (1, &IID_IDIRECTDRAW, LEGACY_SURFACE_DESC_BYTES),
+            (2, &IID_IDIRECTDRAW2, LEGACY_SURFACE_DESC_BYTES),
+            (4, &IID_IDIRECTDRAW4, size_of::<SurfaceDesc2>() as u32),
+        ] {
+            report.check(
+                &name(&format!("{version} surface and blit")),
+                legacy_surface(&test, iid, size),
+            );
+        }
+        let mut overlay = ptr::null_mut();
+        let mut desc = SurfaceDesc2 {
+            size: size_of::<SurfaceDesc2>() as u32,
+            flags: DDSD_CAPS | DDSD_WIDTH | DDSD_HEIGHT,
+            width: 64,
+            height: 64,
+            caps: [DDSCAPS_OVERLAY | DDSCAPS_VIDEOMEMORY, 0, 0, 0],
+            ..SurfaceDesc2::default()
+        };
+        let result = Object::method::<CreateSurface>(test.dd, DD_CREATE_SURFACE)(
+            test.dd,
+            &mut desc,
+            &mut overlay,
+            ptr::null_mut(),
+        );
+        Object::release(overlay);
+        report.check(
+            &name("overlay rejection"),
+            if result == DD_OK {
+                Err("overlay creation succeeded".into())
+            } else {
+                Ok(())
+            },
+        );
         let mut fx = BltFx::new();
         fx.fill_color = test.color(42);
         let result = test
@@ -532,6 +664,47 @@ pub fn run(report: &mut Report, bpp: u32) {
             });
         report.check(&name("color fill"), result);
 
+        let result = (|| {
+            let mut dc = ptr::null_mut();
+            let result =
+                Object::method::<GetSurfaceDc>(offscreen, SURFACE_GET_DC)(offscreen, &mut dc);
+            if result != DD_OK {
+                return Err(format!("GetDC failed with {result:#x}"));
+            }
+            let painted = PatBlt(dc, 0, 0, 32, 24, WHITENESS);
+            GdiFlush();
+            let result =
+                Object::method::<ReleaseSurfaceDc>(offscreen, SURFACE_RELEASE_DC)(offscreen, dc);
+            if result != DD_OK || painted == 0 {
+                return Err(format!(
+                    "PatBlt returned {painted}, ReleaseDC returned {result:#x}"
+                ));
+            }
+            let area = Rect {
+                left: 0,
+                top: 0,
+                right: 32,
+                bottom: 24,
+            };
+            test.blt(
+                back,
+                Some(area),
+                offscreen,
+                Some(area),
+                0,
+                &mut BltFx::new(),
+            )?;
+            let pixels = test.lock(back, 32, 24)?;
+            let white = match bpp {
+                8 => 0xff,
+                16 => 0xffff,
+                _ => 0xff_ffff,
+            };
+            // The unused byte in a 32 bpp pixel may have any value.
+            expect(&pixels, 32, 24, |x, y| white | (pixels.at(x, y) & !white))
+        })();
+        report.check(&name("GetDC drawing followed by a blit"), result);
+
         let result = test.write(offscreen, 64, 64, source).and_then(|()| {
             test.blt(
                 back,
@@ -558,56 +731,61 @@ pub fn run(report: &mut Report, bpp: u32) {
         report.check(&name("copy from VRAM"), result);
 
         let key = source(0, 0);
-        let mut fx = BltFx::new();
-        fx.src_key = [key, key];
-        let result = (|| {
-            let mut fill = BltFx::new();
-            fill.fill_color = test.color(5);
-            test.blt(
-                back,
-                Some(Rect {
-                    left: 0,
-                    top: 200,
-                    right: 64,
-                    bottom: 264,
-                }),
-                ptr::null_mut(),
-                None,
-                DDBLT_COLORFILL,
-                &mut fill,
-            )?;
-            test.blt(
-                back,
-                Some(Rect {
-                    left: 0,
-                    top: 200,
-                    right: 64,
-                    bottom: 264,
-                }),
-                offscreen,
-                None,
-                DDBLT_KEYSRCOVERRIDE,
-                &mut fx,
-            )?;
-            let pixels = test.lock(back, 64, 264)?;
-            for y in 0..64 {
-                for x in 0..64 {
-                    let want = if source(x, y) == key {
-                        test.color(5)
-                    } else {
-                        source(x, y)
-                    };
-                    if pixels.at(x, 200 + y) != want {
-                        return Err(format!(
-                            "pixel {x},{y} is {:#x}, expected {want:#x}",
-                            pixels.at(x, 200 + y)
-                        ));
+        for (high, label) in [
+            (key, "source color key"),
+            (source(2, 0), "source color key range"),
+        ] {
+            let mut fx = BltFx::new();
+            fx.src_key = [key, high];
+            let result = (|| {
+                let mut fill = BltFx::new();
+                fill.fill_color = test.color(5);
+                test.blt(
+                    back,
+                    Some(Rect {
+                        left: 0,
+                        top: 200,
+                        right: 64,
+                        bottom: 264,
+                    }),
+                    ptr::null_mut(),
+                    None,
+                    DDBLT_COLORFILL,
+                    &mut fill,
+                )?;
+                test.blt(
+                    back,
+                    Some(Rect {
+                        left: 0,
+                        top: 200,
+                        right: 64,
+                        bottom: 264,
+                    }),
+                    offscreen,
+                    None,
+                    DDBLT_KEYSRCOVERRIDE,
+                    &mut fx,
+                )?;
+                let pixels = test.lock(back, 64, 264)?;
+                for y in 0..64 {
+                    for x in 0..64 {
+                        let want = if (key..=high).contains(&source(x, y)) {
+                            test.color(5)
+                        } else {
+                            source(x, y)
+                        };
+                        if pixels.at(x, 200 + y) != want {
+                            return Err(format!(
+                                "pixel {x},{y} is {:#x}, expected {want:#x}",
+                                pixels.at(x, 200 + y)
+                            ));
+                        }
                     }
                 }
-            }
-            Ok(())
-        })();
-        report.check(&name("source color key"), result);
+                Ok(())
+            })();
+            report.check(&name(label), result);
+        }
 
         let result = (|| {
             let mut fill = BltFx::new();
@@ -782,19 +960,26 @@ pub fn run(report: &mut Report, bpp: u32) {
                 return Err("WaitForVerticalBlank failed".into());
             }
             let mut lines = Vec::new();
-            for _ in 0..200 {
+            for _ in 0..40 {
                 let mut line = 0;
                 match Object::method::<GetScanLine>(dd, DD_GET_SCAN_LINE)(dd, &mut line) {
-                    DD_OK => lines.push(line),
+                    DD_OK if line >= HEIGHT => {
+                        return Err(format!("scanline {line} outside the visible mode"));
+                    }
+                    DD_OK if !lines.contains(&line) => {
+                        lines.push(line);
+                        if lines.len() == 2 {
+                            return Ok(());
+                        }
+                    }
+                    DD_OK => {}
                     DDERR_VERTICALBLANKINPROGRESS => {}
                     error => return Err(format!("GetScanLine failed with {error:#x}")),
                 }
+                // Back-to-back queries can fall within one browser timer tick.
+                crate::Sleep(1);
             }
-            lines.dedup();
-            if lines.len() < 2 || lines.iter().any(|&line| line >= HEIGHT) {
-                return Err(format!("scanlines {lines:?}"));
-            }
-            Ok(())
+            Err(format!("scanlines {lines:?}"))
         })();
         report.check(&name("vertical blank and scanline"), result);
 
@@ -847,6 +1032,25 @@ pub fn run(report: &mut Report, bpp: u32) {
                     _ => test.color(42),
                 };
                 report.line(&format!("CHECK-SCREEN 320 240 {rgb:06x} {bpp} bpp flip"));
+                let status = Object::method::<GetFlipStatus>(test.primary, SURFACE_GET_FLIP_STATUS);
+                let done = status(test.primary, DDGFS_ISFLIPDONE);
+                let ready = status(test.primary, DDGFS_CANFLIP);
+                if done != DD_OK || !matches!(ready, DD_OK | DDERR_WASSTILLDRAWING) {
+                    return Err(format!("GetFlipStatus returned {done:#x} and {ready:#x}"));
+                }
+                if bpp == 8 {
+                    if palette.is_null() {
+                        return Err("no 8 bpp palette".into());
+                    }
+                    let entry = 0x00FF_4000;
+                    let changed = Object::method::<SetPaletteEntries>(palette, PALETTE_SET_ENTRIES)(
+                        palette, 0, 42, 1, &entry,
+                    );
+                    if changed != DD_OK {
+                        return Err(format!("SetEntries failed with {changed:#x}"));
+                    }
+                    report.line("CHECK-SCREEN 320 240 0040ff 8 bpp palette change after flip");
+                }
                 Ok(())
             });
         report.check(&name("flip"), result);

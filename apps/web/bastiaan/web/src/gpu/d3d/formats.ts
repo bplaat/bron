@@ -220,6 +220,7 @@ export function decode(
     palette: Uint8Array | null = null,
     key: number | null = null,
     paletteAlpha = false,
+    keyMask = false,
 ) {
     if (isDxt(format)) return decodeDxt(format, src, width, height);
     const out = new Uint8Array(width * height * 4);
@@ -243,8 +244,9 @@ export function decode(
             if (size === 2) value |= src[at + 1] << 8;
             else if (size === 4) value = (value | (src[at + 1] << 8) | (src[at + 2] << 16) | (src[at + 3] << 24)) >>> 0;
             const to = (y * width + x) * 4;
-            pixel(format, value, out, to, palette, paletteAlpha);
+            if (!keyMask) pixel(format, value, out, to, palette, paletteAlpha);
             if (keyed !== null && (value & mask) >>> 0 === keyed) out[to + 3] = 0;
+            else if (keyMask) out[to + 3] = 255;
         }
     }
     return out;

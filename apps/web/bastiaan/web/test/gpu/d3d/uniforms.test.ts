@@ -35,7 +35,7 @@ function uniforms(state: State, fvf: number, textures: StageTexture[] = []) {
     const [f32, u32] = [new Float32Array(buffer), new Uint32Array(buffer)];
     const input = fvfInput(fvf)!;
     const target = { width: 640, height: 480, viewport: [0, 0, 640, 480] as [number, number, number, number] };
-    fillUniforms(f32, u32, 0, state, input, [0], input.strides, textures, target, false, 0);
+    fillUniforms(f32, u32, 0, state, input, [0], input.strides, textures, target, 'triangle', 0);
     const controls = u32[CONTROLS + 1];
     return {
         flags: u32[CONTROLS],
@@ -165,24 +165,6 @@ describe('Direct3D draw uniforms', () => {
         assert.equal(u.misc[1], 0x40);
         // The default ALPHAFUNC is ALWAYS, so enabling the test alone lets everything through
         assert.equal(uniforms(withStates(RS.ALPHATESTENABLE, 1), FVF.TLVERTEX).alphaFunc, CMP.ALWAYS);
-    });
-
-    test('COLORKEYENABLE keys out texels only of a texture with a color key', () => {
-        const keyed = [texture({ keyed: true })];
-        const enabled = withStates(RS.COLORKEYENABLE, 1);
-        assert.ok(has(uniforms(enabled, FVF.TLVERTEX, keyed).flags, F.COLOR_KEY));
-        assert.ok(!has(uniforms(enabled, FVF.TLVERTEX, [texture()]).flags, F.COLOR_KEY));
-        assert.ok(!has(uniforms(enabled, FVF.TLVERTEX).flags, F.COLOR_KEY));
-        assert.ok(!has(uniforms(new State(), FVF.TLVERTEX, keyed).flags, F.COLOR_KEY));
-    });
-
-    test('without COLORKEYENABLE the keyed texels of a texture without alpha are opaque', () => {
-        const opaque = (state: State, props: Partial<StageTexture>) =>
-            (uniforms(state, FVF.TLVERTEX, [texture(props)]).stage(0).bits & 4) !== 0;
-        assert.ok(opaque(new State(), { keyed: true }));
-        assert.ok(!opaque(new State(), { keyed: true, alpha: true }));
-        assert.ok(!opaque(new State(), {}));
-        assert.ok(!opaque(withStates(RS.COLORKEYENABLE, 1), { keyed: true }));
     });
 
     test('an operation reading the texture of a stage without one selects the current color, like Wine', () => {

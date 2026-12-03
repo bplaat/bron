@@ -32,6 +32,8 @@ export interface SamplerState {
     descriptor: GPUSamplerDescriptor;
 }
 
+export type ColorKey = '2d' | 'cube' | null;
+
 export interface Draw {
     type: 'draw';
     version: number;
@@ -39,6 +41,10 @@ export interface Draw {
     pipeline: PipelineState;
     // Flat shading, which takes the colors of a primitive's first vertex
     flat: boolean;
+    colorKey: ColorKey;
+    clipPlanes: number;
+    // Wrapped primitives pull adjacent vertices from the indices before rasterizing
+    wrap: boolean;
     // The word of the draw's uniforms in the batch
     uniform: number;
     textures: (Surface | null)[];
@@ -83,6 +89,13 @@ export interface Pixels {
     bytesPerRow: number;
 }
 
+// A region of a GPU surface copied without scaling, in guest row order.
+export interface TextureCopy {
+    src: [number, number];
+    dst: [number, number];
+    size: [number, number];
+}
+
 export interface Backend {
     // For the stats
     readonly name: string;
@@ -98,6 +111,8 @@ export interface Backend {
     clear(surface: Surface, color: number[]): void;
     // Hands the pixels of a render target to `use`, right away or once the returned promise settles
     read(surface: Surface, use: (pixels: Pixels) => void): Promise<void> | null;
+    copy(source: Surface, target: Surface, regions: TextureCopy[]): void;
+    presenter(canvas: HTMLCanvasElement): ((surface: Surface) => void) | null;
     render(batch: Batch, surfaces: Surfaces): void;
     // Drops what the backend keeps for surfaces that are gone
     prune(alive: Set<Surface>): void;

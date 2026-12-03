@@ -89,6 +89,17 @@ const d3d: D3dPage = {
         if (run(words) !== P.V86_GPU_DONE) throw new Error(`texture of format ${format} not registered`);
         return address + 1;
     },
+    cubeTexture(colors) {
+        const base = TEXTURES + textures++ * TEXTURE_SLOT;
+        const [first, ...more] = colors.map((color, i) => {
+            const address = base + i * 4;
+            new DataView(vram.buffer, vram.byteOffset + address, 4).setUint32(0, color, true);
+            return { address, pitch: 4, width: 1, height: 1 };
+        });
+        const words = surfaceCommand(P.GPU_D3D_TEXTURE | P.GPU_D3D_CUBE, P.GPU_FORMAT_XRGB8888, first, more);
+        if (run(words) !== P.V86_GPU_DONE) throw new Error('cube texture not registered');
+        return base + 1;
+    },
     async draw(commands, fvf, vertices, count, target = TARGET) {
         cpu.mem8.set(commands, COMMANDS);
         cpu.mem8.set(vertices, VERTICES);

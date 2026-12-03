@@ -9,7 +9,7 @@
 
 import { expect, test, type Page } from '@playwright/test';
 import { OP } from '../src/gpu/d3d/dp2.ts';
-import { CULL, FOG, RS, SHADE, TSS } from '../src/gpu/d3d/state.ts';
+import { CULL, FOG, RS, SHADE, TA, TOP, TSS } from '../src/gpu/d3d/state.ts';
 import * as P from '../src/gpu/protocol.ts';
 import { Commands } from '../test/gpu/d3d/helpers.ts';
 import { BACKENDS, open } from './backends.ts';
@@ -58,6 +58,7 @@ const FVF_TLVERTEX = 0x4 | 0x40 | 0x80 | 0x100;
 const TBLEND = { DECAL: 1, MODULATE: 2, MODULATEALPHA: 4, COPY: 7 };
 const BLEND = { SRCALPHA: 5, INVSRCALPHA: 6 };
 const CMP_LESSEQUAL = 4;
+const ADDRESS_CLAMP = 3;
 
 // A screen rectangle as the four D3DTLVERTEX of a triangle strip, the texture spanning it
 function quad(
@@ -96,6 +97,84 @@ test('the browser has a Direct3D backend', async ({ page }) => {
     expect(available, 'WebGPU or WebGL2').not.toEqual([]);
 });
 
+test('WebGL2 preserves the Direct3D depth range without EXT_clip_control', async ({ page }) => {
+    await page.addInitScript(() => {
+        const getExtension = WebGL2RenderingContext.prototype.getExtension as (
+            this: WebGL2RenderingContext,
+            name: string,
+        ) => unknown;
+        Object.defineProperty(WebGL2RenderingContext.prototype, 'getExtension', {
+            value(this: WebGL2RenderingContext, name: string) {
+                return name === 'EXT_clip_control' ? null : getExtension.call(this, name);
+            },
+        });
+    });
+    test.skip((await open(page, 'WebGL2')) === null, 'no WebGL2 in this browser');
+    const commands = new Commands()
+        .op(OP.SETRENDERTARGET, 1)
+        .u32(TARGET16)
+        .u32(ZBUFFER)
+        .clear(0xff000000, SIZE, SIZE)
+        .states(RS.CULLMODE, CULL.NONE, RS.LIGHTING, 0, RS.ZENABLE, 1, RS.ZWRITEENABLE, 1, RS.ZFUNC, CMP_LESSEQUAL);
+    const vertices = new Commands();
+    quad(vertices, FULL, { z: 0.2, diffuse: 0xff00ff00 });
+    quad(vertices, FULL, { z: 0.8, diffuse: 0xffff0000 });
+    const pixel = await draw(page, strips(commands, 0, 2), FVF_TLVERTEX, vertices, 8, TARGET16);
+    expect(pixel(32, 32)).toBe('00ff00');
+});
+
+for (const backend of BACKENDS) {
+    for (const native of [true, false]) {
+        test(`${backend} clips triangles against user planes ${native ? 'when available' : 'in the shader fallback'}`, async ({
+            page,
+        }) => {
+            if (!native) {
+                await page.addInitScript(() => {
+                    const getExtension = WebGL2RenderingContext.prototype.getExtension as (
+                        this: WebGL2RenderingContext,
+                        name: string,
+                    ) => unknown;
+                    Object.defineProperty(WebGL2RenderingContext.prototype, 'getExtension', {
+                        value(this: WebGL2RenderingContext, name: string) {
+                            return name === 'WEBGL_clip_cull_distance' ? null : getExtension.call(this, name);
+                        },
+                    });
+                    if (typeof GPUAdapter !== 'undefined') {
+                        const request = GPUAdapter.prototype.requestDevice;
+                        GPUAdapter.prototype.requestDevice = function (descriptor) {
+                            const requiredFeatures = [...(descriptor?.requiredFeatures ?? [])].filter(
+                                (name) => name !== 'clip-distances',
+                            );
+                            return request.call(this, { ...descriptor, requiredFeatures });
+                        };
+                    }
+                });
+            }
+            test.skip((await open(page, backend)) === null, `no ${backend} in this browser`);
+            const commands = new Commands()
+                .clear(0xff102030, SIZE, SIZE)
+                .states(RS.CULLMODE, CULL.NONE, RS.ZENABLE, 0, RS.LIGHTING, 0, RS.CLIPPLANEENABLE, 1 << 5)
+                .op(OP.SETCLIPPLANE, 1)
+                .u32(5)
+                .f32(1, 0, 0, 0)
+                .op(OP.TRIANGLESTRIP, 2)
+                .u16(0);
+            const vertices = new Commands();
+            for (const [x, y] of [
+                [-1, 1],
+                [1, 1],
+                [-1, -1],
+                [1, -1],
+            ]) {
+                vertices.f32(x, y, 0.5).u32(0xff00ff00);
+            }
+            const pixel = await draw(page, commands, 0x42, vertices, 4);
+            expect(pixel(16, 32)).toBe('102030');
+            expect(pixel(48, 32)).toBe('00ff00');
+        });
+    }
+}
+
 for (const backend of BACKENDS) {
     test.describe(`Direct3D rendering with ${backend}`, () => {
         test.beforeEach(async ({ page }) => {
@@ -121,6 +200,87 @@ for (const backend of BACKENDS) {
             expect(pixel(1, 63)).toBe('102030');
             expect(pixel(8, 8)).toBe('ff0000');
             expect(pixel(55, 55)).toBe('102030');
+        });
+
+        test('WRAP7 interpolates coordinate set 7 across both texture seams', async ({ page }) => {
+            const red = 0xff0000;
+            const green = 0x00ff00;
+            const blue = 0x0000ff;
+            const texels = Array.from({ length: 16 }, (_, i) =>
+                i < 4 || i >= 12 ? (i % 4 === 0 ? green : i % 4 === 3 ? red : blue) : blue,
+            );
+            const handle = await texture(page, P.GPU_FORMAT_XRGB8888, 4, 4, pixels32(...texels));
+            const commands = new Commands()
+                .clear(0xff000000, SIZE, SIZE)
+                .states(RS.CULLMODE, CULL.NONE, RS.ZENABLE, 0, RS.SHADEMODE, SHADE.FLAT, RS.WRAP0, 3)
+                .op(OP.TEXTURESTAGESTATE, 4)
+                .u16(0)
+                .u16(TSS.TEXTUREMAP)
+                .u32(handle)
+                .u16(0)
+                .u16(TSS.TEXCOORDINDEX)
+                .u32(7)
+                .u16(0)
+                .u16(TSS.ADDRESSU)
+                .u32(ADDRESS_CLAMP)
+                .u16(0)
+                .u16(TSS.ADDRESSV)
+                .u32(ADDRESS_CLAMP);
+            strips(commands, 0, 1);
+            commands.states(RS.WRAP0 + 7, 3);
+            strips(commands, 1, 1);
+            const vertices = new Commands();
+            for (const top of [0, SIZE / 2]) {
+                for (const [x, y, u, v] of [
+                    [0, top, 0.875, 0.875],
+                    [SIZE, top, 0.125, 0.875],
+                    [0, top + SIZE / 2, 0.875, 0.125],
+                    [SIZE, top + SIZE / 2, 0.125, 0.125],
+                ]) {
+                    vertices.f32(x, y, 0.5, 1, ...new Array<number>(14).fill(0.5), u, v);
+                }
+            }
+            const pixel = await draw(page, commands, 0x4 | 0x800, vertices, 8);
+            expect(pixel(20, 12)).toBe(hex(blue));
+            expect(pixel(44, 20)).toBe(hex(blue));
+            expect(pixel(20, 44)).toBe(hex(red));
+            expect(pixel(44, 52)).toBe(hex(green));
+        });
+
+        test('texture wrapping uses the generated coordinates after the texture matrix', async ({ page }) => {
+            const red = 0xff0000;
+            const green = 0x00ff00;
+            const blue = 0x0000ff;
+            const handle = await texture(page, P.GPU_FORMAT_XRGB8888, 4, 1, pixels32(green, blue, blue, red));
+            const commands = new Commands()
+                .clear(0xff000000, SIZE, SIZE)
+                .states(RS.LIGHTING, 0, RS.ZENABLE, 0, RS.CULLMODE, CULL.NONE, RS.WRAP0, 1)
+                // Generate coordinates from eye-space positions, mapping X from [-1, 1] to [0.875, 0.125].
+                .op(OP.SETTRANSFORM, 1)
+                .u32(16)
+                .f32(-0.375, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0.5, 0.5, 0, 1)
+                .op(OP.TEXTURESTAGESTATE, 3)
+                .u16(0)
+                .u16(TSS.TEXTUREMAP)
+                .u32(handle)
+                .u16(0)
+                .u16(TSS.TEXCOORDINDEX)
+                .u32(0x20000)
+                .u16(0)
+                .u16(TSS.TEXTURETRANSFORMFLAGS)
+                .u32(2);
+            strips(commands, 0, 1);
+            const vertices = new Commands();
+            for (const [x, y] of [
+                [-1, 1],
+                [1, 1],
+                [-1, -1],
+                [1, -1],
+            ])
+                vertices.f32(x, y, 0.5);
+            const pixel = await draw(page, commands, 0x2, vertices, 4);
+            expect(pixel(20, 32)).toBe(hex(red));
+            expect(pixel(44, 32)).toBe(hex(green));
         });
 
         test('lit, textured and depth tested vertices go through the transforms', async ({ page }) => {
@@ -157,6 +317,45 @@ for (const backend of BACKENDS) {
             const pixel = await draw(page, commands, 0x2 | 0x10 | 0x40 | 0x100, vertices, 8);
             expect(pixel(48, 8), 'white texel times the grey light').toBe('808080');
             expect(pixel(48, 48), 'blue texel times the grey light').toBe('000080');
+        });
+
+        test('a cube map on texture stage 7 selects the face by direction', async ({ page }) => {
+            const red = 0xff0000;
+            const green = 0x00ff00;
+            const handle = await page.evaluate(
+                (colors) => window.d3d!.cubeTexture(colors),
+                [red, green, 0x0000ff, 0xffffff, 0xffff00, 0xff00ff],
+            );
+            const commands = new Commands()
+                .clear(0xff000000, SIZE, SIZE)
+                .states(RS.CULLMODE, CULL.NONE, RS.ZENABLE, 0)
+                .op(OP.TEXTURESTAGESTATE, 18);
+            const stage = (i: number, state: number, value: number) => commands.u16(i).u16(state).u32(value);
+            for (let i = 0; i < 8; i++) {
+                stage(i, TSS.COLOROP, TOP.SELECTARG1);
+                stage(i, TSS.COLORARG1, i === 7 ? TA.TEXTURE : TA.CURRENT);
+            }
+            stage(7, TSS.TEXTUREMAP, handle);
+            stage(7, TSS.TEXCOORDINDEX, 0);
+            strips(commands, 0, 2);
+            const vertices = new Commands();
+            for (const [left, right, direction] of [
+                [0, 32, 1],
+                [32, SIZE, -1],
+            ]) {
+                for (const [x, y] of [
+                    [left, 0],
+                    [right, 0],
+                    [left, SIZE],
+                    [right, SIZE],
+                ]) {
+                    vertices.f32(x, y, 0.5, 1, direction, 0, 0);
+                }
+            }
+            // XYZRHW with one three-component texture coordinate.
+            const pixel = await draw(page, commands, 0x4 | 0x100 | 0x10000, vertices, 8);
+            expect(pixel(16, 32)).toBe(hex(red));
+            expect(pixel(48, 32)).toBe(hex(green));
         });
 
         test('DirectX 8 streams step by their stride, not by what the declaration reads', async ({ page }) => {
@@ -348,6 +547,37 @@ for (const backend of BACKENDS) {
                 quad(vertices, FULL);
                 const pixel = await draw(page, strips(commands, 0, 1), FVF_TLVERTEX, vertices, 4);
                 expectColor(pixel(32, 32), 0xff00ff, 'the opaque texel of a texture without alpha');
+            });
+
+            test('keying preserves a low-alpha texel outside the key', async ({ page }) => {
+                const handle = await texture(
+                    page,
+                    P.GPU_FORMAT_ARGB8888,
+                    2,
+                    1,
+                    pixels32(0xffff0000, 0x4000ff00),
+                    0xff0000,
+                );
+                const commands = legacy(handle).states(RS.COLORKEYENABLE, 1, ...blending);
+                const vertices = new Commands();
+                quad(vertices, FULL);
+                const pixel = await draw(page, strips(commands, 0, 1), FVF_TLVERTEX, vertices, 4);
+                expectColor(pixel(16, 32), 0, 'keyed red texel');
+                expectColor(pixel(48, 32), 0x004000, 'non-keyed green texel blends with its original alpha');
+            });
+
+            test('keying can toggle within a batch without losing the source alpha', async ({ page }) => {
+                const handle = await texture(page, P.GPU_FORMAT_ARGB8888, 1, 1, pixels32(0x80ff0000), 0xff0000);
+                const commands = legacy(handle).states(RS.COLORKEYENABLE, 1, ...blending);
+                strips(commands, 0, 1);
+                commands.states(RS.COLORKEYENABLE, 0);
+                strips(commands, 1, 1);
+                const vertices = new Commands();
+                quad(vertices, [0, 0, 32, SIZE]);
+                quad(vertices, [32, 0, SIZE, SIZE]);
+                const pixel = await draw(page, commands, FVF_TLVERTEX, vertices, 8);
+                expectColor(pixel(16, 32), 0, 'keyed half');
+                expectColor(pixel(48, 32), 0x800000, 'original alpha when disabled');
             });
 
             test('the default stages without a texture take the diffuse color and alpha', async ({ page }) => {

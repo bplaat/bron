@@ -1075,7 +1075,9 @@ pub const DDCAPS2_NOPAGELOCKREQUIRED: u32 = 0x800;
 pub const DDCAPS2_WIDESURFACES: u32 = 0x1000;
 pub const DDCAPS2_FLIPNOVSYNC: u32 = 0x40_0000;
 pub const DDCKEYCAPS_DESTBLT: u32 = 0x1;
+pub const DDCKEYCAPS_DESTBLTCLRSPACE: u32 = 0x2;
 pub const DDCKEYCAPS_SRCBLT: u32 = 0x200;
+pub const DDCKEYCAPS_SRCBLTCLRSPACE: u32 = 0x400;
 pub const DDFXCAPS_BLTMIRRORLEFTRIGHT: u32 = 0x40;
 pub const DDFXCAPS_BLTMIRRORUPDOWN: u32 = 0x80;
 pub const DDFXCAPS_BLTSHRINKX: u32 = 0x400;
@@ -1116,6 +1118,7 @@ pub const DDSD_ZBUFFERBITDEPTH: u32 = 0x40;
 pub const DDBD_16: u32 = 0x400;
 pub const DDBD_32: u32 = 0x100;
 pub const DDLOCK_READONLY: u32 = 0x10;
+pub const DDLOCK_DONOTWAIT: u32 = 0x4000;
 /// `fpVidMem` of `DdCreateSurface`: DirectDraw allocates `dwBlockSizeX` bytes by `dwBlockSizeY` rows
 pub const DDHAL_PLEASEALLOC_BLOCKSIZE: usize = 0x2;
 pub const DDRAWISURF_HASCKEYSRCBLT: u32 = 0x800;

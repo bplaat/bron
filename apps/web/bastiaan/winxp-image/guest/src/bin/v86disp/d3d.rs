@@ -53,6 +53,7 @@ pub(crate) struct D3d {
     formats: [DdSurfaceDesc; TEXTURE_FORMATS],
     /// The page has Direct3D surfaces in the VRAM, so blits and locks sync with the GPU first
     pub(crate) used: bool,
+    pub(crate) presented: bool,
 }
 
 const fn four_cc(code: &[u8; 4]) -> u32 {
@@ -291,10 +292,9 @@ fn prim_caps() -> D3dPrimCaps {
         dw_size: size_of::<D3dPrimCaps>() as u32,
         // MASKZ, CULLNONE, CULLCW, CULLCCW
         dw_misc_caps: 0x2 | 0x10 | 0x20 | 0x40,
-        // DITHER, ZTEST, SUBPIXEL, FOGVERTEX, FOGTABLE, MIPMAPLODBIAS, ZBIAS, FOGRANGE, ANISOTROPY,
+        // ZTEST, SUBPIXEL, FOGVERTEX, FOGTABLE, MIPMAPLODBIAS, ZBIAS, FOGRANGE, ANISOTROPY,
         // WFOG, ZFOG
-        dw_raster_caps: 0x1
-            | 0x10
+        dw_raster_caps: 0x10
             | 0x20
             | 0x80
             | 0x100
@@ -382,8 +382,8 @@ pub(crate) unsafe fn fill_hal_info(pdev: &mut Pdev, info: &mut DdHalInfo) {
             dw_device_render_bit_depth: DDBD_16 | DDBD_32,
             dw_device_z_buffer_bit_depth: DDBD_16 | DDBD_32,
             dw_max_buffer_size: 0,
-            // The runtime of DirectX 3 to 6 makes its execute buffer scratch from this many vertices,
-            // which fails at 65534 and more; real drivers report 1024 to 65534
+            // XP's older runtime adds 32 scratch vertices before applying its 65535-vertex limit.
+            // Keep the advertised count modest since it allocates scratch space up front.
             dw_max_vertex_count: 2048,
         },
         dw_num_vertices: 0,
@@ -462,10 +462,9 @@ fn caps8() -> D3dCaps8 {
         // MASKZ, CULLNONE, CULLCW, CULLCCW, COLORWRITEENABLE, CLIPPLANESCALEDPOINTS, TSSARGTEMP,
         // BLENDOP
         primitive_misc_caps: 0x2 | 0x10 | 0x20 | 0x40 | 0x80 | 0x100 | 0x400 | 0x800,
-        // DITHER, ZTEST, FOGVERTEX, FOGTABLE, MIPMAPLODBIAS, ZBIAS, FOGRANGE, ANISOTROPY, WFOG,
+        // ZTEST, FOGVERTEX, FOGTABLE, MIPMAPLODBIAS, ZBIAS, FOGRANGE, ANISOTROPY, WFOG,
         // ZFOG, COLORPERSPECTIVE
-        raster_caps: 0x1
-            | 0x10
+        raster_caps: 0x10
             | 0x80
             | 0x100
             | 0x2000
@@ -690,13 +689,30 @@ unsafe fn send<const N: usize>(words: [u32; N]) -> (u32, [u32; N]) {
     (status, out)
 }
 
-/// Waits until the CPU may read, or for `write` also write, a VRAM range the GPU may have rendered:
-/// false when the page took longer than [`FENCE_TIMEOUT_MS`], the VRAM isn't up to date then
+/// Tries to show a fullscreen target without touching its VRAM. Kernel mode.
+pub(crate) unsafe fn present(pdev: &mut Pdev, address: u32) -> bool {
+    // SAFETY: Kernel mode, the backdoor is the page's.
+    let done = pdev.d3d.used && unsafe { send([GPU_OP_D3D_PRESENT, address]) }.0 == V86_GPU_DONE;
+    pdev.d3d.presented |= done;
+    done
+}
+
+/// Discards a desktop shadow on a mode change. Kernel mode.
+pub(crate) unsafe fn reset_display(pdev: &mut Pdev) {
+    if pdev.d3d.presented {
+        // SAFETY: Kernel mode, the backdoor is the page's.
+        unsafe { send([GPU_OP_D3D_RESET_DISPLAY]) };
+        pdev.d3d.presented = false;
+    }
+}
+
+/// Synchronizes a VRAM range for CPU access. Returns false if a nonblocking request is pending
+/// or the wait reaches [`FENCE_TIMEOUT_MS`].
 ///
 /// # Safety
 ///
 /// Kernel mode.
-pub(crate) unsafe fn access(pdev: &mut Pdev, span: Span, write: bool) -> bool {
+pub(crate) unsafe fn access(pdev: &mut Pdev, span: Span, write: bool, wait: bool) -> bool {
     if !pdev.d3d.used || span.row_bytes == 0 {
         return true;
     }
@@ -706,7 +722,7 @@ pub(crate) unsafe fn access(pdev: &mut Pdev, span: Span, write: bool) -> bool {
             GPU_OP_D3D_ACCESS,
             span.offset,
             span.row_bytes,
-            u32::from(write),
+            u32::from(write && wait),
             0,
             span.rows,
             span.pitch,
@@ -716,6 +732,18 @@ pub(crate) unsafe fn access(pdev: &mut Pdev, span: Span, write: bool) -> bool {
         pdev.d3d.used = false;
     }
     let fence = words[D3D_ACCESS_FENCE];
+    // SAFETY: Kernel mode, the backdoor is the page's.
+    if fence != 0 && !wait && unsafe { port::call(V86_CMD_GPU_FENCE, fence) } == 0 {
+        return false;
+    }
+    if !wait && write {
+        // Mark the surface dirty only once the application can actually write to it.
+        // SAFETY: Kernel mode.
+        return unsafe { access(pdev, span, true, true) };
+    }
+    if fence == 0 || !wait {
+        return true;
+    }
     let (mut frequency, mut start) = (0, 0);
     // SAFETY: Kernel mode
     unsafe {
@@ -775,7 +803,7 @@ pub(crate) unsafe fn access_surface(pdev: &mut Pdev, surface: &Surface, write: b
         };
         // GDI has no way to say the GPU is still drawing, it waits until the page is done
         // SAFETY: Kernel mode
-        while !unsafe { access(pdev, span, write) } {}
+        while !unsafe { access(pdev, span, write, true) } {}
     }
 }
 
@@ -933,6 +961,12 @@ unsafe fn register(
             (surface_format(pdev, local), global.w_width, global.w_height)
         };
         if let (true, Some(format)) = (flags != 0, format) {
+            if pdev.d3d.presented
+                && let Some(span) = vram_span(pdev, surface)
+            {
+                while !access(pdev, span, false, true) {}
+            }
+
             let mut command = Command::new(buffer());
             let _ = command.push_all(&[
                 GPU_OP_D3D_SURFACE,
@@ -1041,10 +1075,28 @@ unsafe extern "system" fn destroy_dd_local(data: *mut DdDestroyDdLocalData) -> u
     // SAFETY: DirectDraw passes the DirectDraw object of a process
     unsafe {
         let data = &mut *data;
+        let pdev = pdev((*(*data.p_dd_lcl).lp_gbl).dhpdev);
+        sync_display(pdev);
         send([GPU_OP_D3D_DESTROY, data.p_dd_lcl as u32, 0, 0]);
         data.dd_r_val = DD_OK;
     }
     DDHAL_DRIVER_HANDLED
+}
+
+unsafe fn sync_display(pdev: &mut Pdev) {
+    if !pdev.d3d.presented {
+        return;
+    }
+    // SAFETY: Kernel mode, the VBE belongs to the adapter.
+    unsafe {
+        let span = Span {
+            offset: u32::from(v86::vbe::read(v86::vbe::Y_OFFSET)) * pdev.mode.pitch,
+            row_bytes: pdev.mode.width * pdev.mode.bpp / 8,
+            rows: pdev.mode.height,
+            pitch: pdev.mode.pitch,
+        };
+        while !access(pdev, span, false, true) {}
+    }
 }
 
 /// Forgets a VRAM surface that DirectDraw destroys
@@ -1055,7 +1107,15 @@ unsafe extern "system" fn destroy_dd_local(data: *mut DdDestroyDdLocalData) -> u
 pub(crate) unsafe fn destroy_surface(pdev: &mut Pdev, local: *mut DdSurfaceLocal) {
     if pdev.d3d.used {
         // SAFETY: Kernel mode
-        unsafe { send([GPU_OP_D3D_DESTROY, 0, 0, local as u32]) };
+        unsafe {
+            if pdev.d3d.presented
+                && let Some(span) = vram_span(pdev, local)
+                && span.offset == u32::from(v86::vbe::read(v86::vbe::Y_OFFSET)) * pdev.mode.pitch
+            {
+                sync_display(pdev);
+            }
+            send([GPU_OP_D3D_DESTROY, 0, 0, local as u32]);
+        }
     }
 }
 

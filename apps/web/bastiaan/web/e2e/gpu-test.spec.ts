@@ -36,8 +36,11 @@ test('the display driver passes its conformance test', async ({ page }, testInfo
     if (captures)
         for (const { name, json } of result.captures)
             fs.writeFileSync(path.join(captures, `${name}.json.gz`), zlib.gzipSync(json));
-    const { passed, failed, commands, declined } = result.done!;
-    console.log(`${passed} passed, ${failed} failed, ${commands} display commands of which ${declined} declined`);
+    const { passed, failed, commands, declined, presentCount, directAvailable } = result.done!;
+    console.log(
+        `${passed} passed, ${failed} failed, ${commands} display commands of which ${declined} declined, ${presentCount} direct presents`,
+    );
     expect(failed, 'failed guest cases').toBe(0);
     expect(result.failedChecks, 'pictures that show something else').toEqual([]);
+    expect(presentCount > 0, 'GPU presentation use matches backend support').toBe(directAvailable);
 });

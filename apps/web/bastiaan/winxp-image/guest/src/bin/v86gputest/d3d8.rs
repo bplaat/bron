@@ -58,6 +58,7 @@ const RS_AMBIENT: u32 = 139;
 
 const TSS_COLORARG2: u32 = 3;
 const TSS_ALPHAARG2: u32 = 6;
+const TSS_TEXCOORDINDEX: u32 = 11;
 const TSS_MAGFILTER: u32 = 16;
 const TSS_MINFILTER: u32 = 17;
 const SAMP_MAGFILTER: u32 = 5;
@@ -81,6 +82,11 @@ const BLEND_INVSRCALPHA: u32 = 6;
 const FOG_LINEAR: u32 = 3;
 
 // The methods of IDirect3DDevice8 in d3d8.h that only the Direct3D 8 cases use, EIGHT has the others
+const DEVICE_MULTIPLY_TRANSFORM: usize = 39;
+const DEVICE_BEGIN_STATE_BLOCK: usize = 52;
+const DEVICE_END_STATE_BLOCK: usize = 53;
+const DEVICE_APPLY_STATE_BLOCK: usize = 54;
+const DEVICE_DELETE_STATE_BLOCK: usize = 56;
 const DEVICE_CREATE_CUBE_TEXTURE: usize = 22;
 const DEVICE_CREATE_VERTEX_BUFFER: usize = 23;
 const DEVICE_CREATE_INDEX_BUFFER: usize = 24;
@@ -320,13 +326,21 @@ impl Test {
     ///
     /// The device is alive.
     pub(crate) unsafe fn set_texture(&self, texture: *mut Object) {
+        // SAFETY: The caller's device
+        unsafe { self.set_texture_at(0, texture) };
+    }
+
+    /// # Safety
+    ///
+    /// The device and any bound texture are alive.
+    unsafe fn set_texture_at(&self, stage: u32, texture: *mut Object) {
         // SAFETY: A method of the device
         unsafe {
             call!(
                 self.device,
                 self.api.set_texture,
                 (u32, *mut Object),
-                0,
+                stage,
                 texture
             )
         };
@@ -773,6 +787,75 @@ unsafe fn cases(report: &mut Report, test: &Test) {
                 (40, 8, BACKGROUND),
             ],
         );
+        if !test.api.nine() {
+            let mut scale = identity();
+            scale[0] = 0.5;
+            let mut translation = identity();
+            translation[12] = 0.5;
+            test.case(
+                report,
+                "multiply transform",
+                |t| {
+                    t.transform(D3DTS_WORLD, &scale);
+                    call!(
+                        t.device,
+                        DEVICE_MULTIPLY_TRANSFORM,
+                        (u32, *const f32),
+                        D3DTS_WORLD,
+                        translation.as_ptr()
+                    );
+                    t.draw(WORLD_FVF, &world_quad(-0.5, -0.5, 0.0, 0.5, 0xFFFF_FFFF));
+                },
+                &[
+                    (36, 32, 0xFF_FFFF),
+                    (28, 32, BACKGROUND),
+                    (44, 32, BACKGROUND),
+                ],
+            );
+
+            // XP accepts MultiplyTransform during recording while recording only the SetTransform.
+            test.transform(D3DTS_WORLD, &identity());
+            report.capture(Some("d3d8-state-transform"));
+            let begin = call!(test.device, DEVICE_BEGIN_STATE_BLOCK, ());
+            let mut multiply = begin;
+            let mut block = 0;
+            let end = if begin == 0 {
+                test.transform(D3DTS_WORLD, &scale);
+                multiply = call!(
+                    test.device,
+                    DEVICE_MULTIPLY_TRANSFORM,
+                    (u32, *const f32),
+                    D3DTS_WORLD,
+                    translation.as_ptr()
+                );
+                call!(test.device, DEVICE_END_STATE_BLOCK, (*mut u32), &mut block)
+            } else {
+                begin
+            };
+            let mut applied = end;
+            test.case(
+                report,
+                "state block transform",
+                |t| {
+                    if end == 0 {
+                        applied = call!(t.device, DEVICE_APPLY_STATE_BLOCK, (u32), block);
+                    }
+                    t.draw(WORLD_FVF, &world_quad(-0.5, -0.5, 0.0, 0.5, 0xFFFF_FFFF));
+                },
+                &[(28, 32, 0xFF_FFFF), (44, 32, BACKGROUND)],
+            );
+            report.capture(None);
+            let mut deleted = end;
+            if end == 0 {
+                deleted = call!(test.device, DEVICE_DELETE_STATE_BLOCK, (u32), block);
+            }
+            report.check(
+                &format!("{} state block operations", test.label()),
+                (begin | multiply | end | applied | deleted == 0).then_some(()).ok_or_else(|| {
+                    format!("Begin {begin:08x}, Multiply {multiply:08x}, End {end:08x}, Apply {applied:08x}, Delete {deleted:08x}")
+                }),
+            );
+        }
         test.case(
             report,
             "texture",
@@ -1332,7 +1415,7 @@ unsafe fn dx8_cases(report: &mut Report, test: &Test) {
         let cube = cube_texture(device);
         test.case(
             report,
-            "cube map",
+            "cube maps on texture stages 0 and 7",
             |t| {
                 t.set_texture(cube);
                 t.tss(0, TSS_COLORARG1, TA_TEXTURE);
@@ -1365,7 +1448,20 @@ unsafe fn dx8_cases(report: &mut Report, test: &Test) {
                 };
                 let fvf = D3DFVF_XYZRHW | D3DFVF_TEX1 | D3DFVF_TEXCOORDSIZE3_0;
                 t.draw(fvf, &half(0.0, 32.0, [1.0, 0.0, 0.0]));
+                t.set_texture(ptr::null_mut());
+                for stage in 0..7 {
+                    t.tss(stage, TSS_COLOROP, TOP_SELECTARG1);
+                    t.tss(stage, TSS_COLORARG1, TA_CURRENT);
+                }
+                t.set_texture_at(7, cube);
+                t.tss(7, TSS_COLOROP, TOP_SELECTARG1);
+                t.tss(7, TSS_COLORARG1, TA_TEXTURE);
+                t.tss(7, TSS_TEXCOORDINDEX, 0);
                 t.draw(fvf, &half(32.0, s, [0.0, -1.0, 0.0]));
+                t.set_texture_at(7, ptr::null_mut());
+                for stage in 1..8 {
+                    t.tss(stage, TSS_COLOROP, TOP_DISABLE);
+                }
             },
             &[(16, 32, 0xFF_0000), (48, 32, 0xFF_FFFF)],
         );

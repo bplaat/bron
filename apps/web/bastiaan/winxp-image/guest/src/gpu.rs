@@ -19,7 +19,7 @@
 
 /// EBX = linear address of the command, ESI = its length in bytes; returns a `V86_GPU_*` status
 pub const V86_CMD_GPU: u32 = 0x8610;
-/// Returns the scanline of the host's 60 Hz timeline, with [`V86_GPU_VBLANK`] in the blank
+/// Returns the scanline in bits 0-15, frame in bits 16-30, and [`V86_GPU_VBLANK`] in the blank
 pub const V86_CMD_GPU_SCANLINE: u32 = 0x8611;
 
 pub const V86_GPU_DONE: u32 = 0;
@@ -57,6 +57,8 @@ pub const GPU_BLT_SOURCE_KEY: u32 = 0x4;
 pub const GPU_BLT_DEST_KEY: u32 = 0x8;
 pub const GPU_BLT_MIRROR_X: u32 = 0x10;
 pub const GPU_BLT_MIRROR_Y: u32 = 0x20;
+/// Adds the source and destination upper key bounds before the pattern, when present.
+pub const GPU_BLT_KEY_RANGES: u32 = 0x40;
 pub const GPU_TEXT_OPAQUE: u32 = 0x1;
 pub const GPU_ALPHA_PER_PIXEL: u32 = 0x1;
 
@@ -105,6 +107,12 @@ pub const GPU_OP_D3D_CLEAR: u32 = 21;
 pub const GPU_OP_D3D_ACCESS: u32 = 22;
 /// The source color key of a surface changed. Words: op, surface local, whether it has one, the key.
 pub const GPU_OP_D3D_COLOR_KEY: u32 = 23;
+/// Display a GPU render target at the VBE offset the driver is about to set. Words: op, address.
+pub const GPU_OP_D3D_PRESENT: u32 = 24;
+/// The same layout as BLT, accepted only when the page can copy and display it on the GPU.
+pub const GPU_OP_D3D_PRESENT_BLT: u32 = 25;
+/// Drops the old desktop shadow when the display mode is discarded. Words: op.
+pub const GPU_OP_D3D_RESET_DISPLAY: u32 = 26;
 
 pub const GPU_D3D_TEXTURE: u32 = 0x1;
 pub const GPU_D3D_RENDER_TARGET: u32 = 0x2;
@@ -311,6 +319,7 @@ pub struct Blt {
     pub color: u32,
     pub src_key: u32,
     pub dst_key: u32,
+    pub key_highs: Option<[u32; 2]>,
     pub pattern_x: i32,
     pub pattern_y: i32,
     pub xlate_count: u32,
@@ -321,7 +330,12 @@ impl Blt {
     pub const CLIP_COUNT: usize = 29;
 
     pub fn encode(&self, command: &mut Command) -> Option<()> {
-        command.push_all(&[GPU_OP_BLT, self.flags, self.rop])?;
+        let flags = if self.key_highs.is_some() {
+            self.flags | GPU_BLT_KEY_RANGES
+        } else {
+            self.flags
+        };
+        command.push_all(&[GPU_OP_BLT, flags, self.rop])?;
         command.push_surface(&self.dst)?;
         command.push_surface(&self.src)?;
         command.push_rect(&self.dst_rect)?;
@@ -334,7 +348,11 @@ impl Blt {
             self.pattern_y as u32,
             self.xlate_count,
             0,
-        ])
+        ])?;
+        if let Some(highs) = self.key_highs {
+            command.push_all(&highs)?;
+        }
+        Some(())
     }
 }
 

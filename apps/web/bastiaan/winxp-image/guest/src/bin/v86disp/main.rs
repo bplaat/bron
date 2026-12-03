@@ -113,6 +113,7 @@ pub(crate) struct Pdev {
     pub clips: *mut Rect,
     pub rects: *mut Rect,
     pub d3d: d3d::D3d,
+    pub last_flip: Option<u32>,
 }
 
 impl Pdev {
@@ -675,6 +676,7 @@ unsafe extern "system" fn drv_assert_mode(dhpdev: Dhpdev, enable: Bool) -> Bool 
     unsafe {
         let pdev = pdev(dhpdev);
         if enable == 0 {
+            d3d::reset_display(pdev);
             vbe::write(vbe::Y_OFFSET, 0);
             return ioctl(
                 pdev.driver,

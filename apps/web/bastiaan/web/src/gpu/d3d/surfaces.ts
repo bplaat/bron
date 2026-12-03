@@ -98,14 +98,25 @@ export class Surface {
     paletteAlpha = false;
     // The backend's GPU copy
     texture: object | null = null;
+    keyedCopy: Surface | null = null;
     // Which side wrote last: the CPU's writes still have to reach the GPU copy, or the GPU's the memory
-    cpuNewer = true;
+    private cpuDirty = true;
     gpuNewer = false;
+    gpuRevision = 0;
     readback: { fence: number; write: boolean } | null = null;
     // Counts the CPU's writes, a readback doesn't overwrite what the CPU wrote after it started
     writes = 0;
     // The memory of each level, DXT blocks and buffers linear
     areas: Area[];
+
+    get cpuNewer() {
+        return this.cpuDirty;
+    }
+
+    set cpuNewer(dirty: boolean) {
+        this.cpuDirty = dirty;
+        if (dirty && this.keyedCopy) this.keyedCopy.cpuNewer = true;
+    }
 
     constructor(local: number, flags: number, format: number, kind: number, colorKey: number | null, levels: Level[]) {
         this.local = local;
@@ -176,6 +187,8 @@ export class Surfaces {
     private byHandle = new Map<string, { surface: Surface; level: number }>();
     private bySlocal = new Map<number, Surface>();
     all = new Set<Surface>();
+    display: Surface | null = null;
+    private scanout: Surface | null = null;
     palettes = new Map<string, Uint8Array>();
     private fence = 0;
     // The readbacks under way by fence
@@ -236,9 +249,56 @@ export class Surfaces {
                 this.byHandle.delete(`${surface.local}:${level.handle}`);
             if (this.bySlocal.get(level.slocal) === surface) this.bySlocal.delete(level.slocal);
         }
+        this.release(surface);
+    }
+
+    private release(surface: Surface) {
+        if (surface === this.display) this.display = null;
+        if (surface === this.scanout) this.scanout = null;
         if (surface.texture) this.backend?.destroyTexture(surface);
         surface.texture = null;
+        this.dropKeyedCopy(surface);
         this.all.delete(surface);
+    }
+
+    // A windowed present needs a GPU copy of the desktop even when Direct3D has no primary handle.
+    displayTarget(format: number, level: Level) {
+        const { address, width, height, pitch } = level;
+        const rowBytes = width * bytesPerPixel(format);
+        const area = { address, rowBytes, rows: height, pitch };
+        if (rowBytes > pitch || address + (height - 1) * pitch + rowBytes > this.cpu.devices.vga.svga_memory.length)
+            return null;
+        const matches = [...this.overlapping(area)];
+        if (matches.length) {
+            const [surface] = matches;
+            return matches.length === 1 &&
+                surface.format === format &&
+                surface.flags & GPU_D3D_RENDER_TARGET &&
+                !(surface.flags & GPU_D3D_CUBE) &&
+                surface.levels[0].address === address &&
+                surface.levels[0].pitch === pitch &&
+                surface.width === width &&
+                surface.height === height
+                ? surface
+                : null;
+        }
+        // Keep only the current screen copy. An old dirty copy awaits the next CPU access.
+        if (this.scanout?.gpuNewer || this.scanout?.readback) return null;
+        if (this.scanout) this.release(this.scanout);
+        const surface = new Surface(0, GPU_D3D_RENDER_TARGET, format, GPU_SURFACE_VRAM, null, [level]);
+        this.scanout = surface;
+        this.all.add(surface);
+        return surface;
+    }
+
+    resetDisplay() {
+        this.display = null;
+        if (this.scanout) this.release(this.scanout);
+    }
+
+    private dropKeyedCopy(surface: Surface) {
+        if (surface.keyedCopy?.texture) this.backend?.destroyTexture(surface.keyedCopy);
+        surface.keyedCopy = null;
     }
 
     clear() {
@@ -262,8 +322,9 @@ export class Surfaces {
 
     // The surfaces and palettes as plain data for a saved session; the VRAM and guest memory hold their pixels
     snapshot() {
-        const surfaces = [...this.all].map(
-            ({ local, flags, format, kind, colorKey, levels, palette, paletteAlpha }) => ({
+        const surfaces = [...this.all]
+            .filter((surface) => surface !== this.scanout)
+            .map(({ local, flags, format, kind, colorKey, levels, palette, paletteAlpha }) => ({
                 local,
                 flags,
                 format,
@@ -272,8 +333,7 @@ export class Surfaces {
                 levels,
                 palette,
                 paletteAlpha,
-            }),
-        );
+            }));
         return structuredClone({ surfaces, palettes: this.palettes });
     }
 
@@ -302,9 +362,10 @@ export class Surfaces {
     colorKey(slocal: number, key: number | null) {
         const surface = this.bySlocal.get(slocal);
         if (!surface) return;
+        if (surface.colorKey === key) return;
+        this.dropKeyedCopy(surface);
         surface.colorKey = key;
         surface.flags = key === null ? surface.flags & ~GPU_D3D_COLOR_KEY : surface.flags | GPU_D3D_COLOR_KEY;
-        surface.cpuNewer = true;
     }
 
     find(local: number, handle: number) {
@@ -377,7 +438,9 @@ export class Surfaces {
     }
 
     fenceDone(fence: number) {
-        return !this.pending.has(fence);
+        // An access can cover several readbacks. Its fence covers the entire prefix.
+        const oldest = this.pending.keys().next().value;
+        return oldest === undefined || oldest > fence;
     }
 
     // Reads back what only the GPU has and waits for the readbacks, for a saved session to have it all in the VRAM
@@ -416,18 +479,33 @@ export class Surfaces {
     }
 
     // The GPU copy, created on first use and uploaded when the CPU wrote last
-    gpuTexture(surface: Surface) {
+    gpuTexture(surface: Surface, keyed = false) {
         const backend = this.backend;
         if (!backend) return null;
+        // A filtered mask occupies a separate texture so the sampled color keeps its own alpha.
+        if (keyed && surface.colorKey !== null) {
+            const copy = (surface.keyedCopy ??= new Surface(
+                surface.local,
+                surface.flags,
+                surface.format,
+                surface.kind,
+                surface.colorKey,
+                surface.levels,
+            ));
+            copy.palette = surface.palette;
+            copy.paletteAlpha = surface.paletteAlpha;
+            surface = copy;
+        }
         if (!surface.texture) {
             backend.createTexture(surface);
             surface.cpuNewer = !isDepth(surface.format);
         }
-        if (surface.cpuNewer && !(surface.flags & GPU_D3D_Z_BUFFER)) this.upload(surface, backend);
+        if (surface.cpuNewer && !(surface.flags & GPU_D3D_Z_BUFFER))
+            this.upload(surface, backend, keyed ? surface.colorKey : null);
         return surface.texture;
     }
 
-    private upload(surface: Surface, backend: Backend) {
+    private upload(surface: Surface, backend: Backend, colorKey: number | null) {
         this.uploads++;
         const compressed = backend.compressed && surface.compressible();
         // Levels that can't be read now upload again next time
@@ -451,8 +529,9 @@ export class Surfaces {
                         width,
                         height,
                         this.palette(surface),
-                        surface.colorKey,
+                        colorKey,
                         surface.paletteAlpha,
+                        colorKey !== null,
                     );
             // The levels of the faces of a cube map one after the other
             backend.write(surface, i % surface.mips, Math.floor(i / surface.mips), pixels, width, height);
@@ -464,10 +543,12 @@ export class Surfaces {
     // once it is there. The fence completes whatever happens, the CPU's newer writes stay.
     private readBack(surface: Surface, write: boolean) {
         const writes = surface.writes;
+        const request = { fence: 0, write: write || (surface.readback?.write ?? false) };
+        surface.readback = request;
         surface.gpuNewer = false;
         this.readbacks++;
         const store = ({ data, bytesPerRow }: Pixels) => {
-            if (!this.all.has(surface) || surface.writes !== writes) return;
+            if (!this.all.has(surface) || surface.writes !== writes || surface.readback !== request) return;
             const level = surface.levels[0];
             const vram = this.cpu.devices.vga.svga_memory;
             encode(surface.format, data, bytesPerRow, surface.width, surface.height, vram, level.address, level.pitch);
@@ -475,11 +556,12 @@ export class Surfaces {
         };
         const reading = this.backend!.read(surface, store);
         if (!reading) {
-            if (write) surface.cpuNewer = true;
+            if (request.write) surface.cpuNewer = true;
+            surface.readback = null;
             return 0;
         }
         const fence = ++this.fence;
-        surface.readback = { fence, write };
+        request.fence = fence;
         const done = reading
             .catch((error) => console.warn('[winxp] Direct3D readback failed:', error))
             .finally(() => {

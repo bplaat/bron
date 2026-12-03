@@ -8,14 +8,15 @@
 // WebGPU with the GLSL port of the shader, applies the fixed function state with GL calls before each draw, and reads
 // render targets back into buffers behind GL fences, so the page keeps running v86 while the GPU finishes.
 
-import { GPU_D3D_CUBE } from '../../../protocol.ts';
+import { GPU_D3D_CUBE, GPU_FORMAT_RGB565 } from '../../../protocol.ts';
 import { dxtBlockBytes, hasStencil, isDepth } from '../../formats.ts';
-import { CUBE_STAGES, UNIFORM_BYTES } from '../../pipeline.ts';
+import { UNIFORM_BYTES } from '../../pipeline.ts';
 import { STAGES } from '../../state.ts';
 import type { Surface, Surfaces } from '../../surfaces.ts';
 import {
     ColorWrite,
     type Backend,
+    type ColorKey,
     type Batch,
     type Clear,
     type Draw,
@@ -23,13 +24,14 @@ import {
     type PipelineState,
     type Pixels,
     type SamplerState,
+    type TextureCopy,
 } from '../backend.ts';
-import { DATA_WIDTH, FRAGMENT, VERTEX } from './shader.ts';
+import { DATA_WIDTH, fragment, vertex } from './shader.ts';
 
-// The texture units: a 2D texture per stage, the cube maps of the first stages, the vertex and index words, then one
+// The texture units: a 2D texture and cube map per stage, the vertex and index words, then one
 // for creating and uploading textures, which leaves the shader's bindings alone
 const CUBE_UNIT = STAGES;
-const VERTEX_UNIT = STAGES + CUBE_STAGES;
+const VERTEX_UNIT = STAGES * 2;
 const INDEX_UNIT = VERTEX_UNIT + 1;
 const WORK_UNIT = INDEX_UNIT + 1;
 
@@ -52,11 +54,14 @@ export class WebGlBackend implements Backend {
     private gl: WebGL2RenderingContext;
     private s3tc: WEBGL_compressed_texture_s3tc | null;
     private anisotropic: EXT_texture_filter_anisotropic | null;
-    private program: WebGLProgram;
-    private uniformSize: number;
+    private programs = new Map<ColorKey, { program: WebGLProgram; uniformSize: number }>();
+    private zeroToOne: boolean;
+    private clipDistanceBase: number | null;
+    private clipPlanes = 0;
     private uniformBuffer: WebGLBuffer;
     private indexBuffer: WebGLBuffer;
     private vertexArray: WebGLVertexArrayObject;
+    private copyFramebuffer: WebGLFramebuffer | null = null;
     private framebuffer: WebGLFramebuffer;
     private vertexWords: DataTexture;
     private indexWords: DataTexture;
@@ -105,20 +110,23 @@ export class WebGlBackend implements Backend {
         gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
         gl.pixelStorei(gl.PACK_ALIGNMENT, 1);
 
-        this.program = this.link();
-        const block = gl.getUniformBlockIndex(this.program, 'Uniforms');
-        gl.uniformBlockBinding(this.program, block, 0);
-        this.uniformSize = gl.getActiveUniformBlockParameter(this.program, block, gl.UNIFORM_BLOCK_DATA_SIZE);
-        // Each draw's uniforms start UNIFORM_BYTES apart, which binding ranges must be aligned to
-        const alignment = gl.getParameter(gl.UNIFORM_BUFFER_OFFSET_ALIGNMENT);
-        if (UNIFORM_BYTES % alignment || this.uniformSize > UNIFORM_BYTES)
-            throw new Error(`uniforms need an alignment of ${alignment} and ${this.uniformSize} bytes`);
-        gl.useProgram(this.program);
-        const unit = (name: string, value: number) => gl.uniform1i(gl.getUniformLocation(this.program, name), value);
-        for (let i = 0; i < STAGES; i++) unit(`t${i}`, i);
-        for (let i = 0; i < CUBE_STAGES; i++) unit(`c${i}`, CUBE_UNIT + i);
-        unit('vb', VERTEX_UNIT);
-        unit('ib', INDEX_UNIT);
+        const clipControl = gl.getExtension('EXT_clip_control');
+        // Keep the framebuffer in VRAM row order. The extension lets Z use Direct3D's clip range directly.
+        clipControl?.clipControlEXT(clipControl.LOWER_LEFT_EXT, clipControl.ZERO_TO_ONE_EXT);
+        this.zeroToOne = clipControl !== null;
+        const clip = gl.getExtension('WEBGL_clip_cull_distance') as {
+            MAX_CLIP_DISTANCES_WEBGL: number;
+            CLIP_DISTANCE0_WEBGL: number;
+        } | null;
+        this.clipDistanceBase =
+            clip && gl.getParameter(clip.MAX_CLIP_DISTANCES_WEBGL) >= 6 ? clip.CLIP_DISTANCE0_WEBGL : null;
+        try {
+            this.program(null);
+        } catch (error) {
+            if (this.clipDistanceBase === null) throw error;
+            this.clipDistanceBase = null;
+            this.program(null);
+        }
 
         this.uniformBuffer = gl.createBuffer();
         this.indexBuffer = gl.createBuffer();
@@ -226,10 +234,82 @@ export class WebGlBackend implements Backend {
         });
     }
 
+    copy(source: Surface, target: Surface, regions: TextureCopy[]) {
+        const { gl } = this;
+        this.attach(target.texture as GlTexture, null, false);
+        this.copyFramebuffer ??= gl.createFramebuffer();
+        gl.bindFramebuffer(gl.READ_FRAMEBUFFER, this.copyFramebuffer);
+        gl.framebufferTexture2D(
+            gl.READ_FRAMEBUFFER,
+            gl.COLOR_ATTACHMENT0,
+            gl.TEXTURE_2D,
+            (source.texture as GlTexture).texture,
+            0,
+        );
+        gl.disable(gl.SCISSOR_TEST);
+        for (const {
+            src: [sx, sy],
+            dst: [dx, dy],
+            size: [w, h],
+        } of regions) {
+            gl.blitFramebuffer(sx, sy, sx + w, sy + h, dx, dy, dx + w, dy + h, gl.COLOR_BUFFER_BIT, gl.NEAREST);
+        }
+        gl.framebufferTexture2D(gl.READ_FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, null, 0);
+    }
+
+    presenter(canvas: HTMLCanvasElement) {
+        const { gl } = this;
+        const offscreen = gl.canvas;
+        const context = canvas.getContext('bitmaprenderer');
+        if (!context || !(offscreen instanceof OffscreenCanvas)) return null;
+        const program = this.linkProgram(
+            /* glsl */ `#version 300 es
+            void main() {
+                vec2 xy = vec2(float((gl_VertexID << 1) & 2), float(gl_VertexID & 2)) * 2.0 - 1.0;
+                gl_Position = vec4(xy, 0.0, 1.0);
+            }`,
+            /* glsl */ `#version 300 es
+            precision highp float;
+            precision highp int;
+            uniform sampler2D source;
+            uniform bool rgb565;
+            out vec4 shown;
+            void main() {
+                ivec2 at = ivec2(gl_FragCoord.xy);
+                at.y = textureSize(source, 0).y - 1 - at.y;
+                vec3 rgb = texelFetch(source, at, 0).bgr;
+                if (rgb565) {
+                    uvec3 bits = uvec3(round(rgb * 255.0)) >> uvec3(3, 2, 3);
+                    rgb = vec3((bits << uvec3(3, 2, 3)) | (bits >> uvec3(2, 4, 2))) / 255.0;
+                }
+                shown = vec4(rgb, 1.0);
+            }`,
+        );
+        const rgb565 = gl.getUniformLocation(program, 'rgb565');
+        return (surface: Surface) => {
+            if (offscreen.width !== surface.width) offscreen.width = surface.width;
+            if (offscreen.height !== surface.height) offscreen.height = surface.height;
+            gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+            this.setClipPlanes(0);
+            gl.viewport(0, 0, surface.width, surface.height);
+            for (const flag of [gl.SCISSOR_TEST, gl.CULL_FACE, gl.DEPTH_TEST, gl.STENCIL_TEST, gl.BLEND])
+                gl.disable(flag);
+            gl.colorMask(true, true, true, true);
+            gl.useProgram(program);
+            gl.uniform1i(rgb565, Number(surface.format === GPU_FORMAT_RGB565));
+            gl.activeTexture(gl.TEXTURE0);
+            gl.bindTexture(gl.TEXTURE_2D, (surface.texture as GlTexture).texture);
+            gl.bindSampler(0, null);
+            gl.drawArrays(gl.TRIANGLES, 0, 3);
+            if (canvas.width !== surface.width) canvas.width = surface.width;
+            if (canvas.height !== surface.height) canvas.height = surface.height;
+            context.transferFromImageBitmap(offscreen.transferToImageBitmap());
+        };
+    }
+
     render({ passes, uniforms, vertices, indices }: Batch, surfaces: Surfaces) {
         const gl = this.gl;
         if (!this.firstVertex) indices = firstVertexLast(passes, indices);
-        gl.useProgram(this.program);
         gl.bindVertexArray(this.vertexArray);
         gl.bindBuffer(gl.UNIFORM_BUFFER, this.uniformBuffer);
         gl.bufferData(gl.UNIFORM_BUFFER, uniforms, gl.STREAM_DRAW);
@@ -267,18 +347,50 @@ export class WebGlBackend implements Backend {
             }
     }
 
-    private link() {
-        const gl = this.gl;
+    private program(key: ColorKey) {
+        const cached = this.programs.get(key);
+        if (cached) return cached;
+        const { gl } = this;
+        const program = this.link(key);
+        const block = gl.getUniformBlockIndex(program, 'Uniforms');
+        gl.uniformBlockBinding(program, block, 0);
+        const uniformSize = gl.getActiveUniformBlockParameter(program, block, gl.UNIFORM_BLOCK_DATA_SIZE);
+        // Each draw's uniforms start UNIFORM_BYTES apart, which binding ranges must be aligned to
+        const alignment = gl.getParameter(gl.UNIFORM_BUFFER_OFFSET_ALIGNMENT);
+        if (UNIFORM_BYTES % alignment || uniformSize > UNIFORM_BYTES)
+            throw new Error(`uniforms need an alignment of ${alignment} and ${uniformSize} bytes`);
+        gl.useProgram(program);
+        const unit = (name: string, value: number) => gl.uniform1i(gl.getUniformLocation(program, name), value);
+        for (let i = 0; i < STAGES; i++) {
+            unit(`t${i}`, i);
+            unit(`c${i}`, CUBE_UNIT + i);
+        }
+        unit('vb', VERTEX_UNIT);
+        unit('ib', INDEX_UNIT);
+
+        const entry = { program, uniformSize };
+        this.programs.set(key, entry);
+        return entry;
+    }
+
+    private link(key: ColorKey) {
+        const native = this.clipDistanceBase !== null;
+        return this.linkProgram(vertex(this.zeroToOne, native), fragment(key, native));
+    }
+
+    private linkProgram(vs: string, fs: string) {
+        const { gl } = this;
         const program = gl.createProgram();
         for (const [type, source] of [
-            [gl.VERTEX_SHADER, VERTEX],
-            [gl.FRAGMENT_SHADER, FRAGMENT],
+            [gl.VERTEX_SHADER, vs],
+            [gl.FRAGMENT_SHADER, fs],
         ] as const) {
             const shader = gl.createShader(type)!;
             gl.shaderSource(shader, source);
             gl.compileShader(shader);
             if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(shader) ?? '');
             gl.attachShader(program, shader);
+            gl.deleteShader(shader);
         }
         gl.linkProgram(program);
         if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(program) ?? '');
@@ -431,23 +543,41 @@ export class WebGlBackend implements Backend {
         gl.polygonOffset(slope, bias);
     }
 
+    private setClipPlanes(mask: number) {
+        const first = this.clipDistanceBase;
+        if (first === null || this.clipPlanes === mask) return;
+        const { gl } = this;
+        const changed = this.clipPlanes ^ mask;
+        for (let i = 0; i < 6; i++) {
+            const bit = 1 << i;
+            if (!(changed & bit)) continue;
+            if (mask & bit) gl.enable(first + i);
+            else gl.disable(first + i);
+        }
+        this.clipPlanes = mask;
+    }
+
     private draw(item: Draw, surfaces: Surfaces) {
         const gl = this.gl;
+        this.setClipPlanes(item.clipPlanes);
+        const { program, uniformSize } = this.program(item.colorKey);
+        gl.useProgram(program);
         for (let i = 0; i < STAGES; i++) {
             const surface = item.textures[i];
             const cube = surface !== null && (surface.flags & GPU_D3D_CUBE) !== 0;
             const texture = surface && (surfaces.gpuTexture(surface) as GlTexture | null);
+            const mask = i === 0 && item.colorKey && (surfaces.gpuTexture(surface!, true) as GlTexture | null);
             const sampler = this.sampler(item.samplers[i]);
             gl.activeTexture(gl.TEXTURE0 + i);
-            gl.bindTexture(gl.TEXTURE_2D, (!cube && texture?.texture) || this.white);
+            if (mask && cube) gl.bindTexture(gl.TEXTURE_CUBE_MAP, mask.texture);
+            else gl.bindTexture(gl.TEXTURE_2D, (!cube && texture?.texture) || this.white);
             gl.bindSampler(i, sampler);
-            if (i < CUBE_STAGES) {
-                gl.activeTexture(gl.TEXTURE0 + CUBE_UNIT + i);
-                gl.bindTexture(gl.TEXTURE_CUBE_MAP, (cube && texture?.texture) || this.whiteCube);
-                gl.bindSampler(CUBE_UNIT + i, sampler);
-            }
+            gl.activeTexture(gl.TEXTURE0 + CUBE_UNIT + i);
+            if (mask && !cube) gl.bindTexture(gl.TEXTURE_2D, mask.texture);
+            else gl.bindTexture(gl.TEXTURE_CUBE_MAP, (cube && texture?.texture) || this.whiteCube);
+            gl.bindSampler(CUBE_UNIT + i, sampler);
         }
-        gl.bindBufferRange(gl.UNIFORM_BUFFER, 0, this.uniformBuffer, item.uniform * 4, this.uniformSize);
+        gl.bindBufferRange(gl.UNIFORM_BUFFER, 0, this.uniformBuffer, item.uniform * 4, uniformSize);
         const [x, y, w, h, near, far] = item.viewport;
         gl.viewport(x, y, w, h);
         gl.depthRange(near, far);
@@ -457,7 +587,8 @@ export class WebGlBackend implements Backend {
         if (kind === 'point') gl.drawArrays(gl.TRIANGLES, 0, item.indexCount * 6);
         else {
             const mode = kind === 'line' ? gl.LINES : gl.TRIANGLES;
-            gl.drawElements(mode, item.indexCount, gl.UNSIGNED_INT, item.firstIndex * 4);
+            if (item.wrap) gl.drawArrays(mode, 0, item.indexCount);
+            else gl.drawElements(mode, item.indexCount, gl.UNSIGNED_INT, item.firstIndex * 4);
         }
     }
 
