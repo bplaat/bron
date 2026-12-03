@@ -331,26 +331,44 @@ pub(crate) mod windows {
 #[cfg(target_os = "android")]
 #[allow(unsafe_code)]
 pub(crate) mod android {
-    use super::*;
+    use std::path::PathBuf;
 
-    unsafe extern "C" {
-        fn getuid() -> u32;
+    use jni::objects::{JObject, JString};
+    use jni::strings::JNIStr;
+    use jni::{Env, jni_sig, jni_str};
+
+    pub(crate) struct Paths {
+        pub(crate) cache: PathBuf,
+        pub(crate) files: PathBuf,
     }
 
-    // Every Android user profile has its own range of app user ids
-    const PER_USER_RANGE: u32 = 100_000;
-
-    /// Returns the private data directory of the app, like Context.getDataDir()
-    pub(crate) fn data_dir() -> Option<PathBuf> {
-        let cmdline = std::fs::read("/proc/self/cmdline").ok()?;
-        // The process name is the package name, other app processes add a :name suffix
-        let name = cmdline.split(|&byte| byte == 0 || byte == b':').next()?;
-        let package = std::str::from_utf8(name)
+    impl Paths {
+        pub(crate) fn new() -> Option<Self> {
+            ndk_context::with_context(|env, context| {
+                Ok(Self {
+                    cache: path(env, context, jni_str!("getCacheDir"))?,
+                    files: path(env, context, jni_str!("getFilesDir"))?,
+                })
+            })
             .ok()
-            .filter(|name| !name.is_empty())?;
-        // SAFETY: getuid has no preconditions and always succeeds.
-        let user = unsafe { getuid() } / PER_USER_RANGE;
-        Some(PathBuf::from(format!("/data/user/{user}/{package}")))
+        }
+    }
+
+    fn path(env: &mut Env, context: &JObject, method: &JNIStr) -> jni::errors::Result<PathBuf> {
+        let file = env
+            .call_method(context, method, jni_sig!("()Ljava/io/File;"), &[])?
+            .l()?;
+        let path = env
+            .call_method(
+                &file,
+                jni_str!("getAbsolutePath"),
+                jni_sig!("()Ljava/lang/String;"),
+                &[],
+            )?
+            .l()?;
+        // SAFETY: File.getAbsolutePath returned a String in this JNI frame.
+        let path = unsafe { JString::from_raw(env, path.into_raw()) };
+        Ok(PathBuf::from(path.try_to_string(env)?))
     }
 }
 
@@ -365,17 +383,22 @@ fn xdg_dir(name: &str, fallback: PathBuf) -> PathBuf {
 // MARK: BaseDirs
 /// Provides paths of user-invisible standard directories
 pub struct BaseDirs {
+    #[cfg(target_os = "android")]
+    paths: android::Paths,
+    #[cfg(not(target_os = "android"))]
     home_dir: PathBuf,
 }
 
 impl BaseDirs {
     /// Creates a BaseDirs struct which holds the paths to user-invisible directories
+    ///
+    /// On Android this returns `None` when no Context is registered through `ndk-context`.
     pub fn new() -> Option<Self> {
         Some(Self {
-            home_dir: cfg_select! {
-                target_os = "android" => android::data_dir()?,
-                _ => std::env::home_dir()?,
-            },
+            #[cfg(target_os = "android")]
+            paths: android::Paths::new()?,
+            #[cfg(not(target_os = "android"))]
+            home_dir: std::env::home_dir()?,
         })
     }
 
@@ -388,7 +411,7 @@ impl BaseDirs {
     /// Returns the path to the user's cache directory
     pub fn cache_dir(&self) -> PathBuf {
         cfg_select! {
-            target_os = "android" => self.home_dir.join("cache"),
+            target_os = "android" => self.paths.cache.clone(),
             all(unix, not(target_vendor = "apple")) => {
                 xdg_dir("XDG_CACHE_HOME", self.home_dir.join(".cache"))
             }
@@ -401,7 +424,7 @@ impl BaseDirs {
     /// Returns the path to the user's config directory
     pub fn config_dir(&self) -> PathBuf {
         cfg_select! {
-            target_os = "android" => self.home_dir.join("files"),
+            target_os = "android" => self.paths.files.clone(),
             all(unix, not(target_vendor = "apple")) => {
                 xdg_dir("XDG_CONFIG_HOME", self.home_dir.join(".config"))
             }
@@ -414,7 +437,7 @@ impl BaseDirs {
     /// Returns the path to the user's data directory
     pub fn data_dir(&self) -> PathBuf {
         cfg_select! {
-            target_os = "android" => self.home_dir.join("files"),
+            target_os = "android" => self.paths.files.clone(),
             all(unix, not(target_vendor = "apple")) => {
                 xdg_dir("XDG_DATA_HOME", self.home_dir.join(".local").join("share"))
             }
@@ -445,6 +468,14 @@ impl BaseDirs {
             )),
             _ => None,
         }
+    }
+}
+
+#[cfg(all(test, target_os = "android"))]
+mod android_tests {
+    #[test]
+    fn requires_registered_context() {
+        assert!(super::BaseDirs::new().is_none());
     }
 }
 

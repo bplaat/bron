@@ -402,6 +402,10 @@ version = "0.11.3+patch"
 [[package]]
 name = "directories"
 version = "6.0.0+patch"
+dependencies = [
+ "jni",
+ "ndk-context",
+]
 
 [[package]]
 name = "dotenvy"
