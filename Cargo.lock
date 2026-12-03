@@ -1018,6 +1018,9 @@ dependencies = [
 [[package]]
 name = "ndk-context"
 version = "0.1.1+patch"
+dependencies = [
+ "jni",
+]
 
 [[package]]
 name = "num-traits"
