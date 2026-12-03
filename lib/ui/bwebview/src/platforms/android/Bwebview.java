@@ -60,10 +60,18 @@ public final class Bwebview {
     private WebView webView;
 
     /** A transparent backgroundColor keeps the WebView default background. */
-    public Bwebview(Activity activity, long id, int backgroundColor, String userAgent, String[] schemes) {
+    public Bwebview(
+        Activity activity, long id, int backgroundColor, String userAgent, String[] schemes, boolean debuggable) {
         this.id = id;
         this.schemes = Arrays.asList(schemes);
-        handler.post(() -> create(activity, backgroundColor, userAgent));
+        handler.post(() -> {
+            // Debug builds can be inspected from chrome://inspect, like the other platforms'
+            // developer tools.
+            if (debuggable) {
+                WebView.setWebContentsDebuggingEnabled(true);
+            }
+            create(activity, backgroundColor, userAgent);
+        });
     }
 
     @SuppressWarnings("deprecation")

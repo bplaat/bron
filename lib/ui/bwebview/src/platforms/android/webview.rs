@@ -168,13 +168,14 @@ impl PlatformWebview {
             }
             let object = env.new_object(
                 class,
-                jni_sig!("(Landroid/app/Activity;JILjava/lang/String;[Ljava/lang/String;)V"),
+                jni_sig!("(Landroid/app/Activity;JILjava/lang/String;[Ljava/lang/String;Z)V"),
                 &[
                     (&activity).into(),
                     JValue::Long(id as jlong),
                     JValue::Int(background),
                     (&user_agent).into(),
                     (&schemes).into(),
+                    JValue::Bool(cfg!(debug_assertions)),
                 ],
             )?;
             Ok(Rc::new(env.new_global_ref(&object)?))

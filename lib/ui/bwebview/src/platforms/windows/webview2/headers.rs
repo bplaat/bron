@@ -786,10 +786,19 @@ pub(crate) struct ICoreWebView2Settings {
     pub(crate) vtbl: *const ICoreWebView2SettingsVtbl,
 }
 
+impl ICoreWebView2Settings {
+    pub(crate) unsafe fn put_AreDevToolsEnabled(&self, enabled: BOOL) -> HRESULT {
+        unsafe { ((*self.vtbl).put_AreDevToolsEnabled)(self as *const _ as *mut _, enabled) }
+    }
+}
+
 #[repr(C)]
 pub(crate) struct ICoreWebView2SettingsVtbl {
     pub(crate) base: IUnknownVtbl,
-    _unused_3_20: [*const c_void; 18],
+    _unused_3_11: [*const c_void; 9],
+    put_AreDevToolsEnabled:
+        unsafe extern "system" fn(This: *mut ICoreWebView2Settings, enabled: BOOL) -> HRESULT,
+    _unused_13_20: [*const c_void; 8],
 }
 
 // ICoreWebView2Settings2

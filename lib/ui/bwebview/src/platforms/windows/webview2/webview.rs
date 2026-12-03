@@ -418,10 +418,14 @@ extern "system" fn controller_created(
             env::consts::ARCH,
             env!("CARGO_PKG_VERSION"),
         );
-        if let Ok(settings) = ComPtr::create(|out| webview.get_Settings(out))
-            && let Ok(settings2) = settings.query::<ICoreWebView2Settings2>()
-        {
-            settings2.put_UserAgent(wide(&useragent).as_ptr() as *mut _);
+        if let Ok(settings) = ComPtr::create(|out| webview.get_Settings(out)) {
+            // The developer tools are only for debug builds, like on the other platforms.
+            if !cfg!(debug_assertions) {
+                settings.put_AreDevToolsEnabled(FALSE);
+            }
+            if let Ok(settings2) = settings.query::<ICoreWebView2Settings2>() {
+                settings2.put_UserAgent(wide(&useragent).as_ptr() as *mut _);
+            }
         }
 
         // Set custom protocols
