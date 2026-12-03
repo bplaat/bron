@@ -12,6 +12,9 @@ use std::io;
 pub use cargo_bundle_assets_impl::Assets;
 pub use rust_embed::{EmbeddedFile, RustEmbed};
 
+#[cfg(target_os = "android")]
+mod android;
+
 /// Implementation details used by the derive macro.
 #[doc(hidden)]
 pub mod __private {
@@ -30,7 +33,7 @@ pub fn read(collection: &str, name: &str, metadata: &[u8]) -> io::Result<Embedde
     std::hint::black_box(metadata);
     let relative = format!("{collection}/{name}");
     #[cfg(target_os = "android")]
-    let data = bwindow::ffi::android_read_asset(&relative)?;
+    let data = android::read(&relative)?;
     #[cfg(not(target_os = "android"))]
     let data = std::fs::read(resource_root()?.join(relative))?;
     Ok(EmbeddedFile {

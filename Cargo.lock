@@ -294,8 +294,9 @@ dependencies = [
 name = "cargo-bundle-assets"
 version = "0.1.0"
 dependencies = [
- "bwindow",
  "cargo-bundle-assets-impl",
+ "jni",
+ "ndk-context",
  "rust-embed",
 ]
 

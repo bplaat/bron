@@ -25,6 +25,10 @@ directly without extraction. No asset catalogs or custom pack files are created.
 Windows automatically folds the shared asset package into the selected architecture
 package, so the runtime uses the same executable-relative asset paths.
 
+On Android, the app must register its Java VM and a global `Context` reference
+through `ndk-context` before reading bundled assets. `bwindow` does this during
+activity startup for apps that use it.
+
 The derive implements `RustEmbed`, so existing `bwebview` rust-embed loaders work.
 `get()` returns `None` for unknown files or read errors; `try_get()` returns
 `io::Result<Option<EmbeddedFile>>` when callers need the underlying error.
