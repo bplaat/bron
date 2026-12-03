@@ -126,9 +126,11 @@ fn merge(base: &mut Element, extension: Element) {
     }
 }
 
-/// Derive a monotonic version code from a `major.minor.patch` version.
+/// Derive a monotonic version code from a `major.minor.patch` version, ignoring pre-release
+/// and build metadata.
 pub(super) fn version_code(version: &str) -> u32 {
-    let mut parts = version.split(['.', '-', '+']).map(|part| {
+    let release = version.split(['-', '+']).next().unwrap_or(version);
+    let mut parts = release.split('.').map(|part| {
         part.parse::<u32>()
             .unwrap_or_else(|_| fail(&format!("Version {version} must be major.minor.patch")))
     });
@@ -164,7 +166,7 @@ mod tests {
             version: "1.2.3",
             label: "Game",
             lib_name: "game",
-            min_sdk: 21,
+            min_sdk: build_utils::android::MIN_SDK,
             target_sdk: 37,
             has_icon: false,
         }
@@ -255,6 +257,8 @@ mod tests {
         assert_eq!(version_code("0.1.0"), 1_000);
         assert_eq!(version_code("2.10"), 2_010_000);
         assert_eq!(version_code("1.0.0-beta"), 1_000_000);
+        assert_eq!(version_code("1.2-beta.3"), 1_002_000);
+        assert_eq!(version_code("1.2.3+build.7"), 1_002_003);
         assert!(is_valid_identifier("nl.bplaat.game2048"));
         assert!(is_valid_identifier("nl.bplaat.Reversi"));
         assert!(!is_valid_identifier("nl.bplaat.2048"));
