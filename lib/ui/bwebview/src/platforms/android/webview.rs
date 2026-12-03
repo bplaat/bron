@@ -11,7 +11,7 @@ use std::rc::{Rc, Weak};
 use std::sync::OnceLock;
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use bwindow::ffi::{android_back_pressed, android_post, android_with_env};
+use bwindow::ffi::{android_back_pressed, android_post};
 use jni::errors::{Result, ThrowRuntimeExAndDefault};
 use jni::objects::{Global, JByteArray, JClass, JObject, JObjectArray, JString};
 use jni::strings::JNIStr;
@@ -157,7 +157,7 @@ impl PlatformWebview {
 
         // Transparent means no background color, others are opaque.
         let background = self.attachment.background_color().map_or(0, opaque);
-        let java = android_with_env(|env| {
+        let java = ndk_context::with_env(|env| {
             let activity = unsafe { JObject::from_raw(env, activity.cast()) };
             let class = bwebview_class(env, &activity)?;
             let user_agent = env.new_string(format!("bwebview/{}", env!("CARGO_PKG_VERSION")))?;
@@ -178,7 +178,8 @@ impl PlatformWebview {
                 ],
             )?;
             Ok(Rc::new(env.new_global_ref(&object)?))
-        });
+        })
+        .expect("Failed to initialize the Android WebView");
         self.java = Some(java.clone());
 
         crate::WebviewInterface::add_user_script(
@@ -206,7 +207,8 @@ impl PlatformWebview {
             return;
         }
         if let Some(java) = &self.java {
-            android_with_env(|env| f(env, java.as_obj()));
+            ndk_context::with_env(|env| f(env, java.as_obj()))
+                .expect("Android WebView JNI call failed");
         }
     }
 
@@ -299,10 +301,11 @@ fn close(id: u64, java: &Global<JObject<'static>>) {
     {
         protocols.remove(&id);
     }
-    android_with_env(|env| {
+    ndk_context::with_env(|env| {
         env.call_method(java.as_obj(), jni_str!("close"), jni_sig!("()V"), &[])?
             .v()
-    });
+    })
+    .expect("Failed to close the Android WebView");
 }
 
 // MARK: Native methods

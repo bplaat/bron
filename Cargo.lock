@@ -255,6 +255,7 @@ dependencies = [
  "jni",
  "log",
  "mime_guess",
+ "ndk-context",
  "objc2",
  "rust-embed",
  "serde",
