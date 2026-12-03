@@ -639,21 +639,12 @@ extern "system" fn web_message_received(
     let mut message = LPWSTR::default();
     unsafe { (*args).TryGetWebMessageAsString(message.as_mut_ptr()) };
     let message = message.to_string();
-    let (r#type, message) = message.split_at(1);
 
     #[cfg(feature = "log")]
-    if r#type == "c" {
-        let (level, message) = message.split_at(1);
-        match level {
-            "e" => log::error!("{message}"),
-            "w" => log::warn!("{message}"),
-            "i" | "l" => log::info!("{message}"),
-            "d" => log::debug!("{message}"),
-            "t" => log::trace!("{message}"),
-            _ => unimplemented!(),
-        }
+    if let Some(message) = message.strip_prefix('c') {
+        super::super::super::log_console(message);
     }
-    if r#type == "i" {
+    if let Some(message) = message.strip_prefix('i') {
         let mut source = LPWSTR::default();
         unsafe { (*args).get_Source(source.as_mut_ptr()) };
         if _self.trusted_url.allows(&source.to_string()) {

@@ -394,17 +394,7 @@ fn dispatch_event(id: u64, kind: &str, value: &str) {
         "message" => {
             #[cfg(feature = "log")]
             if let Some(message) = value.strip_prefix('c') {
-                let mut message = message.chars();
-                let level = message.next();
-                let message = message.as_str();
-                match level {
-                    Some('e') => log::error!("{message}"),
-                    Some('w') => log::warn!("{message}"),
-                    Some('i' | 'l') => log::info!("{message}"),
-                    Some('d') => log::debug!("{message}"),
-                    Some('t') => log::trace!("{message}"),
-                    _ => {}
-                }
+                super::super::log_console(message);
                 return;
             }
             // The Java bridge doesn't tell which frame sent a message, so check the page in the

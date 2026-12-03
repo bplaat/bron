@@ -558,16 +558,7 @@ extern "C" fn webview_on_message_console(
     if _self.closed.get() {
         return;
     }
-    let message = js_result_to_string(_message);
-    let (level, message) = message.split_at(1);
-    match level {
-        "e" => log::error!("{message}"),
-        "w" => log::warn!("{message}"),
-        "i" | "l" => log::info!("{message}"),
-        "d" => log::debug!("{message}"),
-        "t" => log::trace!("{message}"),
-        _ => unimplemented!(),
-    }
+    super::super::log_console(&js_result_to_string(_message));
 }
 
 fn js_result_to_string(result: *mut WebKitJavascriptResult) -> String {

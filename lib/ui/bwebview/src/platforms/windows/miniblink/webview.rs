@@ -374,16 +374,7 @@ unsafe extern "C" fn post_message(es: JsState, _param: *mut c_void) -> JsValue {
     }
     #[cfg(feature = "log")]
     if let Some(message) = message.strip_prefix('c') {
-        let level = message.as_bytes().first().copied();
-        let message = message.get(1..).unwrap_or_default();
-        match level {
-            Some(b'e') => log::error!("{message}"),
-            Some(b'w') => log::warn!("{message}"),
-            Some(b'i' | b'l') => log::info!("{message}"),
-            Some(b'd') => log::debug!("{message}"),
-            Some(b't') => log::trace!("{message}"),
-            _ => {}
-        }
+        super::super::super::log_console(message);
     }
     undefined
 }

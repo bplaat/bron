@@ -126,19 +126,7 @@ impl WebviewDelegate {
 
         #[cfg(feature = "log")]
         if name == "console" {
-            let mut body = body.chars();
-            let Some(level) = body.next() else {
-                return;
-            };
-            let message = body.as_str();
-            match level {
-                'e' => log::error!("{message}"),
-                'w' => log::warn!("{message}"),
-                'i' | 'l' => log::info!("{message}"),
-                'd' => log::debug!("{message}"),
-                't' => log::trace!("{message}"),
-                _ => return,
-            }
+            super::super::log_console(&body);
         }
         if name == "ipc" && self.is_trusted_frame(message) {
             self.emit(WebviewEvent::MessageReceive(body));

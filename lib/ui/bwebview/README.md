@@ -89,7 +89,8 @@ pages run them when loading starts.
 
 ## Features
 
-- `log` (default): forward `console.*` calls to the `log` crate.
+- `log` (default): forward `console.*` calls, uncaught errors, and unhandled promise rejections to
+  the `log` crate with the `bwebview::console` target. The developer tools still show them.
 - `custom_protocol`: serve content from custom URL schemes.
 - `file_drop`: report files dropped on browser content as
   `WindowEvent::DroppedFile`.
