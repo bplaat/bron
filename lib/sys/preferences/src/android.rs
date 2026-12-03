@@ -117,27 +117,55 @@ impl Store {
     fn edit(&self, key: &str, value: Option<Value>) -> io::Result<()> {
         let success = ndk_context::with_env(|env| {
             let key = env.new_string(key)?;
-            let editor = env.call_method(&self.preferences, jni_str!("edit"), jni_sig!("()Landroid/content/SharedPreferences$Editor;"), &[])?.l()?;
-            match value {
-                Some(Value::Bool(value)) => {
-                    env.call_method(&editor, jni_str!("putBoolean"), jni_sig!("(Ljava/lang/String;Z)Landroid/content/SharedPreferences$Editor;"), &[JValue::Object(&key), JValue::Bool(value)])?;
-                }
-                Some(Value::Integer(value)) => {
-                    env.call_method(&editor, jni_str!("putLong"), jni_sig!("(Ljava/lang/String;J)Landroid/content/SharedPreferences$Editor;"), &[JValue::Object(&key), JValue::Long(value)])?;
-                }
-                Some(Value::Float(value)) => {
-                    env.call_method(&editor, jni_str!("putFloat"), jni_sig!("(Ljava/lang/String;F)Landroid/content/SharedPreferences$Editor;"), &[JValue::Object(&key), JValue::Float(value)])?;
-                }
+            let editor = env
+                .call_method(
+                    &self.preferences,
+                    jni_str!("edit"),
+                    jni_sig!("()Landroid/content/SharedPreferences$Editor;"),
+                    &[],
+                )?
+                .l()?;
+            let string;
+            let (method, sig, value) = match value {
+                Some(Value::Bool(value)) => (
+                    jni_str!("putBoolean"),
+                    jni_sig!("(Ljava/lang/String;Z)Landroid/content/SharedPreferences$Editor;"),
+                    Some(JValue::Bool(value)),
+                ),
+                Some(Value::Integer(value)) => (
+                    jni_str!("putLong"),
+                    jni_sig!("(Ljava/lang/String;J)Landroid/content/SharedPreferences$Editor;"),
+                    Some(JValue::Long(value)),
+                ),
+                Some(Value::Float(value)) => (
+                    jni_str!("putFloat"),
+                    jni_sig!("(Ljava/lang/String;F)Landroid/content/SharedPreferences$Editor;"),
+                    Some(JValue::Float(value)),
+                ),
                 Some(Value::String(value)) => {
-                    let value = env.new_string(value)?;
-                    env.call_method(&editor, jni_str!("putString"), jni_sig!("(Ljava/lang/String;Ljava/lang/String;)Landroid/content/SharedPreferences$Editor;"), &[JValue::Object(&key), JValue::Object(&value)])?;
+                    string = env.new_string(value)?;
+                    (
+                        jni_str!("putString"),
+                        jni_sig!(
+                            "(Ljava/lang/String;Ljava/lang/String;)Landroid/content/SharedPreferences$Editor;"
+                        ),
+                        Some(JValue::Object(&string)),
+                    )
                 }
-                None => {
-                    env.call_method(&editor, jni_str!("remove"), jni_sig!("(Ljava/lang/String;)Landroid/content/SharedPreferences$Editor;"), &[JValue::Object(&key)])?;
-                }
-            }
-            env.call_method(&editor, jni_str!("commit"), jni_sig!("()Z"), &[])?.z()
-        }).map_err(io::Error::other)?;
+                None => (
+                    jni_str!("remove"),
+                    jni_sig!("(Ljava/lang/String;)Landroid/content/SharedPreferences$Editor;"),
+                    None,
+                ),
+            };
+            let args = std::iter::once(JValue::Object(&key))
+                .chain(value)
+                .collect::<Vec<_>>();
+            env.call_method(&editor, method, sig, &args)?;
+            env.call_method(&editor, jni_str!("commit"), jni_sig!("()Z"), &[])?
+                .z()
+        })
+        .map_err(io::Error::other)?;
         if success {
             Ok(())
         } else {
