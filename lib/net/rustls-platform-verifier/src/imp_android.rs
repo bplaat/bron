@@ -147,7 +147,10 @@ impl Verifier {
                 .check_server_trusted(env, end_entity, intermediates, &host)
                 .and_then(|chain| self.check_ocsp_response(env, &chain, ocsp_response))
                 .or_else(|error| match error {
-                    jni::errors::Error::JavaException => env.exception_catch(),
+                    // A Java exception is pending, catch it to map it to a certificate error.
+                    jni::errors::Error::JavaException => env
+                        .exception_catch()
+                        .and(Err(jni::errors::Error::JavaException)),
                     error => Err(error),
                 });
             match checked {
