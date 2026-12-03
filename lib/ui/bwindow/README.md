@@ -154,7 +154,7 @@ and let backgrounds fill the window. Changes, like rotating the device, send
 
 Windows always fill the screen, so size, position and resizing options are ignored. The safe
 area is the view's `safeAreaInsets`. Menus and file drops are ignored, the `dialog` feature is
-not supported, and touches are delivered as left mouse button events.
+not supported, and touches are delivered as touch events.
 
 ## Linux
 
