@@ -182,7 +182,6 @@ unsafe extern "C" {
 }
 
 // MARK: Logging and libc
-pub(crate) const ANDROID_LOG_INFO: c_int = 4;
 pub(crate) const ANDROID_LOG_ERROR: c_int = 6;
 pub(crate) const EFD_CLOEXEC: c_int = 0o2000000;
 
@@ -206,8 +205,6 @@ pub(crate) struct Dl_info {
 
 unsafe extern "C" {
     pub(crate) fn dladdr(address: *const c_void, info: *mut Dl_info) -> c_int;
-    pub(crate) fn pipe(fds: *mut c_int) -> c_int;
-    pub(crate) fn dup2(old_fd: c_int, new_fd: c_int) -> c_int;
     pub(crate) fn eventfd(initial: u32, flags: c_int) -> c_int;
     pub(crate) fn read(fd: c_int, buffer: *mut c_void, count: usize) -> isize;
     pub(crate) fn write(fd: c_int, buffer: *const c_void, count: usize) -> isize;

@@ -7,9 +7,6 @@
 use std::cell::{Cell, RefCell};
 use std::collections::VecDeque;
 use std::ffi::{CString, c_char, c_int, c_long, c_void};
-use std::fs::File;
-use std::io::{BufRead, BufReader};
-use std::os::fd::FromRawFd;
 use std::ptr::{null, null_mut};
 use std::rc::Rc;
 use std::sync::atomic::{AtomicBool, AtomicI32, AtomicPtr, AtomicU32, Ordering};
@@ -560,7 +557,7 @@ pub(super) fn start(name: CString) {
         .spawn(move || {
             unsafe { ALooper_prepare(ALOOPER_PREPARE_ALLOW_NON_CALLBACKS) };
             QUEUE.attach();
-            redirect_output_to_logcat(name.clone());
+            log_panics_to_logcat(name.clone());
             let argv = [name.as_ptr(), null()];
             unsafe { main(1, argv.as_ptr()) };
             // main returned without running the event loop, or panicked, so close the activity.
@@ -573,32 +570,10 @@ pub(super) fn start(name: CString) {
         .expect("can't start the main thread");
 }
 
-// Android discards stdout and stderr, forward them and panics to logcat instead.
-fn redirect_output_to_logcat(tag: CString) {
-    std::panic::set_hook(Box::new({
-        let tag = tag.clone();
-        move |info| {
-            let message = CString::new(info.to_string().replace('\0', "")).unwrap_or_default();
-            unsafe { __android_log_write(ANDROID_LOG_ERROR, tag.as_ptr(), message.as_ptr()) };
-        }
+// Android discards stderr, write panics to logcat instead.
+fn log_panics_to_logcat(tag: CString) {
+    std::panic::set_hook(Box::new(move |info| {
+        let message = CString::new(info.to_string().replace('\0', "")).unwrap_or_default();
+        unsafe { __android_log_write(ANDROID_LOG_ERROR, tag.as_ptr(), message.as_ptr()) };
     }));
-
-    let mut fds: [c_int; 2] = [0; 2];
-    unsafe {
-        if pipe(fds.as_mut_ptr()) != 0 || dup2(fds[1], 1) < 0 || dup2(fds[1], 2) < 0 {
-            return;
-        }
-    }
-    let reader = BufReader::new(unsafe { File::from_raw_fd(fds[0]) });
-    std::thread::spawn(move || {
-        for line in reader.split(b'\n').map_while(Result::ok) {
-            let message = CString::new(
-                line.into_iter()
-                    .filter(|byte| *byte != 0)
-                    .collect::<Vec<_>>(),
-            )
-            .unwrap_or_default();
-            unsafe { __android_log_write(ANDROID_LOG_INFO, tag.as_ptr(), message.as_ptr()) };
-        }
-    });
 }
