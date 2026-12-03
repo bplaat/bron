@@ -13,13 +13,8 @@ use crate::support::cargo;
 /// An Android ABI with its Rust target triple and NDK clang target prefix.
 pub(super) type Abi = (&'static str, &'static str, &'static str);
 
-/// The Android ABIs a bundle supports.
-pub(super) const ABIS: [Abi; 3] = [
-    (
-        "armeabi-v7a",
-        "armv7-linux-androideabi",
-        "armv7a-linux-androideabi",
-    ),
+/// The 64-bit Android ABIs a bundle supports.
+pub(super) const ABIS: [Abi; 2] = [
     (
         "arm64-v8a",
         "aarch64-linux-android",

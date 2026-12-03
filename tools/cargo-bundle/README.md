@@ -151,7 +151,7 @@ Add-AppxPackage -Path ExampleApp.msixbundle -AllowUnsigned -ForceUpdateFromAnyVe
 
 ### Android
 
-Build a signed APK for armeabi-v7a, arm64-v8a and x86_64 with `--android`, add `--run` to install and
+Build a signed APK for arm64-v8a and x86_64 with `--android`, add `--run` to install and
 start it on the connected device or emulator and follow its logcat output:
 
 ```sh
@@ -180,7 +180,7 @@ The SDK, NDK, and JDK are found with [build-utils](../../lib/build/build-utils/R
 newest platform and build-tools, the newest NDK or `ANDROID_NDK_HOME`, and JDK 17 or 21 for
 `apksigner` and `keytool`.
 The Rust targets are installed with
-`rustup target add armv7-linux-androideabi aarch64-linux-android x86_64-linux-android`.
+`rustup target add aarch64-linux-android x86_64-linux-android`.
 The bundler:
 
 1. Builds the binary as a shared library with the NDK clang, exporting only the
