@@ -190,8 +190,8 @@ in the framework `android.app.NativeActivity`, so the APK needs no Java code. An
   for content such as games. `set_theme` forces the app night mode on
   Android 12+.
 - The system night mode is the theme, changes send `ThemeChanged`.
-- Touches report `MouseMove` and a left `MouseDown`, lifting the finger reports
-  `MouseUp` and `MouseLeave`. Hardware keys report `KeyDown` / `KeyUp`.
+- Touches report `TouchStart` / `TouchMove` / `TouchEnd` / `TouchCancel`. A mouse reports its
+  buttons and modifiers, hover, and scroll wheel. Hardware keys report `KeyDown` / `KeyUp`.
 - The back gesture sends `CloseRequested`; when not prevented the app moves to the
   background like a native root activity. Closing the window ends the event loop, then
   the activity finishes and the process exits, a relaunch while finishing restarts the

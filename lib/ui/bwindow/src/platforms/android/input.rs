@@ -14,47 +14,83 @@ const ACTION_DOWN: i32 = 0;
 const ACTION_UP: i32 = 1;
 const ACTION_MOVE: i32 = 2;
 const ACTION_CANCEL: i32 = 3;
+const ACTION_POINTER_DOWN: i32 = 5;
+const ACTION_POINTER_UP: i32 = 6;
 const ACTION_HOVER_MOVE: i32 = 7;
 const ACTION_SCROLL: i32 = 8;
 const ACTION_HOVER_EXIT: i32 = 10;
+const ACTION_MASK: i32 = 0xff;
+const ACTION_POINTER_INDEX_SHIFT: i32 = 8;
 
-/// Translate a motion event of the first pointer, touches act like a mouse that leaves when
-/// the finger lifts. Scroll axis values are positive to the right and down.
-pub(super) fn motion_events(
+// The AMotionEvent button state bits.
+const BUTTON_PRIMARY: i32 = 0x1;
+const BUTTON_SECONDARY: i32 = 0x2;
+const BUTTON_TERTIARY: i32 = 0x4;
+const BUTTON_BACK: i32 = 0x8;
+const BUTTON_FORWARD: i32 = 0x10;
+const BUTTONS: [(i32, MouseButton); 5] = [
+    (BUTTON_PRIMARY, MouseButton::Left),
+    (BUTTON_SECONDARY, MouseButton::Right),
+    (BUTTON_TERTIARY, MouseButton::Middle),
+    (BUTTON_BACK, MouseButton::Other(1)),
+    (BUTTON_FORWARD, MouseButton::Other(2)),
+];
+
+/// Translate a masked mouse motion event with its button and meta state, returns the events and
+/// the button state to pass as `previous` with the next event. Every button that changed since
+/// `previous` reports `MouseDown` or `MouseUp`. Scroll axis values are positive to the right and
+/// down.
+pub(super) fn mouse_events(
     action: i32,
     position: LogicalPoint,
-    mouse: bool,
+    (buttons, previous): (i32, i32),
+    meta_state: i32,
     (scroll_x, scroll_y): (f32, f32),
-) -> Vec<WindowEvent> {
-    let button = MouseEvent {
-        button: MouseButton::Left,
-        position,
-        modifiers: Modifiers::NONE,
+) -> (Vec<WindowEvent>, i32) {
+    let modifiers = modifiers(meta_state);
+    let buttons = match action {
+        ACTION_UP | ACTION_CANCEL => 0,
+        // Touchpad taps can press without a button state.
+        ACTION_DOWN if buttons == 0 => BUTTON_PRIMARY,
+        _ => buttons,
     };
-    let moved = WindowEvent::MouseMove {
-        position,
-        movement: LogicalPoint::default(),
-        modifiers: Modifiers::NONE,
-    };
-    match action {
-        ACTION_DOWN => vec![moved, WindowEvent::MouseDown(button)],
-        ACTION_MOVE | ACTION_HOVER_MOVE => vec![moved],
-        ACTION_UP | ACTION_CANCEL if mouse => vec![WindowEvent::MouseUp(button)],
-        ACTION_UP | ACTION_CANCEL => vec![WindowEvent::MouseUp(button), WindowEvent::MouseLeave],
+    let mut events = match action {
+        ACTION_DOWN | ACTION_MOVE | ACTION_HOVER_MOVE => vec![WindowEvent::MouseMove {
+            position,
+            movement: LogicalPoint::default(),
+            modifiers,
+        }],
         ACTION_HOVER_EXIT => vec![WindowEvent::MouseLeave],
         ACTION_SCROLL => vec![WindowEvent::Wheel(
             ScrollDelta::Lines(f64::from(scroll_x), f64::from(scroll_y)),
-            Modifiers::NONE,
+            modifiers,
         )],
         _ => Vec::new(),
+    };
+    for (bit, button) in BUTTONS {
+        if (buttons ^ previous) & bit != 0 {
+            let event = MouseEvent {
+                button,
+                position,
+                modifiers,
+            };
+            events.push(if buttons & bit != 0 {
+                WindowEvent::MouseDown(event)
+            } else {
+                WindowEvent::MouseUp(event)
+            });
+        }
     }
+    (events, buttons)
 }
 
 /// Translate changed fingers, using the action's pointer index for down/up events.
 pub(super) fn touch_event(action: i32, touches: Vec<Touch>) -> Option<WindowEvent> {
-    let kind = action & 0xff;
+    let kind = action & ACTION_MASK;
     let changed_touches = match kind {
-        ACTION_DOWN | ACTION_UP | 5 | 6 => vec![*touches.get((action >> 8) as usize)?],
+        ACTION_DOWN | ACTION_UP | ACTION_POINTER_DOWN | ACTION_POINTER_UP => {
+            vec![*touches.get((action >> ACTION_POINTER_INDEX_SHIFT) as usize)?]
+        }
         ACTION_MOVE | ACTION_CANCEL => touches,
         _ => return None,
     };
@@ -63,8 +99,8 @@ pub(super) fn touch_event(action: i32, touches: Vec<Touch>) -> Option<WindowEven
         ..TouchEvent::default()
     };
     Some(match kind {
-        ACTION_DOWN | 5 => WindowEvent::TouchStart(event),
-        ACTION_UP | 6 => WindowEvent::TouchEnd(event),
+        ACTION_DOWN | ACTION_POINTER_DOWN => WindowEvent::TouchStart(event),
+        ACTION_UP | ACTION_POINTER_UP => WindowEvent::TouchEnd(event),
         ACTION_MOVE => WindowEvent::TouchMove(event),
         _ => WindowEvent::TouchCancel(event),
     })
@@ -263,34 +299,81 @@ mod tests {
     }
 
     #[test]
-    fn touches_leave_after_lifting_but_mice_stay() {
+    fn mouse_buttons_report_their_changes_with_modifiers() {
+        const ACTION_BUTTON_PRESS: i32 = 11;
+        const ACTION_BUTTON_RELEASE: i32 = 12;
         let position = LogicalPoint::new(10.0, 20.0);
         let no_scroll = (0.0, 0.0);
+        let (events, state) = mouse_events(ACTION_DOWN, position, (0x1, 0), 0x1000, no_scroll);
+        assert_eq!(state, 0x1);
         assert!(matches!(
-            motion_events(ACTION_DOWN, position, false, no_scroll).as_slice(),
+            events.as_slice(),
             [
-                WindowEvent::MouseMove { .. },
+                WindowEvent::MouseMove {
+                    modifiers: Modifiers::CONTROL,
+                    ..
+                },
                 WindowEvent::MouseDown(MouseEvent {
                     button: MouseButton::Left,
+                    modifiers: Modifiers::CONTROL,
                     ..
                 })
             ]
         ));
+        // Android repeats the first button as a button press, which changes nothing.
+        let (events, _) = mouse_events(ACTION_BUTTON_PRESS, position, (0x1, 0x1), 0, no_scroll);
+        assert!(events.is_empty());
+        let (events, state) = mouse_events(ACTION_BUTTON_PRESS, position, (0x3, 0x1), 0, no_scroll);
+        assert_eq!(state, 0x3);
         assert!(matches!(
-            motion_events(ACTION_CANCEL, position, false, no_scroll).as_slice(),
-            [WindowEvent::MouseUp(_), WindowEvent::MouseLeave]
+            events.as_slice(),
+            [WindowEvent::MouseDown(MouseEvent {
+                button: MouseButton::Right,
+                ..
+            })]
+        ));
+        let (events, _) = mouse_events(ACTION_BUTTON_RELEASE, position, (0x1, 0x3), 0, no_scroll);
+        assert!(matches!(
+            events.as_slice(),
+            [WindowEvent::MouseUp(MouseEvent {
+                button: MouseButton::Right,
+                ..
+            })]
+        ));
+        let (events, state) = mouse_events(ACTION_UP, position, (0x1, 0x1), 0, no_scroll);
+        assert_eq!(state, 0);
+        assert!(matches!(
+            events.as_slice(),
+            [WindowEvent::MouseUp(MouseEvent {
+                button: MouseButton::Left,
+                ..
+            })]
+        ));
+    }
+
+    #[test]
+    fn mouse_taps_hover_and_scroll() {
+        let position = LogicalPoint::new(10.0, 20.0);
+        let (events, state) = mouse_events(ACTION_DOWN, position, (0, 0), 0, (0.0, 0.0));
+        assert_eq!(state, BUTTON_PRIMARY);
+        assert!(matches!(
+            events.as_slice(),
+            [WindowEvent::MouseMove { .. }, WindowEvent::MouseDown(_)]
         ));
         assert!(matches!(
-            motion_events(ACTION_UP, position, true, no_scroll).as_slice(),
-            [WindowEvent::MouseUp(_)]
-        ));
-        assert!(matches!(
-            motion_events(ACTION_HOVER_EXIT, position, true, no_scroll).as_slice(),
+            mouse_events(ACTION_HOVER_EXIT, position, (0, 0), 0, (0.0, 0.0))
+                .0
+                .as_slice(),
             [WindowEvent::MouseLeave]
         ));
         assert!(matches!(
-            motion_events(ACTION_SCROLL, position, true, (1.0, -2.0)).as_slice(),
-            [WindowEvent::Wheel(ScrollDelta::Lines(1.0, -2.0), _)]
+            mouse_events(ACTION_SCROLL, position, (0, 0), 0x1, (1.0, -2.0))
+                .0
+                .as_slice(),
+            [WindowEvent::Wheel(
+                ScrollDelta::Lines(1.0, -2.0),
+                Modifiers::SHIFT
+            )]
         ));
     }
 

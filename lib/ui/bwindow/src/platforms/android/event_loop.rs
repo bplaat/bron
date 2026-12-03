@@ -426,6 +426,12 @@ unsafe extern "C" fn read_input(_: c_int, _: c_int, _: *mut c_void) -> c_int {
     1
 }
 
+thread_local! {
+    // The button state of the last mouse event, only used on the Rust main thread.
+    #[allow(clippy::missing_const_for_thread_local, reason = "false positive without native TLS")]
+    static MOUSE_BUTTONS: Cell<i32> = const { Cell::new(0) };
+}
+
 unsafe fn handle_input(event: *mut AInputEvent) -> bool {
     unsafe {
         match AInputEvent_getType(event) {
@@ -435,8 +441,7 @@ unsafe fn handle_input(event: *mut AInputEvent) -> bool {
                     AMotionEvent_getX(event, 0) / density,
                     AMotionEvent_getY(event, 0) / density,
                 );
-                let mouse = AMotionEvent_getToolType(event, 0) == AMOTION_EVENT_TOOL_TYPE_MOUSE;
-                if !mouse {
+                if AMotionEvent_getToolType(event, 0) != AMOTION_EVENT_TOOL_TYPE_MOUSE {
                     let touches = (0..AMotionEvent_getPointerCount(event))
                         .map(|index| crate::Touch {
                             identifier: AMotionEvent_getPointerId(event, index) as u64,
@@ -457,12 +462,14 @@ unsafe fn handle_input(event: *mut AInputEvent) -> bool {
                     AMotionEvent_getAxisValue(event, AMOTION_EVENT_AXIS_HSCROLL, 0),
                     -AMotionEvent_getAxisValue(event, AMOTION_EVENT_AXIS_VSCROLL, 0),
                 );
-                let events = input::motion_events(
+                let (events, buttons) = input::mouse_events(
                     AMotionEvent_getAction(event) & AMOTION_EVENT_ACTION_MASK,
                     position,
-                    mouse,
+                    (AMotionEvent_getButtonState(event), MOUSE_BUTTONS.get()),
+                    AMotionEvent_getMetaState(event),
                     scroll,
                 );
+                MOUSE_BUTTONS.set(buttons);
                 let handled = !events.is_empty();
                 for event in events {
                     window::send(event);

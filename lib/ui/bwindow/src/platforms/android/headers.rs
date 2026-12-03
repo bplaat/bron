@@ -160,6 +160,8 @@ unsafe extern "C" {
     pub(crate) fn AMotionEvent_getPointerCount(event: *const AInputEvent) -> usize;
     pub(crate) fn AMotionEvent_getPointerId(event: *const AInputEvent, pointer: usize) -> i32;
     pub(crate) fn AMotionEvent_getAction(event: *const AInputEvent) -> i32;
+    pub(crate) fn AMotionEvent_getButtonState(event: *const AInputEvent) -> i32;
+    pub(crate) fn AMotionEvent_getMetaState(event: *const AInputEvent) -> i32;
     pub(crate) fn AMotionEvent_getToolType(event: *const AInputEvent, pointer: usize) -> i32;
     pub(crate) fn AMotionEvent_getX(event: *const AInputEvent, pointer: usize) -> f32;
     pub(crate) fn AMotionEvent_getY(event: *const AInputEvent, pointer: usize) -> f32;
