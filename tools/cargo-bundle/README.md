@@ -152,15 +152,15 @@ Add-AppxPackage -Path ExampleApp.msixbundle -AllowUnsigned -ForceUpdateFromAnyVe
 ### Android
 
 Build a signed APK for armeabi-v7a, arm64-v8a and x86_64 with `--android`, add `--run` to install and
-start it on the connected device or emulator and follow its logcat output. Running only builds the
-first ABI of the device that the bundle supports, read with `adb shell getprop ro.product.cpu.abilist`:
+start it on the connected device or emulator and follow its logcat output:
 
 ```sh
 cargo bundle --path path/to/your/crate --android --run
 ```
 
-Like with `--ios`, `--run` uses a debug build, which writes panics and logs to logcat; add
-`--release` for an optimized build. Bundling without `--run` still uses release mode.
+Like with `--ios`, `--run` uses a debug build, which writes panics and logs to logcat, for only the first ABI
+of the device that the bundle supports, read with `adb shell getprop ro.product.cpu.abilist`. Add
+`--release` for an optimized build with every ABI. Bundling without `--run` still uses release mode.
 
 The app must use [bwindow](../../lib/ui/bwindow). The bundle identifier is the Android package
 name, with dashes converted to underscores, so every segment must start with a letter.

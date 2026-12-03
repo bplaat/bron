@@ -31,7 +31,8 @@ fn fail(message: &str) -> ! {
     exit(1);
 }
 
-/// Build a signed APK and optionally install and run it, which only builds the ABI of the device.
+/// Build a signed APK and optionally install and run it. Release builds have every ABI, a debug
+/// run only the ABI of the device.
 pub(crate) fn bundle(args: &Args, target_dir: &str, manifest: &Manifest) {
     if cfg!(windows) {
         fail("Android bundles can only be built on macOS and Linux");
@@ -62,10 +63,11 @@ pub(crate) fn bundle(args: &Args, target_dir: &str, manifest: &Manifest) {
         ));
     }
     let toolchain = Toolchain::find(android.target_sdk_version);
-    let abis = if args.run {
-        vec![device_abi()]
-    } else {
+    let release = args.release_build();
+    let abis = if release {
         native::ABIS.to_vec()
+    } else {
+        vec![device_abi()]
     };
 
     let android_dir = format!("{target_dir}/android");
@@ -77,7 +79,7 @@ pub(crate) fn bundle(args: &Args, target_dir: &str, manifest: &Manifest) {
         &toolchain,
         min_sdk,
         &abis,
-        args.release_build(),
+        release,
     );
 
     let res_dir = Path::new(path).join(android.res_dir.as_deref().unwrap_or("meta/android/res"));
