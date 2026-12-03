@@ -21,38 +21,25 @@ pub(super) struct Store {
 
 impl Store {
     pub(super) fn new(id: &str) -> io::Result<Self> {
-        let vm = JavaVM::singleton().map_err(io::Error::other)?;
+        let ctx = ndk_context::android_context();
+        // SAFETY: ndk-context holds the Java VM of the process.
+        let vm = unsafe { JavaVM::from_raw(ctx.vm().cast()) };
         let preferences = vm
             .attach_current_thread(|env| -> jni::errors::Result<_> {
-                // The NDK exposes no Context, so ask the framework for the running Application.
-                // This non-SDK method is on the unsupported list, allowed for every target SDK.
-                let activity_thread = env.find_class(jni_str!("android/app/ActivityThread"))?;
-                let application = env
-                    .call_static_method(
-                        &activity_thread,
-                        jni_str!("currentApplication"),
-                        jni_sig!("()Landroid/app/Application;"),
-                        &[],
-                    )?
-                    .l()?;
-                if application.is_null() {
-                    return Ok(None);
-                }
+                // SAFETY: ndk-context holds a global reference to the running Context.
+                let context = unsafe { JObject::from_raw(env, ctx.context().cast()) };
                 let name = env.new_string(id)?;
                 let preferences = env
                     .call_method(
-                        &application,
+                        &context,
                         jni_str!("getSharedPreferences"),
                         jni_sig!("(Ljava/lang/String;I)Landroid/content/SharedPreferences;"),
                         &[JValue::Object(&name), JValue::Int(0)],
                     )?
                     .l()?;
-                env.new_global_ref(preferences).map(Some)
+                env.new_global_ref(preferences)
             })
-            .map_err(io::Error::other)?
-            .ok_or_else(|| {
-                io::Error::new(io::ErrorKind::NotFound, "no running Android application")
-            })?;
+            .map_err(io::Error::other)?;
         Ok(Self { preferences, vm })
     }
 

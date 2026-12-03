@@ -60,9 +60,8 @@ synchronized as well.
 
 ### Android
 
-- The Java VM must be registered through `jni::vm::JavaVM::from_raw` first, the local `bwindow` does this already.
-- The NDK exposes no Context, so the store gets the running Application from the non-SDK
-  `ActivityThread.currentApplication()`, which is on the unsupported list and allowed for every target SDK.
+- The Java VM and Context must be registered through [ndk-context](../ndk-context) first, the local `bwindow` does
+  this already.
 
 ### iOS / macOS
 
