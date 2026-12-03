@@ -77,6 +77,7 @@ pub(crate) fn bundle(args: &Args, target_dir: &str, manifest: &Manifest) {
         &toolchain,
         min_sdk,
         &abis,
+        args.release_build(),
     );
 
     let res_dir = Path::new(path).join(android.res_dir.as_deref().unwrap_or("meta/android/res"));

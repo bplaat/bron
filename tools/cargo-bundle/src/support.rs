@@ -11,17 +11,15 @@ use std::process::Command;
 
 #[cfg_attr(not(any(target_os = "macos", windows)), allow(dead_code))]
 pub(crate) fn cargo_build(path: &str) -> Command {
-    cargo("build", path)
+    cargo("build", path, true)
 }
 
-pub(crate) fn cargo(subcommand: &str, path: &str) -> Command {
+pub(crate) fn cargo(subcommand: &str, path: &str, release: bool) -> Command {
     let mut command = Command::new("cargo");
-    command.args([
-        subcommand,
-        "--release",
-        "--manifest-path",
-        &format!("{path}/Cargo.toml"),
-    ]);
+    command.args([subcommand, "--manifest-path", &format!("{path}/Cargo.toml")]);
+    if release {
+        command.arg("--release");
+    }
     // Lets build scripts skip work the bundle already does, like embedding Info.plist
     crate::assets::configure(&mut command);
     command

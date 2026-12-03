@@ -37,6 +37,14 @@ impl Default for Args {
     }
 }
 
+impl Args {
+    /// Whether to build in release mode: always, except for an iOS or Android run without
+    /// --release, which builds in debug mode like cargo run.
+    pub(crate) const fn release_build(&self) -> bool {
+        !self.run || self.release || !(self.ios || self.android)
+    }
+}
+
 pub(crate) fn parse_args() -> Args {
     parse(env::args().skip(1))
 }
@@ -109,8 +117,8 @@ Options:
   --ios                     Build an iOS app instead (macOS)
   --android                 Build an Android APK instead
   --run                     Launch the macOS app, or install and launch on an iOS simulator or the connected Android device
-  --device <name-or-UDID>    Select the simulator (with --ios --run)
-  --release                 Use release mode with --ios --run (default: debug)
+  --device <name-or-UDID>   Select the simulator (with --ios --run)
+  --release                 Use release mode with --ios --run or --android --run (default: debug)
   -h, --help                Print this help message
   -v, --version             Print the version number
 "
@@ -138,5 +146,18 @@ mod tests {
         assert!(!args.help);
         assert!(args.ios && args.run && args.release);
         assert_eq!(args.device.as_deref(), Some("iPhone"));
+    }
+
+    #[test]
+    fn mobile_runs_default_to_debug_builds() {
+        let release =
+            |arguments: &[&str]| parse(arguments.iter().map(|arg| arg.to_string())).release_build();
+        assert!(!release(&["--ios", "--run"]));
+        assert!(!release(&["--android", "--run"]));
+        assert!(release(&["--android", "--run", "--release"]));
+        assert!(release(&["--android"]));
+        assert!(release(&["--ios"]));
+        assert!(release(&["--run"]));
+        assert!(release(&[]));
     }
 }

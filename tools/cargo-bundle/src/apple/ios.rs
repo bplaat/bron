@@ -221,7 +221,7 @@ fn build_executable(args: &Args, name: &str) -> String {
         ])
         .stdout(Stdio::piped());
     crate::assets::configure(&mut command);
-    if !args.run || args.release {
+    if args.release_build() {
         command.arg("--release");
     }
     let mut child = command.spawn().expect("Failed to run cargo build");

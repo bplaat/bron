@@ -159,6 +159,9 @@ first ABI of the device that the bundle supports, read with `adb shell getprop r
 cargo bundle --path path/to/your/crate --android --run
 ```
 
+Like with `--ios`, `--run` uses a debug build, which writes panics and logs to logcat; add
+`--release` for an optimized build. Bundling without `--run` still uses release mode.
+
 The app must use [bwindow](../../lib/ui/bwindow). The bundle identifier is the Android package
 name, with dashes converted to underscores, so every segment must start with a letter.
 For example, `nl.bplaat.example-bcanvas-showcase` becomes `nl.bplaat.example_bcanvas_showcase`.
