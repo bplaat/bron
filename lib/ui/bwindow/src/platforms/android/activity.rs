@@ -265,6 +265,7 @@ const NIGHT_MODE_NO: jint = 1;
 const NIGHT_MODE_YES: jint = 2;
 const ANDROID_S: i32 = 31;
 const ANDROID_R: i32 = 30;
+const ANDROID_Q: i32 = 29;
 
 // The binary name, from the path of this library: lib<name>.so.
 fn binary_name() -> CString {
@@ -383,7 +384,7 @@ pub(super) fn set_system_bar_appearance(color: u32, icons: Option<AndroidSystemB
                     &[JValue::Int(0)],
                 )?
                 .v()?;
-                if sdk_version() >= 29 {
+                if sdk_version() >= ANDROID_Q {
                     env.call_method(
                         &window,
                         jni_str!("setNavigationBarContrastEnforced"),
