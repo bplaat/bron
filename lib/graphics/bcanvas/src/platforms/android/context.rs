@@ -14,7 +14,6 @@ use jni::objects::{Global, JClass, JFloatArray, JMethodID, JObject, JStaticMetho
 use jni::signature::{FieldSignature, Primitive, ReturnType};
 use jni::strings::JNIStr;
 use jni::sys::{jint, jvalue};
-use jni::vm::JavaVM;
 use jni::{Env, JValue, jni_sig, jni_str};
 
 use crate::cache::{GradientKey, LruCache};
@@ -31,9 +30,7 @@ const PATHS: usize = 64;
 /// Run `f` with the JNI environment of the current thread in a new local reference frame.
 /// Java exceptions and JNI errors panic.
 pub(super) fn with_env<T>(f: impl FnOnce(&mut Env) -> Result<T>) -> T {
-    // SAFETY: ndk-context holds the Java VM of the process.
-    let vm = unsafe { JavaVM::from_raw(ndk_context::android_context().vm().cast()) };
-    vm.attach_current_thread(f).expect("JNI call failed")
+    ndk_context::with_env(f).expect("JNI call failed")
 }
 
 // A global object reference.
