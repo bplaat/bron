@@ -72,6 +72,7 @@ local-ip-address = { path = "lib/net/local-ip-address" }
 maxminddb = { path = "lib/net/maxminddb" }
 mime = { path = "lib/net/mime" }
 mime_guess = { path = "lib/net/mime_guess" }
+ndk-context = { path = "lib/sys/ndk-context" }
 native-tls = { path = "lib/net/native-tls" }
 objc2 = { path = "lib/apple/objc2" }
 objc2-proc-macros = { path = "lib/apple/objc2-proc-macros" }

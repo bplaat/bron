@@ -1023,6 +1023,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "ndk-context"
+version = "0.1.1+patch"
+
+[[package]]
 name = "num-traits"
 version = "0.2.19"
 source = "registry+https://github.com/rust-lang/crates.io-index"
