@@ -77,7 +77,7 @@ impl Preferences {
     /// Uses SharedPreferences on Android, an NSUserDefaults suite on Apple, the
     /// current user's registry on Windows, or an application config directory on
     /// Linux. IDs may contain ASCII letters, digits, '.', '_' and '-'. Android needs
-    /// a registered Java VM.
+    /// a Java VM and Context registered through `ndk-context`.
     pub fn new(application_id: &str) -> io::Result<Self> {
         validate_id(application_id)?;
         Ok(Self {

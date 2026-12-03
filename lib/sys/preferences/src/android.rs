@@ -9,110 +9,101 @@
 use std::io;
 
 use jni::objects::{Global, JObject, JString};
-use jni::vm::JavaVM;
 use jni::{JValue, jni_sig, jni_str};
 
 use crate::Value;
 
 pub(super) struct Store {
     preferences: Global<JObject<'static>>,
-    vm: JavaVM,
 }
 
 impl Store {
     pub(super) fn new(id: &str) -> io::Result<Self> {
-        let ctx = ndk_context::android_context();
-        // SAFETY: ndk-context holds the Java VM of the process.
-        let vm = unsafe { JavaVM::from_raw(ctx.vm().cast()) };
-        let preferences = vm
-            .attach_current_thread(|env| -> jni::errors::Result<_> {
-                // SAFETY: ndk-context holds a global reference to the running Context.
-                let context = unsafe { JObject::from_raw(env, ctx.context().cast()) };
-                let name = env.new_string(id)?;
-                let preferences = env
-                    .call_method(
-                        &context,
-                        jni_str!("getSharedPreferences"),
-                        jni_sig!("(Ljava/lang/String;I)Landroid/content/SharedPreferences;"),
-                        &[JValue::Object(&name), JValue::Int(0)],
-                    )?
-                    .l()?;
-                env.new_global_ref(preferences)
-            })
-            .map_err(io::Error::other)?;
-        Ok(Self { preferences, vm })
+        let preferences = ndk_context::with_context(|env, context| {
+            let name = env.new_string(id)?;
+            let preferences = env
+                .call_method(
+                    context,
+                    jni_str!("getSharedPreferences"),
+                    jni_sig!("(Ljava/lang/String;I)Landroid/content/SharedPreferences;"),
+                    &[JValue::Object(&name), JValue::Int(0)],
+                )?
+                .l()?;
+            env.new_global_ref(preferences)
+        })
+        .map_err(io::Error::other)?;
+        Ok(Self { preferences })
     }
 
     pub(super) fn get(&self, key: &str) -> io::Result<Option<Value>> {
-        self.vm
-            .attach_current_thread(|env| -> jni::errors::Result<_> {
-                let key = env.new_string(key)?;
-                let values = env
-                    .call_method(
-                        &self.preferences,
-                        jni_str!("getAll"),
-                        jni_sig!("()Ljava/util/Map;"),
-                        &[],
-                    )?
-                    .l()?;
-                let object = env
-                    .call_method(
-                        &values,
-                        jni_str!("get"),
-                        jni_sig!("(Ljava/lang/Object;)Ljava/lang/Object;"),
-                        &[JValue::Object(&key)],
-                    )?
-                    .l()?;
-                if object.is_null() {
-                    return Ok(Ok(None));
-                }
-                let class = env.get_object_class(&object)?;
-                let name = env
-                    .call_method(
-                        &class,
-                        jni_str!("getName"),
-                        jni_sig!("()Ljava/lang/String;"),
-                        &[],
-                    )?
-                    .l()?;
-                // SAFETY: Class.getName returns a java.lang.String in this JNI frame.
-                let name = unsafe { JString::from_raw(env, name.into_raw()) }.try_to_string(env)?;
-                let value = match name.as_str() {
-                    "java.lang.Boolean" => Value::Bool(
-                        env.call_method(&object, jni_str!("booleanValue"), jni_sig!("()Z"), &[])?
-                            .z()?,
-                    ),
-                    "java.lang.Integer" | "java.lang.Long" => Value::Integer(
-                        env.call_method(&object, jni_str!("longValue"), jni_sig!("()J"), &[])?
-                            .j()?,
-                    ),
-                    "java.lang.Float" => {
-                        let value = env
-                            .call_method(&object, jni_str!("floatValue"), jni_sig!("()F"), &[])?
-                            .f()?;
-                        if !value.is_finite() {
-                            return Ok(Err(io::Error::new(
-                                io::ErrorKind::InvalidData,
-                                "float out of range",
-                            )));
-                        }
-                        Value::Float(value)
-                    }
-                    "java.lang.String" => {
-                        // SAFETY: the runtime class was checked above; object is a live String.
-                        let string = unsafe { JString::from_raw(env, object.into_raw()) };
-                        Value::String(string.try_to_string(env)?)
-                    }
-                    _ => {
+        ndk_context::with_env(|env| {
+            let key = env.new_string(key)?;
+            let values = env
+                .call_method(
+                    &self.preferences,
+                    jni_str!("getAll"),
+                    jni_sig!("()Ljava/util/Map;"),
+                    &[],
+                )?
+                .l()?;
+            let object = env
+                .call_method(
+                    &values,
+                    jni_str!("get"),
+                    jni_sig!("(Ljava/lang/Object;)Ljava/lang/Object;"),
+                    &[JValue::Object(&key)],
+                )?
+                .l()?;
+            if object.is_null() {
+                return Ok(Ok(None));
+            }
+            let class = env.get_object_class(&object)?;
+            let name = env
+                .call_method(
+                    &class,
+                    jni_str!("getName"),
+                    jni_sig!("()Ljava/lang/String;"),
+                    &[],
+                )?
+                .l()?;
+            // SAFETY: Class.getName returns a java.lang.String in this JNI frame.
+            let name = unsafe { JString::from_raw(env, name.into_raw()) }.try_to_string(env)?;
+            let value = match name.as_str() {
+                "java.lang.Boolean" => Value::Bool(
+                    env.call_method(&object, jni_str!("booleanValue"), jni_sig!("()Z"), &[])?
+                        .z()?,
+                ),
+                "java.lang.Integer" | "java.lang.Long" => Value::Integer(
+                    env.call_method(&object, jni_str!("longValue"), jni_sig!("()J"), &[])?
+                        .j()?,
+                ),
+                "java.lang.Float" => {
+                    let value = env
+                        .call_method(&object, jni_str!("floatValue"), jni_sig!("()F"), &[])?
+                        .f()?;
+                    if !value.is_finite() {
                         return Ok(Err(io::Error::new(
                             io::ErrorKind::InvalidData,
-                            "unsupported preference value",
+                            "float out of range",
                         )));
                     }
-                };
-                Ok(Ok(Some(value)))
-            })
-            .map_err(io::Error::other)?
+                    Value::Float(value)
+                }
+                "java.lang.String" => {
+                    // SAFETY: the runtime class was checked above; object is a live String.
+                    let string = unsafe { JString::from_raw(env, object.into_raw()) };
+                    Value::String(string.try_to_string(env)?)
+                }
+                _ => {
+                    return Ok(Err(io::Error::new(
+                        io::ErrorKind::InvalidData,
+                        "unsupported preference value",
+                    )));
+                }
+            };
+            Ok(Ok(Some(value)))
+        })
+        .map_err(io::Error::other)?
     }
 
     pub(super) fn set(&self, key: &str, value: Value) -> io::Result<()> {
@@ -124,7 +115,7 @@ impl Store {
     }
 
     fn edit(&self, key: &str, value: Option<Value>) -> io::Result<()> {
-        let success = self.vm.attach_current_thread(|env| -> jni::errors::Result<_> {
+        let success = ndk_context::with_env(|env| {
             let key = env.new_string(key)?;
             let editor = env.call_method(&self.preferences, jni_str!("edit"), jni_sig!("()Landroid/content/SharedPreferences$Editor;"), &[])?.l()?;
             match value {
