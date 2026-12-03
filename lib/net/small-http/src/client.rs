@@ -11,7 +11,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 #[cfg(feature = "tls")]
-use native_tls::TlsStream;
+use rustls::{ClientConnection, StreamOwned};
 use url::Url;
 
 use crate::header_map::HeaderMap;
@@ -24,7 +24,7 @@ use crate::{CONNECT_TIMEOUT, IO_TIMEOUT, KEEP_ALIVE_TIMEOUT};
 pub(crate) enum MaybeHttpsStream {
     Plain(TcpStream),
     #[cfg(feature = "tls")]
-    Tls(TlsStream<TcpStream>),
+    Tls(StreamOwned<ClientConnection, TcpStream>),
 }
 
 impl MaybeHttpsStream {
@@ -53,13 +53,7 @@ impl MaybeHttpsStream {
 
         if is_https {
             #[cfg(feature = "tls")]
-            {
-                let tls = native_tls::TlsConnector::new()
-                    .map_err(|e| FetchError(e.to_string()))?
-                    .connect(host, tcp)
-                    .map_err(|e| FetchError(e.to_string()))?;
-                return Ok(Self::Tls(tls));
-            }
+            return Ok(Self::Tls(tls_connect(host, tcp)?));
             #[cfg(not(feature = "tls"))]
             return Err(FetchError("HTTPS requires the tls feature".to_string()));
         }
@@ -101,6 +95,41 @@ impl Write for MaybeHttpsStream {
             Self::Tls(s) => s.flush(),
         }
     }
+}
+
+/// Perform a TLS handshake: rustls with Graviola crypto (TLS 1.3 preferred, hybrid post-quantum
+/// key exchange) and the platform's certificate verifier.
+#[cfg(feature = "tls")]
+fn tls_connect(
+    host: &str,
+    mut tcp: TcpStream,
+) -> Result<StreamOwned<ClientConnection, TcpStream>, FetchError> {
+    use std::sync::LazyLock;
+
+    use rustls::ClientConfig;
+    use rustls::pki_types::ServerName;
+    use rustls_platform_verifier::BuilderVerifierExt;
+
+    static CONFIG: LazyLock<Result<Arc<ClientConfig>, String>> = LazyLock::new(|| {
+        Ok(Arc::new(
+            ClientConfig::builder_with_provider(Arc::new(rustls_graviola::default_provider()))
+                .with_safe_default_protocol_versions()
+                .map_err(|e| e.to_string())?
+                .with_platform_verifier()
+                .map_err(|e| e.to_string())?
+                .with_no_client_auth(),
+        ))
+    });
+
+    let config = CONFIG.clone().map_err(FetchError)?;
+    let server_name =
+        ServerName::try_from(host.to_string()).map_err(|e| FetchError(e.to_string()))?;
+    let mut conn =
+        ClientConnection::new(config, server_name).map_err(|e| FetchError(e.to_string()))?;
+    while conn.is_handshaking() {
+        conn.complete_io(&mut tcp)?;
+    }
+    Ok(StreamOwned::new(conn, tcp))
 }
 
 // MARK: HTTP Client

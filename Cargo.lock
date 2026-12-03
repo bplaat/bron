@@ -1510,7 +1510,9 @@ version = "0.2.1"
 dependencies = [
  "jiff",
  "log",
- "native-tls",
+ "rustls",
+ "rustls-graviola",
+ "rustls-platform-verifier",
  "serde",
  "serde_json",
  "serde_urlencoded",
