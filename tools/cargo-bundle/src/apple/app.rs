@@ -15,7 +15,7 @@ use crate::apple::support::{
     remove_empty_directory,
 };
 use crate::manifest::{BundleMetadata, Manifest, Package};
-use crate::support::{assert_file_name, cargo_build, remove_path_if_exists};
+use crate::support::{assert_file_name, cargo_artifact, cargo_build, remove_path_if_exists};
 
 pub(crate) fn build(path: &str, target_dir: &str, manifest: &Manifest, universal: bool) {
     assert_file_name(&manifest.package.metadata.bundle.name, "bundle name");
@@ -105,11 +105,7 @@ fn compile_binary(path: &str, target_dir: &str, package: &Package, universal: bo
         compile_universal(path, &package.name, &output);
         output
     } else {
-        let status = cargo_build(path)
-            .status()
-            .expect("Failed to run cargo build");
-        assert!(status.success(), "cargo build failed");
-        format!("target/release/{}", package.name)
+        cargo_artifact(&mut cargo_build(path), &package.name, "cargo build failed")
     }
 }
 

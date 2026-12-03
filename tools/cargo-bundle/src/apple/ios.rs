@@ -5,8 +5,7 @@
  */
 
 use std::fs;
-use std::io::{BufRead, BufReader};
-use std::process::{Command, Stdio};
+use std::process::Command;
 
 use copy_dir::copy_dir;
 use serde::Deserialize;
@@ -14,7 +13,7 @@ use serde::Deserialize;
 use crate::apple::support::{bundle_info, codesign, compile_icon, merge_custom_info};
 use crate::args::Args;
 use crate::manifest::Manifest;
-use crate::support::{assert_file_name, remove_path_if_exists};
+use crate::support::{assert_file_name, cargo, cargo_artifact, remove_path_if_exists};
 
 const TARGET: &str = "aarch64-apple-ios-sim";
 const MINIMUM_OS_VERSION: &str = "15.0";
@@ -207,46 +206,13 @@ fn prepare_simulator(selected: Option<&str>) -> String {
 }
 
 fn build_executable(args: &Args, name: &str) -> String {
-    let mut command = Command::new("cargo");
-    command
-        .args([
-            "build",
-            "--manifest-path",
-            &format!("{}/Cargo.toml", args.path),
-            "--bin",
-            name,
-            "--target",
-            TARGET,
-            "--message-format=json-render-diagnostics",
-        ])
-        .stdout(Stdio::piped());
-    crate::assets::configure(&mut command);
-    if args.release_build() {
-        command.arg("--release");
-    }
-    let mut child = command.spawn().expect("Failed to run cargo build");
-    let mut executable = None;
-    for line in BufReader::new(child.stdout.take().expect("Missing Cargo output")).lines() {
-        let line = line.expect("Failed to read Cargo output");
-        let message: serde_json::Value = serde_json::from_str(&line).expect("Invalid Cargo JSON");
-        if message["reason"] == "compiler-message" {
-            if let Some(rendered) = message["message"]["rendered"].as_str() {
-                eprint!("{rendered}");
-            }
-        } else if message["reason"] == "compiler-artifact"
-            && message["target"]["kind"]
-                .as_array()
-                .is_some_and(|kinds| kinds.iter().any(|kind| kind == "bin"))
-            && let Some(path) = message["executable"].as_str()
-        {
-            executable = Some(path.to_string());
-        }
-    }
-    assert!(
-        child.wait().expect("Failed to wait for Cargo").success(),
-        "iOS build failed; ensure rustup target add {TARGET} and the Xcode iOS SDK are installed"
-    );
-    executable.expect("Missing application executable")
+    cargo_artifact(
+        cargo("build", &args.path, args.release_build()).args(["--bin", name, "--target", TARGET]),
+        name,
+        &format!(
+            "iOS build failed; ensure rustup target add {TARGET} and the Xcode iOS SDK are installed"
+        ),
+    )
 }
 
 // MARK: Tests

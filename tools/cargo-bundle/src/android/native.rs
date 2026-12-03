@@ -8,7 +8,7 @@ use std::fs;
 use std::path::Path;
 
 use super::toolchain::Toolchain;
-use crate::support::cargo;
+use crate::support::{cargo, cargo_artifact};
 
 /// An Android ABI with its Rust target triple and NDK clang target prefix.
 pub(super) type Abi = (&'static str, &'static str, &'static str);
@@ -36,7 +36,6 @@ pub(super) fn build(
     abis: &[Abi],
     release: bool,
 ) {
-    let profile = if release { "release" } else { "debug" };
     let exports = Path::new(target_dir).join("exports.map");
     fs::write(&exports, EXPORTS).expect("Failed to write exports.map");
     let exports = fs::canonicalize(exports).expect("Failed to resolve exports.map");
@@ -47,7 +46,8 @@ pub(super) fn build(
         let linker = format!("CARGO_TARGET_{}_LINKER", variable.to_uppercase());
         // rustc links the binary as a position independent executable, -shared
         // turns it into a library that still exports the generated C main function.
-        let status = cargo("rustc", path, release)
+        let mut command = cargo("rustc", path, release);
+        command
             .args([
                 "--bin",
                 name,
@@ -66,17 +66,18 @@ pub(super) fn build(
             ])
             .env(linker, &clang)
             .env(format!("CC_{variable}"), &clang)
-            .env(format!("AR_{variable}"), &ar)
-            .status()
-            .expect("Failed to run cargo rustc");
-        assert!(status.success(), "cargo rustc failed for {triple}");
+            .env(format!("AR_{variable}"), &ar);
+        let library = cargo_artifact(
+            &mut command,
+            name,
+            &format!(
+                "cargo rustc failed for {triple}; ensure rustup target add {triple} is installed"
+            ),
+        );
 
         let lib_dir = format!("{target_dir}/lib/{abi}");
         fs::create_dir_all(&lib_dir).expect("Failed to create native library directory");
-        fs::copy(
-            format!("target/{triple}/{profile}/{name}"),
-            format!("{lib_dir}/lib{name}.so"),
-        )
-        .expect("Failed to copy native library");
+        fs::copy(library, format!("{lib_dir}/lib{name}.so"))
+            .expect("Failed to copy native library");
     }
 }

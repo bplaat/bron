@@ -9,7 +9,7 @@ use std::path::Path;
 use std::process::{Command, exit};
 
 use crate::manifest::BundleMetadata;
-use crate::support::cargo_build;
+use crate::support::{cargo_artifact, cargo_build};
 
 pub(crate) fn codesign(bundle: &str, entitlements: Option<&str>, runtime: bool) -> Command {
     let mut command = Command::new("codesign");
@@ -73,21 +73,17 @@ pub(crate) fn merge_custom_info(
 }
 
 pub(crate) fn compile_universal(path: &str, binary: &str, output: &str) {
-    for target in ["x86_64-apple-darwin", "aarch64-apple-darwin"] {
-        let status = cargo_build(path)
-            .args(["--target", target])
-            .status()
-            .expect("Failed to run cargo build");
-        assert!(status.success(), "cargo build failed for {target}");
-    }
+    let slices = ["x86_64-apple-darwin", "aarch64-apple-darwin"].map(|target| {
+        cargo_artifact(
+            cargo_build(path).args(["--target", target]),
+            binary,
+            &format!("cargo build failed for {target}"),
+        )
+    });
     let status = Command::new("lipo")
-        .args([
-            "-create",
-            &format!("target/x86_64-apple-darwin/release/{binary}"),
-            &format!("target/aarch64-apple-darwin/release/{binary}"),
-            "-output",
-            output,
-        ])
+        .arg("-create")
+        .args(slices)
+        .args(["-output", output])
         .status()
         .expect("Failed to run lipo");
     assert!(status.success(), "lipo failed");

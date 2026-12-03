@@ -10,7 +10,7 @@ use std::process::exit;
 
 use crate::args::Args;
 use crate::manifest::{FileTypeIcon, Manifest};
-use crate::support::{assert_file_name, cargo_build, remove_path_if_exists};
+use crate::support::{assert_file_name, cargo_artifact, cargo_build, remove_path_if_exists};
 use crate::windows::appx_manifest::{appx_manifest, package_version, shell_extension_library};
 use crate::windows::publisher::publisher_name;
 
@@ -50,22 +50,25 @@ pub(crate) fn bundle(args: &Args, target_dir: &str, manifest: &Manifest) {
         .shell_extension
         .as_ref()
         .map(|shell| format!("{}/{}", args.path, shell.package));
-    // Cargo names the built DLL after the crate, the package can name it freely
-    let shell_artifact = shell_package.as_deref().map(|path| {
-        format!(
-            "{}.dll",
-            crate::read_manifest(path).package.name.replace('-', "_")
+    // Cargo names the library target after the crate, the package can name its DLL freely
+    let shell_target = shell_package
+        .as_deref()
+        .map(|path| crate::read_manifest(path).package.name.replace('-', "_"));
+    let build = |path: &str, name: &str, target: &str| {
+        cargo_artifact(
+            cargo_build(path).args(["--target", target]),
+            name,
+            &format!("cargo build failed for {path} ({target})"),
         )
+    };
+    let artifacts = ARCHITECTURES.map(|(target, _)| {
+        let executable = build(&args.path, &manifest.package.name, target);
+        let shell = shell_package
+            .as_deref()
+            .zip(shell_target.as_deref())
+            .map(|(path, name)| build(path, name, target));
+        (executable, shell)
     });
-    for (target, _) in ARCHITECTURES {
-        for path in std::iter::once(&args.path).chain(&shell_package) {
-            let status = cargo_build(path)
-                .args(["--target", target])
-                .status()
-                .expect("Failed to run cargo build");
-            assert!(status.success(), "cargo build failed for {path} ({target})");
-        }
-    }
 
     let publisher = publisher_name(&args.path, manifest);
     let assets = windows.assets.as_deref().unwrap_or("meta/windows");
@@ -125,20 +128,17 @@ pub(crate) fn bundle(args: &Args, target_dir: &str, manifest: &Manifest) {
     let packages = format!("{msix_dir}/packages");
     remove_path_if_exists(&msix_dir);
     fs::create_dir_all(&packages).expect("Failed to create MSIX packages directory");
-    for (target, arch) in ARCHITECTURES {
+    for ((_, arch), (built_executable, shell_library)) in ARCHITECTURES.iter().zip(&artifacts) {
         let layout = format!("{msix_dir}/{arch}");
         fs::create_dir_all(format!("{layout}/Assets")).expect("Failed to create MSIX layout");
-        fs::copy(
-            format!("target/{target}/release/{executable}"),
-            format!("{layout}/{executable}"),
-        )
-        .expect("Failed to copy executable");
-        if let (Some(shell), Some(artifact)) = (&windows.shell_extension, &shell_artifact) {
+        fs::copy(built_executable, format!("{layout}/{executable}"))
+            .expect("Failed to copy executable");
+        if let (Some(shell), Some(library)) = (&windows.shell_extension, shell_library) {
             fs::copy(
-                format!("target/{target}/release/{artifact}"),
+                library,
                 format!("{layout}/{}", shell_extension_library(shell)),
             )
-            .unwrap_or_else(|error| panic!("Failed to copy {artifact}: {error}"));
+            .unwrap_or_else(|error| panic!("Failed to copy {library}: {error}"));
         }
         for logo in &logos {
             let destination = Path::new(&layout).join("Assets").join(logo);

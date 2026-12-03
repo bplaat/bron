@@ -17,9 +17,9 @@ basic-toml = "0.1.10"
 build-utils = { path = "../../lib/build/build-utils" }
 postcard = { version = "1.1", default-features = false, features = ["alloc"] }
 serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
 zip = "9.1"
 
 [target.'cfg(target_os = "macos")'.dependencies]
 copy_dir = "0.1.3"
 plist = "1.10"
-serde_json = "1.0"

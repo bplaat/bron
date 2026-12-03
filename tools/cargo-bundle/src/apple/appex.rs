@@ -9,7 +9,7 @@ use std::process::exit;
 
 use crate::apple::support::{bundle_info, codesign, compile_universal, remove_empty_directory};
 use crate::manifest::{AppexMetadata, BundleMetadata, Manifest};
-use crate::support::{assert_file_name, cargo_build};
+use crate::support::{assert_file_name, cargo_artifact, cargo_build};
 
 pub(crate) fn build_all(path: &str, target_dir: &str, manifest: &Manifest, universal: bool) {
     let bundle = &manifest.package.metadata.bundle;
@@ -66,12 +66,12 @@ fn compile(path: &str, target_dir: &str, extension: &AppexMetadata, universal: b
     if universal {
         compile_universal(&package, &extension.binary, &output);
     } else {
-        let status = cargo_build(&package)
-            .status()
-            .expect("Failed to build app extension");
-        assert!(status.success(), "cargo build failed for app extension");
-        fs::copy(format!("target/release/{}", extension.binary), &output)
-            .expect("Failed to copy app extension executable");
+        let binary = cargo_artifact(
+            &mut cargo_build(&package),
+            &extension.binary,
+            "cargo build failed for app extension",
+        );
+        fs::copy(binary, &output).expect("Failed to copy app extension executable");
     }
     output
 }
