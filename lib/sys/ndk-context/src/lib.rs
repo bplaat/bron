@@ -69,25 +69,36 @@ pub fn try_android_context() -> Option<AndroidContext> {
 }
 
 /// Run a JNI operation in a local reference frame, attaching the thread if needed.
-/// Returns an error when the Android context has not been registered.
+/// Returns an error when no Java VM has been registered.
 #[cfg(target_os = "android")]
 pub fn with_env<T>(f: impl FnOnce(&mut Env) -> errors::Result<T>) -> errors::Result<T> {
-    let context = try_android_context().ok_or(errors::Error::UninitializedJavaVM)?;
-    context.java_vm().attach_current_thread(f)
+    registered_vm()?.attach_current_thread(f)
 }
 
 /// Run a JNI operation with the registered Android `Context` in a local reference frame.
-/// Returns an error when the Android context has not been registered.
+/// Returns an error when no Java VM or Context has been registered.
 #[cfg(target_os = "android")]
 pub fn with_context<T>(
     f: impl FnOnce(&mut Env, &JObject) -> errors::Result<T>,
 ) -> errors::Result<T> {
     let context = try_android_context().ok_or(errors::Error::UninitializedJavaVM)?;
-    context.java_vm().attach_current_thread(|env| {
+    if context.context().is_null() {
+        return Err(errors::Error::NullPtr("Android context"));
+    }
+    registered_vm()?.attach_current_thread(|env| {
         // SAFETY: registration guarantees the global reference remains live while in use.
         let context = unsafe { JObject::from_raw(env, context.context().cast()) };
         f(env, &context)
     })
+}
+
+// The registered Java VM, the upstream API also accepts null pointers.
+#[cfg(target_os = "android")]
+fn registered_vm() -> errors::Result<JavaVM> {
+    try_android_context()
+        .filter(|context| !context.vm().is_null())
+        .map(AndroidContext::java_vm)
+        .ok_or(errors::Error::UninitializedJavaVM)
 }
 
 /// Register the [`AndroidContext`].
@@ -97,22 +108,19 @@ pub fn with_context<T>(
 /// valid until [`release_android_context`]. It must be called once before other crates use it.
 ///
 /// # Panics
-/// When the context was already initialized or either pointer is null.
+/// When the context was already initialized, after replacing it like upstream.
 pub unsafe fn initialize_android_context(java_vm: *mut c_void, context_jobject: *mut c_void) {
-    assert!(
-        !java_vm.is_null() && !context_jobject.is_null(),
-        "Android context pointers must not be null"
-    );
-    let mut context = CONTEXT.lock().expect("Android context lock poisoned");
-    if context.is_none() {
-        *context = Some(AndroidContext {
+    let previous = CONTEXT
+        .lock()
+        .expect("Android context lock poisoned")
+        .replace(AndroidContext {
             java_vm,
             context_jobject,
         });
-        return;
-    }
-    drop(context);
-    panic!("android context was already initialized");
+    assert!(
+        previous.is_none(),
+        "android context was already initialized"
+    );
 }
 
 /// Remove the [`AndroidContext`] when the activity is destroyed.
@@ -152,12 +160,12 @@ mod tests {
         assert_eq!((ctx.vm(), ctx.context()), (vm, context));
         assert!(try_android_context().is_some());
         assert!(
-            // SAFETY: see above, a second initialization panics before storing anything.
+            // SAFETY: see above, a second initialization replaces the context and panics.
             std::panic::catch_unwind(|| unsafe { initialize_android_context(context, vm) })
                 .is_err()
         );
         let ctx = android_context();
-        assert_eq!((ctx.vm(), ctx.context()), (vm, context));
+        assert_eq!((ctx.vm(), ctx.context()), (context, vm));
         // SAFETY: see above.
         unsafe { release_android_context() };
         assert!(try_android_context().is_none());
