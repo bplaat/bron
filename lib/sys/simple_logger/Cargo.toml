@@ -10,8 +10,10 @@ repository.workspace = true
 workspace = true
 
 [dependencies]
-jiff = { version = "1.0", default-features = false, features = ["std"] }
 log = { version = "0.4.34", features = ["std"] }
+
+[target.'cfg(not(target_os = "android"))'.dependencies]
+jiff = { version = "1.0", default-features = false, features = ["std"] }
 
 [target.'cfg(windows)'.dependencies]
 enable-ansi-support = "0.3.1"
