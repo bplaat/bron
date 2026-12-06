@@ -950,6 +950,9 @@ checksum = "cf8baf1c55e62ffcace7a9f06f4bd9cd3f0c4beb022d3b367256b91b87513d98"
 [[package]]
 name = "mime"
 version = "0.3.17+patch"
+dependencies = [
+ "libfuzzer-sys",
+]
 
 [[package]]
 name = "mime_guess"
