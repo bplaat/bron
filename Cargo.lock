@@ -933,6 +933,7 @@ name = "maxminddb"
 version = "0.32.0+patch"
 dependencies = [
  "criterion",
+ "libfuzzer-sys",
  "serde",
 ]
 
