@@ -99,7 +99,10 @@ pub(crate) unsafe extern "system" fn drv_get_direct_draw_info(
         caps.dw_size = size_of::<DdNtCoreCaps>() as u32;
         caps.dw_caps = DDCAPS_BLT | DDCAPS_BLTCOLORFILL | DDCAPS_BLTSTRETCH | DDCAPS_COLORKEY;
         caps.dw_caps2 = DDCAPS2_WIDESURFACES | DDCAPS2_NOPAGELOCKREQUIRED | DDCAPS2_FLIPNOVSYNC;
-        caps.dw_ckey_caps = DDCKEYCAPS_SRCBLT | DDCKEYCAPS_DESTBLT;
+        caps.dw_ckey_caps = DDCKEYCAPS_SRCBLT
+            | DDCKEYCAPS_SRCBLTCLRSPACE
+            | DDCKEYCAPS_DESTBLT
+            | DDCKEYCAPS_DESTBLTCLRSPACE;
         caps.dw_fx_caps = DDFXCAPS_BLTSTRETCHX
             | DDFXCAPS_BLTSTRETCHXN
             | DDFXCAPS_BLTSTRETCHY
@@ -522,9 +525,8 @@ unsafe fn surface(pdev: &Pdev, local: *mut DdSurfaceLocal) -> Option<Surface> {
     }
 }
 
-/// A color key of one color, the page has no ranges: a high value of 0 or the low one is no range
-fn key(key: &DdColorKey) -> Option<u32> {
-    (key.high == key.low || key.high == 0).then_some(key.low)
+fn key_high(key: &DdColorKey) -> u32 {
+    if key.high == 0 { key.low } else { key.high }
 }
 
 /// # Safety
@@ -539,6 +541,7 @@ unsafe fn blt(pdev: &mut Pdev, data: &DdBltData) -> Option<()> {
             dst: surface(pdev, data.lp_dd_dest_surface)?,
             ..Blt::default()
         };
+        let mut highs = [0; 2];
         let rop = if flags & DDBLT_ROP != 0 {
             (fx.dw_rop >> 16) & 0xFF
         } else {
@@ -556,20 +559,28 @@ unsafe fn blt(pdev: &mut Pdev, data: &DdBltData) -> Option<()> {
             blt.rop = rop;
             if flags & DDBLT_KEYSRCOVERRIDE != 0 {
                 blt.flags |= GPU_BLT_SOURCE_KEY;
-                blt.src_key = key(&fx.ddck_src_colorkey)?;
+                blt.src_key = fx.ddck_src_colorkey.low;
+                highs[0] = key_high(&fx.ddck_src_colorkey);
             } else if flags & DDBLT_KEYSRC != 0 {
                 blt.flags |= GPU_BLT_SOURCE_KEY;
-                blt.src_key = key(&(*source).ddck_ck_src_blt)?;
+                blt.src_key = (*source).ddck_ck_src_blt.low;
+                highs[0] = key_high(&(*source).ddck_ck_src_blt);
             }
         } else {
             blt.rop = rop;
         }
         if flags & DDBLT_KEYDESTOVERRIDE != 0 {
             blt.flags |= GPU_BLT_DEST_KEY;
-            blt.dst_key = key(&fx.ddck_dest_colorkey)?;
+            blt.dst_key = fx.ddck_dest_colorkey.low;
+            highs[1] = key_high(&fx.ddck_dest_colorkey);
         } else if flags & DDBLT_KEYDEST != 0 {
             blt.flags |= GPU_BLT_DEST_KEY;
-            blt.dst_key = key(&(*data.lp_dd_dest_surface).ddck_ck_dest_blt)?;
+            let key = &(*data.lp_dd_dest_surface).ddck_ck_dest_blt;
+            blt.dst_key = key.low;
+            highs[1] = key_high(key);
+        }
+        if highs != [blt.src_key, blt.dst_key] {
+            blt.key_highs = Some(highs);
         }
         if flags & DDBLT_DDFX != 0 {
             if fx.dw_ddfx & !(DDBLTFX_MIRRORLEFTRIGHT | DDBLTFX_MIRRORUPDOWN) != 0 {

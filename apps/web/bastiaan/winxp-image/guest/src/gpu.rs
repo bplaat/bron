@@ -57,6 +57,8 @@ pub const GPU_BLT_SOURCE_KEY: u32 = 0x4;
 pub const GPU_BLT_DEST_KEY: u32 = 0x8;
 pub const GPU_BLT_MIRROR_X: u32 = 0x10;
 pub const GPU_BLT_MIRROR_Y: u32 = 0x20;
+/// Adds the source and destination upper key bounds before the pattern, when present.
+pub const GPU_BLT_KEY_RANGES: u32 = 0x40;
 pub const GPU_TEXT_OPAQUE: u32 = 0x1;
 pub const GPU_ALPHA_PER_PIXEL: u32 = 0x1;
 
@@ -311,6 +313,7 @@ pub struct Blt {
     pub color: u32,
     pub src_key: u32,
     pub dst_key: u32,
+    pub key_highs: Option<[u32; 2]>,
     pub pattern_x: i32,
     pub pattern_y: i32,
     pub xlate_count: u32,
@@ -321,7 +324,12 @@ impl Blt {
     pub const CLIP_COUNT: usize = 29;
 
     pub fn encode(&self, command: &mut Command) -> Option<()> {
-        command.push_all(&[GPU_OP_BLT, self.flags, self.rop])?;
+        let flags = if self.key_highs.is_some() {
+            self.flags | GPU_BLT_KEY_RANGES
+        } else {
+            self.flags
+        };
+        command.push_all(&[GPU_OP_BLT, flags, self.rop])?;
         command.push_surface(&self.dst)?;
         command.push_surface(&self.src)?;
         command.push_rect(&self.dst_rect)?;
@@ -334,7 +342,11 @@ impl Blt {
             self.pattern_y as u32,
             self.xlate_count,
             0,
-        ])
+        ])?;
+        if let Some(highs) = self.key_highs {
+            command.push_all(&highs)?;
+        }
+        Some(())
     }
 }
 

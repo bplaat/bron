@@ -299,7 +299,7 @@ unsafe fn run(
 }
 
 const _: () = assert!(
-    BLT_HEADER_WORDS + PATTERN_PIXELS + XLATE_MAX + MAX_RECTS * RECT_WORDS <= COMMAND_WORDS
+    BLT_HEADER_WORDS + 2 + PATTERN_PIXELS + XLATE_MAX + MAX_RECTS * RECT_WORDS <= COMMAND_WORDS
 );
 
 /// The ROP3 of a ROP2 mix with the brush as pattern

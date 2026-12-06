@@ -30,6 +30,7 @@ export const GPU_BLT_SOURCE_KEY = 0x4;
 export const GPU_BLT_DEST_KEY = 0x8;
 export const GPU_BLT_MIRROR_X = 0x10;
 export const GPU_BLT_MIRROR_Y = 0x20;
+export const GPU_BLT_KEY_RANGES = 0x40;
 export const GPU_TEXT_OPAQUE = 0x1;
 export const GPU_ALPHA_PER_PIXEL = 0x1;
 

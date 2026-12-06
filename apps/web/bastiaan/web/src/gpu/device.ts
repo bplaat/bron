@@ -9,7 +9,7 @@
 // vertical blanks.
 
 import { readInto, writeLinear, type GuestCpu } from '../guest-memory.ts';
-import { alpha, blt, Invalid, Punt, text, type Glyph, type Memory, type Rect, type Surface } from './blit.ts';
+import { alpha, blt, Invalid, Punt, text, type Blt, type Glyph, type Memory, type Rect, type Surface } from './blit.ts';
 import { D3dHost } from './d3d/host.ts';
 import {
     ALPHA_HEADER_WORDS,
@@ -17,6 +17,7 @@ import {
     GLYPH_WORDS,
     GPU_ALPHA_PER_PIXEL,
     GPU_BLT_DEST_KEY,
+    GPU_BLT_KEY_RANGES,
     GPU_BLT_MIRROR_X,
     GPU_BLT_MIRROR_Y,
     GPU_BLT_PATTERN,
@@ -95,49 +96,49 @@ class Reader {
     }
 }
 
-// Executes a 2D command: the surface it drew into and the clips it drew within
+function readBlt(read: Reader): Blt {
+    if (read.words.length < BLT_HEADER_WORDS) throw new Invalid('blit header');
+    const flags = read.word();
+    const rop = read.word() & 0xff;
+    const dst = read.surface();
+    const src = read.surface();
+    const dstRect = read.rect();
+    const srcRect = read.rect();
+    const [color, srcKey, dstKey, patternX, patternY] = [read.word(), read.word(), read.word(), read.int(), read.int()];
+    const xlateCount = read.word();
+    const clipCount = read.word();
+    if (xlateCount > XLATE_MAX) throw new Invalid('translation table');
+    const [srcHigh, dstHigh] = flags & GPU_BLT_KEY_RANGES ? [read.word(), read.word()] : [srcKey, dstKey];
+    const pattern = flags & GPU_BLT_PATTERN ? read.words32(PATTERN_PIXELS) : null;
+    const xlate = xlateCount ? read.words32(xlateCount) : null;
+    const clips = read.rects(clipCount);
+    return {
+        rop,
+        dst,
+        dstRect,
+        src: flags & GPU_BLT_SOURCE ? src : null,
+        srcRect,
+        color,
+        pattern,
+        patternX,
+        patternY,
+        xlate,
+        srcKey: flags & GPU_BLT_SOURCE_KEY ? [srcKey, srcHigh] : null,
+        dstKey: flags & GPU_BLT_DEST_KEY ? [dstKey, dstHigh] : null,
+        mirrorX: (flags & GPU_BLT_MIRROR_X) !== 0,
+        mirrorY: (flags & GPU_BLT_MIRROR_Y) !== 0,
+        clips,
+    };
+}
+
+// Executes a 2D command: the surface it drew into and the clips it drew within.
 export function execute(memory: Memory, words: Uint32Array): { dst: Surface; clips: Rect[] } {
     const read = new Reader(words);
     const op = read.word();
     if (op === GPU_OP_BLT) {
-        if (words.length < BLT_HEADER_WORDS) throw new Invalid('blit header');
-        const flags = read.word();
-        const rop = read.word() & 0xff;
-        const dst = read.surface();
-        const src = read.surface();
-        const dstRect = read.rect();
-        const srcRect = read.rect();
-        const [color, srcKey, dstKey, patternX, patternY] = [
-            read.word(),
-            read.word(),
-            read.word(),
-            read.int(),
-            read.int(),
-        ];
-        const xlateCount = read.word();
-        const clipCount = read.word();
-        if (xlateCount > XLATE_MAX) throw new Invalid('translation table');
-        const pattern = flags & GPU_BLT_PATTERN ? read.words32(PATTERN_PIXELS) : null;
-        const xlate = xlateCount ? read.words32(xlateCount) : null;
-        const clips = read.rects(clipCount);
-        blt(memory, {
-            rop,
-            dst,
-            dstRect,
-            src: flags & GPU_BLT_SOURCE ? src : null,
-            srcRect,
-            color,
-            pattern,
-            patternX,
-            patternY,
-            xlate,
-            srcKey: flags & GPU_BLT_SOURCE_KEY ? srcKey : null,
-            dstKey: flags & GPU_BLT_DEST_KEY ? dstKey : null,
-            mirrorX: (flags & GPU_BLT_MIRROR_X) !== 0,
-            mirrorY: (flags & GPU_BLT_MIRROR_Y) !== 0,
-            clips,
-        });
-        return { dst, clips };
+        const operation = readBlt(read);
+        blt(memory, operation);
+        return { dst: operation.dst, clips: operation.clips };
     } else if (op === GPU_OP_TEXT) {
         if (words.length < TEXT_HEADER_WORDS) throw new Invalid('text header');
         const flags = read.word();
