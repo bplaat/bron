@@ -19,7 +19,7 @@
 
 /// EBX = linear address of the command, ESI = its length in bytes; returns a `V86_GPU_*` status
 pub const V86_CMD_GPU: u32 = 0x8610;
-/// Returns the scanline of the host's 60 Hz timeline, with [`V86_GPU_VBLANK`] in the blank
+/// Returns the scanline in bits 0-15, frame in bits 16-30, and [`V86_GPU_VBLANK`] in the blank
 pub const V86_CMD_GPU_SCANLINE: u32 = 0x8611;
 
 pub const V86_GPU_DONE: u32 = 0;

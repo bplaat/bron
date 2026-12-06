@@ -688,13 +688,13 @@ unsafe fn send<const N: usize>(words: [u32; N]) -> (u32, [u32; N]) {
     (status, out)
 }
 
-/// Waits until the CPU may read, or for `write` also write, a VRAM range the GPU may have rendered:
-/// false when the page took longer than [`FENCE_TIMEOUT_MS`], the VRAM isn't up to date then
+/// Synchronizes a VRAM range for CPU access. Returns false if a nonblocking request is pending
+/// or the wait reaches [`FENCE_TIMEOUT_MS`].
 ///
 /// # Safety
 ///
 /// Kernel mode.
-pub(crate) unsafe fn access(pdev: &mut Pdev, span: Span, write: bool) -> bool {
+pub(crate) unsafe fn access(pdev: &mut Pdev, span: Span, write: bool, wait: bool) -> bool {
     if !pdev.d3d.used || span.row_bytes == 0 {
         return true;
     }
@@ -704,7 +704,7 @@ pub(crate) unsafe fn access(pdev: &mut Pdev, span: Span, write: bool) -> bool {
             GPU_OP_D3D_ACCESS,
             span.offset,
             span.row_bytes,
-            u32::from(write),
+            u32::from(write && wait),
             0,
             span.rows,
             span.pitch,
@@ -714,6 +714,18 @@ pub(crate) unsafe fn access(pdev: &mut Pdev, span: Span, write: bool) -> bool {
         pdev.d3d.used = false;
     }
     let fence = words[D3D_ACCESS_FENCE];
+    // SAFETY: Kernel mode, the backdoor is the page's.
+    if fence != 0 && !wait && unsafe { port::call(V86_CMD_GPU_FENCE, fence) } == 0 {
+        return false;
+    }
+    if !wait && write {
+        // Mark the surface dirty only once the application can actually write to it.
+        // SAFETY: Kernel mode.
+        return unsafe { access(pdev, span, true, true) };
+    }
+    if fence == 0 || !wait {
+        return true;
+    }
     let (mut frequency, mut start) = (0, 0);
     // SAFETY: Kernel mode
     unsafe {
@@ -773,7 +785,7 @@ pub(crate) unsafe fn access_surface(pdev: &mut Pdev, surface: &Surface, write: b
         };
         // GDI has no way to say the GPU is still drawing, it waits until the page is done
         // SAFETY: Kernel mode
-        while !unsafe { access(pdev, span, write) } {}
+        while !unsafe { access(pdev, span, write, true) } {}
     }
 }
 

@@ -294,12 +294,13 @@ export class GpuDevice {
         return this.d3d.surfaces.fenceDone(fence) ? 1 : 0;
     }
 
-    // The V86_CMD_GPU_SCANLINE backdoor command: where a 60 Hz display would be now
+    // The V86_CMD_GPU_SCANLINE backdoor command: scanline in bits 0-15, frame in 16-30, blank in 31.
     scanline(now = performance.now()) {
         this.scanlines++;
         const height = this.cpu.devices.vga.svga_height || 768;
         const total = height + Math.max(1, Math.round(height * BLANK_SHARE));
-        const line = Math.floor(((now % FRAME_MS) / FRAME_MS) * total);
-        return (line >= height ? V86_GPU_VBLANK | line : line) | 0;
+        const frame = Math.floor(now / FRAME_MS);
+        const line = Math.floor((now / FRAME_MS - frame) * total);
+        return (line & 0xffff) | ((frame & 0x7fff) << 16) | (line >= height ? V86_GPU_VBLANK : 0);
     }
 }

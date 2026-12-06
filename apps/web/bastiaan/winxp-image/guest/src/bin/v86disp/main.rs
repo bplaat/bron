@@ -113,6 +113,7 @@ pub(crate) struct Pdev {
     pub clips: *mut Rect,
     pub rects: *mut Rect,
     pub d3d: d3d::D3d,
+    pub last_flip: Option<u32>,
 }
 
 impl Pdev {

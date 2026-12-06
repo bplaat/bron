@@ -79,5 +79,6 @@ describe('device', () => {
         const middle = device.scanline(frame / 2);
         assert.ok(middle > 300 && middle < 768);
         assert.ok(device.scanline(frame * 0.99) & protocol.V86_GPU_VBLANK);
+        assert.equal(device.scanline(frame * 2.5) >>> 16, 2);
     });
 });

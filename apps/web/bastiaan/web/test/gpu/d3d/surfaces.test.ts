@@ -9,11 +9,12 @@
 
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import type { Backend } from '../../../src/gpu/d3d/backends/backend.ts';
+import type { Backend, Pixels } from '../../../src/gpu/d3d/backends/backend.ts';
 import { overlaps, Surfaces } from '../../../src/gpu/d3d/surfaces.ts';
 import {
     D3D_SURFACE_HEADER_WORDS,
     GPU_D3D_CUBE,
+    GPU_D3D_RENDER_TARGET,
     GPU_D3D_TEXTURE,
     GPU_FORMAT_ARGB8888,
     GPU_FORMAT_P8,
@@ -31,6 +32,36 @@ const register = (target: Surfaces, flags: number, format: number, first: number
 
 describe('Direct3D surfaces', () => {
     const area = (address: number, rowBytes: number, rows: number) => ({ address, rowBytes, rows, pitch: 4096 });
+
+    test('an access waits for all its readbacks when the latest finishes first', async () => {
+        const target = surfaces();
+        const finish: (() => void)[] = [];
+        target.backend = {
+            read(surface: { width: number }, store: (pixels: Pixels) => void) {
+                return new Promise<void>((resolve) =>
+                    finish.push(() => {
+                        store({ data: new Uint8Array(surface.width * 4).fill(255), bytesPerRow: surface.width * 4 });
+                        resolve();
+                    }),
+                );
+            },
+        } as unknown as Backend;
+        for (const address of [0, 16]) {
+            assert.ok(register(target, GPU_D3D_RENDER_TARGET, GPU_FORMAT_XRGB8888, [address, 16, 4, 1]));
+        }
+        for (const surface of target.all) {
+            surface.texture = {};
+            surface.gpuNewer = true;
+        }
+        const fence = target.access(area(0, 32, 1), false);
+        assert.equal(finish.length, 2);
+        finish[1]();
+        await new Promise<void>((resolve) => setImmediate(resolve));
+        assert.equal(target.fenceDone(fence), false);
+        finish[0]();
+        await target.settle();
+        assert.equal(target.fenceDone(fence), true);
+    });
 
     test('keyed and ordinary GPU copies keep their own alpha across uploads', () => {
         const target = surfaces();
@@ -62,6 +93,32 @@ describe('Direct3D surfaces', () => {
         surface.gpuNewer = true;
         assert.equal(target.gpuTexture(surface, true), null);
         assert.equal(target.gpuTexture(surface), plain);
+    });
+
+    test('an older readback cannot overwrite a newer copy of the same surface', async () => {
+        const target = surfaces();
+        const pending: ((color: number) => void)[] = [];
+        target.backend = {
+            read(_surface: unknown, store: (pixels: Pixels) => void) {
+                return new Promise<void>((resolve) =>
+                    pending.push((color) => {
+                        store({ data: new Uint8Array([color, 0, 0, 255]), bytesPerRow: 4 });
+                        resolve();
+                    }),
+                );
+            },
+        } as unknown as Backend;
+        assert.ok(register(target, GPU_D3D_RENDER_TARGET, GPU_FORMAT_XRGB8888, [0, 4, 1, 1]));
+        const [surface] = target.all;
+        surface.texture = {};
+        surface.gpuNewer = true;
+        target.access(area(0, 4, 1), false);
+        surface.gpuNewer = true;
+        target.access(area(0, 4, 1), false);
+        pending[1](2);
+        pending[0](1);
+        await target.settle();
+        assert.equal(target.cpu.devices.vga.svga_memory[0], 2);
     });
 
     test('registrations carry the header the driver writes', () => {

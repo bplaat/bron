@@ -1118,6 +1118,7 @@ pub const DDSD_ZBUFFERBITDEPTH: u32 = 0x40;
 pub const DDBD_16: u32 = 0x400;
 pub const DDBD_32: u32 = 0x100;
 pub const DDLOCK_READONLY: u32 = 0x10;
+pub const DDLOCK_DONOTWAIT: u32 = 0x4000;
 /// `fpVidMem` of `DdCreateSurface`: DirectDraw allocates `dwBlockSizeX` bytes by `dwBlockSizeY` rows
 pub const DDHAL_PLEASEALLOC_BLOCKSIZE: usize = 0x2;
 pub const DDRAWISURF_HASCKEYSRCBLT: u32 = 0x800;

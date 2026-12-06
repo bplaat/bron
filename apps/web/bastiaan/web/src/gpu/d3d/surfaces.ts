@@ -398,7 +398,9 @@ export class Surfaces {
     }
 
     fenceDone(fence: number) {
-        return !this.pending.has(fence);
+        // An access can cover several readbacks. Its fence covers the entire prefix.
+        const oldest = this.pending.keys().next().value;
+        return oldest === undefined || oldest > fence;
     }
 
     // Reads back what only the GPU has and waits for the readbacks, for a saved session to have it all in the VRAM
@@ -503,10 +505,12 @@ export class Surfaces {
     // once it is there. The fence completes whatever happens, the CPU's newer writes stay.
     private readBack(surface: Surface, write: boolean) {
         const writes = surface.writes;
+        const request = { fence: 0, write: write || (surface.readback?.write ?? false) };
+        surface.readback = request;
         surface.gpuNewer = false;
         this.readbacks++;
         const store = ({ data, bytesPerRow }: Pixels) => {
-            if (!this.all.has(surface) || surface.writes !== writes) return;
+            if (!this.all.has(surface) || surface.writes !== writes || surface.readback !== request) return;
             const level = surface.levels[0];
             const vram = this.cpu.devices.vga.svga_memory;
             encode(surface.format, data, bytesPerRow, surface.width, surface.height, vram, level.address, level.pitch);
@@ -514,11 +518,12 @@ export class Surfaces {
         };
         const reading = this.backend!.read(surface, store);
         if (!reading) {
-            if (write) surface.cpuNewer = true;
+            if (request.write) surface.cpuNewer = true;
+            surface.readback = null;
             return 0;
         }
         const fence = ++this.fence;
-        surface.readback = { fence, write };
+        request.fence = fence;
         const done = reading
             .catch((error) => console.warn('[winxp] Direct3D readback failed:', error))
             .finally(() => {

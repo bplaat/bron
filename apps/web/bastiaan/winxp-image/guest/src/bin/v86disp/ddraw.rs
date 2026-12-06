@@ -27,6 +27,9 @@ const TRUE: Bool = 1;
 const MAX_SPINS: u32 = 1_000_000;
 /// DirectDraw's flip chains start on a row, the VBE's Y offset is 16 bits
 const MAX_ROWS: u32 = 0xFFFF;
+const DDFLIP_NOVSYNC: u32 = 0x8;
+const DDGFS_CANFLIP: u32 = 0x1;
+const FRAME_MASK: u32 = 0x7fff_0000;
 
 /// # Safety
 ///
@@ -195,7 +198,7 @@ pub(crate) unsafe extern "system" fn drv_enable_direct_draw(
             set_color_key: Some(dd_set_color_key),
             add_attached_surface: ptr::null(),
             get_blt_status: Some(dd_get_status),
-            get_flip_status: Some(dd_get_status),
+            get_flip_status: Some(dd_get_flip_status),
             update_overlay: ptr::null(),
             set_overlay_position: ptr::null(),
             reserved4: ptr::null(),
@@ -211,9 +214,12 @@ pub(crate) unsafe extern "system" fn drv_enable_direct_draw(
     }
 }
 
-pub(crate) unsafe extern "system" fn drv_disable_direct_draw(_dhpdev: Dhpdev) {
+pub(crate) unsafe extern "system" fn drv_disable_direct_draw(dhpdev: Dhpdev) {
     // SAFETY: The VBE belongs to the adapter
-    unsafe { vbe::write(vbe::Y_OFFSET, 0) };
+    unsafe {
+        pdev(dhpdev).last_flip = None;
+        vbe::write(vbe::Y_OFFSET, 0);
+    }
 }
 
 unsafe extern "system" fn dd_get_driver_info(data: *mut DdGetDriverInfoData) -> u32 {
@@ -419,7 +425,12 @@ unsafe extern "system" fn dd_lock(data: *mut DdLockData) -> u32 {
         let data = &mut *data;
         let pdev = device(data.lp_dd);
         if let Some(span) = d3d::vram_span(pdev, data.lp_dd_surface)
-            && !d3d::access(pdev, span, data.dw_flags & DDLOCK_READONLY == 0)
+            && !d3d::access(
+                pdev,
+                span,
+                data.dw_flags & DDLOCK_READONLY == 0,
+                data.dw_flags & DDLOCK_DONOTWAIT == 0,
+            )
         {
             data.dd_r_val = DDERR_WASSTILLDRAWING;
             return DDHAL_DRIVER_HANDLED;
@@ -491,10 +502,36 @@ unsafe extern "system" fn dd_get_scan_line(data: *mut DdGetScanLineData) -> u32 
     }
 }
 
-/// The page draws synchronously, every blit and flip is done when its call returns
+/// The page completes blits before the callback returns.
 unsafe extern "system" fn dd_get_status(data: *mut DdGetStatusData) -> u32 {
     // SAFETY: DirectDraw passes the request
     unsafe { (*data).dd_r_val = DD_OK };
+    DDHAL_DRIVER_HANDLED
+}
+
+/// A flip shows from the next frame on, so one per frame
+///
+/// # Safety
+///
+/// Kernel mode.
+unsafe fn can_flip(pdev: &Pdev) -> Option<u32> {
+    // SAFETY: Kernel mode
+    let frame = unsafe { scanline() } & FRAME_MASK;
+    (pdev.last_flip != Some(frame)).then_some(frame)
+}
+
+unsafe extern "system" fn dd_get_flip_status(data: *mut DdGetStatusData) -> u32 {
+    // SAFETY: DirectDraw passes the request and this PDEV.
+    unsafe {
+        let data = &mut *data;
+        data.dd_r_val = if data.dw_flags == DDGFS_CANFLIP && can_flip(device(data.lp_dd)).is_none()
+        {
+            DDERR_WASSTILLDRAWING
+        } else {
+            // Flips change the scanout synchronously.
+            DD_OK
+        };
+    }
     DDHAL_DRIVER_HANDLED
 }
 
@@ -654,7 +691,7 @@ unsafe extern "system" fn dd_blt(data: *mut DdBltData) -> u32 {
             (data.lp_dd_src_surface, false),
         ] {
             if let Some(span) = d3d::vram_span(pdev, surface)
-                && !d3d::access(pdev, span, write)
+                && !d3d::access(pdev, span, write, true)
             {
                 data.dd_r_val = DDERR_WASSTILLDRAWING;
                 return DDHAL_DRIVER_HANDLED;
@@ -668,25 +705,37 @@ unsafe extern "system" fn dd_blt(data: *mut DdBltData) -> u32 {
     }
 }
 
-/// Shows the target from its first row, the page draws the new row from the next frame on
+/// Shows the target from the next frame on, one flip per frame unless DDFLIP_NOVSYNC
 unsafe extern "system" fn dd_flip(data: *mut DdFlipData) -> u32 {
     // SAFETY: DirectDraw passes the request with the target of this PDEV, the VBE belongs to the
     // adapter
     unsafe {
         let data = &mut *data;
         let pdev = device(data.lp_dd);
-        if let Some(span) = d3d::vram_span(pdev, data.lp_surf_targ)
-            && !d3d::access(pdev, span, false)
-        {
-            data.dd_r_val = DDERR_WASSTILLDRAWING;
-            return DDHAL_DRIVER_HANDLED;
-        }
         let pitch = pdev.mode.pitch as usize;
         let offset = (*(*data.lp_surf_targ).lp_gbl).fp_vid_mem;
         let row = offset / pitch.max(1);
         if !offset.is_multiple_of(pitch.max(1)) || row > MAX_ROWS as usize {
             data.dd_r_val = DDERR_GENERIC;
             return DDHAL_DRIVER_HANDLED;
+        }
+        let frame = if data.dw_flags & DDFLIP_NOVSYNC == 0 {
+            let Some(frame) = can_flip(pdev) else {
+                data.dd_r_val = DDERR_WASSTILLDRAWING;
+                return DDHAL_DRIVER_HANDLED;
+            };
+            Some(frame)
+        } else {
+            None
+        };
+        if let Some(span) = d3d::vram_span(pdev, data.lp_surf_targ)
+            && !d3d::access(pdev, span, false, true)
+        {
+            data.dd_r_val = DDERR_WASSTILLDRAWING;
+            return DDHAL_DRIVER_HANDLED;
+        }
+        if frame.is_some() {
+            pdev.last_flip = frame;
         }
         vbe::write(vbe::Y_OFFSET, row as u16);
         data.dd_r_val = DD_OK;
@@ -697,8 +746,10 @@ unsafe extern "system" fn dd_flip(data: *mut DdFlipData) -> u32 {
 unsafe extern "system" fn dd_flip_to_gdi_surface(data: *mut DdFlipToGdiSurfaceData) -> u32 {
     // SAFETY: DirectDraw passes the request, the VBE belongs to the adapter
     unsafe {
+        let data = &mut *data;
+        device(data.lp_dd).last_flip = None;
         vbe::write(vbe::Y_OFFSET, 0);
-        (*data).dd_r_val = DD_OK;
+        data.dd_r_val = DD_OK;
     }
     DDHAL_DRIVER_HANDLED
 }
