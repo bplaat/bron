@@ -6,12 +6,12 @@
 
 // Direct3D on WebGPU, and the flag values of the WebGPU specification, which TypeScript's DOM types leave out
 
-import { GPU_D3D_CUBE, GPU_D3D_RENDER_TARGET } from '../../../protocol.ts';
+import { GPU_D3D_CUBE, GPU_D3D_RENDER_TARGET, GPU_FORMAT_RGB565 } from '../../../protocol.ts';
 import { dxtBlockBytes, hasStencil, isDepth } from '../../formats.ts';
 import { UNIFORM_BYTES } from '../../pipeline.ts';
 import { STAGES } from '../../state.ts';
 import type { Surface, Surfaces } from '../../surfaces.ts';
-import type { Backend, Batch, ColorKey, Clear, PipelineState, Pixels, SamplerState } from '../backend.ts';
+import type { Backend, Batch, ColorKey, Clear, PipelineState, Pixels, SamplerState, TextureCopy } from '../backend.ts';
 import { CLEAR_SHADER, shader } from './shader.ts';
 
 export const BufferUsage = { MAP_READ: 0x1, COPY_SRC: 0x4, COPY_DST: 0x8, INDEX: 0x10, UNIFORM: 0x40, STORAGE: 0x80 };
@@ -214,6 +214,82 @@ export class WebGpuBackend implements Backend {
             .mapAsync(MapMode.READ)
             .then(() => use({ data: new Uint8Array(buffer.getMappedRange()), bytesPerRow }))
             .finally(() => buffer.destroy());
+    }
+
+    copy(source: Surface, target: Surface, regions: TextureCopy[]) {
+        const { device } = this;
+        const encoder = device.createCommandEncoder();
+        for (const { src, dst, size } of regions) {
+            encoder.copyTextureToTexture(
+                { texture: source.texture as GPUTexture, origin: src },
+                { texture: target.texture as GPUTexture, origin: dst },
+                size,
+            );
+        }
+        device.queue.submit([encoder.finish()]);
+    }
+
+    presenter(canvas: HTMLCanvasElement) {
+        // SwiftShader can render and read textures, but its canvas swap chain can lose the device.
+        if (this.device.adapterInfo?.isFallbackAdapter) return null;
+        const context = canvas.getContext('webgpu') as GPUCanvasContext | null;
+        if (!context) return null;
+        const { device } = this;
+        const format = navigator.gpu.getPreferredCanvasFormat();
+        context.configure({ device, format, alphaMode: 'opaque' });
+        const module = device.createShaderModule({
+            code: /* wgsl */ `
+            override rgb565: bool = false;
+            @group(0) @binding(0) var source: texture_2d<f32>;
+
+            @vertex fn vs(@builtin(vertex_index) i: u32) -> @builtin(position) vec4f {
+                let xy = vec2f(f32((i << 1u) & 2u), f32(i & 2u)) * 2.0 - 1.0;
+                return vec4f(xy, 0.0, 1.0);
+            }
+
+            @fragment fn fs(@builtin(position) pos: vec4f) -> @location(0) vec4f {
+                let color = textureLoad(source, vec2i(pos.xy), 0).rgb;
+                if (!rgb565) { return vec4f(color, 1.0); }
+                let bits = vec3u(round(color * 255.0)) >> vec3u(3, 2, 3);
+                let rgb = (bits << vec3u(3, 2, 3)) | (bits >> vec3u(2, 4, 2));
+                return vec4f(vec3f(rgb) / 255.0, 1.0);
+            }
+        `,
+        });
+        const pipelines = new Map<number, GPURenderPipeline>();
+        return (surface: Surface) => {
+            if (canvas.width !== surface.width) canvas.width = surface.width;
+            if (canvas.height !== surface.height) canvas.height = surface.height;
+            let pipeline = pipelines.get(surface.format);
+            if (!pipeline) {
+                pipeline = device.createRenderPipeline({
+                    layout: 'auto',
+                    vertex: { module, entryPoint: 'vs' },
+                    fragment: {
+                        module,
+                        entryPoint: 'fs',
+                        constants: { rgb565: Number(surface.format === GPU_FORMAT_RGB565) },
+                        targets: [{ format }],
+                    },
+                });
+                pipelines.set(surface.format, pipeline);
+            }
+            const group = device.createBindGroup({
+                layout: pipeline.getBindGroupLayout(0),
+                entries: [{ binding: 0, resource: (surface.texture as GPUTexture).createView({ mipLevelCount: 1 }) }],
+            });
+            const encoder = device.createCommandEncoder();
+            const render = encoder.beginRenderPass({
+                colorAttachments: [
+                    { view: context.getCurrentTexture().createView(), loadOp: 'clear', storeOp: 'store' },
+                ],
+            });
+            render.setPipeline(pipeline);
+            render.setBindGroup(0, group);
+            render.draw(3);
+            render.end();
+            device.queue.submit([encoder.finish()]);
+        };
     }
 
     render({ passes, uniforms, vertices, indices }: Batch, surfaces: Surfaces) {

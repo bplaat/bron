@@ -102,6 +102,7 @@ export class Surface {
     // Which side wrote last: the CPU's writes still have to reach the GPU copy, or the GPU's the memory
     private cpuDirty = true;
     gpuNewer = false;
+    gpuRevision = 0;
     readback: { fence: number; write: boolean } | null = null;
     // Counts the CPU's writes, a readback doesn't overwrite what the CPU wrote after it started
     writes = 0;
@@ -186,6 +187,8 @@ export class Surfaces {
     private byHandle = new Map<string, { surface: Surface; level: number }>();
     private bySlocal = new Map<number, Surface>();
     all = new Set<Surface>();
+    display: Surface | null = null;
+    private scanout: Surface | null = null;
     palettes = new Map<string, Uint8Array>();
     private fence = 0;
     // The readbacks under way by fence
@@ -250,10 +253,47 @@ export class Surfaces {
     }
 
     private release(surface: Surface) {
+        if (surface === this.display) this.display = null;
+        if (surface === this.scanout) this.scanout = null;
         if (surface.texture) this.backend?.destroyTexture(surface);
         surface.texture = null;
         this.dropKeyedCopy(surface);
         this.all.delete(surface);
+    }
+
+    // A windowed present needs a GPU copy of the desktop even when Direct3D has no primary handle.
+    displayTarget(format: number, level: Level) {
+        const { address, width, height, pitch } = level;
+        const rowBytes = width * bytesPerPixel(format);
+        const area = { address, rowBytes, rows: height, pitch };
+        if (rowBytes > pitch || address + (height - 1) * pitch + rowBytes > this.cpu.devices.vga.svga_memory.length)
+            return null;
+        const matches = [...this.overlapping(area)];
+        if (matches.length) {
+            const [surface] = matches;
+            return matches.length === 1 &&
+                surface.format === format &&
+                surface.flags & GPU_D3D_RENDER_TARGET &&
+                !(surface.flags & GPU_D3D_CUBE) &&
+                surface.levels[0].address === address &&
+                surface.levels[0].pitch === pitch &&
+                surface.width === width &&
+                surface.height === height
+                ? surface
+                : null;
+        }
+        // Keep only the current screen copy. An old dirty copy awaits the next CPU access.
+        if (this.scanout?.gpuNewer || this.scanout?.readback) return null;
+        if (this.scanout) this.release(this.scanout);
+        const surface = new Surface(0, GPU_D3D_RENDER_TARGET, format, GPU_SURFACE_VRAM, null, [level]);
+        this.scanout = surface;
+        this.all.add(surface);
+        return surface;
+    }
+
+    resetDisplay() {
+        this.display = null;
+        if (this.scanout) this.release(this.scanout);
     }
 
     private dropKeyedCopy(surface: Surface) {
@@ -282,8 +322,9 @@ export class Surfaces {
 
     // The surfaces and palettes as plain data for a saved session; the VRAM and guest memory hold their pixels
     snapshot() {
-        const surfaces = [...this.all].map(
-            ({ local, flags, format, kind, colorKey, levels, palette, paletteAlpha }) => ({
+        const surfaces = [...this.all]
+            .filter((surface) => surface !== this.scanout)
+            .map(({ local, flags, format, kind, colorKey, levels, palette, paletteAlpha }) => ({
                 local,
                 flags,
                 format,
@@ -292,8 +333,7 @@ export class Surfaces {
                 levels,
                 palette,
                 paletteAlpha,
-            }),
-        );
+            }));
         return structuredClone({ surfaces, palettes: this.palettes });
     }
 

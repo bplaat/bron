@@ -55,6 +55,9 @@ export const GPU_OP_D3D_DRAW = 20;
 export const GPU_OP_D3D_CLEAR = 21;
 export const GPU_OP_D3D_ACCESS = 22;
 export const GPU_OP_D3D_COLOR_KEY = 23;
+export const GPU_OP_D3D_PRESENT = 24;
+export const GPU_OP_D3D_PRESENT_BLT = 25;
+export const GPU_OP_D3D_RESET_DISPLAY = 26;
 
 export const GPU_D3D_TEXTURE = 0x1;
 export const GPU_D3D_RENDER_TARGET = 0x2;

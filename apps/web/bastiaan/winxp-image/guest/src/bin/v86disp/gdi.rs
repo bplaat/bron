@@ -1226,9 +1226,27 @@ pub(crate) unsafe extern "system" fn drv_alpha_blend(
 /// # Safety
 ///
 /// Kernel mode, the PDEV's buffers are allocated.
-pub(crate) unsafe fn direct_draw_blt(pdev: &mut Pdev, blt: &Blt, clips: &[Rect]) -> bool {
-    // SAFETY: The caller holds the PDEV
-    unsafe { run(pdev, |command| blt.encode(command), Blt::CLIP_COUNT, clips) }
+pub(crate) unsafe fn direct_draw_blt(
+    pdev: &mut Pdev,
+    blt: &Blt,
+    clips: &[Rect],
+    gpu_only: bool,
+) -> bool {
+    // SAFETY: The caller holds the PDEV.
+    unsafe {
+        run(
+            pdev,
+            |command| {
+                blt.encode(command)?;
+                if gpu_only {
+                    command.set(0, GPU_OP_D3D_PRESENT_BLT);
+                }
+                Some(())
+            },
+            Blt::CLIP_COUNT,
+            clips,
+        )
+    }
 }
 
 const _: () = assert!(size_of::<Rbrush>() == PATTERN_PIXELS * 4);

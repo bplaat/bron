@@ -676,6 +676,7 @@ unsafe extern "system" fn drv_assert_mode(dhpdev: Dhpdev, enable: Bool) -> Bool 
     unsafe {
         let pdev = pdev(dhpdev);
         if enable == 0 {
+            d3d::reset_display(pdev);
             vbe::write(vbe::Y_OFFSET, 0);
             return ioctl(
                 pdev.driver,

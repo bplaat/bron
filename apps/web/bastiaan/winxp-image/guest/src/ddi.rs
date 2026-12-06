@@ -1130,6 +1130,9 @@ pub const DDBLT_KEYDESTOVERRIDE: u32 = 0x4000;
 pub const DDBLT_KEYSRC: u32 = 0x8000;
 pub const DDBLT_KEYSRCOVERRIDE: u32 = 0x1_0000;
 pub const DDBLT_ROP: u32 = 0x2_0000;
+/// The blits of a Direct3D 9 `Present`, the last one marks its end
+pub const DDBLT_PRESENTATION: u32 = 0x1000_0000;
+pub const DDBLT_LAST_PRESENTATION: u32 = 0x2000_0000;
 pub const DDBLTFX_MIRRORLEFTRIGHT: u32 = 0x2;
 pub const DDBLTFX_MIRRORUPDOWN: u32 = 0x4;
 pub const DDWAITVB_BLOCKBEGIN: u32 = 0x1;

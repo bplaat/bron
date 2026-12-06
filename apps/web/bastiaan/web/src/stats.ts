@@ -19,6 +19,7 @@ const GPU_COUNTERS = [
     ['bytes', 'Command data'],
     ['scanlines', 'Scanline reads'],
     ['draws', 'Direct3D draws'],
+    ['presentCount', 'Direct presents'],
     ['uploads', 'Surface uploads'],
     ['readbacks', 'Surface readbacks'],
 ] as const;

@@ -718,6 +718,7 @@ export class Context {
             this.backend.render({ passes, uniforms, vertices, indices }, this.surfaces);
             for (const pass of passes) {
                 pass.target.gpuNewer = true;
+                pass.target.gpuRevision++;
                 pass.target.cpuNewer = false;
             }
         }

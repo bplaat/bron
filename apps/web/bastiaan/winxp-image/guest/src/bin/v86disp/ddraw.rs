@@ -569,7 +569,7 @@ fn key_high(key: &DdColorKey) -> u32 {
 /// # Safety
 ///
 /// DirectDraw's blit request.
-unsafe fn blt(pdev: &mut Pdev, data: &DdBltData) -> Option<()> {
+unsafe fn blt(pdev: &mut Pdev, data: &DdBltData, gpu_only: bool) -> Option<()> {
     // SAFETY: DirectDraw passes the surfaces of the blit and its clip list
     unsafe {
         let flags = data.dw_flags;
@@ -676,7 +676,7 @@ unsafe fn blt(pdev: &mut Pdev, data: &DdBltData) -> Option<()> {
             1
         };
         let clips = slice::from_raw_parts(pdev.clips, count);
-        gdi::direct_draw_blt(pdev, &blt, clips).then_some(())
+        gdi::direct_draw_blt(pdev, &blt, clips, gpu_only).then_some(())
     }
 }
 
@@ -685,6 +685,20 @@ unsafe extern "system" fn dd_blt(data: *mut DdBltData) -> u32 {
     unsafe {
         let data = &mut *data;
         let pdev = device(data.lp_dd);
+        // Try a same-format GPU copy to the primary before requesting access to either surface.
+        if pdev.d3d.used
+            && (*data.lp_dd_dest_surface).dds_caps & DDSCAPS_PRIMARYSURFACE != 0
+            && data.lp_dd_src_surface.as_ref().is_some_and(|source| {
+                source.dds_caps & DDSCAPS_3DDEVICE != 0
+                    || data.dw_flags & (DDBLT_PRESENTATION | DDBLT_LAST_PRESENTATION) != 0
+            })
+            && blt(pdev, data, true).is_some()
+        {
+            pdev.d3d.presented = true;
+            data.dd_r_val = DD_OK;
+            return DDHAL_DRIVER_HANDLED;
+        }
+
         // The GPU's pixels first, the engine may draw when the page declines
         for (surface, write) in [
             (data.lp_dd_dest_surface, true),
@@ -697,7 +711,7 @@ unsafe extern "system" fn dd_blt(data: *mut DdBltData) -> u32 {
                 return DDHAL_DRIVER_HANDLED;
             }
         }
-        if blt(pdev, data).is_none() {
+        if blt(pdev, data, false).is_none() {
             return DDHAL_DRIVER_NOTHANDLED;
         }
         data.dd_r_val = DD_OK;
@@ -728,7 +742,8 @@ unsafe extern "system" fn dd_flip(data: *mut DdFlipData) -> u32 {
         } else {
             None
         };
-        if let Some(span) = d3d::vram_span(pdev, data.lp_surf_targ)
+        if !d3d::present(pdev, offset as u32)
+            && let Some(span) = d3d::vram_span(pdev, data.lp_surf_targ)
             && !d3d::access(pdev, span, false, true)
         {
             data.dd_r_val = DDERR_WASSTILLDRAWING;

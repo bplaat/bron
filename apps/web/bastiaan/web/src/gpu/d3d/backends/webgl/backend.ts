@@ -8,7 +8,7 @@
 // WebGPU with the GLSL port of the shader, applies the fixed function state with GL calls before each draw, and reads
 // render targets back into buffers behind GL fences, so the page keeps running v86 while the GPU finishes.
 
-import { GPU_D3D_CUBE } from '../../../protocol.ts';
+import { GPU_D3D_CUBE, GPU_FORMAT_RGB565 } from '../../../protocol.ts';
 import { dxtBlockBytes, hasStencil, isDepth } from '../../formats.ts';
 import { UNIFORM_BYTES } from '../../pipeline.ts';
 import { STAGES } from '../../state.ts';
@@ -24,6 +24,7 @@ import {
     type PipelineState,
     type Pixels,
     type SamplerState,
+    type TextureCopy,
 } from '../backend.ts';
 import { DATA_WIDTH, fragment, vertex } from './shader.ts';
 
@@ -60,6 +61,7 @@ export class WebGlBackend implements Backend {
     private uniformBuffer: WebGLBuffer;
     private indexBuffer: WebGLBuffer;
     private vertexArray: WebGLVertexArrayObject;
+    private copyFramebuffer: WebGLFramebuffer | null = null;
     private framebuffer: WebGLFramebuffer;
     private vertexWords: DataTexture;
     private indexWords: DataTexture;
@@ -230,6 +232,79 @@ export class WebGlBackend implements Backend {
             };
             setTimeout(poll);
         });
+    }
+
+    copy(source: Surface, target: Surface, regions: TextureCopy[]) {
+        const { gl } = this;
+        this.attach(target.texture as GlTexture, null, false);
+        this.copyFramebuffer ??= gl.createFramebuffer();
+        gl.bindFramebuffer(gl.READ_FRAMEBUFFER, this.copyFramebuffer);
+        gl.framebufferTexture2D(
+            gl.READ_FRAMEBUFFER,
+            gl.COLOR_ATTACHMENT0,
+            gl.TEXTURE_2D,
+            (source.texture as GlTexture).texture,
+            0,
+        );
+        gl.disable(gl.SCISSOR_TEST);
+        for (const {
+            src: [sx, sy],
+            dst: [dx, dy],
+            size: [w, h],
+        } of regions) {
+            gl.blitFramebuffer(sx, sy, sx + w, sy + h, dx, dy, dx + w, dy + h, gl.COLOR_BUFFER_BIT, gl.NEAREST);
+        }
+        gl.framebufferTexture2D(gl.READ_FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, null, 0);
+    }
+
+    presenter(canvas: HTMLCanvasElement) {
+        const { gl } = this;
+        const offscreen = gl.canvas;
+        const context = canvas.getContext('bitmaprenderer');
+        if (!context || !(offscreen instanceof OffscreenCanvas)) return null;
+        const program = this.linkProgram(
+            /* glsl */ `#version 300 es
+            void main() {
+                vec2 xy = vec2(float((gl_VertexID << 1) & 2), float(gl_VertexID & 2)) * 2.0 - 1.0;
+                gl_Position = vec4(xy, 0.0, 1.0);
+            }`,
+            /* glsl */ `#version 300 es
+            precision highp float;
+            precision highp int;
+            uniform sampler2D source;
+            uniform bool rgb565;
+            out vec4 shown;
+            void main() {
+                ivec2 at = ivec2(gl_FragCoord.xy);
+                at.y = textureSize(source, 0).y - 1 - at.y;
+                vec3 rgb = texelFetch(source, at, 0).bgr;
+                if (rgb565) {
+                    uvec3 bits = uvec3(round(rgb * 255.0)) >> uvec3(3, 2, 3);
+                    rgb = vec3((bits << uvec3(3, 2, 3)) | (bits >> uvec3(2, 4, 2))) / 255.0;
+                }
+                shown = vec4(rgb, 1.0);
+            }`,
+        );
+        const rgb565 = gl.getUniformLocation(program, 'rgb565');
+        return (surface: Surface) => {
+            if (offscreen.width !== surface.width) offscreen.width = surface.width;
+            if (offscreen.height !== surface.height) offscreen.height = surface.height;
+            gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+            this.setClipPlanes(0);
+            gl.viewport(0, 0, surface.width, surface.height);
+            for (const flag of [gl.SCISSOR_TEST, gl.CULL_FACE, gl.DEPTH_TEST, gl.STENCIL_TEST, gl.BLEND])
+                gl.disable(flag);
+            gl.colorMask(true, true, true, true);
+            gl.useProgram(program);
+            gl.uniform1i(rgb565, Number(surface.format === GPU_FORMAT_RGB565));
+            gl.activeTexture(gl.TEXTURE0);
+            gl.bindTexture(gl.TEXTURE_2D, (surface.texture as GlTexture).texture);
+            gl.bindSampler(0, null);
+            gl.drawArrays(gl.TRIANGLES, 0, 3);
+            if (canvas.width !== surface.width) canvas.width = surface.width;
+            if (canvas.height !== surface.height) canvas.height = surface.height;
+            context.transferFromImageBitmap(offscreen.transferToImageBitmap());
+        };
     }
 
     render({ passes, uniforms, vertices, indices }: Batch, surfaces: Surfaces) {

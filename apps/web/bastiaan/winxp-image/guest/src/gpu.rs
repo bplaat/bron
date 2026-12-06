@@ -107,6 +107,12 @@ pub const GPU_OP_D3D_CLEAR: u32 = 21;
 pub const GPU_OP_D3D_ACCESS: u32 = 22;
 /// The source color key of a surface changed. Words: op, surface local, whether it has one, the key.
 pub const GPU_OP_D3D_COLOR_KEY: u32 = 23;
+/// Display a GPU render target at the VBE offset the driver is about to set. Words: op, address.
+pub const GPU_OP_D3D_PRESENT: u32 = 24;
+/// The same layout as BLT, accepted only when the page can copy and display it on the GPU.
+pub const GPU_OP_D3D_PRESENT_BLT: u32 = 25;
+/// Drops the old desktop shadow when the display mode is discarded. Words: op.
+pub const GPU_OP_D3D_RESET_DISPLAY: u32 = 26;
 
 pub const GPU_D3D_TEXTURE: u32 = 0x1;
 pub const GPU_D3D_RENDER_TARGET: u32 = 0x2;

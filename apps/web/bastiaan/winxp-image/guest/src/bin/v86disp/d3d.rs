@@ -53,6 +53,7 @@ pub(crate) struct D3d {
     formats: [DdSurfaceDesc; TEXTURE_FORMATS],
     /// The page has Direct3D surfaces in the VRAM, so blits and locks sync with the GPU first
     pub(crate) used: bool,
+    pub(crate) presented: bool,
 }
 
 const fn four_cc(code: &[u8; 4]) -> u32 {
@@ -688,6 +689,23 @@ unsafe fn send<const N: usize>(words: [u32; N]) -> (u32, [u32; N]) {
     (status, out)
 }
 
+/// Tries to show a fullscreen target without touching its VRAM. Kernel mode.
+pub(crate) unsafe fn present(pdev: &mut Pdev, address: u32) -> bool {
+    // SAFETY: Kernel mode, the backdoor is the page's.
+    let done = pdev.d3d.used && unsafe { send([GPU_OP_D3D_PRESENT, address]) }.0 == V86_GPU_DONE;
+    pdev.d3d.presented |= done;
+    done
+}
+
+/// Discards a desktop shadow on a mode change. Kernel mode.
+pub(crate) unsafe fn reset_display(pdev: &mut Pdev) {
+    if pdev.d3d.presented {
+        // SAFETY: Kernel mode, the backdoor is the page's.
+        unsafe { send([GPU_OP_D3D_RESET_DISPLAY]) };
+        pdev.d3d.presented = false;
+    }
+}
+
 /// Synchronizes a VRAM range for CPU access. Returns false if a nonblocking request is pending
 /// or the wait reaches [`FENCE_TIMEOUT_MS`].
 ///
@@ -943,6 +961,12 @@ unsafe fn register(
             (surface_format(pdev, local), global.w_width, global.w_height)
         };
         if let (true, Some(format)) = (flags != 0, format) {
+            if pdev.d3d.presented
+                && let Some(span) = vram_span(pdev, surface)
+            {
+                while !access(pdev, span, false, true) {}
+            }
+
             let mut command = Command::new(buffer());
             let _ = command.push_all(&[
                 GPU_OP_D3D_SURFACE,
@@ -1051,10 +1075,28 @@ unsafe extern "system" fn destroy_dd_local(data: *mut DdDestroyDdLocalData) -> u
     // SAFETY: DirectDraw passes the DirectDraw object of a process
     unsafe {
         let data = &mut *data;
+        let pdev = pdev((*(*data.p_dd_lcl).lp_gbl).dhpdev);
+        sync_display(pdev);
         send([GPU_OP_D3D_DESTROY, data.p_dd_lcl as u32, 0, 0]);
         data.dd_r_val = DD_OK;
     }
     DDHAL_DRIVER_HANDLED
+}
+
+unsafe fn sync_display(pdev: &mut Pdev) {
+    if !pdev.d3d.presented {
+        return;
+    }
+    // SAFETY: Kernel mode, the VBE belongs to the adapter.
+    unsafe {
+        let span = Span {
+            offset: u32::from(v86::vbe::read(v86::vbe::Y_OFFSET)) * pdev.mode.pitch,
+            row_bytes: pdev.mode.width * pdev.mode.bpp / 8,
+            rows: pdev.mode.height,
+            pitch: pdev.mode.pitch,
+        };
+        while !access(pdev, span, false, true) {}
+    }
 }
 
 /// Forgets a VRAM surface that DirectDraw destroys
@@ -1065,7 +1107,15 @@ unsafe extern "system" fn destroy_dd_local(data: *mut DdDestroyDdLocalData) -> u
 pub(crate) unsafe fn destroy_surface(pdev: &mut Pdev, local: *mut DdSurfaceLocal) {
     if pdev.d3d.used {
         // SAFETY: Kernel mode
-        unsafe { send([GPU_OP_D3D_DESTROY, 0, 0, local as u32]) };
+        unsafe {
+            if pdev.d3d.presented
+                && let Some(span) = vram_span(pdev, local)
+                && span.offset == u32::from(v86::vbe::read(v86::vbe::Y_OFFSET)) * pdev.mode.pitch
+            {
+                sync_display(pdev);
+            }
+            send([GPU_OP_D3D_DESTROY, 0, 0, local as u32]);
+        }
     }
 }
 
