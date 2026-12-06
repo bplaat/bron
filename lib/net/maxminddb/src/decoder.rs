@@ -44,12 +44,37 @@ pub(crate) enum Value<'a> {
 
 // MARK: Decoder
 
+/// The deepest nesting of maps, arrays and pointers, like libmaxminddb.
+const MAX_DEPTH: usize = 512;
+
+/// The most values one decode may produce. Pointers can share a map between many places, so a
+/// small database could otherwise expand to exponentially many values.
+const MAX_VALUES: usize = 1 << 16;
+
 /// Decode a MaxMind DB value from `data` at `offset`.
 /// Returns the decoded value and the new offset after the value.
 pub(crate) fn decode_value_at(
     data: &[u8],
     offset: usize,
 ) -> Result<(Value<'_>, usize), MaxMindDbError> {
+    let mut values = MAX_VALUES;
+    decode(data, offset, 0, &mut values)
+}
+
+fn decode<'a>(
+    data: &'a [u8],
+    offset: usize,
+    depth: usize,
+    values: &mut usize,
+) -> Result<(Value<'a>, usize), MaxMindDbError> {
+    if depth > MAX_DEPTH {
+        return Err(MaxMindDbError::InvalidDatabase(
+            "data nested too deeply".to_string(),
+        ));
+    }
+    *values = values
+        .checked_sub(1)
+        .ok_or_else(|| MaxMindDbError::InvalidDatabase("too many values".to_string()))?;
     if offset >= data.len() {
         return Err(MaxMindDbError::InvalidDatabase(
             "unexpected end of data".to_string(),
@@ -78,17 +103,17 @@ pub(crate) fn decode_value_at(
     let (payload_size, offset) = decode_size(ctrl & 0x1f, data, offset)?;
 
     match type_num {
-        1 => decode_pointer(payload_size, ctrl, data, offset),
+        1 => decode_pointer(payload_size, ctrl, data, offset, depth, values),
         2 => decode_string(payload_size, data, offset),
         3 => decode_f64(payload_size, data, offset),
         4 => decode_bytes(payload_size, data, offset),
         5 => decode_uint(payload_size, data, offset, 2),
         6 => decode_uint(payload_size, data, offset, 4),
-        7 => decode_map(payload_size, data, offset),
+        7 => decode_map(payload_size, data, offset, depth, values),
         8 => decode_int32(payload_size, data, offset),
         9 => decode_uint(payload_size, data, offset, 8),
         10 => decode_uint128(payload_size, data, offset),
-        11 => decode_array(payload_size, data, offset),
+        11 => decode_array(payload_size, data, offset, depth, values),
         14 => decode_bool(payload_size, offset),
         15 => decode_f32(payload_size, data, offset),
         _ => Err(MaxMindDbError::InvalidDatabase(format!(
@@ -132,12 +157,14 @@ fn check_bounds(data: &[u8], offset: usize, n: usize) -> Result<(), MaxMindDbErr
 }
 
 // Pointers: the size field is actually pointer-specific.
-fn decode_pointer(
+fn decode_pointer<'a>(
     payload_size: usize,
     ctrl: u8,
-    data: &[u8],
+    data: &'a [u8],
     offset: usize,
-) -> Result<(Value<'_>, usize), MaxMindDbError> {
+    depth: usize,
+    values: &mut usize,
+) -> Result<(Value<'a>, usize), MaxMindDbError> {
     // Pointer size is encoded in bits 4-3 of ctrl (after the 3 type bits).
     let pointer_size = ((ctrl >> 3) & 0x3) as usize;
     let (ptr_value, new_offset) = match pointer_size {
@@ -174,7 +201,7 @@ fn decode_pointer(
         _ => unreachable!(),
     };
     // Resolve the pointer: it points into the same data slice.
-    let (value, _) = decode_value_at(data, ptr_value)?;
+    let (value, _) = decode(data, ptr_value, depth + 1, values)?;
     Ok((value, new_offset))
 }
 
@@ -294,14 +321,17 @@ fn decode_int32(
     Ok((Value::I32(v), offset + size))
 }
 
-fn decode_map(
+fn decode_map<'a>(
     count: usize,
-    data: &[u8],
+    data: &'a [u8],
     mut offset: usize,
-) -> Result<(Value<'_>, usize), MaxMindDbError> {
-    let mut map = HashMap::with_capacity(count);
+    depth: usize,
+    values: &mut usize,
+) -> Result<(Value<'a>, usize), MaxMindDbError> {
+    // Each entry takes at least two bytes, don't trust larger counts for the allocation
+    let mut map = HashMap::with_capacity(count.min(data.len().saturating_sub(offset) / 2));
     for _ in 0..count {
-        let (key_val, new_offset) = decode_value_at(data, offset)?;
+        let (key_val, new_offset) = decode(data, offset, depth + 1, values)?;
         offset = new_offset;
         let key = match key_val {
             Value::Str(s) => s,
@@ -311,21 +341,24 @@ fn decode_map(
                 ));
             }
         };
-        let (val, new_offset) = decode_value_at(data, offset)?;
+        let (val, new_offset) = decode(data, offset, depth + 1, values)?;
         offset = new_offset;
         map.insert(key, val);
     }
     Ok((Value::Map(map), offset))
 }
 
-fn decode_array(
+fn decode_array<'a>(
     count: usize,
-    data: &[u8],
+    data: &'a [u8],
     mut offset: usize,
-) -> Result<(Value<'_>, usize), MaxMindDbError> {
-    let mut arr = Vec::with_capacity(count);
+    depth: usize,
+    values: &mut usize,
+) -> Result<(Value<'a>, usize), MaxMindDbError> {
+    // Each element takes at least a byte, don't trust larger counts for the allocation
+    let mut arr = Vec::with_capacity(count.min(data.len().saturating_sub(offset)));
     for _ in 0..count {
-        let (val, new_offset) = decode_value_at(data, offset)?;
+        let (val, new_offset) = decode(data, offset, depth + 1, values)?;
         offset = new_offset;
         arr.push(val);
     }
@@ -638,5 +671,31 @@ mod tests {
         assert_eq!(bytes, [1, 2, 3]);
         assert_eq!(bytes.as_ptr(), data[5..].as_ptr());
         assert_eq!(end, data.len());
+    }
+
+    #[test]
+    fn rejects_cyclic_and_exponential_pointers() {
+        // A map whose value points back to the map
+        let cycle = [0xe1, 0x41, b'a', 0x20, 0x00];
+        assert!(decode_value_at(&cycle, 0).is_err());
+
+        // Maps holding two pointers to the next map, 2^40 values once expanded
+        let mut bomb = Vec::new();
+        for level in 1..=40_usize {
+            let next = level * 9;
+            bomb.push(0xe2);
+            for key in *b"ab" {
+                bomb.extend([0x41, key, 0x20 | (next >> 8) as u8, next as u8]);
+            }
+        }
+        bomb.extend([0x41, b'x']);
+        assert!(matches!(
+            decode_value_at(&bomb, 0),
+            Err(MaxMindDbError::InvalidDatabase(message)) if message == "too many values"
+        ));
+
+        // A huge declared map count with little data
+        let huge = [0xff, 0xff, 0xff, 0xff];
+        assert!(decode_value_at(&huge, 0).is_err());
     }
 }
