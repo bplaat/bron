@@ -224,8 +224,11 @@ export class Context {
             setPalette: (palette, flags, surface) => {
                 const found = this.surface(surface);
                 if (found) {
+                    const alpha = (flags & DDRAWIPAL_ALPHA) !== 0;
+                    if (found.palette === palette && found.paletteAlpha === alpha) return;
+                    this.flush();
                     found.palette = palette;
-                    found.paletteAlpha = (flags & DDRAWIPAL_ALPHA) !== 0;
+                    found.paletteAlpha = alpha;
                     found.cpuNewer = true;
                 }
             },
@@ -463,7 +466,7 @@ export class Context {
             textures.push(texture);
             stageTextures.push({
                 present: texture !== null,
-                alpha: texture !== null && hasAlpha(texture.format),
+                alpha: texture !== null && (hasAlpha(texture.format) || texture.paletteAlpha),
                 keyed: texture?.colorKey !== null && texture !== null,
                 cube: texture !== null && cube,
                 rgba: texture !== null && texture.gpuFormat(this.backend.compressed) !== 'bgra8unorm',

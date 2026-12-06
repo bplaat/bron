@@ -321,6 +321,34 @@ describe('Direct3D context', () => {
         assert.deepEqual([...texels], [0, 0, 255, 0x80]);
     });
 
+    test('SETPALETTE preserves the palette of draws queued before it', () => {
+        const { surfaces, context, backend } = setup();
+        const level = { address: TEXTURE, pitch: 64, width: 64, height: 64 };
+        assert.ok(surfaces.register(surfaceCommand(GPU_D3D_TEXTURE, GPU_FORMAT_P8, level)));
+        const palettes: number[] = [];
+        backend.render = (batch) => {
+            for (const pass of batch.passes)
+                for (const item of pass.items) if (item.type === 'draw') palettes.push(item.textures[0]!.palette);
+        };
+        const commands = new Commands()
+            .states(RS.TEXTUREHANDLE, handle(TEXTURE), RS.TEXTUREMAPBLEND, TBLEND.MODULATE)
+            .op(OP.SETPALETTE, 1)
+            .u32(3)
+            .u32(0)
+            .u32(handle(TEXTURE))
+            .op(OP.TRIANGLELIST, 1)
+            .u16(0)
+            .op(OP.SETPALETTE, 1)
+            .u32(4)
+            .u32(0)
+            .u32(handle(TEXTURE))
+            .op(OP.TRIANGLELIST, 1)
+            .u16(0);
+        const vertices = new Uint8Array(3 * 32);
+        context.execute(commands.data, 0, FVF.TLVERTEX, (offset, length) => vertices.subarray(offset, offset + length));
+        assert.deepEqual(palettes, [3, 4]);
+    });
+
     test('DirectX 5 MODULATE takes the alpha of a texture with an alpha channel', () => {
         const { surfaces, context, items, batches } = setup();
         const stage0Alpha = (format: number, flags = 0) => {
