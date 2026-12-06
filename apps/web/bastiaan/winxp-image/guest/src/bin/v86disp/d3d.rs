@@ -291,10 +291,9 @@ fn prim_caps() -> D3dPrimCaps {
         dw_size: size_of::<D3dPrimCaps>() as u32,
         // MASKZ, CULLNONE, CULLCW, CULLCCW
         dw_misc_caps: 0x2 | 0x10 | 0x20 | 0x40,
-        // DITHER, ZTEST, SUBPIXEL, FOGVERTEX, FOGTABLE, MIPMAPLODBIAS, ZBIAS, FOGRANGE, ANISOTROPY,
+        // ZTEST, SUBPIXEL, FOGVERTEX, FOGTABLE, MIPMAPLODBIAS, ZBIAS, FOGRANGE, ANISOTROPY,
         // WFOG, ZFOG
-        dw_raster_caps: 0x1
-            | 0x10
+        dw_raster_caps: 0x10
             | 0x20
             | 0x80
             | 0x100
@@ -382,8 +381,8 @@ pub(crate) unsafe fn fill_hal_info(pdev: &mut Pdev, info: &mut DdHalInfo) {
             dw_device_render_bit_depth: DDBD_16 | DDBD_32,
             dw_device_z_buffer_bit_depth: DDBD_16 | DDBD_32,
             dw_max_buffer_size: 0,
-            // The runtime of DirectX 3 to 6 makes its execute buffer scratch from this many vertices,
-            // which fails at 65534 and more; real drivers report 1024 to 65534
+            // The runtime of DirectX 3 to 6 adds 32 scratch vertices to this count, fails above 65535
+            // and allocates the scratch up front; real drivers report 1024 to 65534
             dw_max_vertex_count: 2048,
         },
         dw_num_vertices: 0,
@@ -462,10 +461,9 @@ fn caps8() -> D3dCaps8 {
         // MASKZ, CULLNONE, CULLCW, CULLCCW, COLORWRITEENABLE, CLIPPLANESCALEDPOINTS, TSSARGTEMP,
         // BLENDOP
         primitive_misc_caps: 0x2 | 0x10 | 0x20 | 0x40 | 0x80 | 0x100 | 0x400 | 0x800,
-        // DITHER, ZTEST, FOGVERTEX, FOGTABLE, MIPMAPLODBIAS, ZBIAS, FOGRANGE, ANISOTROPY, WFOG,
+        // ZTEST, FOGVERTEX, FOGTABLE, MIPMAPLODBIAS, ZBIAS, FOGRANGE, ANISOTROPY, WFOG,
         // ZFOG, COLORPERSPECTIVE
-        raster_caps: 0x1
-            | 0x10
+        raster_caps: 0x10
             | 0x80
             | 0x100
             | 0x2000
