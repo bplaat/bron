@@ -12,6 +12,7 @@ use std::net::TcpStream;
 use crate::KEEP_ALIVE_TIMEOUT;
 use crate::enums::{Status, Version};
 use crate::header_map::HeaderMap;
+use crate::parse::{ParseError, read_body, read_headers, read_line};
 use crate::request::Request;
 
 // MARK: Response
@@ -129,7 +130,7 @@ impl Response {
     ) -> Result<Self, InvalidResponseError> {
         // Read first line
         let mut res = {
-            let line = read_http_line(reader)?;
+            let line = read_line(reader)?;
             let mut parts = line.splitn(3, ' ');
             let http_version = parts.next().ok_or(InvalidResponseError)?;
             if !matches!(http_version, "HTTP/1.0" | "HTTP/1.1") {
@@ -144,80 +145,10 @@ impl Response {
                 .status(Status::try_from(status_code).map_err(|_| InvalidResponseError)?)
         };
 
-        // Read headers
-        loop {
-            let line = read_http_line(reader)?;
-            if line == "\r\n" {
-                break;
-            }
-            if res.headers.len() >= crate::MAX_HEADERS {
-                return Err(InvalidResponseError);
-            }
-            let split = line.find(':').ok_or(InvalidResponseError)?;
-            res.headers.append(
-                line[0..split].trim().to_string(),
-                line[split + 1..].trim().to_string(),
-            );
-        }
-
-        if res.headers.get_all("Content-Length").count() > 1
-            || res.headers.get_all("Transfer-Encoding").count() > 1
-            || res.headers.contains_key("Transfer-Encoding")
-                && res.headers.contains_key("Content-Length")
-        {
-            return Err(InvalidResponseError);
-        }
-
-        // Read body
-        if let Some(transfer_encoding) = res.headers.get("Transfer-Encoding") {
-            if !transfer_encoding.eq_ignore_ascii_case("chunked") {
-                return Err(InvalidResponseError);
-            }
-            let mut body = Vec::new();
-            loop {
-                // Read chunk size line; strip optional chunk extensions (;...)
-                let size_line = read_http_line(reader)?;
-                let hex = size_line.split(';').next().unwrap_or("").trim();
-                let size = usize::from_str_radix(hex, 16).map_err(|_| InvalidResponseError)?;
-                if size == 0 {
-                    read_trailers(reader, &mut res.headers)?;
-                    break;
-                }
-                if body.len().saturating_add(size) > crate::MAX_RESPONSE_BODY {
-                    return Err(InvalidResponseError);
-                }
-
-                // Read chunk data
-                let prev_len = body.len();
-                body.resize(prev_len + size, 0);
-                reader
-                    .read_exact(&mut body[prev_len..])
-                    .map_err(|_| InvalidResponseError)?;
-
-                // Read trailing CRLF after chunk data
-                let mut crlf = [0; 2];
-                reader
-                    .read_exact(&mut crlf)
-                    .map_err(|_| InvalidResponseError)?;
-                if crlf != *b"\r\n" {
-                    return Err(InvalidResponseError);
-                }
-            }
-            res.body = body;
-            return Ok(res);
-        }
-        if let Some(content_length) = res.headers.get("Content-Length") {
-            let content_length = content_length.parse().map_err(|_| InvalidResponseError)?;
-            if content_length > crate::MAX_RESPONSE_BODY {
-                return Err(InvalidResponseError);
-            }
-            if content_length > 0 {
-                res.body = vec![0; content_length];
-                reader
-                    .read_exact(&mut res.body)
-                    .map_err(|_| InvalidResponseError)?;
-            }
-        }
+        // Read headers and body
+        read_headers(reader, &mut res.headers, &[])?;
+        res.body =
+            read_body(reader, &mut res.headers, crate::MAX_RESPONSE_BODY)?.unwrap_or_default();
         Ok(res)
     }
 
@@ -282,45 +213,16 @@ impl Response {
     }
 }
 
-fn read_trailers(
-    reader: &mut dyn BufRead,
-    headers: &mut HeaderMap,
-) -> Result<(), InvalidResponseError> {
-    loop {
-        let line = read_http_line(reader)?;
-        if line == "\r\n" {
-            return Ok(());
-        }
-        if headers.len() >= crate::MAX_HEADERS {
-            return Err(InvalidResponseError);
-        }
-        let split = line.find(':').ok_or(InvalidResponseError)?;
-        let name = line[..split].trim();
-        if name.eq_ignore_ascii_case("Content-Length")
-            || name.eq_ignore_ascii_case("Transfer-Encoding")
-        {
-            return Err(InvalidResponseError);
-        }
-        headers.append(name.to_string(), line[split + 1..].trim().to_string());
-    }
-}
-
-fn read_http_line(reader: &mut dyn BufRead) -> Result<String, InvalidResponseError> {
-    let mut line = String::new();
-    let bytes_read = reader
-        .take(crate::MAX_HEADER_LINE + 1)
-        .read_line(&mut line)
-        .map_err(|_| InvalidResponseError)?;
-    if bytes_read == 0 || bytes_read as u64 > crate::MAX_HEADER_LINE || !line.ends_with("\r\n") {
-        return Err(InvalidResponseError);
-    }
-    Ok(line)
-}
-
 // MARK: InvalidResponseError
 /// Invalid response error
 #[derive(Debug)]
 pub struct InvalidResponseError;
+
+impl From<ParseError> for InvalidResponseError {
+    fn from(_: ParseError) -> Self {
+        Self
+    }
+}
 
 impl Display for InvalidResponseError {
     fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {

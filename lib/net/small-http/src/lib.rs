@@ -25,6 +25,7 @@ pub use crate::serve::{serve, serve_with_options};
 mod client;
 mod enums;
 mod header_map;
+mod parse;
 mod request;
 mod response;
 mod serve;

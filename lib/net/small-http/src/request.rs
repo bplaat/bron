@@ -7,7 +7,7 @@
 use std::collections::HashMap;
 use std::error::Error;
 use std::fmt::{self, Display, Formatter};
-use std::io::{self, BufRead, Read, Write};
+use std::io::{self, BufRead, Write};
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::str::{self, FromStr};
 
@@ -16,6 +16,7 @@ use url::Url;
 use crate::client::MaybeHttpsStream;
 use crate::enums::{Method, Status, Version};
 use crate::header_map::HeaderMap;
+use crate::parse::{ParseError, read_body, read_headers, read_line};
 use crate::response::Response;
 use crate::{KEEP_ALIVE_TIMEOUT, MAX_REDIRECTS};
 
@@ -222,109 +223,28 @@ impl Request {
     ) -> Result<Request, InvalidRequestError> {
         // Read first line
         let (method, path, version) = {
-            let line = read_http_line(reader, "first line")?;
-            let parts = line.trim_end_matches("\r\n").split(' ').collect::<Vec<_>>();
-            let [method, path, version] = parts.as_slice() else {
+            let line = read_line(reader).map_err(InvalidRequestError::from)?;
+            let [method, path, version] = line.split(' ').collect::<Vec<_>>()[..] else {
                 return Err(InvalidRequestError("Invalid request line".to_string()));
             };
             (
                 method
                     .parse()
                     .map_err(|_| InvalidRequestError("Can't parse method".to_string()))?,
-                (*path).to_string(),
+                path.to_string(),
                 version
                     .parse()
                     .map_err(|_| InvalidRequestError("Can't parse HTTP version".to_string()))?,
             )
         };
 
-        // Read headers
+        // Read headers and body
         let mut headers = HeaderMap::new();
-        loop {
-            let line = read_http_line(reader, "header line")?;
-            if line == "\r\n" {
-                break;
-            }
-            if headers.len() >= crate::MAX_HEADERS {
-                return Err(InvalidRequestError("Too many headers".to_string()));
-            }
-            let split = line
-                .find(':')
-                .ok_or(InvalidRequestError("Can't parse header line".to_string()))?;
-            headers.append(
-                line[0..split].trim().to_string(),
-                line[split + 1..].trim().to_string(),
-            );
+        read_headers(reader, &mut headers, &[])?;
+        if headers.get_all("Host").count() > 1 {
+            return Err(InvalidRequestError("Duplicate Host header".to_string()));
         }
-
-        if headers.get_all("Content-Length").count() > 1
-            || headers.get_all("Transfer-Encoding").count() > 1
-            || headers.get_all("Host").count() > 1
-        {
-            return Err(InvalidRequestError("Duplicate framing header".to_string()));
-        }
-        if headers.contains_key("Transfer-Encoding") && headers.contains_key("Content-Length") {
-            return Err(InvalidRequestError(
-                "Transfer-Encoding conflicts with Content-Length".to_string(),
-            ));
-        }
-
-        // Read body
-        let mut body = None;
-        let transfer_encoding = headers.get("Transfer-Encoding").map(|s| s.to_lowercase());
-        if transfer_encoding.as_deref() == Some("chunked") {
-            let mut chunks: Vec<u8> = Vec::new();
-            loop {
-                let size_line = read_http_line(reader, "chunk size")?;
-                // Strip optional chunk extensions (;...) and whitespace
-                let hex = size_line.split(';').next().unwrap_or("").trim();
-                let chunk_size = usize::from_str_radix(hex, 16)
-                    .map_err(|_| InvalidRequestError("Can't parse chunk size".to_string()))?;
-                if chunk_size == 0 {
-                    read_trailers(reader, &mut headers)?;
-                    break;
-                }
-                if chunks.len().saturating_add(chunk_size) > crate::MAX_REQUEST_BODY {
-                    return Err(InvalidRequestError("Chunked body too large".to_string()));
-                }
-                let prev_len = chunks.len();
-                chunks.resize(prev_len + chunk_size, 0);
-                reader
-                    .read_exact(&mut chunks[prev_len..])
-                    .map_err(|_| InvalidRequestError("Can't read chunk data".to_string()))?;
-                // Consume trailing CRLF after chunk data
-                let mut crlf = [0u8; 2];
-                reader.read_exact(&mut crlf).map_err(|_| {
-                    InvalidRequestError("Can't read chunk trailing CRLF".to_string())
-                })?;
-                if crlf != *b"\r\n" {
-                    return Err(InvalidRequestError(
-                        "Invalid chunk trailing CRLF".to_string(),
-                    ));
-                }
-            }
-            body = Some(chunks);
-        } else if transfer_encoding.is_some() {
-            return Err(InvalidRequestError(
-                "Unsupported Transfer-Encoding".to_string(),
-            ));
-        } else if let Some(content_length) = headers.get("Content-Length") {
-            let content_length = content_length
-                .parse()
-                .map_err(|_| InvalidRequestError("Can't parse Content-Length".to_string()))?;
-            if content_length > crate::MAX_REQUEST_BODY {
-                return Err(InvalidRequestError("Content-Length too large".to_string()));
-            }
-            if content_length > 0 {
-                let mut buffer = vec![0; content_length];
-                reader.read_exact(&mut buffer).map_err(|_| {
-                    InvalidRequestError(
-                        "Can't read Content-Length amount of bytes from stream".to_string(),
-                    )
-                })?;
-                body = Some(buffer);
-            }
-        }
+        let body = read_body(reader, &mut headers, crate::MAX_REQUEST_BODY)?;
 
         // Parse URL
         let url = Url::from_str(&if version == Version::Http1_1 {
@@ -354,6 +274,7 @@ impl Request {
     #[cfg(feature = "cgi")]
     pub(crate) fn from_cgi_env() -> Result<Request, InvalidRequestError> {
         use std::env;
+        use std::io::Read;
 
         // Read method, path and version
         let method = env::var("REQUEST_METHOD")
@@ -586,52 +507,15 @@ pub(crate) fn fetch_with_redirects(
     Err(FetchError("Too many redirects".to_string()))
 }
 
-fn read_trailers(
-    reader: &mut dyn BufRead,
-    headers: &mut HeaderMap,
-) -> Result<(), InvalidRequestError> {
-    loop {
-        let line = read_http_line(reader, "chunk trailer")?;
-        if line == "\r\n" {
-            return Ok(());
-        }
-        if headers.len() >= crate::MAX_HEADERS {
-            return Err(InvalidRequestError("Too many headers".to_string()));
-        }
-        let split = line
-            .find(':')
-            .ok_or_else(|| InvalidRequestError("Can't parse chunk trailer".to_string()))?;
-        let name = line[..split].trim();
-        if name.eq_ignore_ascii_case("Content-Length")
-            || name.eq_ignore_ascii_case("Transfer-Encoding")
-            || name.eq_ignore_ascii_case("Host")
-        {
-            return Err(InvalidRequestError(
-                "Framing header is not allowed in trailers".to_string(),
-            ));
-        }
-        headers.append(name.to_string(), line[split + 1..].trim().to_string());
-    }
-}
-
-fn read_http_line(
-    reader: &mut dyn BufRead,
-    description: &str,
-) -> Result<String, InvalidRequestError> {
-    let mut line = String::new();
-    let bytes_read = reader
-        .take(crate::MAX_HEADER_LINE + 1)
-        .read_line(&mut line)
-        .map_err(|_| InvalidRequestError(format!("Can't read {description}")))?;
-    if bytes_read == 0 || bytes_read as u64 > crate::MAX_HEADER_LINE || !line.ends_with("\r\n") {
-        return Err(InvalidRequestError(format!("Invalid {description}")));
-    }
-    Ok(line)
-}
-
 // MARK: InvalidRequestError
 #[derive(Debug)]
 pub(crate) struct InvalidRequestError(String);
+
+impl From<ParseError> for InvalidRequestError {
+    fn from(error: ParseError) -> Self {
+        Self(error.to_string())
+    }
+}
 
 impl Display for InvalidRequestError {
     fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
