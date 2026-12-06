@@ -31,12 +31,18 @@ const DDPF_RGB: u32 = 0x40;
 const DDPF_ZBUFFER: u32 = 0x400;
 const DDLOCK_WAIT: u32 = 0x1;
 const DDLOCK_READONLY: u32 = 0x10;
+const DDLOCK_DONOTWAIT: u32 = 0x4000;
+const DDERR_WASSTILLDRAWING: i32 = 0x8876_021c_u32 as i32;
 const DDCKEY_SRCBLT: u32 = 0x8;
 const D3DPT_TRIANGLEFAN: u32 = 6;
 const D3DTRANSFORMSTATE_WORLD: u32 = 1;
 const D3DTRANSFORMSTATE_VIEW: u32 = 2;
 const D3DTRANSFORMSTATE_PROJECTION: u32 = 3;
 const RS_COLORKEYENABLE: u32 = 41;
+const RS_WRAP0: u32 = 128;
+const WRAP_U: u32 = 1;
+const TSS_ADDRESSU: u32 = 13;
+const ADDRESS_CLAMP: u32 = 3;
 
 const IID_IDIRECT3D7: GUID = GUID(
     0xf504_9e77,
@@ -226,6 +232,23 @@ impl Test {
 
     /// # Safety
     ///
+    /// The device and texture are alive.
+    unsafe fn bind_texture(&self) {
+        // SAFETY: Methods of the device with its live texture
+        unsafe {
+            call!(
+                self.device,
+                DEVICE_SET_TEXTURE,
+                (u32, *mut Object),
+                0,
+                self.texture
+            );
+            self.tss(0, TSS_COLORARG1, TA_TEXTURE);
+        }
+    }
+
+    /// # Safety
+    ///
     /// The device is alive.
     unsafe fn draw<V>(&self, primitive: u32, fvf: u32, vertices: &[V]) {
         // SAFETY: A method of the device, the vertices live through the call
@@ -263,6 +286,7 @@ impl Test {
                 (RS_LIGHTING, 0),
                 (RS_COLORKEYENABLE, 0),
                 (RS_COLORVERTEX, 1),
+                (RS_WRAP0, 0),
             ] {
                 self.rs(state, value);
             }
@@ -491,6 +515,44 @@ unsafe fn cases(report: &mut Report, test: &Test) {
     // SAFETY: Each case uses the test's device
     unsafe {
         test.case(report, "clear", |_| {}, &[(10, 10, BACKGROUND)]);
+        call!(
+            test.device,
+            DEVICE_CLEAR,
+            (u32, *const c_void, u32, u32, f32, u32),
+            0,
+            ptr::null(),
+            D3DCLEAR_TARGET,
+            0xff00_ff00,
+            1.0,
+            0
+        );
+        report.line("HOLD-READBACK");
+        let mut desc = SurfaceDesc2 {
+            size: size_of::<SurfaceDesc2>() as u32,
+            ..SurfaceDesc2::default()
+        };
+        let status = call!(
+            test.target,
+            SURFACE_LOCK,
+            (*const c_void, *mut SurfaceDesc2, u32, *mut c_void),
+            ptr::null(),
+            &mut desc,
+            DDLOCK_DONOTWAIT | DDLOCK_READONLY,
+            ptr::null_mut()
+        );
+        report.line("RELEASE-READBACK");
+        if status == 0 {
+            call!(test.target, SURFACE_UNLOCK, (*const c_void), ptr::null());
+        }
+        let result = if status == DDERR_WASSTILLDRAWING {
+            compare(test.target, test.bpp, &[(10, 10, 0x00ff00)], 4)
+        } else {
+            Err(format!("busy Lock returned {status:#x}"))
+        };
+        report.check(
+            &format!("{} bpp DirectDraw nonblocking lock", test.bpp),
+            result,
+        );
         test.case(
             report,
             "pretransformed fan",
@@ -552,14 +614,7 @@ unsafe fn cases(report: &mut Report, test: &Test) {
             report,
             "texture with a color key",
             |t| {
-                call!(
-                    t.device,
-                    DEVICE_SET_TEXTURE,
-                    (u32, *mut Object),
-                    0,
-                    t.texture
-                );
-                t.tss(0, TSS_COLORARG1, TA_TEXTURE);
+                t.bind_texture();
                 t.rs(RS_COLORKEYENABLE, 1);
                 let q: [Screen; 6] = quad(0.0, 0.0, s, s, 0.5, 0xFFFF_FFFF);
                 t.draw(D3DPT_TRIANGLELIST, SCREEN_FVF, &q);
@@ -570,6 +625,22 @@ unsafe fn cases(report: &mut Report, test: &Test) {
                 (16, 48, BACKGROUND),
                 (48, 48, 0xFF_FFFF),
             ],
+        );
+        test.case(
+            report,
+            "texture wrapping across the U seam",
+            |t| {
+                t.bind_texture();
+                t.rs(RS_WRAP0, WRAP_U);
+                t.tss(0, TSS_ADDRESSU, ADDRESS_CLAMP);
+                let vertices = quad(0.0, 0.0, s, s, 0.5, 0xFFFF_FFFF).map(|mut vertex| {
+                    vertex.u = 0.875 - vertex.u * 0.75;
+                    vertex.v = 0.25;
+                    vertex
+                });
+                t.draw(D3DPT_TRIANGLELIST, SCREEN_FVF, &vertices);
+            },
+            &[(16, 16, 0x00_FF00), (48, 48, 0xFF_0000)],
         );
     }
 }

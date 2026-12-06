@@ -162,12 +162,34 @@ apps/web/bastiaan/winxp-image/gpu-test.mjs                                     #
 
 `test:e2e` renders the same Direct3D draws with WebGPU and WebGL2 in Chromium, Firefox and WebKit with Playwright.
 `gpu-test.mjs` boots a copy of `out/site.img` with `v86gputest.exe` at logon in Chromium with Playwright, like the site
-boots, so Direct3D renders with the browser's WebGPU. It draws every GDI case into a DIB section, which only the engine
-draws, and onto the screen through the display driver, in 32 and 16 bpp, and compares them. Then DirectDraw in 8, 16 and
-32 bpp: fills, copies, color keys, stretching, mirroring, overlap, vertical blanks, flips and palettes, with the shown
-picture checked by the page. Then Direct3D 8.1, 9, 7, 6 and 3 in 32 and 16 bpp: transforms, lighting, textures, stages,
-blending, fog, stencil, buffers, point sprites, vertex blending, streams, tweening, cube maps and color keys, and for
-Direct3D 9 sampler states, stream offsets the runtime drops, base vertices, vertex declarations and color fills, and for Direct3D 6
-palettized textures through texture handles and SetTexture, palette changes, its lights and materials, depth fills and a
-Retained Mode scene, for Direct3D 3 execute buffers with materials, lights and matrices through handles, read back
-through locks, and presented in a maximized window. It takes a few minutes and fails on any difference.
+boots, so Direct3D renders with the browser's WebGPU. It compares GDI rendering on the screen with a reference bitmap
+at 8, 16 and 32 bpp, including mirrored stretching. At 8 bpp the reference is screen-compatible so palette mapping
+matches. GDI coverage includes mask ROPs, brush origin, clipped lines, alpha and transparent blits, and text with
+ClearType on and off plus Japanese text through font linking. DirectDraw covers interfaces 1, 2, 4 and 7 in 8, 16
+and 32 bpp, including fills, copies, color keys, stretching, mirroring, overlap, GetDC, overlay rejection, flip status,
+and palette changes while an 8 bpp surface is displayed. The page checks the displayed pixels. The suite exercises
+Direct3D 3, 5, 6, 7, 8.1 and 9 in 32 and 16 bpp. The cases cover transforms, lighting,
+texture stages, blending, fog, stencil, buffers, point sprites, vertex blending, streams, tweening, cube maps, wrapping
+and color keys. Direct3D 9 also covers sampler states, stream offsets the runtime drops, base vertices, vertex
+declarations and color fills. Direct3D 6 covers palettized textures through handles and SetTexture, palette changes,
+lights and materials, and depth fills. Direct3D 3, 5 and 6 each exercise Retained Mode directional and spot lighting.
+Direct3D 5 draws a wrapping palettized texture through IDirect3DDevice2. Direct3D 3 covers execute buffers with
+materials, lights and matrices through handles. The suite reads
+pixels back through locks and also checks presentation in a maximized window. It takes a few minutes and fails on any
+difference.
+
+### Graphics compatibility
+
+The [DP2 and render state audit](audit/audit-dp2-renderstates.md), [texture and format audit](audit/audit-stages-formats.md)
+and [GDI and DirectDraw audit](audit/audit-gdi-ddraw.md) check the driver and the page against the DDK, and the
+[capability index](audit/capabilities.md) maps every capability the driver claims to its code and tests. The driver
+only claims what the page renders, the runtime emulates or the application avoids the rest. Captures of the
+conformance test (`gpu-test.mjs --capture`) record what XP's runtimes send for Direct3D 3 execute buffers, Direct3D 5
+and 6 immediate mode, Retained Mode and Direct3D 8 state blocks, and are replayed on both backends in the unit and
+browser tests.
+
+Rendered pictures stay on the GPU while the guest doesn't read them: flips and same-format copies of a render target to
+the screen at 16 and 32 bpp are shown from the GPU, guest locks, GDI and saved sessions read them back through the
+fence. Flips show from the next 60 Hz frame on, one per frame unless `DDFLIP_NOVSYNC`. User clip planes use the
+browser's clip distances when it has them, and WebGL2 uses Direct3D's 0 to 1 depth range with `EXT_clip_control`.
+On SwiftShader's WebGPU the page reads back instead, its canvas can lose the device.

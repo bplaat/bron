@@ -17,6 +17,8 @@ export interface D3dPage {
     // Registers a texture of a GPU_FORMAT_* with its pixel bytes rows tightly packed, with a source color key when
     // given: its handle
     texture(format: number, width: number, height: number, bytes: number[], colorKey?: number): number;
+    // Registers six 1x1 cube faces in Direct3D face order
+    cubeTexture(colors: number[]): number;
     // Draws a command buffer over vertices with a flexible vertex format, then reads the render target `target` back
     // like a lock does: its pixels as 0xRRGGBB, row by row
     draw(commands: number[], fvf: number, vertices: number[], count: number, target?: number): Promise<number[]>;

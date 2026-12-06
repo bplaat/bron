@@ -17,7 +17,37 @@ const CAPTURES = path.join(import.meta.dirname, '../test/gpu/d3d/captures');
 const BACKGROUND = 0x204060;
 
 // Per capture the pixels its case checks as x, y and 0xRRGGBB, and the tolerance per channel of its target's depth
-const CASES: Record<string, { tolerance: number; pixels: [number, number, number][] }> = {
+type Case = { tolerance: number; pixels: [number, number, number][] };
+
+const RETAINED: Case = {
+    tolerance: 24,
+    pixels: [
+        [21, 21, 0x940000],
+        [43, 21, 0x009400],
+        [21, 43, 0x000094],
+        [43, 43, 0x949400],
+        [4, 4, BACKGROUND],
+    ],
+};
+
+const CASES: Record<string, Case> = {
+    'd3d3-execute': {
+        tolerance: 24,
+        pixels: [
+            [32, 32, 0xbfbfbf],
+            [4, 4, BACKGROUND],
+        ],
+    },
+    'd3d3-retained': RETAINED,
+    'd3d5-retained': RETAINED,
+    'd3d6-retained': RETAINED,
+    'd3d5-wrap': {
+        tolerance: 10,
+        pixels: [
+            [16, 16, 0x00ff00],
+            [48, 48, 0xff0000],
+        ],
+    },
     // A palettized texture of red, green, blue and yellow quadrants through TEXTUREHANDLE, at 16 bpp
     'd3d6-texturehandle': {
         tolerance: 10,
@@ -26,6 +56,13 @@ const CASES: Record<string, { tolerance: number; pixels: [number, number, number
             [48, 16, 0x00ff00],
             [16, 48, 0x0000ff],
             [48, 48, 0xffff00],
+        ],
+    },
+    'd3d8-state-transform': {
+        tolerance: 10,
+        pixels: [
+            [28, 32, 0xffffff],
+            [44, 32, BACKGROUND],
         ],
     },
     // A red quad writes stencil 1 over the left half, a green quad shows only where the stencil equals 1, at 32 bpp
@@ -49,7 +86,6 @@ for (const backend of BACKENDS) {
         for (const [name, { tolerance, pixels }] of Object.entries(CASES)) {
             test(name, async ({ page }) => {
                 const file = path.join(CAPTURES, `${name}.json.gz`);
-                test.skip(!fs.existsSync(file), 'captured by winxp-image/gpu-test.mjs --capture');
                 const json = zlib.gunzipSync(fs.readFileSync(file)).toString();
                 const { width, pixels: shown } = await page.evaluate((text) => window.d3d!.replay(text), json);
                 for (const [x, y, expected] of pixels) {

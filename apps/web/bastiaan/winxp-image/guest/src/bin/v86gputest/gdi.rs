@@ -20,7 +20,7 @@ const PATCOPY: u32 = 0x00F0_0021;
 const PATINVERT: u32 = 0x005A_0049;
 const DSTINVERT: u32 = 0x0055_0009;
 const BLACKNESS: u32 = 0x0000_0042;
-const WHITENESS: u32 = 0x00FF_0062;
+pub(crate) const WHITENESS: u32 = 0x00FF_0062;
 const SRCINVERT: u32 = 0x0066_0046;
 const SRCAND: u32 = 0x0088_00C6;
 const SRCPAINT: u32 = 0x00EE_0086;
@@ -33,9 +33,12 @@ const OPAQUE: i32 = 2;
 const TRANSPARENT: i32 = 1;
 const COLORONCOLOR: i32 = 3;
 const BLACKONWHITE: i32 = 1;
+const WHITEONBLACK: i32 = 2;
+const HALFTONE: i32 = 4;
 const ETO_OPAQUE: u32 = 2;
 const R2_XORPEN: i32 = 7;
 const NONANTIALIASED_QUALITY: u32 = 3;
+const CLEARTYPE_QUALITY: u32 = 5;
 const AC_SRC_ALPHA: u8 = 1;
 
 type HGDIOBJ = HANDLE;
@@ -57,6 +60,7 @@ struct Point {
 
 #[link(name = "gdi32")]
 unsafe extern "system" {
+    fn CreateCompatibleBitmap(dc: HDC, width: i32, height: i32) -> HBITMAP;
     fn CreateSolidBrush(color: u32) -> HGDIOBJ;
     fn CreateHatchBrush(style: i32, color: u32) -> HGDIOBJ;
     fn CreatePatternBrush(bitmap: HBITMAP) -> HGDIOBJ;
@@ -79,7 +83,7 @@ unsafe extern "system" {
         pitch: u32,
         face: *const u16,
     ) -> HGDIOBJ;
-    fn PatBlt(dc: HDC, x: i32, y: i32, width: i32, height: i32, rop: u32) -> BOOL;
+    pub(crate) fn PatBlt(dc: HDC, x: i32, y: i32, width: i32, height: i32, rop: u32) -> BOOL;
     fn BitBlt(
         dc: HDC,
         x: i32,
@@ -89,6 +93,20 @@ unsafe extern "system" {
         src: HDC,
         sx: i32,
         sy: i32,
+        rop: u32,
+    ) -> BOOL;
+    fn MaskBlt(
+        dc: HDC,
+        x: i32,
+        y: i32,
+        width: i32,
+        height: i32,
+        src: HDC,
+        sx: i32,
+        sy: i32,
+        mask: HBITMAP,
+        mx: i32,
+        my: i32,
         rop: u32,
     ) -> BOOL;
     fn StretchBlt(
@@ -278,6 +296,24 @@ const CASES: &[(&str, Case)] = &[
             BitBlt(dc, 130, 60, 60, 40, src, 2, 3, PSDPXAX);
         });
     }),
+    // SAFETY: GDI calls on the DC, the RGB source and its monochrome mask.
+    ("masked raster ops", |dc, sources| unsafe {
+        let rop4 = SRCCOPY | ((DSTINVERT << 8) & 0xFF00_0000);
+        MaskBlt(
+            dc,
+            0,
+            0,
+            64,
+            48,
+            sources.rgb.dc,
+            0,
+            0,
+            sources.mono,
+            0,
+            0,
+            rop4,
+        );
+    }),
     // SAFETY: GDI calls on the DC and the test's sources
     ("indexed and 24 bpp sources", |dc, sources| unsafe {
         BitBlt(dc, 0, 0, 64, 48, sources.indexed.dc, 0, 0, SRCCOPY);
@@ -376,6 +412,33 @@ const CASES: &[(&str, Case)] = &[
             TextOutW(dc, 4, 100, text.as_ptr(), text.len() as i32 - 1);
         });
     }),
+    // SAFETY: GDI calls on the DC and a font which can fall back for Japanese glyphs.
+    ("ClearType and linked glyphs", |dc, _| unsafe {
+        let face = w!("Tahoma");
+        let font = CreateFontW(
+            -17,
+            0,
+            0,
+            0,
+            400,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            CLEARTYPE_QUALITY,
+            0,
+            face.as_ptr(),
+        );
+        with_object(dc, font, || {
+            SetBkMode(dc, OPAQUE);
+            SetBkColor(dc, 0x00FF_FFFF);
+            SetTextColor(dc, 0);
+            let text = w!("Windows XP 日本語");
+            TextOutW(dc, 6, 8, text.as_ptr(), text.len() as i32 - 1);
+        });
+    }),
     // SAFETY: GDI calls on the DC and the test's sources
     ("lines", |dc, _| unsafe {
         with_object(dc, CreatePen(0, 0, 0x000000FF), || {
@@ -440,6 +503,48 @@ const CASES: &[(&str, Case)] = &[
         StretchBlt(dc, 40, 0, 50, 37, sources.rgb.dc, 0, 0, 64, 48, SRCCOPY);
         StretchBlt(dc, 100, 0, 90, 70, sources.rgb.dc, 0, 0, 64, 48, SRCCOPY);
     }),
+    // SAFETY: GDI calls on the DC and its 32 bpp source.
+    ("stretch modes", |dc, sources| unsafe {
+        for (i, mode) in [BLACKONWHITE, WHITEONBLACK, COLORONCOLOR, HALFTONE]
+            .into_iter()
+            .enumerate()
+        {
+            SetStretchBltMode(dc, mode);
+            SetBrushOrgEx(dc, 0, 0, ptr::null_mut());
+            StretchBlt(
+                dc,
+                i as i32 * 46,
+                0,
+                40,
+                33,
+                sources.rgb.dc,
+                0,
+                0,
+                64,
+                48,
+                SRCCOPY,
+            );
+        }
+    }),
+    // SAFETY: GDI calls on the DC and the test's sources
+    ("mirrored stretching", |dc, sources| unsafe {
+        SetStretchBltMode(dc, COLORONCOLOR);
+        StretchBlt(dc, 96, 0, -96, 72, sources.rgb.dc, 0, 0, 64, 48, SRCCOPY);
+        StretchBlt(
+            dc,
+            100,
+            72,
+            96,
+            -72,
+            sources.indexed.dc,
+            0,
+            0,
+            64,
+            48,
+            SRCCOPY,
+        );
+        StretchBlt(dc, 96, 144, -96, -72, sources.rgb.dc, 0, 0, 64, 48, SRCCOPY);
+    }),
     // SAFETY: GDI calls on the DC and the test's sources
     ("transparent copies", |dc, sources| unsafe {
         let key = sources.rgb.pixel(3, 3);
@@ -458,6 +563,7 @@ const CASES: &[(&str, Case)] = &[
             0x00030608,
         );
         TransparentBlt(dc, 0, 50, 128, 96, sources.rgb.dc, 0, 0, 64, 48, key);
+        TransparentBlt(dc, 145, 55, 32, 24, sources.rgb.dc, 0, 0, 64, 48, key);
     }),
 ];
 
@@ -528,27 +634,75 @@ pub fn run(report: &mut Report, bpp: u32) {
     let hwnd = create_window(WIDTH, HEIGHT);
     settle();
     let sources = Sources::new();
-    let mut base = Dib::new(WIDTH, HEIGHT, bpp as u16, &[]);
+    let comparison_bpp = if bpp == 8 { 32 } else { bpp as u16 };
+    let mut base = Dib::new(WIDTH, HEIGHT, comparison_bpp, &[]);
     base.noise(9);
-    let expected = Dib::new(WIDTH, HEIGHT, bpp as u16, &[]);
-    let actual = Dib::new(WIDTH, HEIGHT, bpp as u16, &[]);
-    for (cases, tolerance) in [(CASES, 0), (ALPHA_CASES, 1)] {
-        for (name, case) in cases {
-            // SAFETY: The window DC is released again, the DIBs belong to this test
-            let result = unsafe {
-                let screen = GetDC(hwnd);
-                BitBlt(expected.dc, 0, 0, WIDTH, HEIGHT, base.dc, 0, 0, SRCCOPY);
-                BitBlt(screen, 0, 0, WIDTH, HEIGHT, base.dc, 0, 0, SRCCOPY);
-                case(expected.dc, &sources);
-                case(screen, &sources);
-                GdiFlush();
-                BitBlt(actual.dc, 0, 0, WIDTH, HEIGHT, screen, 0, 0, SRCCOPY);
-                ReleaseDC(hwnd, screen);
-                compare(&expected, &actual, tolerance)
-            };
-            report.check(&format!("{bpp} bpp {name}"), result);
+    let expected = Dib::new(WIDTH, HEIGHT, comparison_bpp, &[]);
+    let actual = Dib::new(WIDTH, HEIGHT, comparison_bpp, &[]);
+    // SAFETY: The window, DCs and bitmaps belong to this test and are released below
+    unsafe {
+        let screen = GetDC(hwnd);
+        // An 8 bpp matching bitmap uses the same palette as the screen. Copy both results into RGB DIBs to compare.
+        let (reference, bitmap) = if bpp == 8 {
+            (
+                CreateCompatibleDC(screen),
+                CreateCompatibleBitmap(screen, WIDTH, HEIGHT),
+            )
+        } else {
+            (expected.dc, ptr::null_mut())
+        };
+        if screen.is_null()
+            || reference.is_null()
+            || (bpp == 8 && (bitmap.is_null() || SelectObject(reference, bitmap).is_null()))
+        {
+            report.check(
+                &format!("{bpp} bpp GDI setup"),
+                Err("could not create screen or reference DC".into()),
+            );
+        } else {
+            for (cases, tolerance) in [(CASES, 0), (ALPHA_CASES, 1)] {
+                for (name, case) in cases {
+                    let label = format!("{bpp} bpp {name}");
+                    if BitBlt(reference, 0, 0, WIDTH, HEIGHT, base.dc, 0, 0, SRCCOPY) == 0
+                        || BitBlt(screen, 0, 0, WIDTH, HEIGHT, base.dc, 0, 0, SRCCOPY) == 0
+                        || BitBlt(actual.dc, 0, 0, WIDTH, HEIGHT, reference, 0, 0, SRCCOPY) == 0
+                    {
+                        report.check(
+                            &label,
+                            Err("could not initialize the comparison bitmaps".into()),
+                        );
+                        continue;
+                    }
+                    case(reference, &sources);
+                    case(screen, &sources);
+                    GdiFlush();
+                    if bpp == 8
+                        && BitBlt(expected.dc, 0, 0, WIDTH, HEIGHT, reference, 0, 0, SRCCOPY) == 0
+                    {
+                        report.check(&label, Err("could not read back the reference".into()));
+                        continue;
+                    }
+                    if compare(&expected, &actual, tolerance).is_ok() {
+                        report.check(
+                            &label,
+                            Err("reference drawing left all pixels unchanged".into()),
+                        );
+                        continue;
+                    }
+                    if BitBlt(actual.dc, 0, 0, WIDTH, HEIGHT, screen, 0, 0, SRCCOPY) == 0 {
+                        report.check(&label, Err("could not read back the screen".into()));
+                        continue;
+                    }
+                    GdiFlush();
+                    report.check(&label, compare(&expected, &actual, tolerance));
+                }
+            }
         }
+        if bpp == 8 {
+            DeleteDC(reference);
+            DeleteObject(bitmap);
+        }
+        ReleaseDC(hwnd, screen);
+        destroy_window(hwnd);
     }
-    // SAFETY: The window is the test's
-    unsafe { destroy_window(hwnd) };
 }

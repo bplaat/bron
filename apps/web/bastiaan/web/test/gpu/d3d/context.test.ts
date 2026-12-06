@@ -217,6 +217,34 @@ describe('Direct3D context', () => {
         });
     });
 
+    test('all advertised stencil operations reach the appropriate pipeline fields', () => {
+        const { context, items } = setup({ zbuffer: GPU_FORMAT_Z24S8 });
+        const modes: GPUStencilOperation[] = [
+            'keep',
+            'zero',
+            'replace',
+            'increment-clamp',
+            'decrement-clamp',
+            'invert',
+            'increment-wrap',
+            'decrement-wrap',
+        ];
+        for (const [index, mode] of modes.entries()) {
+            const value = index + 1;
+            const stencil = draw(context, items, [
+                RS.STENCILENABLE,
+                1,
+                RS.STENCILFAIL,
+                value,
+                RS.STENCILZFAIL,
+                value,
+                RS.STENCILPASS,
+                value,
+            ]).pipeline.depthStencil!.stencilFront!;
+            assert.deepEqual([stencil.failOp, stencil.depthFailOp, stencil.passOp], [mode, mode, mode]);
+        }
+    });
+
     // Direct3D's screen has y down, so the winding WebGPU sees in its framebuffer coordinates is Direct3D's
     test('CULLMODE culls the triangles of its winding on the screen, CCW by default', () => {
         const { context, items } = setup();
@@ -238,12 +266,20 @@ describe('Direct3D context', () => {
         };
         // DirectX 7's defaults: on, written, LESSEQUAL
         assert.deepEqual(depth([]), ['less-equal', true]);
-        assert.deepEqual(depth([RS.ZFUNC, CMPFUNC.LESS]), ['less', true]);
+        const compares: [number, GPUCompareFunction][] = [
+            [CMPFUNC.NEVER, 'never'],
+            [CMPFUNC.LESS, 'less'],
+            [CMPFUNC.EQUAL, 'equal'],
+            [CMPFUNC.LESSEQUAL, 'less-equal'],
+            [CMPFUNC.GREATER, 'greater'],
+            [CMPFUNC.NOTEQUAL, 'not-equal'],
+            [CMPFUNC.GREATEREQUAL, 'greater-equal'],
+            [CMPFUNC.ALWAYS, 'always'],
+        ];
+        for (const [compare, name] of compares) assert.deepEqual(depth([RS.ZFUNC, compare]), [name, true]);
         assert.deepEqual(depth([RS.ZFUNC, CMPFUNC.GREATEREQUAL, RS.ZWRITEENABLE, 0]), ['greater-equal', false]);
-        assert.deepEqual(depth([RS.ZFUNC, CMPFUNC.ALWAYS, RS.ZWRITEENABLE, 1]), ['always', true]);
-        assert.deepEqual(depth([RS.ZFUNC, CMPFUNC.NEVER]), ['never', true]);
         // D3DZB_USEW still tests depth
-        assert.deepEqual(depth([RS.ZFUNC, CMPFUNC.LESSEQUAL, RS.ZENABLE, 2]), ['less-equal', true]);
+        assert.deepEqual(depth([RS.ZFUNC, CMPFUNC.LESSEQUAL, RS.ZENABLE, 2, RS.ZWRITEENABLE, 1]), ['less-equal', true]);
         // Without the Z test nothing is written either
         assert.deepEqual(depth([RS.ZENABLE, 0, RS.ZWRITEENABLE, 1]), ['always', false]);
     });
