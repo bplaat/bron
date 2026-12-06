@@ -45,7 +45,6 @@ define_class!(
     struct LayerDelegate;
 
     impl LayerDelegate {
-        // UIKit layer contexts already have a top-left origin, like canvases.
         #[unsafe(method(drawLayer:inContext:))]
         fn _draw_layer(&self, _: *mut Object, context: CGContextRef) { self.paint(context); }
 
@@ -112,6 +111,16 @@ impl LayerDelegate {
         unsafe {
             let bounds: CGRect = msg_send![&*state.layer, bounds];
             let scale: f64 = msg_send![&*state.layer, contentsScale];
+            // Canvases draw top-down, like UIKit layer contexts. On macOS the layer of the
+            // flipped content view shows its contents flipped already, otherwise flip the
+            // bottom-left origin context.
+            #[cfg(target_os = "macos")]
+            let flipped: Bool = msg_send![&*state.layer, contentsAreFlipped];
+            #[cfg(target_os = "macos")]
+            if !flipped.as_bool() {
+                CGContextTranslateCTM(context, 0.0, bounds.size.height);
+                CGContextScaleCTM(context, 1.0, -1.0);
+            }
             state.painting.set(true);
             state.frame.set(Some(Frame {
                 context,
@@ -136,6 +145,12 @@ pub(crate) struct PlatformCanvas {
 
 impl PlatformCanvas {
     pub(crate) fn new(attachment: WindowAttachment) -> Self {
+        #[cfg(target_os = "macos")]
+        let Some(NativeContentHandle::AppKit(view)) = (unsafe { attachment.content_handle() })
+        else {
+            panic!("expected an open AppKit window");
+        };
+        #[cfg(target_os = "ios")]
         let Some(NativeContentHandle::UIKit(view)) = (unsafe { attachment.content_handle() })
         else {
             panic!("expected an open UIKit window");
