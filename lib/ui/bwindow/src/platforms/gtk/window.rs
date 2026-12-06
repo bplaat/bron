@@ -102,7 +102,7 @@ impl PlatformWindow {
             if builder.allow_file_drop {
                 super::file_drop::gtk_connect_file_drop(window.cast(), host.event_sender());
             }
-            let title = CString::new(builder.title.clone()).expect("Can't convert to CString");
+            let title = title_cstring(&builder.title);
             gtk_window_set_title(window, title.as_ptr());
             gtk_window_set_default_size(
                 window,
@@ -263,7 +263,7 @@ impl crate::WindowInterface for PlatformWindow {
     }
 
     fn set_title(&mut self, title: impl AsRef<str>) {
-        let title = CString::new(title.as_ref()).expect("Can't convert to CString");
+        let title = title_cstring(title.as_ref());
         unsafe { gtk_window_set_title(self.0.window, title.as_ptr()) };
     }
 
@@ -374,6 +374,12 @@ impl crate::WindowInterface for PlatformWindow {
     fn gtk_set_progress_bar(&mut self, progress: Option<f32>) {
         update_progress_bar(progress);
     }
+}
+
+/// A title ends at its first NUL like on the other platforms, titles can come from web pages.
+fn title_cstring(title: &str) -> CString {
+    let title = title.split('\0').next().unwrap_or_default();
+    CString::new(title).expect("title without NUL")
 }
 
 extern "C" fn window_on_move(
