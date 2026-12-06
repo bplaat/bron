@@ -179,10 +179,10 @@ impl ThreadPool {
             .name("threadpool-worker".to_string())
             .spawn(move || worker_thread_loop(shared))
             .expect("Failed to spawn worker thread");
-        self.worker_threads
-            .lock()
-            .expect("Mutex lock failed")
-            .push(worker_thread);
+        let mut worker_threads = self.worker_threads.lock().expect("Mutex lock failed");
+        // Idle workers above the minimum exit, forget them so the handles don't pile up.
+        worker_threads.retain(|worker_thread| !worker_thread.is_finished());
+        worker_threads.push(worker_thread);
     }
 
     fn shutdown(&self) {
@@ -385,6 +385,34 @@ mod tests {
 
         release_jobs(&release);
         wait_for_worker_thread_count(&pool, 2);
+
+        // Growing again forgets the handles of the workers that exited.
+        let deadline = Instant::now() + Duration::from_secs(1);
+        while pool
+            .worker_threads
+            .lock()
+            .expect("Mutex lock failed")
+            .iter()
+            .filter(|worker_thread| worker_thread.is_finished())
+            .count()
+            < 4
+        {
+            assert!(Instant::now() < deadline, "Idle workers did not exit");
+            thread::yield_now();
+        }
+        let (lock, _) = &*release;
+        *lock.lock().expect("Mutex lock failed") = false;
+        for _ in 0..3 {
+            pool.execute(blocking_job(started_sender.clone(), Arc::clone(&release)));
+            started_receiver
+                .recv_timeout(Duration::from_secs(1))
+                .expect("Task did not start");
+        }
+        assert_eq!(
+            pool.worker_threads.lock().expect("Mutex lock failed").len(),
+            worker_thread_count(&pool)
+        );
+        release_jobs(&release);
         pool.join();
     }
 
