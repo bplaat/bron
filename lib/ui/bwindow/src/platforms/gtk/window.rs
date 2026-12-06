@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: MIT
  */
 
-use std::ffi::{CString, c_void};
+use std::ffi::{CString, c_int, c_void};
 use std::ptr::{null, null_mut};
 
 use super::content::{Content, release_pointer_lock};
@@ -380,7 +380,7 @@ extern "C" fn window_on_move(
     _window: *mut GtkWindow,
     _allocation: *mut c_void,
     _self: &mut WindowData,
-) -> bool {
+) -> c_int {
     let mut x = 0;
     let mut y = 0;
     unsafe { gtk_window_get_position(_self.window, &mut x, &mut y) };
@@ -388,7 +388,8 @@ extern "C" fn window_on_move(
         _self.window_id,
         WindowEvent::Move(LogicalPoint::new(x as f32, y as f32)),
     ));
-    false
+    // FALSE as a gboolean, let other handlers see the event
+    0
 }
 
 extern "C" fn window_on_resize(
@@ -416,7 +417,7 @@ extern "C" fn window_on_close(
     _window: *mut GtkWindow,
     _event: *mut c_void,
     _self: &mut WindowData,
-) -> bool {
+) -> c_int {
     let request = CloseRequest::new();
     let window = _self.window;
     let host = _self.host.clone();
@@ -441,7 +442,8 @@ extern "C" fn window_on_close(
             unsafe { g_object_unref(window as *mut GObject) };
         },
     );
-    true
+    // TRUE as a gboolean, the window is destroyed by the close request instead
+    1
 }
 
 extern "C" fn window_on_scale_changed(window: *mut GtkWidget, _: *mut c_void, data: &WindowData) {
