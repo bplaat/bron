@@ -383,17 +383,32 @@ impl Request {
 
     /// Get the forwarded client IP address when the direct peer is a trusted proxy.
     ///
-    /// The first valid `X-Forwarded-For` value is preferred over `X-Real-IP`. Forwarding headers
-    /// are ignored unless the direct peer address appears in `trusted_proxies`.
+    /// Proxies append the address they received a request from to `X-Forwarded-For`, so only
+    /// its last address that is not a trusted proxy is the client, earlier values can be forged
+    /// by it. Without that header `X-Real-IP` is used. Forwarding headers are ignored unless the
+    /// direct peer address appears in `trusted_proxies`.
     pub fn ip_from_trusted_proxies(&self, trusted_proxies: &[IpAddr]) -> IpAddr {
         if !trusted_proxies.contains(&self.client_addr.ip()) {
             return self.ip();
         }
-        self.headers
-            .get("X-Forwarded-For")
-            .and_then(|value| value.split(',').next())
-            .or_else(|| self.headers.get("X-Real-IP"))
-            .and_then(|value| value.trim().parse().ok())
+        let forwarded = self
+            .headers
+            .get_all("X-Forwarded-For")
+            .flat_map(|value| value.split(','))
+            .collect::<Vec<_>>();
+        if forwarded.is_empty() {
+            return self
+                .headers
+                .get("X-Real-IP")
+                .and_then(|value| value.trim().parse().ok())
+                .unwrap_or_else(|| self.ip());
+        }
+        forwarded
+            .iter()
+            .rev()
+            .map(|value| value.trim().parse::<IpAddr>())
+            .find(|ip| !ip.as_ref().is_ok_and(|ip| trusted_proxies.contains(ip)))
+            .and_then(Result::ok)
             .unwrap_or_else(|| self.ip())
     }
 
@@ -760,11 +775,34 @@ mod test {
 
     #[test]
     fn test_ip_uses_forwarding_header_from_trusted_proxy() {
-        let request = Request::new().header("X-Forwarded-For", "203.0.113.10, 198.51.100.20");
-
+        let localhost = IpAddr::V4(Ipv4Addr::LOCALHOST);
+        let request = Request::new().header("X-Forwarded-For", "203.0.113.10");
         assert_eq!(
-            request.ip_from_trusted_proxies(&[IpAddr::V4(Ipv4Addr::LOCALHOST)]),
+            request.ip_from_trusted_proxies(&[localhost]),
             "203.0.113.10".parse::<IpAddr>().unwrap()
+        );
+
+        // The client forged the first address, the proxy appended the real one.
+        let request = Request::new().header("X-Forwarded-For", "203.0.113.10, 198.51.100.20");
+        assert_eq!(
+            request.ip_from_trusted_proxies(&[localhost]),
+            "198.51.100.20".parse::<IpAddr>().unwrap()
+        );
+
+        // Addresses of trusted proxies in a proxy chain are skipped.
+        let proxy = "10.0.0.2".parse::<IpAddr>().unwrap();
+        let request = Request::new()
+            .header("X-Forwarded-For", "203.0.113.10, 198.51.100.20, 10.0.0.2")
+            .header("X-Real-IP", "203.0.113.11");
+        assert_eq!(
+            request.ip_from_trusted_proxies(&[localhost, proxy]),
+            "198.51.100.20".parse::<IpAddr>().unwrap()
+        );
+
+        let request = Request::new().header("X-Real-IP", "203.0.113.11");
+        assert_eq!(
+            request.ip_from_trusted_proxies(&[localhost]),
+            "203.0.113.11".parse::<IpAddr>().unwrap()
         );
     }
 
