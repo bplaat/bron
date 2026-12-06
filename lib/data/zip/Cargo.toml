@@ -17,6 +17,12 @@ jiff = { version = "1.0", default-features = false, features = ["tz-system"] }
 
 [dev-dependencies]
 criterion = "0.8"
+libfuzzer-sys = "0.4"
+
+[[test]]
+name = "fuzz_read"
+path = "fuzz/read.rs"
+harness = false
 
 [[bench]]
 name = "zip"
