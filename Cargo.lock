@@ -770,6 +770,7 @@ dependencies = [
  "crc",
  "criterion",
  "deflate",
+ "libfuzzer-sys",
 ]
 
 [[package]]
