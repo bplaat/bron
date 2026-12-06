@@ -71,7 +71,7 @@ unsafe extern "C" {
         bytes_read: *mut usize,
         cancellable: *mut c_void,
         error: *mut *mut GError,
-    ) -> bool;
+    ) -> c_int;
     pub(crate) fn g_memory_input_stream_new_from_bytes(bytes: *mut GBytes) -> *mut GInputStream;
     pub(crate) fn g_object_new(
         object_type: *mut c_void,

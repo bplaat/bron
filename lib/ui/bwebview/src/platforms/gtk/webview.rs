@@ -6,7 +6,7 @@
 
 use std::cell::{Cell, RefCell};
 use std::env;
-use std::ffi::{CStr, CString, c_char, c_void};
+use std::ffi::{CStr, CString, c_char, c_int, c_void};
 use std::ptr::{null, null_mut};
 use std::rc::Rc;
 
@@ -506,11 +506,12 @@ extern "C" fn webview_on_navigation_policy_decision(
     decision: *mut WebKitNavigationPolicyDecision,
     decision_type: i32,
     _self: &WebviewData,
-) -> bool {
+) -> c_int {
     let owner = unsafe { WebviewData::retain(_self) };
     let _self = &*owner;
+    // Returns a gboolean, TRUE when the decision is handled here
     if _self.closed.get() {
-        return false;
+        return 0;
     }
     if decision_type == WEBKIT_POLICY_DECISION_TYPE_NEW_WINDOW_ACTION {
         let request = unsafe { webkit_navigation_policy_decision_get_request(decision) };
@@ -519,9 +520,9 @@ extern "C" fn webview_on_navigation_policy_decision(
         if is_external_url(&uri) {
             bwindow::open_url(&uri);
         }
-        return true;
+        return 1;
     }
-    false
+    0
 }
 
 extern "C" fn webview_on_message_ipc(
@@ -664,7 +665,7 @@ fn webkit_uri_scheme_request_to_http_request(
                             null_mut(),
                             null_mut(),
                         )
-                    };
+                    } != 0;
                     if result || bytes_read == 0 {
                         break;
                     }
@@ -785,14 +786,17 @@ mod tests {
                 g_object_unref(stream.cast());
                 let mut actual = vec![0; expected.len() + 1];
                 let mut bytes_read = 0;
-                assert!(g_input_stream_read_all(
-                    stream,
-                    actual.as_mut_ptr().cast(),
-                    actual.len(),
-                    &mut bytes_read,
-                    null_mut(),
-                    null_mut(),
-                ));
+                assert_ne!(
+                    g_input_stream_read_all(
+                        stream,
+                        actual.as_mut_ptr().cast(),
+                        actual.len(),
+                        &mut bytes_read,
+                        null_mut(),
+                        null_mut(),
+                    ),
+                    0
+                );
                 actual.truncate(bytes_read);
                 assert_eq!(actual, expected);
                 g_object_unref(stream.cast());
