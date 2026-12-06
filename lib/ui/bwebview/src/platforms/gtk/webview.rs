@@ -655,8 +655,9 @@ fn webkit_uri_scheme_request_to_http_request(
                 let mut body_data = Vec::new();
                 let mut bytes_read = 0;
                 let mut buffer = [0u8; 4096];
+                // read_all fills the buffer unless the stream ends or fails
                 loop {
-                    let result = unsafe {
+                    let succeeded = unsafe {
                         g_input_stream_read_all(
                             body,
                             buffer.as_mut_ptr() as *mut c_void,
@@ -666,7 +667,7 @@ fn webkit_uri_scheme_request_to_http_request(
                             null_mut(),
                         )
                     } != 0;
-                    if result || bytes_read == 0 {
+                    if !succeeded {
                         break;
                     }
                     body_data.extend_from_slice(&buffer[..bytes_read]);
