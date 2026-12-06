@@ -79,18 +79,15 @@ impl Sha1 {
     fn finalize_inner(&mut self) -> [u8; 20] {
         let length_bits = self.length * 8;
         let used = self.length as usize % 64;
-        let mut block = [0u8; 64];
-        if used == 0 {
-            block[0] = 0x80;
-        } else {
-            block[..used].copy_from_slice(&self.buffer[..used]);
-            block[used] = 0x80;
-            if used >= 56 {
-                self.process_blocks(core::slice::from_ref(&block));
-                block.fill(0);
-            }
+        self.buffer[used] = 0x80;
+        self.buffer[used + 1..].fill(0);
+        if used >= 56 {
+            let block = self.buffer;
+            self.process_blocks(core::slice::from_ref(&block));
+            self.buffer.fill(0);
         }
-        block[56..].copy_from_slice(&length_bits.to_be_bytes());
+        self.buffer[56..].copy_from_slice(&length_bits.to_be_bytes());
+        let block = self.buffer;
         self.process_blocks(core::slice::from_ref(&block));
         let mut result = [0u8; 20];
         for (i, chunk) in result.chunks_mut(4).enumerate() {
