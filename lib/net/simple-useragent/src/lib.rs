@@ -111,8 +111,16 @@ impl UserAgentParser {
         Self::default()
     }
 
-    /// Parse user agent
+    /// Parse user agent, only its first 512 bytes are matched
     pub fn parse(&self, user_agent: &str) -> UserAgent {
+        // Matching takes time linear in the length for each of the many rules, so cap the
+        // attacker controlled header. Real user agents are shorter.
+        const MAX_LEN: usize = 512;
+        let mut end = user_agent.len().min(MAX_LEN);
+        while !user_agent.is_char_boundary(end) {
+            end -= 1;
+        }
+        let user_agent = &user_agent[..end];
         UserAgent {
             client: self.parse_client(user_agent),
             os: self.parse_os(user_agent),
@@ -226,6 +234,17 @@ impl UserAgentParser {
 #[cfg(test)]
 mod test {
     use super::*;
+
+    #[test]
+    fn test_parser_caps_long_user_agents() {
+        let parser = UserAgentParser::new();
+        let chrome = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like \
+                      Gecko) Chrome/120.0.0.0 Safari/537.36";
+        let long = format!("{chrome} {}", "\u{e9}".repeat(100_000));
+        let user_agent = parser.parse(&long);
+        assert_eq!(user_agent.client.family, "Chrome");
+        assert_eq!(user_agent.os.family, "Windows");
+    }
 
     #[test]
     fn test_parser() {
