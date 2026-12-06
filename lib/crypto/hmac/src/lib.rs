@@ -28,22 +28,8 @@ fn key_block<D: Digest>(key: &[u8]) -> Vec<u8> {
 
 // MARK: hmac
 /// Computes HMAC over `message` with `key` and returns the raw `D::Output` bytes.
-pub fn hmac<D: Digest>(key: &[u8], message: &[u8]) -> D::Output {
-    let mut pad = key_block::<D>(key);
-    for byte in &mut pad {
-        *byte ^= 0x36;
-    }
-    let mut h = D::default();
-    h.update(&pad);
-    h.update(message);
-    let inner = h.finalize_reset();
-
-    for byte in &mut pad {
-        *byte ^= 0x36 ^ 0x5c;
-    }
-    h.update(&pad);
-    h.update(inner.as_ref());
-    h.finalize_reset()
+pub fn hmac<D: Digest + Clone>(key: &[u8], message: &[u8]) -> D::Output {
+    Hmac::<D>::new(key).sign(message)
 }
 
 /// An HMAC key prepared for signing multiple messages.
