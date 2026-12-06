@@ -32,6 +32,8 @@ export interface SamplerState {
     descriptor: GPUSamplerDescriptor;
 }
 
+export type ColorKey = '2d' | 'cube' | null;
+
 export interface Draw {
     type: 'draw';
     version: number;
@@ -39,6 +41,10 @@ export interface Draw {
     pipeline: PipelineState;
     // Flat shading, which takes the colors of a primitive's first vertex
     flat: boolean;
+    colorKey: ColorKey;
+    clipPlanes: number;
+    // Wrapped primitives pull adjacent vertices from the indices before rasterizing
+    wrap: boolean;
     // The word of the draw's uniforms in the batch
     uniform: number;
     textures: (Surface | null)[];

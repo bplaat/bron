@@ -98,14 +98,24 @@ export class Surface {
     paletteAlpha = false;
     // The backend's GPU copy
     texture: object | null = null;
+    keyedCopy: Surface | null = null;
     // Which side wrote last: the CPU's writes still have to reach the GPU copy, or the GPU's the memory
-    cpuNewer = true;
+    private cpuDirty = true;
     gpuNewer = false;
     readback: { fence: number; write: boolean } | null = null;
     // Counts the CPU's writes, a readback doesn't overwrite what the CPU wrote after it started
     writes = 0;
     // The memory of each level, DXT blocks and buffers linear
     areas: Area[];
+
+    get cpuNewer() {
+        return this.cpuDirty;
+    }
+
+    set cpuNewer(dirty: boolean) {
+        this.cpuDirty = dirty;
+        if (dirty && this.keyedCopy) this.keyedCopy.cpuNewer = true;
+    }
 
     constructor(local: number, flags: number, format: number, kind: number, colorKey: number | null, levels: Level[]) {
         this.local = local;
@@ -236,9 +246,19 @@ export class Surfaces {
                 this.byHandle.delete(`${surface.local}:${level.handle}`);
             if (this.bySlocal.get(level.slocal) === surface) this.bySlocal.delete(level.slocal);
         }
+        this.release(surface);
+    }
+
+    private release(surface: Surface) {
         if (surface.texture) this.backend?.destroyTexture(surface);
         surface.texture = null;
+        this.dropKeyedCopy(surface);
         this.all.delete(surface);
+    }
+
+    private dropKeyedCopy(surface: Surface) {
+        if (surface.keyedCopy?.texture) this.backend?.destroyTexture(surface.keyedCopy);
+        surface.keyedCopy = null;
     }
 
     clear() {
@@ -302,9 +322,10 @@ export class Surfaces {
     colorKey(slocal: number, key: number | null) {
         const surface = this.bySlocal.get(slocal);
         if (!surface) return;
+        if (surface.colorKey === key) return;
+        this.dropKeyedCopy(surface);
         surface.colorKey = key;
         surface.flags = key === null ? surface.flags & ~GPU_D3D_COLOR_KEY : surface.flags | GPU_D3D_COLOR_KEY;
-        surface.cpuNewer = true;
     }
 
     find(local: number, handle: number) {
@@ -416,18 +437,35 @@ export class Surfaces {
     }
 
     // The GPU copy, created on first use and uploaded when the CPU wrote last
-    gpuTexture(surface: Surface) {
+    gpuTexture(surface: Surface, keyed = false) {
         const backend = this.backend;
         if (!backend) return null;
+        // The color key mask is a texture of its own, so the sampled color keeps its alpha. It decodes the memory,
+        // which doesn't have what the GPU rendered last: no keying then.
+        if (keyed && surface.gpuNewer) return null;
+        if (keyed && surface.colorKey !== null) {
+            const copy = (surface.keyedCopy ??= new Surface(
+                surface.local,
+                surface.flags,
+                surface.format,
+                surface.kind,
+                surface.colorKey,
+                surface.levels,
+            ));
+            copy.palette = surface.palette;
+            copy.paletteAlpha = surface.paletteAlpha;
+            surface = copy;
+        }
         if (!surface.texture) {
             backend.createTexture(surface);
             surface.cpuNewer = !isDepth(surface.format);
         }
-        if (surface.cpuNewer && !(surface.flags & GPU_D3D_Z_BUFFER)) this.upload(surface, backend);
+        if (surface.cpuNewer && !(surface.flags & GPU_D3D_Z_BUFFER))
+            this.upload(surface, backend, keyed ? surface.colorKey : null);
         return surface.texture;
     }
 
-    private upload(surface: Surface, backend: Backend) {
+    private upload(surface: Surface, backend: Backend, colorKey: number | null) {
         this.uploads++;
         const compressed = backend.compressed && surface.compressible();
         // Levels that can't be read now upload again next time
@@ -451,8 +489,9 @@ export class Surfaces {
                         width,
                         height,
                         this.palette(surface),
-                        surface.colorKey,
+                        colorKey,
                         surface.paletteAlpha,
+                        colorKey !== null,
                     );
             // The levels of the faces of a cube map one after the other
             backend.write(surface, i % surface.mips, Math.floor(i / surface.mips), pixels, width, height);

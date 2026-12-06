@@ -10,6 +10,7 @@
 // stages that the draw's uniforms select. Only blending, depth, stencil, culling and the topology remain pipeline state.
 // Pretransformed vertices (XYZRHW) skip the vertex part, the runtime did it.
 
+import type { Kind } from './dp2.ts';
 import {
     CMP,
     color,
@@ -167,9 +168,6 @@ const U = {
 };
 // One draw's uniforms in the buffer, at the alignment of dynamic offsets
 export const UNIFORM_BYTES = 3584;
-// The stages that can sample cube maps, WebGPU's 16 sampled textures leave room for four
-export const CUBE_STAGES = 4;
-
 // Bits of the first control word
 export const F = {
     TRANSFORMED: 1,
@@ -182,11 +180,15 @@ export const F = {
     FOG_W: 128,
     RANGE_FOG: 256,
     FLAT: 512,
-    COLOR_KEY: 1024,
     TWEEN: 2048,
 };
 // Bits of the point word, controls2.y
 export const P = { POINTS: 1, SPRITE: 2, SCALE: 4 };
+
+export function textureWrap(state: State, stage: number) {
+    const set = state.stage(stage, TSS.TEXCOORDINDEX) & 0xffff;
+    return set < STAGES ? state.rs[RS.WRAP0 + set] & 15 : 0;
+}
 
 // A stage's operation and arguments 0 to 2. Like Wine, an operation that reads the texture of a stage without one
 // selects the current color instead.
@@ -265,12 +267,13 @@ export function fillUniforms(
     strides: number[],
     textures: StageTexture[],
     target: Target,
-    points: boolean,
+    kind: Kind,
     firstIndex: number,
 ) {
     const rs = state.rs;
     const rsf = state.rsFloat;
     const transformed = input.transformed;
+    const points = kind === 'point';
     const view = state.transform(2);
     const projection = state.transform(3);
     const worldView = multiply(state.transform(1), view);
@@ -320,6 +323,7 @@ export function fillUniforms(
     );
 
     let count = 0;
+    let wrap = false;
     for (let i = 0; i < STAGES; i++) {
         const colorOp = state.stage(i, TSS.COLOROP);
         if (colorOp === TOP.DISABLE || colorOp === 0) break;
@@ -347,9 +351,9 @@ export function fillUniforms(
         u32[s + 1] = alpha[0] | ((alpha[2] & 0xff) << 8) | ((alpha[3] & 0xff) << 16);
         u32[s + 2] =
             ((index & 0xff) | (texgen << 8) | ((flags & 0xff) << 16) | (flags & TTFF_PROJECTED ? 1 << 24 : 0)) >>> 0;
-        // Without COLORKEYENABLE the keyed texels of a format without alpha are opaque again
-        const opaque = textures[i]?.keyed && !textures[i]?.alpha && !rs[RS.COLORKEYENABLE];
-        u32[s + 3] = (present ? 1 : 0) | (textures[i]?.rgba ? 2 : 0) | (opaque ? 4 : 0);
+        const wrapMask = !points && present ? textureWrap(state, i) : 0;
+        wrap ||= wrapMask !== 0;
+        u32[s + 3] = (present ? 1 : 0) | (textures[i]?.rgba ? 2 : 0) | (wrapMask << 4);
         u32.set(
             [color[1] & 0xff, alpha[1] & 0xff, state.stage(i, TSS.RESULTARG) & 0xf, textures[i]?.cube ? 1 : 0],
             at + U.stages2 + i * 4,
@@ -388,7 +392,6 @@ export function fillUniforms(
         bit(projection[11] !== 0 || (transformed && (state.wrange[0] !== 1 || state.wrange[1] !== 1)), F.FOG_W) |
         bit(rs[RS.RANGEFOGENABLE], F.RANGE_FOG) |
         bit(rs[RS.SHADEMODE] === SHADE.FLAT, F.FLAT) |
-        bit(rs[RS.COLORKEYENABLE] && textures[0]?.keyed, F.COLOR_KEY) |
         bit(!transformed && blend === VBF_TWEENING, F.TWEEN);
     const alphaFunc = rs[RS.ALPHATESTENABLE] ? rs[RS.ALPHAFUNC] || CMP.ALWAYS : CMP.ALWAYS;
     const vertexFog = fog && !transformed ? rs[RS.FOGVERTEXMODE] & 15 : FOG.NONE;
@@ -421,10 +424,11 @@ export function fillUniforms(
                 bit(points && rs[RS.POINTSPRITEENABLE], P.SPRITE) |
                 bit(points && !transformed && rs[RS.POINTSCALEENABLE], P.SCALE),
             firstIndex,
-            0,
+            wrap ? (kind === 'line' ? 2 : 3) : 0,
         ],
         at + U.controls2,
     );
+    return wrap;
 }
 
 const MAX_POINT_SIZE = 64;

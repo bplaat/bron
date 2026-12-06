@@ -15,6 +15,7 @@ import {
     D3D_SURFACE_HEADER_WORDS,
     GPU_D3D_CUBE,
     GPU_D3D_TEXTURE,
+    GPU_FORMAT_ARGB8888,
     GPU_FORMAT_P8,
     GPU_FORMAT_RGB565,
     GPU_FORMAT_XRGB8888,
@@ -30,6 +31,38 @@ const register = (target: Surfaces, flags: number, format: number, first: number
 
 describe('Direct3D surfaces', () => {
     const area = (address: number, rowBytes: number, rows: number) => ({ address, rowBytes, rows, pitch: 4096 });
+
+    test('keyed and ordinary GPU copies keep their own alpha across uploads', () => {
+        const target = surfaces();
+        const uploads: number[] = [];
+        const vram = target.cpu.devices.vga.svga_memory;
+        vram.set([0x33, 0x22, 0x11, 0x80]);
+        assert.ok(register(target, GPU_D3D_TEXTURE, GPU_FORMAT_ARGB8888, [0, 4, 1, 1]));
+        target.colorKey(1, 0x80112233);
+        const [surface] = target.all;
+        target.backend = {
+            createTexture(surface: { texture: object | null }) {
+                surface.texture = {};
+            },
+            write(_surface: unknown, _mip: number, _face: number, pixels: Uint8Array) {
+                uploads.push(pixels[3]);
+            },
+        } as unknown as Backend;
+        const plain = target.gpuTexture(surface);
+        const keyed = target.gpuTexture(surface, true);
+        assert.notEqual(plain, keyed);
+        assert.deepEqual(uploads, [128, 0]);
+        vram[3] = 255;
+        vram[2] ^= 1;
+        target.cpuWrote(area(0, 4, 1));
+        assert.equal(target.gpuTexture(surface, true), keyed);
+        assert.equal(target.gpuTexture(surface), plain);
+        assert.deepEqual(uploads, [128, 0, 255, 255]);
+        // What the GPU rendered last isn't in the memory the mask decodes
+        surface.gpuNewer = true;
+        assert.equal(target.gpuTexture(surface, true), null);
+        assert.equal(target.gpuTexture(surface), plain);
+    });
 
     test('registrations carry the header the driver writes', () => {
         assert.equal(

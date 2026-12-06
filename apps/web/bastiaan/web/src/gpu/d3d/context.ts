@@ -22,11 +22,11 @@ import {
 } from './dp2.ts';
 import { bytesPerPixel, hasAlpha, hasStencil, isDxt, spanBytes } from './formats.ts';
 import {
-    CUBE_STAGES,
     declarationInput,
     fillUniforms,
     fvfInput,
     MAX_STREAMS,
+    textureWrap,
     UNIFORM_BYTES,
     type StageTexture,
     type VertexInput,
@@ -459,10 +459,9 @@ export class Context {
         const samplers: SamplerState[] = [];
         for (let i = 0; i < STAGES; i++) {
             let texture = this.surface(state.stage(i, TSS.TEXTUREMAP));
-            // A surface can't be sampled while it is the render target, cube maps only on the first stages
+            // A surface can't be sampled while it is the render target
             const cube = texture !== null && (texture.flags & GPU_D3D_CUBE) !== 0;
-            if (texture === target || (texture && !(texture.flags & GPU_D3D_TEXTURE)) || (cube && i >= CUBE_STAGES))
-                texture = null;
+            if (texture === target || (texture && !(texture.flags & GPU_D3D_TEXTURE))) texture = null;
             textures.push(texture);
             stageTextures.push({
                 present: texture !== null,
@@ -481,7 +480,7 @@ export class Context {
             viewport: [vx, vy, vw, vh] as [number, number, number, number],
         };
         const [floats, words] = [this.uniformWords.floats, this.uniformWords.data];
-        fillUniforms(
+        const wrap = fillUniforms(
             floats,
             words,
             uniform,
@@ -491,7 +490,7 @@ export class Context {
             strides,
             stageTextures,
             frame,
-            kind === 'point',
+            kind,
             firstIndex,
         );
         const [zmin, zmax] = transformed ? [0, 1] : state.zrange;
@@ -501,6 +500,10 @@ export class Context {
             streams,
             pipeline: this.pipelineState(kind, target, pass.zbuffer),
             flat: state.rs[RS.SHADEMODE] === SHADE.FLAT,
+            colorKey:
+                state.rs[RS.COLORKEYENABLE] && stageTextures[0].keyed ? (stageTextures[0].cube ? 'cube' : '2d') : null,
+            clipPlanes: transformed ? 0 : state.rs[RS.CLIPPLANEENABLE] & 0x3f,
+            wrap,
             uniform,
             textures,
             samplers,
@@ -530,10 +533,11 @@ export class Context {
         const min = !anisotropic && minify <= 1 ? 'nearest' : 'linear';
         const levels = texture?.mipLevels ?? 1;
         const base = Math.min(s(TSS.MAXMIPLEVEL), levels - 1);
+        const wrap = textureWrap(this.state, stage);
         const descriptor: GPUSamplerDescriptor = {
-            addressModeU: ADDRESS[Math.min(Math.max(s(TSS.ADDRESSU), 1), 5) - 1],
-            addressModeV: ADDRESS[Math.min(Math.max(s(TSS.ADDRESSV), 1), 5) - 1],
-            addressModeW: ADDRESS[Math.min(Math.max(s(TSS.ADDRESSW) || 1, 1), 5) - 1],
+            addressModeU: wrap & 1 ? 'repeat' : ADDRESS[Math.min(Math.max(s(TSS.ADDRESSU), 1), 5) - 1],
+            addressModeV: wrap & 2 ? 'repeat' : ADDRESS[Math.min(Math.max(s(TSS.ADDRESSV), 1), 5) - 1],
+            addressModeW: wrap & 4 ? 'repeat' : ADDRESS[Math.min(Math.max(s(TSS.ADDRESSW) || 1, 1), 5) - 1],
             magFilter: mag,
             minFilter: min,
             mipmapFilter: anisotropic || mip >= 2 ? 'linear' : 'nearest',
