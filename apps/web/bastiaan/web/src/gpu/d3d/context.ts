@@ -10,7 +10,16 @@
 import { writeLinear } from '../../guest-memory.ts';
 import { GPU_D3D_CUBE, GPU_D3D_RENDER_TARGET, GPU_D3D_TEXTURE } from '../protocol.ts';
 import { ColorWrite, type Backend, type Pass, type PipelineState, type SamplerState } from './backends/backend.ts';
-import { decode as decodeDp2, Indices, primitives, type Kind, type Rect, type Sink, type StateBlocks } from './dp2.ts';
+import {
+    decode as decodeDp2,
+    fanEdges,
+    Indices,
+    primitives,
+    type Kind,
+    type Rect,
+    type Sink,
+    type StateBlocks,
+} from './dp2.ts';
 import { bytesPerPixel, hasAlpha, hasStencil, isDxt, spanBytes } from './formats.ts';
 import {
     CUBE_STAGES,
@@ -249,7 +258,7 @@ export class Context {
                 this.state.version++;
             },
             setIndices: (handle, stride) => (this.indices = { handle, stride }),
-            draw: (type, start, count, bytes) => this.draw(type, start, count, bytes),
+            draw: (type, start, count, bytes, edges) => this.draw(type, start, count, bytes, edges),
             drawIndexed: (type, base, start, count, bytes) => this.drawIndexed(type, base, start, count, bytes),
             bufferBlt: (dst, src, offset, srcOffset, size) => {
                 this.flush();
@@ -349,13 +358,15 @@ export class Context {
     }
 
     // D3DHAL_DP2DRAWPRIMITIVE(2): vertices from the first one on, by index or byte offset of stream 0
-    private draw(type: number, start: number, count: number, bytes: boolean) {
+    private draw(type: number, start: number, count: number, bytes: boolean, edges?: number) {
         const input = this.vertexInput();
         if (!input) return;
         const strides = this.strides(input);
         const first = bytes ? Math.floor(start / (strides[0] || 1)) : start;
         this.scratch.reset();
-        const kind = primitives(type, count, (i) => first + i, this.scratch);
+        const wireframe = edges !== undefined && this.state.rs[RS.FILLMODE] === FILL.WIREFRAME;
+        if (wireframe) fanEdges(count, edges, first, this.scratch);
+        const kind = wireframe ? 'line' : primitives(type, count, (i) => first + i, this.scratch);
         const indices = this.scratch.view().slice();
         const firstWords = kind && this.streamWords(input, this.streams, strides, indices);
         if (kind && firstWords) this.primitives(kind, indices, input, firstWords, strides);

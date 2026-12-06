@@ -21,7 +21,7 @@ import {
     type Sink,
     type StateBlocks,
 } from '../../../src/gpu/d3d/dp2.ts';
-import { RS, State, TOP, TSS } from '../../../src/gpu/d3d/state.ts';
+import { FILL, RS, State, TOP, TSS } from '../../../src/gpu/d3d/state.ts';
 import { Commands, TBLEND } from './helpers.ts';
 
 // A sink that records what the decoder hands on
@@ -67,6 +67,23 @@ function session(state = new State()) {
 }
 
 describe('DrawPrimitives2', () => {
+    test('wireframe honors triangle edge flags and omits internal fan edges', () => {
+        const commands = new Commands()
+            .states(RS.FILLMODE, FILL.WIREFRAME)
+            .op(OP.INDEXEDTRIANGLELIST, 1)
+            .u16(3)
+            .u16(4)
+            .u16(5)
+            .u16(0x500)
+            .op(OP.TRIANGLEFAN_IMM, 2)
+            .u32(0b1101);
+        for (let word = 0; word < 16; word++) commands.u32(0);
+        assert.deepEqual(run(commands).calls, [
+            ['primitives', 'line', [3, 4, 5, 3], null],
+            ['primitives', 'line', [0, 1, 2, 3, 3, 0], 64],
+        ]);
+    });
+
     test('primitives keep the winding of strips and turn fans around their first vertex', () => {
         const out = new Indices();
         assert.equal(
