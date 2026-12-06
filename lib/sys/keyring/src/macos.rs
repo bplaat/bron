@@ -26,6 +26,8 @@ const ERR_SEC_ITEM_NOT_FOUND: OsStatus = -25_300;
 #[link(name = "CoreFoundation", kind = "framework")]
 unsafe extern "C" {
     static kCFBooleanTrue: CfTypeRef;
+    static kCFTypeDictionaryKeyCallBacks: [usize; 6];
+    static kCFTypeDictionaryValueCallBacks: [usize; 5];
 
     fn CFStringCreateWithBytes(
         allocator: *const c_void,
@@ -86,15 +88,16 @@ impl OwnedCf {
 
     fn dictionary(entries: &[(CfTypeRef, CfTypeRef)]) -> Result<Self> {
         let (keys, values): (Vec<_>, Vec<_>) = entries.iter().copied().unzip();
-        // SAFETY: both arrays contain `entries.len()` valid object pointers and are copied by Core Foundation.
+        // SAFETY: both arrays contain `entries.len()` valid objects, which the dictionary
+        // retains and compares like Core Foundation objects.
         let object = unsafe {
             CFDictionaryCreate(
                 null(),
                 keys.as_ptr(),
                 values.as_ptr(),
                 entries.len() as CfIndex,
-                null(),
-                null(),
+                (&raw const kCFTypeDictionaryKeyCallBacks).cast(),
+                (&raw const kCFTypeDictionaryValueCallBacks).cast(),
             )
         };
         Self::from_created(object, "create Keychain query")
