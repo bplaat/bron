@@ -11,6 +11,17 @@ workspace = true
 
 [dev-dependencies]
 criterion = "0.8"
+libfuzzer-sys = "0.4"
+
+[[test]]
+name = "fuzz_decompress"
+path = "fuzz/decompress.rs"
+harness = false
+
+[[test]]
+name = "fuzz_roundtrip"
+path = "fuzz/roundtrip.rs"
+harness = false
 
 [[bench]]
 name = "deflate"
