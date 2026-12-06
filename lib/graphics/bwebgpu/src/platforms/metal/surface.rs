@@ -24,12 +24,19 @@ impl Surface {
         attachment: &bwindow::WindowAttachment,
         _: &mut Option<Factory>,
     ) -> Result<Self> {
+        #[cfg(target_os = "macos")]
         let Some(bwindow::NativeContentHandle::AppKit(view)) =
             (unsafe { attachment.content_handle() })
         else {
             return Err(Error("Metal requires an AppKit window".into()));
         };
-        // AppKit layer operations must run on the main thread.
+        #[cfg(target_os = "ios")]
+        let Some(bwindow::NativeContentHandle::UIKit(view)) =
+            (unsafe { attachment.content_handle() })
+        else {
+            return Err(Error("Metal requires a UIKit content view".into()));
+        };
+        // AppKit and UIKit layer operations must run on the main thread.
         let is_main_thread: Bool = unsafe { msg_send![class!(NSThread), isMainThread] };
         if !is_main_thread.as_bool() {
             return Err(Error(
@@ -60,12 +67,17 @@ impl Surface {
     pub(crate) fn size(&self) -> (u32, u32) {
         unsafe {
             let bounds: Rect = msg_send![&*self.view, bounds];
-            let window: *mut AnyObject = msg_send![&*self.view, window];
-            let scale: f64 = if window.is_null() {
-                1.0
-            } else {
-                msg_send![window, backingScaleFactor]
+            #[cfg(target_os = "macos")]
+            let scale: f64 = {
+                let window: *mut AnyObject = msg_send![&*self.view, window];
+                if window.is_null() {
+                    1.0
+                } else {
+                    msg_send![window, backingScaleFactor]
+                }
             };
+            #[cfg(target_os = "ios")]
+            let scale: f64 = msg_send![&*self.layer, contentsScale];
             (
                 (bounds.size.width * scale).round().max(0.0) as u32,
                 (bounds.size.height * scale).round().max(0.0) as u32,
