@@ -27,6 +27,12 @@ serde_yaml = "0.9.34"
 
 [dev-dependencies]
 criterion = "0.8"
+libfuzzer-sys = "0.4"
+
+[[test]]
+name = "fuzz_parse"
+path = "fuzz/parse.rs"
+harness = false
 
 [[bench]]
 name = "simple-useragent"

@@ -1490,6 +1490,7 @@ name = "simple-useragent"
 version = "0.1.4"
 dependencies = [
  "criterion",
+ "libfuzzer-sys",
  "regex",
  "serde",
  "serde_yaml",
