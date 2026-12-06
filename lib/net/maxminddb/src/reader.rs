@@ -115,7 +115,13 @@ impl<S: AsRef<[u8]>> Reader<S> {
             if record > node_count {
                 // This is a pointer into the data section.
                 // Pointer values within the data section are relative to the data section start.
-                let data_record_offset = record - node_count - 16;
+                // Records pointing into the 16 byte separator are invalid.
+                let data_record_offset =
+                    (record - node_count).checked_sub(16).ok_or_else(|| {
+                        MaxMindDbError::InvalidDatabase(
+                            "record points into the separator".to_string(),
+                        )
+                    })?;
                 let data_section = &data[self.data_offset..];
                 let (value, _) = decode_value_at(data_section, data_record_offset)?;
                 return Ok(LookupResult {
