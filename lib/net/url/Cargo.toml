@@ -8,3 +8,11 @@ repository.workspace = true
 
 [lints]
 workspace = true
+
+[dev-dependencies]
+libfuzzer-sys = "0.4"
+
+[[test]]
+name = "fuzz_parse"
+path = "fuzz/parse.rs"
+harness = false
