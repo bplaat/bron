@@ -210,42 +210,33 @@ pub fn local_ip() -> Result<IpAddr, Error> {
                 ) -> u32;
             }
 
-            // First call to get the required buffer size
-            let mut buffer_size: u32 = 0;
-            // SAFETY: null adapter_addresses pointer is valid for the size-query call; all other arguments are correct constants.
-            let result = unsafe {
-                GetAdaptersAddresses(
-                    AF_UNSPEC,
-                    GAA_FLAG_SKIP_ANYCAST | GAA_FLAG_SKIP_MULTICAST | GAA_FLAG_SKIP_DNS_SERVER,
-                    std::ptr::null_mut(),
-                    std::ptr::null_mut(),
-                    &mut buffer_size,
-                )
-            };
-            if result != ERROR_BUFFER_OVERFLOW && result != NO_ERROR {
-                return Err(Error::StrategyError(
-                    std::io::Error::from_raw_os_error(result as i32).to_string(),
-                ));
+            // The adapter list can grow between the size query and the copy, so retry. A u64
+            // buffer is aligned for the adapter structures.
+            let mut buffer_size: u32 = 15 * 1024;
+            let mut buffer: Vec<u64>;
+            loop {
+                buffer = vec![0; (buffer_size as usize).div_ceil(size_of::<u64>())];
+                // SAFETY: buffer is writable for buffer_size bytes and aligned for the adapters.
+                let result = unsafe {
+                    GetAdaptersAddresses(
+                        AF_UNSPEC,
+                        GAA_FLAG_SKIP_ANYCAST | GAA_FLAG_SKIP_MULTICAST | GAA_FLAG_SKIP_DNS_SERVER,
+                        std::ptr::null_mut(),
+                        buffer.as_mut_ptr().cast(),
+                        &mut buffer_size,
+                    )
+                };
+                match result {
+                    NO_ERROR => break,
+                    ERROR_BUFFER_OVERFLOW => {}
+                    error => {
+                        return Err(Error::StrategyError(
+                            std::io::Error::from_raw_os_error(error as i32).to_string(),
+                        ));
+                    }
+                }
             }
-
-            // Second call to get the actual data
-            let mut buffer: Vec<u8> = vec![0u8; buffer_size as usize];
-            let adapter_addresses = buffer.as_mut_ptr() as *mut IP_ADAPTER_ADDRESSES;
-            // SAFETY: buffer is sized to buffer_size bytes as reported by the previous call; adapter_addresses points into it.
-            let result = unsafe {
-                GetAdaptersAddresses(
-                    AF_UNSPEC,
-                    GAA_FLAG_SKIP_ANYCAST | GAA_FLAG_SKIP_MULTICAST | GAA_FLAG_SKIP_DNS_SERVER,
-                    std::ptr::null_mut(),
-                    adapter_addresses,
-                    &mut buffer_size,
-                )
-            };
-            if result != NO_ERROR {
-                return Err(Error::StrategyError(
-                    std::io::Error::from_raw_os_error(result as i32).to_string(),
-                ));
-            }
+            let adapter_addresses = buffer.as_mut_ptr().cast::<IP_ADAPTER_ADDRESSES>();
 
             // Iterate through adapters
             let mut current_adapter = adapter_addresses;
