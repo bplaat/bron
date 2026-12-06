@@ -22,6 +22,12 @@ xmlparser = { version = "0.13.6", optional = true }
 [dev-dependencies]
 criterion = "0.8"
 image = { path = "../image", default-features = false, features = ["png"] }
+libfuzzer-sys = "0.4"
+
+[[test]]
+name = "fuzz_decode"
+path = "fuzz/decode.rs"
+harness = false
 
 [[bench]]
 name = "vector"

@@ -1701,6 +1701,7 @@ dependencies = [
  "criterion",
  "gzip",
  "image",
+ "libfuzzer-sys",
  "xmlparser",
 ]
 
