@@ -4,7 +4,16 @@
  * SPDX-License-Identifier: MIT
  */
 
+import { mkdirSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { defineConfig, devices } from '@playwright/test';
+
+// FIXME: macOS 27 denies Firefox its ~/Library/Application Support/Firefox folder, which it reads
+// even with its own profile, so it gets a reused stand-in home there.
+// https://github.com/microsoft/playwright/issues/42768
+const firefoxHome = join(tmpdir(), 'playwright-firefox-home');
+if (process.platform === 'darwin') mkdirSync(firefoxHome, { recursive: true });
 
 // Vite listens on a free port, which the webServer wait below reads from its output
 const boundPort = process.env.PLAATUI_TEST_PORT;
@@ -25,7 +34,16 @@ export default defineConfig({
     },
     projects: [
         { name: 'chromium', use: { ...devices['Desktop Chrome'] } },
-        { name: 'firefox', use: { ...devices['Desktop Firefox'] } },
+        {
+            name: 'firefox',
+            use: {
+                ...devices['Desktop Firefox'],
+                launchOptions:
+                    process.platform === 'darwin'
+                        ? { env: { ...process.env, CFFIXED_USER_HOME: firefoxHome } }
+                        : undefined,
+            },
+        },
         { name: 'webkit', use: { ...devices['Desktop Safari'] } },
     ],
     webServer: {
