@@ -121,6 +121,48 @@ impl From<Error> for std::io::Error {
 }
 
 // MARK: Fill
+#[cfg(all(
+    unix,
+    not(any(
+        target_os = "macos",
+        target_os = "ios",
+        target_os = "openbsd",
+        target_os = "wii",
+        target_os = "wiiu",
+    ))
+))]
+type GetrandomFn = unsafe extern "C" fn(*mut u8, usize, u32) -> isize;
+
+/// Fill the whole buffer with getrandom, which may return fewer bytes or be interrupted.
+#[cfg(all(
+    unix,
+    not(any(
+        target_os = "macos",
+        target_os = "ios",
+        target_os = "openbsd",
+        target_os = "wii",
+        target_os = "wiiu",
+    ))
+))]
+#[allow(unsafe_code)]
+fn fill_getrandom(getrandom: GetrandomFn, mut buf: &mut [u8]) -> std::io::Result<()> {
+    while !buf.is_empty() {
+        // SAFETY: buf is a valid mutable byte slice; getrandom has the GetrandomFn signature.
+        let n = unsafe { getrandom(buf.as_mut_ptr(), buf.len(), 0) };
+        match n {
+            1.. => buf = &mut buf[n as usize..],
+            -1 => {
+                let error = std::io::Error::last_os_error();
+                if error.kind() != std::io::ErrorKind::Interrupted {
+                    return Err(error);
+                }
+            }
+            _ => return Err(std::io::Error::other("getrandom returned no bytes")),
+        }
+    }
+    Ok(())
+}
+
 /// Fill buffer with crypto random bytes
 #[allow(unsafe_code)]
 pub fn fill(buf: &mut [u8]) -> Result<(), Error> {
@@ -161,24 +203,9 @@ pub fn fill(buf: &mut [u8]) -> Result<(), Error> {
             unsafe extern "C" {
                 fn getrandom(buf: *mut u8, buflen: usize, flags: u32) -> isize;
             }
-            let mut buf = buf;
-            while !buf.is_empty() {
-                // SAFETY: buf is a valid mutable byte slice.
-                let n = unsafe { getrandom(buf.as_mut_ptr(), buf.len(), 0) };
-                match n {
-                    1.. => buf = &mut buf[n as usize..],
-                    -1 => {
-                        let error = std::io::Error::last_os_error();
-                        if error.kind() != std::io::ErrorKind::Interrupted {
-                            return Err(Error::from_io(&error));
-                        }
-                    }
-                    _ => return Err(Error::UNEXPECTED),
-                }
-            }
+            fill_getrandom(getrandom, buf).map_err(|error| Error::from_io(&error))?;
         }
         unix => {
-            type GetrandomFn = unsafe extern "C" fn(*mut u8, usize, u32) -> isize;
             fn resolve_getrandom() -> Option<GetrandomFn> {
                 const RTLD_DEFAULT: *mut std::ffi::c_void = std::ptr::null_mut();
                 unsafe extern "C" {
@@ -199,12 +226,19 @@ pub fn fill(buf: &mut [u8]) -> Result<(), Error> {
             static GETRANDOM: std::sync::LazyLock<Option<GetrandomFn>> =
                 std::sync::LazyLock::new(resolve_getrandom);
             if let Some(getrandom) = *GETRANDOM {
-                // SAFETY: buf is a valid mutable byte slice; getrandom was resolved and has the correct signature.
-                let n = unsafe { getrandom(buf.as_mut_ptr(), buf.len(), 0) };
-                if n >= 0 && n as usize == buf.len() {
-                    return Ok(());
+                match fill_getrandom(getrandom, buf) {
+                    Ok(()) => return Ok(()),
+                    // Only an unavailable syscall falls back: ENOSYS on old kernels, EPERM from seccomp
+                    Err(error)
+                        if !matches!(
+                            error.kind(),
+                            std::io::ErrorKind::Unsupported | std::io::ErrorKind::PermissionDenied
+                        ) =>
+                    {
+                        return Err(Error::from_io(&error));
+                    }
+                    Err(_) => {}
                 }
-                // Fall through to /dev/urandom if getrandom fails or returns ENOSYS
             }
 
             use std::io::Read;
