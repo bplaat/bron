@@ -213,6 +213,13 @@ impl<F: ?Sized> RcBlock<F> {
     where
         Closure: IntoBlock<'f, A, R, Dyn = F>,
     {
+        // _Block_copy moves the block to a malloc allocation, which is only 16 byte aligned.
+        const {
+            assert!(
+                align_of::<RcBlockInner<Closure>>() <= 16,
+                "block closures must not need more than 16 byte alignment"
+            );
+        }
         let stack = RcBlockInner {
             block: Block {
                 // SAFETY: `_NSConcreteStackBlock` is a valid extern static exported by
