@@ -1661,6 +1661,7 @@ name = "uuid"
 version = "1.29.0+patch"
 dependencies = [
  "getrandom 0.4.3+patch",
+ "libfuzzer-sys",
  "serde",
  "serde_json",
 ]
