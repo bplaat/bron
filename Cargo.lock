@@ -192,6 +192,7 @@ dependencies = [
  "bitflags",
  "bsql_derive",
  "jiff",
+ "libfuzzer-sys",
  "libsqlite3-sys",
  "rustls",
  "rustls-graviola",

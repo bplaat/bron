@@ -36,6 +36,7 @@ uuid = { version = "1.29", optional = true }
 [dev-dependencies]
 anyhow = "1.0"
 jiff = { version = "1.0", default-features = false, features = ["std"] }
+libfuzzer-sys = "0.4"
 uuid = { version = "1.29", features = ["v7"] }
 
 [[example]]
@@ -77,3 +78,9 @@ required-features = ["derive", "sqlite", "uuid"]
 [[example]]
 name = "tuples"
 required-features = ["sqlite"]
+
+[[test]]
+name = "fuzz_fts_query"
+path = "fuzz/fts_query.rs"
+harness = false
+required-features = ["sqlite-fts5"]
