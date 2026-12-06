@@ -536,19 +536,20 @@ pub fn upgrade(request: &Request, handler: impl FnOnce(WebSocket) + Send + 'stat
         .headers
         .get("Sec-WebSocket-Version")
         .is_some_and(|v| v == "13");
-    let key = request.headers.get("Sec-WebSocket-Key");
-
-    if !upgrade_ok || !connection_ok || !version_ok || key.is_none() {
+    // The key is a base64 encoded random 16 byte value
+    let key = request.headers.get("Sec-WebSocket-Key").filter(|key| {
+        BASE64_STANDARD
+            .decode(key)
+            .is_ok_and(|nonce| nonce.len() == 16)
+    });
+    let (true, true, true, Some(key)) = (upgrade_ok, connection_ok, version_ok, key) else {
         return Response::with_status(Status::BadRequest).body("400 Bad Request");
-    }
+    };
 
     let mut res = Response::with_status(Status::SwitchingProtocols)
         .header("Upgrade", "websocket")
         .header("Connection", "Upgrade");
-    res = res.header(
-        "Sec-WebSocket-Accept",
-        accept_key(key.expect("checked above")),
-    );
+    res = res.header("Sec-WebSocket-Accept", accept_key(key));
     res = res.takeover(|reader| {
         let read_buffer = reader.buffer().to_vec();
         if let Ok(websocket) =
@@ -955,6 +956,19 @@ mod test {
             res.headers.get("Sec-WebSocket-Accept").unwrap(),
             "s3pPLMBiTxaQ9kYGzzhZRbK+xOo="
         );
+    }
+
+    #[test]
+    fn test_upgrade_invalid_key_returns_bad_request() {
+        for key in ["not base64!", "c2hvcnQ=", "dGhlIHNhbXBsZSBub25jZSE="] {
+            let req = Request::new()
+                .header("Upgrade", "websocket")
+                .header("Connection", "Upgrade")
+                .header("Sec-WebSocket-Version", "13")
+                .header("Sec-WebSocket-Key", key);
+            let res = upgrade(&req, |_ws| {});
+            assert_eq!(res.status, Status::BadRequest, "key: {key}");
+        }
     }
 
     #[test]
