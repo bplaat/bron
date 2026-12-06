@@ -41,7 +41,7 @@ pub struct SocketAddress {
     pub padding: [u8; 8],
 }
 
-#[repr(C)]
+#[repr(transparent)]
 #[derive(Clone, Copy)]
 pub struct NNResult {
     pub value: i32,
