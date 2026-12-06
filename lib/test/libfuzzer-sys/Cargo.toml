@@ -1,0 +1,10 @@
+[package]
+name = "libfuzzer-sys"
+version = "0.4.10+patch"
+authors.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[lints]
+workspace = true

@@ -1,1 +1,3 @@
 * text=auto eol=lf
+# Fuzz corpora are raw inputs, keep their bytes and line endings exact
+**/fuzz/corpus/** -text

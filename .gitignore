@@ -16,3 +16,4 @@ config.json
 !GeoLite2-City-Test.mmdb
 frame.png
 *.exe
+**/fuzz/artifacts/

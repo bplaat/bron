@@ -224,6 +224,7 @@ Most of these libraries are intended primarily for personal use, but can still b
 **Testing**
 
 - [criterion](lib/test/criterion) A minimal replacement for the [criterion](https://crates.io/crates/criterion) crate
+- [libfuzzer-sys](lib/test/libfuzzer-sys) A minimal replacement for the [libfuzzer-sys](https://crates.io/crates/libfuzzer-sys) crate
 - [trybuild](lib/test/trybuild) A minimal replacement for the [trybuild](https://crates.io/crates/trybuild) crate
 
 ## Getting Started

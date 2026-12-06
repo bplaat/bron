@@ -67,6 +67,7 @@ hmac = { path = "lib/crypto/hmac" }
 jiff = { path = "lib/data/jiff" }
 jni = { path = "lib/sys/jni" }
 keyring = { path = "lib/sys/keyring" }
+libfuzzer-sys = { path = "lib/test/libfuzzer-sys" }
 libsqlite3-sys = { path = "lib/data/libsqlite3-sys" }
 local-ip-address = { path = "lib/net/local-ip-address" }
 maxminddb = { path = "lib/net/maxminddb" }
@@ -103,6 +104,17 @@ lto = "thin"
 strip = true
 panic = "abort"
 overflow-checks = false
+
+# Fast fuzzing that still catches overflows and debug assertions, and unwinds panics
+[profile.fuzz]
+inherits = "release"
+opt-level = 3
+lto = false
+strip = false
+debug = "line-tables-only"
+panic = "unwind"
+debug-assertions = true
+overflow-checks = true
 
 [profile.release.package.base64]
 opt-level = 3
