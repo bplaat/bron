@@ -227,6 +227,10 @@ impl Request {
             let [method, path, version] = line.split(' ').collect::<Vec<_>>()[..] else {
                 return Err(InvalidRequestError("Invalid request line".to_string()));
             };
+            // Only the origin form, others would change the URL authority below
+            if !path.starts_with('/') {
+                return Err(InvalidRequestError("Invalid request target".to_string()));
+            }
             (
                 method
                     .parse()
@@ -241,8 +245,12 @@ impl Request {
         // Read headers and body
         let mut headers = HeaderMap::new();
         read_headers(reader, &mut headers, &[])?;
-        if headers.get_all("Host").count() > 1 {
-            return Err(InvalidRequestError("Duplicate Host header".to_string()));
+        if headers.get_all("Host").count() > 1
+            || headers
+                .get("Host")
+                .is_some_and(|host| host.contains(['/', '?', '#', '@', '\\']))
+        {
+            return Err(InvalidRequestError("Invalid Host header".to_string()));
         }
         let body = read_body(reader, &mut headers, crate::MAX_REQUEST_BODY)?;
 
@@ -668,6 +676,23 @@ mod test {
             Request::read_from_reader(&mut unterminated, (Ipv4Addr::LOCALHOST, 12345).into())
                 .is_err()
         );
+    }
+
+    #[test]
+    fn test_rejects_unsafe_request_targets_and_hosts() {
+        for input in [
+            "GET @evil.example/ HTTP/1.1\r\nHost: localhost\r\n\r\n",
+            "GET * HTTP/1.1\r\nHost: localhost\r\n\r\n",
+            "GET / HTTP/1.1\r\nHost: user@evil.example\r\n\r\n",
+            "GET / HTTP/1.1\r\nHost: evil.example/path\r\n\r\n",
+        ] {
+            let mut stream = input.as_bytes();
+            assert!(
+                Request::read_from_reader(&mut stream, (Ipv4Addr::LOCALHOST, 12345).into())
+                    .is_err(),
+                "input: {input:?}"
+            );
+        }
     }
 
     #[test]
