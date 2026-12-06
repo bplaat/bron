@@ -1,6 +1,5 @@
 NAME := $(shell plutil -extract CFBundleExecutable raw Info.plist)
 BUNDLE_ID := $(shell plutil -extract CFBundleIdentifier raw Info.plist)
-SDK := $(shell xcrun --sdk iphonesimulator --show-sdk-path)
 APP := $(NAME).app
 BINARY := $(APP)/$(NAME)
 
@@ -11,8 +10,7 @@ all: $(BINARY)
 
 $(BINARY): $(wildcard src/* src/assets/*) Info.plist
 	mkdir -p "$(APP)"
-	swiftc -target arm64-apple-ios15-simulator \
-		-sdk "$(SDK)" \
+	xcrun --sdk iphonesimulator swiftc -target arm64-apple-ios15-simulator \
 		-parse-as-library src/main.swift -o "$(BINARY)"
 	plutil -convert binary1 -o "$(APP)/Info.plist" Info.plist
 
