@@ -22,10 +22,11 @@ pub fn copy_dir(from: impl AsRef<Path>, to: impl AsRef<Path>) -> io::Result<()> 
     }
     let canonical_src = fs::canonicalize(src)?;
     let resolved_dst = resolve_destination(dst)?;
-    if resolved_dst == canonical_src || resolved_dst.starts_with(&canonical_src) {
+    // An existing destination is replaced, so it must not contain the source either.
+    if resolved_dst.starts_with(&canonical_src) || canonical_src.starts_with(&resolved_dst) {
         return Err(io::Error::new(
             io::ErrorKind::InvalidInput,
-            "destination must not be the source or inside it",
+            "destination must not be, contain or be inside the source",
         ));
     }
 
@@ -163,6 +164,23 @@ mod test {
         assert_eq!(fs::read_to_string(src.join("keep.txt")).unwrap(), "keep");
 
         let _ = fs::remove_dir_all(&src);
+    }
+
+    #[test]
+    fn test_rejects_destination_containing_source() {
+        let parent = temp("parent_destination");
+        let src = parent.join("src");
+        let _ = fs::remove_dir_all(&parent);
+        fs::create_dir_all(&src).unwrap();
+        fs::write(src.join("keep.txt"), "keep").unwrap();
+
+        assert_eq!(
+            copy_dir(&src, &parent).unwrap_err().kind(),
+            io::ErrorKind::InvalidInput
+        );
+        assert_eq!(fs::read_to_string(src.join("keep.txt")).unwrap(), "keep");
+
+        let _ = fs::remove_dir_all(&parent);
     }
 
     #[test]
