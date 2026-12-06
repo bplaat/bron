@@ -46,8 +46,7 @@ fn is_generated_path(root: &Path, path: &Path, is_dir: bool) -> bool {
 
     // Installers, CD contents, music and archives under winxp-image are build inputs.
     name.contains(".db")
-        || (extension == Some("mmdb")
-            && relative != Path::new("lib/net/maxminddb/test-data/GeoLite2-City-Test.mmdb"))
+        || (extension == Some("mmdb") && !relative.starts_with("lib/net/maxminddb"))
         || [
             "software/bastiaan/bastiaan.exe",
             "software/reversi/reversi.exe",
@@ -216,6 +215,7 @@ mod tests {
             "examples/macos/alert/asm/alert.s",
             "examples/macos/portable-executable/hello.s",
             "lib/net/maxminddb/test-data/GeoLite2-City-Test.mmdb",
+            "lib/net/maxminddb/fuzz/corpus/lookup/GeoLite2-City-Test.mmdb",
             "target/debug/xtask.exe",
             ".git/objects/example",
         ];
