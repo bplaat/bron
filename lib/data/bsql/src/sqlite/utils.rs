@@ -8,14 +8,18 @@ use std::ffi::{CStr, c_char};
 
 /// Preprocess a user-supplied search string into a safe FTS5 query expression.
 /// FTS5 keyword operators (AND, OR, NOT) are preserved so callers can use them
-/// intentionally, like `column:word` filters. Every word becomes a quoted prefix search, so
-/// its punctuation can't form other FTS5 syntax or cause parse errors. Without any word the
-/// query is an empty phrase, which matches nothing.
-pub fn preprocess_fts_query(q: &str) -> String {
+/// intentionally, like `column:word` filters for the searchable `columns`. Every word becomes
+/// a quoted prefix search, so its punctuation can't form other FTS5 syntax or cause parse
+/// errors. Without any word the query is an empty phrase, which matches nothing.
+pub fn preprocess_fts_query(q: &str, columns: &[&str]) -> String {
     const FTS5_KEYWORDS: &[&str] = &["AND", "OR", "NOT"];
 
     let mut parts: Vec<String> = Vec::new();
-    for token in q.split_whitespace() {
+    // FTS5 ends the query at a NUL, so control characters separate words as well
+    for token in q
+        .split(|c: char| c.is_whitespace() || c.is_control())
+        .filter(|token| !token.is_empty())
+    {
         if FTS5_KEYWORDS.contains(&token) {
             // Drop operators without a preceding term
             if parts
@@ -25,15 +29,9 @@ pub fn preprocess_fts_query(q: &str) -> String {
                 parts.push(token.to_string());
             }
         } else {
+            // Other colons are part of the word, like in a URL
             let (column, term) = match token.split_once(':') {
-                Some((column, term))
-                    if column.starts_with(|c: char| c.is_ascii_alphabetic() || c == '_')
-                        && column
-                            .chars()
-                            .all(|c| c.is_ascii_alphanumeric() || c == '_') =>
-                {
-                    (Some(column), term)
-                }
+                Some((column, term)) if columns.contains(&column) => (Some(column), term),
                 _ => (None, token),
             };
             let term = term.trim_end_matches('*');
@@ -78,16 +76,19 @@ mod test {
 
     #[test]
     fn quotes_terms_and_keeps_operators() {
-        assert_eq!(preprocess_fts_query("hello world*"), r#""hello"* "world"*"#);
         assert_eq!(
-            preprocess_fts_query("AND e-mail OR OR body:c++ a-b:c NOT"),
-            r#""e-mail"* OR body:"c++"* "a-b:c"*"#
+            preprocess_fts_query("hello world*", &[]),
+            r#""hello"* "world"*"#
         );
         assert_eq!(
-            preprocess_fts_query(r#"say "hi" * (x)"#),
+            preprocess_fts_query("AND e-mail OR OR body:c++ title:c http://x NOT", &["body"]),
+            r#""e-mail"* OR body:"c++"* "title:c"* "http://x"*"#
+        );
+        assert_eq!(
+            preprocess_fts_query(r#"say "hi" * (x)"#, &[]),
             r#""say"* """hi"""* "(x)"*"#
         );
-        assert_eq!(preprocess_fts_query("  * NOT"), r#""""#);
+        assert_eq!(preprocess_fts_query("  * NOT", &[]), r#""""#);
     }
 
     #[test]
@@ -104,6 +105,9 @@ mod test {
             ("title:send", 1),
             ("title:", 0),
             ("e-mail:x", 0),
+            ("d::", 0),
+            ("se\0nd \"x", 0),
+            ("http://example.com", 0),
             (r#"a"b (c"#, 0),
             ("send AND about", 1),
             ("NOT", 0),
@@ -111,7 +115,7 @@ mod test {
             let found = db
                 .query_some::<i64>(
                     "SELECT COUNT(*) FROM notes WHERE notes MATCH ?",
-                    preprocess_fts_query(query),
+                    preprocess_fts_query(query, &["title"]),
                 )
                 .unwrap();
             assert_eq!(found, count, "query: {query}");

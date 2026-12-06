@@ -39,7 +39,7 @@ pub(crate) fn users_index(req: &Request, ctx: &Context) -> Result<Response> {
 
     // Get users
     let (total, users) = if let Some(q) = query.query.as_deref().filter(|s| !s.is_empty()) {
-        let fts_query = preprocess_fts_query(q);
+        let fts_query = preprocess_fts_query(q, &["first_name", "last_name", "email"]);
         let total = ctx
             .database
             .query_some::<i64>(

@@ -275,7 +275,7 @@ pub(crate) fn fetch_notes_page(
 ) -> Result<(i64, Vec<api::Note>)> {
     let offset = (query.page - 1) * query.limit;
     if let Some(q) = query.query.as_deref().filter(|s| !s.is_empty()) {
-        let fts_query = preprocess_fts_query(q);
+        let fts_query = preprocess_fts_query(q, &["title", "body"]);
         match user_id {
             None => {
                 let total = ctx.database.query_some::<i64>(

@@ -33,7 +33,7 @@ pub(crate) fn persons_index(req: &Request, ctx: &Context) -> Result<Response> {
 
     // Get persons
     let (total, persons) = if let Some(q) = query.query.as_deref().filter(|s| !s.is_empty()) {
-        let fts_query = preprocess_fts_query(q);
+        let fts_query = preprocess_fts_query(q, &["name"]);
         let total = ctx.database.query_some::<i64>(
             "SELECT COUNT(id) FROM persons WHERE id IN (SELECT id FROM persons_fts WHERE persons_fts MATCH ?)",
             fts_query.clone(),

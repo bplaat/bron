@@ -17,6 +17,15 @@ use crate::controllers::{not_found, parse_index_query, require_auth};
 use crate::models::session::policies;
 use crate::models::{IndexQuery, Session, UserRole};
 
+/// The columns of the sessions_fts table, which searches can filter on like `ip_city:Amsterdam`
+const SEARCH_COLUMNS: [&str; 5] = [
+    "ip_address",
+    "ip_country",
+    "ip_city",
+    "client_name",
+    "client_os",
+];
+
 // MARK: Handlers
 pub(crate) fn sessions_index(req: &Request, ctx: &Context) -> Result<Response> {
     let auth_user = require_auth!(ctx);
@@ -110,7 +119,7 @@ fn list_sessions(
     let now = Timestamp::now();
     let offset = (query.page - 1) * query.limit;
     if let Some(q) = query.query.as_deref().filter(|s| !s.is_empty()) {
-        let fts_query = preprocess_fts_query(q);
+        let fts_query = preprocess_fts_query(q, &SEARCH_COLUMNS);
         let total = ctx.database.query_some::<i64>(
             "SELECT COUNT(id) FROM sessions WHERE user_id = ? AND expires_at > ? AND id IN (SELECT id FROM sessions_fts WHERE sessions_fts MATCH ?)",
             (user_id, now, fts_query.clone()),
@@ -138,7 +147,7 @@ fn list_sessions(
 fn list_all_sessions(ctx: &Context, query: &IndexQuery) -> Result<(i64, Vec<api::Session>)> {
     let offset = (query.page - 1) * query.limit;
     if let Some(q) = query.query.as_deref().filter(|s| !s.is_empty()) {
-        let fts_query = preprocess_fts_query(q);
+        let fts_query = preprocess_fts_query(q, &SEARCH_COLUMNS);
         let total = ctx.database.query_some::<i64>(
             "SELECT COUNT(id) FROM sessions WHERE id IN (SELECT id FROM sessions_fts WHERE sessions_fts MATCH ?)",
             fts_query.clone(),
