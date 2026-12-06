@@ -591,7 +591,19 @@ extern "C" fn webview_custom_uri_scheme(
     custom_protocol: *mut crate::CustomProtocol,
 ) {
     let custom_protocol = unsafe { &mut *custom_protocol };
-    let req = webkit_uri_scheme_request_to_http_request(uri_scheme_request);
+    // WebKit passes URLs our parser rejects, like app:path, fail those requests
+    let Some(req) = webkit_uri_scheme_request_to_http_request(uri_scheme_request) else {
+        unsafe {
+            let error = g_error_new_literal(
+                g_quark_from_static_string(c"bwebview-error-quark".as_ptr()),
+                0,
+                c"Invalid URL".as_ptr(),
+            );
+            webkit_uri_scheme_request_finish_error(uri_scheme_request, error);
+            g_error_free(error);
+        }
+        return;
+    };
     let res = (custom_protocol.handler)(&req);
     webkit_finish_uri_scheme_response(uri_scheme_request, res);
 }
@@ -599,9 +611,12 @@ extern "C" fn webview_custom_uri_scheme(
 #[cfg(feature = "custom_protocol")]
 fn webkit_uri_scheme_request_to_http_request(
     uri_scheme_request: *mut WebKitURISchemeRequest,
-) -> small_http::Request {
+) -> Option<small_http::Request> {
     let uri = unsafe { webkit_uri_scheme_request_get_uri(uri_scheme_request) };
-    let uri = unsafe { CStr::from_ptr(uri) }.to_string_lossy();
+    let url = unsafe { CStr::from_ptr(uri) }
+        .to_string_lossy()
+        .parse()
+        .ok()?;
 
     cfg_select! {
         webkit2gtk_4_1 => {
@@ -609,10 +624,11 @@ fn webkit_uri_scheme_request_to_http_request(
 
             let method = unsafe { webkit_uri_scheme_request_get_http_method(uri_scheme_request) };
             let method = unsafe { CStr::from_ptr(method) }.to_string_lossy();
-            let mut req = small_http::Request::with_method_and_url(
-                small_http::Method::from_str(&method).unwrap_or(small_http::Method::Get),
-                &uri,
-            );
+            let mut req = small_http::Request {
+                method: small_http::Method::from_str(&method).unwrap_or(small_http::Method::Get),
+                url,
+                ..Default::default()
+            };
 
             let headers = unsafe { webkit_uri_scheme_request_get_http_headers(uri_scheme_request) };
             extern "C" fn headers_foreach(
@@ -660,10 +676,13 @@ fn webkit_uri_scheme_request_to_http_request(
                 req = req.body(body_data);
             }
 
-            req
+            Some(req)
         }
         // webkit2gtk-4.0 exposes only the URI, so every request is treated as GET.
-        _ => small_http::Request::with_method_and_url(small_http::Method::Get, &uri),
+        _ => Some(small_http::Request {
+            url,
+            ..Default::default()
+        }),
     }
 }
 

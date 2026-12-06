@@ -535,7 +535,19 @@ impl CustomProtocolDelegate {
     fn start_url_scheme_task(&self, url_scheme_task: *mut Object) {
         let custom_protocol = &self.ivars().custom_protocol;
         let ns_request: *mut Object = unsafe { msg_send![url_scheme_task, request] };
-        let req = ns_request_to_http_request(ns_request);
+        // WebKit passes URLs our parser rejects, like app:path, fail those as bad URLs
+        let Some(req) = ns_request_to_http_request(ns_request) else {
+            unsafe {
+                let error: *mut Object = msg_send![
+                    class!(NSError),
+                    errorWithDomain:&*NSString::new("NSURLErrorDomain"),
+                    code:-1000_isize,
+                    userInfo:null_mut::<Object>()
+                ];
+                let _: () = msg_send![url_scheme_task, didFailWithError:error];
+            }
+            return;
+        };
         let res = (custom_protocol.handler)(&req);
         let (ns_response, ns_data) = http_response_to_ns_response(&res, &req);
         unsafe {
@@ -547,18 +559,18 @@ impl CustomProtocolDelegate {
 }
 
 #[cfg(feature = "custom_protocol")]
-fn ns_request_to_http_request(ns_request: *mut Object) -> small_http::Request {
+fn ns_request_to_http_request(ns_request: *mut Object) -> Option<small_http::Request> {
     use std::str::FromStr;
 
     let method: NSString = unsafe { msg_send![ns_request, HTTPMethod] };
     let method = method.to_string();
     let url: *mut Object = unsafe { msg_send![ns_request, URL] };
     let url: NSString = unsafe { msg_send![url, absoluteString] };
-    let url = url.to_string();
-    let mut req = small_http::Request::with_method_and_url(
-        small_http::Method::from_str(&method).unwrap_or(small_http::Method::Get),
-        &url,
-    );
+    let mut req = small_http::Request {
+        method: small_http::Method::from_str(&method).unwrap_or(small_http::Method::Get),
+        url: url.to_string().parse().ok()?,
+        ..Default::default()
+    };
 
     let headers: *mut Object = unsafe { msg_send![ns_request, allHTTPHeaderFields] };
     let keys: *mut Object = unsafe { msg_send![headers, allKeys] };
@@ -585,7 +597,7 @@ fn ns_request_to_http_request(ns_request: *mut Object) -> small_http::Request {
         }
         req = req.body(post_data)
     }
-    req
+    Some(req)
 }
 
 #[cfg(feature = "custom_protocol")]

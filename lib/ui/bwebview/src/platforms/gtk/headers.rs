@@ -6,7 +6,7 @@
 
 #![allow(unused)]
 
-use std::ffi::{c_char, c_void};
+use std::ffi::{c_char, c_int, c_void};
 
 // MARK: GTK
 #[repr(C)]
@@ -44,6 +44,13 @@ pub(crate) struct GtkWindow([u8; 0]);
 
 unsafe extern "C" {
     pub(crate) fn g_free(memory: *mut c_void);
+    pub(crate) fn g_error_new_literal(
+        domain: u32,
+        code: c_int,
+        message: *const c_char,
+    ) -> *mut GError;
+    pub(crate) fn g_error_free(error: *mut GError);
+    pub(crate) fn g_quark_from_static_string(string: *const c_char) -> u32;
     pub(crate) fn g_bytes_new_with_free_func(
         data: *const c_void,
         size: usize,
@@ -266,6 +273,10 @@ unsafe extern "C" {
     pub(crate) fn webkit_javascript_result_get_value(
         result: *mut WebKitJavascriptResult,
     ) -> *mut c_void;
+    pub(crate) fn webkit_uri_scheme_request_finish_error(
+        request: *mut WebKitURISchemeRequest,
+        error: *mut GError,
+    );
 
     // WebKitGTK 4.0
     pub(crate) fn webkit_uri_scheme_request_finish(

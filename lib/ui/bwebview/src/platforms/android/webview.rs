@@ -439,10 +439,12 @@ fn handle_request(protocols: &[crate::CustomProtocol], values: &[String]) -> Opt
     let [method, url, headers @ ..] = values else {
         return None;
     };
-    let mut request = small_http::Request::with_method_and_url(
-        small_http::Method::from_str(method).unwrap_or(small_http::Method::Get),
-        url,
-    );
+    // The WebView passes URLs our parser rejects, like app:path, leave those unhandled
+    let mut request = small_http::Request {
+        method: small_http::Method::from_str(method).unwrap_or(small_http::Method::Get),
+        url: url.parse().ok()?,
+        ..Default::default()
+    };
     for [name, value] in headers.as_chunks::<2>().0 {
         request = request.header(name.clone(), value.clone());
     }
