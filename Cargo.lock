@@ -1458,6 +1458,7 @@ name = "serde_yaml"
 version = "0.9.34+patch"
 dependencies = [
  "granit-parser",
+ "libfuzzer-sys",
  "serde",
 ]
 

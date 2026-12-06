@@ -1,0 +1,5 @@
+base: &base
+  name: test
+other:
+  <<: *base
+  list: !!seq [a, b]
