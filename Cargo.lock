@@ -1524,6 +1524,7 @@ name = "small-http"
 version = "0.2.1"
 dependencies = [
  "jiff",
+ "libfuzzer-sys",
  "log",
  "rustls",
  "rustls-graviola",
