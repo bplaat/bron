@@ -260,6 +260,13 @@ Most of these libraries are intended primarily for personal use, but can still b
     cargo bench -p sha2 --bench sha2
     ```
 
+- Run the local [libfuzzer-sys](lib/test/libfuzzer-sys) fuzz targets with coverage guidance and the address sanitizer, for 60 seconds each or the given seconds:
+
+    ```sh
+    cargo xtask fuzz
+    cargo xtask fuzz image 600
+    ```
+
 - For coverage reports, install the `llvm-tools` and `cargo-llvm-cov` tool:
 
     ```sh

@@ -20,6 +20,7 @@ use crate::utils::source_files;
 mod build;
 mod checks;
 mod clean;
+mod fuzz;
 #[cfg(unix)]
 mod headers;
 mod homebrew;
@@ -74,11 +75,15 @@ impl Xtask {
         })
     }
 
-    fn run(&self, task: &str, package: Option<&str>) -> Result<()> {
+    fn run(&self, task: &str, package: Option<&str>, seconds: Option<&str>) -> Result<()> {
+        if seconds.is_some() && task != "fuzz" {
+            bail!("task {task} does not accept seconds");
+        }
         if package.is_some()
             && !matches!(
                 task,
-                "install"
+                "fuzz"
+                    | "install"
                     | "install-ios"
                     | "install-android"
                     | "install-wii"
@@ -104,6 +109,7 @@ impl Xtask {
             "check-others" => self.check_others(),
             "configure-vscode" => self.configure_vscode(),
             "coverage" => self.coverage(),
+            "fuzz" => self.fuzz(package, seconds),
             "install" => self.install(package),
             "install-ios" => self.install_ios(package),
             "install-android" => self.install_android(package),
@@ -137,6 +143,7 @@ impl Xtask {
         );
         println!("  configure-vscode Configure VS Code for the current platform");
         println!("  coverage         Generate Rust coverage");
+        println!("  fuzz [name] [seconds]     Fuzz all fuzz targets or only the named package's");
         println!("  build-pages      Build GitHub Pages artifacts");
         println!("  build-bundle     Build native application bundles");
         println!("  build-wii-bundle [name]   Build Homebrew Channel bundles of the Wii programs");
@@ -184,18 +191,21 @@ impl Xtask {
     }
 }
 
-fn parse_args(mut args: impl Iterator<Item = String>) -> Result<(String, Option<String>)> {
+type Args = (String, Option<String>, Option<String>);
+
+fn parse_args(mut args: impl Iterator<Item = String>) -> Result<Args> {
     let task = args.next().unwrap_or_else(|| "check".to_owned());
     let package = args.next();
+    let seconds = args.next();
     if let Some(argument) = args.next() {
         bail!("unexpected argument: {argument}");
     }
-    Ok((task, package))
+    Ok((task, package, seconds))
 }
 
 fn main() -> Result<()> {
-    let (task, package) = parse_args(env::args().skip(1))?;
-    Xtask::new()?.run(&task, package.as_deref())
+    let (task, package, seconds) = parse_args(env::args().skip(1))?;
+    Xtask::new()?.run(&task, package.as_deref(), seconds.as_deref())
 }
 
 // MARK: Tests

@@ -22,7 +22,7 @@ use crate::{Os, Xtask};
 
 // The nightly for rustfmt and the address sanitizer, keep in sync with rust_toolchain in
 // tools/{wii,wiiu}-toolchain/build.sh, the GitHub workflow and tools/winxp-toolchain
-const NIGHTLY: &str = "+nightly-2026-11-14";
+pub(crate) const NIGHTLY: &str = "+nightly-2026-11-14";
 
 pub(crate) const BACKEND_SWAP_PAIRS: [(&str, &str); 2] = [
     ("rustls-platform-verifier", "vendored"),
@@ -277,12 +277,7 @@ impl Xtask {
     fn check_address_sanitizer(&self, metadata: &Value) -> Result<()> {
         println!("Running Rust tests with address sanitizer on unsafe libs...");
         let excludes = platform_excludes(metadata, self.os);
-        let output = capture(Command::new("rustc").args([NIGHTLY, "-vV"]))?;
-        let rustc_info = String::from_utf8(output.stdout)?;
-        let target = rustc_info
-            .lines()
-            .find_map(|line| line.strip_prefix("host: "))
-            .context("rustc did not report its host target")?;
+        let target = &host_target(NIGHTLY)?;
 
         for package in packages(metadata)? {
             let name = package
@@ -501,6 +496,16 @@ impl Xtask {
         add_excludes(&mut command, &excludes);
         run(&mut command)
     }
+}
+
+/// The host target triple of a rustc toolchain, like `+nightly`.
+pub(crate) fn host_target(toolchain: &str) -> Result<String> {
+    let output = capture(Command::new("rustc").args([toolchain, "-vV"]))?;
+    String::from_utf8(output.stdout)?
+        .lines()
+        .find_map(|line| line.strip_prefix("host: "))
+        .map(str::to_owned)
+        .context("rustc did not report its host target")
 }
 
 fn command_argument_budget(command: &Command, os: Os) -> Result<usize> {
