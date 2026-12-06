@@ -11,6 +11,12 @@ workspace = true
 
 [dev-dependencies]
 criterion = "0.8"
+libfuzzer-sys = "0.4"
+
+[[test]]
+name = "fuzz_decode"
+path = "fuzz/decode.rs"
+harness = false
 
 [[bench]]
 name = "base64"
