@@ -480,6 +480,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "example-bcanvas-layers"
+version = "0.1.0"
+dependencies = [
+ "bcanvas",
+ "bwindow",
+]
+
+[[package]]
 name = "example-bcanvas-showcase"
 version = "0.1.0"
 dependencies = [

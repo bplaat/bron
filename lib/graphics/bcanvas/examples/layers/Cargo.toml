@@ -1,0 +1,20 @@
+[package]
+name = "example-bcanvas-layers"
+version = "0.1.0"
+authors.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[package.metadata.bundle]
+name = "Canvas Layers"
+identifier = "nl.bplaat.bcanvas-layers"
+
+[package.metadata.bundle.android]
+
+[lints]
+workspace = true
+
+[dependencies]
+bcanvas = { path = "../.." }
+bwindow = { path = "../../../../ui/bwindow" }
