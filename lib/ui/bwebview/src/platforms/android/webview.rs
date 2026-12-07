@@ -96,6 +96,8 @@ static PROTOCOLS: std::sync::Mutex<Option<HashMap<u64, Protocols>>> = std::sync:
 struct WebviewState {
     event_handler: Option<crate::EventHandler>,
     url: RefCell<Option<String>>,
+    // IPC messages of the first page that arrive before its start event, which tells its URL.
+    early_messages: RefCell<Vec<String>>,
     trusted_url: TrustedUrl,
 }
 
@@ -394,7 +396,11 @@ fn dispatch_event(id: u64, kind: &str, value: &str) {
     let event = match kind {
         "start" => {
             *state.url.borrow_mut() = Some(value.to_string());
-            WebviewEvent::PageLoadStart
+            send_event(&state, WebviewEvent::PageLoadStart);
+            for message in state.early_messages.take() {
+                dispatch_event(id, "message", &message);
+            }
+            return;
         }
         "finish" => WebviewEvent::PageLoadFinish,
         "title" => WebviewEvent::PageTitleChange(value.to_string()),
@@ -410,6 +416,12 @@ fn dispatch_event(id: u64, kind: &str, value: &str) {
             let Some(message) = value.strip_prefix('i') else {
                 return;
             };
+            // The bridge thread can run the first page's script before the UI thread reports
+            // that the page started.
+            if state.url.borrow().is_none() {
+                state.early_messages.borrow_mut().push(value.to_string());
+                return;
+            }
             if !state
                 .url
                 .borrow()
@@ -422,6 +434,10 @@ fn dispatch_event(id: u64, kind: &str, value: &str) {
         }
         _ => return,
     };
+    send_event(&state, event);
+}
+
+fn send_event(state: &WebviewState, event: WebviewEvent) {
     if let Some(handler) = &state.event_handler {
         handler(event);
     }
