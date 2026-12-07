@@ -139,6 +139,15 @@ Native layers move and hide without a redraw. Without them bcanvas records the c
 and replays them into the window, GPU layers are unsupported. X11 without Composite has no
 layers, attaching one fails with `AttachError::Unsupported`.
 
+## Scrolling
+
+`window.set_scroll_size(Some(size))` gives the window native scroll bars for content of that
+logical size, `None` removes them. The platform scroller handles the wheel, trackpad, touch
+flings and scroll bars, and sends `WindowEvent::Scroll(offset)`. The app moves its content,
+like a layer with `set_frame`, so scrolling needs no redraw. `set_scroll_offset` scrolls to
+an offset, like for keys. macOS shows overlay scrollers, Windows and GTK scroll bars narrow
+the content area, iOS shows scroll indicators and Android none.
+
 ## Safe Area
 
 Content fills the whole window, also under the status bar, display cutouts and the home

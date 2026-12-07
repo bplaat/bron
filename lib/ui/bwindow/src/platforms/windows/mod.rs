@@ -71,6 +71,7 @@ mod layers;
 mod menu;
 #[cfg(feature = "progress_bar")]
 mod progress_bar;
+mod scroll;
 mod window;
 #[cfg(feature = "remember_window_state")]
 mod window_state;

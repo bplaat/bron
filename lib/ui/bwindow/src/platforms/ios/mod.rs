@@ -18,4 +18,5 @@ mod event_loop;
 mod frame;
 pub(crate) mod headers;
 mod input;
+mod scroll;
 mod window;

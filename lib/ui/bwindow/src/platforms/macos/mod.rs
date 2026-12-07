@@ -26,4 +26,5 @@ mod frame;
 pub(crate) mod headers;
 mod input;
 mod menu;
+mod scroll;
 mod window;

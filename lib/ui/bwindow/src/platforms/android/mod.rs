@@ -20,6 +20,7 @@ mod frame;
 pub(crate) mod headers;
 pub(crate) mod input;
 mod layers;
+mod scroll;
 mod window;
 
 pub(crate) mod ffi {

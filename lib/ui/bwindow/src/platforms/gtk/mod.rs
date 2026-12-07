@@ -32,6 +32,7 @@ mod menu;
 mod pointer_lock;
 #[cfg(feature = "progress_bar")]
 mod progress_bar;
+mod scroll;
 pub(crate) mod wayland;
 mod window;
 #[cfg(feature = "remember_window_state")]

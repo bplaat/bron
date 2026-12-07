@@ -9,7 +9,7 @@
 //! cursor interaction of the content. Window children like a web view receive their own
 //! input, so the view only reports events that target it and never delivers them twice.
 
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::ptr::null_mut;
 
 use objc2::rc::{Allocated, Retained};
@@ -18,6 +18,7 @@ use objc2::{class, define_class, msg_send};
 
 use super::headers::*;
 use super::input::{macos_key_event, macos_pointer_event, macos_scroll_event};
+use super::scroll::Scroller;
 use crate::{
     ButtonState, CursorIcon, LogicalRect, NativeContentHandle, NativeViewHandle,
     NativeWindowHandle, WindowEvent, WindowEventSender,
@@ -30,6 +31,8 @@ const TRACKING_OPTIONS: u64 = (1 << 0) | (1 << 1) | (1 << 5) | (1 << 9) | (1 << 
 pub(super) struct ContentViewIvars {
     sender: WindowEventSender,
     cursor: Cell<CursorIcon>,
+    // The native scroller over the content, which scrolls with the wheel.
+    scroller: RefCell<Option<Retained<Scroller>>>,
 }
 
 define_class!(
@@ -92,7 +95,12 @@ define_class!(
         #[unsafe(method(scrollWheel:))]
         fn _scroll_wheel(&self, event: *mut Object) {
             if self.is_hit(event) {
-                self.ivars().sender.send(unsafe { macos_scroll_event(event) });
+                match &*self.ivars().scroller.borrow() {
+                    Some(scroller) => unsafe {
+                        let _: () = msg_send![&**scroller, scrollWheel: event];
+                    },
+                    None => self.ivars().sender.send(unsafe { macos_scroll_event(event) }),
+                }
             }
         }
 
@@ -124,6 +132,7 @@ impl ContentView {
                 super(view.set_ivars(ContentViewIvars {
                     sender,
                     cursor: Cell::new(CursorIcon::Default),
+                    scroller: RefCell::new(None),
                 })),
                 initWithFrame:frame
             ];
@@ -135,6 +144,38 @@ impl ContentView {
                 owner:&*view, userInfo:null_mut::<Object>()];
             let _: () = msg_send![&*view, addTrackingArea:&*tracking];
             view
+        }
+    }
+
+    /// Scroll the content natively for content of a size, or stop with none.
+    pub(super) fn set_scroll_size(&self, size: Option<NSSize>) {
+        let mut scroller = self.ivars().scroller.borrow_mut();
+        match size {
+            Some(size) => scroller
+                .get_or_insert_with(|| {
+                    let view = self as *const Self as *mut Object;
+                    Scroller::new(view, self.ivars().sender.clone())
+                })
+                .set_size(size),
+            None => {
+                if let Some(scroller) = scroller.take() {
+                    scroller.remove();
+                }
+            }
+        }
+    }
+
+    pub(super) fn scroll_offset(&self) -> NSPoint {
+        self.ivars()
+            .scroller
+            .borrow()
+            .as_ref()
+            .map_or(NSPoint { x: 0.0, y: 0.0 }, |scroller| scroller.offset())
+    }
+
+    pub(super) fn set_scroll_offset(&self, offset: NSPoint) {
+        if let Some(scroller) = &*self.ivars().scroller.borrow() {
+            scroller.scroll_to(offset);
         }
     }
 
