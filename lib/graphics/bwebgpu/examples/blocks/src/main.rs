@@ -57,10 +57,11 @@ struct Gpu {
 }
 
 impl Gpu {
-    fn new(attachment: bwindow::WindowAttachment) -> Self {
-        let scale = attachment.scale_factor();
+    fn new(window: &bwindow::Window) -> Self {
         let instance = bwebgpu::Instance::default();
-        let surface = instance.create_surface(attachment).expect("Create surface");
+        let surface = instance.create_surface(window).expect("Create surface");
+        // Physical pixels per logical pixel of the window content.
+        let scale = surface.size().0 as f32 / window.size().width.max(1.0);
         let adapter = instance
             .request_adapter(&bwebgpu::RequestAdapterOptions {
                 compatible_surface: Some(&surface),
@@ -745,7 +746,6 @@ fn main() {
         .background_color(BACKGROUND_COLOR)
         .center()
         .build();
-    let mut attachment = Some(window.attach_content().expect("Attach graphics surface"));
     // The textures and world load in the first frame, so the window shows its background first
     window.set_cursor(CursorIcon::Progress);
     let mut gpu = None;
@@ -757,7 +757,7 @@ fn main() {
     event_loop.run(move |event| match event {
         Event::Window(id, WindowEvent::RedrawRequested) if id == window_id => {
             let gpu = gpu.get_or_insert_with(|| {
-                let mut gpu = Gpu::new(attachment.take().expect("Graphics surface"));
+                let mut gpu = Gpu::new(&window);
                 gpu.set_safe_area(window.safe_area(), window.size());
                 window.set_cursor(CursorIcon::Default);
                 started = Instant::now();

@@ -250,14 +250,15 @@ struct Game {
 }
 
 impl Game {
-    fn new(window: Window, attachment: bwindow::WindowAttachment, worlds: worlds::Worlds) -> Self {
+    fn new(window: Window, worlds: worlds::Worlds) -> Self {
         let preferences = settings::Store::new().expect("Open preferences");
         let mut menu = menu::Menu::default();
         menu.username.clone_from(&preferences.identity().name);
         let settings = preferences.settings();
-        let scale = attachment.scale_factor();
         let instance = bwebgpu::Instance::default();
-        let surface = instance.create_surface(attachment).expect("Create surface");
+        let surface = instance.create_surface(&window).expect("Create surface");
+        // Physical pixels per logical pixel of the window content.
+        let scale = surface.size().0 as f32 / window.size().width.max(1.0);
         let adapter = instance
             .request_adapter(&bwebgpu::RequestAdapterOptions {
                 compatible_surface: Some(&surface),
@@ -1950,19 +1951,18 @@ pub(crate) fn main() {
         .remember_window_state()
         .build();
     let window_id = window.id();
-    let attachment = window.attach_content().expect("Attach graphics surface");
     // The game loads in the first frame, so the window shows its background first
     window.set_cursor(CursorIcon::Progress);
     window.request_animation_frame();
-    let mut loading = Some((window, attachment, worlds));
+    let mut loading = Some((window, worlds));
     let mut game = None;
 
     event_loop.run(move |event| {
         if let Event::Window(id, WindowEvent::RedrawRequested) = event
             && id == window_id
-            && let Some((window, attachment, worlds)) = loading.take()
+            && let Some((window, worlds)) = loading.take()
         {
-            let game = game.insert(Game::new(window, attachment, worlds));
+            let game = game.insert(Game::new(window, worlds));
             game.window.set_cursor(CursorIcon::Default);
         }
         // Input before the game has loaded is ignored

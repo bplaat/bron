@@ -38,11 +38,12 @@ struct Gpu {
 }
 
 impl Gpu {
-    fn new(attachment: bwindow::WindowAttachment) -> Self {
+    fn new(window: &bwindow::Window) -> Self {
         // Configure the surface and device
-        let scale = attachment.scale_factor();
         let instance = bwebgpu::Instance::default();
-        let surface = instance.create_surface(attachment).expect("Create surface");
+        let surface = instance.create_surface(window).expect("Create surface");
+        // Physical pixels per logical pixel of the window content.
+        let scale = surface.size().0 as f32 / window.size().width.max(1.0);
         let adapter = instance
             .request_adapter(&bwebgpu::RequestAdapterOptions {
                 compatible_surface: Some(&surface),
@@ -717,7 +718,7 @@ fn main() {
         .background_color(BACKGROUND_COLOR)
         .center()
         .build();
-    let mut gpu = Gpu::new(window.attach_content().expect("Attach graphics surface"));
+    let mut gpu = Gpu::new(&window);
     gpu.set_safe_area(window.safe_area(), window.size());
     let started = Instant::now();
     let mut frame_rate = FrameRate::default();
