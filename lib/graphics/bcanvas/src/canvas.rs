@@ -804,6 +804,23 @@ mod tests {
     }
 
     #[test]
+    fn repeated_radial_gradients_spread_from_the_focal_point() {
+        let mut canvas = super::OffscreenCanvas::new(48, 32);
+        canvas.draw(|ctx| {
+            let mut gradient = super::CanvasGradient::radial(12.0, 16.0, 16.0, 16.0, 8.0);
+            gradient.add_color_stop(0.0, Color::rgb(255, 0, 0));
+            gradient.add_color_stop(1.0, Color::rgb(0, 0, 255));
+            gradient.set_spread(super::GradientSpread::Repeat);
+            ctx.set_fill_style(gradient);
+            ctx.fill_rect(0.0, 0.0, 48.0, 32.0);
+        });
+        // 22.5 pixels right of the focal point is at 1.875 periods, around the center it would
+        // be at 2.3 periods.
+        let pixel = canvas.pixels().as_chunks::<4>().0[16 * 48 + 34];
+        assert!(pixel[0] < 96 && pixel[2] > 160, "{pixel:?}");
+    }
+
+    #[test]
     fn gradient_stops_keep_their_order_and_reflect_in_odd_periods() {
         let mut gradient = super::CanvasGradient::linear(0.0, 0.0, 1.0, 0.0);
         gradient.add_color_stop(0.5, Color::rgb(0, 0, 255));

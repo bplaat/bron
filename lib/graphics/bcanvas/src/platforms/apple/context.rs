@@ -731,18 +731,31 @@ unsafe fn draw_gradient(context: CGContextRef, resources: &Resources, gradient: 
                     );
                     return;
                 }
+                // The circle of period t has its center at focal + t * (center - focal) and
+                // radius t * radius, so it covers every point within t * (radius - |d|) of the
+                // focal point.
+                let (dx, dy) = (center.x - focal.x, center.y - focal.y);
+                let reach = radius - dx.hypot(dy);
                 let farthest = corners
                     .into_iter()
-                    .map(|(x, y)| (x - center.x).hypot(y - center.y))
+                    .map(|(x, y)| (x - focal.x).hypot(y - focal.y))
                     .fold(0.0, f64::max);
-                let periods = (farthest / radius).ceil().clamp(1.0, MAX_SPREAD_PERIODS);
+                let periods = if reach > 0.0 {
+                    (farthest / reach).ceil().clamp(1.0, MAX_SPREAD_PERIODS)
+                } else {
+                    MAX_SPREAD_PERIODS
+                };
                 let native = resources.gradient(gradient, [0, periods as i32]);
+                let end = CGPoint {
+                    x: focal.x + dx * periods,
+                    y: focal.y + dy * periods,
+                };
                 CGContextDrawRadialGradient(
                     context,
                     native.0,
-                    center,
+                    focal,
                     0.0,
-                    center,
+                    end,
                     radius * periods,
                     extend,
                 );
