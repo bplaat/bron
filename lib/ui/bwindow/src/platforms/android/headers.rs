@@ -106,6 +106,8 @@ pub(crate) const AMOTION_EVENT_ACTION_MASK: i32 = 0xff;
 pub(crate) const AMOTION_EVENT_AXIS_VSCROLL: i32 = 9;
 pub(crate) const AMOTION_EVENT_AXIS_HSCROLL: i32 = 10;
 pub(crate) const AMOTION_EVENT_TOOL_TYPE_MOUSE: i32 = 3;
+pub(crate) const AINPUT_SOURCE_CLASS_POINTER: i32 = 0x2;
+pub(crate) const AINPUT_SOURCE_MOUSE: i32 = 0x2000 | AINPUT_SOURCE_CLASS_POINTER;
 
 #[link(name = "android")]
 unsafe extern "C" {
@@ -153,6 +155,7 @@ unsafe extern "C" {
 
     pub(crate) fn AInputEvent_getType(event: *const AInputEvent) -> i32;
     pub(crate) fn AInputEvent_getDeviceId(event: *const AInputEvent) -> i32;
+    pub(crate) fn AInputEvent_getSource(event: *const AInputEvent) -> i32;
     pub(crate) fn AKeyEvent_getAction(event: *const AInputEvent) -> i32;
     pub(crate) fn AKeyEvent_getKeyCode(event: *const AInputEvent) -> i32;
     pub(crate) fn AKeyEvent_getRepeatCount(event: *const AInputEvent) -> i32;

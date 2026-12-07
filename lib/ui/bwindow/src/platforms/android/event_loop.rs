@@ -436,12 +436,20 @@ unsafe fn handle_input(event: *mut AInputEvent) -> bool {
     unsafe {
         match AInputEvent_getType(event) {
             AINPUT_EVENT_TYPE_MOTION => {
+                let source = AInputEvent_getSource(event);
+                // Joysticks and gamepads move without a pointer on the window
+                if source & AINPUT_SOURCE_CLASS_POINTER == 0 {
+                    return false;
+                }
                 let density = android_density();
                 let position = LogicalPoint::new(
                     AMotionEvent_getX(event, 0) / density,
                     AMotionEvent_getY(event, 0) / density,
                 );
-                if AMotionEvent_getToolType(event, 0) != AMOTION_EVENT_TOOL_TYPE_MOUSE {
+                // Touchpads report fingers as the tool of their mouse source
+                let mouse = AMotionEvent_getToolType(event, 0) == AMOTION_EVENT_TOOL_TYPE_MOUSE
+                    || source & AINPUT_SOURCE_MOUSE == AINPUT_SOURCE_MOUSE;
+                if !mouse {
                     let touches = (0..AMotionEvent_getPointerCount(event))
                         .map(|index| crate::Touch {
                             identifier: AMotionEvent_getPointerId(event, index) as u64,
