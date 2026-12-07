@@ -528,6 +528,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "example-bwebgpu-layers"
+version = "0.1.0"
+dependencies = [
+ "bcanvas",
+ "bwebgpu",
+ "bwebgpu-shader-build",
+ "bwindow",
+]
+
+[[package]]
 name = "example-bwebgpu-triangle"
 version = "0.1.0"
 dependencies = [

@@ -1,0 +1,24 @@
+[package]
+name = "example-bwebgpu-layers"
+version = "0.1.0"
+authors.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[package.metadata.bundle]
+name = "WebGPU Layers"
+identifier = "nl.bplaat.bwebgpu-layers"
+
+[package.metadata.bundle.android]
+
+[lints]
+workspace = true
+
+[dependencies]
+bcanvas = { path = "../../../bcanvas" }
+bwebgpu = { path = "../.." }
+bwindow = { path = "../../../../ui/bwindow", default-features = false }
+
+[build-dependencies]
+bwebgpu-shader-build = { path = "../../../bwebgpu-shader-build" }
