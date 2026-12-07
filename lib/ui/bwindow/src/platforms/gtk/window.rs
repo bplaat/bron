@@ -268,10 +268,7 @@ impl crate::WindowInterface for PlatformWindow {
     }
 
     fn position(&self) -> LogicalPoint {
-        let mut x = 0;
-        let mut y = 0;
-        unsafe { gtk_window_get_position(self.0.window, &mut x, &mut y) };
-        LogicalPoint::new(x as f32, y as f32)
+        window_position(self.0.window)
     }
 
     fn size(&self) -> LogicalSize {
@@ -376,17 +373,22 @@ impl crate::WindowInterface for PlatformWindow {
     }
 }
 
+/// The position of a window relative to the primary monitor, like [`PlatformWindow::set_position`].
+fn window_position(window: *mut GtkWindow) -> LogicalPoint {
+    let (mut x, mut y) = (0, 0);
+    unsafe { gtk_window_get_position(window, &mut x, &mut y) };
+    let primary = PlatformMonitor::primary().rect();
+    LogicalPoint::new((x - primary.x) as f32, (y - primary.y) as f32)
+}
+
 extern "C" fn window_on_move(
     _window: *mut GtkWindow,
     _allocation: *mut c_void,
     _self: &mut WindowData,
 ) -> c_int {
-    let mut x = 0;
-    let mut y = 0;
-    unsafe { gtk_window_get_position(_self.window, &mut x, &mut y) };
     send_event(crate::Event::Window(
         _self.window_id,
-        WindowEvent::Move(LogicalPoint::new(x as f32, y as f32)),
+        WindowEvent::Move(window_position(_self.window)),
     ));
     // FALSE as a gboolean, let other handlers see the event
     0
