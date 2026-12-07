@@ -13,8 +13,11 @@ workspace = true
 default = ["v1"]
 v1 = []
 
-[dependencies]
+[target.'cfg(any(target_os = "macos", windows))'.dependencies]
 zeroize = "1.9"
 
 [build-dependencies]
 build-utils = { path = "../../build/build-utils" }
+
+[dev-dependencies]
+zeroize = "1.9"
