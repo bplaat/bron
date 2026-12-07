@@ -113,7 +113,7 @@ pub(super) fn key_event(
     unicode: i32,
     repeat: i32,
     meta_state: i32,
-) -> WindowEvent {
+) -> Option<WindowEvent> {
     let named = named_key(key_code);
     let key = match (named, char::from_u32(unicode as u32)) {
         (Some(named), _) => Key::Named(named),
@@ -122,17 +122,22 @@ pub(super) fn key_event(
         }
         _ => Key::Unidentified,
     };
+    let code = key_code_from_android(key_code);
+    // Keys without code or character, like volume, media and gamepad keys, are left to Android
+    if code.is_none() && key == Key::Unidentified {
+        return None;
+    }
     let event = KeyboardEvent {
-        code: key_code_from_android(key_code),
+        code,
         key,
         repeat: repeat > 0,
         modifiers: modifiers(meta_state),
     };
-    if down {
+    Some(if down {
         WindowEvent::KeyDown(event)
     } else {
         WindowEvent::KeyUp(event)
-    }
+    })
 }
 
 const fn modifiers(meta_state: i32) -> Modifiers {
@@ -379,7 +384,7 @@ mod tests {
 
     #[test]
     fn keys_map_to_codes_characters_and_modifiers() {
-        let WindowEvent::KeyDown(event) = key_event(true, 46, 'R' as i32, 0, 0x1001) else {
+        let Some(WindowEvent::KeyDown(event)) = key_event(true, 46, 'R' as i32, 0, 0x1001) else {
             panic!("expected key down");
         };
         assert_eq!(event.code, Some(KeyCode::KeyR));
@@ -387,21 +392,26 @@ mod tests {
         assert_eq!(event.modifiers, Modifiers::SHIFT | Modifiers::CONTROL);
         assert!(!event.repeat);
 
-        let WindowEvent::KeyUp(event) = key_event(false, 21, 0, 2, 0) else {
+        let Some(WindowEvent::KeyUp(event)) = key_event(false, 21, 0, 2, 0) else {
             panic!("expected key up");
         };
         assert_eq!(event.code, Some(KeyCode::ArrowLeft));
         assert_eq!(event.key, Key::Named(NamedKey::ArrowLeft));
         assert!(event.repeat);
 
-        let WindowEvent::KeyDown(event) = key_event(true, 135, 0, 0, 0) else {
+        let Some(WindowEvent::KeyDown(event)) = key_event(true, 135, 0, 0, 0) else {
             panic!("expected key down");
         };
         assert_eq!(event.code, Some(KeyCode::F5));
         assert_eq!(event.key, Key::Named(NamedKey::Function(5)));
-        let WindowEvent::KeyDown(event) = key_event(true, 9999, 0, 0, 0) else {
+        // Volume up stays with the system
+        assert!(key_event(true, 24, 0, 0, 0).is_none());
+        let Some(WindowEvent::KeyDown(event)) = key_event(true, 77, '@' as i32, 0, 0) else {
             panic!("expected key down");
         };
-        assert_eq!((event.code, event.key), (None, Key::Unidentified));
+        assert_eq!(
+            (event.code, event.key),
+            (None, Key::Character("@".to_string()))
+        );
     }
 }

@@ -489,13 +489,16 @@ unsafe fn handle_input(event: *mut AInputEvent) -> bool {
                     return false;
                 }
                 let meta_state = AKeyEvent_getMetaState(event);
-                window::send(input::key_event(
+                let Some(event) = input::key_event(
                     action == AKEY_EVENT_ACTION_DOWN,
                     key_code,
                     unicode_char(AInputEvent_getDeviceId(event), key_code, meta_state),
                     AKeyEvent_getRepeatCount(event),
                     meta_state,
-                ));
+                ) else {
+                    return false;
+                };
+                window::send(event);
                 true
             }
             _ => false,
