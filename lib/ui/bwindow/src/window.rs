@@ -331,9 +331,18 @@ impl Window {
         self.host.request_animation_frame();
     }
 
-    /// Attach one native content backend to this window.
+    /// Take the whole window content for one renderer, like a canvas, GPU surface or web
+    /// view, instead of stacking layers.
     pub fn attach_content(&self) -> Result<crate::WindowAttachment, crate::AttachError> {
-        self.host.attach()
+        self.host.attach_content()
+    }
+
+    /// Add a transparent layer above the window background and the layers added before,
+    /// which a canvas or GPU surface draws. Layers move and hide without redrawing. Without
+    /// native layers, like on Windows 7 and XP and Android 8 and 9, bcanvas composites canvas
+    /// layers itself.
+    pub fn add_layer(&self) -> crate::WindowLayer {
+        crate::WindowLayer::new(self.host.clone(), self.host.add_layer())
     }
 
     /// Get this window's stable identifier.
