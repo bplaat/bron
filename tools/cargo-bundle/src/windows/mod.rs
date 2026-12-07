@@ -54,19 +54,28 @@ pub(crate) fn bundle(args: &Args, target_dir: &str, manifest: &Manifest) {
     let shell_target = shell_package
         .as_deref()
         .map(|path| crate::read_manifest(path).package.name.replace('-', "_"));
-    let build = |path: &str, name: &str, target: &str| {
+    let build = |path: &str, name: &str, target: &str, extra: &[&str]| {
         cargo_artifact(
-            cargo_build(path).args(["--target", target]),
+            cargo_build(path).args(["--target", target]).args(extra),
             name,
             &format!("cargo build failed for {path} ({target})"),
         )
     };
     let artifacts = ARCHITECTURES.map(|(target, _)| {
-        let executable = build(&args.path, &manifest.package.name, target);
+        let executable = build(&args.path, &manifest.package.name, target, &[]);
+        // The handlers run inside a COM host, which must get an error back from a panic, not
+        // abort, so the extension unwinds even when the release profile aborts
         let shell = shell_package
             .as_deref()
             .zip(shell_target.as_deref())
-            .map(|(path, name)| build(path, name, target));
+            .map(|(path, name)| {
+                build(
+                    path,
+                    name,
+                    target,
+                    &["--config", "profile.release.panic=\"unwind\""],
+                )
+            });
         (executable, shell)
     });
 
