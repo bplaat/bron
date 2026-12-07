@@ -7,7 +7,9 @@
 use std::mem::{self, size_of};
 use std::process::exit;
 use std::ptr::{null, null_mut};
-use std::sync::Arc;
+#[cfg(feature = "progress_bar")]
+use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::{Arc, Mutex};
 
 use super::headers::*;
 use super::instance::SingleInstance;
@@ -17,9 +19,17 @@ use crate::{
     AppId, EventLoopBuilder, LogicalInsets, LogicalPoint, LogicalSize, NativeEvent as Event, Theme,
 };
 
-pub(super) static mut APP_ID: Option<AppId> = None;
+static APP_ID: Mutex<Option<AppId>> = Mutex::new(None);
 #[cfg(feature = "progress_bar")]
-pub(super) static mut TASKBAR_BUTTON_CREATED: u32 = 0;
+pub(super) static TASKBAR_BUTTON_CREATED: AtomicU32 = AtomicU32::new(0);
+
+/// Runs `f` with the app id of the event loop
+pub(super) fn with_app_id<T>(f: impl FnOnce(Option<&AppId>) -> T) -> T {
+    f(APP_ID
+        .lock()
+        .unwrap_or_else(|error| error.into_inner())
+        .as_ref())
+}
 
 // MARK: EventLoop
 pub(crate) struct PlatformEventLoop {
@@ -40,10 +50,10 @@ impl PlatformEventLoop {
             // Explorer creates the taskbar button asynchronously. Shell APIs must
             // not be used until the window receives this registered message.
             #[cfg(feature = "progress_bar")]
-            {
-                TASKBAR_BUTTON_CREATED =
-                    RegisterWindowMessageW(w!("TaskbarButtonCreated").as_ptr());
-            }
+            TASKBAR_BUTTON_CREATED.store(
+                RegisterWindowMessageW(w!("TaskbarButtonCreated").as_ptr()),
+                Ordering::Relaxed,
+            );
 
             enable_high_dpi_awareness();
             InitCommonControlsEx(&INITCOMMONCONTROLSEX {
@@ -102,7 +112,7 @@ impl PlatformEventLoop {
             } else {
                 None
             };
-            APP_ID = builder.app_id;
+            *APP_ID.lock().unwrap_or_else(|error| error.into_inner()) = builder.app_id;
             Self {
                 theme: system_theme(),
                 mailbox,

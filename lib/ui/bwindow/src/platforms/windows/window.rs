@@ -10,7 +10,7 @@ use std::ptr::{null, null_mut};
 
 #[cfg(feature = "progress_bar")]
 use super::event_loop::TASKBAR_BUTTON_CREATED;
-use super::event_loop::{APP_ID, PlatformMonitor, send_event, system_theme};
+use super::event_loop::{PlatformMonitor, send_event, system_theme, with_app_id};
 #[cfg(feature = "file_drop")]
 use super::file_drop::handle_file_drop;
 use super::headers::*;
@@ -170,16 +170,13 @@ impl PlatformWindow {
 
         // Check if window class is already registered
         let instance = unsafe { GetModuleHandleW(null()) };
-        let class_name = unsafe {
-            if let Some(ref app_id) = APP_ID {
-                format!(
-                    "bwindow-{}.{}.{}",
-                    app_id.qualifier, app_id.organization, app_id.application
-                )
-            } else {
-                "bwindow".to_string()
-            }
-        };
+        let class_name = with_app_id(|app_id| match app_id {
+            Some(app_id) => format!(
+                "bwindow-{}.{}.{}",
+                app_id.qualifier, app_id.organization, app_id.application
+            ),
+            None => "bwindow".to_string(),
+        });
         let class_name = wide(&class_name);
         unsafe {
             let mut wndclass = WNDCLASSEXW {
@@ -562,7 +559,7 @@ unsafe extern "system" fn window_proc(
             0
         }
         #[cfg(feature = "progress_bar")]
-        message if message == unsafe { TASKBAR_BUTTON_CREATED } => {
+        message if message == TASKBAR_BUTTON_CREATED.load(std::sync::atomic::Ordering::Relaxed) => {
             _self.progress_bar.button_created(hwnd);
             0
         }
@@ -753,22 +750,19 @@ pub(crate) fn resize_native_view(view: HWND, width: u32, height: u32) {
 }
 
 pub(crate) fn config_dir() -> PathBuf {
-    let project_dirs = unsafe {
-        if let Some(ref app_id) = APP_ID {
-            directories::ProjectDirs::from(
-                &app_id.qualifier,
-                &app_id.organization,
-                &app_id.application,
-            )
-        } else {
-            directories::ProjectDirs::from_path(PathBuf::from(
-                env::current_exe()
-                    .expect("Can't get current process name")
-                    .file_stem()
-                    .expect("Can't get current process name"),
-            ))
-        }
-    }
+    let project_dirs = with_app_id(|app_id| match app_id {
+        Some(app_id) => directories::ProjectDirs::from(
+            &app_id.qualifier,
+            &app_id.organization,
+            &app_id.application,
+        ),
+        None => directories::ProjectDirs::from_path(PathBuf::from(
+            env::current_exe()
+                .expect("Can't get current process name")
+                .file_stem()
+                .expect("Can't get current process name"),
+        )),
+    })
     .expect("Can't get dirs");
     project_dirs.config_dir()
 }

@@ -6,23 +6,20 @@
 
 use std::{env, mem, slice};
 
-use super::event_loop::APP_ID;
+use super::event_loop::with_app_id;
 use super::headers::*;
 use super::{registry_value, set_registry_value};
 
 /// `HKEY_CURRENT_USER\Software\<organization>\<application>\Window`, next to the values of the
 /// preferences crate, or the executable name without an app id
 fn window_key() -> Vec<u16> {
-    let application = unsafe {
-        if let Some(ref app_id) = APP_ID {
-            format!("{}\\{}", app_id.organization, app_id.application)
-        } else {
-            env::current_exe()
-                .ok()
-                .and_then(|path| Some(path.file_stem()?.to_string_lossy().into_owned()))
-                .unwrap_or_else(|| "bwindow".to_owned())
-        }
-    };
+    let application = with_app_id(|app_id| match app_id {
+        Some(app_id) => format!("{}\\{}", app_id.organization, app_id.application),
+        None => env::current_exe()
+            .ok()
+            .and_then(|path| Some(path.file_stem()?.to_string_lossy().into_owned()))
+            .unwrap_or_else(|| "bwindow".to_owned()),
+    });
     wide(&format!("Software\\{application}\\Window"))
 }
 
