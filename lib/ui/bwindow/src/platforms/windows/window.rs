@@ -402,14 +402,29 @@ impl crate::WindowInterface for PlatformWindow {
     fn set_resizable(&mut self, resizable: bool) {
         unsafe {
             let style = GetWindowLong(self.0.hwnd, GWL_STYLE) as u32;
+            // Fullscreen popups have no frame to change
+            if style & WS_POPUP != 0 {
+                return;
+            }
+            let flags = WS_THICKFRAME | WS_MAXIMIZEBOX;
             SetWindowLong(
                 self.0.hwnd,
                 GWL_STYLE,
                 if resizable {
-                    style & !WS_THICKFRAME
+                    style | flags
                 } else {
-                    style | WS_THICKFRAME
+                    style & !flags
                 } as isize,
+            );
+            // The frame is cached until it is recalculated
+            SetWindowPos(
+                self.0.hwnd,
+                null_mut(),
+                0,
+                0,
+                0,
+                0,
+                SWP_NOSIZE | SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED,
             );
         }
     }
@@ -820,7 +835,7 @@ mod dpi_tests {
                 0,
                 0,
                 0,
-                SWP_NOSIZE | SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE | 0x20,
+                SWP_NOSIZE | SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED,
             );
             previous
         };

@@ -390,6 +390,7 @@ pub(crate) const SWP_NOSIZE: u32 = 0x0001;
 pub(crate) const SWP_NOMOVE: u32 = 0x0002;
 pub(crate) const SWP_NOZORDER: u32 = 0x0004;
 pub(crate) const SWP_NOACTIVATE: u32 = 0x0010;
+pub(crate) const SWP_FRAMECHANGED: u32 = 0x0020;
 pub(crate) const SWP_NOREPOSITION: u32 = 0x0200;
 
 #[repr(C)]
