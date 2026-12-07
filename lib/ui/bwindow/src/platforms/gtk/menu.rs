@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: MIT
  */
 
+use std::cell::RefCell;
 use std::collections::HashMap;
 use std::ffi::{CStr, CString, c_void};
 use std::ptr::{null, null_mut};
@@ -12,6 +13,11 @@ use super::headers::*;
 use crate::{
     Accelerator, KeyCode, MenuBarBuilder, MenuBuilder, MenuBuilderEntry, MenuItem, Modifiers,
 };
+
+thread_local! {
+    // The application action of each custom menu item, by its action.
+    static CUSTOM_ACTIONS: RefCell<Vec<(String, CString)>> = const { RefCell::new(Vec::new()) };
+}
 
 type DefaultEntry = Option<(&'static str, &'static CStr, Option<Accelerator>)>;
 
@@ -128,6 +134,7 @@ pub(super) unsafe fn register(
     application: *mut GtkApplication,
     mut custom: Option<MenuBarBuilder>,
 ) {
+    CUSTOM_ACTIONS.with_borrow_mut(Vec::clear);
     let mut actions = HashMap::new();
     for entry in custom
         .iter_mut()
@@ -165,6 +172,14 @@ pub(super) unsafe fn register(
                     g_simple_action_new(name.as_ptr(), null())
                 };
                 if let Some(custom) = custom {
+                    #[cfg(feature = "menu")]
+                    g_simple_action_set_enabled(
+                        action,
+                        i32::from(crate::menu::is_menu_item_enabled(&custom)),
+                    );
+                    CUSTOM_ACTIONS.with_borrow_mut(|actions| {
+                        actions.push((custom.clone(), name.clone()));
+                    });
                     g_signal_connect_data(
                         action.cast(),
                         c"activate".as_ptr(),
@@ -426,18 +441,19 @@ fn is_fullscreen(window: *mut GtkWindow) -> bool {
 #[cfg(feature = "menu")]
 pub(crate) fn set_action_enabled(action: &str, enabled: bool) {
     let application = super::event_loop::application();
-    let Ok(name) = CString::new(action) else {
-        return;
-    };
     if application.is_null() {
         return;
     }
-    unsafe {
-        let action = g_action_map_lookup_action(application.cast(), name.as_ptr());
-        if !action.is_null() {
-            g_simple_action_set_enabled(action, enabled as i32);
+    CUSTOM_ACTIONS.with_borrow(|actions| {
+        for (_, name) in actions.iter().filter(|(custom, _)| custom == action) {
+            unsafe {
+                let action = g_action_map_lookup_action(application.cast(), name.as_ptr());
+                if !action.is_null() {
+                    g_simple_action_set_enabled(action, i32::from(enabled));
+                }
+            }
         }
-    }
+    });
 }
 
 pub(crate) fn update_actions() {

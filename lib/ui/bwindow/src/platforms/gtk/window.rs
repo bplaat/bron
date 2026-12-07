@@ -537,6 +537,17 @@ mod tests {
                 g_action_group_get_action_enabled(app, c"bwindow-quit".as_ptr()),
                 0
             );
+            // The custom item of the action is its application action
+            crate::set_menu_item_enabled("bwindow-quit", false);
+            assert_eq!(
+                g_action_group_get_action_enabled(app, c"command0".as_ptr()),
+                0
+            );
+            crate::set_menu_item_enabled("bwindow-quit", true);
+            assert_ne!(
+                g_action_group_get_action_enabled(app, c"command0".as_ptr()),
+                0
+            );
         }
         let window = WindowBuilder::new().build();
         let native = window.platform.0.window;
