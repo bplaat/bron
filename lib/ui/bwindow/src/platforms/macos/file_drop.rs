@@ -14,7 +14,7 @@ use objc2::{class, msg_send};
 use super::event_loop::send_event;
 use super::headers::{
     NS_DRAG_OPERATION_COPY, NSFilenamesPboardType, NSPasteboardURLReadingFileURLsOnlyKey, NSString,
-    ns_string,
+    is_kind_of, ns_string,
 };
 use crate::WindowEvent;
 
@@ -69,12 +69,18 @@ unsafe fn pasteboard_paths(pasteboard: *mut Object) -> Vec<PathBuf> {
             return paths;
         }
         // Older drag sources still publish a filename property list.
+        // Raw pasteboard data of other apps can hold any property list.
         let filenames: *mut Object =
             msg_send![pasteboard, propertyListForType:NSFilenamesPboardType];
+        if !is_kind_of(filenames, class!(NSArray)) {
+            return paths;
+        }
         let count: usize = msg_send![filenames, count];
         for index in 0..count {
-            let filename: NSString = msg_send![filenames, objectAtIndex:index];
-            paths.push(PathBuf::from(filename.to_string()));
+            let filename: *mut Object = msg_send![filenames, objectAtIndex:index];
+            if let Some(filename) = NSString::value_of(filename) {
+                paths.push(PathBuf::from(filename));
+            }
         }
         paths
     }

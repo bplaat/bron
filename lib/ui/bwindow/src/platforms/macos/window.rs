@@ -77,12 +77,7 @@ fn titlebar_double_click_action() -> TitlebarDoubleClickAction {
 
     let action: *mut Object =
         unsafe { msg_send![global_domain, objectForKey:ns_string!("AppleActionOnDoubleClick")] };
-    if action.is_null() {
-        return TitlebarDoubleClickAction::Zoom;
-    }
-
-    let action: NSString = unsafe { msg_send![action, copy] };
-    TitlebarDoubleClickAction::from_preference(Some(&action.to_string()))
+    TitlebarDoubleClickAction::from_preference(NSString::value_of(action).as_deref())
 }
 
 fn perform_titlebar_double_click(window: *mut Object) {

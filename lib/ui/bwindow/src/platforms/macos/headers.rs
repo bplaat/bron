@@ -11,7 +11,7 @@ use std::fmt::{self, Display, Formatter};
 use std::ops::Deref;
 
 use objc2::rc::{Allocated, Retained};
-use objc2::runtime::AnyObject as Object;
+use objc2::runtime::{AnyObject as Object, Bool};
 use objc2::{Encode, Encoding, class, msg_send};
 
 #[link(name = "Foundation", kind = "framework")]
@@ -126,6 +126,16 @@ pub(crate) const NS_ALERT_FIRST_BUTTON_RETURN: i64 = 1000;
 #[cfg(feature = "file_drop")]
 pub(crate) const NS_DRAG_OPERATION_COPY: u64 = 1;
 
+/// Whether an object is non-null and of a class or its subclasses.
+pub(crate) fn is_kind_of(object: *mut Object, class: *mut Object) -> bool {
+    if object.is_null() {
+        return false;
+    }
+    let is_kind: Bool =
+        unsafe { msg_send![object, isKindOfClass:class.cast::<objc2::runtime::AnyClass>()] };
+    is_kind.as_bool()
+}
+
 #[repr(transparent)]
 pub(crate) struct NSString(Retained<Object>);
 
@@ -139,6 +149,15 @@ unsafe impl Encode for NSString {
 }
 
 impl NSString {
+    /// The string of an object when it is an NSString, otherwise None
+    pub(crate) fn value_of(object: *mut Object) -> Option<String> {
+        if !is_kind_of(object, class!(NSString)) {
+            return None;
+        }
+        let string: Self = unsafe { msg_send![object, copy] };
+        Some(string.to_string())
+    }
+
     pub(crate) fn new(str: impl AsRef<str>) -> Self {
         let str = str.as_ref();
         unsafe {
