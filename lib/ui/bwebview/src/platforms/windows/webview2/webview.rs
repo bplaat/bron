@@ -748,21 +748,27 @@ fn webview2_request_to_http_request(
             }
         }
         if let Ok(body_stream) = ComPtr::create(|out| request.get_Content(out)) {
-            let mut stat: STATSTG = mem::zeroed();
-            check(body_stream.Stat(&mut stat, STATFLAG_NONAME))?;
-            let size = u32::try_from(stat.cbSize).map_err(|_| E_INVALIDARG)?;
+            // Streams may return less than asked, so read until the end. The size is only a hint,
+            // not every stream knows it.
             let mut buffer = Vec::new();
-            buffer
-                .try_reserve_exact(size as usize)
-                .map_err(|_| E_OUTOFMEMORY)?;
-            buffer.resize(size as usize, 0);
-            let mut read = 0;
-            if size != 0 {
-                check(body_stream.Read(buffer.as_mut_ptr().cast(), size, &mut read))?;
-                if read > size {
-                    return Err(E_FAIL);
+            let mut stat: STATSTG = mem::zeroed();
+            if body_stream.Stat(&mut stat, STATFLAG_NONAME) == S_OK {
+                buffer
+                    .try_reserve_exact(usize::try_from(stat.cbSize).map_err(|_| E_INVALIDARG)?)
+                    .map_err(|_| E_OUTOFMEMORY)?;
+            }
+            let mut chunk = vec![0u8; 64 * 1024];
+            loop {
+                let mut read = 0;
+                let result =
+                    body_stream.Read(chunk.as_mut_ptr().cast(), chunk.len() as u32, &mut read);
+                check(result)?;
+                let data = chunk.get(..read as usize).ok_or(E_FAIL)?;
+                buffer.try_reserve(data.len()).map_err(|_| E_OUTOFMEMORY)?;
+                buffer.extend_from_slice(data);
+                if result == S_FALSE || read == 0 {
+                    break;
                 }
-                buffer.truncate(read as usize);
             }
             req = req.body(buffer);
         }

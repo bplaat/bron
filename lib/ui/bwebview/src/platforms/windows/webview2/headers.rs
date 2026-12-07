@@ -18,6 +18,8 @@ pub(super) use super::super::headers::*;
 // MARK: Win32
 pub(crate) const FALSE: BOOL = 0;
 #[cfg(feature = "custom_protocol")]
+pub(super) const S_FALSE: HRESULT = 1;
+#[cfg(feature = "custom_protocol")]
 pub(super) const E_FAIL: HRESULT = 0x80004005u32 as HRESULT;
 #[cfg(feature = "custom_protocol")]
 pub(super) const E_OUTOFMEMORY: HRESULT = 0x8007000eu32 as HRESULT;
