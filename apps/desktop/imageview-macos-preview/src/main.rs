@@ -102,7 +102,9 @@ impl PreviewViewController {
         let (this, url, completion) = unsafe {
             let this = self as *const Self as *mut Object;
             // Quick Look may reuse a controller for another file. Clear the previous preview now
-            // so a failed replacement cannot leave stale media visible.
+            // so a failed replacement cannot leave stale media visible, and remember the file so
+            // a slower earlier load cannot replace it.
+            let _: () = msg_send![this, setRepresentedObject: url];
             let root: *mut Object = msg_send![this, view];
             let empty: *mut Object = msg_send![class!(NSArray), array];
             let _: () = msg_send![root, setSubviews: empty];
@@ -121,7 +123,9 @@ impl PreviewViewController {
                 // SAFETY: this is retained and all AppKit view work happens on the main queue.
                 unsafe {
                     let this = this.as_ptr_on_main();
+                    let current: *mut Object = msg_send![this, representedObject];
                     match media {
+                        Ok(_) if current != url.as_ptr() => completion.call(null_mut()),
                         Ok(media) => {
                             let (width, height) = media.size();
                             let (width, height) = preferred_content_size(width, height);
