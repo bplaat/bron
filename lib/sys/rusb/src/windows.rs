@@ -399,7 +399,8 @@ fn hardware_ids(
     }
     // SAFETY: GetLastError describes the size query.
     let error = unsafe { GetLastError() };
-    if error == ERROR_FILE_NOT_FOUND {
+    // SetupAPI reports a device without the property as ERROR_INVALID_DATA
+    if matches!(error, ERROR_INVALID_DATA | ERROR_FILE_NOT_FOUND) {
         return Ok(None);
     }
     if error != ERROR_INSUFFICIENT_BUFFER || required == 0 {

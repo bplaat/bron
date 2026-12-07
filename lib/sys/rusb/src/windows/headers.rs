@@ -28,6 +28,7 @@ pub(super) const REG_MULTI_SZ: Dword = 7;
 pub(super) const ERROR_FILE_NOT_FOUND: Dword = 2;
 pub(super) const ERROR_ACCESS_DENIED: Dword = 5;
 pub(super) const ERROR_NOT_ENOUGH_MEMORY: Dword = 8;
+pub(super) const ERROR_INVALID_DATA: Dword = 13;
 pub(super) const ERROR_GEN_FAILURE: Dword = 31;
 pub(super) const ERROR_NOT_SUPPORTED: Dword = 50;
 pub(super) const ERROR_INVALID_PARAMETER: Dword = 87;
