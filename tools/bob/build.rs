@@ -50,11 +50,6 @@ fn main() {
             }
         }
 
-        // FIXME: Skip android libs because direct build is not working yet
-        if dir_name == "android-java-lib" || dir_name == "android-kotlin-lib" {
-            continue;
-        }
-
         test_code.push_str(&format!(
             r#"
 #[test]

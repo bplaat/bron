@@ -58,7 +58,13 @@ pub(crate) fn generate_javac_kotlinc_tasks(bobje: &Bobje, executor: &mut Executo
         kotlinc_flags.push_str(&bobje.manifest.build.kotlinc_flags);
     }
 
+    // Generated entries go first, so Android libraries compile against their placeholder R
+    // classes instead of the final ones that the app link compiles into the classes dir
     let mut classpath = String::new();
+    for path in &bobje.generated_classpath {
+        classpath.push_str(path);
+        classpath.push_str(CLASSPATH_SEPARATOR);
+    }
     classpath.push_str(&classes_dir);
 
     if !bobje.manifest.build.classpath.is_empty() {
@@ -74,6 +80,7 @@ pub(crate) fn generate_javac_kotlinc_tasks(bobje: &Bobje, executor: &mut Executo
 
     for module in &modules {
         let mut inputs = module.source_files.clone();
+        inputs.extend(bobje.generated_classpath.iter().cloned());
         if let Some(dependencies) = module_deps.get(&module.name) {
             for dependency_module in dependencies {
                 let classes_module_dir = format!(

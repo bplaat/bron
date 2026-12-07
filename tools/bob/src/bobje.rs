@@ -65,6 +65,8 @@ pub(crate) struct Bobje {
     pub manifest: Manifest,
     pub jar: Option<JarDependency>,
     pub source_files: Vec<String>,
+    /// Classpath entries that tasks of the build generate, also inputs of the compile tasks
+    pub generated_classpath: Vec<String>,
     pub dependencies: HashMap<String, Bobje>,
 }
 
@@ -242,6 +244,7 @@ impl Bobje {
             manifest,
             jar: None,
             source_files,
+            generated_classpath: Vec::new(),
             dependencies,
         };
 
@@ -338,6 +341,7 @@ impl Bobje {
             manifest: Manifest::default(),
             jar: Some(jar.clone()),
             source_files: vec![],
+            generated_classpath: Vec::new(),
             dependencies: HashMap::new(),
         };
         download_extract_jar_tasks(&bobje, executor, jar);
