@@ -84,10 +84,12 @@ fn bwebview_class(env: &mut Env, activity: &JObject) -> Result<&'static Global<J
     Ok(CLASS.get_or_init(|| class))
 }
 
-// Custom protocols by webview id, requests arrive on a WebView background thread.
+// Custom protocols by webview id, requests arrive on a WebView background thread. Each webview
+// has its own lock, so a slow handler doesn't block other webviews or the Rust main thread.
 #[cfg(feature = "custom_protocol")]
-static PROTOCOLS: std::sync::Mutex<Option<HashMap<u64, Vec<crate::CustomProtocol>>>> =
-    std::sync::Mutex::new(None);
+type Protocols = std::sync::Arc<std::sync::Mutex<Vec<crate::CustomProtocol>>>;
+#[cfg(feature = "custom_protocol")]
+static PROTOCOLS: std::sync::Mutex<Option<HashMap<u64, Protocols>>> = std::sync::Mutex::new(None);
 
 // Rust main thread state that the Java WebView callbacks find by id.
 #[derive(Default)]
@@ -152,7 +154,7 @@ impl PlatformWebview {
                 .lock()
                 .expect("custom protocols poisoned")
                 .get_or_insert_default()
-                .insert(id, builder.custom_protocols);
+                .insert(id, Protocols::new(builder.custom_protocols.into()));
         }
 
         // Transparent means no background color, others are opaque.
@@ -355,12 +357,17 @@ fn response<'local>(
         let value = request.get_element(env, index)?;
         values.push(string(env, &value)?);
     }
-    let protocols = PROTOCOLS.lock().expect("custom protocols poisoned");
-    match protocols
+    let protocols = PROTOCOLS
+        .lock()
+        .expect("custom protocols poisoned")
         .as_ref()
-        .and_then(|protocols| protocols.get(&id))
-        .and_then(|protocols| handle_request(protocols, &values))
-    {
+        .and_then(|protocols| protocols.get(&id).cloned());
+    match protocols.and_then(|protocols| {
+        handle_request(
+            &protocols.lock().expect("custom protocols poisoned"),
+            &values,
+        )
+    }) {
         Some(response) => env.byte_array_from_slice(&response),
         None => Ok(JByteArray::default()),
     }
