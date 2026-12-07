@@ -17,8 +17,25 @@ use super::webview::WebviewData;
 /// The paths of the drag in progress, collected before the drop is confirmed
 #[derive(Default)]
 pub(super) struct FileDropState {
-    paths: Option<Vec<PathBuf>>,
+    // The referenced drag that delivered the paths, a later drag never takes them.
+    paths: Option<(*mut GdkDragContext, Vec<PathBuf>)>,
     leaving: bool,
+}
+
+impl FileDropState {
+    fn take_paths(&mut self) -> Option<(*mut GdkDragContext, Vec<PathBuf>)> {
+        let paths = self.paths.take();
+        if let Some((context, _)) = &paths {
+            unsafe { g_object_unref(context.cast()) };
+        }
+        paths
+    }
+}
+
+impl Drop for FileDropState {
+    fn drop(&mut self) {
+        self.take_paths();
+    }
 }
 
 /// Reports native file drags on the web view instead of letting WebKit navigate to them
@@ -74,7 +91,10 @@ extern "C" fn webview_on_drag_drop(
         let mut drop_state = data.file_drop.borrow_mut();
         if drop_state.leaving {
             drop_state.leaving = false;
-            drop_state.paths.take()
+            drop_state
+                .take_paths()
+                .filter(|(drag, _)| *drag == context)
+                .map(|(_, paths)| paths)
         } else {
             None
         }
@@ -92,7 +112,7 @@ extern "C" fn webview_on_drag_drop(
 
 extern "C" fn webview_on_drag_data_received(
     _webview: *mut WebKitWebView,
-    _context: *mut GdkDragContext,
+    context: *mut GdkDragContext,
     _x: i32,
     _y: i32,
     selection_data: *mut GtkSelectionData,
@@ -107,6 +127,9 @@ extern "C" fn webview_on_drag_data_received(
     }
 
     let paths = unsafe { gtk_dropped_paths(selection_data.cast()) };
-    data.file_drop.borrow_mut().paths = Some(paths);
-    data.file_drop.borrow_mut().leaving = false;
+    let mut drop_state = data.file_drop.borrow_mut();
+    drop_state.take_paths();
+    unsafe { g_object_ref(context.cast()) };
+    drop_state.paths = Some((context, paths));
+    drop_state.leaving = false;
 }
