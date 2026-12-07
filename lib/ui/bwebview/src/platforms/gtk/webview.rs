@@ -520,6 +520,7 @@ extern "C" fn webview_on_navigation_policy_decision(
         if is_external_url(&uri) {
             bwindow::open_url(&uri);
         }
+        unsafe { webkit_policy_decision_ignore(decision) };
         return 1;
     }
     0

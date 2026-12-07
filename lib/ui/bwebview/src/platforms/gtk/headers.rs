@@ -243,6 +243,7 @@ unsafe extern "C" {
         decision: *mut WebKitNavigationPolicyDecision,
     ) -> *mut WebKitURIRequest;
     pub(crate) fn webkit_uri_request_get_uri(request: *mut WebKitURIRequest) -> *const c_char;
+    pub(crate) fn webkit_policy_decision_ignore(decision: *mut WebKitNavigationPolicyDecision);
     pub(crate) fn webkit_user_content_manager_new() -> *mut WebKitUserContentManager;
     pub(crate) fn webkit_web_view_get_user_content_manager(
         web_view: *mut WebKitWebView,
