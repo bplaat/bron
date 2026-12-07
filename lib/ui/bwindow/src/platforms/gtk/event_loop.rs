@@ -233,20 +233,7 @@ impl crate::EventLoopInterface for PlatformEventLoop {
     }
 
     fn available_monitors(&self) -> Vec<PlatformMonitor> {
-        cfg_select! {
-            gtk3_22 => unsafe {
-                let display = gdk_display_get_default();
-                (0..gdk_display_get_n_monitors(display))
-                    .map(|i| PlatformMonitor::new(gdk_display_get_monitor(display, i)))
-                    .collect()
-            },
-            _ => unsafe {
-                let screen = gdk_screen_get_default();
-                (0..gdk_screen_get_n_monitors(screen))
-                    .map(PlatformMonitor::new)
-                    .collect()
-            },
-        }
+        PlatformMonitor::all()
     }
 
     fn run(self, event_handler: impl FnMut(Event) + 'static) -> i32 {
@@ -395,6 +382,23 @@ cfg_select! {
 }
 
 impl PlatformMonitor {
+    pub(super) fn all() -> Vec<Self> {
+        cfg_select! {
+            gtk3_22 => unsafe {
+                let display = gdk_display_get_default();
+                (0..gdk_display_get_n_monitors(display))
+                    .map(|i| Self::new(gdk_display_get_monitor(display, i)))
+                    .collect()
+            },
+            _ => unsafe {
+                let screen = gdk_screen_get_default();
+                (0..gdk_screen_get_n_monitors(screen))
+                    .map(Self::new)
+                    .collect()
+            },
+        }
+    }
+
     pub(super) fn primary() -> Self {
         cfg_select! {
             gtk3_22 => unsafe {

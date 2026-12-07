@@ -13,7 +13,7 @@ use super::headers::*;
 #[cfg(feature = "progress_bar")]
 use super::progress_bar::update_progress_bar;
 #[cfg(feature = "remember_window_state")]
-use super::window_state::{load_window_state, save_window_state};
+use super::window_state::{load_window_state, restored_geometry, save_window_state};
 use crate::{
     CloseRequest, CursorIcon, LogicalPoint, LogicalSize, PointerLockError, Theme, WindowBuilder,
     WindowEvent,
@@ -25,8 +25,9 @@ pub(super) struct WindowData {
     pub(super) window: *mut GtkWindow,
     content: Content,
     pub(super) background_color: Option<u32>,
+    // The geometry to remember when the window is not maximized or fullscreen.
     #[cfg(feature = "remember_window_state")]
-    pub(super) remember_window_state: bool,
+    restored: Option<std::cell::Cell<Option<GdkRectangle>>>,
 }
 
 // G_SIGNAL_MATCH_DATA
@@ -54,6 +55,18 @@ extern "C" fn window_on_monitors_changed(_: *mut GdkScreen, data: &WindowData) {
 
 extern "C" fn window_on_style_updated(_: *mut GtkWidget, data: &WindowData) {
     data.host.theme_changed(super::event_loop::system_theme());
+}
+
+impl WindowData {
+    // Remember the geometry the window restores to.
+    #[cfg(feature = "remember_window_state")]
+    fn track_restored(&self) {
+        if let Some(restored) = &self.restored
+            && let Some(rect) = restored_geometry(self.window)
+        {
+            restored.set(Some(rect));
+        }
+    }
 }
 
 pub(crate) struct PlatformWindow(pub(super) Box<WindowData>);
@@ -90,7 +103,9 @@ impl PlatformWindow {
             content: Content::new(host.event_sender()),
             background_color: builder.background_color,
             #[cfg(feature = "remember_window_state")]
-            remember_window_state: builder.remember_window_state,
+            restored: builder
+                .remember_window_state
+                .then(|| std::cell::Cell::new(None)),
         });
 
         // Create window
@@ -165,8 +180,8 @@ impl PlatformWindow {
                 }
             }
             #[cfg(feature = "remember_window_state")]
-            if builder.remember_window_state {
-                load_window_state(window);
+            if let Some(restored) = &window_data.restored {
+                restored.set(load_window_state(window));
             }
 
             g_signal_connect_data(
@@ -256,8 +271,8 @@ impl PlatformWindow {
 impl crate::WindowInterface for PlatformWindow {
     fn close(&mut self) {
         #[cfg(feature = "remember_window_state")]
-        if self.0.remember_window_state {
-            save_window_state(self.0.window);
+        if let Some(restored) = &self.0.restored {
+            save_window_state(self.0.window, restored.get());
         }
         unsafe { gtk_widget_destroy(self.0.window as *mut GtkWidget) };
     }
@@ -386,6 +401,8 @@ extern "C" fn window_on_move(
     _allocation: *mut c_void,
     _self: &mut WindowData,
 ) -> c_int {
+    #[cfg(feature = "remember_window_state")]
+    _self.track_restored();
     send_event(crate::Event::Window(
         _self.window_id,
         WindowEvent::Move(window_position(_self.window)),
@@ -403,6 +420,8 @@ extern "C" fn window_on_resize(
     let mut height = 0;
     unsafe { gtk_window_get_size(_self.window, &mut width, &mut height) };
     let scale = unsafe { gtk_widget_get_scale_factor(_self.window.cast()) };
+    #[cfg(feature = "remember_window_state")]
+    _self.track_restored();
     let host = _self.host.clone();
     let id = _self.window_id;
     host.resize((width * scale) as u32, (height * scale) as u32);
@@ -424,7 +443,7 @@ extern "C" fn window_on_close(
     let window = _self.window;
     let host = _self.host.clone();
     #[cfg(feature = "remember_window_state")]
-    let remember = _self.remember_window_state;
+    let restored = _self.restored.as_ref().map(std::cell::Cell::get);
     // Keep the GObject alive if this request is queued by a nested native callback.
     unsafe { g_object_ref(window as *mut GObject) };
     crate::dispatch::send_then(
@@ -436,8 +455,8 @@ extern "C" fn window_on_close(
             if !request.default_prevented() && !host.is_closed() {
                 host.close();
                 #[cfg(feature = "remember_window_state")]
-                if remember {
-                    save_window_state(window);
+                if let Some(restored) = restored {
+                    save_window_state(window, restored);
                 }
                 unsafe { gtk_widget_destroy(window as *mut GtkWidget) };
             }
