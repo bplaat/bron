@@ -96,9 +96,12 @@ impl WebviewDelegate {
     fn observe_value(&self, key_path: &Object, change: *mut Object) {
         let key_path: NSString = unsafe { msg_send![key_path, copy] };
         if key_path.to_string() == "title" {
-            let change: NSString =
+            // A page without a title reports NSNull
+            let title: *mut Object =
                 unsafe { msg_send![change, objectForKey:NSKeyValueChangeNewKey] };
-            self.emit(WebviewEvent::PageTitleChange(change.to_string()));
+            self.emit(WebviewEvent::PageTitleChange(
+                string_value(title).unwrap_or_default(),
+            ));
         }
     }
 
@@ -121,8 +124,10 @@ impl WebviewDelegate {
     fn did_receive_script_message(&self, message: *mut Object) {
         let name: NSString = unsafe { msg_send![message, name] };
         let name = name.to_string();
-        let body: NSString = unsafe { msg_send![message, body] };
-        let body = body.to_string();
+        // Pages can post any value, the scripts only post strings.
+        let Some(body) = string_value(unsafe { msg_send![message, body] }) else {
+            return;
+        };
 
         #[cfg(feature = "log")]
         if name == "console" {
@@ -473,6 +478,20 @@ fn set_transparent_background(webview: &Object) {
     }
 }
 
+/// The string of an object that is an NSString.
+fn string_value(object: *mut Object) -> Option<String> {
+    if object.is_null() {
+        return None;
+    }
+    let class = class!(NSString).cast::<objc2::runtime::AnyClass>();
+    let is_string: Bool = unsafe { msg_send![object, isKindOfClass:class] };
+    if !is_string.as_bool() {
+        return None;
+    }
+    let string: NSString = unsafe { msg_send![object, copy] };
+    Some(string.to_string())
+}
+
 fn url_string(url: *mut Object) -> Option<String> {
     if url.is_null() {
         return None;
@@ -629,4 +648,28 @@ fn http_response_to_ns_response(
         msg_send![class!(NSData), dataWithBytes:res.body.as_ptr() as *const c_void, length:res.body.len()]
     };
     (ns_response, ns_data)
+}
+
+// MARK: Tests
+#[cfg(test)]
+mod tests {
+    use objc2::rc::autoreleasepool;
+
+    use super::*;
+
+    #[test]
+    fn only_strings_have_a_string_value() {
+        autoreleasepool(|_| unsafe {
+            let string = NSString::new("title");
+            assert_eq!(
+                string_value((&*string as *const Object).cast_mut()),
+                Some("title".to_owned())
+            );
+            let null: *mut Object = msg_send![class!(NSNull), null];
+            assert_eq!(string_value(null), None);
+            let dictionary: *mut Object = msg_send![class!(NSDictionary), dictionary];
+            assert_eq!(string_value(dictionary), None);
+            assert_eq!(string_value(null_mut()), None);
+        });
+    }
 }
