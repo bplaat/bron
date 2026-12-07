@@ -9,7 +9,7 @@ use std::path::PathBuf;
 use std::ptr::null_mut;
 use std::{env, fs};
 
-use super::event_loop::APP_ID;
+use super::event_loop::with_app_id;
 use super::headers::*;
 
 /// Restores the position, size and maximized state saved by [`save_window_state`]
@@ -73,8 +73,8 @@ pub(super) fn save_window_state(window: *mut GtkWindow) {
 }
 
 fn config_dir() -> PathBuf {
-    let project_dirs = unsafe {
-        if let Some(ref app_id) = APP_ID {
+    let project_dirs = with_app_id(|app_id| {
+        if let Some(app_id) = app_id {
             directories::ProjectDirs::from(
                 &app_id.qualifier,
                 &app_id.organization,
@@ -90,7 +90,7 @@ fn config_dir() -> PathBuf {
                     .into_owned(),
             ))
         }
-    }
+    })
     .expect("Can't get dirs");
     project_dirs.config_dir()
 }

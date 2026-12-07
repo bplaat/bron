@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: MIT
  */
 
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::env;
 use std::ffi::{CStr, CString, c_char, c_void};
 use std::mem::MaybeUninit;
@@ -24,8 +24,6 @@ pub(crate) struct PlatformEventLoop {
     wake: Arc<Wake>,
     application: *mut GtkApplication,
 }
-
-pub(super) static mut APP_ID: Option<AppId> = None;
 
 impl PlatformEventLoop {
     pub(crate) fn new(builder: EventLoopBuilder) -> Self {
@@ -101,7 +99,7 @@ impl PlatformEventLoop {
             g_application_hold(application.cast());
             LAUNCH_HOLD.set(true);
             super::menu::register(application, menu);
-            APP_ID = builder.app_id;
+            APP_ID.set(builder.app_id);
             application
         };
         Self {
@@ -272,6 +270,13 @@ thread_local! {
     static EXIT_REQUESTED: Cell<bool> = const { Cell::new(false) };
     static LAUNCH_HOLD: Cell<bool> = const { Cell::new(false) };
     static APPLICATION: Cell<*mut GtkApplication> = const { Cell::new(null_mut()) };
+    static APP_ID: RefCell<Option<AppId>> = const { RefCell::new(None) };
+}
+
+/// Run `f` with the application id of the event loop
+#[cfg(any(feature = "progress_bar", feature = "remember_window_state"))]
+pub(super) fn with_app_id<T>(f: impl FnOnce(Option<&AppId>) -> T) -> T {
+    APP_ID.with_borrow(|app_id| f(app_id.as_ref()))
 }
 
 /// Let the application quit when its windows close, once it has a window.

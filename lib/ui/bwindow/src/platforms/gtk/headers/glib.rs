@@ -170,6 +170,8 @@ pub(crate) struct GDBusInterfaceVTable {
     pub(crate) get_property: *const c_void,
     pub(crate) set_property: *const c_void,
 }
+// SAFETY: A vtable only holds function pointers and is never written.
+unsafe impl Sync for GDBusInterfaceVTable {}
 #[repr(C)]
 pub(crate) struct GApplication([u8; 0]);
 #[repr(C)]

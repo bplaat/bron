@@ -4,19 +4,36 @@
  * SPDX-License-Identifier: MIT
  */
 
+use std::cell::RefCell;
 use std::env;
 use std::ffi::{CStr, CString, c_char, c_void};
 use std::ptr::{null, null_mut};
 
-use super::event_loop::APP_ID;
+use super::event_loop::with_app_id;
 use super::headers::*;
 
-static mut UNITY_CONNECTION: *mut GDBusConnection = null_mut();
-static mut UNITY_NAME_WATCH: u32 = 0;
-static mut UNITY_PROGRESS: Option<f32> = None;
-static mut UNITY_NODE_INFO: *mut GDBusNodeInfo = null_mut();
-static mut UNITY_OBJECT_REGISTRATION: u32 = 0;
-static mut UNITY_VTABLE: GDBusInterfaceVTable = GDBusInterfaceVTable {
+// The launcher entry of the session bus, registered on first use
+struct Unity {
+    connection: *mut GDBusConnection,
+    name_watch: u32,
+    progress: Option<f32>,
+    node_info: *mut GDBusNodeInfo,
+    registration: u32,
+}
+
+thread_local! {
+    static UNITY: RefCell<Unity> = const {
+        RefCell::new(Unity {
+            connection: null_mut(),
+            name_watch: 0,
+            progress: None,
+            node_info: null_mut(),
+            registration: 0,
+        })
+    };
+}
+
+static UNITY_VTABLE: GDBusInterfaceVTable = GDBusInterfaceVTable {
     method_call: Some(unity_method_call),
     get_property: null(),
     set_property: null(),
@@ -24,36 +41,28 @@ static mut UNITY_VTABLE: GDBusInterfaceVTable = GDBusInterfaceVTable {
 
 // MARK: Unity launcher entry
 pub(super) fn update_progress_bar(progress: Option<f32>) {
-    update_unity_progress(progress);
-}
-
-#[allow(static_mut_refs)]
-fn update_unity_progress(progress: Option<f32>) {
-    unsafe { UNITY_PROGRESS = progress };
+    UNITY.with_borrow_mut(|unity| unity.progress = progress);
     emit_unity_progress(progress);
 }
 
-#[allow(static_mut_refs)]
 fn emit_unity_progress(progress: Option<f32>) {
-    let desktop_id = unity_desktop_id();
-    let Ok(app_uri) = CString::new(format!("application://{desktop_id}")) else {
+    let Ok(app_uri) = CString::new(format!("application://{}", unity_desktop_id())) else {
         return;
     };
-
-    unsafe {
-        if UNITY_CONNECTION.is_null() {
+    UNITY.with_borrow_mut(|unity| unsafe {
+        if unity.connection.is_null() {
             let mut error = null_mut();
-            UNITY_CONNECTION = g_bus_get_sync(G_BUS_TYPE_SESSION, null_mut(), &mut error);
+            unity.connection = g_bus_get_sync(G_BUS_TYPE_SESSION, null_mut(), &mut error);
             if !error.is_null() {
                 g_error_free(error);
             }
         }
-        if UNITY_CONNECTION.is_null() {
+        if unity.connection.is_null() {
             return;
         }
-        if UNITY_NAME_WATCH == 0 {
-            UNITY_NAME_WATCH = g_bus_watch_name_on_connection(
-                UNITY_CONNECTION,
+        if unity.name_watch == 0 {
+            unity.name_watch = g_bus_watch_name_on_connection(
+                unity.connection,
                 c"com.canonical.Unity".as_ptr(),
                 0,
                 Some(unity_name_appeared),
@@ -62,13 +71,12 @@ fn emit_unity_progress(progress: Option<f32>) {
                 null(),
             );
         }
-        register_unity_query_object();
+        register_unity_query_object(unity);
 
-        let parameters = unity_parameters(progress, app_uri.as_ptr());
-        let parameters = g_variant_ref_sink(parameters);
+        let parameters = g_variant_ref_sink(unity_parameters(progress, app_uri.as_ptr()));
         let mut error = null_mut();
         _ = g_dbus_connection_emit_signal(
-            UNITY_CONNECTION,
+            unity.connection,
             null(),
             c"/com/canonical/Unity/LauncherEntry".as_ptr(),
             c"com.canonical.Unity.LauncherEntry".as_ptr(),
@@ -80,19 +88,18 @@ fn emit_unity_progress(progress: Option<f32>) {
             g_error_free(error);
         }
         g_variant_unref(parameters);
-    }
+    });
 }
 
-#[allow(static_mut_refs)]
 fn unity_desktop_id() -> String {
-    unsafe {
-        APP_ID.as_ref().map(|app_id| {
+    with_app_id(|app_id| {
+        app_id.map(|app_id| {
             format!(
                 "{}.{}.{}.desktop",
                 app_id.qualifier, app_id.organization, app_id.application
             )
         })
-    }
+    })
     .or_else(|| {
         let launched_pid = env::var("GIO_LAUNCHED_DESKTOP_FILE_PID")
             .ok()
@@ -143,14 +150,14 @@ unsafe fn unity_parameters(progress: Option<f32>, app_uri: *const c_char) -> *mu
     }
 }
 
-unsafe fn register_unity_query_object() {
-    if unsafe { UNITY_OBJECT_REGISTRATION != 0 } {
+unsafe fn register_unity_query_object(unity: &mut Unity) {
+    if unity.registration != 0 {
         return;
     }
     let mut error = null_mut();
-    if unsafe { UNITY_NODE_INFO.is_null() } {
+    if unity.node_info.is_null() {
         unsafe {
-            UNITY_NODE_INFO = g_dbus_node_info_new_for_xml(
+            unity.node_info = g_dbus_node_info_new_for_xml(
                 c"<node><interface name='com.canonical.Unity.LauncherEntry'><method name='Query'><arg type='s' direction='out'/><arg type='a{sv}' direction='out'/></method></interface></node>".as_ptr(),
                 &mut error,
             );
@@ -162,7 +169,7 @@ unsafe fn register_unity_query_object() {
     }
     let interface = unsafe {
         g_dbus_node_info_lookup_interface(
-            UNITY_NODE_INFO,
+            unity.node_info,
             c"com.canonical.Unity.LauncherEntry".as_ptr(),
         )
     };
@@ -171,8 +178,8 @@ unsafe fn register_unity_query_object() {
     }
     error = null_mut();
     unsafe {
-        UNITY_OBJECT_REGISTRATION = g_dbus_connection_register_object(
-            UNITY_CONNECTION,
+        unity.registration = g_dbus_connection_register_object(
+            unity.connection,
             c"/com/canonical/Unity/LauncherEntry".as_ptr(),
             interface,
             &raw const UNITY_VTABLE,
@@ -206,7 +213,7 @@ extern "C" fn unity_method_call(
     unsafe {
         g_dbus_method_invocation_return_value(
             invocation,
-            unity_parameters(UNITY_PROGRESS, app_uri.as_ptr()),
+            unity_parameters(UNITY.with_borrow(|unity| unity.progress), app_uri.as_ptr()),
         );
     }
 }
@@ -217,5 +224,5 @@ extern "C" fn unity_name_appeared(
     _owner: *const c_char,
     _data: *mut c_void,
 ) {
-    emit_unity_progress(unsafe { UNITY_PROGRESS });
+    emit_unity_progress(UNITY.with_borrow(|unity| unity.progress));
 }
