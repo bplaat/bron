@@ -446,9 +446,13 @@ impl crate::MonitorInterface for PlatformMonitor {
     fn name(&self) -> String {
         cfg_select! {
             gtk3_22 => unsafe {
-                CStr::from_ptr(gdk_monitor_get_model(self.monitor))
-                    .to_string_lossy()
-                    .into_owned()
+                // Virtual monitors have no model
+                let model = gdk_monitor_get_model(self.monitor);
+                if model.is_null() {
+                    "Monitor".to_owned()
+                } else {
+                    CStr::from_ptr(model).to_string_lossy().into_owned()
+                }
             },
             _ => unsafe {
                 let ptr = gdk_screen_get_monitor_plug_name(gdk_screen_get_default(), self.index);
