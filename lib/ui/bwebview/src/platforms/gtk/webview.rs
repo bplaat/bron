@@ -235,12 +235,12 @@ impl PlatformWebview {
 
             if let Some(should_load_url) = builder.should_load_url {
                 data.trusted_url.set(&should_load_url);
-                let url = CString::new(should_load_url).expect("Can't convert to CString");
+                let url = c_string(&should_load_url);
                 webkit_web_view_load_uri(webview, url.as_ptr());
             }
             if let Some(should_load_html) = builder.should_load_html {
                 data.trusted_url.set(TrustedUrl::HTML_URL);
-                let html = CString::new(should_load_html).expect("Can't convert to CString");
+                let html = c_string(&should_load_html);
                 webkit_web_view_load_html(webview, html.as_ptr(), null());
             }
 
@@ -281,6 +281,12 @@ impl PlatformWebview {
             gtk_widget_hide(data.webview.get() as *mut GtkWidget);
         }
     }
+}
+
+/// Text ends at its first NUL like on the other platforms.
+fn c_string(text: &str) -> CString {
+    let text = text.split('\0').next().unwrap_or_default();
+    CString::new(text).expect("text without NUL")
 }
 
 impl WebviewData {
@@ -376,7 +382,7 @@ impl crate::WebviewInterface for PlatformWebview {
             return;
         }
         self.0.trusted_url.set(url.as_ref());
-        let url = CString::new(url.as_ref()).expect("Can't convert to CString");
+        let url = c_string(url.as_ref());
         unsafe { webkit_web_view_load_uri(self.0.webview.get(), url.as_ptr()) }
     }
 
@@ -401,7 +407,7 @@ impl crate::WebviewInterface for PlatformWebview {
             return;
         }
         self.0.trusted_url.set(TrustedUrl::HTML_URL);
-        let html = CString::new(html.as_ref()).expect("Can't convert to CString");
+        let html = c_string(html.as_ref());
         unsafe { webkit_web_view_load_html(self.0.webview.get(), html.as_ptr(), null()) }
     }
 
@@ -423,7 +429,7 @@ impl crate::WebviewInterface for PlatformWebview {
                     null(),
                 ),
                 _ => {
-                    let script = CString::new(script).expect("Can't convert to CString");
+                    let script = c_string(script);
                     webkit_web_view_run_javascript(
                         self.0.webview.get(),
                         script.as_ptr(),
@@ -440,7 +446,7 @@ impl crate::WebviewInterface for PlatformWebview {
         if self.0.closed.get() {
             return;
         }
-        let script = CString::new(script.as_ref()).expect("Can't convert to CString");
+        let script = c_string(script.as_ref());
         unsafe {
             let user_content_manager =
                 webkit_web_view_get_user_content_manager(self.0.webview.get());
@@ -757,15 +763,15 @@ fn webkit_finish_uri_scheme_response(
             let headers = unsafe {
                 let headers = soup_message_headers_new(SOUP_MESSAGE_HEADERS_RESPONSE);
                 for (key, value) in &res.headers {
-                    let key = CString::new(key.as_str()).expect("Can't convert to CString");
-                    let value = CString::new(value.as_str()).expect("Can't convert to CString");
+                    let key = c_string(key.as_str());
+                    let value = c_string(value.as_str());
                     soup_message_headers_append(headers, key.as_ptr(), value.as_ptr());
                 }
                 headers
             };
             unsafe { webkit_uri_scheme_response_set_http_headers(uri_scheme_response, headers) };
             if let Some(content_type) = res.headers.get("Content-Type") {
-                let content_type = CString::new(content_type).expect("Can't convert to CString");
+                let content_type = c_string(content_type);
                 unsafe {
                     webkit_uri_scheme_response_set_content_type(
                         uri_scheme_response,
@@ -782,10 +788,7 @@ fn webkit_finish_uri_scheme_response(
             }
         }
         _ => {
-            let content_type = res
-                .headers
-                .get("Content-Type")
-                .map(|ct| CString::new(ct).expect("Can't convert to CString"));
+            let content_type = res.headers.get("Content-Type").map(|ct| c_string(ct));
             unsafe {
                 webkit_uri_scheme_request_finish(
                     uri_scheme_request,
