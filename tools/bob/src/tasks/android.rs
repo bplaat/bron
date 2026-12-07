@@ -555,6 +555,16 @@ pub(crate) fn run_android_apk(bobje: &Bobje) -> ! {
         }
     }
 
+    // Clear logcat logs, before launching so startup logs and crashes are kept
+    let status = Command::new("adb")
+        .arg("logcat")
+        .arg("-c")
+        .status()
+        .expect("Failed to execute adb logcat");
+    if !status.success() {
+        exit(status.code().unwrap_or(1));
+    }
+
     // Launch the Main Activity
     let status = Command::new("adb")
         .arg("shell")
@@ -567,16 +577,6 @@ pub(crate) fn run_android_apk(bobje: &Bobje) -> ! {
         ))
         .status()
         .expect("Failed to execute adb");
-    if !status.success() {
-        exit(status.code().unwrap_or(1));
-    }
-
-    // Clear logcat logs
-    let status = Command::new("adb")
-        .arg("logcat")
-        .arg("-c")
-        .status()
-        .expect("Failed to execute adb logcat");
     if !status.success() {
         exit(status.code().unwrap_or(1));
     }
