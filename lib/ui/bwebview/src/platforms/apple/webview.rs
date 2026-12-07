@@ -326,10 +326,7 @@ impl PlatformWebview {
                 context:null::<c_void>()
             ];
             if let Some(url) = builder.should_load_url {
-                self.0.trusted_url.set(&url);
-                let url: *mut Object = msg_send![class!(NSURL), URLWithString:&*NSString::new(url)];
-                let request: *mut Object = msg_send![class!(NSURLRequest), requestWithURL:url];
-                let _: *mut Object = msg_send![&webview, loadRequest:request];
+                load_request(&webview, &self.0.trusted_url, &url);
             }
             if let Some(html) = builder.should_load_html {
                 self.0.trusted_url.set(TrustedUrl::HTML_URL);
@@ -387,6 +384,20 @@ impl PlatformWebview {
     }
 }
 
+/// Loads a URL and trusts it, skipping malformed URLs, like an unclosed IPv6 host, that have no
+/// NSURL to load.
+unsafe fn load_request(webview: &Object, trusted_url: &TrustedUrl, url: &str) {
+    unsafe {
+        let ns_url: *mut Object = msg_send![class!(NSURL), URLWithString:&*NSString::new(url)];
+        if ns_url.is_null() {
+            return;
+        }
+        trusted_url.set(url);
+        let request: *mut Object = msg_send![class!(NSURLRequest), requestWithURL:ns_url];
+        let _: *mut Object = msg_send![webview, loadRequest:request];
+    }
+}
+
 impl crate::WebviewInterface for PlatformWebview {
     fn url(&self) -> Option<String> {
         if self.0.closed.get() {
@@ -399,12 +410,7 @@ impl crate::WebviewInterface for PlatformWebview {
         if self.0.closed.get() {
             return;
         }
-        self.0.trusted_url.set(url.as_ref());
-        unsafe {
-            let url: *mut Object = msg_send![class!(NSURL), URLWithString:&*NSString::new(url)];
-            let request: *mut Object = msg_send![class!(NSURLRequest), requestWithURL:url];
-            msg_send![self.webview(), loadRequest:request]
-        }
+        unsafe { load_request(self.webview(), &self.0.trusted_url, url.as_ref()) }
     }
 
     fn load_html(&mut self, html: impl AsRef<str>) {
