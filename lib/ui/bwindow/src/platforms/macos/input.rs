@@ -140,6 +140,38 @@ pub(super) unsafe fn macos_key_event(event: *mut Object, state: ButtonState) -> 
     }
 }
 
+/// Translate the press or release of a modifier key, which AppKit reports as changed flags.
+///
+/// # Safety
+/// `event` must be a live NSEvent flags changed event on the main thread.
+pub(super) unsafe fn macos_modifier_event(event: *mut Object) -> Option<WindowEvent> {
+    let code: u16 = unsafe { msg_send![event, keyCode] };
+    let flags: u64 = unsafe { msg_send![event, modifierFlags] };
+    // The device dependent flag of each key, so one of two held Shift keys is released.
+    let mask = match code {
+        54 => 0x10,
+        55 => 0x8,
+        56 => 0x2,
+        58 => 0x20,
+        59 => 0x1,
+        60 => 0x4,
+        61 => 0x40,
+        62 => 0x2000,
+        _ => return None,
+    };
+    let event = KeyboardEvent {
+        code: physical_key(code),
+        key: Key::Unidentified,
+        repeat: false,
+        modifiers: macos_modifiers(flags),
+    };
+    Some(if flags & mask != 0 {
+        WindowEvent::KeyDown(event)
+    } else {
+        WindowEvent::KeyUp(event)
+    })
+}
+
 const fn physical_key(code: u16) -> Option<KeyCode> {
     Some(match code {
         0 => KeyCode::KeyA,
@@ -200,6 +232,42 @@ const fn physical_key(code: u16) -> Option<KeyCode> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    // A flags changed event of a key with the modifier flags after it changed.
+    fn flags_changed(code: u16, flags: u64) -> Option<WindowEvent> {
+        objc2::rc::autoreleasepool(|_| unsafe {
+            let empty = NSString::new("");
+            let event: *mut Object = msg_send![objc2::class!(NSEvent),
+                keyEventWithType:12u64, location:NSPoint::new(0.0, 0.0), modifierFlags:flags,
+                timestamp:0.0f64, windowNumber:0isize, context:null_mut::<Object>(),
+                characters:&*empty, charactersIgnoringModifiers:&*empty, isARepeat:Bool::NO,
+                keyCode:code];
+            macos_modifier_event(event)
+        })
+    }
+
+    #[test]
+    fn reports_modifier_presses_per_key() {
+        // Left Shift pressed, then right Shift pressed and left Shift released while held.
+        let shift = NS_EVENT_MODIFIER_FLAG_SHIFT;
+        assert!(matches!(
+            flags_changed(56, shift | 0x2),
+            Some(WindowEvent::KeyDown(event)) if event.modifiers == Modifiers::SHIFT
+        ));
+        assert!(matches!(
+            flags_changed(60, shift | 0x6),
+            Some(WindowEvent::KeyDown(_))
+        ));
+        assert!(matches!(
+            flags_changed(56, shift | 0x4),
+            Some(WindowEvent::KeyUp(event)) if event.modifiers == Modifiers::SHIFT
+        ));
+        assert!(matches!(
+            flags_changed(60, 0),
+            Some(WindowEvent::KeyUp(event)) if event.modifiers == Modifiers::NONE
+        ));
+        assert!(flags_changed(57, 0).is_none());
+    }
 
     #[test]
     fn maps_keys_and_modifiers_without_layout_assumptions() {

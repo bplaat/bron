@@ -17,7 +17,9 @@ use objc2::runtime::{AnyObject as Object, Bool};
 use objc2::{class, define_class, msg_send};
 
 use super::headers::*;
-use super::input::{macos_key_event, macos_pointer_event, macos_scroll_event};
+use super::input::{
+    macos_key_event, macos_modifier_event, macos_pointer_event, macos_scroll_event,
+};
 use crate::{
     ButtonState, CursorIcon, NativeContentHandle, NativeViewHandle, NativeWindowHandle,
     WindowEvent, WindowEventSender,
@@ -102,6 +104,15 @@ define_class!(
                 self.ivars().sender.send(WindowEvent::KeyDown(unsafe {
                     macos_key_event(event, ButtonState::Pressed)
                 }));
+            }
+        }
+
+        #[unsafe(method(flagsChanged:))]
+        fn _flags_changed(&self, event: *mut Object) {
+            if self.is_first_responder()
+                && let Some(event) = unsafe { macos_modifier_event(event) }
+            {
+                self.ivars().sender.send(event);
             }
         }
 
