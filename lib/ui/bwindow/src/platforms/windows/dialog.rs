@@ -4,11 +4,8 @@
  * SPDX-License-Identifier: MIT
  */
 
-#[cfg(any(target_vendor = "winxp", test))]
-use std::ffi::OsString;
-use std::ffi::c_void;
+use std::ffi::{OsString, c_void};
 use std::mem::size_of;
-#[cfg(any(target_vendor = "winxp", test))]
 use std::os::windows::ffi::OsStringExt;
 use std::path::PathBuf;
 use std::ptr::{null, null_mut};
@@ -356,7 +353,7 @@ unsafe fn make_shell_item_from_path(path: Option<&PathBuf>) -> Option<ComPtr<ISh
             *mut *mut c_void,
         ) -> HRESULT
     )?;
-    let w = wide(path.to_string_lossy().as_ref());
+    let w = wide(path);
     unsafe {
         ComPtr::create(|out: *mut *mut IShellItem| {
             create_item(w.as_ptr(), null_mut(), &IID_IShellItem, out.cast())
@@ -368,7 +365,7 @@ unsafe fn make_shell_item_from_path(path: Option<&PathBuf>) -> Option<ComPtr<ISh
 unsafe fn shell_item_path(item: &IShellItem) -> Option<PathBuf> {
     let mut name = LPWSTR::default();
     if unsafe { item.GetDisplayName(SIGDN_FILESYSPATH, name.as_mut_ptr()) } == S_OK {
-        Some(PathBuf::from(name.to_string()))
+        Some(PathBuf::from(OsString::from_wide(name.as_wide())))
     } else {
         None
     }

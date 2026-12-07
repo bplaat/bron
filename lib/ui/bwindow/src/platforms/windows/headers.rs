@@ -688,20 +688,19 @@ impl LPWSTR {
     pub(crate) const fn as_mut_ptr(&mut self) -> *mut *mut w_char {
         &mut self.0
     }
-}
-impl std::fmt::Display for LPWSTR {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+
+    /// The string without its null terminator, empty for a null pointer
+    pub(crate) fn as_wide(&self) -> &[u16] {
         if self.0.is_null() {
-            return Ok(());
+            return &[];
         }
         let mut len = 0;
         unsafe {
             while *self.0.add(len) != 0 {
                 len += 1;
             }
+            std::slice::from_raw_parts(self.0, len)
         }
-        let str = String::from_utf16_lossy(unsafe { std::slice::from_raw_parts(self.0, len) });
-        write!(f, "{str}")
     }
 }
 impl Drop for LPWSTR {
