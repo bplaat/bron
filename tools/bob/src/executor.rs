@@ -446,8 +446,9 @@ impl Executor {
             new_tasks: &mut Vec<Task>,
             log: &Log,
         ) -> bool {
+            // A task that is already planned changes all tasks that depend on it
             if new_tasks.iter().any(|t| t.id == task.id) {
-                return false;
+                return true;
             }
 
             let mut inputs_changed = task.have_inputs_change(log);
