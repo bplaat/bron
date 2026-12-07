@@ -411,11 +411,15 @@ impl Context {
             )
         };
         self.slot.set((self.slot.get() + 1) % 2);
-        if matches!(result, 1000001003 | -1000001004 | -1000000000) {
-            self.surface_status.set(result);
-            Ok(())
-        } else {
-            check(result)
+        match result {
+            // Android reports every present that the compositor rotates as suboptimal, which a
+            // new swapchain can't change; size changes are caught by the extent check on acquire.
+            1000001003 if cfg!(target_os = "android") => Ok(()),
+            1000001003 | -1000001004 | -1000000000 => {
+                self.surface_status.set(result);
+                Ok(())
+            }
+            _ => check(result),
         }
     }
 }
