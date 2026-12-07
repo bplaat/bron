@@ -44,8 +44,10 @@ pub(crate) enum Value<'a> {
 
 // MARK: Decoder
 
-/// The deepest nesting of maps, arrays and pointers, like libmaxminddb.
-const MAX_DEPTH: usize = 512;
+/// The deepest nesting of maps, arrays and pointers. Real databases nest a few levels; libmaxminddb
+/// allows 512, but each level here is a few KiB of stack in debug builds, which would overflow the
+/// 1 MiB main thread stack on Windows.
+const MAX_DEPTH: usize = 64;
 
 /// The most values one decode may produce. Pointers can share a map between many places, so a
 /// small database could otherwise expand to exponentially many values.
@@ -679,9 +681,9 @@ mod tests {
         let cycle = [0xe1, 0x41, b'a', 0x20, 0x00];
         assert!(decode_value_at(&cycle, 0).is_err());
 
-        // Maps holding two pointers to the next map, 2^40 values once expanded
+        // Maps holding two pointers to the next map, 2^24 values once expanded
         let mut bomb = Vec::new();
-        for level in 1..=40_usize {
+        for level in 1..=24_usize {
             let next = level * 9;
             bomb.push(0xe2);
             for key in *b"ab" {
