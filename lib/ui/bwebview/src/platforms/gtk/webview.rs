@@ -496,9 +496,16 @@ extern "C" fn webview_on_title_changed(
     if _self.closed.get() {
         return;
     }
+    // The title is NULL while a page has none
     let title = unsafe { webkit_web_view_get_title(webview) };
-    let title = unsafe { CStr::from_ptr(title) }.to_string_lossy();
-    _self.emit(WebviewEvent::PageTitleChange(title.to_string()));
+    let title = if title.is_null() {
+        String::new()
+    } else {
+        unsafe { CStr::from_ptr(title) }
+            .to_string_lossy()
+            .into_owned()
+    };
+    _self.emit(WebviewEvent::PageTitleChange(title));
 }
 
 extern "C" fn webview_on_navigation_policy_decision(
