@@ -183,28 +183,13 @@ impl crate::FileDialogInterface for PlatformFileDialog {
                 #[cfg(not(target_vendor = "winxp"))]
                 return None;
             };
-            dlg.SetOptions(FOS_NOCHANGEDIR | FOS_PATHMUSTEXIST | FOS_FILEMUSTEXIST);
-            let title = dialog.title.as_deref().map(wide);
-            if let Some(ref t) = title {
-                dlg.SetTitle(t.as_ptr());
-            }
-            let dir_item = make_shell_item_from_path(dialog.directory.as_ref());
-            if let Some(item) = dir_item {
-                dlg.SetFolder(item.as_ptr());
-            }
-            let (specs, _storage) = build_com_filters(&dialog.filters);
-            if !specs.is_empty() {
-                dlg.SetFileTypes(&specs);
-            }
-            let hwnd = dialog
-                .parent
-                .map(|window| window.0.hwnd)
-                .unwrap_or_else(|| GetActiveWindow());
-            if dlg.Show(hwnd) != S_OK {
-                return None;
-            }
-            let item = dlg.GetResult().ok()?;
-            shell_item_path(&item)
+            show_file_dialog(
+                &dlg,
+                &dialog,
+                FOS_NOCHANGEDIR | FOS_PATHMUSTEXIST | FOS_FILEMUSTEXIST,
+                None,
+            )?;
+            shell_item_path(&*dlg.GetResult().ok()?)
         }
     }
 
@@ -218,39 +203,18 @@ impl crate::FileDialogInterface for PlatformFileDialog {
                 #[cfg(not(target_vendor = "winxp"))]
                 return None;
             };
-            dlg.SetOptions(
+            show_file_dialog(
+                &dlg,
+                &dialog,
                 FOS_NOCHANGEDIR | FOS_PATHMUSTEXIST | FOS_FILEMUSTEXIST | FOS_ALLOWMULTISELECT,
-            );
-            let title = dialog.title.as_deref().map(wide);
-            if let Some(ref t) = title {
-                dlg.SetTitle(t.as_ptr());
-            }
-            let dir_item = make_shell_item_from_path(dialog.directory.as_ref());
-            if let Some(item) = dir_item {
-                dlg.SetFolder(item.as_ptr());
-            }
-            let (specs, _storage) = build_com_filters(&dialog.filters);
-            if !specs.is_empty() {
-                dlg.SetFileTypes(&specs);
-            }
-            let hwnd = dialog
-                .parent
-                .map(|window| window.0.hwnd)
-                .unwrap_or_else(|| GetActiveWindow());
-            if dlg.Show(hwnd) != S_OK {
-                return None;
-            }
+                None,
+            )?;
             let items = dlg.GetResults().ok()?;
             let mut count = 0;
             items.GetCount(&mut count);
-            let mut paths = Vec::with_capacity(count as usize);
-            for index in 0..count {
-                if let Ok(item) = items.GetItemAt(index)
-                    && let Some(path) = shell_item_path(&item)
-                {
-                    paths.push(path);
-                }
-            }
+            let paths = (0..count)
+                .filter_map(|index| shell_item_path(&*items.GetItemAt(index).ok()?))
+                .collect::<Vec<_>>();
             (!paths.is_empty()).then_some(paths)
         }
     }
@@ -267,22 +231,9 @@ impl crate::FileDialogInterface for PlatformFileDialog {
                 #[cfg(not(target_vendor = "winxp"))]
                 return None;
             };
-            dlg.SetOptions(FOS_NOCHANGEDIR | FOS_OVERWRITEPROMPT);
-            let title = dialog.title.as_deref().map(wide);
-            if let Some(ref t) = title {
-                dlg.SetTitle(t.as_ptr());
-            }
-            let dir_item = make_shell_item_from_path(dialog.directory.as_ref());
-            if let Some(item) = dir_item {
-                dlg.SetFolder(item.as_ptr());
-            }
             let filename = dialog.filename.as_deref().map(wide);
             if let Some(ref f) = filename {
                 dlg.SetFileName(f.as_ptr());
-            }
-            let (specs, _storage) = build_com_filters(&dialog.filters);
-            if !specs.is_empty() {
-                dlg.SetFileTypes(&specs);
             }
             let default_extension = dialog
                 .filters
@@ -292,19 +243,49 @@ impl crate::FileDialogInterface for PlatformFileDialog {
             if let Some(ref e) = default_extension {
                 dlg.SetDefaultExtension(e.as_ptr());
             }
-            if let Some(customize) = dialog.customize.take() {
-                customize(crate::NativeFileDialog::Win32(dlg.as_ptr().cast()));
-            }
-            let hwnd = dialog
-                .parent
-                .map(|window| window.0.hwnd)
-                .unwrap_or_else(|| GetActiveWindow());
-            if dlg.Show(hwnd) != S_OK {
-                return None;
-            }
-            let item = dlg.GetResult().ok()?;
-            shell_item_path(&item)
+            let customize = dialog.customize.take();
+            show_file_dialog(
+                &dlg,
+                &dialog,
+                FOS_NOCHANGEDIR | FOS_OVERWRITEPROMPT,
+                customize,
+            )?;
+            shell_item_path(&*dlg.GetResult().ok()?)
         }
+    }
+}
+
+/// Applies the options, title, folder and filters of a file dialog, runs its customize callback
+/// and shows it modal to its parent, `None` when it was cancelled.
+unsafe fn show_file_dialog<'a>(
+    dlg: &IFileDialog,
+    dialog: &crate::FileDialog<'a>,
+    options: u32,
+    customize: Option<Box<dyn FnOnce(crate::NativeFileDialog) + 'a>>,
+) -> Option<()> {
+    unsafe {
+        dlg.SetOptions(options);
+        let title = dialog.title.as_deref().map(wide);
+        if let Some(ref t) = title {
+            dlg.SetTitle(t.as_ptr());
+        }
+        if let Some(item) = make_shell_item_from_path(dialog.directory.as_ref()) {
+            dlg.SetFolder(item.as_ptr());
+        }
+        let (specs, _storage) = build_com_filters(&dialog.filters);
+        if !specs.is_empty() {
+            dlg.SetFileTypes(&specs);
+        }
+        if let Some(customize) = customize {
+            customize(crate::NativeFileDialog::Win32(
+                std::ptr::from_ref(dlg).cast_mut().cast(),
+            ));
+        }
+        let hwnd = dialog
+            .parent
+            .map(|window| window.0.hwnd)
+            .unwrap_or_else(|| GetActiveWindow());
+        (dlg.Show(hwnd) == S_OK).then_some(())
     }
 }
 
