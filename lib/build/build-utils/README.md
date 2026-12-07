@@ -53,6 +53,7 @@ fn main() {
 static DEX: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/classes.dex"));
 ```
 
-The SDK is found through `ANDROID_HOME` (default `~/Library/Android/sdk` on macOS and
-`~/Android/Sdk` elsewhere) and the NDK through `ANDROID_NDK_HOME` or the newest NDK in the
-SDK. The JDK is `JAVA_HOME` when it is JDK 17, else an installed JDK 17, else JDK 21.
+The SDK is found through `ANDROID_HOME` (default `~/Library/Android/sdk` on macOS,
+`%LOCALAPPDATA%\Android\Sdk` on Windows and `~/Android/Sdk` elsewhere) and the NDK through
+`ANDROID_NDK_HOME` or the newest NDK in the SDK. The JDK is `JAVA_HOME` when it is JDK 17, else
+an installed JDK 17, else JDK 21.

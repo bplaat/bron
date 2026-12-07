@@ -92,6 +92,11 @@ fn sdk_dir() -> Result<PathBuf, String> {
     if let Some(sdk) = env::var_os("ANDROID_HOME").or_else(|| env::var_os("ANDROID_SDK_ROOT")) {
         return Ok(PathBuf::from(sdk));
     }
+    if cfg!(windows)
+        && let Some(local_app_data) = env::var_os("LOCALAPPDATA")
+    {
+        return Ok(Path::new(&local_app_data).join("Android/Sdk"));
+    }
     let home = env::home_dir().ok_or("Can't find the home directory".to_string())?;
     Ok(if cfg!(target_os = "macos") {
         home.join("Library/Android/sdk")
@@ -168,6 +173,11 @@ impl Jdk {
 
     /// A command for an SDK script like d8 or apksigner, which runs this JDK's java.
     pub fn command(&self, program: impl AsRef<OsStr>) -> Command {
+        let mut program = PathBuf::from(program.as_ref());
+        // The SDK scripts are batch files on Windows
+        if cfg!(windows) {
+            program.set_extension("bat");
+        }
         let mut paths = vec![self.home.join("bin")];
         paths.extend(env::split_paths(&env::var_os("PATH").unwrap_or_default()));
         let mut command = Command::new(program);
