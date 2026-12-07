@@ -15,6 +15,12 @@ pub(crate) use crate::platforms::gtk::frame::FrameSource;
 pub(crate) use crate::platforms::gtk::menu::set_action_enabled;
 pub(crate) use crate::platforms::gtk::window::{PlatformWindow, embed_native_view};
 
+/// Text ends at its first NUL like on the other platforms, it can come from web pages.
+pub(super) fn c_string(text: &str) -> std::ffi::CString {
+    let text = text.split('\0').next().unwrap_or_default();
+    std::ffi::CString::new(text).expect("text without NUL")
+}
+
 mod content;
 #[cfg(feature = "dialog")]
 mod dialog;

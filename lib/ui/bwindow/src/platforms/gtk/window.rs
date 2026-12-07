@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: MIT
  */
 
-use std::ffi::{CString, c_int, c_void};
+use std::ffi::{c_int, c_void};
 use std::ptr::{null, null_mut};
 
 use super::content::{Content, release_pointer_lock};
@@ -102,7 +102,7 @@ impl PlatformWindow {
             if builder.allow_file_drop {
                 super::file_drop::gtk_connect_file_drop(window.cast(), host.event_sender());
             }
-            let title = title_cstring(&builder.title);
+            let title = super::c_string(&builder.title);
             gtk_window_set_title(window, title.as_ptr());
             gtk_window_set_default_size(
                 window,
@@ -263,7 +263,7 @@ impl crate::WindowInterface for PlatformWindow {
     }
 
     fn set_title(&mut self, title: impl AsRef<str>) {
-        let title = title_cstring(title.as_ref());
+        let title = super::c_string(title.as_ref());
         unsafe { gtk_window_set_title(self.0.window, title.as_ptr()) };
     }
 
@@ -374,12 +374,6 @@ impl crate::WindowInterface for PlatformWindow {
     fn gtk_set_progress_bar(&mut self, progress: Option<f32>) {
         update_progress_bar(progress);
     }
-}
-
-/// A title ends at its first NUL like on the other platforms, titles can come from web pages.
-fn title_cstring(title: &str) -> CString {
-    let title = title.split('\0').next().unwrap_or_default();
-    CString::new(title).expect("title without NUL")
 }
 
 extern "C" fn window_on_move(

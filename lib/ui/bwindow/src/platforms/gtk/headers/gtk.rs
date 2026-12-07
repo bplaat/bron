@@ -179,7 +179,10 @@ unsafe extern "C" {
         folder: *const c_char,
     ) -> bool;
     pub(crate) fn gtk_file_chooser_set_current_name(chooser: *mut c_void, name: *const c_char);
-    pub(crate) fn gtk_file_chooser_get_filename(chooser: *mut c_void) -> *mut c_char;
+    pub(crate) fn gtk_file_chooser_set_do_overwrite_confirmation(
+        chooser: *mut c_void,
+        confirm: bool,
+    );
     pub(crate) fn gtk_file_chooser_get_filenames(chooser: *mut c_void) -> *mut GSList;
     pub(crate) fn gtk_file_filter_new() -> *mut GtkFileFilter;
     pub(crate) fn gtk_file_filter_set_name(filter: *mut GtkFileFilter, name: *const c_char);
