@@ -5,23 +5,30 @@
  */
 
 use bwindow::ffi::{file_drag_operation, perform_file_drop};
-use objc2::define_class;
 use objc2::runtime::{AnyObject as Object, Bool};
+use objc2::{define_class, msg_send};
 
 define_class!(
     #[unsafe(super(WKWebView))]
     #[name = "BWebviewDroppableWebview"]
     struct DroppableWebview;
 
+    // Drags without files, like HTML drag and drop in the page, stay with the web view
     impl DroppableWebview {
         #[unsafe(method(draggingEntered:))]
         fn _dragging_entered(&self, sender: *mut Object) -> u64 {
-            unsafe { file_drag_operation(sender) }
+            match unsafe { file_drag_operation(sender) } {
+                0 => unsafe { msg_send![super(self), draggingEntered: sender] },
+                operation => operation,
+            }
         }
 
         #[unsafe(method(draggingUpdated:))]
         fn _dragging_updated(&self, sender: *mut Object) -> u64 {
-            unsafe { file_drag_operation(sender) }
+            match unsafe { file_drag_operation(sender) } {
+                0 => unsafe { msg_send![super(self), draggingUpdated: sender] },
+                operation => operation,
+            }
         }
 
         #[unsafe(method(prepareForDragOperation:))]
@@ -31,7 +38,11 @@ define_class!(
 
         #[unsafe(method(performDragOperation:))]
         fn _perform_drag_operation(&self, sender: *mut Object) -> Bool {
-            unsafe { perform_file_drop(sender) }
+            if unsafe { perform_file_drop(sender) }.as_bool() {
+                Bool::YES
+            } else {
+                unsafe { msg_send![super(self), performDragOperation: sender] }
+            }
         }
     }
 );
