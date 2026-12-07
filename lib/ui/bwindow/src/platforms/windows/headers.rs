@@ -332,6 +332,8 @@ pub(crate) struct WINDOWPLACEMENT {
     pub(crate) rcNormalPosition: RECT,
 }
 
+pub(crate) const WPF_RESTORETOMAXIMIZED: u32 = 0x0002;
+
 pub(crate) const WS_POPUP: u32 = 0x80000000;
 pub(crate) const WS_THICKFRAME: u32 = 0x00040000;
 pub(crate) const WS_OVERLAPPEDWINDOW: u32 = 0x00CF0000;
@@ -358,7 +360,11 @@ pub(crate) const RDW_UPDATENOW: u32 = 0x0100;
 
 pub(crate) const SPI_SETWORKAREA: WPARAM = 0x002F;
 pub(crate) const SW_SHOWNORMAL: i32 = 1;
+pub(crate) const SW_SHOWMINIMIZED: i32 = 2;
+pub(crate) const SW_SHOWMAXIMIZED: i32 = 3;
 pub(crate) const SW_SHOW: i32 = 5;
+pub(crate) const SW_MINIMIZE: i32 = 6;
+pub(crate) const SW_SHOWMINNOACTIVE: i32 = 7;
 pub(crate) const SW_RESTORE: i32 = 9;
 pub(crate) const SW_SHOWDEFAULT: i32 = 10;
 

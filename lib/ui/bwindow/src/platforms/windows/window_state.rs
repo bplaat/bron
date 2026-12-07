@@ -45,8 +45,22 @@ pub(super) unsafe fn restore_window_state(hwnd: HWND) -> bool {
         return false;
     }
     window_placement.length = size_of::<WINDOWPLACEMENT>() as u32;
+    window_placement.showCmd = restored_show_command(&window_placement);
     unsafe { SetWindowPlacement(hwnd, &window_placement) };
     true
+}
+
+/// A window closed while minimized opens again as it was before it was minimized
+const fn restored_show_command(placement: &WINDOWPLACEMENT) -> u32 {
+    match placement.showCmd as i32 {
+        SW_SHOWMINIMIZED | SW_MINIMIZE | SW_SHOWMINNOACTIVE
+            if placement.flags & WPF_RESTORETOMAXIMIZED != 0 =>
+        {
+            SW_SHOWMAXIMIZED as u32
+        }
+        SW_SHOWMINIMIZED | SW_MINIMIZE | SW_SHOWMINNOACTIVE => SW_SHOWNORMAL as u32,
+        _ => placement.showCmd,
+    }
 }
 
 /// Writes the window's current placement to the registry
@@ -69,4 +83,31 @@ pub(super) fn save_window_state(hwnd: HWND) {
         REG_BINARY,
         data,
     );
+}
+
+// MARK: Tests
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn minimized_windows_restore_to_their_previous_state() {
+        let placement = |show: i32, flags: u32| WINDOWPLACEMENT {
+            showCmd: show as u32,
+            flags,
+            ..unsafe { mem::zeroed() }
+        };
+        assert_eq!(
+            restored_show_command(&placement(SW_SHOWMINIMIZED, 0)),
+            SW_SHOWNORMAL as u32
+        );
+        assert_eq!(
+            restored_show_command(&placement(SW_SHOWMINIMIZED, WPF_RESTORETOMAXIMIZED)),
+            SW_SHOWMAXIMIZED as u32
+        );
+        assert_eq!(
+            restored_show_command(&placement(SW_SHOWMAXIMIZED, 0)),
+            SW_SHOWMAXIMIZED as u32
+        );
+    }
 }
