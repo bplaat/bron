@@ -14,6 +14,7 @@ use std::ffi::{c_char, c_void};
 pub(crate) struct GObject([u8; 0]);
 pub(crate) const G_CONNECT_DEFAULT: i32 = 0;
 pub(crate) const G_CONNECT_AFTER: i32 = 1;
+pub(crate) const G_SIGNAL_MATCH_DATA: u32 = 1 << 4;
 unsafe extern "C" {
     #[cfg(test)]
     pub(crate) fn g_object_notify(object: *mut GObject, property: *const c_char);

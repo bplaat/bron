@@ -30,8 +30,6 @@ const INPUT_EVENTS: i32 = (1 << 2)
     | (1 << 14)
     | (1 << 21)
     | (1 << 23);
-const G_CONNECT_AFTER: i32 = 1;
-const G_SIGNAL_MATCH_DATA: u32 = 16;
 const GDK_BUTTON_PRESS: i32 = 4;
 const GDK_KEY_PRESS: i32 = 8;
 const GDK_KEY_RELEASE: i32 = 9;

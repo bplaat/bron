@@ -30,15 +30,12 @@ pub(super) struct WindowData {
     restored: Option<std::cell::Cell<Option<GdkRectangle>>>,
 }
 
-// G_SIGNAL_MATCH_DATA
-const SIGNAL_MATCH_DATA: u32 = 1 << 4;
-
 extern "C" fn window_on_destroy(_: *mut GtkWidget, data: &WindowData) {
     // The screen outlives the window
     unsafe {
         g_signal_handlers_disconnect_matched(
             gdk_screen_get_default().cast(),
-            SIGNAL_MATCH_DATA,
+            G_SIGNAL_MATCH_DATA,
             0,
             0,
             null_mut(),
@@ -82,18 +79,9 @@ impl PlatformWindow {
     ) -> Self {
         let is_wayland = unsafe { gdk_display_is_wayland(gdk_display_get_default()) };
 
-        let settings = unsafe { gtk_settings_get_default() };
-
         // Apply an explicit application theme preference
         if let Some(theme) = builder.theme {
-            unsafe {
-                g_object_set(
-                    settings as *mut GObject,
-                    c"gtk-application-prefer-dark-theme".as_ptr(),
-                    if theme == Theme::Dark { 1 } else { 0 } as *const c_void,
-                    null::<c_void>(),
-                );
-            }
+            set_theme(theme);
         }
 
         let mut window_data = Box::new(WindowData {
@@ -133,17 +121,7 @@ impl PlatformWindow {
                 );
             }
             if let Some(color) = builder.background_color {
-                let rgba = GdkRGBA {
-                    red: ((color >> 16) & 0xFF) as f64 / 255.0,
-                    green: ((color >> 8) & 0xFF) as f64 / 255.0,
-                    blue: (color & 0xFF) as f64 / 255.0,
-                    alpha: 1.0,
-                };
-                gtk_widget_override_background_color(
-                    window as *mut GtkWidget,
-                    GTK_STATE_FLAG_NORMAL,
-                    &rgba,
-                );
+                set_background_color(window, color);
             }
 
             let primary_monitor;
@@ -342,32 +320,12 @@ impl crate::WindowInterface for PlatformWindow {
     }
 
     fn set_theme(&mut self, theme: Theme) {
-        unsafe {
-            let settings = gtk_settings_get_default();
-            g_object_set(
-                settings as *mut GObject,
-                c"gtk-application-prefer-dark-theme".as_ptr(),
-                if theme == Theme::Dark { 1 } else { 0 } as *const c_void,
-                null::<c_void>(),
-            );
-        }
+        set_theme(theme);
     }
 
     fn set_background_color(&mut self, color: u32) {
         self.0.background_color = Some(color);
-        unsafe {
-            let rgba = GdkRGBA {
-                red: ((color >> 16) & 0xFF) as f64 / 255.0,
-                green: ((color >> 8) & 0xFF) as f64 / 255.0,
-                blue: (color & 0xFF) as f64 / 255.0,
-                alpha: 1.0,
-            };
-            gtk_widget_override_background_color(
-                self.0.window as *mut GtkWidget,
-                GTK_STATE_FLAG_NORMAL,
-                &rgba,
-            );
-        }
+        set_background_color(self.0.window, color);
     }
 
     fn set_cursor(&mut self, cursor: CursorIcon) {
@@ -386,6 +344,27 @@ impl crate::WindowInterface for PlatformWindow {
     fn gtk_set_progress_bar(&mut self, progress: Option<f32>) {
         update_progress_bar(progress);
     }
+}
+
+fn set_theme(theme: Theme) {
+    unsafe {
+        g_object_set(
+            gtk_settings_get_default() as *mut GObject,
+            c"gtk-application-prefer-dark-theme".as_ptr(),
+            i32::from(theme == Theme::Dark),
+            null::<c_void>(),
+        );
+    }
+}
+
+fn set_background_color(window: *mut GtkWindow, color: u32) {
+    let rgba = GdkRGBA {
+        red: ((color >> 16) & 0xFF) as f64 / 255.0,
+        green: ((color >> 8) & 0xFF) as f64 / 255.0,
+        blue: (color & 0xFF) as f64 / 255.0,
+        alpha: 1.0,
+    };
+    unsafe { gtk_widget_override_background_color(window.cast(), GTK_STATE_FLAG_NORMAL, &rgba) };
 }
 
 /// The position of a window relative to the primary monitor, like [`PlatformWindow::set_position`].
@@ -509,7 +488,7 @@ impl Drop for PlatformWindow {
         unsafe {
             g_signal_handlers_disconnect_matched(
                 self.0.window.cast(),
-                16,
+                G_SIGNAL_MATCH_DATA,
                 0,
                 0,
                 null_mut(),
