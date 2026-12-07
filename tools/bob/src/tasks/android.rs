@@ -10,9 +10,7 @@ use std::{env, fs};
 
 use crate::executor::{ExecutorBuilder, TaskAction};
 use crate::manifest::AndroidMetadata;
-use crate::tasks::jvm::{
-    find_jdk_home, find_modules, get_class_name, get_java_major_version, jdk_bin,
-};
+use crate::tasks::jvm::{find_jdk_home, find_modules, get_java_major_version, jdk_bin};
 use crate::utils::{index_files, write_file_when_different};
 use crate::version::Version;
 use crate::{Bobje, Profile};
@@ -205,7 +203,7 @@ pub(crate) fn generate_android_res_tasks(bobje: &mut Bobje, executor: &mut Execu
 
         let mut link_command = vec!["aapt2".to_string(), "link".to_string()];
         let mut link_inputs = vec![format!("{}/AndroidManifest.xml", bobje.manifest_dir)];
-        let mut link_outputs = vec![dest.clone(), r_java_path.clone()];
+        let mut link_outputs = vec![dest.clone(), r_java_path.clone(), aapt_rules_path(bobje)];
 
         fn visit_bobje(
             bobje: &Bobje,
@@ -286,6 +284,8 @@ pub(crate) fn generate_android_res_tasks(bobje: &mut Bobje, executor: &mut Execu
             } else {
                 "".to_string()
             },
+            "--proguard".to_string(),
+            aapt_rules_path(bobje),
             "-I".to_string(),
             vars.platform_jar.clone(),
             "-o".to_string(),
@@ -296,6 +296,11 @@ pub(crate) fn generate_android_res_tasks(bobje: &mut Bobje, executor: &mut Execu
     if has_res || bobje.r#type.is_binary() {
         bobje.source_files.push(r_java_path);
     }
+}
+
+/// The keep rules aapt2 writes for the classes the manifest and layouts reference
+fn aapt_rules_path(bobje: &Bobje) -> String {
+    format!("{}/aapt_rules.pro", bobje.out_dir())
 }
 
 /// The resource files of a res directory and the compiled files aapt2 writes for them
@@ -354,18 +359,8 @@ pub(crate) fn generate_android_dex_tasks(bobje: &Bobje, executor: &mut ExecutorB
 
     // Compile classes.dex with r8 task
     if bobje.profile == Profile::Release {
-        // Write proguard config file
+        // Write proguard config file, aapt2 keeps the classes of the manifest and layouts
         let mut proguard_config = String::new();
-        for module in &modules {
-            for source_file in &module.source_files {
-                if source_file.contains("Activity") {
-                    proguard_config.push_str(&format!(
-                        "-keep public class {} {{ protected void onCreate(android.os.Bundle); }}\n",
-                        get_class_name(source_file)
-                    ));
-                }
-            }
-        }
         if let Some(android) = bobje.manifest.package.metadata.android.as_ref() {
             for keep in &android.proguard_keep {
                 proguard_config.push_str(&format!("-keep {keep}\n"));
@@ -385,8 +380,10 @@ pub(crate) fn generate_android_dex_tasks(bobje: &Bobje, executor: &mut ExecutorB
             format!("--output {}", bobje.out_dir()),
             "--pg-compat".to_string(),
             format!("--pg-conf {proguard_config_path}"),
+            format!("--pg-conf {}", aapt_rules_path(bobje)),
             format!("$(find {classes_dir} -name '*.class')"),
         ];
+        inputs.push(aapt_rules_path(bobje));
         executor.add_task_cmd(
             r8_command.join(" "),
             inputs,
