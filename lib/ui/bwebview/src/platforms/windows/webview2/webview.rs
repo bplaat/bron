@@ -700,15 +700,19 @@ extern "system" fn web_resource_requested(
 
 #[cfg(feature = "custom_protocol")]
 fn replace_custom_protocol_in_url(url: &str, custom_protocols: &[CustomProtocol]) -> String {
-    for custom_protocol in custom_protocols {
-        if url.starts_with(&format!("{}://", custom_protocol.scheme)) {
-            return url.replace(
-                &format!("{}://", custom_protocol.scheme),
-                &format!("http://{}.localhost/", custom_protocol.scheme),
-            );
-        }
-    }
-    url.to_string()
+    custom_protocols
+        .iter()
+        .find_map(|custom_protocol| {
+            let path = url
+                .strip_prefix(custom_protocol.scheme.as_str())?
+                .strip_prefix("://")?;
+            Some(format!(
+                "http://{}.localhost/{}",
+                custom_protocol.scheme,
+                path.trim_start_matches('/')
+            ))
+        })
+        .unwrap_or_else(|| url.to_string())
 }
 
 #[cfg(feature = "custom_protocol")]
@@ -792,5 +796,35 @@ fn http_response_to_webview2_response(
                 out,
             )
         })
+    }
+}
+
+// MARK: Tests
+#[cfg(all(test, feature = "custom_protocol"))]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn custom_protocol_urls_rewrite_only_their_prefix() {
+        let protocols = [CustomProtocol {
+            scheme: "app".to_string(),
+            handler: Box::new(|_| small_http::Response::default()),
+        }];
+        assert_eq!(
+            replace_custom_protocol_in_url("app://index.html?next=app://other", &protocols),
+            "http://app.localhost/index.html?next=app://other"
+        );
+        assert_eq!(
+            replace_custom_protocol_in_url("app:///index.html", &protocols),
+            "http://app.localhost/index.html"
+        );
+        assert_eq!(
+            replace_custom_protocol_in_url("apps://index.html", &protocols),
+            "apps://index.html"
+        );
+        assert_eq!(
+            replace_custom_protocol_in_url("https://example.com/", &protocols),
+            "https://example.com/"
+        );
     }
 }
