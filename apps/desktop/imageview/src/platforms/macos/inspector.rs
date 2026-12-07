@@ -20,7 +20,7 @@ use super::headers::*;
 use super::sidebar::Sidebar;
 use super::view::rect;
 
-const NS_SPLIT_VIEW_ITEM_COLLAPSE_BEHAVIOR_PREFER_RESIZING_SPLIT_VIEW: i64 = 2;
+const NS_SPLIT_VIEW_ITEM_COLLAPSE_BEHAVIOR_PREFER_RESIZING_SPLIT_VIEW: i64 = 1;
 const NS_FONT_WEIGHT_SEMIBOLD: f64 = 0.3;
 
 // The width of the inspector and the space around and between its rows.
