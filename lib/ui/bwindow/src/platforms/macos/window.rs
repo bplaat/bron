@@ -11,7 +11,9 @@ use objc2::runtime::{AnyObject as Object, Bool};
 use objc2::{class, define_class, msg_send, sel};
 
 use super::content::ContentView;
-use super::event_loop::{allow_termination_if_last_window, has_launched, send_event};
+use super::event_loop::{
+    allow_termination_if_last_window, cocoa_top, has_launched, send_event, top_left,
+};
 #[cfg(feature = "file_drop")]
 use super::file_drop::{file_drag_operation, perform_file_drop, register_dragged_types};
 use super::headers::*;
@@ -225,13 +227,9 @@ impl WindowDelegate {
 
     fn window_did_move(&self, notification: *mut Object) {
         let window: *mut Object = unsafe { msg_send![notification, object] };
-        let frame: NSRect = unsafe { msg_send![window, frame] };
         send_event(crate::Event::Window(
             self.ivars().host.id(),
-            WindowEvent::Move(LogicalPoint::new(
-                frame.origin.x as f32,
-                frame.origin.y as f32,
-            )),
+            WindowEvent::Move(top_left(unsafe { msg_send![window, frame] })),
         ));
     }
 
@@ -611,8 +609,7 @@ impl crate::WindowInterface for PlatformWindow {
     }
 
     fn position(&self) -> LogicalPoint {
-        let frame: NSRect = unsafe { msg_send![&self.0.window, frame] };
-        LogicalPoint::new(frame.origin.x as f32, frame.origin.y as f32)
+        top_left(unsafe { msg_send![&self.0.window, frame] })
     }
 
     fn size(&self) -> LogicalSize {
@@ -623,7 +620,7 @@ impl crate::WindowInterface for PlatformWindow {
 
     fn set_position(&mut self, point: LogicalPoint) {
         unsafe {
-            msg_send![&self.0.window, setFrameTopLeftPoint:NSPoint::new(point.x as f64, point.y as f64)]
+            msg_send![&self.0.window, setFrameTopLeftPoint:NSPoint::new(point.x.into(), cocoa_top(point.y))]
         }
     }
 

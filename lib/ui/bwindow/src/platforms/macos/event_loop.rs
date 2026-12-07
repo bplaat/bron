@@ -279,10 +279,7 @@ impl crate::EventLoopInterface for PlatformEventLoop {
     }
 
     fn primary_monitor(&self) -> PlatformMonitor {
-        unsafe {
-            let screen: *mut Object = msg_send![class!(NSScreen), mainScreen];
-            PlatformMonitor::new(screen)
-        }
+        PlatformMonitor::new(primary_screen())
     }
 
     fn available_monitors(&self) -> Vec<PlatformMonitor> {
@@ -388,6 +385,42 @@ impl crate::EventLoopProxyInterface for PlatformEventLoopProxy {
 }
 
 // MARK: Monitor
+/// The screen with the menu bar, its top left corner is the origin of all positions.
+fn primary_screen() -> *mut Object {
+    unsafe {
+        let screens: *mut Object = msg_send![class!(NSScreen), screens];
+        let screen: *mut Object = msg_send![screens, firstObject];
+        if screen.is_null() {
+            msg_send![class!(NSScreen), mainScreen]
+        } else {
+            screen
+        }
+    }
+}
+
+/// The top left corner of a rect in Cocoa screen coordinates, which start at the bottom left
+/// of the primary screen.
+pub(super) fn top_left(rect: NSRect) -> LogicalPoint {
+    LogicalPoint::new(
+        rect.origin.x as f32,
+        (primary_screen_height() - rect.origin.y - rect.size.height) as f32,
+    )
+}
+
+/// The Cocoa y coordinate of the top of a rect at a logical y position.
+pub(super) fn cocoa_top(y: f32) -> f64 {
+    primary_screen_height() - f64::from(y)
+}
+
+fn primary_screen_height() -> f64 {
+    let screen = primary_screen();
+    if screen.is_null() {
+        return 0.0;
+    }
+    let frame: NSRect = unsafe { msg_send![screen, frame] };
+    frame.size.height
+}
+
 pub(crate) struct PlatformMonitor {
     pub(crate) screen: Retained<Object>,
 }
@@ -408,8 +441,7 @@ impl crate::MonitorInterface for PlatformMonitor {
     }
 
     fn position(&self) -> LogicalPoint {
-        let frame: NSRect = unsafe { msg_send![&self.screen, frame] };
-        LogicalPoint::new(frame.origin.x as f32, frame.origin.y as f32)
+        top_left(unsafe { msg_send![&self.screen, frame] })
     }
 
     fn size(&self) -> LogicalSize {
@@ -423,8 +455,7 @@ impl crate::MonitorInterface for PlatformMonitor {
     }
 
     fn is_primary(&self) -> bool {
-        let main_screen: *mut Object = unsafe { msg_send![class!(NSScreen), mainScreen] };
-        self.screen.as_ptr() == main_screen
+        self.screen.as_ptr() == primary_screen()
     }
 
     fn safe_area(&self) -> LogicalInsets {
@@ -446,5 +477,19 @@ pub(crate) fn open_url(url: &str) {
     if !url.is_null() {
         let workspace: *mut Object = unsafe { msg_send![class!(NSWorkspace), sharedWorkspace] };
         let _: Bool = unsafe { msg_send![workspace, openURL:url] };
+    }
+}
+
+// MARK: Tests
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn top_left_positions_round_trip_through_cocoa_coordinates() {
+        let size = NSSize::new(50.0, 100.0);
+        let rect = NSRect::new(NSPoint::new(10.0, cocoa_top(20.0) - size.height), size);
+        let point = top_left(rect);
+        assert_eq!((point.x, point.y), (10.0, 20.0));
     }
 }
