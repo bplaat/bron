@@ -175,24 +175,11 @@ pub(crate) fn generate_android_res_tasks(bobje: &mut Bobje, executor: &mut Execu
         "{}/{}",
         bobje.manifest_dir, vars.android_metadata.resources_dir
     );
-    if !Path::new(&res_dir).exists() {
-        return;
-    }
+    let has_res = Path::new(&res_dir).exists();
 
     // Compile resources task
     let compiled_res_dir = format!("{}/res/{}", bobje.out_dir(), vars.id.replace('.', "/"));
-    for res_file in index_files(&res_dir) {
-        let mut compiled_res_file = format!(
-            "{}/{}.flat",
-            compiled_res_dir,
-            res_file
-                .trim_start_matches(&res_dir)
-                .trim_start_matches(['/', '\\'])
-                .replace(['/', '\\'], "_")
-        );
-        if compiled_res_file.contains("/values") {
-            compiled_res_file = compiled_res_file.replace(".xml", ".arsc");
-        }
+    for (res_file, compiled_res_file) in compiled_res_files(&res_dir, &compiled_res_dir) {
         executor.add_task_cmd(
             format!(
                 "aapt2 compile {}{res_file} -o {compiled_res_dir}",
@@ -203,7 +190,7 @@ pub(crate) fn generate_android_res_tasks(bobje: &mut Bobje, executor: &mut Execu
                 }
             ),
             vec![res_file],
-            vec![compiled_res_file.clone()],
+            vec![compiled_res_file],
         );
     }
 
@@ -256,18 +243,10 @@ pub(crate) fn generate_android_res_tasks(bobje: &mut Bobje, executor: &mut Execu
                     format!("{}/res/{}", bobje.out_dir(), package_id.replace('.', "/"));
                 let res_dir = format!("{}/{}", bobje.manifest_dir, android_metadata.resources_dir);
                 if Path::new(&res_dir).exists() {
-                    for res_file in index_files(&res_dir) {
-                        let mut compiled_res_file = format!(
-                            "{}/{}.flat",
-                            compiled_res_dir,
-                            res_file
-                                .trim_start_matches(&res_dir)
-                                .trim_start_matches(['/', '\\'])
-                                .replace(['/', '\\'], "_")
-                        );
-                        if compiled_res_file.contains("/values") {
-                            compiled_res_file = compiled_res_file.replace(".xml", ".arsc");
-                        }
+                    // The compiled files of the current resources, stale ones of removed
+                    // resources stay out of the APK.
+                    for (_, compiled_res_file) in compiled_res_files(&res_dir, &compiled_res_dir) {
+                        link_command.push(compiled_res_file.clone());
                         link_inputs.push(compiled_res_file);
                     }
                     if bobje.r#type.is_library() {
@@ -279,7 +258,6 @@ pub(crate) fn generate_android_res_tasks(bobje: &mut Bobje, executor: &mut Execu
                             package_id.replace('.', "/")
                         ));
                     }
-                    link_command.push(format!("{compiled_res_dir}/*.flat"));
                 }
             }
         }
@@ -315,7 +293,33 @@ pub(crate) fn generate_android_res_tasks(bobje: &mut Bobje, executor: &mut Execu
         ]);
         executor.add_task_cmd(link_command.join(" "), link_inputs, link_outputs);
     }
-    bobje.source_files.push(r_java_path.clone());
+    if has_res || bobje.r#type.is_binary() {
+        bobje.source_files.push(r_java_path);
+    }
+}
+
+/// The resource files of a res directory and the compiled files aapt2 writes for them
+fn compiled_res_files(res_dir: &str, compiled_res_dir: &str) -> Vec<(String, String)> {
+    if !Path::new(res_dir).exists() {
+        return Vec::new();
+    }
+    index_files(res_dir)
+        .into_iter()
+        .map(|res_file| {
+            let mut name = res_file
+                .trim_start_matches(res_dir)
+                .trim_start_matches(['/', '\\'])
+                .replace(['/', '\\'], "_");
+            // aapt2 compiles value resources to tables, the other resources keep their extension
+            if name.starts_with("values")
+                && let Some(stem) = name.strip_suffix(".xml")
+            {
+                name = format!("{stem}.arsc");
+            }
+            let compiled_res_file = format!("{compiled_res_dir}/{name}.flat");
+            (res_file, compiled_res_file)
+        })
+        .collect()
 }
 
 // MARK: Link classpath
@@ -631,5 +635,31 @@ mod tests {
             Some(integer_jar.as_path())
         );
         fs::remove_dir_all(directory).expect("remove temporary SDK");
+    }
+
+    #[test]
+    fn names_compiled_resources_like_aapt2_in_any_directory() {
+        let directory = env::temp_dir().join(format!("bob-res-test-{}/values", std::process::id()));
+        let res_dir = directory.join("res");
+        fs::create_dir_all(res_dir.join("layout")).expect("create layout directory");
+        fs::create_dir_all(res_dir.join("values-night")).expect("create values directory");
+        fs::write(res_dir.join("layout/main.xml"), []).expect("create layout");
+        fs::write(res_dir.join("values-night/colors.xml"), []).expect("create values");
+        let res_dir = res_dir.to_str().expect("resource directory path");
+
+        let mut compiled_res_files = compiled_res_files(res_dir, "out/values")
+            .into_iter()
+            .map(|(_, compiled_res_file)| compiled_res_file)
+            .collect::<Vec<_>>();
+        compiled_res_files.sort();
+        assert_eq!(
+            compiled_res_files,
+            [
+                "out/values/layout_main.xml.flat",
+                "out/values/values-night_colors.arsc.flat"
+            ]
+        );
+        fs::remove_dir_all(directory.parent().expect("test directory"))
+            .expect("remove temporary resources");
     }
 }
