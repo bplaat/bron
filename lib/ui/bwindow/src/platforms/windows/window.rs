@@ -595,14 +595,16 @@ unsafe extern "system" fn window_proc(
                 0
             }
         }
+        // The message has the client area origin, the event reports the window origin like
+        // position() and set_position()
         WM_MOVE => {
-            let x = l_param as u16 as i16 as i32;
-            let y = (l_param >> 16) as u16 as i16 as i32;
+            let mut rect = RECT::default();
+            unsafe { GetWindowRect(hwnd, &mut rect) };
             send_event(crate::Event::Window(
                 _self.window_id,
                 WindowEvent::Move(LogicalPoint::new(
-                    physical_to_logical(x, _self.dpi),
-                    physical_to_logical(y, _self.dpi),
+                    physical_to_logical(rect.left, _self.dpi),
+                    physical_to_logical(rect.top, _self.dpi),
                 )),
             ));
             0
