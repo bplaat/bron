@@ -125,30 +125,11 @@ impl PlatformWebview {
         let window = data.window;
 
         // Create webview web context
-        let web_context = unsafe {
-            let web_context = webkit_web_context_get_default();
-
-            #[cfg(feature = "custom_protocol")]
-            for custom_protocol in builder.custom_protocols {
-                extern "C" fn custom_protocol_destroy(data: *mut c_void) {
-                    drop(unsafe {
-                        use crate::CustomProtocol;
-                        Box::from_raw(data as *mut CustomProtocol)
-                    });
-                }
-                let scheme =
-                    CString::new(custom_protocol.scheme.clone()).expect("Can't convert to CString");
-                webkit_web_context_register_uri_scheme(
-                    web_context,
-                    scheme.as_ptr(),
-                    webview_custom_uri_scheme as *const c_void,
-                    Box::into_raw(Box::new(custom_protocol)) as *mut c_void,
-                    custom_protocol_destroy as *const c_void,
-                );
-            }
-
-            web_context
-        };
+        let web_context = unsafe { webkit_web_context_get_default() };
+        #[cfg(feature = "custom_protocol")]
+        for custom_protocol in &builder.custom_protocols {
+            register_custom_protocol(web_context, &custom_protocol.scheme);
+        }
 
         // Create webview user content manager
         let user_content_manager = unsafe {
@@ -208,6 +189,18 @@ impl PlatformWebview {
                 null::<c_void>(),
             ) as *mut WebKitWebView;
             gtk_container_add(window as *mut GtkWidget, webview as *mut GtkWidget);
+            #[cfg(feature = "custom_protocol")]
+            for custom_protocol in builder.custom_protocols {
+                extern "C" fn custom_protocol_destroy(data: *mut c_void) {
+                    drop(unsafe { Box::from_raw(data.cast::<crate::CustomProtocol>()) });
+                }
+                g_object_set_data_full(
+                    webview.cast(),
+                    protocol_key(&custom_protocol.scheme).as_ptr(),
+                    Box::into_raw(Box::new(custom_protocol)).cast(),
+                    custom_protocol_destroy as *const c_void,
+                );
+            }
             #[cfg(feature = "file_drop")]
             if data.attachment.allow_file_drop() {
                 connect_signals(webview, data);
@@ -594,26 +587,73 @@ fn js_result_to_string(result: *mut WebKitJavascriptResult) -> String {
 }
 
 #[cfg(feature = "custom_protocol")]
+thread_local! {
+    // The schemes registered on the default web context, shared by all web views
+    static SCHEMES: RefCell<std::collections::HashSet<String>> =
+        RefCell::new(std::collections::HashSet::new());
+}
+
+// The web view data key of the handler of a scheme.
+#[cfg(feature = "custom_protocol")]
+fn protocol_key(scheme: &str) -> CString {
+    CString::new(format!("bwebview-protocol-{scheme}")).expect("scheme without NUL")
+}
+
+/// Register a scheme once, its requests go to the handler of the web view that makes them.
+#[cfg(feature = "custom_protocol")]
+fn register_custom_protocol(web_context: *mut WebKitWebContext, scheme: &str) {
+    if !SCHEMES.with_borrow_mut(|schemes| schemes.insert(scheme.to_owned())) {
+        return;
+    }
+    let scheme_c = CString::new(scheme).expect("scheme without NUL");
+    unsafe {
+        webkit_web_context_register_uri_scheme(
+            web_context,
+            scheme_c.as_ptr(),
+            webview_custom_uri_scheme as *const c_void,
+            // The key lives as long as the registration, for the whole process.
+            protocol_key(scheme).into_raw().cast(),
+            null(),
+        );
+    }
+}
+
+#[cfg(feature = "custom_protocol")]
 extern "C" fn webview_custom_uri_scheme(
     uri_scheme_request: *mut WebKitURISchemeRequest,
-    custom_protocol: *mut crate::CustomProtocol,
+    key: *const c_char,
 ) {
-    let custom_protocol = unsafe { &mut *custom_protocol };
+    let custom_protocol = unsafe {
+        g_object_get_data(
+            webkit_uri_scheme_request_get_web_view(uri_scheme_request).cast(),
+            key,
+        )
+        .cast::<crate::CustomProtocol>()
+    };
+    if custom_protocol.is_null() {
+        finish_uri_scheme_error(uri_scheme_request, c"Unknown protocol");
+        return;
+    }
     // WebKit passes URLs our parser rejects, like app:path, fail those requests
     let Some(req) = webkit_uri_scheme_request_to_http_request(uri_scheme_request) else {
-        unsafe {
-            let error = g_error_new_literal(
-                g_quark_from_static_string(c"bwebview-error-quark".as_ptr()),
-                0,
-                c"Invalid URL".as_ptr(),
-            );
-            webkit_uri_scheme_request_finish_error(uri_scheme_request, error);
-            g_error_free(error);
-        }
+        finish_uri_scheme_error(uri_scheme_request, c"Invalid URL");
         return;
     };
-    let res = (custom_protocol.handler)(&req);
+    let res = (unsafe { &*custom_protocol }.handler)(&req);
     webkit_finish_uri_scheme_response(uri_scheme_request, res);
+}
+
+#[cfg(feature = "custom_protocol")]
+fn finish_uri_scheme_error(uri_scheme_request: *mut WebKitURISchemeRequest, message: &CStr) {
+    unsafe {
+        let error = g_error_new_literal(
+            g_quark_from_static_string(c"bwebview-error-quark".as_ptr()),
+            0,
+            message.as_ptr(),
+        );
+        webkit_uri_scheme_request_finish_error(uri_scheme_request, error);
+        g_error_free(error);
+    }
 }
 
 #[cfg(feature = "custom_protocol")]

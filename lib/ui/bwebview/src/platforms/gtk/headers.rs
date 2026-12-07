@@ -80,6 +80,13 @@ unsafe extern "C" {
     ) -> *mut GObject;
     pub(crate) fn g_object_ref(object: *mut GObject) -> *mut GObject;
     pub(crate) fn g_object_unref(object: *mut GObject);
+    pub(crate) fn g_object_get_data(object: *mut GObject, key: *const c_char) -> *mut c_void;
+    pub(crate) fn g_object_set_data_full(
+        object: *mut GObject,
+        key: *const c_char,
+        data: *mut c_void,
+        destroy: *const c_void,
+    );
     pub(crate) fn g_signal_connect_data(
         instance: *mut GObject,
         detailed_signal: *const c_char,
@@ -205,6 +212,9 @@ unsafe extern "C" {
     pub(crate) fn webkit_uri_scheme_request_get_uri(
         request: *mut WebKitURISchemeRequest,
     ) -> *const c_char;
+    pub(crate) fn webkit_uri_scheme_request_get_web_view(
+        request: *mut WebKitURISchemeRequest,
+    ) -> *mut WebKitWebView;
     pub(crate) fn webkit_web_view_stop_loading(webview: *mut WebKitWebView);
     pub(crate) fn webkit_web_view_get_editor_state(
         webview: *mut WebKitWebView,
