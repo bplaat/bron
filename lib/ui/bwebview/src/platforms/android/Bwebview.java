@@ -57,6 +57,8 @@ public final class Bwebview {
     private volatile String injectedUrl;
     private Activity activity;
     private Panel panel;
+    // Whether the panel window was added, it is only attached after its first layout.
+    private boolean shown;
     private WebView webView;
 
     /** A transparent backgroundColor keeps the WebView default background. */
@@ -122,6 +124,7 @@ public final class Bwebview {
             params.setFitInsetsTypes(0);
         }
         activity.getWindowManager().addView(panel, params);
+        shown = true;
     }
 
     public void loadUrl(String url) {
@@ -147,7 +150,7 @@ public final class Bwebview {
     /** Remove and destroy the WebView. */
     public void close() {
         handler.post(() -> {
-            if (panel.isAttachedToWindow()) {
+            if (shown) {
                 activity.getWindowManager().removeViewImmediate(panel);
             }
             webView.destroy();
