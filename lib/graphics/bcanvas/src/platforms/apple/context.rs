@@ -24,6 +24,8 @@ const MAX_TEXT_STYLES: usize = 64;
 pub(crate) struct PlatformCanvasContext {
     context: CGContextRef,
     initial_transform: CGAffineTransform,
+    // The text matrix is not part of the graphics state, so it is restored by hand.
+    initial_text_matrix: CGAffineTransform,
     resources: Resources,
     // Whether each open layer is masked.
     layers: Vec<bool>,
@@ -194,6 +196,7 @@ impl Drop for PlatformCanvasContext {
         unsafe {
             CGContextBeginPath(self.context);
             CGContextRestoreGState(self.context);
+            CGContextSetTextMatrix(self.context, self.initial_text_matrix);
         }
     }
 }
@@ -207,6 +210,7 @@ impl PlatformCanvasContext {
         Self {
             context,
             initial_transform: unsafe { CGContextGetCTM(context) },
+            initial_text_matrix: unsafe { CGContextGetTextMatrix(context) },
             resources,
             layers: Vec::new(),
             singular: false,
@@ -1057,6 +1061,32 @@ mod tests {
             &[255, 0, 0, 255, 0, 0, 255, 255, 0, 0, 255, 255]
         );
         assert_eq!(&pixels[12..], &[0, 0, 128, 128]);
+    }
+
+    #[test]
+    fn text_leaves_the_text_matrix_of_native_contexts_unchanged() {
+        let mut pixels = [0_u8; 64];
+        unsafe {
+            let context = CGBitmapContextCreate(
+                pixels.as_mut_ptr().cast(),
+                4,
+                4,
+                8,
+                16,
+                srgb_color_space(),
+                1,
+            );
+            assert!(!context.is_null());
+            PlatformCanvasContext::new(context, Resources::default()).fill_text(
+                &CanvasState::default(),
+                "T",
+                0.0,
+                4.0,
+            );
+            let matrix = CGContextGetTextMatrix(context);
+            CGContextRelease(context);
+            assert_eq!((matrix.a, matrix.d), (1.0, 1.0));
+        }
     }
 
     #[test]

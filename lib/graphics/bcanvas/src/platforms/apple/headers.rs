@@ -158,6 +158,7 @@ unsafe extern "C" {
         bitmap_info: u32,
     ) -> CGContextRef;
     pub(super) fn CGContextRelease(context: CGContextRef);
+    pub(super) fn CGContextGetTextMatrix(context: CGContextRef) -> CGAffineTransform;
     pub(super) fn CGContextSetTextMatrix(context: CGContextRef, transform: CGAffineTransform);
     pub(super) fn CGContextSetTextPosition(context: CGContextRef, x: f64, y: f64);
     pub(super) fn CGContextEOFillPath(context: CGContextRef);
