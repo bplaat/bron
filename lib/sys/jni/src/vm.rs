@@ -67,11 +67,14 @@ impl JavaVM {
         if unsafe { ((**self.0).GetEnv)(self.0, &mut env, JNI_VERSION_1_6) } == JNI_OK {
             return Ok(env.cast());
         }
+        // Registers the detach on exit first, an exiting thread that already ran it can't attach
+        if ATTACHED.try_with(|_| {}).is_err() {
+            return Err(Error::JniCall(JniError::ThreadDetached));
+        }
         let result = unsafe { ((**self.0).AttachCurrentThread)(self.0, &mut env, null_mut()) };
         if result != JNI_OK {
             return Err(Error::JniCall(JniError::from_code(result)));
         }
-        ATTACHED.with(|_| {});
         Ok(env.cast())
     }
 
