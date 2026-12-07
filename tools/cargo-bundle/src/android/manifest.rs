@@ -41,6 +41,12 @@ pub(super) fn write(info: &ManifestInfo, extension: &Path, output: &Path) {
         if extension.name != "manifest" {
             fail("Invalid Android manifest extension: root element must be <manifest>");
         }
+        if let Some(attribute) = sdk_override(&extension) {
+            fail(&format!(
+                "Set {attribute} in [package.metadata.bundle.android] instead of <uses-sdk> of \
+                 the manifest extension, the build uses the levels of the Cargo metadata"
+            ));
+        }
         merge(&mut manifest, extension);
     }
     fs::write(output, manifest.to_document()).expect("Failed to write AndroidManifest.xml");
@@ -96,6 +102,20 @@ fn generate(info: &ManifestInfo) -> Element {
                 .attr("android:targetSdkVersion", info.target_sdk.to_string()),
         )
         .child(application)
+}
+
+/// The Cargo metadata key of an SDK level that the extension sets
+fn sdk_override(extension: &Element) -> Option<&'static str> {
+    let uses_sdk = extension
+        .children
+        .iter()
+        .find(|child| child.name == "uses-sdk")?;
+    [
+        ("android:minSdkVersion", "min_sdk_version"),
+        ("android:targetSdkVersion", "target_sdk_version"),
+    ]
+    .into_iter()
+    .find_map(|(attribute, key)| uses_sdk.get(attribute).map(|_| key))
 }
 
 // Singleton elements and elements with the same android:name merge their attributes,
@@ -193,11 +213,22 @@ mod tests {
     }
 
     #[test]
+    fn extension_cannot_change_sdk_levels() {
+        let extension = Element::parse(
+            r#"<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-sdk android:targetSdkVersion="30" />
+</manifest>"#,
+        )
+        .unwrap();
+        assert_eq!(sdk_override(&extension), Some("target_sdk_version"));
+    }
+
+    #[test]
     fn extension_overrides_attributes_and_appends_other_elements() {
         let mut manifest = generate(&info());
         let extension = Element::parse(&format!(
             r#"<manifest xmlns:android="http://schemas.android.com/apk/res/android" android:installLocation="auto">
-    <uses-sdk android:minSdkVersion="26" />
+    <uses-sdk android:maxSdkVersion="40" />
     <uses-permission android:name="android.permission.VIBRATE" />
     <application android:label="Custom" android:theme="@style/Theme.App">
         <activity android:name="{ACTIVITY}" android:screenOrientation="portrait">
@@ -209,11 +240,12 @@ mod tests {
 </manifest>"#
         ))
         .unwrap();
+        assert_eq!(sdk_override(&extension), None);
         merge(&mut manifest, extension);
         assert_eq!(manifest.get("android:installLocation"), Some("auto"));
         assert_eq!(
-            manifest.children[0].get("android:minSdkVersion"),
-            Some("26")
+            manifest.children[0].get("android:maxSdkVersion"),
+            Some("40")
         );
         assert_eq!(
             manifest.children[0].get("android:targetSdkVersion"),
