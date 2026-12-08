@@ -81,6 +81,7 @@
 %define SHF_ALLOC 2
 %define SHF_EXECINSTR 4
 
+; Writes a number padded with leading spaces to a fixed width, wrap it in a shell $(( )) to strip the padding
 %macro number_ascii 1
     db %1 >= 10000 ? ((%1 / 10000) % 10) + 0x30 : ' '
     db %1 >= 1000 ? ((%1 / 1000) % 10) + 0x30 : ' '
@@ -143,18 +144,18 @@ _shell_script:
     db `if [ "$(uname -s)" = Darwin ]; then\n`
         %if (%1 & HEADER_ARM64) != 0
         db `if [ "$(arch)" = arm64 ]; then\n`
-            db `dd if="$0" of="$0" bs=1 skip="`
+            db `dd if="$0" of="$0" bs=1 skip=$((`
             number_ascii (_macho_arm64_header - _header)
-            db `" count="`
+            db `)) count=$((`
             number_ascii _alignment
-            db `" conv=notrunc 2> /dev/null\n`
+            db `)) conv=notrunc 2> /dev/null\n`
         db `else\n`
         %endif
-            db `dd if="$0" of="$0" bs=1 skip="`
+            db `dd if="$0" of="$0" bs=1 skip=$((`
             number_ascii (_macho_x86_64_header - _header)
-            db `" count="`
+            db `)) count=$((`
             number_ascii _alignment
-            db `" conv=notrunc 2> /dev/null\n`
+            db `)) conv=notrunc 2> /dev/null\n`
         %if (%1 & HEADER_ARM64) != 0
         db `fi\n`
         %endif
@@ -165,18 +166,18 @@ _shell_script:
     db `if [ "$(uname -s)" = Linux ]; then\n`
         %if (%1 & HEADER_ARM64) != 0
         db `if [ "$(uname -m)" = aarch64 ]; then\n`
-            db `dd if="$0" of="$0" bs=1 skip="`
+            db `dd if="$0" of="$0" bs=1 skip=$((`
             number_ascii (_elf_arm64_header - _header)
-            db `" count="`
+            db `)) count=$((`
             number_ascii _alignment
-            db `" conv=notrunc 2> /dev/null\n`
+            db `)) conv=notrunc 2> /dev/null\n`
         db `else\n`
         %endif
-            db `dd if="$0" of="$0" bs=1 skip="`
+            db `dd if="$0" of="$0" bs=1 skip=$((`
             number_ascii (_elf_x86_64_header - _header)
-            db `" count="`
+            db `)) count=$((`
             number_ascii _alignment
-            db `" conv=notrunc 2> /dev/null\n`
+            db `)) conv=notrunc 2> /dev/null\n`
         %if (%1 & HEADER_ARM64) != 0
         db `fi\n`
         %endif

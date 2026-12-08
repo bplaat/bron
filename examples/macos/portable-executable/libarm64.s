@@ -35,73 +35,76 @@
 %define sp 31
 
 %macro arm64_mov 2
-    dd 0xAA0003E0 | ((%2 & 31) << 16) | (%1 & 31))
+    dd 0xAA0003E0 | (%2 & 31) << 16 | (%1 & 31)
 %endmacro
 %macro arm64_mov_imm 2
-    dd 0xD2800000 | ((%2 & 0xffff) << 5) | (%1 & 31))
+    dd 0xD2800000 | (%2 & 0xffff) << 5 | (%1 & 31)
 %endmacro
 %macro arm64_ldr 2
-    dd 0xF9400000 | ((%2 & 31) << 5) | (%1 & 31))
+    dd 0xF9400000 | (%2 & 31) << 5 | (%1 & 31)
 %endmacro
 %macro arm64_ldr_imm 3
-    dd 0xF9400000 | (((%3 / 8) & 0xfff) << 10) | ((%2 & 31) << 5) | (%1 & 31)
+    dd 0xF9400000 | (%3 / 8 & 0xfff) << 10 | (%2 & 31) << 5 | (%1 & 31)
 %endmacro
 %macro arm64_str 2
-    dd 0xF9000000 | ((%2 & 31) << 5) | (%1 & 31))
+    dd 0xF9000000 | (%2 & 31) << 5 | (%1 & 31)
 %endmacro
 %macro arm64_str_imm 3
-    dd 0xF9000000 | (((%3 / 8) & 0xfff) << 10) | ((%2 & 31) << 5) | (%1 & 31)
+    dd 0xF9000000 | (%3 / 8 & 0xfff) << 10 | (%2 & 31) << 5 | (%1 & 31)
 %endmacro
 %macro arm64_ldr_post 3
-    dd 0xF8400400 | ((%3 & 0x1ff) << 12) | ((%2 & 31) << 5) | (%1 & 31)
+    dd 0xF8400400 | (%3 & 0x1ff) << 12 | (%2 & 31) << 5 | (%1 & 31)
 %endmacro
 %macro arm64_str_pre 3
-    dd 0xF8000C00 | ((%3 & 0x1ff) << 12) | ((%2 & 31) << 5) | (%1 & 31)
+    dd 0xF8000C00 | (%3 & 0x1ff) << 12 | (%2 & 31) << 5 | (%1 & 31)
 %endmacro
 %macro arm64_ldrb_post 3
-    dd 0x38400400 | ((%3 & 0x1ff) << 12) | ((%2 & 31) << 5) | (%1 & 31)
+    dd 0x38400400 | (%3 & 0x1ff) << 12 | (%2 & 31) << 5 | (%1 & 31)
 %endmacro
 %macro arm64_ldp_post 4
-    dd 0xA8C00000 | (((%4 / 8) & 0x7f) << 15) | ((%2 & 31) << 10) | ((%3 & 31) << 5) | (%1 & 31)
+    dd 0xA8C00000 | (%4 / 8 & 0x7f) << 15 | (%2 & 31) << 10 | (%3 & 31) << 5 | (%1 & 31)
 %endmacro
 %macro arm64_stp_pre 4
-    dd 0xA9800000 | (((%4 / 8) & 0x7f) << 15) | ((%2 & 31) << 10) | ((%3 & 31) << 5) | (%1 & 31)
+    dd 0xA9800000 | (%4 / 8 & 0x7f) << 15 | (%2 & 31) << 10 | (%3 & 31) << 5 | (%1 & 31)
 %endmacro
 %macro arm64_adr 2
-    dd 0x10000000 | ((((%2 - $) >> 2) << 5) | (%1 & 31))
+    dd 0x10000000 | ((%2 - $) & 3) << 29 | ((%2 - $) >> 2 & 0x7ffff) << 5 | (%1 & 31)
 %endmacro
 
 %macro arm64_add 3
-    dd 0x8B000000 | ((%3 & 31) << 16) | (%2 & 31) << 5) | (%1 & 31))
+    dd 0x8B000000 | (%3 & 31) << 16 | (%2 & 31) << 5 | (%1 & 31)
+%endmacro
+%macro arm64_add_lsl 4
+    dd 0x8B000000 | (%3 & 31) << 16 | (%4 & 63) << 10 | (%2 & 31) << 5 | (%1 & 31)
 %endmacro
 %macro arm64_add_imm 3
-    dd 0x91000000 | (((%3 & 0x1fff) << 10) | (%2 & 31) << 5) | (%1 & 31))
+    dd 0x91000000 | (%3 & 0xfff) << 10 | (%2 & 31) << 5 | (%1 & 31)
 %endmacro
 %macro arm64_sub 3
-    dd 0xCB000000 | ((%3 & 31) << 16) | (%2 & 31) << 5) | (%1 & 31))
+    dd 0xCB000000 | (%3 & 31) << 16 | (%2 & 31) << 5 | (%1 & 31)
 %endmacro
 %macro arm64_sub_imm 3
-    dd 0xD1000000 | (((%3 & 0x1fff) << 10) | (%2 & 31) << 5) | (%1 & 31))
+    dd 0xD1000000 | (%3 & 0xfff) << 10 | (%2 & 31) << 5 | (%1 & 31)
 %endmacro
 
 %macro arm64_cbz 2
-    dd 0xB4000000 | (((((%2 - $) >> 2) & 0x7ffff) << 5) | (%1 & 31))
+    dd 0xB4000000 | ((%2 - $) >> 2 & 0x7ffff) << 5 | (%1 & 31)
 %endmacro
 %macro arm64_cbnz 2
-    dd 0xB5000000 | (((((%2 - $) >> 2) & 0x7ffff) << 5) | (%1 & 31))
+    dd 0xB5000000 | ((%2 - $) >> 2 & 0x7ffff) << 5 | (%1 & 31)
 %endmacro
 %macro arm64_b 1
-    dd 0x14000000 | (((%1 - $) >> 2) & 0x7ffffff)
+    dd 0x14000000 | (%1 - $) >> 2 & 0x7ffffff
 %endmacro
 %macro arm64_bl 1
-    dd 0x94000000 | (((%1 - $) >> 2) & 0x7ffffff)
+    dd 0x94000000 | (%1 - $) >> 2 & 0x7ffffff
 %endmacro
 %macro arm64_blr 1
-    dd 0xD63F0000 | ((%1 & 31) << 5)
+    dd 0xD63F0000 | (%1 & 31) << 5
 %endmacro
 %macro arm64_ret 0
     dd 0xD65F03C0
 %endmacro
 %macro arm64_svc 1
-    dd 0xD4000001 | ((%1 & 0xffff) << 5)
+    dd 0xD4000001 | (%1 & 0xffff) << 5
 %endmacro

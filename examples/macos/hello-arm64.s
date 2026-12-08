@@ -52,39 +52,39 @@
 %define w2 2
 
 %macro arm64_mov 2
-    dd 0xAA0003E0 | ((%2 & 31) << 16) | (%1 & 31))
+    dd 0xAA0003E0 | (%2 & 31) << 16 | (%1 & 31)
 %endmacro
 %macro arm64_mov_imm 2
-    dd 0xD2800000 | ((%2 & 0xffff) << 5) | (%1 & 31))
+    dd 0xD2800000 | (%2 & 0xffff) << 5 | (%1 & 31)
 %endmacro
 %macro arm64_adr 2
-    dd 0x10000000 | ((((%2 - $) >> 2) << 5) | (%1 & 31))
+    dd 0x10000000 | ((%2 - $) & 3) << 29 | ((%2 - $) >> 2 & 0x7ffff) << 5 | (%1 & 31)
 %endmacro
 %macro arm64_ldrb 2
-    dd 0x39400000 | (((%2 & 31) << 5) | (%1 & 31))
+    dd 0x39400000 | (%2 & 31) << 5 | (%1 & 31)
 %endmacro
 
 %macro arm64_add_imm 3
-    dd 0x91000000 | (((%3 & 0x1fff) << 10) | (%2 & 31) << 5) | (%1 & 31))
+    dd 0x91000000 | (%3 & 0xfff) << 10 | (%2 & 31) << 5 | (%1 & 31)
 %endmacro
 %macro arm64_sub 3
-    dd 0xCB000000 | ((%3 & 31) << 16) | (%2 & 31) << 5) | (%1 & 31))
+    dd 0xCB000000 | (%3 & 31) << 16 | (%2 & 31) << 5 | (%1 & 31)
 %endmacro
 
 %macro arm64_cbz 2
-    dd 0xB4000000 | (((((%2 - $) >> 2) & 0x7ffff) << 5) | (%1 & 31))
+    dd 0xB4000000 | ((%2 - $) >> 2 & 0x7ffff) << 5 | (%1 & 31)
 %endmacro
 %macro arm64_b 1
-    dd 0x14000000 | (((%1 - $) >> 2) & 0x7ffffff)
+    dd 0x14000000 | (%1 - $) >> 2 & 0x7ffffff
 %endmacro
 %macro arm64_bl 1
-    dd 0x94000000 | (((%1 - $) >> 2) & 0x7ffffff)
+    dd 0x94000000 | (%1 - $) >> 2 & 0x7ffffff
 %endmacro
 %macro arm64_ret 0
     dd 0xD65F03C0
 %endmacro
 %macro arm64_svc 1
-    dd 0xD4000001 | ((%1 & 0xffff) << 5)
+    dd 0xD4000001 | (%1 & 0xffff) << 5
 %endmacro
 
 ; Macho Header
