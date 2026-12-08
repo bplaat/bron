@@ -1,6 +1,6 @@
 [package]
 name = "plist"
-version = "1.10.3+patch"
+version = "1.10.5+patch"
 authors.workspace = true
 edition.workspace = true
 license.workspace = true

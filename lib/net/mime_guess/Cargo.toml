@@ -14,4 +14,4 @@ default = ["rev-mappings"]
 rev-mappings = []
 
 [dependencies]
-mime = { version = "0.3.17" }
+mime = { version = "0.3.18" }

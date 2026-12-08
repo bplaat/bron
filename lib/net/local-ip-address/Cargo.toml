@@ -1,6 +1,6 @@
 [package]
 name = "local-ip-address"
-version = "0.6.13+patch"
+version = "0.6.15+patch"
 authors.workspace = true
 edition.workspace = true
 license.workspace = true

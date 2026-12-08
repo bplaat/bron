@@ -1,6 +1,6 @@
 [package]
 name = "url"
-version = "2.5.8+patch"
+version = "2.5.9+patch"
 authors.workspace = true
 edition.workspace = true
 license.workspace = true

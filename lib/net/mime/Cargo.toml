@@ -1,6 +1,6 @@
 [package]
 name = "mime"
-version = "0.3.17+patch"
+version = "0.3.18+patch"
 authors.workspace = true
 edition.workspace = true
 license.workspace = true

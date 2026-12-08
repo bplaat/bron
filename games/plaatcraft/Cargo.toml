@@ -35,7 +35,7 @@ bench = []
 [dependencies]
 deflate = { path = "../../lib/data/deflate" }
 libsqlite3-sys = "0.39"
-postcard = { version = "1.1", default-features = false, features = ["alloc"] }
+postcard = { version = "1.2", default-features = false, features = ["alloc"] }
 serde = { version = "1.0", default-features = false, features = ["alloc", "derive"] }
 sfxr = { version = "0.1.4", default-features = false }
 
@@ -46,7 +46,7 @@ bwebgpu = { path = "../../lib/graphics/bwebgpu" }
 bwindow = { path = "../../lib/ui/bwindow", default-features = false, features = ["remember_window_state"] }
 cargo-bundle-assets = { path = "../../lib/build/cargo-bundle-assets" }
 directories = "6.0"
-getrandom = "0.4.3"
+getrandom = "0.4.4"
 image = { path = "../../lib/graphics/image", default-features = false, features = ["png"] }
 preferences = { path = "../../lib/sys/preferences" }
 

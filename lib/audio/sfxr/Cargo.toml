@@ -15,7 +15,7 @@ default = ["std"]
 std = []
 
 [dependencies]
-getrandom = "0.4.3"
+getrandom = "0.4.4"
 
 [dev-dependencies]
 criterion = "0.8"

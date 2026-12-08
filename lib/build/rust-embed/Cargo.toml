@@ -1,6 +1,6 @@
 [package]
 name = "rust-embed"
-version = "8.13.0+patch"
+version = "8.14.0+patch"
 authors.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -13,4 +13,4 @@ workspace = true
 interpolate-folder-path = ["rust-embed-impl/interpolate-folder-path"]
 
 [dependencies]
-rust-embed-impl = "8.13"
+rust-embed-impl = "8.14"

@@ -14,7 +14,7 @@ digest = "0.11.3"
 
 [dev-dependencies]
 criterion = "0.8"
-sha2 = "0.11.1"
+sha2 = "0.11.3"
 
 [[bench]]
 name = "hmac"

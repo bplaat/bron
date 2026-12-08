@@ -20,7 +20,7 @@ small-http = { version = "0.2.1", default-features = false, features = ["tls"] }
 terminal_size = "0.4.4"
 threadpool = "2.0"
 url = "2.5"
-zip = "9.1"
+zip = "9.9"
 
 [target.'cfg(windows)'.dependencies]
 enable-ansi-support = "0.3.1"

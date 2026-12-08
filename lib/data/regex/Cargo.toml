@@ -1,6 +1,6 @@
 [package]
 name = "regex"
-version = "1.13.1+patch"
+version = "1.13.2+patch"
 authors.workspace = true
 edition.workspace = true
 license.workspace = true

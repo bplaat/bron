@@ -31,7 +31,7 @@ bwebview = { path = "../../../lib/ui/bwebview", features = ["rust-embed", "file_
 bwindow = { path = "../../../lib/ui/bwindow", features = ["dialog", "file_drop", "menu"] }
 keyring = "4.2"
 preferences = { path = "../../../lib/sys/preferences" }
-rust-embed = "8.13"
+rust-embed = "8.14"
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
 serde_urlencoded = "0.7.1"

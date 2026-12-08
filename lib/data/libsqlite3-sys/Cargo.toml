@@ -15,4 +15,4 @@ column-metadata = []
 fts5 = []
 
 [build-dependencies]
-cc = { version = "1.10" }
+cc = { version = "1.13" }

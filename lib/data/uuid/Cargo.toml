@@ -1,6 +1,6 @@
 [package]
 name = "uuid"
-version = "1.29.0+patch"
+version = "1.29.3+patch"
 authors.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -18,7 +18,7 @@ v4 = ["rng"]
 v7 = ["rng"]
 
 [dependencies]
-getrandom = { version = "0.4.3", optional = true }
+getrandom = { version = "0.4.4", optional = true }
 serde = { version = "1.0", default-features = false, optional = true }
 
 [dev-dependencies]
