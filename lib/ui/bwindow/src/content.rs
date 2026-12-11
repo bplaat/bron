@@ -23,6 +23,8 @@ pub enum NativeWindowHandle {
     Gtk(*mut c_void),
     /// A JNI global reference to the `android.app.NativeActivity`.
     Android(*mut c_void),
+    /// The number of the `HTMLCanvasElement` that is the window.
+    Web(u32),
 }
 
 /// The native content host that renderers draw into. The window owns it, delivers its
@@ -41,11 +43,25 @@ pub enum NativeContentHandle {
     /// A JNI global reference to the `android.app.NativeActivity`, whose window surface
     /// renderers draw into.
     Android(*mut c_void),
+    /// The number of the `HTMLCanvasElement` that renderers draw into, see
+    /// [`NativeContentHandle::web_canvas`].
+    Web(u32),
+}
+
+#[cfg(target_family = "wasm")]
+impl NativeContentHandle {
+    /// The canvas element of a web content handle, while its window is open.
+    pub fn web_canvas(self) -> Option<web_sys::HtmlCanvasElement> {
+        let Self::Web(number) = self else {
+            return None;
+        };
+        crate::platforms::web::canvas(number)
+    }
 }
 
 /// A native view that fills the window content area instead of the content host, like a
 /// scroll view. It receives its own input, so the window does not report it again.
-#[cfg(not(any(target_os = "ios", target_os = "android")))]
+#[cfg(not(any(target_os = "ios", target_os = "android", target_family = "wasm")))]
 #[derive(Clone, Copy, Debug)]
 pub enum NativeViewHandle {
     /// An AppKit NSView pointer.
@@ -78,7 +94,7 @@ pub(crate) struct ContentHost {
     handle: Cell<Option<NativeWindowHandle>>,
     content: Cell<Option<NativeContentHandle>>,
     content_factory: RefCell<Option<ContentFactory>>,
-    #[cfg(not(any(target_os = "ios", target_os = "android")))]
+    #[cfg(not(any(target_os = "ios", target_os = "android", target_family = "wasm")))]
     native_view: Cell<Option<NativeViewHandle>>,
     scale_factor: Cell<f32>,
     attached: Cell<bool>,
@@ -111,7 +127,7 @@ impl ContentHost {
             handle: Cell::new(None),
             content: Cell::new(None),
             content_factory: RefCell::new(None),
-            #[cfg(not(any(target_os = "ios", target_os = "android")))]
+            #[cfg(not(any(target_os = "ios", target_os = "android", target_family = "wasm")))]
             native_view: Cell::new(None),
             scale_factor: Cell::new(1.0),
             attached: Cell::new(false),
@@ -153,7 +169,12 @@ impl ContentHost {
     }
 
     /// Set the content host that exists for the whole window lifetime.
-    #[cfg(any(target_vendor = "apple", target_os = "android", windows))]
+    #[cfg(any(
+        target_vendor = "apple",
+        target_os = "android",
+        windows,
+        target_family = "wasm"
+    ))]
     pub(crate) fn set_content(&self, content: NativeContentHandle) {
         self.content.set(Some(content));
     }
@@ -161,7 +182,12 @@ impl ContentHost {
     /// Create the content host on first use, for hosts that alternative window children
     /// like a web view must not get.
     #[cfg_attr(
-        any(target_vendor = "apple", target_os = "android", windows),
+        any(
+            target_vendor = "apple",
+            target_os = "android",
+            windows,
+            target_family = "wasm"
+        ),
         allow(dead_code, reason = "only GTK creates its content host on demand")
     )]
     pub(crate) fn set_content_factory(
@@ -193,6 +219,10 @@ impl ContentHost {
         }
     }
 
+    #[cfg_attr(
+        target_family = "wasm",
+        allow(dead_code, reason = "web events go through the event sender")
+    )]
     pub(crate) const fn id(&self) -> WindowId {
         self.id
     }
@@ -321,7 +351,7 @@ impl ContentHost {
         if self.closed.replace(true) {
             return;
         }
-        #[cfg(not(any(target_os = "ios", target_os = "android")))]
+        #[cfg(not(any(target_os = "ios", target_os = "android", target_family = "wasm")))]
         if self.pointer_locked.replace(false) {
             crate::platforms::release_pointer_lock();
         }
@@ -493,7 +523,7 @@ impl WindowAttachment {
     /// `view` must be a live native view of the window's platform, a Win32 view must be a
     /// child window of [`Self::window_handle`]. Use it only on the main thread and keep it
     /// alive while this attachment is open.
-    #[cfg(not(any(target_os = "ios", target_os = "android")))]
+    #[cfg(not(any(target_os = "ios", target_os = "android", target_family = "wasm")))]
     pub unsafe fn set_native_view(&self, view: NativeViewHandle) {
         assert!(!self.is_closed(), "window is closed");
         assert!(

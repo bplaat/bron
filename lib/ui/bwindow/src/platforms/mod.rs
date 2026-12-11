@@ -31,6 +31,10 @@ cfg_select! {
         pub(crate) use crate::platforms::android::*;
         pub(crate) mod android;
     }
+    target_family = "wasm" => {
+        pub(crate) use crate::platforms::web::*;
+        pub(crate) mod web;
+    }
     _ => {
         compile_error!("Unsupported platform");
     }

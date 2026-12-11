@@ -12,7 +12,12 @@ use crate::{Event, LogicalInsets, LogicalPoint, LogicalSize, NativeEvent, Theme}
 
 // MARK: AppId
 #[cfg_attr(
-    any(target_vendor = "apple", target_os = "android", windows),
+    any(
+        target_vendor = "apple",
+        target_os = "android",
+        windows,
+        target_family = "wasm"
+    ),
     allow(dead_code, reason = "only GTK names the application")
 )]
 pub(crate) struct AppId {

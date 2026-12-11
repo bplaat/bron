@@ -16,8 +16,8 @@ pub struct CloseRequest(Rc<Cell<bool>>);
 
 impl CloseRequest {
     #[cfg_attr(
-        target_os = "ios",
-        allow(dead_code, reason = "iOS windows never close")
+        any(target_os = "ios", target_family = "wasm"),
+        allow(dead_code, reason = "iOS and web windows never close")
     )]
     pub(crate) fn new() -> Self {
         Self(Rc::new(Cell::new(false)))

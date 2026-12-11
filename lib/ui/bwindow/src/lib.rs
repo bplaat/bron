@@ -8,8 +8,11 @@
 #![allow(unsafe_code)]
 #![allow(clippy::undocumented_unsafe_blocks)]
 
-#[cfg(all(feature = "dialog", any(target_os = "ios", target_os = "android")))]
-compile_error!("The `dialog` feature is unsupported on iOS and Android");
+#[cfg(all(
+    feature = "dialog",
+    any(target_os = "ios", target_os = "android", target_family = "wasm")
+))]
+compile_error!("The `dialog` feature is unsupported on iOS, Android and the web");
 
 pub use crate::content::*;
 #[cfg(feature = "dialog")]
@@ -35,7 +38,12 @@ mod mailbox;
 #[cfg_attr(
     not(any(
         all(target_os = "macos", feature = "menu"),
-        not(any(target_vendor = "apple", target_os = "android", windows))
+        not(any(
+            target_vendor = "apple",
+            target_os = "android",
+            windows,
+            target_family = "wasm"
+        ))
     )),
     allow(
         dead_code,
@@ -56,7 +64,12 @@ pub mod ffi {
     #[cfg(target_os = "android")]
     pub use crate::platforms::android::ffi::*;
     #[cfg(all(
-        not(any(target_vendor = "apple", target_os = "android", windows)),
+        not(any(
+            target_vendor = "apple",
+            target_os = "android",
+            windows,
+            target_family = "wasm"
+        )),
         feature = "file_drop"
     ))]
     pub use crate::platforms::gtk::file_drop::gtk_dropped_paths;
