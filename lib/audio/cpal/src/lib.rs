@@ -31,6 +31,10 @@ cfg_select! {
         mod blocking;
         mod windows;
     }
+    target_family = "wasm" => {
+        use crate::web as backend;
+        mod web;
+    }
     _ => {
         compile_error!("Unsupported platform");
     }
@@ -270,11 +274,19 @@ pub(crate) type ErrorCallback = Box<dyn FnMut(Error) + Send>;
 
 /// The data callback of a stream, its direction is the direction of the stream.
 pub(crate) enum Callback {
+    #[cfg_attr(
+        target_family = "wasm",
+        allow(dead_code, reason = "the web has no audio input")
+    )]
     Input(InputCallback),
     Output(OutputCallback),
 }
 
 impl Callback {
+    #[cfg_attr(
+        target_family = "wasm",
+        allow(dead_code, reason = "the web has no audio input")
+    )]
     pub(crate) const fn direction(&self) -> Direction {
         match self {
             Self::Input(_) => Direction::Input,

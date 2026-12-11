@@ -371,6 +371,8 @@ name = "cpal"
 version = "0.18.2+patch"
 dependencies = [
  "objc2",
+ "wasm-bindgen",
+ "web-sys",
 ]
 
 [[package]]

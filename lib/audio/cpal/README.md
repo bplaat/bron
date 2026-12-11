@@ -25,6 +25,7 @@ buffer size is a hint that some backends don't follow.
 | iOS      | CoreAudio AudioUnit RemoteIO              | CoreAudio AudioQueue | Input needs `NSMicrophoneUsageDescription`                                                  |
 | Android  | AAudio                                    | AAudio               | Input needs the `RECORD_AUDIO` permission                                                   |
 | Linux    | PulseAudio, or ALSA when it's unavailable | Same as output       | The system libpulse or libasound library                                                    |
+| Web      | Web Audio worklet                         | None                 | Output starts at the first interaction with the page                                        |
 
 On macOS and iOS the error callback is never called, an input queue records silence when microphone
 access is denied. On iOS a stream activates the shared audio session: output only streams use the
