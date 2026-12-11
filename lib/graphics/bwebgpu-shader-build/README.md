@@ -7,6 +7,7 @@ Cargo target, then embeds the target-native output:
 - macOS and iOS: MSL is compiled to AIR and linked into a Metal library with `xcrun`.
 - Linux and Android: Naga emits SPIR-V directly.
 - Windows: HLSL is compiled to DXBC with `d3dcompiler_47.dll`.
+- The web: the validated WGSL is embedded, the browser compiles it.
 
 Native compilation uses the host platform toolchain; cross-compilation is not
 supported. On macOS, `MACOSX_DEPLOYMENT_TARGET` is forwarded to the Metal

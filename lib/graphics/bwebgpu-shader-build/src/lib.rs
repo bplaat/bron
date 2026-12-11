@@ -46,14 +46,26 @@ impl Builder {
         let manifest = env::var_os("CARGO_MANIFEST_DIR")
             .ok_or("Missing CARGO_MANIFEST_DIR; run from a Cargo build script")?;
         let out = env::var_os("OUT_DIR").ok_or("Missing OUT_DIR; run from a Cargo build script")?;
-        let target = env::var("CARGO_CFG_TARGET_OS")?;
+        // The browser compiles WGSL itself, whatever the OS of the web target.
+        let wasm = env::var("CARGO_CFG_TARGET_FAMILY")
+            .unwrap_or_default()
+            .split(',')
+            .any(|family| family == "wasm");
+        let target = if wasm {
+            "web".to_string()
+        } else {
+            env::var("CARGO_CFG_TARGET_OS")?
+        };
         println!("cargo:rerun-if-env-changed=MACOSX_DEPLOYMENT_TARGET");
         println!("cargo:rerun-if-env-changed=IPHONEOS_DEPLOYMENT_TARGET");
         self.compile_to(Path::new(&manifest), Path::new(&out), &target)
     }
 
     fn compile_to(self, manifest: &Path, out: &Path, target: &str) -> Result<()> {
-        if !matches!(target, "macos" | "ios" | "linux" | "windows" | "android") {
+        if !matches!(
+            target,
+            "macos" | "ios" | "linux" | "windows" | "android" | "web"
+        ) {
             return Err(format!("Unsupported graphics target: {target}").into());
         }
         if self.shaders.is_empty() {

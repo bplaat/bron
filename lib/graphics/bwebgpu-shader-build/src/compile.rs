@@ -150,6 +150,14 @@ pub(crate) fn compile_shader(path: &Path, out: &Path, name: &str, target: &str) 
                     .collect(),
             )
         }
+        "web" => (
+            format!("bwebgpu::ShaderSource::Text({source:?})"),
+            module
+                .entry_points
+                .iter()
+                .map(|entry| entry.name.clone())
+                .collect(),
+        ),
         _ => return Err(format!("Unsupported graphics target: {target}").into()),
     };
     let entry_map = module
@@ -317,6 +325,33 @@ mod tests {
             assert!(descriptor.contains("ShaderSource::SpirV"));
             assert!(descriptor.contains("(\"main\", \"main\")"));
         }
+        fs::remove_dir_all(directory).expect("remove test directory");
+    }
+
+    #[test]
+    fn web_shaders_embed_wgsl() {
+        let nonce = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .expect("system time")
+            .as_nanos();
+        let directory = std::env::temp_dir().join(format!(
+            "bwebgpu-shader-build-web-{}-{nonce}",
+            std::process::id()
+        ));
+        fs::create_dir_all(&directory).expect("create test directory");
+        fs::write(
+            directory.join("shader.wgsl"),
+            "@vertex fn main() -> @builtin(position) vec4<f32> { return vec4<f32>(0.0); }",
+        )
+        .expect("write shader");
+        let out = directory.join("web");
+        crate::Builder::new()
+            .shader("shader", "shader.wgsl")
+            .compile_to(&directory, &out, "web")
+            .expect("compile WGSL shader");
+        let descriptor = fs::read_to_string(out.join("shader.rs")).expect("read descriptor");
+        assert!(descriptor.contains("ShaderSource::Text(\"@vertex fn main()"));
+        assert!(descriptor.contains("(\"main\", \"main\")"));
         fs::remove_dir_all(directory).expect("remove test directory");
     }
 
