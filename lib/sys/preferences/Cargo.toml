@@ -20,6 +20,9 @@ ndk-context = { path = "../ndk-context" }
 directories = { path = "../directories" }
 serde_json = "1.0"
 
+[target.'cfg(target_family = "wasm")'.dependencies]
+web-sys = { version = "0.3.107", features = ["Storage", "Window"] }
+
 [target.'cfg(not(windows))'.dev-dependencies]
 directories = { path = "../directories" }
 serde_json = "1.0"

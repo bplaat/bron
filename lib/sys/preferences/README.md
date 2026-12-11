@@ -1,6 +1,6 @@
 # Preferences
 
-Minimal shared preferences for desktop and mobile, using native value types.
+Minimal shared preferences for desktop, mobile and the web, using native value types.
 
 | Platform    | Backend                                       | Dependencies                      |
 | ----------- | --------------------------------------------- | --------------------------------- |
@@ -8,6 +8,7 @@ Minimal shared preferences for desktop and mobile, using native value types.
 | iOS / macOS | Native NSUserDefaults suite                   | Local `objc2`                     |
 | Windows     | Registry values under `HKEY_CURRENT_USER`     | -                                 |
 | Linux       | JSON file in the application config directory | Local `directories`, `serde_json` |
+| Web         | Typed strings in the page's `localStorage`    | `web-sys`                         |
 
 ```rust,no_run
 use preferences::{Preferences, Value};

@@ -24,6 +24,10 @@ cfg_select! {
     target_os = "linux" => {
         use file::Store;
     }
+    target_family = "wasm" => {
+        mod web;
+        use web::Store;
+    }
     _ => {
         compile_error!("Unsupported platform");
     }

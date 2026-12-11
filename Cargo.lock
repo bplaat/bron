@@ -1212,6 +1212,7 @@ dependencies = [
  "ndk-context",
  "objc2",
  "serde_json",
+ "web-sys",
 ]
 
 [[package]]
