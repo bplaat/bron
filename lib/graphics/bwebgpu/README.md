@@ -1,7 +1,8 @@
 # Bassie WebGPU Rust library
 
 A native GPU rendering library for [bwindow](../../ui/bwindow) and offscreen bitmaps,
-backed by Metal on macOS and iOS, Direct3D 12 on Windows, and Vulkan on Linux and Android.
+backed by Metal on macOS and iOS, Direct3D 12 on Windows, Vulkan on Linux and Android, and the
+WebGPU of the browser on the web.
 
 Its API is modeled after WebGPU and upstream `wgpu`, but this crate is not
 API-compatible with either and is not a replacement. It currently supports the
@@ -26,6 +27,7 @@ code.
 | Windows          | Direct3D 12 (fl 11_0+) | D3D12 hardware, then the D3D12 WARP software renderer |
 | Linux            | Vulkan 1.1+            | A software Vulkan implementation, when installed      |
 | Android          | Vulkan 1.1+            | None                                                  |
+| Web              | WebGPU                 | None                                                  |
 
 ## Getting Started
 

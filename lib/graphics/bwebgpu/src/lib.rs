@@ -45,6 +45,9 @@ mod platform;
 #[cfg(target_os = "windows")]
 #[path = "platforms/directx/mod.rs"]
 mod platform;
+#[cfg(target_family = "wasm")]
+#[path = "platforms/web/mod.rs"]
+mod platform;
 #[cfg(feature = "window")]
 mod surface;
 mod types;
@@ -58,9 +61,12 @@ mod types;
     target_os = "openbsd",
     target_os = "netbsd",
     target_os = "windows",
-    target_os = "android"
+    target_os = "android",
+    target_family = "wasm"
 )))]
-compile_error!("This crate supports macOS, iOS, Windows, Linux, the BSDs, and Android only");
+compile_error!(
+    "This crate supports macOS, iOS, Windows, Linux, the BSDs, Android and the web only"
+);
 
 #[cfg(not(any(feature = "image", feature = "window")))]
 compile_error!("Enable the `image` feature, the `window` feature, or both");

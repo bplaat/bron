@@ -240,7 +240,10 @@ dependencies = [
  "bitflags",
  "bwindow",
  "image",
+ "js-sys",
  "objc2",
+ "wasm-bindgen",
+ "web-sys",
 ]
 
 [[package]]
