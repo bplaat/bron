@@ -11,3 +11,6 @@ workspace = true
 
 [features]
 std = []
+
+[target.'cfg(target_family = "wasm")'.dependencies]
+web-sys = { version = "0.3.107", features = ["Crypto", "Window"] }

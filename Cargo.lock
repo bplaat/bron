@@ -673,6 +673,9 @@ dependencies = [
 [[package]]
 name = "getrandom"
 version = "0.4.4+patch"
+dependencies = [
+ "web-sys",
+]
 
 [[package]]
 name = "granit-parser"

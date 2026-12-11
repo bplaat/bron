@@ -281,6 +281,17 @@ pub fn fill(buf: &mut [u8]) -> Result<(), Error> {
                 return Err(Error::UNEXPECTED);
             }
         }
+        target_family = "wasm" => {
+            let crypto = web_sys::window()
+                .and_then(|window| window.crypto().ok())
+                .ok_or(Error::UNSUPPORTED)?;
+            // getRandomValues fills at most 65536 bytes at a time.
+            for chunk in buf.chunks_mut(65536) {
+                crypto
+                    .get_random_values_with_u8_array(chunk)
+                    .map_err(|_| Error::UNEXPECTED)?;
+            }
+        }
         _ => compile_error!("Unsupported platform"),
     }
     Ok(())
