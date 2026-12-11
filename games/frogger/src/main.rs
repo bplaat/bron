@@ -10,14 +10,13 @@ mod gpu;
 mod scene;
 mod sound;
 
-use std::time::{Instant, SystemTime, UNIX_EPOCH};
-
 use bwindow::{
     Event, EventLoopBuilder, KeyCode, LogicalPoint, LogicalSize, MouseButton, WindowBuilder,
     WindowEvent,
 };
 use game::{Game, State};
 use preferences::{Preferences, Value};
+use web_time::{Instant, SystemTime, UNIX_EPOCH};
 
 fn activate(game: &mut Game) {
     match game.state {

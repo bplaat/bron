@@ -1,6 +1,7 @@
 [package]
 name = "frogger"
 version = "0.1.0"
+description = "A voxel crossing game"
 authors.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -25,6 +26,8 @@ info_plist = "meta/apple/ios/Info.plist"
 
 [package.metadata.bundle.android]
 
+[package.metadata.bundle.web]
+
 [lints]
 workspace = true
 
@@ -34,6 +37,7 @@ bwebgpu = { path = "../../lib/graphics/bwebgpu" }
 bwindow = { path = "../../lib/ui/bwindow" }
 preferences = { path = "../../lib/sys/preferences" }
 sfxr = "0.1.4"
+web-time = "1.1.0"
 
 [build-dependencies]
 build-utils = { path = "../../lib/build/build-utils" }

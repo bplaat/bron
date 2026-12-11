@@ -621,6 +621,7 @@ dependencies = [
  "image",
  "preferences",
  "sfxr",
+ "web-time",
 ]
 
 [[package]]

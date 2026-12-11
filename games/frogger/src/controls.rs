@@ -1,9 +1,10 @@
 // Copyright (c) 2026 Bastiaan van der Plaat
 // SPDX-License-Identifier: MIT
 
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use bwindow::{LogicalPoint, ScrollDelta};
+use web_time::Instant;
 
 fn direction(x: f64, y: f64) -> Option<(i32, i32)> {
     if !x.is_finite() || !y.is_finite() || x.abs().max(y.abs()) < 24.0 {
