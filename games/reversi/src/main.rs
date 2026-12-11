@@ -26,6 +26,8 @@ use crate::worker::{AiJob, AiResult, AiWorker};
 
 mod saver;
 mod smoke;
+#[cfg(target_family = "wasm")]
+mod web;
 mod worker;
 
 const WINDOW_WIDTH: f32 = 600.0;
@@ -324,7 +326,6 @@ fn board_cell(x: f32, y: f32) -> Option<Move> {
 // MARK: Main
 enum AppEvent {
     Ai(AiResult),
-    Save,
 }
 
 fn main() {
@@ -362,7 +363,7 @@ fn main() {
     let mut canvas = CanvasBuilder::new(&window).build();
 
     // The smoke test always starts a new game and does not save it
-    let mut saver = (!smoke).then(|| GameSaver::new(event_loop.create_proxy()));
+    let mut saver = (!smoke).then(GameSaver::new);
     let mut game = saver.as_ref().map_or_else(Game::default, GameSaver::load);
     let mut layout = GameLayout::new(window.size(), window.safe_area());
     let mut smoke_test = smoke.then(|| SmokeTest::new(&event_loop));
@@ -433,11 +434,6 @@ fn main() {
                     smoke_test.ai_applied();
                 }
             }
-            Event::UserEvent(AppEvent::Save) => {
-                if let Some(saver) = &mut saver {
-                    saver.scheduled_save(&game);
-                }
-            }
             // Save right away when the app may be suspended or killed
             Event::Window(_, WindowEvent::Blur) => {
                 if let Some(saver) = &mut saver {
@@ -462,7 +458,7 @@ fn main() {
             worker.cancel(game.revision);
             window.request_redraw();
             if let Some(saver) = &mut saver {
-                saver.schedule();
+                saver.changed();
             }
         }
         if !window.is_closed()
@@ -470,6 +466,12 @@ fn main() {
         {
             worker.submit(job);
             window.request_redraw();
+        }
+        // Save once the computer answered, so a move and its answer are one write.
+        if !game.thinking
+            && let Some(saver) = &mut saver
+        {
+            saver.save(&game);
         }
         let cursor = game.cursor();
         window.set_cursor(cursor);

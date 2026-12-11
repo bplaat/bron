@@ -1265,6 +1265,8 @@ dependencies = [
  "bwindow",
  "preferences",
  "reversi-engine",
+ "wasm-bindgen",
+ "web-sys",
 ]
 
 [[package]]

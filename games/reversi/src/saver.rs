@@ -4,36 +4,25 @@
  * SPDX-License-Identifier: MIT
  */
 
-use std::sync::Arc;
-use std::thread;
-use std::time::Duration;
-
-use bwindow::EventLoopProxy;
 use preferences::{Preferences, Value};
 use reversi_engine::Player;
 
-use crate::{AppEvent, Game};
+use crate::Game;
 
 const BOARD: &str = "board";
 const TURN: &str = "turn";
-// Coalesce the human and computer moves of a turn into one write
-const SAVE_DELAY: Duration = Duration::from_secs(1);
 
-/// Persists the game in the shared preferences, delayed so not every change writes.
+/// Persists the game in the shared preferences, only writing when it changed.
 pub(crate) struct GameSaver {
     prefs: Preferences,
-    proxy: Arc<EventLoopProxy<AppEvent>>,
     dirty: bool,
-    scheduled: bool,
 }
 
 impl GameSaver {
-    pub(crate) fn new(proxy: EventLoopProxy<AppEvent>) -> Self {
+    pub(crate) fn new() -> Self {
         Self {
             prefs: Preferences::new("nl.bplaat.Reversi").expect("Failed to open preferences"),
-            proxy: Arc::new(proxy),
             dirty: false,
-            scheduled: false,
         }
     }
 
@@ -64,23 +53,9 @@ impl GameSaver {
         game
     }
 
-    /// Mark the game changed and send `AppEvent::Save` after the save delay.
-    pub(crate) fn schedule(&mut self) {
+    /// Mark the game changed, to be written at the next save.
+    pub(crate) const fn changed(&mut self) {
         self.dirty = true;
-        if !self.scheduled {
-            self.scheduled = true;
-            let proxy = Arc::clone(&self.proxy);
-            thread::spawn(move || {
-                thread::sleep(SAVE_DELAY);
-                let _ = proxy.send_user_event(AppEvent::Save);
-            });
-        }
-    }
-
-    /// Handle `AppEvent::Save`.
-    pub(crate) fn scheduled_save(&mut self, game: &Game) {
-        self.scheduled = false;
-        self.save(game);
     }
 
     /// Write the game when it changed since the last save.
