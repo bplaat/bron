@@ -121,6 +121,9 @@ dependencies = [
  "jni",
  "ndk-context",
  "objc2",
+ "wasm-bindgen",
+ "web-sys",
+ "web-time",
 ]
 
 [[package]]

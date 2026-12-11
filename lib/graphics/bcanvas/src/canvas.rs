@@ -9,10 +9,11 @@ use std::marker::PhantomData;
 use std::rc::Rc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 #[cfg(feature = "window")]
 use bwindow::Window;
+use web_time::Instant;
 
 use crate::path::Path;
 #[cfg(feature = "window")]
@@ -2082,7 +2083,10 @@ pub fn premultiplied_bgra(rgba: &[u8]) -> Arc<[u8]> {
 }
 
 /// A native drawing context owned by the caller, like the one of a native view drawing itself.
-#[cfg(any(target_vendor = "apple", not(any(target_os = "android", windows))))]
+#[cfg(any(
+    target_vendor = "apple",
+    not(any(target_os = "android", windows, target_family = "wasm"))
+))]
 #[derive(Clone, Copy, Debug)]
 pub enum NativeContext {
     /// A Core Graphics `CGContextRef` with a top left origin, like a flipped NSView's.
@@ -2098,7 +2102,10 @@ pub enum NativeContext {
 ///
 /// # Safety
 /// The native context must be valid for drawing during this call.
-#[cfg(any(target_vendor = "apple", not(any(target_os = "android", windows))))]
+#[cfg(any(
+    target_vendor = "apple",
+    not(any(target_os = "android", windows, target_family = "wasm"))
+))]
 pub unsafe fn draw_native(
     context: NativeContext,
     width: f32,

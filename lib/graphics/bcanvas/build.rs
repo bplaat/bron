@@ -13,7 +13,11 @@ use build_utils::{link_libraries, search_dirs};
 fn main() {
     let target = env::var("CARGO_CFG_TARGET_OS").expect("target OS");
     let vendor = env::var("CARGO_CFG_TARGET_VENDOR").expect("target vendor");
-    if vendor != "apple" && !matches!(target.as_str(), "windows" | "android") {
+    let family = env::var("CARGO_CFG_TARGET_FAMILY").unwrap_or_default();
+    if vendor != "apple"
+        && !matches!(target.as_str(), "windows" | "android")
+        && !family.split(',').any(|family| family == "wasm")
+    {
         link_libraries(
             &search_dirs(),
             &["cairo", "pango-1.0", "pangocairo-1.0", "gobject-2.0"],

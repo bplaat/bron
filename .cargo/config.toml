@@ -26,3 +26,7 @@ rustflags = [
     "-Clink-arg=/DEFAULTLIB:libvcruntime.lib",
     "-Clink-arg=/DEFAULTLIB:ucrt.lib",
 ]
+
+# The WebGPU bindings of web-sys are unstable.
+[target.wasm32-unknown-unknown]
+rustflags = ["--cfg=web_sys_unstable_apis"]
