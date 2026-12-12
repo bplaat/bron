@@ -56,7 +56,8 @@ export default defineConfig({
         { name: 'webkit', use: { ...devices['Desktop Safari'] } },
     ],
     webServer: {
-        command: `npm run dev -- --host 127.0.0.1 --port 0`,
+        // Next to a dev server of the project too, as this one listens on a free port
+        command: `npm run dev -- --host 127.0.0.1 --port 0 --bypass-lock`,
         wait: {
             stdout: /Local:\s+http:\/\/127\.0\.0\.1:(?<bastiaan_test_port>\d+)\//,
         },
