@@ -14,5 +14,7 @@ objc2-proc-macros = { path = "../../../../lib/apple/objc2-proc-macros" }
 
 [profile.release]
 opt-level = "z"
+lto = "thin"
+strip = true
 panic = "abort"
-lto = "fat"
+overflow-checks = false
