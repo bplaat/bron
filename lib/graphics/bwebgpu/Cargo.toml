@@ -10,7 +10,18 @@ repository.workspace = true
 workspace = true
 
 [features]
-default = ["window"]
+default = ["window", "fallback"]
+fallback = [
+    "web-sys/WebGl2RenderingContext",
+    "web-sys/WebGlBuffer",
+    "web-sys/WebGlFramebuffer",
+    "web-sys/WebGlProgram",
+    "web-sys/WebGlSampler",
+    "web-sys/WebGlShader",
+    "web-sys/WebGlTexture",
+    "web-sys/WebGlUniformLocation",
+    "web-sys/WebGlVertexArrayObject",
+]
 image = ["dep:image"]
 window = ["dep:bwindow"]
 

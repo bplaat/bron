@@ -10,7 +10,7 @@ repository.workspace = true
 workspace = true
 
 [dependencies]
-bwebgpu = { path = "../..", default-features = false, features = ["image"] }
+bwebgpu = { path = "../..", default-features = false, features = ["fallback", "image"] }
 image = { path = "../../../image", default-features = false, features = ["png"] }
 
 [build-dependencies]

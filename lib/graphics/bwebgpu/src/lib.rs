@@ -31,22 +31,8 @@ mod allocation;
 #[cfg(any(target_os = "macos", target_os = "ios"))]
 #[path = "platforms/metal/mod.rs"]
 mod platform;
-// Vulkan, with GTK on Linux and the BSDs.
-#[cfg(any(
-    target_os = "linux",
-    target_os = "android",
-    target_os = "freebsd",
-    target_os = "dragonfly",
-    target_os = "openbsd",
-    target_os = "netbsd"
-))]
-#[path = "platforms/vulkan/mod.rs"]
-mod platform;
-#[cfg(target_os = "windows")]
-#[path = "platforms/directx/mod.rs"]
-mod platform;
-#[cfg(target_family = "wasm")]
-#[path = "platforms/web/mod.rs"]
+#[cfg(not(any(target_os = "macos", target_os = "ios")))]
+#[path = "platforms/mod.rs"]
 mod platform;
 #[cfg(feature = "window")]
 mod surface;
@@ -92,6 +78,8 @@ fn require(value: bool, message: &str) {
 pub struct Instance {
     #[cfg(feature = "window")]
     factory: RefCell<Option<platform::Factory>>,
+    #[cfg(not(any(target_os = "macos", target_os = "ios")))]
+    preference: BackendPreference,
 }
 
 pub struct Adapter {
@@ -113,7 +101,41 @@ pub struct Queue {
     shared: Rc<Shared>,
 }
 
+/// Which backend an [`Instance`] uses, see the backend table in the README.
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+pub enum BackendPreference {
+    /// The primary backend, or the fallback when the primary is unavailable.
+    #[default]
+    Auto,
+    /// Only the primary backend.
+    Primary,
+    /// Only the fallback backend, which requires the `fallback` feature.
+    Fallback,
+    /// The primary Direct3D backend on the WARP software rasterizer.
+    #[cfg(target_os = "windows")]
+    Warp,
+}
+
 impl Instance {
+    /// Creates an instance that only uses the given backend. Fails for
+    /// `Fallback` when this target has no fallback backend compiled in.
+    pub fn with_backend(preference: BackendPreference) -> Result<Self> {
+        if preference == BackendPreference::Fallback
+            && !cfg!(all(
+                feature = "fallback",
+                not(any(target_vendor = "apple", target_vendor = "win7"))
+            ))
+        {
+            return Err(Error("No fallback backend compiled".into()));
+        }
+        Ok(Self {
+            #[cfg(not(any(target_os = "macos", target_os = "ios")))]
+            preference,
+            #[cfg(feature = "window")]
+            factory: RefCell::default(),
+        })
+    }
+
     pub fn request_adapter(&self, options: &RequestAdapterOptions<'_>) -> Result<Adapter> {
         #[cfg(feature = "window")]
         if let Some(surface) = options.compatible_surface {
@@ -126,7 +148,10 @@ impl Instance {
         }
         #[cfg(not(feature = "window"))]
         let _ = options;
-        Ok(Adapter::new(platform::Context::new()?))
+        Ok(Adapter::new(platform::Context::new(
+            #[cfg(not(any(target_os = "macos", target_os = "ios")))]
+            self.preference,
+        )?))
     }
 }
 
@@ -368,6 +393,7 @@ pub struct ShaderModule {
 #[allow(dead_code)] // Only the target backend reads its native shader representation.
 enum NativeSource {
     Text(String),
+    Glsl(Vec<(String, String)>),
     Binary(Vec<(String, Vec<u8>)>),
     SpirV(Vec<u32>),
 }
@@ -672,8 +698,23 @@ impl Device {
     }
 
     pub fn create_shader_module(&self, desc: ShaderModuleDescriptor<'_>) -> ShaderModule {
+        let mut source = desc.source;
+        while let ShaderSource::Pair { primary, fallback } = source {
+            #[cfg(not(any(target_os = "macos", target_os = "ios")))]
+            let use_fallback = self.shared.native.is_fallback();
+            #[cfg(any(target_os = "macos", target_os = "ios"))]
+            let use_fallback = false;
+            source = if use_fallback { *fallback } else { *primary };
+        }
         ShaderModule {
-            source: match desc.source {
+            source: match source {
+                ShaderSource::Glsl(entries) => NativeSource::Glsl(
+                    entries
+                        .iter()
+                        .map(|(key, value)| ((*key).into(), (*value).into()))
+                        .collect(),
+                ),
+                ShaderSource::Pair { .. } => unreachable!("resolved above"),
                 ShaderSource::Text(text) => NativeSource::Text(text.into()),
                 ShaderSource::Binary(binaries) => NativeSource::Binary(
                     binaries

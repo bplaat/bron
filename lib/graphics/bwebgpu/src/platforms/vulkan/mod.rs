@@ -22,8 +22,8 @@ pub(crate) use surface::Factory;
 use surface::Swapchain;
 
 use super::*;
-use crate::platform::headers as vk;
-use crate::platform::headers::{GetProc, dlclose, dlopen, dlsym};
+use crate::platform::primary::headers as vk;
+use crate::platform::primary::headers::{GetProc, dlclose, dlopen, dlsym};
 
 // Defined before the modules so its textual macro scope covers them.
 macro_rules! call {
@@ -36,14 +36,14 @@ macro_rules! call {
 #[cfg(all(feature = "window", target_os = "android"))]
 mod android;
 #[cfg(all(feature = "window", not(target_os = "android")))]
-mod gtk;
+pub(super) mod gtk;
 mod headers;
 #[cfg(feature = "window")]
 mod surface;
 #[cfg(all(feature = "window", not(target_os = "android")))]
 mod widget;
 
-pub(super) struct Instance {
+pub(crate) struct Instance {
     library: *mut c_void,
     handle: vk::Instance,
     get: GetProc,
@@ -410,7 +410,7 @@ impl NativeDevice {
     }
 }
 
-pub(super) struct Buffer {
+pub(crate) struct Buffer {
     handle: u64,
     memory: Rc<Memory>,
     offset: u64,
@@ -437,7 +437,7 @@ impl Drop for Buffer {
     }
 }
 
-pub(super) struct Texture {
+pub(crate) struct Texture {
     image: u64,
     view: u64,
     memory: Option<Rc<Memory>>,
@@ -475,7 +475,7 @@ impl Drop for Texture {
     }
 }
 
-pub(super) struct Sampler {
+pub(crate) struct Sampler {
     handle: u64,
     device: Rc<NativeDevice>,
 }
@@ -494,7 +494,7 @@ impl Drop for Sampler {
     }
 }
 
-pub(super) struct Pipeline {
+pub(crate) struct Pipeline {
     handle: u64,
     render: u64,
     device: Rc<NativeDevice>,
@@ -529,7 +529,7 @@ struct Frame {
     framebuffers: Vec<u64>,
 }
 
-pub(super) struct Context {
+pub(crate) struct Context {
     device: Rc<NativeDevice>,
     frames: RefCell<Vec<Frame>>,
     slot: Cell<usize>,
@@ -1383,7 +1383,7 @@ impl Context {
                             offset: destination,
                             ..
                         } => {
-                            if !written.insert(buffer.inner.native.handle) {
+                            if !written.insert(buffer.inner.native.primary().handle) {
                                 call!(
                                     d.instance,
                                     CmdPipelineBarrier,
@@ -1409,7 +1409,7 @@ impl Context {
                                 CmdCopyBuffer,
                                 frame.command,
                                 staging.handle,
-                                buffer.inner.native.handle,
+                                buffer.inner.native.primary().handle,
                                 1,
                                 &region
                             );
@@ -1421,7 +1421,7 @@ impl Context {
                             size,
                             ..
                         } => {
-                            self.transition(frame.command, &texture.inner.native, 7);
+                            self.transition(frame.command, texture.inner.native.primary(), 7);
                             let region = vk::BufferImageCopy {
                                 buffer_offset: offset as u64,
                                 image_subresource: vk::ImageSubresourceLayers {
@@ -1447,7 +1447,7 @@ impl Context {
                                 CmdCopyBufferToImage,
                                 frame.command,
                                 staging.handle,
-                                texture.inner.native.image,
+                                texture.inner.native.primary().image,
                                 7,
                                 1,
                                 &region
@@ -1487,18 +1487,22 @@ impl Context {
                     if let Some(group) = &draw.group {
                         for (_, resource) in group.entries.iter() {
                             if let Resource::Texture(view) = resource {
-                                self.transition(frame.command, &view.texture.inner.native, 5);
+                                self.transition(
+                                    frame.command,
+                                    view.texture.inner.native.primary(),
+                                    5,
+                                );
                             }
                         }
                     }
                 }
-                self.transition(frame.command, &pass.color.texture.inner.native, 2);
+                self.transition(frame.command, pass.color.texture.inner.native.primary(), 2);
                 if let Some(depth) = &pass.depth {
-                    self.transition(frame.command, &depth.texture.inner.native, 3);
+                    self.transition(frame.command, depth.texture.inner.native.primary(), 3);
                 }
-                let mut views = vec![pass.color.texture.inner.native.view];
+                let mut views = vec![pass.color.texture.inner.native.primary().view];
                 if let Some(depth) = &pass.depth {
-                    views.push(depth.texture.inner.native.view);
+                    views.push(depth.texture.inner.native.primary().view);
                 }
                 let size = pass.color.texture.inner.size;
                 let info = vk::FramebufferCreateInfo {
@@ -1557,7 +1561,7 @@ impl Context {
                 };
                 call!(d.instance, CmdBeginRenderPass, frame.command, &info, 0);
                 for draw in &pass.draws {
-                    let pipeline = &draw.pipeline.native;
+                    let pipeline = draw.pipeline.native.primary();
                     call!(
                         d.instance,
                         CmdBindPipeline,
@@ -1590,18 +1594,18 @@ impl Context {
                                 let mut image = vk::DescriptorImageInfo::default();
                                 let ty = match resource {
                                     Resource::Buffer(b) => {
-                                        buffer.buffer = b.inner.native.handle;
+                                        buffer.buffer = b.inner.native.primary().handle;
                                         buffer.range = b.inner.size;
                                         // Uniform buffers use binding zero, storage buffers three.
                                         if *binding == 0 { 6 } else { 7 }
                                     }
                                     Resource::Texture(t) => {
-                                        image.image_view = t.texture.inner.native.view;
+                                        image.image_view = t.texture.inner.native.primary().view;
                                         image.image_layout = 5;
                                         2
                                     }
                                     Resource::Sampler(s) => {
-                                        image.sampler = s.native.handle;
+                                        image.sampler = s.native.primary().handle;
                                         0
                                     }
                                 };
@@ -1648,7 +1652,7 @@ impl Context {
                             frame.command,
                             0,
                             1,
-                            &buffer.inner.native.handle,
+                            &buffer.inner.native.primary().handle,
                             &range.start
                         );
                     }
@@ -1694,7 +1698,7 @@ impl Context {
                                 d.instance,
                                 CmdBindIndexBuffer,
                                 frame.command,
-                                binding.buffer.inner.native.handle,
+                                binding.buffer.inner.native.primary().handle,
                                 binding.range.start,
                                 u32::from(binding.format == IndexFormat::Uint32)
                             );
@@ -1713,8 +1717,12 @@ impl Context {
                 }
                 call!(d.instance, CmdEndRenderPass, frame.command);
                 #[cfg(feature = "window")]
-                if pass.color.texture.inner.native.swap.is_some() {
-                    self.transition(frame.command, &pass.color.texture.inner.native, 1000001002);
+                if pass.color.texture.inner.native.primary().swap.is_some() {
+                    self.transition(
+                        frame.command,
+                        pass.color.texture.inner.native.primary(),
+                        1000001002,
+                    );
                 }
             }
             check(call!(d.instance, EndCommandBuffer, frame.command))?;

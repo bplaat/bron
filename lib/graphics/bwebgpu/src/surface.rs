@@ -50,6 +50,8 @@ impl Instance {
         let native = Rc::new(platform::Surface::new(
             &attachment,
             &mut self.factory.borrow_mut(),
+            #[cfg(not(any(target_os = "macos", target_os = "ios")))]
+            self.preference,
         )?);
         // The surface retains the attachment for the lifetime of all native presentation objects.
         Ok(Surface {

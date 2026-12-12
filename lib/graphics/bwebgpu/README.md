@@ -1,8 +1,7 @@
 # Bassie WebGPU Rust library
 
-A native GPU rendering library for [bwindow](../../ui/bwindow) and offscreen bitmaps,
-backed by Metal on macOS and iOS, Direct3D 12 on Windows, Vulkan on Linux and Android, and the
-WebGPU of the browser on the web.
+A GPU rendering library for [bwindow](../../ui/bwindow) and offscreen bitmaps.
+It uses Metal, Direct3D, Vulkan, OpenGL, WebGPU or WebGL2 depending on the target.
 
 Its API is modeled after WebGPU and upstream `wgpu`, but this crate is not
 API-compatible with either and is not a replacement. It currently supports the
@@ -12,6 +11,7 @@ groups, shaders, pipelines, render passes, and bitmap readback.
 ## Features
 
 - `window` (default): presentation surfaces for [bwindow](../../ui/bwindow) windows
+- `fallback` (default): include the secondary backend and its shaders where available
 - `image`: offscreen render targets read back as
   [image](../image) bitmaps
 
@@ -21,13 +21,25 @@ code.
 
 ## Backends
 
-| Operating system | Backends               | Fallback                                              |
-| ---------------- | ---------------------- | ----------------------------------------------------- |
-| macOS / iOS      | Metal                  | None                                                  |
-| Windows          | Direct3D 12 (fl 11_0+) | D3D12 hardware, then the D3D12 WARP software renderer |
-| Linux            | Vulkan 1.1+            | A software Vulkan implementation, when installed      |
-| Android          | Vulkan 1.1+            | None                                                  |
-| Web              | WebGPU                 | None                                                  |
+| Target                      | Primary             | Fallback            |
+| --------------------------- | ------------------- | ------------------- |
+| macOS 11+ / iOS             | Metal (MSL 2.1)     | None                |
+| Windows 10+                 | Direct3D 12 FL 12_0 | Direct3D 11 FL 11_0 |
+| Windows 7/8 (`win7` target) | Direct3D 11 FL 11_0 | None                |
+| Linux / BSD                 | Vulkan 1.1          | OpenGL 3.3 Core     |
+| Android                     | Vulkan 1.1          | OpenGL ES 3.0       |
+| Web                         | WebGPU              | WebGL2              |
+
+`Instance::default()` uses the primary backend and tries the fallback once if it
+is unavailable. A configured surface keeps its backend. To test one backend, use
+`Instance::with_backend` with `BackendPreference::Primary`, `Fallback` or, on
+Windows, `Warp` for software rendering. The headless example takes the same
+choice as `--primary`, `--fallback` or `--warp`, for example
+`cargo run -p example-bwebgpu-headless -- --fallback` to test EGL on Linux.
+
+The GL backend uses EGL natively and WebGL2 in the browser, with its
+declarations in [`headers.rs`](src/platforms/gl/headers.rs). Linux window
+builds with `fallback` link libEGL and libwayland-egl.
 
 ## Getting Started
 
@@ -50,7 +62,7 @@ obtain an `image::Bitmap`. The read waits for the GPU to finish. Encode it with
 
 WGSL shaders are compiled at build time with
 [bwebgpu-shader-build](../bwebgpu-shader-build) and embedded as Metal libraries,
-SPIR-V, or Direct3D bytecode. Native GPU objects remain on their creating
+SPIR-V, Direct3D bytecode, WGSL or GLSL. Native GPU objects remain on their creating
 thread, and surface creation must happen on the main thread on macOS and iOS.
 
 ## Rendering API
@@ -71,6 +83,12 @@ Vertex layouts support `Float32x2`, `Float32x3`, `Float32x4`, `Uint32x2`, `Uint3
 color and alpha `BlendComponent`s, with configurable factors and operations, plus
 `REPLACE`, `ALPHA_BLENDING` and `PREMULTIPLIED_ALPHA_BLENDING` presets.
 Samplers expose U/V/W addressing and `lod_min_clamp` / `lod_max_clamp`.
+
+For GL, the shader builder lowers read-only storage at binding 3 to an integer
+texture. It supports the repository's arrays and structs of arrays containing
+32-bit scalars, vectors, structs and fixed-size arrays. Buffer size is limited
+to 2048 words per row times the maximum texture height. Other storage layouts
+can use a primary-only build. Browser WebGPU lacks synchronous bitmap readback.
 
 The API remains a subset: one vertex buffer, one bind group with fixed binding
 roles, and one color target are supported. Compute, MSAA, stencil, anisotropic

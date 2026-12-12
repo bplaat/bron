@@ -13,6 +13,8 @@ use std::path::{Path, PathBuf};
 use crate::compile::compile_shader;
 
 mod compile;
+#[cfg(feature = "fallback")]
+mod glsl;
 mod hlsl;
 mod metal;
 mod output;
@@ -54,7 +56,14 @@ impl Builder {
         let target = if wasm {
             "web".to_string()
         } else {
-            env::var("CARGO_CFG_TARGET_OS")?
+            let os = env::var("CARGO_CFG_TARGET_OS")?;
+            match os.as_str() {
+                "freebsd" | "openbsd" | "netbsd" | "dragonfly" => "linux".into(),
+                "windows" if env::var("CARGO_CFG_TARGET_VENDOR").as_deref() == Ok("win7") => {
+                    "win7".into()
+                }
+                _ => os,
+            }
         };
         println!("cargo:rerun-if-env-changed=MACOSX_DEPLOYMENT_TARGET");
         println!("cargo:rerun-if-env-changed=IPHONEOS_DEPLOYMENT_TARGET");
@@ -64,7 +73,7 @@ impl Builder {
     fn compile_to(self, manifest: &Path, out: &Path, target: &str) -> Result<()> {
         if !matches!(
             target,
-            "macos" | "ios" | "linux" | "windows" | "android" | "web"
+            "macos" | "ios" | "linux" | "windows" | "win7" | "android" | "web"
         ) {
             return Err(format!("Unsupported graphics target: {target}").into());
         }

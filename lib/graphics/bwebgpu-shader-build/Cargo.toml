@@ -9,5 +9,9 @@ repository.workspace = true
 [lints]
 workspace = true
 
+[features]
+default = ["fallback"]
+fallback = ["naga/glsl-out"]
+
 [dependencies]
 naga = { version = "=30.0.2", default-features = false, features = ["wgsl-in", "msl-out", "spv-out", "hlsl-out"] }

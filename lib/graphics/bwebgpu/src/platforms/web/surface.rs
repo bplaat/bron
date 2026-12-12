@@ -27,6 +27,7 @@ impl Surface {
         attachment: &bwindow::WindowAttachment,
         _: &mut Option<Factory>,
     ) -> Result<Self> {
+        gpu_device().ok_or_else(|| Error("WebGPU device unavailable".into()))?;
         let canvas = unsafe { attachment.content_handle() }
             .and_then(bwindow::NativeContentHandle::web_canvas)
             .ok_or_else(|| Error("WebGPU requires a web window".into()))?;

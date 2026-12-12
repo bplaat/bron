@@ -1,13 +1,17 @@
 # bwebgpu-shader-build Rust library
 
 Build-time WGSL compilation for this repository's [bwebgpu](../bwebgpu) crate. It
-uses Naga to translate each registered shader only to the format required by the
-Cargo target, then embeds the target-native output:
+uses Naga to translate registered shaders for the backends compiled into bwebgpu.
+Its default `fallback` feature also embeds the shaders for the fallback
+backends. bwebgpu picks the matching shaders at runtime, so applications only
+enable or disable bwebgpu's own `fallback` feature.
 
-- macOS and iOS: MSL is compiled to AIR and linked into a Metal library with `xcrun`.
-- Linux and Android: Naga emits SPIR-V directly.
-- Windows: HLSL is compiled to DXBC with `d3dcompiler_47.dll`.
-- The web: the validated WGSL is embedded, the browser compiles it.
+- macOS and iOS compile MSL 2.1 to AIR and link a Metal library with `xcrun`.
+- Linux and BSD embed SPIR-V and GLSL 330 Core.
+- Android embeds SPIR-V and GLSL ES 300.
+- Windows compiles HLSL to DXBC with `d3dcompiler_47.dll`. D3D12 uses shader
+  model 5.1 and D3D11 uses 5.0. The `win7` target only builds D3D11 shaders.
+- The web embeds validated WGSL and GLSL ES 300 for WebGL2.
 
 Native compilation uses the host platform toolchain; cross-compilation is not
 supported. On macOS, `MACOSX_DEPLOYMENT_TARGET` is forwarded to the Metal

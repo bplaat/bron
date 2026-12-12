@@ -13,13 +13,14 @@ use std::rc::Rc;
 
 use super::surface::{SurfaceOwner, Swapchain};
 use super::*;
-use crate::platform::headers::{
+use crate::platform::primary::headers::{
     gdk_wayland_display_get_wl_display, gdk_wayland_window_get_wl_surface, gdk_window_get_display,
     gdk_x11_display_get_xdisplay, gdk_x11_window_get_xid, gtk_widget_get_scale_factor,
     gtk_widget_get_window,
 };
 
-pub(super) enum PlatformWindow {
+#[derive(Clone, Copy)]
+pub(crate) enum PlatformWindow {
     Xlib {
         display: *mut c_void,
         window: c_ulong,
@@ -65,6 +66,18 @@ pub(crate) struct Surface {
     pub(super) instance: Rc<Instance>,
     owner: Rc<SurfaceOwner>,
     pub(super) swap: RefCell<Option<Rc<Swapchain>>>,
+    window: Rc<Window>,
+}
+
+impl std::ops::Deref for Surface {
+    type Target = Window;
+    fn deref(&self) -> &Window {
+        &self.window
+    }
+}
+
+pub(crate) struct Window {
+    pub(crate) native: PlatformWindow,
     content: Rc<widget::Widget>,
     pub(super) widget: *mut c_void,
     pub(super) redraw: Rc<Repaint>,
@@ -73,7 +86,7 @@ pub(crate) struct Surface {
     wl_surface: Option<*mut c_void>,
 }
 
-impl Drop for Surface {
+impl Drop for Window {
     fn drop(&mut self) {
         unsafe {
             if !self.startup_clock.is_null() {
@@ -144,23 +157,9 @@ impl Surface {
         attachment: &bwindow::WindowAttachment,
         factory: &mut Option<Factory>,
     ) -> Result<Self> {
+        let content = Rc::new(Window::new(attachment)?);
+        let window = content.native;
         unsafe {
-            let sender = attachment.event_sender();
-            let (
-                Some(bwindow::NativeWindowHandle::Gtk(parent)),
-                Some(bwindow::NativeContentHandle::Gtk(area)),
-            ) = (attachment.window_handle(), attachment.content_handle())
-            else {
-                return Err(Error("Vulkan requires a GTK window".into()));
-            };
-            let content = widget::Widget::new(area, parent);
-            let widget = content.handle;
-            let window = platform_window(bwindow::NativeWindowHandle::Gtk(widget))?;
-            let wl_surface = match window {
-                PlatformWindow::Wayland { surface, .. } => Some(surface),
-                PlatformWindow::Xlib { .. } => None,
-            };
-            let wayland = wl_surface.is_some();
             let platform = match window {
                 PlatformWindow::Xlib { .. } => c"VK_KHR_xlib_surface",
                 PlatformWindow::Wayland { .. } => c"VK_KHR_wayland_surface",
@@ -211,6 +210,44 @@ impl Surface {
                     ))?;
                 }
             }
+            Ok(Self {
+                owner: Rc::new(SurfaceOwner {
+                    instance: instance.clone(),
+                    handle: surface,
+                    _window: Some(content.clone()),
+                }),
+                instance,
+                swap: RefCell::new(None),
+                window: content,
+            })
+        }
+    }
+
+    /// The Vulkan surface keeps the native window alive.
+    pub(super) fn owner(&self) -> Option<Rc<SurfaceOwner>> {
+        Some(self.owner.clone())
+    }
+}
+
+impl Window {
+    pub(crate) fn new(attachment: &bwindow::WindowAttachment) -> Result<Self> {
+        unsafe {
+            let sender = attachment.event_sender();
+            let (
+                Some(bwindow::NativeWindowHandle::Gtk(parent)),
+                Some(bwindow::NativeContentHandle::Gtk(area)),
+            ) = (attachment.window_handle(), attachment.content_handle())
+            else {
+                return Err(Error("Vulkan requires a GTK window".into()));
+            };
+            let content = widget::Widget::new(area, parent);
+            let widget = content.handle;
+            let window = platform_window(bwindow::NativeWindowHandle::Gtk(widget))?;
+            let wl_surface = match window {
+                PlatformWindow::Wayland { surface, .. } => Some(surface),
+                PlatformWindow::Xlib { .. } => None,
+            };
+            let wayland = wl_surface.is_some();
             let redraw = Rc::new(Repaint {
                 sender,
                 ready: Cell::new(!wayland),
@@ -254,13 +291,7 @@ impl Surface {
                 vk::G_CONNECT_DEFAULT,
             );
             Ok(Self {
-                owner: Rc::new(SurfaceOwner {
-                    instance: instance.clone(),
-                    handle: surface,
-                    _window: Some(content.clone()),
-                }),
-                instance,
-                swap: RefCell::new(None),
+                native: window,
                 content,
                 widget,
                 redraw,
@@ -274,7 +305,7 @@ impl Surface {
     /// only sets the buffer scale of the Wayland surfaces it draws itself, so without it the
     /// compositor shows every pixel as a logical pixel. The scale applies with the next
     /// present, which is the first one with images of this size.
-    pub(super) fn set_buffer_size(&self, width: u32, height: u32) {
+    pub(crate) fn set_buffer_size(&self, width: u32, height: u32) {
         let Some(surface) = self.wl_surface else {
             return;
         };
@@ -318,17 +349,12 @@ impl Surface {
         )
     }
 
-    pub(super) fn is_lost(&self) -> bool {
+    pub(crate) fn is_lost(&self) -> bool {
         self.content.lost.get() || unsafe { gtk_widget_get_window(self.widget) }.is_null()
     }
 
     /// GDK keeps a new Wayland subsurface synchronized until the parent commits a frame.
-    pub(super) fn is_ready(&self) -> bool {
+    pub(crate) fn is_ready(&self) -> bool {
         self.redraw.ready.get()
-    }
-
-    /// The Vulkan surface, which lives as long as the content widget.
-    pub(super) fn owner(&self) -> Option<Rc<SurfaceOwner>> {
-        Some(self.owner.clone())
     }
 }

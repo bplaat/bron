@@ -13,6 +13,11 @@ use naga::back::{hlsl, msl, spv};
 use crate::output::write_if_changed;
 use crate::{Result, hlsl as native_hlsl, metal};
 
+#[cfg(feature = "fallback")]
+fn pair(primary: &str, fallback: &str) -> String {
+    format!("bwebgpu::ShaderSource::Pair {{ primary: &{primary}, fallback: &{fallback} }}")
+}
+
 pub(crate) fn compile_shader(path: &Path, out: &Path, name: &str, target: &str) -> Result<()> {
     let source =
         fs::read_to_string(path).map_err(|e| format!("{}: read WGSL: {e}", path.display()))?;
@@ -94,7 +99,7 @@ pub(crate) fn compile_shader(path: &Path, out: &Path, name: &str, target: &str) 
                 names,
             )
         }
-        "windows" => {
+        "windows" | "win7" => {
             let mut options = hlsl::Options {
                 fake_missing_bindings: false,
                 ..Default::default()
@@ -124,17 +129,29 @@ pub(crate) fn compile_shader(path: &Path, out: &Path, name: &str, target: &str) 
                 .zip(&names)
                 .map(|(entry, native)| (entry.name.as_str(), native.as_str(), entry.stage))
                 .collect::<Vec<_>>();
-            let hlsl_path = out.join(format!("{name}.hlsl"));
-            write_if_changed(&hlsl_path, source.as_bytes())?;
-            let binaries = native_hlsl::compile(&hlsl_path, out, name, "dx12", "5_1", &entries)?;
-            let values = binaries
-                .iter()
-                .map(|(entry, relative)| {
-                    format!("({entry:?}, include_bytes!(concat!(env!(\"OUT_DIR\"), {relative:?})))")
-                })
-                .collect::<Vec<_>>()
-                .join(",");
-            (format!("bwebgpu::ShaderSource::Binary(&[{values}])"), names)
+            let compile = |backend: &str, model: &str, text: &str| -> Result<String> {
+                let hlsl_path = out.join(format!("{name}.{backend}.hlsl"));
+                write_if_changed(&hlsl_path, text.as_bytes())?;
+                let binaries =
+                    native_hlsl::compile(&hlsl_path, out, name, backend, model, &entries)?;
+                let mut values = String::new();
+                for (entry, relative) in binaries {
+                    values.push_str(&format!(
+                        "({entry:?}, include_bytes!(concat!(env!(\"OUT_DIR\"), {relative:?}))),"
+                    ));
+                }
+                Ok(format!("bwebgpu::ShaderSource::Binary(&[{values}])"))
+            };
+            let legacy = || compile("dx11", "5_0", &legacy_hlsl(&source));
+            let data = if target == "win7" {
+                legacy()?
+            } else {
+                let primary = compile("dx12", "5_1", &source)?;
+                #[cfg(feature = "fallback")]
+                let primary = pair(&primary, &legacy()?);
+                primary
+            };
+            (data, names)
         }
         "linux" | "android" => {
             let spirv = spv::write_vec(&module, &info, &spv::Options::default(), None)
@@ -159,6 +176,14 @@ pub(crate) fn compile_shader(path: &Path, out: &Path, name: &str, target: &str) 
                 .collect(),
         ),
         _ => return Err(format!("Unsupported graphics target: {target}").into()),
+    };
+    #[cfg(feature = "fallback")]
+    let data = if matches!(target, "linux" | "android" | "web") {
+        let gl = crate::glsl::compile(&source, &module, target != "linux")
+            .map_err(|e| format!("{}: GLSL translation: {e}", path.display()))?;
+        pair(&data, &format!("bwebgpu::ShaderSource::Glsl(&[{gl}])"))
+    } else {
+        data
     };
     let entry_map = module
         .entry_points
@@ -247,6 +272,22 @@ fn configure_hlsl(options: &mut hlsl::Options) {
     }
 }
 
+// SM 5.0 has no register spaces or ConstantBuffer<T>. Only the ordinary
+// sampler is used by bwebgpu's fixed binding layout.
+fn legacy_hlsl(source: &str) -> String {
+    source
+        .lines()
+        .filter(|line| !line.starts_with("SamplerComparisonState nagaComparisonSamplerHeap"))
+        .map(|line| {
+            line.replace(", space0)", ")").replace(
+                "ConstantBuffer<NagaConstants> _NagaConstants: register(b5);",
+                "cbuffer DrawOffsets : register(b5) { NagaConstants _NagaConstants; };",
+            )
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
 fn single_sampler_tables(source: &str) -> Result<String> {
     // Naga 30 hardcodes these heap declarations to 2048, ignoring binding_array_size.
     // Each draw binds a one-entry sampler table, so its sampler index is always zero.
@@ -292,7 +333,7 @@ mod tests {
     use super::{configure_hlsl, single_sampler_tables};
 
     #[test]
-    fn spirv_targets_only_generate_spirv_and_descriptor() {
+    fn spirv_targets_follow_fallback_feature() {
         let nonce = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .expect("system time")
@@ -323,6 +364,21 @@ mod tests {
             assert_eq!(spirv[..4], 0x0723_0203_u32.to_le_bytes());
             let descriptor = fs::read_to_string(out.join("shader.rs")).expect("read descriptor");
             assert!(descriptor.contains("ShaderSource::SpirV"));
+            assert_eq!(
+                descriptor.contains("ShaderSource::Pair"),
+                cfg!(feature = "fallback")
+            );
+            assert_eq!(
+                descriptor.contains("ShaderSource::Glsl"),
+                cfg!(feature = "fallback")
+            );
+            if cfg!(feature = "fallback") {
+                assert!(descriptor.contains(if target == "linux" {
+                    "#version 330"
+                } else {
+                    "#version 300 es"
+                }));
+            }
             assert!(descriptor.contains("(\"main\", \"main\")"));
         }
         fs::remove_dir_all(directory).expect("remove test directory");
@@ -350,6 +406,14 @@ mod tests {
             .compile_to(&directory, &out, "web")
             .expect("compile WGSL shader");
         let descriptor = fs::read_to_string(out.join("shader.rs")).expect("read descriptor");
+        assert_eq!(
+            descriptor.contains("ShaderSource::Pair"),
+            cfg!(feature = "fallback")
+        );
+        assert_eq!(
+            descriptor.contains("#version 300 es"),
+            cfg!(feature = "fallback")
+        );
         assert!(descriptor.contains("ShaderSource::Text(\"@vertex fn main()"));
         assert!(descriptor.contains("(\"main\", \"main\")"));
         fs::remove_dir_all(directory).expect("remove test directory");
@@ -380,7 +444,7 @@ mod tests {
     }
 
     #[test]
-    fn generated_sampler_table_fits_tier_one() {
+    fn generated_sampler_table_uses_one_slot() {
         let module = naga::front::wgsl::parse_str(
             "@group(0) @binding(1) var image: texture_2d<f32>;\n\
              @group(0) @binding(2) var image_sampler: sampler;\n\

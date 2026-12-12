@@ -39,7 +39,7 @@ mod platform {
                     naga::ShaderStage::Fragment => "ps",
                     naga::ShaderStage::Compute => "cs",
                     _ => {
-                        return Err("Direct3D 12 shader stage is unsupported".into());
+                        return Err("Direct3D shader stage is unsupported".into());
                     }
                 };
                 let profile = CString::new(format!("{prefix}_{shader_model}"))?;

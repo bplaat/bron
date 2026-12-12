@@ -127,9 +127,7 @@ mod tests {
     use super::*;
 
     unsafe extern "C" {
-        fn g_idle_add(function: extern "C" fn(*mut c_void) -> i32, data: *mut c_void) -> u32;
         fn g_main_context_iteration(context: *mut c_void, may_block: i32) -> i32;
-        fn gtk_main();
         fn gtk_window_resize(window: *mut c_void, width: i32, height: i32);
         fn gtk_widget_queue_draw(widget: *mut c_void);
     }
@@ -178,6 +176,52 @@ mod tests {
         frame
     }
 
+    #[cfg(feature = "fallback")]
+    #[test]
+    #[ignore = "requires a GTK display and EGL, run separately with X11 and Wayland"]
+    fn gl_resize_and_close() {
+        let _event_loop = EventLoop::new();
+        let mut window = WindowBuilder::new()
+            .size(LogicalSize::new(640.0, 480.0))
+            .resizable(true)
+            .build();
+        let attachment = window.attach_content().expect("attach");
+        let Some(NativeWindowHandle::Gtk(parent)) = (unsafe { attachment.window_handle() }) else {
+            panic!("expected GTK")
+        };
+        let instance =
+            crate::Instance::with_backend(crate::BackendPreference::Fallback).expect("GL");
+        let surface = instance.create_surface(attachment).expect("surface");
+        let adapter = instance
+            .request_adapter(&crate::RequestAdapterOptions {
+                compatible_surface: Some(&surface),
+            })
+            .expect("adapter");
+        let (device, queue) = adapter.request_device(&Default::default()).expect("device");
+        settle();
+        let (w, h) = surface.size();
+        let mut config = surface.get_default_config(&adapter, w, h).expect("config");
+        surface.configure(&device, &config);
+        queue.present(submitted_frame(&surface, &device, &queue));
+        unsafe {
+            gtk_window_resize(parent, 800, 600);
+        }
+        settle();
+        assert!(matches!(
+            surface.get_current_texture(),
+            crate::CurrentSurfaceTexture::Outdated
+        ));
+        (config.width, config.height) = surface.size();
+        surface.configure(&device, &config);
+        queue.present(submitted_frame(&surface, &device, &queue));
+        window.close();
+        settle();
+        assert!(matches!(
+            surface.get_current_texture(),
+            crate::CurrentSurfaceTexture::Lost
+        ));
+    }
+
     #[test]
     #[ignore = "requires a GTK display and Vulkan; run separately with GDK_BACKEND=x11 and wayland"]
     fn native_surface_uses_client_area_and_survives_resize_and_close() {
@@ -206,7 +250,7 @@ mod tests {
             .get_default_config(&adapter, width, height)
             .expect("config");
         surface.configure(&device, &config);
-        if !surface.native.startup_clock.is_null() {
+        if !surface.native.primary().startup_clock.is_null() {
             for _ in 0..8 {
                 assert!(matches!(
                     surface.get_current_texture(),
@@ -223,7 +267,7 @@ mod tests {
             settle();
         }
         unsafe {
-            let child = surface.native.widget;
+            let child = surface.native.primary().widget;
             assert_ne!(gtk_widget_get_window(child), gtk_widget_get_window(parent));
             let parent_handle = super::super::gtk::platform_window(NativeWindowHandle::Gtk(parent))
                 .expect("parent handle");
@@ -269,14 +313,8 @@ mod tests {
             surface.configure(&device, &config);
         }
         let pending_frame = submitted_frame(&surface, &device, &queue);
-        extern "C" fn close(data: *mut c_void) -> i32 {
-            unsafe { &mut *data.cast::<bwindow::Window>() }.close();
-            0
-        }
-        unsafe {
-            g_idle_add(close, (&mut window as *mut bwindow::Window).cast());
-            gtk_main();
-        }
+        window.close();
+        settle();
         assert!(matches!(
             surface.get_current_texture(),
             crate::CurrentSurfaceTexture::Lost
@@ -312,7 +350,7 @@ mod tests {
         surface.configure(&device, &config);
         queue.present(submitted_frame(&surface, &device, &queue));
         settle();
-        let child = surface.native.widget;
+        let child = surface.native.primary().widget;
         unsafe { gtk_widget_hide(child.cast()) };
         assert!(matches!(
             surface.get_current_texture(),
@@ -324,10 +362,15 @@ mod tests {
             surface.get_current_texture(),
             crate::CurrentSurfaceTexture::Lost
         ));
-        assert!(surface.native.is_lost());
+        assert!(surface.native.primary().is_lost());
         // Dropping the renderer must cancel any outstanding callback before its
         // widget and callback data are freed, even while the parent stays open.
-        surface.native.redraw.sender.request_animation_frame();
+        surface
+            .native
+            .primary()
+            .redraw
+            .sender
+            .request_animation_frame();
         drop(surface);
         settle();
         window.close();

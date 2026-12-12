@@ -256,7 +256,7 @@ impl Context {
                 NativeSource::Text(source) => {
                     msg_send![&*self.device, newLibraryWithSource: &*string(source), options: ptr::null::<AnyObject>(), error: error_out]
                 }
-                NativeSource::SpirV(_) => {
+                NativeSource::SpirV(_) | NativeSource::Glsl(_) => {
                     return Err(Error("Metal requires a Metal library".into()));
                 }
             };

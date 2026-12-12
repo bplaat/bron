@@ -8,7 +8,6 @@
 
 use std::cell::RefCell;
 use std::ptr;
-use std::rc::Rc;
 
 use super::*;
 
@@ -32,39 +31,20 @@ impl Surface {
         attachment: &bwindow::WindowAttachment,
         _: &mut Option<Factory>,
     ) -> Result<Self> {
-        let Some(bwindow::NativeContentHandle::Win32(window)) =
-            (unsafe { attachment.content_handle() })
-        else {
-            return Err(Error("D3D12 requires a Win32 window".into()));
-        };
         Ok(Self {
-            window,
+            window: window_handle(attachment, "D3D12")?,
             swap: RefCell::new(None),
         })
     }
 
     pub(crate) fn size(&self) -> (u32, u32) {
-        let mut rect = RECT::default();
-        if unsafe { GetClientRect(self.window, &mut rect) } == 0 {
-            return (0, 0);
-        }
-        (
-            (rect.right - rect.left).max(0) as u32,
-            (rect.bottom - rect.top).max(0) as u32,
-        )
+        window_size(self.window)
     }
 }
 
 impl Context {
-    pub(crate) fn with_surface(_: &Surface) -> Result<Rc<Self>> {
-        Self::new()
-    }
-
     pub(crate) fn formats(&self, _: &Surface) -> Result<Vec<TextureFormat>> {
-        Ok(vec![
-            TextureFormat::Bgra8UnormSrgb,
-            TextureFormat::Bgra8Unorm,
-        ])
+        Ok(SURFACE_FORMATS.to_vec())
     }
 
     pub(crate) fn configure(&self, surface: &Surface, config: &SurfaceConfiguration) -> Result<()> {
@@ -76,8 +56,8 @@ impl Context {
         unsafe {
             if let Some(swap) = current.as_mut() {
                 swap.buffers.clear();
-                check(SwapChain3_ResizeBuffers(
-                    swap.object.as_ptr(),
+                check(SwapChain_ResizeBuffers(
+                    swap.object.as_ptr().cast(),
                     3,
                     config.width,
                     config.height,
@@ -128,7 +108,7 @@ impl Context {
             let swap = current.as_mut().expect("swap chain configured");
             for index in 0..3 {
                 swap.buffers.push(ComPtr::create(|out| {
-                    SwapChain3_GetBuffer(swap.object.as_ptr(), index, &ID3D12Resource, out)
+                    SwapChain_GetBuffer(swap.object.as_ptr().cast(), index, &ID3D12Resource, out)
                 })?);
             }
         }
@@ -148,7 +128,7 @@ impl Context {
         let swap = surface.swap.borrow();
         let swap = swap.as_ref().ok_or(CurrentSurfaceTexture::Validation)?;
         unsafe {
-            let status = SwapChain3_Present(swap.object.as_ptr(), 0, 1);
+            let status = SwapChain_Present(swap.object.as_ptr().cast(), 0, 1);
             if status == 0x087a0001 {
                 return Err(CurrentSurfaceTexture::Occluded);
             }
@@ -185,7 +165,7 @@ impl Context {
                 texture.index == Some(SwapChain3_GetCurrentBackBufferIndex(swap.object.as_ptr())),
                 "Wrong swapchain buffer",
             );
-            check(SwapChain3_Present(swap.object.as_ptr(), 1, 0))?;
+            check(SwapChain_Present(swap.object.as_ptr().cast(), 1, 0))?;
         }
         self.slot.set((self.slot.get() + 1) % 2);
         Ok(())

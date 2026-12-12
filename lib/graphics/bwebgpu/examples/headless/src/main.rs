@@ -7,7 +7,15 @@
 //! Render a triangle without a window and save it as a PNG.
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let instance = bwebgpu::Instance::default();
+    let preference = match std::env::args().nth(1).as_deref() {
+        None => bwebgpu::BackendPreference::Auto,
+        Some("--primary") => bwebgpu::BackendPreference::Primary,
+        Some("--fallback") => bwebgpu::BackendPreference::Fallback,
+        #[cfg(target_os = "windows")]
+        Some("--warp") => bwebgpu::BackendPreference::Warp,
+        Some(arg) => return Err(format!("Unknown backend option {arg}").into()),
+    };
+    let instance = bwebgpu::Instance::with_backend(preference)?;
     let adapter = instance.request_adapter(&Default::default())?;
     let (device, queue) = adapter.request_device(&Default::default())?;
     let target = device.create_bitmap_target(800, 600);

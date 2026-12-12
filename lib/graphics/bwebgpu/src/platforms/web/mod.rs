@@ -49,11 +49,11 @@ extern "C" {
     fn gpu_device() -> Option<GpuDevice>;
 }
 
-pub(super) struct Context {
+pub(crate) struct Context {
     device: GpuDevice,
 }
 
-pub(super) struct Buffer(GpuBuffer);
+pub(crate) struct Buffer(GpuBuffer);
 
 impl Drop for Buffer {
     fn drop(&mut self) {
@@ -61,7 +61,7 @@ impl Drop for Buffer {
     }
 }
 
-pub(super) struct Texture {
+pub(crate) struct Texture {
     texture: GpuTexture,
     // Views match the layer count of their texture, so each texture has one.
     view: GpuTextureView,
@@ -98,9 +98,9 @@ impl Drop for Texture {
     }
 }
 
-pub(super) struct Sampler(GpuSampler);
+pub(crate) struct Sampler(GpuSampler);
 
-pub(super) struct Pipeline {
+pub(crate) struct Pipeline {
     pipeline: GpuRenderPipeline,
     group: Option<GpuBindGroupLayout>,
 }
@@ -264,8 +264,12 @@ impl Context {
     }
 
     pub(super) fn buffer(&self, size: u64, usage: BufferUsages) -> Result<Buffer> {
-        // Writes to buffers are a multiple of four bytes, so their sizes are too.
-        let desc = GpuBufferDescriptor::new(size.next_multiple_of(4) as u32, buffer_usage(usage));
+        // Unmapping an initially mapped buffer uploads its contents through
+        // writeBuffer, even when the caller did not request later writes.
+        let desc = GpuBufferDescriptor::new(
+            size.next_multiple_of(4) as u32,
+            buffer_usage(usage | BufferUsages::COPY_DST),
+        );
         self.device
             .create_buffer(&desc)
             .map(Buffer)
@@ -413,7 +417,7 @@ impl Context {
                     data,
                 } => {
                     let _ = queue.write_buffer_with_f64_and_u8_slice(
-                        &buffer.inner.native.0,
+                        &buffer.inner.native.primary().0,
                         offset as f64,
                         &data,
                     );
@@ -425,7 +429,8 @@ impl Context {
                     size,
                     data,
                 } => {
-                    let destination = GpuTexelCopyTextureInfo::new(&texture.inner.native.texture);
+                    let destination =
+                        GpuTexelCopyTextureInfo::new(&texture.inner.native.primary().texture);
                     destination.set_mip_level(mip);
                     let start = GpuOrigin3dDict::new();
                     start.set_x(origin.x);
@@ -467,7 +472,7 @@ impl Context {
                 GpuLoadOp::Load
             },
             GpuStoreOp::Store,
-            &pass.color.texture.inner.native.view,
+            &pass.color.texture.inner.native.primary().view,
         );
         if let Some(clear) = pass.clear {
             color.set_clear_value_gpu_color_dict(&GpuColorDict::new(
@@ -477,7 +482,7 @@ impl Context {
         let desc = GpuRenderPassDescriptor::new(&[JsNullable::wrap(color)]);
         if let Some(depth) = &pass.depth {
             let attachment = GpuRenderPassDepthStencilAttachment::new_with_gpu_texture_view(
-                &depth.texture.inner.native.view,
+                &depth.texture.inner.native.primary().view,
             );
             match pass.clear_depth {
                 Some(value) => {
@@ -497,7 +502,7 @@ impl Context {
             .begin_render_pass(&desc)
             .map_err(|_| Error("Begin render pass".into()))?;
         for draw in &pass.draws {
-            let pipeline = &draw.pipeline.native;
+            let pipeline = draw.pipeline.native.primary();
             render.set_pipeline(&pipeline.pipeline);
             if let (Some(group), Some(layout)) = (&draw.group, &pipeline.group) {
                 // Layouts with the same entries are compatible, so the group serves every
@@ -509,16 +514,16 @@ impl Context {
                         .map(|(binding, resource)| match resource {
                             Resource::Buffer(buffer) => GpuBindGroupEntry::new_with_gpu_buffer(
                                 *binding,
-                                &buffer.inner.native.0,
+                                &buffer.inner.native.primary().0,
                             ),
                             Resource::Texture(view) => {
                                 GpuBindGroupEntry::new_with_gpu_texture_view(
                                     *binding,
-                                    &view.texture.inner.native.view,
+                                    &view.texture.inner.native.primary().view,
                                 )
                             }
                             Resource::Sampler(sampler) => {
-                                GpuBindGroupEntry::new(*binding, &sampler.native.0)
+                                GpuBindGroupEntry::new(*binding, &sampler.native.primary().0)
                             }
                         })
                         .collect::<Vec<_>>();
@@ -531,7 +536,7 @@ impl Context {
             if let Some((buffer, range)) = &draw.vertex {
                 render.set_vertex_buffer_with_f64_and_f64(
                     0,
-                    Some(&buffer.inner.native.0),
+                    Some(&buffer.inner.native.primary().0),
                     range.start as f64,
                     (range.end - range.start) as f64,
                 );
@@ -555,7 +560,7 @@ impl Context {
                     binding,
                 } => {
                     render.set_index_buffer_with_f64_and_f64(
-                        &binding.buffer.inner.native.0,
+                        &binding.buffer.inner.native.primary().0,
                         match binding.format {
                             IndexFormat::Uint16 => GpuIndexFormat::Uint16,
                             IndexFormat::Uint32 => GpuIndexFormat::Uint32,
