@@ -121,7 +121,10 @@ impl Context {
                 formats.as_mut_ptr()
             ))?;
             if formats.len() == 1 && formats[0].format == 0 {
-                return Ok(vec![TextureFormat::Bgra8UnormSrgb]);
+                return Ok(vec![
+                    TextureFormat::Bgra8UnormSrgb,
+                    TextureFormat::Bgra8Unorm,
+                ]);
             }
             Ok(formats
                 .iter()
