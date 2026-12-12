@@ -276,7 +276,7 @@ Most of these libraries are intended primarily for personal use, but can still b
     cargo xtask coverage
     ```
 
-- To build pages, install a wasm target and the `wasm-bindgen-cli` tool:
+- To build GitHub Pages in `target/pages`, install the Wasm target and `wasm-bindgen-cli`. The build combines the PlaatUI showcase and all apps with a `[package.metadata.bundle.web]` table. See [cargo-bundle](tools/cargo-bundle#web) to build one app independently.
 
     ```sh
     rustup target add wasm32-unknown-unknown

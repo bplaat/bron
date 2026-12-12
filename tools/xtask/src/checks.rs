@@ -14,7 +14,7 @@ use serde_json::Value;
 
 use crate::metadata::{
     add_excludes, doctest_excludes, features_without_swap, has_target_kind, packages,
-    platform_excludes,
+    platform_excludes, web_apps,
 };
 use crate::process::{capture, npm_program, npx_program, run, run_named};
 use crate::utils::{relative_slash, source_files};
@@ -47,7 +47,8 @@ impl Xtask {
         self.check_copyright()?;
         self.check_formatting()?;
         self.check_docker()?;
-        self.check_rust_deps()
+        self.check_rust_deps()?;
+        self.check_web()
     }
 
     pub(crate) fn check_editor(&self) -> Result<()> {
@@ -348,6 +349,24 @@ impl Xtask {
             run(&mut command)?;
         }
         Ok(())
+    }
+
+    // The packages of the pages, which build the web backends of the libraries they use.
+    pub(crate) fn check_web(&self) -> Result<()> {
+        println!("Linting the web packages...");
+        let mut command = Command::new("cargo");
+        command.args(["clippy", "--locked", "--target", "wasm32-unknown-unknown"]);
+        for app in web_apps(&self.cargo_metadata()?)? {
+            command.args(["-p", &app.package]);
+        }
+        command.args([
+            "--",
+            "-D",
+            "warnings",
+            "-W",
+            "clippy::uninlined_format_args",
+        ]);
+        run(&mut command)
     }
 
     pub(crate) fn check_rust_deps(&self) -> Result<()> {

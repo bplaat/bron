@@ -88,6 +88,51 @@ pub(crate) fn platform_exclude_paths(
         .collect()
 }
 
+/// An app with a [package.metadata.bundle.web] table, which the pages run in the browser.
+pub(crate) struct WebApp {
+    pub(crate) description: String,
+    pub(crate) package: String,
+    pub(crate) directory: PathBuf,
+    pub(crate) bundle_name: String,
+}
+
+pub(crate) fn web_apps(metadata: &Value) -> Result<Vec<WebApp>> {
+    packages(metadata)?
+        .iter()
+        .filter_map(|package| {
+            let bundle = package.pointer("/metadata/bundle")?;
+            bundle.get("web")?;
+            Some((package, bundle))
+        })
+        .map(|(package, bundle)| {
+            let name = package
+                .get("name")
+                .and_then(Value::as_str)
+                .context("Cargo package has no name")?;
+            let manifest = package
+                .get("manifest_path")
+                .and_then(Value::as_str)
+                .context("Cargo package has no manifest path")?;
+            Ok(WebApp {
+                description: package["description"]
+                    .as_str()
+                    .unwrap_or_default()
+                    .to_owned(),
+                package: name.to_owned(),
+                directory: Path::new(manifest)
+                    .parent()
+                    .context("Cargo manifest has no parent directory")?
+                    .to_path_buf(),
+                bundle_name: bundle
+                    .get("name")
+                    .and_then(Value::as_str)
+                    .unwrap_or(name)
+                    .to_owned(),
+            })
+        })
+        .collect()
+}
+
 pub(crate) fn supports_os(package: &Value, os: Os) -> bool {
     package
         .pointer("/metadata/platforms")
@@ -258,6 +303,23 @@ mod tests {
             doctest_excludes(&metadata),
             ["plugin".to_owned(), "tool".to_owned()].into()
         );
+    }
+
+    #[test]
+    fn web_apps_include_libraries_and_binaries_with_web_metadata() -> Result<()> {
+        let metadata = json!({"packages": [
+            {"name": "native", "metadata": {"bundle": {"android": {}}}},
+            {"name": "demo", "manifest_path": "demo/Cargo.toml", "targets": [{"kind": ["cdylib"]}],
+             "metadata": {"bundle": {"name": "Demo", "web": {"public_dir": "public"}}}},
+            {"name": "game", "manifest_path": "game/Cargo.toml", "targets": [{"kind": ["bin"]}],
+             "description": "A game", "metadata": {"bundle": {"web": {}}}}
+        ]});
+        let apps = web_apps(&metadata)?;
+        assert_eq!(apps.len(), 2);
+        assert_eq!(apps[0].bundle_name, "Demo");
+        assert_eq!(apps[1].bundle_name, "game");
+        assert_eq!(apps[1].description, "A game");
+        Ok(())
     }
 
     #[test]

@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: MIT
  */
 
+use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -12,9 +13,9 @@ use anyhow::{Context, Result, bail};
 use directories::{BaseDirs, UserDirs};
 use serde_json::Value;
 
-use crate::metadata::{InstallableApp, has_target_kind, packages, supports_os};
+use crate::metadata::{InstallableApp, has_target_kind, packages, supports_os, web_apps};
 use crate::process::{capture, npm_program, run};
-use crate::utils::{copy_directory, copy_directory_contents, remove_path_if_exists};
+use crate::utils::{copy_directory, remove_path_if_exists};
 use crate::{Os, Xtask};
 
 fn cargo_install_path(path: &str) -> Result<()> {
@@ -38,6 +39,17 @@ fn cargo_install_path(path: &str) -> Result<()> {
 }
 
 const ERROR_CANCELLED: i32 = 1223;
+
+fn page_link(package: &str, title: &str, description: &str) -> String {
+    let escape = |text: &str| {
+        text.replace('&', "&amp;")
+            .replace('<', "&lt;")
+            .replace('>', "&gt;")
+    };
+    let title = escape(title);
+    let description = escape(description);
+    format!(r#"<li><a href="./{package}/">{title}</a> {description}</li>"#)
+}
 
 fn powershell_quote(path: &Path) -> String {
     format!("'{}'", path.display().to_string().replace('\'', "''"))
@@ -79,53 +91,49 @@ impl Xtask {
 
     pub(crate) fn build_pages(&self) -> Result<()> {
         let pages = self.root.join("target/pages");
-        fs::create_dir_all(&pages)?;
-        fs::copy(self.root.join("index.html"), pages.join("index.html"))?;
-        self.build_pages_baksteen(&pages)?;
-        self.build_pages_plaatui(&pages)
-    }
-
-    fn build_pages_baksteen(&self, pages: &Path) -> Result<()> {
-        let destination = pages.join("baksteen");
-        fs::create_dir_all(&destination)?;
-        copy_directory_contents(&self.root.join("apps/web/baksteen/public"), &destination)?;
-        run(Command::new("cargo").args([
-            "build",
-            "--release",
-            "--locked",
-            "-p",
-            "baksteen",
-            "--target",
-            "wasm32-unknown-unknown",
-        ]))?;
-        run(Command::new("wasm-bindgen").args([
-            "--target",
-            "web",
-            "--no-typescript",
-            "--out-dir",
-            destination
-                .to_str()
-                .context("pages path is not valid UTF-8")?,
-            "--out-name",
-            "baksteen",
-            "target/wasm32-unknown-unknown/release/baksteen.wasm",
-        ]))
-    }
-
-    fn build_pages_plaatui(&self, pages: &Path) -> Result<()> {
+        let apps = web_apps(&self.cargo_metadata()?)?;
         self.ensure_npm_deps()?;
+        for app in &apps {
+            self.build_app_bundle(&app.directory, &["--web"])?;
+        }
         run(Command::new(npm_program(self.os)).args([
             "run",
             "build-release",
             "--workspace",
             "plaatui-showcase",
         ]))?;
-        let destination = pages.join("plaatui");
-        fs::create_dir_all(&destination)?;
-        copy_directory_contents(
+
+        remove_path_if_exists(&pages)?;
+        copy_directory(
             &self.root.join("lib/ui/plaatui/examples/showcase/dist"),
-            &destination,
-        )
+            &pages.join("plaatui"),
+        )?;
+        let mut links = BTreeMap::new();
+        links.insert(
+            "plaatui",
+            page_link("plaatui", "PlaatUI", "A showcase of all PlaatUI components"),
+        );
+        for app in &apps {
+            copy_directory(
+                &self
+                    .root
+                    .join("target/bundle")
+                    .join(&app.package)
+                    .join("web"),
+                &pages.join(&app.package),
+            )?;
+            links.insert(
+                &app.package,
+                page_link(&app.package, &app.bundle_name, &app.description),
+            );
+        }
+        let links = links
+            .into_values()
+            .collect::<Vec<_>>()
+            .join("\n            ");
+        let index = include_str!("pages/index.html").replace("<!-- links -->", &links);
+        fs::write(pages.join("index.html"), index)?;
+        Ok(())
     }
 
     pub(crate) fn build_bundle(&self) -> Result<()> {
@@ -134,23 +142,28 @@ impl Xtask {
     }
 
     fn build_bundles(&self, apps: &[InstallableApp], args: &[&str]) -> Result<()> {
-        // Run the workspace version, `cargo bundle` could pick a stale cargo-bundle from PATH
         for app in apps {
-            run(Command::new("cargo")
-                .args([
-                    "run",
-                    "--release",
-                    "--quiet",
-                    "-p",
-                    "cargo-bundle",
-                    "--",
-                    "bundle",
-                ])
-                .args(args)
-                .arg("--path")
-                .arg(&app.directory))?;
+            self.build_app_bundle(&app.directory, args)?;
         }
         Ok(())
+    }
+
+    fn build_app_bundle(&self, directory: &Path, args: &[&str]) -> Result<()> {
+        // Run the workspace version, `cargo bundle` could pick a stale cargo-bundle from PATH
+        run(Command::new("cargo")
+            .args([
+                "run",
+                "--release",
+                "--quiet",
+                "--locked",
+                "-p",
+                "cargo-bundle",
+                "--",
+                "bundle",
+            ])
+            .args(args)
+            .arg("--path")
+            .arg(directory))
     }
 
     pub(crate) fn install(&self, selected: Option<&str>) -> Result<()> {
@@ -488,6 +501,14 @@ function Install-Bundle($Path) {{
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn page_links_escape_metadata() {
+        assert_eq!(
+            page_link("example", "A & B", "Play <here>"),
+            r#"<li><a href="./example/">A &amp; B</a> Play &lt;here&gt;</li>"#
+        );
+    }
 
     #[test]
     fn bundle_output_uses_configured_name_when_old_bundle_exists() -> Result<()> {
