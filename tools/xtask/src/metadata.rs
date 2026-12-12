@@ -150,6 +150,8 @@ pub(crate) fn add_excludes(command: &mut Command, excludes: &BTreeSet<String>) {
     }
 }
 
+/// The features of a package other than `default` and its swap feature, qualified with the
+/// package name so the features of several packages can go in one `--features` argument.
 pub(crate) fn features_without_swap(
     metadata: &Value,
     package_name: &str,
@@ -163,15 +165,19 @@ pub(crate) fn features_without_swap(
         .get("features")
         .and_then(Value::as_object)
         .context("Cargo package has no features object")?;
-    let remaining = features
+    Ok(features
         .keys()
         .filter(|feature| feature.as_str() != "default" && feature.as_str() != swap_feature)
-        .cloned()
-        .collect::<Vec<_>>();
-    if remaining.is_empty() {
-        Ok(Vec::new())
+        .map(|feature| format!("{package_name}/{feature}"))
+        .collect())
+}
+
+/// The `--features` argument for the features, if there are any.
+pub(crate) fn features_args(features: &[String]) -> Vec<String> {
+    if features.is_empty() {
+        Vec::new()
     } else {
-        Ok(vec!["--features".to_owned(), remaining.join(",")])
+        vec!["--features".to_owned(), features.join(",")]
     }
 }
 
@@ -234,7 +240,11 @@ mod tests {
         });
         assert_eq!(
             features_without_swap(&metadata, "example", "bundled")?,
-            ["--features", "jiff,uuid"]
+            ["example/jiff", "example/uuid"]
+        );
+        assert_eq!(
+            features_args(&features_without_swap(&metadata, "example", "bundled")?),
+            ["--features", "example/jiff,example/uuid"]
         );
         Ok(())
     }
@@ -248,6 +258,7 @@ mod tests {
             }]
         });
         assert!(features_without_swap(&metadata, "example", "vendored")?.is_empty());
+        assert!(features_args(&[]).is_empty());
         Ok(())
     }
 

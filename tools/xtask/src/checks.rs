@@ -13,8 +13,8 @@ use regex::regex;
 use serde_json::Value;
 
 use crate::metadata::{
-    add_excludes, doctest_excludes, features_without_swap, has_target_kind, packages,
-    platform_excludes, web_apps,
+    add_excludes, doctest_excludes, features_args, features_without_swap, has_target_kind,
+    packages, platform_excludes, web_apps,
 };
 use crate::process::{capture, npm_program, npx_program, run, run_named};
 use crate::utils::{relative_slash, source_files};
@@ -179,64 +179,39 @@ impl Xtask {
         add_excludes(&mut command, &(&excludes | &doctest_excludes(&metadata)));
         run(&mut command)?;
 
-        let mut command = Command::new("cargo");
-        command.args([
-            "nextest",
-            "run",
-            "--all-features",
-            "--locked",
-            "--config-file",
-            "nextest.toml",
-        ]);
-        if env::var("CI").is_ok_and(|value| !value.is_empty()) {
-            command.args(["--profile", "ci"]);
-        }
-        command.arg("--workspace");
+        let mut command = nextest_command();
+        command.args(["--all-features", "--workspace"]);
         add_excludes(&mut command, &excludes);
         run(&mut command)?;
 
-        for (package, feature) in BACKEND_SWAP_PAIRS {
-            if excludes.contains(package) {
-                continue;
+        let swaps = BACKEND_SWAP_PAIRS
+            .into_iter()
+            .filter(|(package, _)| !excludes.contains(*package))
+            .collect::<Vec<_>>();
+        if !swaps.is_empty() {
+            println!("Running Rust tests without the backend swap features...");
+            let mut features = Vec::new();
+            for (package, feature) in &swaps {
+                features.extend(features_without_swap(&metadata, package, feature)?);
             }
-            println!("Running Rust tests for {package} without {feature} feature...");
-            let feature_args = features_without_swap(&metadata, package, feature)?;
-            let mut command = Command::new("cargo");
-            command.args(["test", "--doc", "--locked", "-p", package]);
-            command.args(&feature_args);
-            run(&mut command)?;
-
-            let mut command = Command::new("cargo");
-            command.args([
-                "nextest",
-                "run",
-                "--locked",
-                "--config-file",
-                "nextest.toml",
-            ]);
-            if env::var("CI").is_ok_and(|value| !value.is_empty()) {
-                command.args(["--profile", "ci"]);
-            }
-            command.args(["-p", package]);
-            command.args(&feature_args);
-            run(&mut command)?;
+            let package_args = swaps
+                .iter()
+                .flat_map(|(package, _)| ["-p", package])
+                .collect::<Vec<_>>();
+            run(Command::new("cargo")
+                .args(["test", "--doc", "--locked"])
+                .args(&package_args)
+                .args(features_args(&features)))?;
+            run(nextest_command()
+                .args(&package_args)
+                .args(features_args(&features)))?;
         }
 
         // bcanvas draws with Direct2D, its tests draw with GDI+ when BCANVAS_TEST_GDI is set
         if self.os == Os::Windows && !excludes.contains("bcanvas") {
             println!("Running Rust tests for bcanvas with GDI+...");
-            let mut command = Command::new("cargo");
-            command.args([
-                "nextest",
-                "run",
-                "--all-features",
-                "--locked",
-                "--config-file",
-                "nextest.toml",
-            ]);
-            if env::var("CI").is_ok_and(|value| !value.is_empty()) {
-                command.args(["--profile", "ci"]);
-            }
+            let mut command = nextest_command();
+            command.arg("--all-features");
             command.args(["-p", "bcanvas"]).env("BCANVAS_TEST_GDI", "1");
             run(&mut command)?;
         }
@@ -280,12 +255,19 @@ impl Xtask {
         let excludes = platform_excludes(metadata, self.os);
         let target = &host_target(NIGHTLY)?;
 
+        // Test the packages in one run, and those with a backend swap in another
+        let mut packages_all_features = Vec::new();
+        let mut packages_swapped = Vec::new();
+        let mut swapped_features = Vec::new();
         for package in packages(metadata)? {
             let name = package
                 .get("name")
                 .and_then(Value::as_str)
                 .context("Cargo package has no name")?;
-            if !has_target_kind(package, &["lib", "proc-macro"]) || name == "bwebview" {
+            if !has_target_kind(package, &["lib", "proc-macro"])
+                || name == "bwebview"
+                || excludes.contains(name)
+            {
                 continue;
             }
             let crate_dir = package
@@ -302,18 +284,26 @@ impl Xtask {
             if !has_unsafe {
                 continue;
             }
-            let package = name;
-            if excludes.contains(package) {
+            match BACKEND_SWAP_PAIRS
+                .iter()
+                .find(|(candidate, _)| *candidate == name)
+            {
+                Some((_, feature)) => {
+                    packages_swapped.push(name);
+                    swapped_features.extend(features_without_swap(metadata, name, feature)?);
+                }
+                None => packages_all_features.push(name),
+            }
+        }
+
+        for (packages, feature_args) in [
+            (packages_all_features, vec!["--all-features".to_owned()]),
+            (packages_swapped, features_args(&swapped_features)),
+        ] {
+            if packages.is_empty() {
                 continue;
             }
-            println!("Testing {package} with address sanitizer...");
-            let swap = BACKEND_SWAP_PAIRS
-                .iter()
-                .find_map(|(candidate, feature)| (*candidate == package).then_some(*feature));
-            let feature_args = match swap {
-                Some(feature) => features_without_swap(metadata, package, feature)?,
-                None => vec!["--all-features".to_owned()],
-            };
+            println!("Testing {} with address sanitizer...", packages.join(", "));
             let mut command = Command::new("cargo");
             command.env("CARGO_INCREMENTAL", "0");
             command.env("CARGO_PROFILE_DEV_DEBUG", "line-tables-only");
@@ -325,7 +315,7 @@ impl Xtask {
                     if rustflags.is_empty() { "" } else { " " }
                 ),
             );
-            if self.os == Os::Linux && package == "bcanvas" {
+            if self.os == Os::Linux {
                 let options = env::var("LSAN_OPTIONS").unwrap_or_default();
                 let suppressions = self.root.join("tools/xtask/src/lsan.supp");
                 command.env(
@@ -333,9 +323,11 @@ impl Xtask {
                     format!("{options}:suppressions={}", suppressions.display()),
                 );
             }
-            command.args([
-                NIGHTLY, "test", "-p", package, "--lib", "--tests", "--locked",
-            ]);
+            command.args([NIGHTLY, "test"]);
+            for package in packages {
+                command.args(["-p", package]);
+            }
+            command.args(["--lib", "--tests", "--locked", "--no-fail-fast"]);
             command.args(feature_args);
             command.args(["--target", target, "-Zbuild-std"]);
             if target == "aarch64-unknown-linux-gnu" {
@@ -601,6 +593,21 @@ fn command_argument_size(path: &Path, os: Os) -> usize {
         // Include the terminating NUL and argv pointer, with some margin.
         path.to_string_lossy().len() + 16
     }
+}
+
+fn nextest_command() -> Command {
+    let mut command = Command::new("cargo");
+    command.args([
+        "nextest",
+        "run",
+        "--locked",
+        "--config-file",
+        "nextest.toml",
+    ]);
+    if env::var("CI").is_ok_and(|value| !value.is_empty()) {
+        command.args(["--profile", "ci"]);
+    }
+    command
 }
 
 fn editor_check_command(excludes: &std::collections::BTreeSet<String>) -> Command {
