@@ -194,7 +194,12 @@ deny = [
 #exact = true
 
 # Certain crates/versions that will be skipped when doing duplicate detection.
-skip = [{ crate = "syn@2.0.119", reason = "zerocopy-derive still requires syn 2" }]
+skip = [
+    { crate = "foldhash@0.1.5", reason = "hashbrown 0.15 still requires foldhash 0.1" },
+    { crate = "hashbrown@0.15.5", reason = "dprint-core still requires hashbrown 0.15" },
+    { crate = "rustc-hash@1.1.0", reason = "naga still requires rustc-hash 1" },
+    { crate = "syn@2.0.119", reason = "zerocopy-derive still requires syn 2" },
+]
 # Similarly to `skip` allows you to skip certain crates during duplicate
 # detection. Unlike skip, it also includes the entire tree of transitive
 # dependencies starting at the specified crate, up to a certain depth, which is
