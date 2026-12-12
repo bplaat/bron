@@ -25,6 +25,7 @@ mod fuzz;
 mod headers;
 mod homebrew;
 mod metadata;
+mod parallel;
 mod process;
 mod utils;
 mod vscode;
@@ -132,7 +133,7 @@ impl Xtask {
         println!("Usage: cargo xtask <task> [package]");
         println!();
         println!("Tasks:");
-        println!("  check            Run every check");
+        println!("  check            Run every check, in parallel like the CI jobs");
         println!("  check-editor     Check Rust code for the editor");
         println!("  check-shared     Run platform-independent checks");
         println!("  check-rust       Format, lint, and test Rust code");
@@ -163,6 +164,11 @@ impl Xtask {
             run(Command::new(npm_program(self.os)).arg("ci"))?;
         }
         Ok(())
+    }
+
+    // The folder for the logs of the jobs of a task that runs them in parallel
+    fn log_dir(&self, task: &str) -> PathBuf {
+        self.root.join("target/xtask/logs").join(task)
     }
 
     fn cargo_metadata(&self) -> Result<Value> {

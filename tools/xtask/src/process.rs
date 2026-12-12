@@ -5,6 +5,7 @@
  */
 
 use std::process::{Command, Output};
+use std::time::Instant;
 
 use anyhow::{Context, Result, bail};
 
@@ -17,9 +18,11 @@ pub(crate) fn run(command: &mut Command) -> Result<()> {
 
 pub(crate) fn run_named(command: &mut Command, label: &str) -> Result<()> {
     println!("$ {label}");
+    let start = Instant::now();
     let status = command
         .status()
         .with_context(|| format!("failed to start {label}"))?;
+    println!("[{:.1}s] {label}", start.elapsed().as_secs_f64());
     if !status.success() {
         bail!("command failed with {status}: {label}");
     }
@@ -41,7 +44,7 @@ pub(crate) fn capture(command: &mut Command) -> Result<Output> {
     Ok(output)
 }
 
-fn display_command(command: &Command) -> String {
+pub(crate) fn display_command(command: &Command) -> String {
     std::iter::once(command.get_program())
         .chain(command.get_args())
         .map(|argument| argument.to_string_lossy())

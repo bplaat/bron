@@ -70,7 +70,10 @@ export default defineConfig({
         },
     ],
     webServer: {
-        command: 'cargo run --locked -- serve-e2e',
+        // The server cargo xtask check-e2e built, as cargo run waits for other cargo commands to finish
+        command: process.env.PLAATNOTES_SERVER
+            ? `"${process.env.PLAATNOTES_SERVER}" serve-e2e`
+            : 'cargo run --locked -- serve-e2e',
         cwd: '..',
         wait: {
             stdout: /Server is listening on: http:\/\/localhost:(?<plaatnotes_test_port>\d+)\//,

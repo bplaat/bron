@@ -16,6 +16,7 @@ use crate::metadata::{
     add_excludes, doctest_excludes, features_args, features_without_swap, has_target_kind,
     packages, platform_excludes, web_apps,
 };
+use crate::parallel::{Job, run_parallel};
 use crate::process::{capture, npm_program, npx_program, run, run_named};
 use crate::utils::{relative_slash, source_files};
 use crate::{Os, Xtask};
@@ -30,17 +31,23 @@ pub(crate) const BACKEND_SWAP_PAIRS: [(&str, &str); 2] = [
 ];
 
 impl Xtask {
+    // Runs the checks of the CI jobs in parallel
     pub(crate) fn check(&self) -> Result<()> {
-        self.check_copyright()?;
-        self.check_formatting()?;
-        self.check_docker()?;
-        self.check_rust()?;
-        self.check_rust_deps()?;
-        self.check_e2e()?;
+        self.ensure_npm_deps()?;
+        let mut tasks = vec!["check-shared", "check-rust", "check-e2e", "check-others"];
         if self.os == Os::Macos {
-            self.check_macos_examples()?;
+            tasks.push("check-macos-examples");
         }
-        self.check_others()
+        let xtask = env::current_exe().context("failed to find the xtask executable")?;
+        let jobs = tasks
+            .into_iter()
+            .map(|task| {
+                let mut command = Command::new(&xtask);
+                command.arg(task);
+                Job::new(task, [command])
+            })
+            .collect();
+        run_parallel(jobs, &self.log_dir("check"))
     }
 
     pub(crate) fn check_shared(&self) -> Result<()> {
@@ -378,16 +385,32 @@ impl Xtask {
             "--with-deps",
         ]))?;
 
-        run(Command::new(npm_program(self.os)).args(["test", "--workspace", "plaatui-showcase"]))?;
-        run(Command::new(npm_program(self.os)).args([
-            "run",
-            "test:e2e",
-            "--workspace",
-            "bastiaan",
-        ]))?;
-
-        run(Command::new("cargo").args(["build", "-p", "plaatnotes", "--locked"]))?;
-        run(Command::new(npm_program(self.os)).args(["test", "--workspace", "plaatnotes"]))
+        let npm = npm_program(self.os);
+        let mut plaatui = Command::new(npm);
+        plaatui.args(["test", "--workspace", "plaatui-showcase"]);
+        let mut bastiaan = Command::new(npm);
+        bastiaan.args(["run", "test:e2e", "--workspace", "bastiaan"]);
+        let mut plaatnotes_build = Command::new("cargo");
+        plaatnotes_build.args(["build", "-p", "plaatnotes", "--locked"]);
+        let target_dir = self
+            .cargo_metadata()?
+            .get("target_directory")
+            .and_then(Value::as_str)
+            .map(PathBuf::from)
+            .context("cargo metadata has no target directory")?;
+        let mut plaatnotes = Command::new(npm);
+        plaatnotes.args(["test", "--workspace", "plaatnotes"]).env(
+            "PLAATNOTES_SERVER",
+            target_dir.join(format!("debug/plaatnotes{}", env::consts::EXE_SUFFIX)),
+        );
+        run_parallel(
+            vec![
+                Job::new("plaatui-showcase", [plaatui]),
+                Job::new("bastiaan", [bastiaan]),
+                Job::new("plaatnotes", [plaatnotes_build, plaatnotes]),
+            ],
+            &self.log_dir("check-e2e"),
+        )
     }
 
     pub(crate) fn check_macos_examples(&self) -> Result<()> {
@@ -395,43 +418,40 @@ impl Xtask {
         run(Command::new("sh").args(["examples/macos/build.sh", "native"]))
     }
 
+    // Builds the website, examples and games and runs the console toolchain tests, with a job for
+    // each toolchain
     pub(crate) fn check_others(&self) -> Result<()> {
-        println!("Building the Bastiaan website...");
         self.ensure_npm_deps()?;
-        run(Command::new(npm_program(self.os)).args(["run", "build", "--workspace", "bastiaan"]))?;
-        run(Command::new(npm_program(self.os)).args(["test", "--workspace", "bastiaan"]))?;
+        let npm = npm_program(self.os);
+        let web = vec![
+            command(npm, ["run", "build", "--workspace", "bastiaan"]),
+            command(npm, ["test", "--workspace", "bastiaan"]),
+            command("sh", ["examples/windows/build.sh"]),
+            command("sh", ["examples/macos/build.sh"]),
+            command("bash", ["tools/nds-toolchain/build.sh", "test"]),
+        ];
 
-        println!("Building Windows examples...");
-        run(Command::new("sh").arg("examples/windows/build.sh"))?;
-
-        println!("Building macOS assembly examples...");
-        run(Command::new("sh").arg("examples/macos/build.sh"))?;
-
-        println!("Running Nintendo DS toolchain tests...");
-        run(Command::new("bash").args(["tools/nds-toolchain/build.sh", "test"]))?;
-
-        println!("Running Wii toolchain tests...");
-        run(Command::new("bash").args(["tools/wii-toolchain/build.sh", "test"]))?;
-
-        println!("Running Wii U toolchain tests...");
-        run(Command::new("bash").args(["tools/wiiu-toolchain/build.sh", "test"]))?;
-
-        println!(
-            "Building Bastiaan, Reversi, the bcanvas showcase and the runner agent for Windows XP..."
-        );
-        run(Command::new("tools/winxp-toolchain/bin/cargo")
-            .args(["build", "--release", "--locked", "-p", "reversi"])
-            .args(["-p", "bastiaan-app", "-p", "example-bcanvas-showcase"])
-            .args(["-p", "winxp-runner"])
-            .args([
+        let mut winxp = vec![winxp_cargo(
+            "cargo",
+            [
+                "build",
+                "--release",
+                "--locked",
+                "-p",
+                "reversi",
+                "-p",
+                "bastiaan-app",
+                "-p",
+                "example-bcanvas-showcase",
+                "-p",
+                "winxp-runner",
                 "--bin=reversi",
                 "--bin=bastiaan-app",
                 "--bin=example-bcanvas-showcase",
                 "--bin=winxp-runner-agent",
-            ])
-            .env_remove("RUSTUP_TOOLCHAIN"))?;
-
-        println!("Checking the v86 guest integration for Windows XP...");
+            ],
+        )];
+        // The v86 guest integration for Windows XP
         let guest = "apps/web/bastiaan/winxp-image/guest/Cargo.toml";
         for (cargo, bins) in [
             (
@@ -443,51 +463,60 @@ impl Xtask {
                 ["v86mou", "v86tools", "v86vid", "v86disp"].as_slice(),
             ),
         ] {
-            let mut command = Command::new(format!("tools/winxp-toolchain/bin/{cargo}"));
-            command
-                .args(["clippy", "--release", "--locked", "--manifest-path", guest])
-                .env_remove("RUSTUP_TOOLCHAIN");
+            let mut command = winxp_cargo(
+                cargo,
+                ["clippy", "--release", "--locked", "--manifest-path", guest],
+            );
             for bin in bins {
                 command.args(["--bin", bin]);
             }
-            run(&mut command)?;
+            winxp.push(command);
         }
-        run(Command::new("cargo").args([
-            "test",
-            "--locked",
-            "--manifest-path",
-            guest,
-            "--lib",
-            "--bin",
-            "confid",
-        ]))?;
+        winxp.push(command(
+            "cargo",
+            [
+                "test",
+                "--locked",
+                "--manifest-path",
+                guest,
+                "--lib",
+                "--bin",
+                "confid",
+            ],
+        ));
 
-        for (name, console, examples) in [
-            (
-                "Wii",
-                "wii",
-                ["triangles", "cube", "blocks", "canvas"].as_slice(),
-            ),
-            ("Wii U", "wiiu", ["triangle", "cube", "blocks"].as_slice()),
+        let mut jobs = vec![Job::new("web-nds", web), Job::new("winxp", winxp)];
+        for (console, examples) in [
+            ("wii", ["triangles", "cube", "blocks", "canvas"].as_slice()),
+            ("wiiu", ["triangle", "cube", "blocks"].as_slice()),
         ] {
             let cargo = self
                 .root
                 .join(format!("tools/{console}-toolchain/bin/cargo"));
-            println!("Building {name} examples...");
-            for example in examples {
-                run(Command::new("make").args(["-C", &format!("examples/{console}/{example}/c")]))?;
-                run(Command::new(&cargo)
+            let console_cargo = |dir: &str| {
+                let mut command = Command::new(&cargo);
+                command
                     .args(["build", "--release", "--locked"])
-                    .current_dir(format!("examples/{console}/{example}/rust"))
-                    .env_remove("RUSTUP_TOOLCHAIN"))?;
+                    .current_dir(dir)
+                    .env_remove("RUSTUP_TOOLCHAIN");
+                command
+            };
+            let mut commands = vec![command(
+                "bash",
+                [&format!("tools/{console}-toolchain/build.sh"), "test"],
+            )];
+            for example in examples {
+                commands.push(command(
+                    "make",
+                    ["-C", &format!("examples/{console}/{example}/c")],
+                ));
+                commands.push(console_cargo(&format!("examples/{console}/{example}/rust")));
             }
-            println!("Building the PlaatCraft {name} port...");
-            run(Command::new(&cargo)
-                .args(["build", "--release", "--locked"])
-                .current_dir("games/plaatcraft")
-                .env_remove("RUSTUP_TOOLCHAIN"))?;
+            // The PlaatCraft port
+            commands.push(console_cargo("games/plaatcraft"));
+            jobs.push(Job::new(console, commands));
         }
-        Ok(())
+        run_parallel(jobs, &self.log_dir("check-others"))
     }
 
     pub(crate) fn coverage(&self) -> Result<()> {
@@ -593,6 +622,19 @@ fn command_argument_size(path: &Path, os: Os) -> usize {
         // Include the terminating NUL and argv pointer, with some margin.
         path.to_string_lossy().len() + 16
     }
+}
+
+fn command<S: AsRef<std::ffi::OsStr>>(program: &str, args: impl IntoIterator<Item = S>) -> Command {
+    let mut command = Command::new(program);
+    command.args(args);
+    command
+}
+
+// Cargo of the Windows XP toolchain, which picks its own Rust toolchain
+fn winxp_cargo<'a>(cargo: &str, args: impl IntoIterator<Item = &'a str>) -> Command {
+    let mut command = Command::new(format!("tools/winxp-toolchain/bin/{cargo}"));
+    command.args(args).env_remove("RUSTUP_TOOLCHAIN");
+    command
 }
 
 fn nextest_command() -> Command {

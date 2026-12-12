@@ -250,6 +250,8 @@ Most of these libraries are intended primarily for personal use, but can still b
     cargo run --bin example-todo-app
     ```
 
+    `cargo xtask check` runs the checks of the CI jobs in parallel, with the log of each job in `target/xtask/logs`.
+
 ### Additional tools
 
 - Run the local [criterion](lib/test/criterion) benchmarks with:

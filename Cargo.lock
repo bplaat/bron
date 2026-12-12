@@ -1904,9 +1904,11 @@ dependencies = [
  "anyhow",
  "build-utils",
  "directories",
+ "enable-ansi-support",
  "regex",
  "serde",
  "serde_json",
+ "terminal_size",
 ]
 
 [[package]]
