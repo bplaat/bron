@@ -70,7 +70,7 @@ impl Gpu {
             .get_capabilities(&adapter)
             .formats
             .into_iter()
-            .find(|format| *format == bwebgpu::TextureFormat::Bgra8Unorm)
+            .find(|format| !format.is_srgb())
             .unwrap_or(config.format);
         surface.configure(&device, &config);
 
