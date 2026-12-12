@@ -24,18 +24,9 @@
         "*.xaml": "xml"
     },
 
-    // dprint formats everything except Rust, Swift and the clang-format languages
+    // configure-vscode adds the per-language formatter settings
     "editor.defaultFormatter": "dprint.dprint",
     "editor.formatOnSave": true,
-    "[rust]": {
-        "editor.defaultFormatter": "rust-lang.rust-analyzer"
-    },
-    "[swift]": {
-        "editor.defaultFormatter": "swiftlang.swift-vscode"
-    },
-    "[c][cpp][java][objective-c][objective-cpp]": {
-        "editor.defaultFormatter": "xaver.clang-format"
-    },
     "rust-analyzer.rustfmt.extraArgs": ["+nightly-2026-11-14"],
     "rust-analyzer.check.overrideCommand": ["cargo", "xtask", "check-editor"]
 }
@@ -85,5 +76,7 @@
 ```
 
 Run `cargo xtask configure-vscode` or restart VSCode after creating the files above.
-It builds the dprint WebAssembly plugins, makes dprint the default formatter on save,
-and sets `rust-analyzer.files.exclude` for packages unsupported on the current platform.
+It builds the dprint WebAssembly plugins and sets `rust-analyzer.files.exclude` for packages unsupported on the current platform.
+It configures format-on-save separately for each language so workspace settings take precedence over user preferences.
+Rust uses rust-analyzer, Swift uses the Swift extension, and C, C++, Objective-C, Objective-C++ and Java use clang-format.
+The remaining formats covered by `dprint.json` use dprint.

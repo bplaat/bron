@@ -24,7 +24,7 @@ impl Xtask {
             .with_context(|| format!("failed to read {}", settings_path.display()))?;
         let mut settings = parse_json_with_comments(&contents)
             .with_context(|| format!("failed to parse {}", settings_path.display()))?;
-        set_dprint_format_on_save(&mut settings)?;
+        set_format_on_save(&mut settings)?;
         set_rust_analyzer_excludes(&mut settings, excludes)?;
 
         let mut output = Vec::new();
@@ -52,16 +52,48 @@ fn parse_json_with_comments(contents: &str) -> Result<Value, serde_json::Error> 
     serde_json::from_str(&json)
 }
 
+const DPRINT_LANGUAGES: &[&str] = &[
+    "css",
+    "dockercompose",
+    "dockerfile",
+    "html",
+    "javascript",
+    "javascriptreact",
+    "json",
+    "jsonc",
+    "markdown",
+    "toml",
+    "typescript",
+    "typescriptreact",
+    "xml",
+    "yaml",
+];
+const CLANG_LANGUAGES: &[&str] = &["c", "cpp", "java", "objective-c", "objective-cpp"];
 const XML_FILE_PATTERNS: [&str; 5] = ["*.entitlements", "*.manifest", "*.plist", "*.svg", "*.xaml"];
 
-fn set_dprint_format_on_save(settings: &mut Value) -> Result<()> {
+fn set_format_on_save(settings: &mut Value) -> Result<()> {
     let settings = settings
         .as_object_mut()
         .context("VS Code settings must be a JSON object")?;
     settings.insert("editor.defaultFormatter".to_owned(), "dprint.dprint".into());
     settings.insert("editor.formatOnSave".to_owned(), Value::Bool(true));
-    if let Some(toml) = settings.get_mut("[toml]").and_then(Value::as_object_mut) {
-        toml.remove("editor.defaultFormatter");
+    // Language-specific user settings override general workspace defaults.
+    for (languages, formatter) in [
+        (DPRINT_LANGUAGES, "dprint.dprint"),
+        (CLANG_LANGUAGES, "xaver.clang-format"),
+        (&["rust"], "rust-lang.rust-analyzer"),
+        (&["swift"], "swiftlang.swift-vscode"),
+    ] {
+        for language in languages {
+            let key = format!("[{language}]");
+            let options = settings
+                .entry(&key)
+                .or_insert_with(|| Value::Object(Default::default()))
+                .as_object_mut()
+                .with_context(|| format!("VS Code {key} settings must be a JSON object"))?;
+            options.insert("editor.defaultFormatter".to_owned(), formatter.into());
+            options.insert("editor.formatOnSave".to_owned(), Value::Bool(true));
+        }
     }
     let associations = settings
         .entry("files.associations")
@@ -133,27 +165,41 @@ mod tests {
     }
 
     #[test]
-    fn dprint_is_the_default_formatter_on_save() -> Result<()> {
+    fn language_formatters_override_user_defaults_and_keep_other_settings() -> Result<()> {
         let mut settings = json!({
-            "editor.defaultFormatter": "esbenp.prettier-vscode",
-            "[rust]": { "editor.defaultFormatter": "rust-lang.rust-analyzer" },
-            "[toml]": { "editor.defaultFormatter": "example.formatter", "editor.tabSize": 4 }
+            "[html]": { "editor.defaultFormatter": "esbenp.prettier-vscode", "editor.tabSize": 4 },
+            "[toml]": { "editor.formatOnSave": false, "editor.tabSize": 2 },
+            "[python]": { "editor.defaultFormatter": "example.formatter" }
         });
-        set_dprint_format_on_save(&mut settings)?;
-        assert_eq!(settings["editor.defaultFormatter"], "dprint.dprint");
-        assert_eq!(settings["editor.formatOnSave"], true);
-        assert_eq!(settings["[toml]"], json!({ "editor.tabSize": 4 }));
-        assert_eq!(
-            settings["[rust]"]["editor.defaultFormatter"],
-            "rust-lang.rust-analyzer"
-        );
+        set_format_on_save(&mut settings)?;
+        for language in DPRINT_LANGUAGES {
+            let options = &settings[format!("[{language}]")];
+            assert_eq!(options["editor.defaultFormatter"], "dprint.dprint");
+            assert_eq!(options["editor.formatOnSave"], true);
+        }
+        assert_eq!(settings["[html]"]["editor.tabSize"], 4);
+        assert_eq!(settings["[toml]"]["editor.tabSize"], 2);
+        for (language, formatter) in [
+            ("java", "xaver.clang-format"),
+            ("rust", "rust-lang.rust-analyzer"),
+            ("swift", "swiftlang.swift-vscode"),
+            ("python", "example.formatter"),
+        ] {
+            assert_eq!(
+                settings[format!("[{language}]")]["editor.defaultFormatter"],
+                formatter
+            );
+        }
+        let configured = settings.clone();
+        set_format_on_save(&mut settings)?;
+        assert_eq!(settings, configured);
         Ok(())
     }
 
     #[test]
     fn xml_file_associations_keep_other_associations() -> Result<()> {
         let mut settings = json!({ "files.associations": { "*.inc": "nasm" } });
-        set_dprint_format_on_save(&mut settings)?;
+        set_format_on_save(&mut settings)?;
         assert_eq!(
             settings["files.associations"],
             json!({
