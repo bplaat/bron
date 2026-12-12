@@ -1770,6 +1770,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "web-time"
+version = "1.1.0+patch"
+dependencies = [
+ "web-sys",
+]
+
+[[package]]
 name = "webpki-roots"
 version = "1.0.12"
 source = "registry+https://github.com/rust-lang/crates.io-index"
