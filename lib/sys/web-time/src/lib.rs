@@ -12,17 +12,23 @@ pub use std::time::{Instant, SystemTime, SystemTimeError, UNIX_EPOCH};
 #[cfg(target_family = "wasm")]
 pub use web::{Instant, SystemTime, SystemTimeError, UNIX_EPOCH};
 
-// std has no clocks on the web, the page has `performance.now()` and its time origin.
+// std has no clocks on the web, the page has the monotonic `performance.now()` and the wall
+// clock `Date.now()`.
 #[cfg(target_family = "wasm")]
 mod web {
     use std::ops::{Add, Sub};
     use std::time::Duration;
 
+    use web_sys::Performance;
+
+    thread_local! {
+        static PERFORMANCE: Option<Performance> =
+            web_sys::window().and_then(|window| window.performance());
+    }
+
     /// Milliseconds since the time origin of the page.
     fn now() -> f64 {
-        web_sys::window()
-            .and_then(|window| window.performance())
-            .map_or(0.0, |performance| performance.now())
+        PERFORMANCE.with(|performance| performance.as_ref().map_or(0.0, Performance::now))
     }
 
     fn milliseconds(milliseconds: f64) -> Duration {
@@ -85,12 +91,9 @@ mod web {
     }
 
     impl SystemTime {
-        /// The current time, the time origin of the page plus the time since.
+        /// The current time, which unlike the monotonic clock keeps up while the device sleeps.
         pub fn now() -> Self {
-            let origin = web_sys::window()
-                .and_then(|window| window.performance())
-                .map_or(0.0, |performance| performance.time_origin());
-            Self(milliseconds(origin + now()))
+            Self(milliseconds(js_sys::Date::now()))
         }
 
         /// The time from an earlier time to this one.

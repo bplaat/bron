@@ -1785,6 +1785,7 @@ dependencies = [
 name = "web-time"
 version = "1.1.0+patch"
 dependencies = [
+ "js-sys",
  "web-sys",
 ]
 
