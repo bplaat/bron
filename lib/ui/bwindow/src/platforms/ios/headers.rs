@@ -69,6 +69,9 @@ unsafe impl Encode for UIEdgeInsets {
 
 pub(crate) const NS_UTF8_STRING_ENCODING: u64 = 4;
 
+pub(crate) const UI_GESTURE_RECOGNIZER_STATE_BEGAN: isize = 1;
+pub(crate) const UI_GESTURE_RECOGNIZER_STATE_CHANGED: isize = 2;
+
 #[repr(transparent)]
 pub(crate) struct NSString(Retained<Object>);
 

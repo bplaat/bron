@@ -57,6 +57,16 @@ define_class!(
             super::window::connect_scene(scene);
         }
 
+        #[unsafe(method(sceneDidBecomeActive:))]
+        fn _scene_did_become_active(&self, _: *mut Object) {
+            super::window::scene_active_changed(true);
+        }
+
+        #[unsafe(method(sceneWillResignActive:))]
+        fn _scene_will_resign_active(&self, _: *mut Object) {
+            super::window::scene_active_changed(false);
+        }
+
         #[unsafe(method(sceneDidDisconnect:))]
         fn _scene_did_disconnect(&self, _: *mut Object) {
             super::window::disconnect_scene();

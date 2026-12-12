@@ -103,7 +103,8 @@ event_loop.run(|event| {
 
 Set the cursor over the window content with `window.set_cursor(CursorIcon::Pointer)`.
 `Progress` shows the arrow on macOS, which has no public busy cursor. Cursors are ignored
-on touch screens and over a web view, which shows its own cursors.
+on iOS and Android, which have no cursor shapes, and over a web view, which shows its own
+cursors.
 
 ## Redrawing
 
@@ -157,7 +158,9 @@ and let backgrounds fill the window. Changes, like rotating the device, send
 
 One window per app. It fills the screen, so size, position and resizing options are ignored.
 The safe area is the view's `safeAreaInsets`. Menus and file drops are ignored, the `dialog`
-feature is not supported, and touches are delivered as touch events.
+feature is not supported, and touches are delivered as touch events, also the clicks of a
+mouse or trackpad, whose hover reports `MouseMove` / `MouseLeave`. A hardware keyboard reports
+`KeyDown` / `KeyUp` without repeats. `Focus` / `Blur` follow the active state of the scene.
 
 ## Linux
 

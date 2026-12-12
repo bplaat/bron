@@ -137,6 +137,17 @@ pub(super) fn connect_scene(scene: *mut Object) {
     }
 }
 
+/// Report the focus of the window when its scene becomes active or inactive.
+pub(super) fn scene_active_changed(active: bool) {
+    if let Some(controller) = CONTROLLER.with_borrow(Clone::clone) {
+        controller.ivars().host.event_sender().send(if active {
+            WindowEvent::Focus
+        } else {
+            WindowEvent::Blur
+        });
+    }
+}
+
 /// Release the UIWindow of a disconnected scene, the controller moves to the next scene.
 pub(super) fn disconnect_scene() {
     SCENE.set(null_mut());
@@ -151,6 +162,9 @@ fn show_window(scene: *mut Object, controller: &WindowViewController) {
         let window: Retained<Object> = msg_send![window, initWithWindowScene:scene];
         let _: () = msg_send![&window, setRootViewController:controller];
         let _: () = msg_send![&window, makeKeyAndVisible];
+        // The content view receives the keys of a hardware keyboard.
+        let view: *mut Object = msg_send![controller, view];
+        let _: Bool = msg_send![view, becomeFirstResponder];
         window
     };
     controller.ivars().window.replace(Some(window));
