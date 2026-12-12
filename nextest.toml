@@ -2,5 +2,10 @@
 fail-fast = false
 retries = 0
 
+# Start the slowest tests first
+[[profile.default.overrides]]
+filter = "package(bob) | test(=ui)"
+priority = 100
+
 [profile.ci]
 junit = { path = "junit.xml" }

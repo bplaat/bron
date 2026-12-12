@@ -99,14 +99,26 @@ web-time = { path = "lib/sys/web-time" }
 winresource = { path = "lib/build/winresource" }
 zip = { path = "lib/data/zip" }
 
-[profile.release]
-opt-level = "z"
-lto = "thin"
-strip = true
-panic = "abort"
-overflow-checks = false
+# Profile dev
+[profile.dev.package.deflate]
+opt-level = 3
 
-# Fast fuzzing that still catches overflows and debug assertions, and unwinds panics
+[profile.dev.package.digest]
+opt-level = 3
+
+[profile.dev.package.hmac]
+opt-level = 3
+
+[profile.dev.package.image]
+opt-level = 3
+
+[profile.dev.package.pbkdf2]
+opt-level = 3
+
+[profile.dev.package.sha2]
+opt-level = 3
+
+# Profile fuzz
 [profile.fuzz]
 inherits = "release"
 opt-level = 3
@@ -116,6 +128,14 @@ debug = "line-tables-only"
 panic = "unwind"
 debug-assertions = true
 overflow-checks = true
+
+# Profile release
+[profile.release]
+opt-level = "z"
+lto = "thin"
+strip = true
+panic = "abort"
+overflow-checks = false
 
 [profile.release.package.base64]
 opt-level = 3
