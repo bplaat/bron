@@ -68,12 +68,13 @@ for (const name of BACKENDS) {
                     gpu.d3d.surfaces.gpuTexture(surface);
                     backend.write(surface, 0, 0, pixels, width, height);
                     surface.gpuNewer = true;
-                    const sample = async (x: number, y: number) => {
+                    // Copies the next presented frame, in that frame as a WebGPU canvas is cleared after it's shown
+                    const nextFrame = async () => {
                         await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
                         const canvas = screen.lastElementChild as HTMLCanvasElement;
                         const dest = document.createElement('canvas').getContext('2d')!;
                         dest.drawImage(canvas, 0, 0);
-                        return [...dest.getImageData(x, y, 1, 1).data];
+                        return (x: number, y: number) => [...dest.getImageData(x, y, 1, 1).data];
                     };
                     const blit = [
                         p.GPU_OP_D3D_PRESENT_BLT,
@@ -126,9 +127,10 @@ for (const name of BACKENDS) {
                             reads: gpu.readbacks,
                         };
                     }
-                    const top = await sample(3, 1);
-                    const bottom = await sample(3, 6);
-                    const clipped = await sample(0, 1);
+                    const shown = await nextFrame();
+                    const top = shown(3, 1);
+                    const bottom = shown(3, 6);
+                    const clipped = shown(0, 1);
                     const readsBeforeLock = gpu.readbacks;
                     send([p.GPU_OP_D3D_ACCESS, 0, pitch, 0, 0, height, pitch]);
                     const fence = command[p.D3D_ACCESS_FENCE];
@@ -136,7 +138,7 @@ for (const name of BACKENDS) {
                     const fromVram = vga.svga_memory[(3 * bpp) / 8 + (bpp === 16 ? 1 : 2)];
                     const flip = send([p.GPU_OP_D3D_PRESENT, source]);
                     vga.svga_offset = source / (bpp / 8);
-                    const flipped = await sample(0, 6);
+                    const flipped = (await nextFrame())(0, 6);
                     return {
                         direct: true,
                         status,

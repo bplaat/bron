@@ -35,8 +35,13 @@ export default defineConfig({
     projects: [
         {
             name: 'chromium',
-            // WebGPU without a GPU too, with SwiftShader
-            use: { ...devices['Desktop Chrome'], launchOptions: { args: ['--enable-unsafe-webgpu'] } },
+            // On macOS the full Chromium renders on the GPU, ten times faster than its headless shell,
+            // elsewhere WebGPU runs without a GPU too, with SwiftShader
+            use: {
+                ...devices['Desktop Chrome'],
+                channel: process.platform === 'darwin' ? 'chromium' : undefined,
+                launchOptions: { args: ['--enable-unsafe-webgpu'] },
+            },
         },
         {
             name: 'firefox',
