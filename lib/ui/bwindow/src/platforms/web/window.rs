@@ -16,7 +16,7 @@ use super::{Listener, input, page};
 use crate::content::ContentHost;
 use crate::{
     CursorIcon, LogicalInsets, LogicalPoint, LogicalSize, NativeContentHandle, NativeWindowHandle,
-    Theme, WindowBuilder, WindowEvent,
+    PointerLockError, Theme, WindowBuilder, WindowEvent,
 };
 
 // JavaScript can't read the safe area of the page, outside the notch and rounded corners,
@@ -168,9 +168,20 @@ impl WindowState {
         self.listen(&page, "blur", |window, _: Event| {
             window.focus_changed(false)
         });
-        self.listen(&document(), "visibilitychange", |window, _: Event| {
-            let document = document();
+        let document = document();
+        self.listen(&document, "visibilitychange", |window, _: Event| {
+            let document = self::document();
             window.focus_changed(!document.hidden() && document.has_focus().unwrap_or(false));
+        });
+        // The browser grants the lock later, or releases it on its own like with Escape.
+        self.listen(&document, "pointerlockchange", |window, _: Event| {
+            let locked = self::document()
+                .pointer_lock_element()
+                .is_some_and(|element| element.is_same_node(Some(&window.canvas)));
+            window.host.set_pointer_locked(locked);
+        });
+        self.listen(&document, "pointerlockerror", |window, _: Event| {
+            window.host.set_pointer_locked(false);
         });
         if let Ok(Some(query)) = page.match_media("(prefers-color-scheme: dark)") {
             self.listen(&query, "change", |window, _: Event| {
@@ -324,5 +335,16 @@ impl crate::WindowInterface for PlatformWindow {
             CursorIcon::Progress => "progress",
         };
         let _ = self.state.canvas.style().set_property("cursor", cursor);
+    }
+
+    /// The browser only locks the pointer during a user gesture like a click, a refused
+    /// request releases the lock again with `PointerLockChange`.
+    fn request_pointer_lock(&mut self) -> Result<(), PointerLockError> {
+        self.state.canvas.request_pointer_lock();
+        Ok(())
+    }
+
+    fn exit_pointer_lock(&mut self) {
+        document().exit_pointer_lock();
     }
 }

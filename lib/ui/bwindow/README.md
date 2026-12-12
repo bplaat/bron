@@ -88,7 +88,8 @@ event_loop.run(|event| {
 - `MouseMove::movement` is the relative motion, like `movementX`/`movementY`.
 - `window.request_pointer_lock()` hides and locks the pointer, like `requestPointerLock()`,
   it is released with `window.exit_pointer_lock()` and `window.pointer_locked()` queries
-  it. Lock changes send `PointerLockChange`. Touch screens have no pointer to lock.
+  it. Lock changes send `PointerLockChange`, also when the system releases the lock. The web
+  only locks during a user gesture like a click. Touch screens have no pointer to lock.
 - Wheel deltas are in pixels or lines; positive values scroll right/down.
 - iOS and Android report every changed finger with a stable `Touch::identifier`.
   The first finger also emulates a mouse. Call `TouchEvent::prevent_default()` on
