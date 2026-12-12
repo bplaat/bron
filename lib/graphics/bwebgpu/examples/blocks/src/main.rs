@@ -7,13 +7,14 @@
 //! Renders a 64x64x64 blocks diorama with bwebgpu.
 
 use std::num::NonZeroU64;
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::time::Duration;
 
 use bcanvas::{Color, OffscreenCanvas, TextAlign, TextBaseline};
 use bwindow::{
     CursorIcon, Event, EventLoop, KeyCode, LogicalInsets, LogicalSize, Theme, WindowBuilder,
     WindowEvent,
 };
+use web_time::{Instant, SystemTime, UNIX_EPOCH};
 
 mod world;
 

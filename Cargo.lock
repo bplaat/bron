@@ -506,6 +506,7 @@ dependencies = [
  "bwindow",
  "image",
  "rust-embed",
+ "web-time",
 ]
 
 [[package]]
@@ -517,6 +518,7 @@ dependencies = [
  "bwebgpu-shader-build",
  "bwindow",
  "image",
+ "web-time",
 ]
 
 [[package]]

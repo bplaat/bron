@@ -14,6 +14,7 @@ bcanvas = { path = "../../../bcanvas" }
 bwebgpu = { path = "../.." }
 bwindow = { path = "../../../../ui/bwindow", default-features = false }
 image = { path = "../../../image", default-features = false, features = ["jpeg"] }
+web-time = "1.1"
 
 [build-dependencies]
 bwebgpu-shader-build = { path = "../../../bwebgpu-shader-build" }

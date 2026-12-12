@@ -6,12 +6,13 @@
 
 //! Draws a rotating textured cube with bwebgpu and bwindow.
 
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use bcanvas::{Color, OffscreenCanvas, TextAlign, TextBaseline};
 use bwindow::{
     Event, EventLoop, KeyCode, LogicalInsets, LogicalSize, Theme, WindowBuilder, WindowEvent,
 };
+use web_time::Instant;
 
 const BACKGROUND_COLOR: u32 = 0x000000;
 

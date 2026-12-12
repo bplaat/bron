@@ -15,6 +15,7 @@ bwebgpu = { path = "../.." }
 bwindow = { path = "../../../../ui/bwindow", default-features = false }
 image = { path = "../../../image", default-features = false, features = ["png"] }
 rust-embed = "8.14"
+web-time = "1.1"
 
 [build-dependencies]
 bwebgpu-shader-build = { path = "../../../bwebgpu-shader-build" }
