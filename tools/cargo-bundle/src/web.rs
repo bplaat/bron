@@ -90,10 +90,17 @@ pub(crate) fn bundle(args: &Args, target_dir: &str, manifest: &Manifest) {
             .success(),
         "Failed to bundle web bindings"
     );
-    fs::rename(
-        format!("{bindings}/{bindgen_wasm}"),
-        format!("{output}/{wasm}"),
-    )
-    .expect("Failed to move WebAssembly");
+    // Optimize for size with the features wasm-bindgen kept, then drop that section.
+    assert!(
+        Command::new("wasm-opt")
+            .args(["-Os", "--strip-target-features"])
+            .arg(format!("{bindings}/{bindgen_wasm}"))
+            .arg("-o")
+            .arg(format!("{output}/{wasm}"))
+            .status()
+            .expect("Failed to run wasm-opt")
+            .success(),
+        "Failed to optimize WebAssembly"
+    );
     remove_path_if_exists(&bindings);
 }

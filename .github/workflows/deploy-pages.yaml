@@ -60,6 +60,11 @@ jobs:
         run: |
           curl -L --proto '=https' --tlsv1.2 -sSf https://raw.githubusercontent.com/cargo-bins/cargo-binstall/main/install-from-binstall-release.sh | bash
           cargo binstall -y --locked wasm-bindgen-cli --version "$WASM_BINDGEN_VERSION"
+      # wasm-opt reads the allowed features from the Wasm file, so any recent Binaryen works
+      - name: Install wasm-opt
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y binaryen
       - name: Build pages
         run: cargo xtask build-pages
       - name: Upload pages

@@ -196,9 +196,9 @@ The bundler:
 
 ### Web
 
-Install the `wasm32-unknown-unknown` target and a `wasm-bindgen-cli` version matching
-the workspace lockfile. From the workspace root, install the npm dependencies and build
-a single app with the local plugin.
+Install the `wasm32-unknown-unknown` target, a `wasm-bindgen-cli` version matching
+the workspace lockfile and Binaryen for `wasm-opt`. From the workspace root, install the
+npm dependencies and build a single app with the local plugin.
 
 ```sh
 npm ci
@@ -207,7 +207,7 @@ cargo run --release -p cargo-bundle -- bundle --web -p games/frogger
 
 With the plugin installed, the equivalent command is `cargo bundle --web -p games/frogger`.
 The workspace's esbuild bundles the wasm-bindgen glue and snippets into one minified
-ES module alongside the Wasm file.
+ES module alongside the Wasm file, which `wasm-opt -Os` optimizes for size.
 
 Serve `target/bundle/frogger/web/` over HTTP. The bundler copies static files from
 `meta/web/`, which must contain an `index.html` that imports `./<package>.js`.
