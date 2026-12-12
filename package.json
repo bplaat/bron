@@ -8,5 +8,8 @@
     ],
     "devDependencies": {
         "esbuild": "0.28.2"
+    },
+    "overrides": {
+        "css-select": "^7.0.0"
     }
 }
