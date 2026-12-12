@@ -1,6 +1,7 @@
 [package]
 name = "simple-useragent"
 version = "0.1.4"
+description = "A simple user agent parser library based on the uap-core regexes"
 authors.workspace = true
 categories = ["parser-implementations", "web-programming"]
 edition = "2021"
@@ -9,7 +10,6 @@ keywords = ["useragent", "user-agent", "user-agent-parser", "uap", "uap-core"]
 license.workspace = true
 repository.workspace = true
 rust-version = "1.85"
-description = "A simple user agent parser library based on the uap-core regexes"
 
 [lints]
 workspace = true

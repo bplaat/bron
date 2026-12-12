@@ -114,8 +114,8 @@ members   =   ["a"]
 [|[package]
 name = "a"
 version = "0.1.0"
-edition = "2021"
-description = "b"|]
+description = "b"
+edition = "2021"|]
 
 [dependencies]
 b   =   "1"
@@ -145,11 +145,11 @@ edition   =   "2021"
 [dependencies]
 b   =   "1"
 
-== should not move the description of a package to the end when what it would pass is not touched ==
+== should not move the description before edition when what it would pass is not touched ==
 [package]
 name   =   "a"
+edition   =   "2021"
 [|description   =   "b"|]
-edition   =   "2021"
 
 [dependencies]
 b   =   "1"
@@ -157,17 +157,17 @@ b   =   "1"
 [expect]
 [package]
 name   =   "a"
+edition   =   "2021"
 [|description = "b"|]
-edition   =   "2021"
 
 [dependencies]
 b   =   "1"
 
-== should move the description of a package to the end when what it passes is touched ==
+== should move the description before edition when what it passes is touched ==
 [package]
 name   =   "a"
-[|description   =   "b"
-edition   =   "2021"|]
+[|edition   =   "2021"
+description   =   "b"|]
 
 [dependencies]
 b   =   "1"
@@ -175,8 +175,8 @@ b   =   "1"
 [expect]
 [package]
 name   =   "a"
-[|edition = "2021"
-description = "b"|]
+[|description = "b"
+edition = "2021"|]
 
 [dependencies]
 b   =   "1"

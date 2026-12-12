@@ -9,8 +9,7 @@ additional `Cargo.toml` conventions:
   A file with a table header key that contains an escape keeps its table order.
 - Sort the entries of every dependencies table, including `build-dependencies`, `workspace.dependencies` and
   the target specific ones
-- Order the `package` and `workspace.package` keys as `name`, `version`, the others alphabetically and
-  `description` last
+- Order the `package` and `workspace.package` keys as `name`, `version`, `description`, then the remaining keys alphabetically
 - Sort the `workspace` `members` array
 
 It also keeps a blank line between an empty table and the comment introducing the next table.

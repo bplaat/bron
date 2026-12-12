@@ -177,8 +177,8 @@ fn package_entry_sort_key<'a>(entry: &'a Entry<'_>) -> (u8, &'a str) {
     let rank = match name {
         "name" => 0,
         "version" => 1,
-        "description" => 3,
-        _ => 2,
+        "description" => 2,
+        _ => 3,
     };
     (rank, name)
 }
