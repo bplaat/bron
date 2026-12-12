@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: MIT
  */
 
-//! The web platform: every window is a canvas that fills the page.
+//! The web platform: one window, a canvas that fills the page.
 
 use wasm_bindgen::JsCast;
 use wasm_bindgen::closure::Closure;

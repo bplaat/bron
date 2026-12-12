@@ -19,10 +19,6 @@ use crate::{
     Theme, WindowBuilder, WindowEvent,
 };
 
-thread_local! {
-    static NEXT_CANVAS: Cell<u32> = const { Cell::new(0) };
-}
-
 // JavaScript can't read the safe area of the page, outside the notch and rounded corners,
 // so the canvas resolves its top, right, bottom and left insets into a custom property.
 const CANVAS_STYLE: &str = "position:fixed;inset:0;width:100%;height:100%;display:block;\
@@ -34,6 +30,11 @@ fn document() -> Document {
     page().document().expect("a document")
 }
 
+thread_local! {
+    // The canvas of the one window of the page, while it is open
+    static CANVAS: RefCell<Option<HtmlCanvasElement>> = const { RefCell::new(None) };
+}
+
 fn create_canvas(document: &Document) -> HtmlCanvasElement {
     let canvas = document.create_element("canvas").expect("a canvas");
     let _ = canvas.set_attribute("style", CANVAS_STYLE);
@@ -41,16 +42,9 @@ fn create_canvas(document: &Document) -> HtmlCanvasElement {
     canvas.unchecked_into()
 }
 
-fn canvas_id(number: u32) -> String {
-    format!("bwindow-{number}")
-}
-
-/// The canvas of a window by its number.
-pub(crate) fn canvas(number: u32) -> Option<HtmlCanvasElement> {
-    document()
-        .get_element_by_id(&canvas_id(number))?
-        .dyn_into()
-        .ok()
+/// The canvas of the window, while it is open.
+pub(crate) fn canvas() -> Option<HtmlCanvasElement> {
+    CANVAS.with_borrow(Clone::clone)
 }
 
 fn css_color(color: u32) -> String {
@@ -229,14 +223,14 @@ impl PlatformWindow {
         self.window_id
     }
 
-    /// Windows always fill the page, so size, position and resizing options are ignored.
+    /// The window fills the page, so size, position and resizing options are ignored.
     pub(crate) fn new(builder: &WindowBuilder, host: Rc<ContentHost>) -> Self {
+        assert!(canvas().is_none(), "the web supports only one open window");
         let document = document();
-        let number = NEXT_CANVAS.replace(NEXT_CANVAS.get() + 1);
         let canvas = create_canvas(&document);
-        canvas.set_id(&canvas_id(number));
-        host.set_handle(NativeWindowHandle::Web(number));
-        host.set_content(NativeContentHandle::Web(number));
+        CANVAS.set(Some(canvas.clone()));
+        host.set_handle(NativeWindowHandle::Web);
+        host.set_content(NativeContentHandle::Web);
         let state = Rc::new(WindowState {
             host,
             canvas,
@@ -268,6 +262,7 @@ impl crate::WindowInterface for PlatformWindow {
     fn close(&mut self) {
         self.state.listeners.take();
         self.state.canvas.remove();
+        CANVAS.take();
     }
 
     fn set_title(&mut self, title: impl AsRef<str>) {

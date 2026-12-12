@@ -23,8 +23,8 @@ pub enum NativeWindowHandle {
     Gtk(*mut c_void),
     /// A JNI global reference to the `android.app.NativeActivity`.
     Android(*mut c_void),
-    /// The number of the `HTMLCanvasElement` that is the window.
-    Web(u32),
+    /// The `HTMLCanvasElement` that is the one window of the page.
+    Web,
 }
 
 /// The native content host that renderers draw into. The window owns it, delivers its
@@ -43,19 +43,19 @@ pub enum NativeContentHandle {
     /// A JNI global reference to the `android.app.NativeActivity`, whose window surface
     /// renderers draw into.
     Android(*mut c_void),
-    /// The number of the `HTMLCanvasElement` that renderers draw into, see
+    /// The `HTMLCanvasElement` that renderers draw into, see
     /// [`NativeContentHandle::web_canvas`].
-    Web(u32),
+    Web,
 }
 
 #[cfg(target_family = "wasm")]
 impl NativeContentHandle {
     /// The canvas element of a web content handle, while its window is open.
     pub fn web_canvas(self) -> Option<web_sys::HtmlCanvasElement> {
-        let Self::Web(number) = self else {
+        let Self::Web = self else {
             return None;
         };
-        crate::platforms::web::canvas(number)
+        crate::platforms::web::canvas()
     }
 }
 

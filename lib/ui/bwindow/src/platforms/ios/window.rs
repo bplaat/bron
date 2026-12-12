@@ -22,9 +22,9 @@ const UI_USER_INTERFACE_STYLE_LIGHT: isize = 1;
 const UI_USER_INTERFACE_STYLE_DARK: isize = 2;
 
 thread_local! {
-    // The connected scene and the open windows, which get a UIWindow while a scene is connected
+    // The connected scene and the one open window, which gets a UIWindow while a scene is connected
     static SCENE: Cell<*mut Object> = const { Cell::new(null_mut()) };
-    static CONTROLLERS: RefCell<Vec<Retained<WindowViewController>>> = const { RefCell::new(Vec::new()) };
+    static CONTROLLER: RefCell<Option<Retained<WindowViewController>>> = const { RefCell::new(None) };
 }
 
 // MARK: WindowViewController
@@ -129,18 +129,18 @@ impl WindowViewController {
     }
 }
 
-/// Show the open windows when UIKit connects the app's scene, also after a reconnect.
+/// Show the open window when UIKit connects the app's scene, also after a reconnect.
 pub(super) fn connect_scene(scene: *mut Object) {
     SCENE.set(scene);
-    for controller in CONTROLLERS.with_borrow(Clone::clone) {
+    if let Some(controller) = CONTROLLER.with_borrow(Clone::clone) {
         show_window(scene, &controller);
     }
 }
 
-/// Release the UIWindows of a disconnected scene, the controllers move to the next scene.
+/// Release the UIWindow of a disconnected scene, the controller moves to the next scene.
 pub(super) fn disconnect_scene() {
     SCENE.set(null_mut());
-    for controller in CONTROLLERS.with_borrow(Clone::clone) {
+    if let Some(controller) = CONTROLLER.with_borrow(Clone::clone) {
         controller.ivars().window.take();
     }
 }
@@ -191,8 +191,12 @@ impl PlatformWindow {
         self.0.window_id
     }
 
-    /// Windows always fill the screen, so size, position and resizing options are ignored.
+    /// The window fills the screen, so size, position and resizing options are ignored.
     pub(crate) fn new(builder: &WindowBuilder, host: Rc<ContentHost>) -> Self {
+        assert!(
+            CONTROLLER.with_borrow(Option::is_none),
+            "iOS supports only one open window"
+        );
         let controller: Allocated<WindowViewController> =
             unsafe { msg_send![WindowViewController::class(), alloc] };
         let controller: Retained<WindowViewController> = unsafe {
@@ -226,7 +230,7 @@ impl PlatformWindow {
         let scale: f64 = unsafe { msg_send![screen, scale] };
         host.scale_factor_changed(scale as f32);
 
-        CONTROLLERS.with_borrow_mut(|controllers| controllers.push(controller.clone()));
+        CONTROLLER.set(Some(controller.clone()));
         let scene = SCENE.get();
         if !scene.is_null() {
             show_window(scene, &controller);
@@ -243,9 +247,7 @@ impl crate::WindowInterface for PlatformWindow {
         if let Some(window) = self.0.controller.ivars().window.take() {
             let _: () = unsafe { msg_send![&window, setHidden:Bool::YES] };
         }
-        CONTROLLERS.with_borrow_mut(|controllers| {
-            controllers.retain(|controller| controller.as_ptr() != self.0.controller.as_ptr());
-        });
+        CONTROLLER.take();
     }
 
     fn set_title(&mut self, title: impl AsRef<str>) {

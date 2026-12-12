@@ -25,7 +25,7 @@ struct Frames {
 
 impl FrameSource {
     pub(crate) fn new(handle: NativeWindowHandle, host: Weak<ContentHost>) -> Option<Self> {
-        let NativeWindowHandle::Web(_) = handle else {
+        let NativeWindowHandle::Web = handle else {
             return None;
         };
         Some(Self(Rc::new_cyclic(|frames: &Weak<Frames>| {

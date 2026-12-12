@@ -153,9 +153,9 @@ and let backgrounds fill the window. Changes, like rotating the device, send
 
 ## iOS
 
-Windows always fill the screen, so size, position and resizing options are ignored. The safe
-area is the view's `safeAreaInsets`. Menus and file drops are ignored, the `dialog` feature is
-not supported, and touches are delivered as touch events.
+One window per app. It fills the screen, so size, position and resizing options are ignored.
+The safe area is the view's `safeAreaInsets`. Menus and file drops are ignored, the `dialog`
+feature is not supported, and touches are delivered as touch events.
 
 ## Linux
 
@@ -200,6 +200,13 @@ in the framework `android.app.NativeActivity`, so the APK needs no Java code. An
 - Debug builds write panics to logcat with the binary name as tag. Panics in release builds,
   stdout, and stderr are discarded.
 - The `dialog`, `file_drop`, `menu`, and `progress_bar` features are unsupported.
+
+## Web
+
+One window per page, a canvas that fills it, so size, position and resizing options are
+ignored. The title is the document title and the background color also colors the browser
+toolbar. `NativeContentHandle::web_canvas` returns the canvas. Close requests, menus, file
+drops and the `dialog` feature are not supported.
 
 ## License
 
