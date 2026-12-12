@@ -86,26 +86,43 @@ function pixel(
     palette: Uint8Array | null,
     paletteAlpha = false,
 ) {
-    let [b, g, r, a] = [0, 0, 0, 255];
+    let b = 0;
+    let g = 0;
+    let r = 0;
+    let a = 255;
     switch (format) {
         case GPU_FORMAT_P8:
-            if (palette) [b, g, r] = palette.subarray(value * 4, value * 4 + 3);
-            if (palette && paletteAlpha) a = palette[value * 4 + 3];
+            if (palette) {
+                const entry = value * 4;
+                b = palette[entry];
+                g = palette[entry + 1];
+                r = palette[entry + 2];
+                if (paletteAlpha) a = palette[entry + 3];
+            }
             break;
         case GPU_FORMAT_RGB565:
-            [r, g, b] = [expand5(value >> 11), expand6((value >> 5) & 63), expand5(value & 31)];
+            r = expand5(value >> 11);
+            g = expand6((value >> 5) & 63);
+            b = expand5(value & 31);
             break;
         case GPU_FORMAT_XRGB1555:
         case GPU_FORMAT_ARGB1555:
-            [r, g, b] = [expand5((value >> 10) & 31), expand5((value >> 5) & 31), expand5(value & 31)];
+            r = expand5((value >> 10) & 31);
+            g = expand5((value >> 5) & 31);
+            b = expand5(value & 31);
             if (format === GPU_FORMAT_ARGB1555) a = value & 0x8000 ? 255 : 0;
             break;
         case GPU_FORMAT_ARGB4444:
-            [a, r, g, b] = [(value >> 12) * 17, ((value >> 8) & 15) * 17, ((value >> 4) & 15) * 17, (value & 15) * 17];
+            a = (value >> 12) * 17;
+            r = ((value >> 8) & 15) * 17;
+            g = ((value >> 4) & 15) * 17;
+            b = (value & 15) * 17;
             break;
         case GPU_FORMAT_XRGB8888:
         case GPU_FORMAT_ARGB8888:
-            [b, g, r] = [value & 255, (value >> 8) & 255, (value >> 16) & 255];
+            b = value & 255;
+            g = (value >> 8) & 255;
+            r = (value >> 16) & 255;
             if (format === GPU_FORMAT_ARGB8888) a = value >>> 24;
             break;
         case GPU_FORMAT_L8:
@@ -279,7 +296,10 @@ export function encode(
         }
         for (let x = 0; x < width; x++) {
             const at = from + x * 4;
-            const [b, g, r, a] = [src[at], src[at + 1], src[at + 2], src[at + 3]];
+            const b = src[at];
+            const g = src[at + 1];
+            const r = src[at + 2];
+            const a = src[at + 3];
             let value;
             if (format === GPU_FORMAT_RGB565) value = ((r >> 3) << 11) | ((g >> 2) << 5) | (b >> 3);
             else if (format === GPU_FORMAT_ARGB4444)
