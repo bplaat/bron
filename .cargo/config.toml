@@ -27,6 +27,6 @@ rustflags = [
     "-Clink-arg=/DEFAULTLIB:ucrt.lib",
 ]
 
-# The WebGPU bindings of web-sys are unstable.
+# The WebGPU bindings of web-sys are unstable, and every target browser supports SIMD.
 [target.wasm32-unknown-unknown]
-rustflags = ["--cfg=web_sys_unstable_apis"]
+rustflags = ["--cfg=web_sys_unstable_apis", "-Ctarget-feature=+simd128"]

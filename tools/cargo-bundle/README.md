@@ -208,6 +208,8 @@ cargo run --release -p cargo-bundle -- bundle --web -p games/frogger
 With the plugin installed, the equivalent command is `cargo bundle --web -p games/frogger`.
 The workspace's esbuild bundles the wasm-bindgen glue and snippets into one minified
 ES module alongside the Wasm file, which `wasm-opt -Os` optimizes for size.
+The workspace builds Wasm with SIMD (`+simd128`), so the apps need Chrome 91,
+Firefox 89 or Safari 16.4 and newer.
 
 Serve `target/bundle/frogger/web/` over HTTP. The bundler copies static files from
 `meta/web/`, which must contain an `index.html` that imports `./<package>.js`.
