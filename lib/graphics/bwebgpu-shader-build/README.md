@@ -11,7 +11,7 @@ Cargo target, then embeds the target-native output:
 
 Native compilation uses the host platform toolchain; cross-compilation is not
 supported. On macOS, `MACOSX_DEPLOYMENT_TARGET` is forwarded to the Metal
-compiler and changes to it trigger a shader rebuild. iOS uses `IPHONEOS_DEPLOYMENT_TARGET`
+compiler and defaults to 11.0. Changes to it trigger a shader rebuild. iOS uses `IPHONEOS_DEPLOYMENT_TARGET`
 and selects the device or simulator SDK from the Cargo target. Metal libraries contain
 GPU-neutral AIR, so they do not require separate x86_64 and arm64 slices.
 

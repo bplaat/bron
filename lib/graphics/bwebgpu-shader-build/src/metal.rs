@@ -38,11 +38,12 @@ pub(crate) fn compile(source: &Path, air: &Path, library: &Path, target: &str) -
             "-std=macos-metal2.1"
         },
     ]);
-    if let Some(target) = env::var_os(if ios {
-        "IPHONEOS_DEPLOYMENT_TARGET"
+    let deployment = if ios {
+        env::var_os("IPHONEOS_DEPLOYMENT_TARGET")
     } else {
-        "MACOSX_DEPLOYMENT_TARGET"
-    }) {
+        Some(env::var_os("MACOSX_DEPLOYMENT_TARGET").unwrap_or_else(|| OsString::from("11.0")))
+    };
+    if let Some(target) = deployment {
         let mut argument = OsString::from(if ios {
             if simulator {
                 "-mios-simulator-version-min="
