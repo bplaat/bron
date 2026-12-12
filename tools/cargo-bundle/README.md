@@ -1,7 +1,7 @@
 # cargo-bundle
 
-A simple Cargo plugin that builds macOS and iOS app bundles, Windows MSIX packages and Android
-APKs.
+A simple Cargo plugin that builds macOS and iOS app bundles, Windows MSIX packages, Android
+APKs and static websites.
 
 ## Usage
 
@@ -193,6 +193,33 @@ The bundler:
    `mipmap*/ic_launcher` resource becomes the app icon.
 4. Adds the uncompressed native libraries, aligns them to 16 KB pages,
    and signs the APK with `~/.android/debug.keystore`, creating that keystore when missing.
+
+### Web
+
+Install the `wasm32-unknown-unknown` target and a `wasm-bindgen-cli` version matching
+the workspace lockfile. From the workspace root, install the npm dependencies and build
+a single app with the local plugin.
+
+```sh
+npm ci
+cargo run --release -p cargo-bundle -- bundle --web -p games/frogger
+```
+
+With the plugin installed, the equivalent command is `cargo bundle --web -p games/frogger`.
+The workspace's esbuild bundles the wasm-bindgen glue and snippets into one minified
+ES module alongside the Wasm file.
+
+Serve `target/bundle/frogger/web/` over HTTP. The bundler copies static files from
+`meta/web/`, which must contain an `index.html` that imports `./<package>.js`.
+
+```toml
+[package.metadata.bundle.web]
+public_dir = "public" # optional, relative to Cargo.toml, defaults to meta/web
+```
+
+Keep icons and other static files in the public directory. The bundler copies the entire
+directory tree. Use relative links in `index.html` so each bundle can be served from its
+own subdirectory. The GitHub Pages index uses `package.description` from Cargo.toml.
 
 ## License
 

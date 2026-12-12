@@ -9,7 +9,6 @@ use std::io::{BufRead, BufReader, ErrorKind};
 use std::path::{Component, Path};
 use std::process::{Command, Stdio};
 
-#[cfg_attr(not(any(target_os = "macos", windows)), allow(dead_code))]
 pub(crate) fn cargo_build(path: &str) -> Command {
     cargo("build", path, true)
 }
@@ -32,7 +31,7 @@ pub(crate) fn cargo(subcommand: &str, path: &str, release: bool) -> Command {
 }
 
 /// Run a [`cargo`] command, print its diagnostics, and return the path of the executable or
-/// DLL of the Cargo target named `target`, which follows the profile and `CARGO_TARGET_DIR`.
+/// DLL or WebAssembly module of the Cargo target named `target`, which follows the profile and `CARGO_TARGET_DIR`.
 pub(crate) fn cargo_artifact(command: &mut Command, target: &str, failure: &str) -> String {
     let mut child = command
         .stdout(Stdio::piped())
@@ -51,7 +50,7 @@ pub(crate) fn cargo_artifact(command: &mut Command, target: &str, failure: &str)
                 files
                     .iter()
                     .filter_map(serde_json::Value::as_str)
-                    .find(|file| file.ends_with(".dll"))
+                    .find(|file| file.ends_with(".dll") || file.ends_with(".wasm"))
             });
             if let Some(path) = message["executable"].as_str().or(library) {
                 artifact = Some(path.to_string());

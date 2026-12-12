@@ -72,6 +72,13 @@ pub(crate) struct BundleMetadata {
     #[cfg_attr(not(windows), allow(dead_code))]
     pub windows: Option<WindowsMetadata>,
     pub android: Option<AndroidMetadata>,
+    #[serde(default)]
+    pub web: WebMetadata,
+}
+
+#[derive(Clone, Default, Deserialize)]
+pub(crate) struct WebMetadata {
+    pub public_dir: Option<String>,
 }
 
 #[cfg(any(target_os = "macos", test))]

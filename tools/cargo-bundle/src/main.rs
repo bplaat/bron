@@ -18,6 +18,7 @@ mod args;
 mod assets;
 mod manifest;
 mod support;
+mod web;
 #[cfg(any(windows, test))]
 #[cfg_attr(not(windows), allow(dead_code))]
 mod windows;
@@ -45,8 +46,12 @@ fn main() -> ExitCode {
         return ExitCode::SUCCESS;
     }
 
-    if args.ios && args.android {
-        eprintln!("--ios and --android can't be combined");
+    if args.web && (args.run || args.zip || args.dmg) {
+        eprintln!("--web cannot be combined with --run, --zip or --dmg");
+        return ExitCode::FAILURE;
+    }
+    if (args.ios && args.android) || (args.web && (args.ios || args.android)) {
+        eprintln!("Choose only one of --ios, --android or --web");
         return ExitCode::FAILURE;
     }
     if args.run && !args.ios && !args.android && !cfg!(target_os = "macos") {
@@ -77,7 +82,9 @@ fn main() -> ExitCode {
     );
 
     let target_dir = format!("target/bundle/{}", manifest.package.name);
-    if args.android {
+    if args.web {
+        web::bundle(&args, &target_dir, &manifest);
+    } else if args.android {
         android::bundle(&args, &target_dir, &manifest);
     } else {
         #[cfg(target_os = "macos")]
@@ -86,7 +93,7 @@ fn main() -> ExitCode {
         windows::bundle(&args, &target_dir, &manifest);
         #[cfg(not(any(target_os = "macos", windows)))]
         {
-            eprintln!("Only --android bundles are supported on this platform");
+            eprintln!("Only --android and --web bundles are supported on this platform");
             return ExitCode::FAILURE;
         }
     }

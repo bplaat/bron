@@ -5,5 +5,8 @@
         "!apps/web/bassiemusic/web",
         "lib/*/*",
         "lib/*/*/examples/*"
-    ]
+    ],
+    "devDependencies": {
+        "esbuild": "0.28.2"
+    }
 }

@@ -15,6 +15,7 @@ pub(crate) struct Args {
     pub dmg: bool,
     pub ios: bool,
     pub android: bool,
+    pub web: bool,
     pub run: bool,
     pub release: bool,
     pub device: Option<String>,
@@ -30,6 +31,7 @@ impl Default for Args {
             dmg: false,
             ios: false,
             android: false,
+            web: false,
             run: false,
             release: false,
             device: None,
@@ -85,6 +87,10 @@ fn parse(arguments: impl IntoIterator<Item = String>) -> Args {
                 args.help = false;
                 args.android = true;
             }
+            "--web" => {
+                args.help = false;
+                args.web = true;
+            }
             "--run" => {
                 args.help = false;
                 args.run = true;
@@ -116,6 +122,7 @@ Options:
   --dmg                     Also create a DMG installer (macOS)
   --ios                     Build an iOS app instead (macOS)
   --android                 Build an Android APK instead
+  --web                     Build a static website with wasm-bindgen
   --run                     Launch the macOS app, or install and launch on an iOS simulator or the connected Android device
   --device <name-or-UDID>   Select the simulator (with --ios --run)
   --release                 Use release mode with --ios --run or --android --run (default: debug)
@@ -129,6 +136,13 @@ Options:
 #[cfg(test)]
 mod tests {
     use super::parse;
+
+    #[test]
+    fn web_bundle() {
+        let args = parse(["bundle", "--web", "-p", "games/example"].map(str::to_string));
+        assert!(args.web && !args.help && args.release_build());
+        assert_eq!(args.path, "games/example");
+    }
 
     #[test]
     fn simulator_run_options() {
