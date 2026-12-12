@@ -18,10 +18,8 @@ pub(crate) struct Surface {
     canvas: HtmlCanvasElement,
     context: GpuCanvasContext,
     format: Cell<TextureFormat>,
-}
-
-fn page() -> web_sys::Window {
-    web_sys::window().expect("a browser window")
+    // The physical size of the window, which follows its resizes.
+    size: Rc<Cell<(u32, u32)>>,
 }
 
 impl Surface {
@@ -38,21 +36,19 @@ impl Surface {
             .flatten()
             .ok_or_else(|| Error("The canvas has no WebGPU context".into()))?
             .unchecked_into();
+        let size = Rc::new(Cell::new(attachment.web_size()));
+        let resized = size.clone();
+        attachment.on_resize(move |width, height| resized.set((width, height)));
         Ok(Self {
             canvas,
             context,
             format: Cell::new(TextureFormat::Bgra8Unorm),
+            size,
         })
     }
 
     pub(crate) fn size(&self) -> (u32, u32) {
-        // The layout size of the window, as bwindow measures it.
-        let rect = self.canvas.get_bounding_client_rect();
-        let scale = page().device_pixel_ratio() as f32;
-        (
-            (rect.width() as f32 * scale).round() as u32,
-            (rect.height() as f32 * scale).round() as u32,
-        )
+        self.size.get()
     }
 }
 
@@ -72,7 +68,11 @@ impl Context {
 
     /// The canvas format of the browser and its sRGB view.
     pub(crate) fn formats(&self, _: &Surface) -> Result<Vec<TextureFormat>> {
-        let preferred = page().navigator().gpu().get_preferred_canvas_format();
+        let preferred = web_sys::window()
+            .expect("a browser window")
+            .navigator()
+            .gpu()
+            .get_preferred_canvas_format();
         Ok(if preferred == GpuTextureFormat::Rgba8unorm {
             vec![TextureFormat::Rgba8UnormSrgb, TextureFormat::Rgba8Unorm]
         } else {

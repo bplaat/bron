@@ -20,6 +20,7 @@ use crate::CanvasRenderingContext2d;
 // interaction and paces the animation frames.
 struct CanvasData {
     canvas: HtmlCanvasElement,
+    attachment: WindowAttachment,
     sender: WindowEventSender,
     closed: Cell<bool>,
     painting: Cell<bool>,
@@ -44,22 +45,20 @@ impl CanvasData {
         }
     }
 
-    /// Size the backing store to the layout of the canvas and let the window draw a frame.
+    /// Size the backing store to the layout of the window and let the window draw a frame.
     fn paint(&self) {
         self.request.set(None);
         if self.closed.get() || self.painting.replace(true) {
             return;
         }
-        let scale = page().device_pixel_ratio() as f32;
-        // The layout size of the window, as bwindow measures it.
-        let rect = self.canvas.get_bounding_client_rect();
-        let (width, height) = (rect.width() as f32, rect.height() as f32);
-        let mut context = PlatformCanvasContext::new(
-            &self.canvas,
-            (width * scale).round() as u32,
-            (height * scale).round() as u32,
-            scale,
+        let scale = self.attachment.scale_factor();
+        let (physical_width, physical_height) = self.attachment.web_size();
+        let (width, height) = (
+            physical_width as f32 / scale,
+            physical_height as f32 / scale,
         );
+        let mut context =
+            PlatformCanvasContext::new(&self.canvas, physical_width, physical_height, scale);
         context.clear_rect(0.0, 0.0, width, height);
         *self.frame.borrow_mut() =
             Some(CanvasRenderingContext2d::new(context, width, height, scale));
@@ -86,7 +85,6 @@ impl CanvasData {
 
 pub(crate) struct PlatformCanvas {
     data: Rc<CanvasData>,
-    attachment: WindowAttachment,
 }
 
 impl PlatformCanvas {
@@ -94,11 +92,13 @@ impl PlatformCanvas {
         let canvas = unsafe { attachment.content_handle() }
             .and_then(NativeContentHandle::web_canvas)
             .expect("an open web window");
+        let sender = attachment.event_sender();
         let data = Rc::new_cyclic(|data: &Weak<CanvasData>| {
             let data = data.clone();
             CanvasData {
                 canvas,
-                sender: attachment.event_sender(),
+                attachment,
+                sender,
                 closed: Cell::new(false),
                 painting: Cell::new(false),
                 request: Cell::new(None),
@@ -111,19 +111,19 @@ impl PlatformCanvas {
             }
         });
         let redraw = Rc::downgrade(&data);
-        attachment.on_redraw(move || {
+        data.attachment.on_redraw(move || {
             if let Some(data) = redraw.upgrade() {
                 data.request_redraw();
             }
         });
         let close = Rc::downgrade(&data);
-        attachment.on_close(move || {
+        data.attachment.on_close(move || {
             if let Some(data) = close.upgrade() {
                 data.close();
             }
         });
         data.request_redraw();
-        Self { data, attachment }
+        Self { data }
     }
 
     pub(crate) fn request_redraw(&self) {
@@ -131,14 +131,14 @@ impl PlatformCanvas {
     }
 
     pub(crate) fn request_animation_frame(&self) {
-        self.attachment.request_animation_frame();
+        self.data.attachment.request_animation_frame();
     }
 
     pub(crate) fn draw(
         &mut self,
         draw: impl for<'frame> FnOnce(&mut CanvasRenderingContext2d<'frame>),
     ) -> bool {
-        if self.attachment.is_closed() {
+        if self.data.attachment.is_closed() {
             return false;
         }
         let frame = self.data.frame.borrow_mut().take();
@@ -150,7 +150,7 @@ impl PlatformCanvas {
 
 impl Drop for PlatformCanvas {
     fn drop(&mut self) {
-        self.attachment.disconnect();
+        self.data.attachment.disconnect();
         self.data.close();
     }
 }

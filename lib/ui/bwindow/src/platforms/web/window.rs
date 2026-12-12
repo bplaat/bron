@@ -71,6 +71,14 @@ impl Metrics {
         let [top, right, bottom, left] = self.safe_area;
         LogicalInsets::new(top, right, bottom, left)
     }
+
+    /// The size of the backing store of the canvas.
+    fn physical_size(&self) -> (u32, u32) {
+        (
+            (self.width * self.scale).round() as u32,
+            (self.height * self.scale).round() as u32,
+        )
+    }
 }
 
 pub(super) struct WindowState {
@@ -114,10 +122,8 @@ impl WindowState {
             return;
         }
         let scale_changed = self.host.scale_factor_changed(metrics.scale);
-        self.host.resize(
-            (metrics.width * metrics.scale).round() as u32,
-            (metrics.height * metrics.scale).round() as u32,
-        );
+        let (width, height) = metrics.physical_size();
+        self.host.resize(width, height);
         if scale_changed {
             self.send(WindowEvent::ScaleFactorChanged(metrics.scale));
         }
@@ -242,6 +248,8 @@ impl PlatformWindow {
         let metrics = state.metrics();
         state.metrics.set(metrics);
         state.host.scale_factor_changed(metrics.scale);
+        let (width, height) = metrics.physical_size();
+        state.host.resize(width, height);
         state.connect();
         let mut window = Self {
             window_id: builder.window_id,

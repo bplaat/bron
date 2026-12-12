@@ -107,6 +107,9 @@ pub(crate) struct ContentHost {
     background: Cell<Option<u32>>,
     theme: Cell<Option<crate::Theme>>,
     allow_file_drop: bool,
+    // The physical size of the canvas, which the page lays out.
+    #[cfg(target_family = "wasm")]
+    size: Cell<(u32, u32)>,
     resize: RefCell<Option<ResizeHandler>>,
     scale: RefCell<Option<ScaleHandler>>,
     close: RefCell<Option<CloseHandler>>,
@@ -139,6 +142,8 @@ impl ContentHost {
             background: Cell::new(background),
             theme: Cell::new(None),
             allow_file_drop,
+            #[cfg(target_family = "wasm")]
+            size: Cell::new((0, 0)),
             resize: RefCell::new(None),
             scale: RefCell::new(None),
             close: RefCell::new(None),
@@ -291,6 +296,8 @@ impl ContentHost {
         if let Some(view) = self.native_view() {
             crate::platforms::resize_native_view(view, width, height);
         }
+        #[cfg(target_family = "wasm")]
+        self.size.set((width, height));
         let handler = self.resize.borrow().clone();
         if let Some(handler) = handler {
             handler(width, height);
@@ -540,6 +547,12 @@ impl WindowAttachment {
     /// Native pixels per logical pixel of the window content.
     pub fn scale_factor(&self) -> f32 {
         self.0.scale_factor.get()
+    }
+
+    /// The physical size of the canvas of a web window, as the window last laid it out.
+    #[cfg(target_family = "wasm")]
+    pub fn web_size(&self) -> (u32, u32) {
+        self.0.size.get()
     }
 
     /// The window's configured backing color.
