@@ -4,14 +4,15 @@
  * SPDX-License-Identifier: MIT
  */
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 use jni::sys::jint;
 use jni::{JValue, jni_sig, jni_str};
 
 use super::activity::{
-    android_activity, android_with_env, move_task_to_back, set_dark_mode, set_system_bar_appearance,
+    android_activity, android_with_env, move_task_to_back, set_dark_mode, set_pointer_capture,
+    set_system_bar_appearance,
 };
 use super::event_loop::{
     android_density, android_post_local, android_surface, android_window_size, content_size,
@@ -20,13 +21,16 @@ use super::event_loop::{
 use crate::content::ContentHost;
 use crate::{
     AndroidSystemBarIcons, CloseRequest, Event, LogicalInsets, LogicalPoint, LogicalSize,
-    NativeWindowHandle, Theme, WindowBuilder, WindowEvent, WindowId,
+    NativeWindowHandle, PointerLockError, Theme, WindowBuilder, WindowEvent, WindowId,
 };
 
 // An activity hosts exactly one window.
 thread_local! {
     #[allow(clippy::missing_const_for_thread_local, reason = "false positive without native TLS")]
     static WINDOW: RefCell<Option<Rc<ContentHost>>> = const { RefCell::new(None) };
+    // Whether the activity window has focus, which the pointer capture needs.
+    #[allow(clippy::missing_const_for_thread_local, reason = "false positive without native TLS")]
+    static FOCUSED: Cell<bool> = const { Cell::new(false) };
 }
 
 fn current() -> Option<Rc<ContentHost>> {
@@ -43,6 +47,21 @@ fn destroy(host: &ContentHost) {
 pub(super) fn send(event: WindowEvent) {
     if let Some(host) = current() {
         host.event_sender().send(event);
+    }
+}
+
+pub(super) fn focus_changed(focused: bool) {
+    FOCUSED.set(focused);
+    if let Some(host) = current() {
+        // The system releases the pointer capture of a window that loses focus.
+        if !focused {
+            host.set_pointer_locked(false);
+        }
+        host.event_sender().send(if focused {
+            WindowEvent::Focus
+        } else {
+            WindowEvent::Blur
+        });
     }
 }
 
@@ -229,6 +248,20 @@ impl crate::WindowInterface for PlatformWindow {
 
     fn set_theme(&mut self, theme: Theme) {
         set_dark_mode(theme == Theme::Dark);
+    }
+
+    /// Android captures the pointer of the focused window only, it releases the capture
+    /// when the window loses focus.
+    fn request_pointer_lock(&mut self) -> Result<(), PointerLockError> {
+        if !FOCUSED.get() {
+            return Err(PointerLockError("the window has no focus".into()));
+        }
+        set_pointer_capture(true);
+        Ok(())
+    }
+
+    fn exit_pointer_lock(&mut self) {
+        set_pointer_capture(false);
     }
 
     fn set_background_color(&mut self, color: u32) {

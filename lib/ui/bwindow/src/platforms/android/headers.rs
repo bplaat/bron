@@ -108,6 +108,8 @@ pub(crate) const AMOTION_EVENT_AXIS_HSCROLL: i32 = 10;
 pub(crate) const AMOTION_EVENT_TOOL_TYPE_MOUSE: i32 = 3;
 pub(crate) const AINPUT_SOURCE_CLASS_POINTER: i32 = 0x2;
 pub(crate) const AINPUT_SOURCE_MOUSE: i32 = 0x2000 | AINPUT_SOURCE_CLASS_POINTER;
+pub(crate) const AINPUT_SOURCE_CLASS_NAVIGATION: i32 = 0x4;
+pub(crate) const AINPUT_SOURCE_MOUSE_RELATIVE: i32 = 0x20000 | AINPUT_SOURCE_CLASS_NAVIGATION;
 
 #[link(name = "android")]
 unsafe extern "C" {

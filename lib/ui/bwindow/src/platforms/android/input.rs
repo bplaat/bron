@@ -36,13 +36,13 @@ const BUTTONS: [(i32, MouseButton); 5] = [
     (BUTTON_FORWARD, MouseButton::Other(2)),
 ];
 
-/// Translate a masked mouse motion event with its button and meta state, returns the events and
-/// the button state to pass as `previous` with the next event. Every button that changed since
-/// `previous` reports `MouseDown` or `MouseUp`. Scroll axis values are positive to the right and
-/// down.
+/// Translate a masked mouse motion event with its position, relative motion, button and meta
+/// state, returns the events and the button state to pass as `previous` with the next event.
+/// Every button that changed since `previous` reports `MouseDown` or `MouseUp`. Scroll axis
+/// values are positive to the right and down.
 pub(super) fn mouse_events(
     action: i32,
-    position: LogicalPoint,
+    (position, movement): (LogicalPoint, LogicalPoint),
     (buttons, previous): (i32, i32),
     meta_state: i32,
     (scroll_x, scroll_y): (f32, f32),
@@ -57,7 +57,7 @@ pub(super) fn mouse_events(
     let mut events = match action {
         ACTION_DOWN | ACTION_MOVE | ACTION_HOVER_MOVE => vec![WindowEvent::MouseMove {
             position,
-            movement: LogicalPoint::default(),
+            movement,
             modifiers,
         }],
         ACTION_HOVER_EXIT => vec![WindowEvent::MouseLeave],
@@ -307,7 +307,7 @@ mod tests {
     fn mouse_buttons_report_their_changes_with_modifiers() {
         const ACTION_BUTTON_PRESS: i32 = 11;
         const ACTION_BUTTON_RELEASE: i32 = 12;
-        let position = LogicalPoint::new(10.0, 20.0);
+        let position = (LogicalPoint::new(10.0, 20.0), LogicalPoint::default());
         let no_scroll = (0.0, 0.0);
         let (events, state) = mouse_events(ACTION_DOWN, position, (0x1, 0), 0x1000, no_scroll);
         assert_eq!(state, 0x1);
@@ -358,7 +358,7 @@ mod tests {
 
     #[test]
     fn mouse_taps_hover_and_scroll() {
-        let position = LogicalPoint::new(10.0, 20.0);
+        let position = (LogicalPoint::new(10.0, 20.0), LogicalPoint::default());
         let (events, state) = mouse_events(ACTION_DOWN, position, (0, 0), 0, (0.0, 0.0));
         assert_eq!(state, BUTTON_PRIMARY);
         assert!(matches!(
@@ -379,6 +379,18 @@ mod tests {
                 ScrollDelta::Lines(1.0, -2.0),
                 Modifiers::SHIFT
             )]
+        ));
+    }
+
+    #[test]
+    fn captured_mouse_reports_relative_motion() {
+        let position = (LogicalPoint::new(10.0, 20.0), LogicalPoint::new(3.0, -4.0));
+        let (events, _) = mouse_events(ACTION_MOVE, position, (0, 0), 0, (0.0, 0.0));
+        assert!(matches!(
+            events.as_slice(),
+            [WindowEvent::MouseMove { position, movement, .. }]
+                if *position == LogicalPoint::new(10.0, 20.0)
+                    && *movement == LogicalPoint::new(3.0, -4.0)
         ));
     }
 

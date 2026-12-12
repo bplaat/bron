@@ -182,13 +182,7 @@ unsafe extern "C" fn on_destroy(activity: *mut ANativeActivity) {
 }
 
 unsafe extern "C" fn on_window_focus_changed(_: *mut ANativeActivity, focused: c_int) {
-    android_post(move || {
-        window::send(if focused != 0 {
-            crate::WindowEvent::Focus
-        } else {
-            crate::WindowEvent::Blur
-        })
-    });
+    android_post(move || window::focus_changed(focused != 0));
 }
 
 // Native windows and input queues are shared with the Rust main thread, which owns them
@@ -280,6 +274,37 @@ fn binary_name() -> CString {
         .and_then(|file| file.strip_suffix(".so"))
         .unwrap_or(file);
     CString::new(name).unwrap_or_default()
+}
+
+/// Capture or release the pointer of the window, whose mouse then reports relative motion,
+/// callable from every thread.
+pub(super) fn set_pointer_capture(capture: bool) {
+    android_run_on_ui_thread(move || {
+        android_with_env(|env| {
+            let window = env
+                .call_method(
+                    android_activity(),
+                    jni_str!("getWindow"),
+                    jni_sig!("()Landroid/view/Window;"),
+                    &[],
+                )?
+                .l()?;
+            let view = env
+                .call_method(
+                    &window,
+                    jni_str!("getDecorView"),
+                    jni_sig!("()Landroid/view/View;"),
+                    &[],
+                )?
+                .l()?;
+            let method = if capture {
+                jni_str!("requestPointerCapture")
+            } else {
+                jni_str!("releasePointerCapture")
+            };
+            env.call_method(&view, method, jni_sig!("()V"), &[])?.v()
+        });
+    });
 }
 
 /// Force the light or dark theme for this app, callable from every thread.

@@ -427,9 +427,11 @@ unsafe extern "C" fn read_input(_: c_int, _: c_int, _: *mut c_void) -> c_int {
 }
 
 thread_local! {
-    // The button state of the last mouse event, only used on the Rust main thread.
+    // The button state and position of the last mouse event, only used on the Rust main thread.
     #[allow(clippy::missing_const_for_thread_local, reason = "false positive without native TLS")]
     static MOUSE_BUTTONS: Cell<i32> = const { Cell::new(0) };
+    #[allow(clippy::missing_const_for_thread_local, reason = "false positive without native TLS")]
+    static MOUSE_POSITION: Cell<LogicalPoint> = const { Cell::new(LogicalPoint::new(0.0, 0.0)) };
 }
 
 unsafe fn handle_input(event: *mut AInputEvent) -> bool {
@@ -437,8 +439,11 @@ unsafe fn handle_input(event: *mut AInputEvent) -> bool {
         match AInputEvent_getType(event) {
             AINPUT_EVENT_TYPE_MOTION => {
                 let source = AInputEvent_getSource(event);
+                // A captured mouse reports its motion instead of a position.
+                let relative =
+                    source & AINPUT_SOURCE_MOUSE_RELATIVE == AINPUT_SOURCE_MOUSE_RELATIVE;
                 // Joysticks and gamepads move without a pointer on the window
-                if source & AINPUT_SOURCE_CLASS_POINTER == 0 {
+                if source & AINPUT_SOURCE_CLASS_POINTER == 0 && !relative {
                     return false;
                 }
                 let density = android_density();
@@ -447,7 +452,8 @@ unsafe fn handle_input(event: *mut AInputEvent) -> bool {
                     AMotionEvent_getY(event, 0) / density,
                 );
                 // Touchpads report fingers as the tool of their mouse source
-                let mouse = AMotionEvent_getToolType(event, 0) == AMOTION_EVENT_TOOL_TYPE_MOUSE
+                let mouse = relative
+                    || AMotionEvent_getToolType(event, 0) == AMOTION_EVENT_TOOL_TYPE_MOUSE
                     || source & AINPUT_SOURCE_MOUSE == AINPUT_SOURCE_MOUSE;
                 if !mouse {
                     let touches = (0..AMotionEvent_getPointerCount(event))
@@ -470,9 +476,15 @@ unsafe fn handle_input(event: *mut AInputEvent) -> bool {
                     AMotionEvent_getAxisValue(event, AMOTION_EVENT_AXIS_HSCROLL, 0),
                     -AMotionEvent_getAxisValue(event, AMOTION_EVENT_AXIS_VSCROLL, 0),
                 );
+                let (position, movement) = if relative {
+                    (MOUSE_POSITION.get(), position)
+                } else {
+                    MOUSE_POSITION.set(position);
+                    (position, LogicalPoint::default())
+                };
                 let (events, buttons) = input::mouse_events(
                     AMotionEvent_getAction(event) & AMOTION_EVENT_ACTION_MASK,
-                    position,
+                    (position, movement),
                     (AMotionEvent_getButtonState(event), MOUSE_BUTTONS.get()),
                     AMotionEvent_getMetaState(event),
                     scroll,
