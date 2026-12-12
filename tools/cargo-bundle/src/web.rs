@@ -24,8 +24,16 @@ pub(crate) fn bundle(args: &Args, target_dir: &str, manifest: &Manifest) {
         source.display()
     );
     let name = &manifest.package.name;
+    // Strip only debug info, so wasm-bindgen can read the target_features section,
+    // and let wasm-bindgen remove the name and producers sections instead.
     let wasm = cargo_artifact(
-        cargo_build(&args.path).args(["--locked", "--target", "wasm32-unknown-unknown"]),
+        cargo_build(&args.path).args([
+            "--locked",
+            "--target",
+            "wasm32-unknown-unknown",
+            "--config",
+            "profile.release.strip=\"debuginfo\"",
+        ]),
         name,
         "Failed to build WebAssembly",
     );
@@ -39,6 +47,8 @@ pub(crate) fn bundle(args: &Args, target_dir: &str, manifest: &Manifest) {
                 "--target",
                 "web",
                 "--no-typescript",
+                "--remove-name-section",
+                "--remove-producers-section",
                 "--out-name",
                 name,
                 "--out-dir"
