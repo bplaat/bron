@@ -1,0 +1,30 @@
+<!--
+    Copyright (c) 2026 Bastiaan van der Plaat
+
+    SPDX-License-Identifier: MIT
+-->
+<!doctype html>
+<html lang="en">
+    <head>
+        <meta charset="UTF-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+        <title>bwebgpu Cube</title>
+        <style>
+            html,
+            body {
+                height: 100%;
+                margin: 0;
+                overflow: hidden;
+                overscroll-behavior: none;
+            }
+        </style>
+    </head>
+    <body>
+        <script type="module">
+            import init from './example-bwebgpu-cube.js';
+            init().catch((error) => {
+                if (error?.message !== 'bwindow: the browser runs the event loop') throw error;
+            });
+        </script>
+    </body>
+</html>

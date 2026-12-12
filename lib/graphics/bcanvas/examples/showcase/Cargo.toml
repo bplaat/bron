@@ -1,10 +1,16 @@
 [package]
 name = "example-bcanvas-showcase"
 version = "0.1.0"
+description = "An animated tour of native paths, gradient paints, blending, masks, and images"
 authors.workspace = true
 edition.workspace = true
 license.workspace = true
 repository.workspace = true
+
+[package.metadata.bundle]
+name = "bcanvas Showcase"
+
+[package.metadata.bundle.web]
 
 [lints]
 workspace = true

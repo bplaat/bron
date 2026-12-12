@@ -1,10 +1,16 @@
 [package]
 name = "example-bwebgpu-cube"
 version = "0.1.0"
+description = "Draws a rotating textured cube with bwebgpu"
 authors.workspace = true
 edition.workspace = true
 license.workspace = true
 repository.workspace = true
+
+[package.metadata.bundle]
+name = "bwebgpu Cube"
+
+[package.metadata.bundle.web]
 
 [lints]
 workspace = true

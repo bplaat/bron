@@ -1,10 +1,16 @@
 [package]
 name = "example-bwebgpu-triangle"
 version = "0.1.0"
+description = "Draws a colored triangle with bwebgpu"
 authors.workspace = true
 edition.workspace = true
 license.workspace = true
 repository.workspace = true
+
+[package.metadata.bundle]
+name = "bwebgpu Triangle"
+
+[package.metadata.bundle.web]
 
 [lints]
 workspace = true

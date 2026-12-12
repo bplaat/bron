@@ -1,10 +1,16 @@
 [package]
 name = "example-bwebgpu-blocks"
 version = "0.1.0"
+description = "Renders a 64x64x64 blocks diorama with bwebgpu"
 authors.workspace = true
 edition.workspace = true
 license.workspace = true
 repository.workspace = true
+
+[package.metadata.bundle]
+name = "bwebgpu Blocks"
+
+[package.metadata.bundle.web]
 
 [lints]
 workspace = true
