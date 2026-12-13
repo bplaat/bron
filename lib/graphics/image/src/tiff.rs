@@ -180,7 +180,20 @@ struct Color<'a> {
 
 impl Color<'_> {
     fn rgba(&self, samples: &[u16]) -> [u8; 4] {
-        let scale = |index: usize| self.scale[usize::from(samples[index])];
+        let scaled = |index: usize| self.scale[usize::from(samples[index])];
+        let alpha = self.alpha.map_or(255, |(index, _)| scaled(index));
+        if alpha == 0 && matches!(self.alpha, Some((_, true))) {
+            return [0; 4];
+        }
+        // Divide out associated alpha before quantization and color conversion.
+        let scale = |index: usize| {
+            if let Some((a, true)) = self.alpha {
+                let opacity = u32::from(samples[a]);
+                ((u32::from(samples[index]) * 255 + opacity / 2) / opacity).min(255) as u8
+            } else {
+                scaled(index)
+            }
+        };
         let [r, g, b] = match self.photometric {
             WHITE_IS_ZERO => [255 - scale(0); 3],
             BLACK_IS_ZERO => [scale(0); 3],
@@ -196,18 +209,7 @@ impl Color<'_> {
             }
             _ => [scale(0), scale(1), scale(2)],
         };
-        let Some((index, premultiplied)) = self.alpha else {
-            return [r, g, b, 255];
-        };
-        let a = scale(index);
-        if !premultiplied {
-            return [r, g, b, a];
-        }
-        let straight = |value: u8| match a {
-            0 => 0,
-            _ => ((u32::from(value) * 255 + u32::from(a) / 2) / u32::from(a)).min(255) as u8,
-        };
-        [straight(r), straight(g), straight(b), a]
+        [r, g, b, alpha]
     }
 }
 
@@ -321,13 +323,16 @@ pub(super) fn decode(data: &[u8]) -> Result<Image> {
             let block = block_at(index, across, block_width, block_height, width, height);
             let tile = jpeg::decode_tiff(tables, block_data(index)?, photometric == RGB)?;
             let (tile_width, tile_height) = (tile.width() as usize, tile.height() as usize);
+            if tile_width < block.width || tile_height < block.height {
+                return Err(DecodeError::InvalidData);
+            }
             for (y, row) in tile
                 .pixels()
                 .chunks_exact(tile_width * 4)
-                .take(block.height.min(tile_height))
+                .take(block.height)
                 .enumerate()
             {
-                let length = block.width.min(tile_width) * 4;
+                let length = block.width * 4;
                 let start = ((block.y + y) * width + block.x) * 4;
                 pixels[start..start + length].copy_from_slice(&row[..length]);
             }
@@ -364,15 +369,7 @@ pub(super) fn decode(data: &[u8]) -> Result<Image> {
                 .filter(|map| map.len() >= 3 << bits)
                 .ok_or(DecodeError::InvalidHeader)?;
             let count = 1 << bits;
-            // Some writers store 8-bit palette values instead of 16-bit ones.
-            let eight = map[..3 * count].iter().all(|value| *value < 256);
-            let channel = |value: u32| {
-                if eight {
-                    value as u8
-                } else {
-                    ((value * 255 + 32767) / 65535) as u8
-                }
-            };
+            let channel = |value: u32| ((value.min(65535) * 255 + 32767) / 65535) as u8;
             (0..count)
                 .map(|i| [map[i], map[count + i], map[2 * count + i]].map(channel))
                 .collect()
@@ -380,21 +377,18 @@ pub(super) fn decode(data: &[u8]) -> Result<Image> {
             Vec::new()
         };
         let extra = directory.values(EXTRA_SAMPLES)?.unwrap_or_default();
-        // Unspecified extra samples of images with more than three samples are alpha, like
-        // libtiff reads them.
-        let alpha = match extra.first() {
-            Some(1) => Some(true),
-            Some(2) => Some(false),
-            Some(0) if samples > 3 => Some(true),
-            _ => None,
+        // Prefer an explicitly tagged alpha channel over unspecified extra samples.
+        let extra = &extra[..extra.len().min(samples - channels)];
+        let alpha = match extra.iter().position(|kind| matches!(kind, 1 | 2)) {
+            Some(i) => Some((channels + i, extra[i] == 1)),
+            None if samples > 3 && extra.first() == Some(&0) => Some((channels, true)),
+            None => None,
         };
         let color = Color {
             photometric,
             scale,
             palette,
-            alpha: alpha
-                .filter(|_| samples > channels)
-                .map(|premultiplied| (channels, premultiplied)),
+            alpha,
             cmyk: transform.as_ref().filter(|_| model == ColorModel::Cmyk),
         };
         let little = data[0] == b'I';
@@ -433,8 +427,9 @@ pub(super) fn decode(data: &[u8]) -> Result<Image> {
                 raw.try_reserve(expected)
                     .map_err(|_| DecodeError::ImageTooLarge)?;
                 codec.decompress(input, &mut raw, expected, block_width)?;
-                // Short strips are read as if padded with zeros.
-                raw.resize(expected, 0);
+                if raw.len() != expected {
+                    return Err(DecodeError::InvalidData);
+                }
                 for (y, row) in raw.chunks_exact(row_bytes).enumerate() {
                     // The floating-point predictor stores the bytes of each sample in planes
                     // from the most significant one, differenced across the row.
@@ -1084,6 +1079,10 @@ mod tests {
         directory(&mut data, 0, 2, 255, true);
         let image = decode(&data).expect("TIFF");
         assert_eq!(image.pixels(), [255; 8]);
+        // The last strip declares only one of its two required bytes.
+        let count = data.len() - 10;
+        data[count] = 1;
+        assert_eq!(decode(&data), Err(DecodeError::InvalidData));
     }
 
     #[test]

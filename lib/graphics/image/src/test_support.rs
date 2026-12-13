@@ -245,8 +245,8 @@ fn raster_cases() -> Vec<RasterCase> {
             directory: "tiff",
             extension: "tif",
             format: Format::Tiff,
-            inputs: 29,
-            references: 29,
+            inputs: 33,
+            references: 33,
             tolerance: PixelTolerance::Exact,
             // Strips are decoded by libjpeg, and associated alpha is divided out with other
             // rounding.
