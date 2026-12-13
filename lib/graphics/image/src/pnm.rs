@@ -6,6 +6,11 @@
 
 use super::{Budget, DecodeError, Format, Image, Result};
 
+// Netpbm includes vertical tab in its ASCII whitespace.
+const fn whitespace(byte: &u8) -> bool {
+    byte.is_ascii_whitespace() || *byte == 0x0b
+}
+
 struct Reader<'a> {
     data: &'a [u8],
 }
@@ -13,7 +18,9 @@ struct Reader<'a> {
 impl<'a> Reader<'a> {
     fn skip(&mut self) {
         loop {
-            self.data = self.data.trim_ascii_start();
+            while self.data.first().is_some_and(whitespace) {
+                self.data = &self.data[1..];
+            }
             if self.data.first() != Some(&b'#') {
                 break;
             }
@@ -37,7 +44,7 @@ impl<'a> Reader<'a> {
         if self
             .data
             .first()
-            .is_some_and(|b| !b.is_ascii_whitespace() && *b != b'#')
+            .is_some_and(|b| !whitespace(b) && *b != b'#')
         {
             return Err(DecodeError::InvalidData);
         }
@@ -54,7 +61,7 @@ impl<'a> Reader<'a> {
                 .ok_or(DecodeError::InvalidData)?;
             self.data = &self.data[end..];
         }
-        if !self.data.first().is_some_and(u8::is_ascii_whitespace) {
+        if !self.data.first().is_some_and(whitespace) {
             return Err(DecodeError::InvalidData);
         }
         self.data = &self.data[1..];
@@ -284,6 +291,8 @@ mod tests {
 
     #[test]
     fn binary_boundaries_and_row_padding() {
+        let image = crate::decode(b"P5\x0b1\x0b1\x0b255\x0b\xff").expect("vertical tab");
+        assert_eq!(image.pixels(), [255; 4]);
         let image = decode(b"P5\n3 1\n255\n\n #").expect("binary whitespace");
         assert_eq!(
             image.frames()[0].pixels(),
