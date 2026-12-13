@@ -40,6 +40,10 @@ These files are ignored by git. Add them before building:
 | `winxp-image/software/notepad-plus-plus/npp.7.9.2.Installer.exe`               | [Notepad++](https://notepad-plus-plus.org/) 7.9.2, the last version for XP                         |
 | `winxp-image/software/mitec/*.zip`                                             | [MiTeC](https://www.mitec.cz/) `EXE.zip` 2.5.5, `HEXEdit.zip` 6.3.0 and `TMX.zip` 3.5.0, see below |
 
+Optionally place the [Resource Hacker 5.1.8 build 360 ZIP](https://web.archive.org/web/20230313205205id_/http://www.angusj.com/resourcehacker/resource_hacker.zip)
+in `winxp-image/software/resource-hacker/resource_hacker.zip` before running `build.sh software`. This is the last
+portable release for XP. Its ReadMe.txt requires the author's written approval before distributing an image containing it.
+
 Generated: `winxp-image/out/` (install images, screenshots), the built `.exe`/`.sys` files, `software/*/root/` and
 `web/public/winxp/`.
 
@@ -80,6 +84,7 @@ Generated: `winxp-image/out/` (install images, screenshots), the built `.exe`/`.
   Civilization III Complete; LEGO Rock Raiders with its videos in `Program Files\LEGO Media\Games\Rock Raiders`.
 - Notepad++ without its updater, associated with text and source files; MiTeC EXE Explorer, Hexadecimal Editor and
   Task Manager DeLuxe in `Program Files\MiTeC`.
+- Resource Hacker in `Program Files\Resource Hacker` with desktop and Start menu shortcuts when supplied.
 - [Win32 development toolchain](software/toolchain/README.md) in `Program Files\Toolchain` with Hello World, Analog
   Clock and the Direct3D 9 Triangle, Cube and Blocks sample projects in the user profile.
 - Start menu entry for 7-Zip.
