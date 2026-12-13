@@ -79,9 +79,10 @@ pub(crate) fn fill(
     rule: FillRule,
     mode: RenderMode,
 ) {
-    set_mask_composite(context, mode);
-    context.set_fill_style(style(paint, mode));
-    context.fill_path_with(path, fill_rule(rule));
+    paint_mask(context, mode, |context, mode| {
+        context.set_fill_style(style(paint, mode));
+        context.fill_path_with(path, fill_rule(rule));
+    });
 }
 
 /// Strokes a path.
@@ -95,7 +96,6 @@ pub(crate) fn stroke(
     if stroke.width <= 0.0 {
         return;
     }
-    set_mask_composite(context, mode);
     context.set_line_width(stroke.width as f32);
     context.set_line_cap(match stroke.line_cap {
         LineCap::Butt => CanvasLineCap::Butt,
@@ -115,8 +115,10 @@ pub(crate) fn stroke(
         .collect();
     context.set_line_dash(&dash);
     context.set_line_dash_offset(stroke.dash_offset as f32);
-    context.set_stroke_style(style(paint, mode));
-    context.stroke_path(path);
+    paint_mask(context, mode, |context, mode| {
+        context.set_stroke_style(style(paint, mode));
+        context.stroke_path(path);
+    });
 }
 
 /// Clips to a path in a transform.
@@ -130,17 +132,23 @@ pub(crate) fn clip(
     context.clip_path_with(&path2d(path), fill_rule(rule));
 }
 
-// Luminance mask paints are their coverage, so later shapes replace the coverage below them,
-// like a black shape hides a white one. Alpha mask paints composite normally, so overlapping
-// alpha adds up and transparent shapes keep the coverage below them.
-const fn set_mask_composite(context: &mut CanvasRenderingContext2d<'_>, mode: RenderMode) {
-    if matches!(mode, RenderMode::LuminanceMask) {
-        context.set_global_composite_operation(CompositeOperation::Copy);
+// Source-over luminance is L(src) * alpha + coverage(dst) * (1 - alpha).
+// Attenuate by the source opacity first, then add its premultiplied luminance.
+fn paint_mask(
+    context: &mut CanvasRenderingContext2d<'_>,
+    mode: RenderMode,
+    paint: impl Fn(&mut CanvasRenderingContext2d<'_>, RenderMode),
+) {
+    if mode == RenderMode::LuminanceMask {
+        context.set_global_composite_operation(CompositeOperation::DestinationOut);
+        paint(context, RenderMode::AlphaMask);
+        context.set_global_composite_operation(CompositeOperation::Lighter);
     }
+    paint(context, mode);
 }
 
 // The canvas style of a paint in the user space of the painted shape.
-fn style(paint: &Paint, mode: RenderMode) -> CanvasStyle {
+pub(crate) fn style(paint: &Paint, mode: RenderMode) -> CanvasStyle {
     let gradient = |mut gradient: CanvasGradient,
                     stops: &[GradientStop],
                     spread: SpreadMethod,
@@ -193,13 +201,77 @@ fn style(paint: &Paint, mode: RenderMode) -> CanvasStyle {
     }
 }
 
+fn linear_channel(value: f64) -> f64 {
+    if value <= 0.04045 {
+        value / 12.92
+    } else {
+        ((value + 0.055) / 1.055).powf(2.4)
+    }
+}
+
+fn display_channel(value: f64) -> f64 {
+    if value <= 0.0031308 {
+        12.92 * value
+    } else {
+        1.055 * value.powf(1.0 / 2.4) - 0.055
+    }
+}
+
+// Canvas gradients interpolate display colors. Subdivide only where the linear-light
+// midpoint differs from that interpolation by more than half a channel step.
+pub(crate) fn linear_stops(stops: &mut Vec<GradientStop>) {
+    fn append(out: &mut Vec<GradientStop>, a: GradientStop, b: GradientStop, depth: u8) {
+        let middle = |x: f64, y: f64| (x + y) * 0.5;
+        let (x, y) = (a.color, b.color);
+        let curved = |x, y| {
+            (display_channel(middle(x, y)) - middle(display_channel(x), display_channel(y))).abs()
+                > 0.5 / 255.0
+        };
+        if depth < 10
+            && a.offset < b.offset
+            && (curved(x.red, y.red) || curved(x.green, y.green) || curved(x.blue, y.blue))
+        {
+            let mid = GradientStop {
+                offset: middle(a.offset, b.offset),
+                color: Color {
+                    red: middle(x.red, y.red),
+                    green: middle(x.green, y.green),
+                    blue: middle(x.blue, y.blue),
+                    alpha: middle(x.alpha, y.alpha),
+                    color_space: ColorSpace::LinearSrgb,
+                },
+            };
+            append(out, a, mid, depth + 1);
+            append(out, mid, b, depth + 1);
+        } else {
+            out.push(b);
+        }
+    }
+    let mut previous = None;
+    for mut stop in std::mem::take(stops) {
+        let c = &mut stop.color;
+        if c.color_space == ColorSpace::Srgb {
+            c.red = linear_channel(c.red);
+            c.green = linear_channel(c.green);
+            c.blue = linear_channel(c.blue);
+            c.color_space = ColorSpace::LinearSrgb;
+        }
+        if let Some(start) = previous {
+            append(stops, start, stop, 0);
+        } else {
+            stops.push(stop);
+        }
+        previous = Some(stop);
+    }
+}
+
 fn canvas_color(color: Color, mode: RenderMode) -> CanvasColor {
     let channel = |value: f64| (value.clamp(0.0, 1.0) * 255.0).round() as u8;
     let alpha = match mode {
         RenderMode::Normal => {
             let display = |value: f64| match color.color_space {
+                ColorSpace::LinearSrgb => display_channel(value),
                 ColorSpace::Srgb => value,
-                ColorSpace::LinearSrgb => value.max(0.0).powf(1.0 / 2.2),
             };
             return CanvasColor::rgba(
                 channel(display(color.red)),
@@ -210,20 +282,13 @@ fn canvas_color(color: Color, mode: RenderMode) -> CanvasColor {
         }
         RenderMode::AlphaMask => color.alpha,
         RenderMode::LuminanceMask => {
-            let linear = |value: f64| match color.color_space {
-                ColorSpace::Srgb => value.max(0.0).powf(2.2),
-                ColorSpace::LinearSrgb => value,
-            };
-            color.alpha
-                * (linear(color.red) * 0.2126
-                    + linear(color.green) * 0.7152
-                    + linear(color.blue) * 0.0722)
+            color.alpha * (color.red * 0.2126 + color.green * 0.7152 + color.blue * 0.0722)
         }
     };
     CanvasColor::rgba(255, 255, 255, channel(alpha))
 }
 
-const fn fill_rule(rule: FillRule) -> CanvasFillRule {
+pub(crate) const fn fill_rule(rule: FillRule) -> CanvasFillRule {
     match rule {
         FillRule::NonZero => CanvasFillRule::NonZero,
         FillRule::EvenOdd => CanvasFillRule::EvenOdd,

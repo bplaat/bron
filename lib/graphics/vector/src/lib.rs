@@ -108,6 +108,16 @@ pub(crate) struct Rect {
 }
 
 impl Rect {
+    pub(crate) const fn transform(self) -> Transform {
+        Transform {
+            a: self.width,
+            d: self.height,
+            e: self.x,
+            f: self.y,
+            ..Transform::IDENTITY
+        }
+    }
+
     #[cfg(any(feature = "svg", feature = "tinyvg"))]
     pub(crate) fn from_points(a: Point, b: Point) -> Self {
         Self {
@@ -373,25 +383,76 @@ pub fn decode_vector(data: &[u8]) -> Result<OffscreenCanvas, VectorDecodeError> 
 
 #[cfg(feature = "svg")]
 pub(crate) fn path_bounds(path: &[PathSegment]) -> Option<Rect> {
-    let mut bounds = None;
+    let mut bounds: Option<Rect> = None;
+    let mut current = Point { x: 0.0, y: 0.0 };
+    let mut start = current;
     for segment in path {
-        let points = match *segment {
-            PathSegment::MoveTo(point) | PathSegment::LineTo(point) => [Some(point), None, None],
-            PathSegment::QuadraticTo { control, to } => [Some(control), Some(to), None],
-            PathSegment::CubicTo {
-                control_0,
-                control_1,
-                to,
-            } => [Some(control_0), Some(control_1), Some(to)],
-            PathSegment::Close => [None, None, None],
+        let to = match *segment {
+            PathSegment::MoveTo(point) => {
+                current = point;
+                start = point;
+                continue;
+            }
+            PathSegment::LineTo(to)
+            | PathSegment::QuadraticTo { to, .. }
+            | PathSegment::CubicTo { to, .. } => to,
+            PathSegment::Close => start,
         };
-        for point in points.into_iter().flatten() {
-            if let Some(bounds) = &mut bounds {
-                Rect::include(bounds, point);
-            } else {
-                bounds = Some(Rect::from_points(point, point));
+        let rect = bounds.get_or_insert_with(|| Rect::from_points(current, to));
+        rect.include(current);
+        rect.include(to);
+        // Only extrema on the curve contribute to the object bounding box.
+        let axis = |p: Point| [p.x, p.y];
+        for i in 0..2 {
+            let from = axis(current)[i];
+            let end = axis(to)[i];
+            let mut include = |value: f64| {
+                let mut point = current;
+                if i == 0 {
+                    point.x = value;
+                } else {
+                    point.y = value;
+                }
+                rect.include(point);
+            };
+            match *segment {
+                PathSegment::QuadraticTo { control, .. } => {
+                    let mid = axis(control)[i];
+                    let t = (from - mid) / (from - 2.0 * mid + end);
+                    if t > 0.0 && t < 1.0 {
+                        let u = 1.0 - t;
+                        include(u * u * from + 2.0 * u * t * mid + t * t * end);
+                    }
+                }
+                PathSegment::CubicTo {
+                    control_0,
+                    control_1,
+                    ..
+                } => {
+                    let p = axis(control_0)[i];
+                    let q = axis(control_1)[i];
+                    // Solve the derivative divided by three: a*t^2 + 2*b*t + c.
+                    let a = end - from + 3.0 * (p - q);
+                    let b = from - 2.0 * p + q;
+                    let c = p - from;
+                    let disc = b * b - a * c;
+                    if disc < 0.0 {
+                        continue;
+                    }
+                    let root = -b - disc.sqrt().copysign(b);
+                    for t in [root / a, c / root] {
+                        if t > 0.0 && t < 1.0 {
+                            let u = 1.0 - t;
+                            include(
+                                u * u * u * from + 3.0 * u * t * (u * p + t * q) + t * t * t * end,
+                            );
+                        }
+                    }
+                }
+                _ => {}
             }
         }
+        current = to;
     }
     bounds
 }

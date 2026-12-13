@@ -6,6 +6,8 @@
 
 //! Renders the decoded test images and compares them with their references.
 
+#![cfg(any(feature = "tinyvg", feature = "svg"))]
+
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -40,6 +42,7 @@ fn render(image: OffscreenCanvas, width: u32, height: u32, white_background: boo
     premultiplied_rgba(canvas.pixels())
 }
 
+#[cfg(feature = "svg")]
 fn render_svg(svg: &[u8], width: u32, height: u32) -> Vec<u8> {
     render(decode_vector(svg).expect("SVG"), width, height, false)
 }
@@ -73,6 +76,7 @@ fn fixture_files(directory: &Path, extension: &str, output: &mut Vec<PathBuf>) {
     }
 }
 
+#[cfg(feature = "svg")]
 fn attribute<'a>(tag: &'a str, wanted: &str) -> Option<&'a str> {
     let bytes = tag.as_bytes();
     let mut offset = 0;
@@ -111,6 +115,7 @@ fn attribute<'a>(tag: &'a str, wanted: &str) -> Option<&'a str> {
     None
 }
 
+#[cfg(feature = "svg")]
 fn tag_with_attribute<'a>(source: &'a str, name: &str, value: &str) -> Option<&'a str> {
     source
         .split('<')
@@ -118,6 +123,7 @@ fn tag_with_attribute<'a>(source: &'a str, name: &str, value: &str) -> Option<&'
         .find(|tag| attribute(tag, name) == Some(value))
 }
 
+#[cfg(feature = "svg")]
 fn fuzzy_limits(source: &str) -> (u8, usize) {
     let Some(tag) = tag_with_attribute(source, "name", "fuzzy") else {
         return (0, 0);
@@ -154,6 +160,7 @@ fn differences<'a>(actual: &'a [u8], expected: &'a [u8]) -> impl Iterator<Item =
 }
 
 #[test]
+#[cfg(feature = "svg")]
 fn renders_wpt_svg_reference_pairs() {
     let root = Path::new(TESTS);
     let image_root = root.join("images/svg");
@@ -206,6 +213,7 @@ fn renders_wpt_svg_reference_pairs() {
 }
 
 #[test]
+#[cfg(feature = "tinyvg")]
 fn renders_tinyvg_reference_pngs() {
     let root = Path::new(TESTS);
     let image_root = root.join("images/tinyvg");
@@ -255,6 +263,7 @@ fn renders_tinyvg_reference_pngs() {
 }
 
 #[test]
+#[cfg(feature = "svg")]
 fn renders_alpha_and_luminance_masks() {
     for svg in [
         br##"<svg xmlns="http://www.w3.org/2000/svg" width="20" height="10">
@@ -280,6 +289,7 @@ fn renders_alpha_and_luminance_masks() {
 }
 
 #[test]
+#[cfg(feature = "svg")]
 fn renders_transformed_mask_with_view_box() {
     let pixels = render_svg(
         br##"<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 100 100">
@@ -299,6 +309,7 @@ fn renders_transformed_mask_with_view_box() {
 }
 
 #[test]
+#[cfg(feature = "svg")]
 fn renders_svg_gradients_in_srgb() {
     let pixels = render_svg(
         br##"<svg xmlns="http://www.w3.org/2000/svg" width="256" height="1">
@@ -313,6 +324,7 @@ fn renders_svg_gradients_in_srgb() {
 }
 
 #[test]
+#[cfg(feature = "svg")]
 fn huge_images_decode_without_pixels() {
     let image = decode_vector(
         br#"<svg xmlns="http://www.w3.org/2000/svg" width="1e12" height="1e40"><rect width="10" height="10"/></svg>"#,

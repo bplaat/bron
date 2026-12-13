@@ -260,16 +260,17 @@ fn recovers_valid_path_prefix_and_bounds_source_size() {
 fn applies_gradient_color_interpolation() {
     let gradient = |interpolation: &str| {
         let source = format!(
-            "<svg xmlns='http://www.w3.org/2000/svg' width='10' height='10'>
+            "<svg xmlns='http://www.w3.org/2000/svg' width='101' height='10'>
               <defs><linearGradient id='g' color-interpolation='{interpolation}'>
-                <stop stop-color='gray'/><stop offset='1' stop-color='gray'/>
+                <stop stop-color='black'/><stop offset='1' stop-color='white'/>
               </linearGradient></defs>
-              <rect width='10' height='10' fill='url(#g)'/>
+              <rect width='101' height='10' fill='url(#g)'/>
             </svg>"
         );
-        pixel(&mut render(source.as_bytes()), 5, 5)[0]
+        pixel(&mut render(source.as_bytes()), 50, 5)[0]
     };
-    assert!(gradient("linearRGB") > gradient("sRGB") + 20);
+    assert!(gradient("linearRGB").abs_diff(188) <= 4);
+    assert!(gradient("sRGB").abs_diff(128) <= 4);
 }
 
 #[test]
@@ -687,5 +688,226 @@ fn uses_default_viewport_and_disables_zero_viewboxes() {
     assert_eq!(
         error(b"<svg viewBox='0 0 -1 10'/></svg>"),
         Some(VectorDecodeError::InvalidData)
+    );
+}
+
+#[test]
+fn use_composites_the_instance_and_skips_missing_targets() {
+    let mut image = render(
+        br##"<svg width="20" height="10">
+      <defs><rect id="r" width="20" height="10"/></defs>
+      <use href="#missing"/>
+      <use href="external.svg#r" opacity=".5"/>
+      <clipPath id="c"><rect width="15" height="10"/></clipPath>
+      <mask id="m"><rect x="5" width="15" height="10" fill="white"/></mask>
+      <use href="#r" opacity=".25" clip-path="url(#c)" mask="url(#m)"/>
+    </svg>"##,
+    );
+    assert_eq!(alpha(&mut image, 2, 5), 0);
+    assert!(alpha(&mut image, 10, 5).abs_diff(64) <= 1);
+    assert_eq!(alpha(&mut image, 18, 5), 0);
+}
+
+#[test]
+fn clip_children_are_unioned_independently_of_winding() {
+    let mut image = render(
+        br##"<svg width="20" height="10">
+      <clipPath id="c">
+        <rect width="10" height="10"/>
+        <path d="M5 0V10H15V0Z"/>
+        <rect width="20" height="10" display="none"/>
+        <rect width="20" height="10" visibility="hidden"/>
+      </clipPath>
+      <rect width="20" height="10" clip-path="url(#c)"/>
+    </svg>"##,
+    );
+    for x in [2, 7, 12] {
+        assert_eq!(alpha(&mut image, x, 5), 255);
+    }
+    assert_eq!(alpha(&mut image, 17, 5), 0);
+}
+
+#[test]
+fn nested_viewport_placement_precedes_its_transform() {
+    let mut image = render(
+        br#"<svg width="100" height="100">
+      <svg transform="scale(2)" x="20" width="20" height="20">
+        <rect width="100" height="100"/>
+      </svg></svg>"#,
+    );
+    assert_eq!(alpha(&mut image, 25, 25), 0);
+    assert_eq!(alpha(&mut image, 70, 25), 255);
+}
+
+#[test]
+fn blend_mode_applies_to_the_finished_group() {
+    let mut image = render(
+        br#"<svg width="20" height="10">
+      <rect width="20" height="10" fill="blue"/>
+      <g style="mix-blend-mode:multiply">
+        <rect width="20" height="10" fill="red"/>
+        <rect width="10" height="10" fill="white"/>
+      </g></svg>"#,
+    );
+    assert_eq!(pixel(&mut image, 5, 5), [0, 0, 255, 255]);
+    assert_eq!(pixel(&mut image, 15, 5), [0, 0, 0, 255]);
+}
+
+#[test]
+fn luminance_masks_composite_translucent_paints_in_srgb() {
+    let mut image = render(
+        br##"<svg width="20" height="10">
+      <mask id="m">
+        <rect width="20" height="10" fill="white"/>
+        <rect width="10" height="10" fill="black" fill-opacity=".5"/>
+        <rect x="10" width="10" height="10" fill="#808080"/>
+      </mask>
+      <rect width="20" height="10" mask="url(#m)"/>
+    </svg>"##,
+    );
+    for x in [5, 15] {
+        assert!(alpha(&mut image, x, 5).abs_diff(128) <= 1);
+    }
+}
+
+#[test]
+fn curve_bounds_use_interior_extrema() {
+    for (path, top) in [
+        ("M0 100 Q50 -100 100 100Z", 0.0),
+        ("M0 100 C10 0 90 0 100 100Z", 25.0),
+    ] {
+        let bounds = crate::path_bounds(&parse_path(path).unwrap()).unwrap();
+        assert_eq!((bounds.y, bounds.height), (top, 100.0 - top));
+    }
+}
+
+#[test]
+fn reflected_gradient_translates_in_bounding_box_units() {
+    let mut image = render(
+        br##"<svg width="100" height="10">
+      <linearGradient id="g" x2=".25" gradientTransform="translate(.25,0)" spreadMethod="reflect">
+        <stop stop-color="red"/><stop offset="1" stop-color="blue"/>
+      </linearGradient>
+      <rect width="100" height="10" fill="url(#g)"/>
+    </svg>"##,
+    );
+    assert!(pixel(&mut image, 0, 5)[2] > 230);
+    assert!(pixel(&mut image, 25, 5)[0] > 230);
+    assert!(pixel(&mut image, 50, 5)[2] > 230);
+}
+
+#[test]
+fn luminance_masks_apply_opacity_to_completed_groups() {
+    let mut image = render(
+        br##"<svg width="20" height="10">
+      <mask id="m">
+        <rect width="20" height="10" fill="white"/>
+        <g opacity=".5">
+          <rect width="10" height="10"/>
+          <rect width="10" height="10"/>
+        </g>
+        <rect x="10" width="10" height="10" opacity=".5"/>
+      </mask>
+      <rect width="20" height="10" mask="url(#m)"/>
+    </svg>"##,
+    );
+    for x in [5, 15] {
+        assert!(alpha(&mut image, x, 5).abs_diff(128) <= 1);
+    }
+}
+
+#[test]
+fn descendant_selectors_and_unsupported_declarations_keep_the_cascade() {
+    let mut image = render(
+        br##"<svg width="20" height="10">
+      <style>svg .outer > g rect { fill: blue; fill: var(--unknown); }
+        .outer > rect { fill: lime }</style>
+      <g class="outer"><g><g><rect display="flex" width="10" height="10"
+        vector-effect="future" clip-path="inset(5px)"/></g></g>
+        <rect x="10" width="10" height="10" style="stroke:invalid;fill:future-color(1)"/>
+      </g></svg>"##,
+    );
+    assert_eq!(pixel(&mut image, 5, 5), [0, 0, 255, 255]);
+    assert_eq!(pixel(&mut image, 15, 5), [0, 255, 0, 255]);
+}
+
+#[test]
+fn clips_use_instances_in_object_coordinates() {
+    for content in [
+        r#"<rect x="10" width="20" height="10" clip-path="url(#c)"/>"#,
+        r#"<g clip-path="url(#c)"><rect x="10" width="10" height="10"/><rect x="20" width="10" height="10"/></g>"#,
+    ] {
+        let source = format!(
+            r##"<svg width="50" height="10">
+          <defs><rect id="r" width=".5" height="1"/></defs>
+          <clipPath id="c" clipPathUnits="objectBoundingBox"><use href="#r" x=".25"/></clipPath>
+          <g transform="translate(5)">{content}</g></svg>"##
+        );
+        let mut image = render(source.as_bytes());
+        assert_eq!(alpha(&mut image, 17, 5), 0);
+        assert_eq!(alpha(&mut image, 22, 5), 255);
+        assert_eq!(alpha(&mut image, 27, 5), 255);
+        assert_eq!(alpha(&mut image, 32, 5), 0);
+    }
+}
+
+#[test]
+fn non_scaling_stroke_keeps_width_and_dashes_in_viewport_units() {
+    let mut image = render(
+        br#"<svg width="80" height="40" viewBox="0 0 40 20">
+      <path d="M0 5H20" transform="scale(2)" stroke="red" stroke-width="4"
+        vector-effect="non-scaling-stroke" stroke-dasharray="10 10"/></svg>"#,
+    );
+    assert_eq!(pixel(&mut image, 5, 19), [255, 0, 0, 255]);
+    assert_eq!(alpha(&mut image, 5, 16), 0);
+    assert_eq!(alpha(&mut image, 15, 20), 0);
+    assert_eq!(alpha(&mut image, 25, 20), 255);
+}
+
+#[test]
+fn tiles_patterns_with_inherited_viewbox_and_transformed_origin() {
+    let mut image = render(
+        br##"<svg width="60" height="20">
+      <pattern id="base" width=".5" height="1" viewBox="0 0 2 2">
+        <rect width="1" height="2" fill="red"/>
+      </pattern>
+      <pattern id="p" href="#base" patternTransform="translate(5)"/>
+      <rect x="10" width="40" height="20" fill="url('#p')" fill-opacity=".5"/></svg>"##,
+    );
+    for x in [18, 38] {
+        assert!(alpha(&mut image, x, 10).abs_diff(128) <= 1);
+    }
+    for x in [12, 28, 48] {
+        assert_eq!(alpha(&mut image, x, 10), 0);
+    }
+}
+
+#[test]
+fn patterns_paint_strokes_and_object_relative_content() {
+    let mut image = render(
+        br##"<svg width="40" height="40">
+      <pattern id="p" patternUnits="userSpaceOnUse" width="10" height="10">
+        <rect width="5" height="10" fill="red"/></pattern>
+      <path d="M0 10H40" stroke="url(#p)" stroke-width="6"/>
+      <pattern id="q" width=".5" height="1" patternContentUnits="objectBoundingBox">
+        <rect width=".25" height="1" fill="blue"/></pattern>
+      <rect y="20" width="40" height="20" fill="url(#q)"/></svg>"##,
+    );
+    assert_eq!(pixel(&mut image, 12, 10), [255, 0, 0, 255]);
+    assert_eq!(alpha(&mut image, 17, 10), 0);
+    assert_eq!(alpha(&mut image, 12, 3), 0);
+    assert_eq!(pixel(&mut image, 25, 30), [0, 0, 255, 255]);
+    assert_eq!(alpha(&mut image, 35, 30), 0);
+}
+
+#[test]
+fn limits_pattern_replay_work() {
+    assert_eq!(
+        error(
+            br##"<svg><pattern id="p" width=".00001" height=".00001">
+        <rect width="1" height="1"/></pattern>
+        <rect width="50" height="50" fill="url(#p)"/></svg>"##
+        ),
+        Some(VectorDecodeError::ResourceLimit)
     );
 }

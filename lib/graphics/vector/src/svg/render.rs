@@ -4,11 +4,11 @@
  * SPDX-License-Identifier: MIT
  */
 
-use bcanvas::{CanvasRenderingContext2d, OffscreenCanvas};
+use bcanvas::{CanvasRenderingContext2d, CompositeOperation, OffscreenCanvas};
 
 use super::geometry::{
     MarkerPlacement, PathMetrics, inverse_transform, object_bbox_length, object_bounds,
-    parse_mask_type, transform_segment,
+    parse_mask_type, transform_bounds, transform_segment,
 };
 use super::path::rect_path;
 use super::style::{
@@ -49,9 +49,8 @@ impl<'a> Decoder<'a> {
 
 // A path clipping the drawing of an element.
 struct Clip {
-    path: Vec<PathSegment>,
+    paths: Vec<(Vec<PathSegment>, FillRule)>,
     transform: Transform,
-    rule: FillRule,
 }
 
 // A resolved mask, whose content is drawn as the coverage of the masked content.
@@ -64,13 +63,39 @@ struct Mask {
     mode: RenderMode,
 }
 
+enum Brush {
+    Paint(Paint),
+    Pattern(Box<Pattern>),
+}
+
+struct Pattern {
+    tile: OffscreenCanvas,
+    transform: Transform,
+    opacity: f64,
+    cost: usize,
+}
+
+impl Brush {
+    fn transform(&mut self, placement: Transform) {
+        let transform = match self {
+            Self::Paint(Paint::Solid(_)) => return,
+            Self::Paint(
+                Paint::LinearGradient { transform, .. } | Paint::RadialGradient { transform, .. },
+            ) => transform,
+            Self::Pattern(pattern) => &mut pattern.transform,
+        };
+        *transform = transform.then(placement);
+    }
+}
+
 // A visible shape with its resolved paints.
 struct Shape {
     path: Vec<PathSegment>,
     viewport: Size,
     bounds: Rect,
-    fill: Option<Paint>,
-    stroke: Option<(Paint, StrokeStyle)>,
+    fill: Option<Brush>,
+    stroke_path: Vec<PathSegment>,
+    stroke: Option<(Brush, StrokeStyle)>,
     markers: Option<(
         Vec<MarkerPlacement>,
         Vec<MarkerPlacement>,
@@ -267,13 +292,13 @@ impl<'document, 'source> Composer<'document, 'source> {
             if width <= 0.0 || height <= 0.0 {
                 return Ok(());
             }
-            let viewport_transform = local
-                .then(Transform {
-                    e: x,
-                    f: y,
-                    ..Transform::IDENTITY
-                })
-                .then(parent_transform);
+            let placement = Transform {
+                e: x,
+                f: y,
+                ..Transform::IDENTITY
+            }
+            .then(local);
+            let viewport_transform = placement.then(parent_transform);
             if !style.overflow_visible {
                 viewport_clip = Some(self.viewport_clip(
                     Rect {
@@ -298,81 +323,67 @@ impl<'document, 'source> Composer<'document, 'source> {
             } else {
                 Transform::IDENTITY
             };
-            local = local.then(view_transform).then(Transform {
-                e: x,
-                f: y,
-                ..Transform::IDENTITY
-            });
+            local = view_transform.then(placement);
         }
         let mut transform = local.then(parent_transform);
-        if element.name == "use" {
-            let href = element
-                .attr("href")
-                .or_else(|| element.attr_prefixed("xlink", "href"))
-                .ok_or(VectorDecodeError::InvalidData)?;
-            let id = local_reference(href)?;
-            let target = *self
-                .document
-                .ids
-                .get(id)
-                .ok_or(VectorDecodeError::InvalidData)?;
-            if self.references.contains(&target) {
-                return Err(VectorDecodeError::InvalidData);
-            }
-            let target_is_viewport =
-                matches!(self.document.elements[target].name, "svg" | "symbol");
-            let x = if target_is_viewport {
-                0.0
-            } else {
-                style.geometry.x.map_or(0.0, |value| value.length_or(0.0))
-            };
-            let y = if target_is_viewport {
-                0.0
-            } else {
-                style.geometry.y.map_or(0.0, |value| value.length_or(0.0))
-            };
-            // Each instance counts, which bounds nested references to the same content.
-            self.claim(1)?;
-            self.references.push(target);
-            let result = self.render(
-                context,
-                target,
-                &style,
-                Transform {
-                    e: x,
-                    f: y,
-                    ..Transform::IDENTITY
-                }
-                .then(transform),
-                viewport,
-                Some(index),
-            );
-            self.references.pop();
-            return result;
-        }
-        let mut clips = viewport_clip.into_iter().collect::<Vec<_>>();
-        if let Some(reference) = &style.clip_path {
-            match self.resolve_clip(reference, transform, viewport) {
-                Ok(clip) => clips.push(clip),
-                Err(VectorDecodeError::UnsupportedFeature(_)) => {}
-                Err(error) => return Err(error),
-            }
-        }
         let mut shape = match style.geometry.path(element)? {
             Some(path) if style.visible && !path.is_empty() => {
                 self.shape(path, &style, parent_transform, viewport, &mut transform)?
             }
             Some(_) => None,
-            None if !matches!(element.name, "svg" | "g" | "a" | "symbol") => {
+            None if !matches!(element.name, "svg" | "g" | "a" | "symbol" | "use") => {
                 return Err(VectorDecodeError::UnsupportedFeature("element"));
             }
             None => None,
         };
-        let scoped = style.opacity < 1.0
+        let mut clips = viewport_clip.into_iter().collect::<Vec<_>>();
+        let mut object_clip = None;
+        if let Some(reference) = &style.clip_path {
+            match self.resolve_clip(reference, viewport) {
+                Ok((mut clip, object)) => {
+                    if object {
+                        if let Some(shape) = &shape {
+                            clip.transform = clip.transform.then(shape.bounds.transform());
+                        } else {
+                            object_clip = Some(clips.len());
+                        }
+                    }
+                    if object_clip.is_none() {
+                        clip.transform = clip.transform.then(transform);
+                    }
+                    clips.push(clip);
+                }
+                Err(VectorDecodeError::UnsupportedFeature(_)) => {}
+                Err(error) => return Err(error),
+            }
+        }
+        let layered = style.opacity < 1.0
             || style.blend_mode != BlendMode::Normal
             || style.isolated
-            || !clips.is_empty()
-            || style.mask.is_some();
+            || style.mask.is_some()
+            || clips.iter().any(|clip| clip.paths.len() > 1);
+        // A composited group in a luminance mask replaces previous coverage by
+        // its alpha, even when its own luminance is zero. Draw its alpha first.
+        if self.mode == RenderMode::LuminanceMask && layered {
+            context.save();
+            context.set_global_composite_operation(CompositeOperation::DestinationOut);
+            context.begin_layer();
+            self.mode = RenderMode::AlphaMask;
+            let drawn = self.drawn.len();
+            let result = self.render_inner(
+                context,
+                index,
+                inherited,
+                parent_transform,
+                viewport,
+                instance,
+            );
+            self.drawn.truncate(drawn);
+            self.mode = RenderMode::LuminanceMask;
+            context.end_layer();
+            context.restore();
+            result?;
+        }
         let mut content = |this: &mut Self, context: &mut CanvasRenderingContext2d<'_>| {
             this.draw_content(
                 context,
@@ -383,14 +394,14 @@ impl<'document, 'source> Composer<'document, 'source> {
                 child_viewport,
             )
         };
-        if !scoped {
+        if !layered && clips.is_empty() {
             return content(self, context);
         }
         self.claim(1)?;
-        let Some(reference) = &style.mask else {
+        if style.mask.is_none() && object_clip.is_none() {
             return self.scope(context, &style, &clips, None, content);
-        };
-        // The mask needs the bounds of the content, which is recorded first.
+        }
+        // Masks and object-relative group clips need the recorded content bounds.
         let start = self.drawn.len();
         self.measuring += 1;
         let content = self.record(content);
@@ -406,10 +417,18 @@ impl<'document, 'source> Composer<'document, 'source> {
         if self.measuring == 0 {
             self.drawn.clear();
         }
-        let mask = match self.resolve_mask(reference, transform, bounds, viewport) {
-            Ok(mask) => Some(mask),
-            Err(VectorDecodeError::UnsupportedFeature(_)) => None,
-            Err(error) => return Err(error),
+        if let Some(index) = object_clip {
+            let clip = &mut clips[index];
+            clip.transform = clip.transform.then(bounds.transform()).then(transform);
+        }
+        let mask = if let Some(reference) = &style.mask {
+            match self.resolve_mask(reference, transform, bounds, viewport) {
+                Ok(mask) => Some(mask),
+                Err(VectorDecodeError::UnsupportedFeature(_)) => None,
+                Err(error) => return Err(error),
+            }
+        } else {
+            None
         };
         self.scope(context, &style, &clips, mask.as_ref(), |_, context| {
             context.reset_transform();
@@ -466,16 +485,28 @@ impl<'document, 'source> Composer<'document, 'source> {
             .then(parent_transform);
         }
         let fill = self.resolve_paint(&style.fill, style.fill_opacity, local_bounds, viewport)?;
+        let mut stroke_path = Vec::new();
         let stroke = self
             .resolve_paint(&style.stroke, style.stroke_opacity, local_bounds, viewport)?
-            .map(|paint| {
+            .map(|mut paint| {
+                // Stroke in the outer SVG viewport while keeping the paint aligned.
+                let path = if style.non_scaling_stroke {
+                    stroke_path = path.clone();
+                    for segment in &mut stroke_path {
+                        transform_segment(segment, *transform);
+                    }
+                    paint.transform(*transform);
+                    &stroke_path
+                } else {
+                    &path
+                };
                 let mut stroke_style = style.stroke_style.clone();
                 if let Some(author_length) = style.path_length {
                     if author_length == 0.0 {
                         stroke_style.dash_array.clear();
                         stroke_style.dash_offset = 0.0;
                     } else {
-                        let scale = PathMetrics::new(&path).length() / author_length;
+                        let scale = PathMetrics::new(path).length() / author_length;
                         for value in &mut stroke_style.dash_array {
                             *value *= scale;
                         }
@@ -494,10 +525,19 @@ impl<'document, 'source> Composer<'document, 'source> {
                 viewport,
                 bounds: local_bounds,
                 fill,
+                stroke_path,
                 stroke,
                 markers,
             }),
         )
+    }
+
+    fn use_target(&self, index: usize) -> Option<usize> {
+        let element = &self.document.elements[index];
+        let href = element
+            .attr("href")
+            .or_else(|| element.attr_prefixed("xlink", "href"))?;
+        self.document.ids.get(local_reference(href).ok()?).copied()
     }
 
     // Draws a shape in its paint order, then the children.
@@ -510,14 +550,51 @@ impl<'document, 'source> Composer<'document, 'source> {
         transform: Transform,
         child_viewport: Size,
     ) -> Result<(), VectorDecodeError> {
+        let element = &self.document.elements[index];
+        if element.name == "use" {
+            let Some(target) = self.use_target(index) else {
+                return Ok(());
+            };
+            if self.references.contains(&target) {
+                return Err(VectorDecodeError::InvalidData);
+            }
+            let placement = if matches!(self.document.elements[target].name, "svg" | "symbol") {
+                Transform::IDENTITY
+            } else {
+                style.placement()
+            };
+            let mut inherited = style.clone();
+            inherited.instance_root = Some(target);
+            // Each instance counts, which bounds nested references to the same content.
+            self.claim(1)?;
+            self.references.push(target);
+            let result = self.render(
+                context,
+                target,
+                &inherited,
+                placement.then(transform),
+                child_viewport,
+                Some(index),
+            );
+            self.references.pop();
+            return result;
+        }
         if let Some(shape) = shape {
+            if self.measuring > 0 {
+                self.drawn.push((shape.bounds, transform));
+            }
             // The transform stays current until markers draw with their own.
             let mut current = false;
             let mut path = None;
             for layer in style.paint_order {
-                let paint = match layer {
-                    PaintLayer::Fill => shape.fill.as_ref(),
-                    PaintLayer::Stroke => shape.stroke.as_ref().map(|(paint, _)| paint),
+                let (paint, stroke) = match layer {
+                    PaintLayer::Fill => (shape.fill.as_ref(), None),
+                    PaintLayer::Stroke => {
+                        let Some((paint, stroke)) = &shape.stroke else {
+                            continue;
+                        };
+                        (Some(paint), Some(stroke))
+                    }
                     PaintLayer::Markers => {
                         if let Some(positions) = shape.markers.take() {
                             self.render_shape_markers(
@@ -532,25 +609,50 @@ impl<'document, 'source> Composer<'document, 'source> {
                         continue;
                     }
                 };
-                let Some(paint) = paint else {
-                    continue;
-                };
-                if !current {
-                    set_transform(context, transform);
-                    if self.measuring > 0 {
-                        self.drawn.push((shape.bounds, transform));
-                    }
-                    current = true;
-                }
-                let path = path.get_or_insert_with(|| path2d(&shape.path));
-                if let (PaintLayer::Stroke, Some((_, stroke))) = (layer, &shape.stroke) {
-                    draw::stroke(context, path, paint, stroke, self.mode);
+                let Some(paint) = paint else { continue };
+                let fixed = stroke.is_some() && style.non_scaling_stroke;
+                let placement = if fixed {
+                    Transform::IDENTITY
                 } else {
-                    draw::fill(context, path, paint, style.fill_rule, self.mode);
+                    transform
+                };
+                if !current || fixed {
+                    set_transform(context, placement);
+                    current = !fixed;
+                }
+                let fixed_path;
+                let path = if fixed {
+                    fixed_path = path2d(&shape.stroke_path);
+                    &fixed_path
+                } else {
+                    path.get_or_insert_with(|| path2d(&shape.path))
+                };
+                match paint {
+                    Brush::Paint(paint) => {
+                        if let Some(stroke) = stroke {
+                            draw::stroke(context, path, paint, stroke, self.mode);
+                        } else {
+                            draw::fill(context, path, paint, style.fill_rule, self.mode);
+                        }
+                    }
+                    Brush::Pattern(pattern) => {
+                        let bounds = if fixed {
+                            transform_bounds(shape.bounds, transform)
+                        } else {
+                            shape.bounds
+                        };
+                        self.paint_pattern(
+                            context,
+                            pattern,
+                            path,
+                            style.fill_rule,
+                            stroke,
+                            bounds,
+                        )?;
+                    }
                 }
             }
         }
-        let element = &self.document.elements[index];
         if self.styles.uses_z_index() && element.children.len() > 1 {
             let mut children = element
                 .children
@@ -593,26 +695,50 @@ impl<'document, 'source> Composer<'document, 'source> {
             &mut CanvasRenderingContext2d<'_>,
         ) -> Result<(), VectorDecodeError>,
     ) -> Result<(), VectorDecodeError> {
-        context.save();
-        for clip in clips.iter().chain(mask.map(|mask| &mask.region)) {
-            draw::clip(context, &clip.path, clip.transform, clip.rule);
+        if clips.iter().any(|clip| clip.paths.is_empty()) {
+            return Ok(());
         }
+        context.save();
         context.set_global_alpha(style.opacity as f32);
-        context.set_global_composite_operation(composite_operation(style.blend_mode));
-        let layer = mask.is_some() || style.opacity < 1.0 || style.isolated;
+        context.set_global_composite_operation(if self.mode == RenderMode::LuminanceMask {
+            CompositeOperation::Lighter
+        } else {
+            composite_operation(style.blend_mode)
+        });
+        let mut layers = 0;
+        for clip in clips.iter().chain(mask.map(|mask| &mask.region)) {
+            match clip.paths.as_slice() {
+                [(path, rule)] => draw::clip(context, path, clip.transform, *rule),
+                paths => {
+                    // Clip children form a union, each with its own winding rule.
+                    context.begin_mask_layer();
+                    layers += 1;
+                    set_transform(context, clip.transform);
+                    context.set_fill_style(bcanvas::Color::rgb(255, 255, 255));
+                    for (path, rule) in paths {
+                        context.fill_path_with(&path2d(path), draw::fill_rule(*rule));
+                    }
+                    context.end_mask();
+                }
+            }
+        }
         if let Some(mask) = mask {
             context.begin_mask_layer();
+            layers += 1;
             self.draw_mask(context, mask)?;
             context.end_mask();
-        } else if layer {
+        } else if layers == 0
+            && (style.opacity < 1.0 || style.isolated || style.blend_mode != BlendMode::Normal)
+        {
             context.begin_layer();
+            layers += 1;
         }
-        content(self, context)?;
-        if layer {
+        let result = content(self, context);
+        for _ in 0..layers {
             context.end_layer();
         }
         context.restore();
-        Ok(())
+        result
     }
 
     fn render_shape_markers(
@@ -812,46 +938,51 @@ impl<'document, 'source> Composer<'document, 'source> {
         );
         self.claim(path.len())?;
         Ok(Clip {
-            path,
+            paths: vec![(path, FillRule::NonZero)],
             transform,
-            rule: FillRule::NonZero,
         })
     }
 
     fn resolve_paint(
-        &self,
+        &mut self,
         value: &PaintValue,
         opacity: f64,
         bounds: Rect,
         viewport: Size,
-    ) -> Result<Option<Paint>, VectorDecodeError> {
+    ) -> Result<Option<Brush>, VectorDecodeError> {
         match value {
             PaintValue::None | PaintValue::ContextFill | PaintValue::ContextStroke => Ok(None),
             PaintValue::Color(color) => {
                 let mut color = *color;
                 color.alpha *= opacity;
-                Ok(Some(Paint::Solid(color)))
+                Ok(Some(Brush::Paint(Paint::Solid(color))))
             }
             PaintValue::Reference {
                 reference,
                 fallback,
             } => {
-                let paint = local_reference(reference)
-                    .ok()
-                    .and_then(|reference| self.document.ids.get(reference).copied())
-                    .filter(|index| {
-                        matches!(
-                            self.document.elements[*index].name,
-                            "linearGradient" | "radialGradient"
-                        )
-                    })
-                    .and_then(|index| {
-                        self.gradient(index, bounds, opacity, viewport, &mut Vec::new())
-                            .ok()
-                    });
-                if let Some(paint) = paint {
-                    Ok(Some(paint))
-                } else if let Some(fallback) = fallback {
+                if let Ok(id) = local_reference(reference)
+                    && let Some(&index) = self.document.ids.get(id)
+                    && !self.references.contains(&index)
+                {
+                    let result = match self.document.elements[index].name {
+                        "pattern" => self
+                            .pattern(index, bounds, opacity, viewport)
+                            .map(|p| Brush::Pattern(Box::new(p))),
+                        "linearGradient" | "radialGradient" => self
+                            .gradient(index, bounds, opacity, viewport)
+                            .map(Brush::Paint),
+                        _ => Err(VectorDecodeError::InvalidData),
+                    };
+                    match result {
+                        Ok(brush) => return Ok(Some(brush)),
+                        Err(VectorDecodeError::ResourceLimit) => {
+                            return Err(VectorDecodeError::ResourceLimit);
+                        }
+                        Err(_) => {}
+                    }
+                }
+                if let Some(fallback) = fallback {
                     self.resolve_paint(fallback, opacity, bounds, viewport)
                 } else {
                     Ok(None)
@@ -860,18 +991,186 @@ impl<'document, 'source> Composer<'document, 'source> {
         }
     }
 
-    fn gradient(
-        &self,
+    fn pattern(
+        &mut self,
         index: usize,
         bounds: Rect,
         opacity: f64,
         viewport: Size,
-        chain: &mut Vec<usize>,
-    ) -> Result<Paint, VectorDecodeError> {
-        let element = &self.document.elements[index];
-        if !matches!(element.name, "linearGradient" | "radialGradient") {
+    ) -> Result<Pattern, VectorDecodeError> {
+        let chain = self.paint_chain(index)?;
+        let attr = |name| {
+            chain
+                .iter()
+                .find_map(|&i| self.document.elements[i].attr(name))
+        };
+        let content = chain
+            .iter()
+            .map(|&i| &self.document.elements[i])
+            .find(|element| !element.children.is_empty())
+            .ok_or(VectorDecodeError::InvalidData)?;
+        let object = match attr("patternUnits").unwrap_or("objectBoundingBox") {
+            "objectBoundingBox" => true,
+            "userSpaceOnUse" => false,
+            _ => return Err(VectorDecodeError::InvalidData),
+        };
+        let coordinate = |name, axis, extent| {
+            let value = attr(name).unwrap_or("0");
+            if object {
+                Ok(object_bbox_length(value)? * extent)
+            } else {
+                length(value, axis)
+            }
+        };
+        let size = Size {
+            width: coordinate("width", viewport.width, bounds.width)?,
+            height: coordinate("height", viewport.height, bounds.height)?,
+        };
+        if !(size.width > 0.0 && size.height > 0.0) {
             return Err(VectorDecodeError::InvalidData);
         }
+        let transform = Transform {
+            e: coordinate("x", viewport.width, bounds.width)? + if object { bounds.x } else { 0.0 },
+            f: coordinate("y", viewport.height, bounds.height)?
+                + if object { bounds.y } else { 0.0 },
+            ..Transform::IDENTITY
+        }
+        .then(
+            attr("patternTransform")
+                .map(parse_transform)
+                .transpose()?
+                .unwrap_or(Transform::IDENTITY),
+        );
+        if inverse_transform(transform).is_none() {
+            return Err(VectorDecodeError::InvalidData);
+        }
+        let (space, placement) = if let Some(view) = attr("viewBox") {
+            let view = parse_view_box(view)?;
+            if view.width == 0.0 || view.height == 0.0 {
+                return Err(VectorDecodeError::InvalidData);
+            }
+            let transform =
+                view_box_transform(view, size.width, size.height, attr("preserveAspectRatio"))?;
+            (
+                Size {
+                    width: view.width,
+                    height: view.height,
+                },
+                transform,
+            )
+        } else if attr("patternContentUnits") == Some("objectBoundingBox") {
+            (
+                Size {
+                    width: 1.0,
+                    height: 1.0,
+                },
+                Transform {
+                    a: bounds.width,
+                    d: bounds.height,
+                    ..Transform::IDENTITY
+                },
+            )
+        } else {
+            (viewport, Transform::IDENTITY)
+        };
+        let style =
+            self.styles
+                .compute(&self.document.elements, content, &Style::default(), space)?;
+        // Record one tile. Its children have their own viewport and cannot contribute
+        // to the bounds of the object that uses the pattern.
+        let start = self.items;
+        let drawn = self.drawn.len();
+        self.references.push(index);
+        let previous = std::mem::replace(&mut self.size, size);
+        let tile = self.record(|this, context| {
+            for &child in &content.children {
+                this.render(context, child, &style, placement, space, None)?;
+            }
+            Ok(())
+        });
+        self.size = previous;
+        self.references.pop();
+        self.drawn.truncate(drawn);
+        Ok(Pattern {
+            tile: tile?,
+            transform,
+            opacity,
+            cost: self.items - start + 1,
+        })
+    }
+
+    fn paint_pattern(
+        &mut self,
+        context: &mut CanvasRenderingContext2d<'_>,
+        pattern: &Pattern,
+        path: &bcanvas::Path2D,
+        rule: FillRule,
+        stroke: Option<&StrokeStyle>,
+        mut bounds: Rect,
+    ) -> Result<(), VectorDecodeError> {
+        if let Some(stroke) = stroke {
+            let pad = stroke.width * stroke.miter_limit.max(1.0) * 0.5;
+            bounds.x -= pad;
+            bounds.y -= pad;
+            bounds.width += pad * 2.0;
+            bounds.height += pad * 2.0;
+        }
+        let Some(inverse) = inverse_transform(pattern.transform) else {
+            return Ok(());
+        };
+        let area = transform_bounds(bounds, inverse);
+        let width = f64::from(pattern.tile.logical_width());
+        let height = f64::from(pattern.tile.logical_height());
+        if width == 0.0 || height == 0.0 {
+            return Ok(());
+        }
+        let x = (area.x / width).floor() * width;
+        let y = (area.y / height).floor() * height;
+        let columns = ((area.x + area.width - x) / width).ceil() as usize;
+        let rows = ((area.y + area.height - y) / height).ceil() as usize;
+        if columns == 0 || rows == 0 {
+            return Ok(());
+        }
+        // Include replay work, also for patterns that contain other patterns.
+        self.claim(columns.saturating_mul(rows).saturating_mul(pattern.cost))?;
+        context.save();
+        context.set_global_alpha(pattern.opacity as f32);
+        if let Some(stroke) = stroke {
+            context.begin_mask_layer();
+            draw::stroke(
+                context,
+                path,
+                &Paint::Solid(Style::default().color),
+                stroke,
+                RenderMode::AlphaMask,
+            );
+            context.end_mask();
+        } else {
+            context.clip_path_with(path, draw::fill_rule(rule));
+        }
+        let Transform { a, b, c, d, e, f } = pattern.transform;
+        context.transform(a as f32, b as f32, c as f32, d as f32, e as f32, f as f32);
+        for row in 0..rows {
+            for column in 0..columns {
+                context.draw_canvas(
+                    &pattern.tile,
+                    (x + column as f64 * width) as f32,
+                    (y + row as f64 * height) as f32,
+                    width as f32,
+                    height as f32,
+                );
+            }
+        }
+        if stroke.is_some() {
+            context.end_layer();
+        }
+        context.restore();
+        Ok(())
+    }
+
+    fn paint_chain(&self, index: usize) -> Result<Vec<usize>, VectorDecodeError> {
+        let mut chain = Vec::new();
+        let element = &self.document.elements[index];
         let kind = element.name;
         let mut current = index;
         loop {
@@ -881,8 +1180,21 @@ impl<'document, 'source> Composer<'document, 'source> {
             if chain.contains(&current) {
                 return Err(VectorDecodeError::InvalidData);
             }
-            chain.push(current);
             let current_element = &self.document.elements[current];
+            let mut parent = current_element.parent;
+            while let Some(i) = parent {
+                let ancestor = &self.document.elements[i];
+                if !ancestor.is_svg
+                    || matches!(
+                        ancestor.name,
+                        "text" | "tspan" | "textPath" | "foreignObject"
+                    )
+                {
+                    return Ok(chain);
+                }
+                parent = ancestor.parent;
+            }
+            chain.push(current);
             let Some(reference) = current_element
                 .attr("href")
                 .or_else(|| current_element.attr_prefixed("xlink", "href"))
@@ -898,6 +1210,18 @@ impl<'document, 'source> Composer<'document, 'source> {
                 return Err(VectorDecodeError::InvalidData);
             }
         }
+        Ok(chain)
+    }
+
+    fn gradient(
+        &self,
+        index: usize,
+        bounds: Rect,
+        opacity: f64,
+        viewport: Size,
+    ) -> Result<Paint, VectorDecodeError> {
+        let element = &self.document.elements[index];
+        let chain = self.paint_chain(index)?;
         let attr = |name: &str| {
             chain
                 .iter()
@@ -940,12 +1264,17 @@ impl<'document, 'source> Composer<'document, 'source> {
                 self.styles
                     .compute(&self.document.elements, stop, &gradient_style, viewport)?;
             let mut color = stop_style.stop_color;
-            color.color_space = stop_style.color_interpolation;
             color.alpha *= stop_style.stop_opacity * opacity;
             stops.push(crate::GradientStop { offset, color });
         }
         if stops.is_empty() {
             return Err(VectorDecodeError::InvalidData);
+        }
+        if gradient_style.color_interpolation == crate::ColorSpace::LinearSrgb {
+            draw::linear_stops(&mut stops);
+            if stops.len() > 65_536 {
+                return Err(VectorDecodeError::ResourceLimit);
+            }
         }
         let object_units = match attr("gradientUnits").unwrap_or("objectBoundingBox") {
             "objectBoundingBox" => true,
@@ -953,23 +1282,15 @@ impl<'document, 'source> Composer<'document, 'source> {
             _ => return Err(VectorDecodeError::InvalidData),
         };
         let base = if object_units {
-            Transform {
-                a: bounds.width,
-                b: 0.0,
-                c: 0.0,
-                d: bounds.height,
-                e: bounds.x,
-                f: bounds.y,
-            }
+            bounds.transform()
         } else {
             Transform::IDENTITY
         };
-        let transform = base.then(
-            attr("gradientTransform")
-                .map(parse_transform)
-                .transpose()?
-                .unwrap_or(Transform::IDENTITY),
-        );
+        let transform = attr("gradientTransform")
+            .map(parse_transform)
+            .transpose()?
+            .unwrap_or(Transform::IDENTITY)
+            .then(base);
         if inverse_transform(transform).is_none() {
             return Err(VectorDecodeError::InvalidData);
         }
@@ -1028,9 +1349,8 @@ impl<'document, 'source> Composer<'document, 'source> {
     fn resolve_clip(
         &mut self,
         reference: &str,
-        parent: Transform,
         viewport: Size,
-    ) -> Result<Clip, VectorDecodeError> {
+    ) -> Result<(Clip, bool), VectorDecodeError> {
         let index = *self
             .document
             .ids
@@ -1040,66 +1360,75 @@ impl<'document, 'source> Composer<'document, 'source> {
         if element.name != "clipPath" {
             return Err(VectorDecodeError::InvalidData);
         }
-        if element.attr("clipPathUnits") == Some("objectBoundingBox") {
-            return Err(VectorDecodeError::UnsupportedFeature(
-                "object bounding box clip paths",
-            ));
-        }
         let transform = element
             .attr("transform")
             .map(parse_transform)
             .transpose()?
-            .unwrap_or(Transform::IDENTITY)
-            .then(parent);
+            .unwrap_or(Transform::IDENTITY);
         let clip_style = self.styles.compute(
             &self.document.elements,
             element,
             &Style::default(),
             viewport,
         )?;
-        let mut path = Vec::new();
+        let mut paths = Vec::new();
         for &child in &element.children {
-            let child = &self.document.elements[child];
-            if skips_unsupported_subtree(child.name) {
-                continue;
-            }
-            let child_transform = match child.attr("transform").map(parse_transform).transpose() {
-                Ok(transform) => transform.unwrap_or(Transform::IDENTITY),
-                Err(VectorDecodeError::UnsupportedFeature(_)) => continue,
+            match self.clip_child(child, &clip_style, viewport, Transform::IDENTITY) {
+                Ok(Some(path)) => paths.push(path),
+                Ok(None) | Err(VectorDecodeError::UnsupportedFeature(_)) => {}
                 Err(error) => return Err(error),
-            };
-            let child_style =
-                self.styles
-                    .compute(&self.document.elements, child, &clip_style, viewport)?;
-            let child_path = match child_style.geometry.path(child) {
-                Ok(Some(path)) => path,
-                Ok(None) | Err(VectorDecodeError::UnsupportedFeature(_)) => continue,
-                Err(error) => return Err(error),
-            };
-            let mut child_path = child_path;
-            for segment in &mut child_path {
-                transform_segment(segment, child_transform);
             }
-            path.extend(child_path);
         }
-        if path.is_empty() {
-            return Err(VectorDecodeError::UnsupportedFeature("clip path content"));
+        Ok((
+            Clip { paths, transform },
+            element.attr("clipPathUnits") == Some("objectBoundingBox"),
+        ))
+    }
+
+    fn clip_child(
+        &mut self,
+        index: usize,
+        inherited: &Style,
+        viewport: Size,
+        parent: Transform,
+    ) -> Result<Option<(Vec<PathSegment>, FillRule)>, VectorDecodeError> {
+        let child = &self.document.elements[index];
+        if !child.is_svg || skips_unsupported_subtree(child.name) {
+            return Ok(None);
         }
-        self.items = self
-            .items
-            .checked_add(path.len())
-            .ok_or(VectorDecodeError::ResourceLimit)?;
-        if self.items > MAX_ITEMS {
-            return Err(VectorDecodeError::ResourceLimit);
+        let mut style = self
+            .styles
+            .compute(&self.document.elements, child, inherited, viewport)?;
+        if !style.displayed || !style.visible {
+            return Ok(None);
         }
-        Ok(Clip {
-            path,
-            transform,
-            rule: match element.attr("clip-rule") {
-                Some("evenodd") => FillRule::EvenOdd,
-                _ => FillRule::NonZero,
-            },
-        })
+        let transform = style.transform.unwrap_or(Transform::IDENTITY).then(parent);
+        if child.name == "use" {
+            let Some(target) = self.use_target(index) else {
+                return Ok(None);
+            };
+            if self.references.contains(&target) {
+                return Err(VectorDecodeError::InvalidData);
+            }
+            if self.references.len() >= 64 {
+                return Err(VectorDecodeError::ResourceLimit);
+            }
+            self.claim(1)?;
+            self.references.push(target);
+            style.instance_root = Some(target);
+            let result =
+                self.clip_child(target, &style, viewport, style.placement().then(transform));
+            self.references.pop();
+            return result;
+        }
+        let Some(mut path) = style.geometry.path(child)? else {
+            return Ok(None);
+        };
+        self.claim(path.len())?;
+        for segment in &mut path {
+            transform_segment(segment, transform);
+        }
+        Ok(Some((path, style.clip_rule)))
     }
 
     fn resolve_mask(
@@ -1125,14 +1454,7 @@ impl<'document, 'source> Composer<'document, 'source> {
         };
         let content_transform = match element.attr("maskContentUnits").unwrap_or("userSpaceOnUse") {
             "userSpaceOnUse" => parent,
-            "objectBoundingBox" => Transform {
-                a: object_bounds.width,
-                d: object_bounds.height,
-                e: object_bounds.x,
-                f: object_bounds.y,
-                ..Transform::IDENTITY
-            }
-            .then(parent),
+            "objectBoundingBox" => object_bounds.transform().then(parent),
             _ => return Err(VectorDecodeError::InvalidData),
         };
         let coordinate = |name: &str, default: f64, axis: f64, origin: f64| {
@@ -1185,9 +1507,8 @@ impl<'document, 'source> Composer<'document, 'source> {
         Ok(Mask {
             index,
             region: Clip {
-                path: rect_path(x, y, width, height, 0.0, 0.0),
+                paths: vec![(rect_path(x, y, width, height, 0.0, 0.0), FillRule::NonZero)],
                 transform: parent,
-                rule: FillRule::NonZero,
             },
             content_transform,
             viewport,

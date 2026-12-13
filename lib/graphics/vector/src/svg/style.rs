@@ -15,6 +15,7 @@ use crate::{
 
 #[derive(Clone)]
 pub(super) struct Style {
+    pub(super) instance_root: Option<usize>,
     pub(super) color: Color,
     pub(super) color_interpolation: ColorSpace,
     pub(super) fill: PaintValue,
@@ -27,8 +28,10 @@ pub(super) struct Style {
     pub(super) opacity: f64,
     pub(super) blend_mode: BlendMode,
     pub(super) isolated: bool,
+    pub(super) non_scaling_stroke: bool,
     pub(super) z_index: i32,
     pub(super) fill_rule: FillRule,
+    pub(super) clip_rule: FillRule,
     pub(super) visible: bool,
     pub(super) displayed: bool,
     pub(super) overflow_visible: bool,
@@ -114,6 +117,16 @@ pub(super) enum PaintValue {
     },
 }
 
+impl Style {
+    pub(super) fn placement(&self) -> crate::Transform {
+        crate::Transform {
+            e: self.geometry.x.map_or(0.0, |value| value.length_or(0.0)),
+            f: self.geometry.y.map_or(0.0, |value| value.length_or(0.0)),
+            ..crate::Transform::IDENTITY
+        }
+    }
+}
+
 impl Default for Style {
     fn default() -> Self {
         let black = Color {
@@ -124,6 +137,7 @@ impl Default for Style {
             color_space: ColorSpace::Srgb,
         };
         Self {
+            instance_root: None,
             color: black,
             color_interpolation: ColorSpace::Srgb,
             fill: PaintValue::Color(black),
@@ -136,8 +150,10 @@ impl Default for Style {
             opacity: 1.0,
             blend_mode: BlendMode::Normal,
             isolated: false,
+            non_scaling_stroke: false,
             z_index: 0,
             fill_rule: FillRule::NonZero,
+            clip_rule: FillRule::NonZero,
             visible: true,
             displayed: true,
             overflow_visible: false,
@@ -173,22 +189,88 @@ struct CssRule {
 }
 
 struct Selector {
-    parent: Option<Box<Selector>>,
-    element: Option<String>,
-    id: Option<String>,
-    classes: Vec<String>,
+    // Each group is a chain of direct children. Whitespace separates groups.
+    groups: Vec<Vec<SimpleSelector>>,
     specificity: u32,
 }
 
 impl Selector {
     fn parse(source: &str) -> Option<Self> {
-        let source = source.trim();
-        let (parent, source) = if let Some((parent, child)) = source.rsplit_once('>') {
-            (Some(Box::new(Self::parse(parent)?)), child.trim())
-        } else {
-            (None, source)
+        let mut groups = Vec::new();
+        let mut chain = Vec::new();
+        let mut specificity = 0;
+        let mut rest = source.trim();
+        for _ in 0..super::MAX_DEPTH {
+            let end = rest
+                .find(|c: char| c == '>' || c.is_ascii_whitespace())
+                .unwrap_or(rest.len());
+            let selector = SimpleSelector::parse(&rest[..end])?;
+            specificity += u32::from(selector.id.is_some()) * 65_536
+                + selector.classes.len() as u32 * 256
+                + u32::from(selector.element.is_some());
+            chain.push(selector);
+            rest = rest[end..].trim_start();
+            if let Some(child) = rest.strip_prefix('>') {
+                rest = child.trim_start();
+            } else {
+                groups.push(std::mem::take(&mut chain));
+                if rest.is_empty() {
+                    return Some(Self {
+                        groups,
+                        specificity,
+                    });
+                }
+            }
+        }
+        None
+    }
+
+    fn matches(
+        &self,
+        element: &Element<'_>,
+        elements: &[Element<'_>],
+        root: Option<usize>,
+    ) -> bool {
+        // A use instance has no ancestors outside its cloned subtree.
+        let parent = |node: &Element<'_>| {
+            if root.is_some_and(|i| std::ptr::eq(node, &elements[i])) {
+                None
+            } else {
+                node.parent.map(|i| &elements[i])
+            }
         };
-        if source.is_empty() || source.bytes().any(|byte| byte.is_ascii_whitespace()) {
+        let mut candidate = Some(element);
+        for (index, chain) in self.groups.iter().rev().enumerate() {
+            loop {
+                let Some(start) = candidate else { return false };
+                let mut current = Some(start);
+                if chain.iter().rev().all(|selector| {
+                    let Some(node) = current else { return false };
+                    current = parent(node);
+                    selector.matches(node)
+                }) {
+                    candidate = current;
+                    break;
+                }
+                if index == 0 {
+                    return false;
+                }
+                candidate = parent(start);
+            }
+        }
+        true
+    }
+}
+
+struct SimpleSelector {
+    element: Option<String>,
+    id: Option<String>,
+    classes: Vec<String>,
+}
+
+impl SimpleSelector {
+    fn parse(source: &str) -> Option<Self> {
+        if source.is_empty() {
             return None;
         }
         let mut element = None;
@@ -226,26 +308,15 @@ impl Selector {
             }
             rest = &rest[end..];
         }
-        let specificity = parent.as_ref().map_or(0, |parent| parent.specificity)
-            + u32::from(id.is_some()) * 65_536
-            + classes.len() as u32 * 256
-            + u32::from(element.is_some());
         Some(Self {
-            parent,
             element,
             id,
             classes,
-            specificity,
         })
     }
 
-    fn matches(&self, element: &Element<'_>, elements: &[Element<'_>]) -> bool {
-        self.parent.as_ref().is_none_or(|parent| {
-            element
-                .parent
-                .is_some_and(|index| parent.matches(&elements[index], elements))
-        }) && self
-            .element
+    fn matches(&self, element: &Element<'_>) -> bool {
+        self.element
             .as_deref()
             .is_none_or(|name| name == element.name)
             && self
@@ -385,6 +456,7 @@ impl Stylesheet {
         style.opacity = 1.0;
         style.blend_mode = BlendMode::Normal;
         style.isolated = false;
+        style.non_scaling_stroke = false;
         style.z_index = 0;
         style.clip_path = None;
         style.mask = None;
@@ -407,7 +479,7 @@ impl Stylesheet {
             if let Some(specificity) = rule
                 .selectors
                 .iter()
-                .filter(|selector| selector.matches(element, elements))
+                .filter(|selector| selector.matches(element, elements, inherited.instance_root))
                 .map(|selector| selector.specificity)
                 .max()
             {
@@ -441,6 +513,7 @@ impl Stylesheet {
             if name == "color" && value != "inherit" {
                 match parse_color(value, style.color) {
                     Ok(color) => style.color = color,
+                    Err(VectorDecodeError::UnsupportedFeature(_)) => {}
                     Err(error) if !fallback => return Err(error),
                     Err(_) => {}
                 }
@@ -519,10 +592,15 @@ impl Stylesheet {
                         }
                     }
                     "fill-rule" | "clip-rule" => {
-                        style.fill_rule = match value {
+                        let rule = match value {
                             "nonzero" => FillRule::NonZero,
                             "evenodd" => FillRule::EvenOdd,
                             _ => return Err(VectorDecodeError::InvalidData),
+                        };
+                        if name == "clip-rule" {
+                            style.clip_rule = rule;
+                        } else {
+                            style.fill_rule = rule;
                         }
                     }
                     "visibility" => {
@@ -614,6 +692,16 @@ impl Stylesheet {
                     "marker-start" => style.marker_start = paint_server_reference(value)?,
                     "marker-mid" => style.marker_mid = paint_server_reference(value)?,
                     "marker-end" => style.marker_end = paint_server_reference(value)?,
+                    "vector-effect" => {
+                        style.non_scaling_stroke = match value {
+                            "non-scaling-stroke" => true,
+                            "none" => false,
+                            "inherit" => inherited.non_scaling_stroke,
+                            _ => {
+                                return Err(VectorDecodeError::UnsupportedFeature("vector effect"));
+                            }
+                        };
+                    }
                     "stroke-width" => {
                         let axis = normalized_diagonal(viewport.width, viewport.height);
                         let width = length(value, axis)?;
@@ -660,34 +748,8 @@ impl Stylesheet {
                         style.stroke_style.dash_offset =
                             length(value, normalized_diagonal(viewport.width, viewport.height))?
                     }
-                    "clip-path" => {
-                        style.clip_path = if value == "none" {
-                            None
-                        } else {
-                            Some(
-                                value
-                                    .strip_prefix("url(")
-                                    .and_then(|value| value.strip_suffix(')'))
-                                    .ok_or(VectorDecodeError::InvalidData)?
-                                    .trim()
-                                    .to_owned(),
-                            )
-                        }
-                    }
-                    "mask" => {
-                        style.mask = if value == "none" {
-                            None
-                        } else {
-                            Some(
-                                value
-                                    .strip_prefix("url(")
-                                    .and_then(|value| value.strip_suffix(')'))
-                                    .ok_or(VectorDecodeError::InvalidData)?
-                                    .trim()
-                                    .to_owned(),
-                            )
-                        }
-                    }
+                    "clip-path" => style.clip_path = paint_server_reference(value)?,
+                    "mask" => style.mask = paint_server_reference(value)?,
                     "stop-color" => style.stop_color = parse_color(value, style.color)?,
                     "stop-opacity" => style.stop_opacity = unit_number(value)?,
                     "x" => style.geometry.x = Some(geometry_value(value, viewport.width, false)?),
@@ -724,10 +786,27 @@ impl Stylesheet {
                 Ok(())
             })();
             if let Err(error) = result {
-                if matches!(error, VectorDecodeError::UnsupportedFeature(_)) && fallback {
-                    continue;
-                }
-                if !fallback {
+                // Ignore unsupported presentation values without losing the element.
+                // Geometry and malformed XML attributes still need strict validation.
+                let geometry = matches!(
+                    name,
+                    "x" | "y"
+                        | "x1"
+                        | "y1"
+                        | "x2"
+                        | "y2"
+                        | "cx"
+                        | "cy"
+                        | "r"
+                        | "rx"
+                        | "ry"
+                        | "width"
+                        | "height"
+                );
+                if error == VectorDecodeError::ResourceLimit
+                    || !fallback
+                        && (geometry || !matches!(error, VectorDecodeError::UnsupportedFeature(_)))
+                {
                     return Err(error);
                 }
             }
@@ -755,6 +834,11 @@ pub(super) fn skips_unsupported_subtree(name: &str) -> bool {
 }
 
 pub(super) fn local_reference(value: &str) -> Result<&str, VectorDecodeError> {
+    let value = value
+        .strip_prefix('"')
+        .and_then(|s| s.strip_suffix('"'))
+        .or_else(|| value.strip_prefix('\'').and_then(|s| s.strip_suffix('\'')))
+        .unwrap_or(value);
     value
         .strip_prefix('#')
         .filter(|id| !id.is_empty())
@@ -832,6 +916,9 @@ fn paint_server_reference(value: &str) -> Result<Option<String>, VectorDecodeErr
     if value.eq_ignore_ascii_case("none") {
         return Ok(None);
     }
+    if !value.starts_with("url(") {
+        return Err(VectorDecodeError::UnsupportedFeature("paint server"));
+    }
     value
         .strip_prefix("url(")
         .and_then(|value| value.strip_suffix(')'))
@@ -858,6 +945,9 @@ pub(super) fn parse_color(value: &str, current: Color) -> Result<Color, VectorDe
     {
         parse_rgb(value)?
     } else {
+        if value.contains('(') {
+            return Err(VectorDecodeError::UnsupportedFeature("color function"));
+        }
         named_color(value).ok_or(VectorDecodeError::InvalidData)?
     };
     Ok(Color {
