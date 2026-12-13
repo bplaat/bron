@@ -21,6 +21,7 @@ buffer size is a hint that some backends don't follow.
 | Platform | Output                                    | Input                | Additional requirements                                                                     |
 | -------- | ----------------------------------------- | -------------------- | ------------------------------------------------------------------------------------------- |
 | Windows  | WASAPI shared mode                        | WASAPI               | None                                                                                        |
+| Win XP   | WinMM waveOut, 16-bit PCM                 | WinMM waveIn         | The `winxp` target, the default sample rate is 44.1 kHz                                     |
 | macOS    | CoreAudio AudioUnit default output        | CoreAudio AudioQueue | Input in bundled apps needs `NSMicrophoneUsageDescription` and an `audio-input` entitlement |
 | iOS      | CoreAudio AudioUnit RemoteIO              | CoreAudio AudioQueue | Input needs `NSMicrophoneUsageDescription`                                                  |
 | Android  | AAudio                                    | AAudio               | Input needs the `RECORD_AUDIO` permission                                                   |

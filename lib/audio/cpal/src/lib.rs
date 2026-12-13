@@ -26,6 +26,11 @@ cfg_select! {
         mod blocking;
         mod linux;
     }
+    target_vendor = "winxp" => {
+        use crate::winmm as backend;
+        mod blocking;
+        mod winmm;
+    }
     windows => {
         use crate::windows as backend;
         mod blocking;
