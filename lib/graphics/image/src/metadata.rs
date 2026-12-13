@@ -14,11 +14,8 @@ use alloc::vec::Vec;
 use core::ops::Range;
 
 use super::math::pow;
-#[cfg(any(feature = "jpeg", feature = "webp"))]
-use super::{Budget, Result};
-use super::{Metadata, MetadataGroup};
+use super::{Budget, Metadata, MetadataGroup, Result};
 
-#[cfg(any(feature = "jpeg", feature = "webp"))]
 pub(crate) const ORIENTATION: u16 = 0x112;
 pub(crate) const EXIF_DIRECTORY: u16 = 0x8769;
 #[cfg(feature = "jpeg")]
@@ -34,7 +31,6 @@ const SRGB: u32 = 1;
 
 /// How stored pixels are turned to show them, as numbered by the EXIF orientation tag.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
-#[cfg(any(feature = "jpeg", feature = "webp"))]
 pub enum Orientation {
     /// Shown as stored.
     #[default]
@@ -55,7 +51,6 @@ pub enum Orientation {
     Rotate270 = 8,
 }
 
-#[cfg(any(feature = "jpeg", feature = "webp"))]
 const ORIENTATIONS: [Orientation; 8] = [
     Orientation::Normal,
     Orientation::FlipHorizontal,
@@ -67,7 +62,6 @@ const ORIENTATIONS: [Orientation; 8] = [
     Orientation::Rotate270,
 ];
 
-#[cfg(any(feature = "jpeg", feature = "webp"))]
 impl Orientation {
     /// The orientation of an EXIF tag value.
     pub const fn from_exif(value: u16) -> Option<Self> {
@@ -276,7 +270,6 @@ pub fn copy_jpeg_exif(source: &[u8], jpeg: Vec<u8>, width: u32, height: u32) -> 
 // MARK: TIFF directories
 
 pub(crate) const ASCII: u16 = 2;
-#[cfg(any(feature = "jpeg", feature = "webp"))]
 pub(crate) const SHORT: u16 = 3;
 #[cfg(feature = "jpeg")]
 pub(crate) const LONG: u16 = 4;
@@ -1146,7 +1139,6 @@ fn icc_description(profile: &[u8]) -> Option<String> {
 
 // MARK: Orientation and number entries
 
-#[cfg(any(feature = "jpeg", feature = "webp"))]
 impl ExifData<'_> {
     pub(crate) fn orientation(&self) -> Option<u16> {
         let directory = self.first_directory()?;
@@ -1183,7 +1175,6 @@ impl ExifData<'_> {
 
 // MARK: Pixel orientation
 
-#[cfg(any(feature = "jpeg", feature = "webp"))]
 pub(super) fn orient(
     width: u32,
     height: u32,

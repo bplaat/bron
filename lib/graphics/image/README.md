@@ -77,7 +77,7 @@ the new pixels and the thumbnail of the original is left out.
 ## Reading
 
 Animated images expose full-size frames, display times, and a loop count.
-Decoding applies JPEG and WebP EXIF orientation, reduces 16-bit PNG samples to 8 bits, and
+Decoding applies EXIF orientation to JPEG, PNG/APNG and WebP, reduces 16-bit PNG samples to 8 bits, and
 selects the largest image in an ICNS or ICO file. ICNS supports JPEG 2000 and PNG
 entries and legacy RGB/ARGB entries with masks;
 palette entries are unsupported. Standalone JPEG 2000 supports JP2 containers

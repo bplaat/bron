@@ -14,7 +14,7 @@ use crc::{CRC_32_ISO_HDLC, Crc};
 use deflate::Level;
 
 use super::color::{self, ColorModel, Curve, Transform};
-use super::metadata::{decimal, list_exif, list_icc, list_xmp};
+use super::metadata::{ExifData, decimal, list_exif, list_icc, list_xmp, orient};
 use super::{
     Area, Bitmap, Budget, Compression, DecodeError, EncodeError, Format, Frame, Image, LoopCount,
     MAX_BYTES, Metadata, MetadataGroup, Reader, Result, pixel_len,
@@ -384,6 +384,7 @@ pub(super) fn decode(data: &[u8]) -> Result<Image> {
     };
     let mut budget = Budget::default();
     let mut state = PngState::new();
+    let mut orientation = 1;
     state.metadata = header.metadata();
     loop {
         let (kind, bytes) = chunk(&mut r)?;
@@ -543,6 +544,8 @@ pub(super) fn decode(data: &[u8]) -> Result<Image> {
                 }
                 if state.animation.is_none() {
                     let pixels = header.raster(width, height, &state, &mut budget)?;
+                    let (width, height, pixels) =
+                        orient(width, height, pixels, orientation, &mut budget)?;
                     return Ok(Image {
                         metadata: state.metadata,
                         ..Image::still(Format::Png, width, height, pixels)
@@ -556,6 +559,19 @@ pub(super) fn decode(data: &[u8]) -> Result<Image> {
                 let (count, plays) = state.animation.expect("animation was checked");
                 if state.frames.len() != count as usize {
                     return Err(DecodeError::InvalidData);
+                }
+                // EXIF can follow image data. Rotate only the fully composited frames.
+                if orientation != 1 {
+                    for frame in &mut state.frames {
+                        let bitmap = &mut frame.bitmap;
+                        (bitmap.width, bitmap.height, bitmap.data) = orient(
+                            width,
+                            height,
+                            mem::take(&mut bitmap.data),
+                            orientation,
+                            &mut budget,
+                        )?;
+                    }
                 }
                 return Ok(Image {
                     format: Format::Png,
@@ -643,7 +659,12 @@ pub(super) fn decode(data: &[u8]) -> Result<Image> {
                     ));
                 }
             }
-            b"eXIf" => list_exif(bytes, &mut state.metadata),
+            b"eXIf" => {
+                if let Some(value) = ExifData::new(bytes).and_then(|exif| exif.orientation()) {
+                    orientation = value;
+                }
+                list_exif(bytes, &mut state.metadata);
+            }
             b"cHRM" if !state.data_phase.has_idat() => {
                 if let Ok(values) = <&[u8; 32]>::try_from(bytes) {
                     let [white, red, green, blue] = array::from_fn(|i| {
@@ -2138,6 +2159,25 @@ mod tests {
         }
         bytes.extend_from_slice(&[0, 1, 0, 10, disposal, blend]);
         chunk(out, b"fcTL", &bytes);
+    }
+
+    #[test]
+    fn exif_rotates_still_and_animated_pixels() {
+        for animated in [false, true] {
+            let mut out = png_header(2, 1, 8, 2);
+            if animated {
+                chunk(&mut out, b"acTL", &[0, 0, 0, 1, 0, 0, 0, 0]);
+                frame_control(&mut out, 0, [2, 1, 0, 0], 0, 0);
+            }
+            chunk(
+                &mut out,
+                b"eXIf",
+                b"II*\0\x08\0\0\0\x01\0\x12\x01\x03\0\x01\0\0\0\x08\0\0\0\0\0\0\0",
+            );
+            let image = decode(&png_finish(out, &[0, 1, 2, 3, 4, 5, 6])).unwrap();
+            assert_eq!((image.width(), image.height()), (1, 2));
+            assert_eq!(image.pixels(), [4, 5, 6, 255, 1, 2, 3, 255]);
+        }
     }
 
     #[test]

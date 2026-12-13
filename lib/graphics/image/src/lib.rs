@@ -30,7 +30,7 @@ pub use encoder::{
     Compression, EncodeError, EncodeOptions, encode, encode_animation,
     encode_animation_with_options, encode_with_options,
 };
-#[cfg(any(feature = "jpeg", feature = "webp"))]
+#[cfg(any(feature = "jpeg", feature = "png", feature = "webp"))]
 pub use metadata::Orientation;
 #[cfg(feature = "jpeg")]
 pub use metadata::{copy_jpeg_exif, reorient_jpeg};
