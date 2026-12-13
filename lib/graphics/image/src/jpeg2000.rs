@@ -55,7 +55,7 @@ fn word(data: &[u8]) -> Result<usize> {
 
 struct Palette {
     columns: usize,
-    values: Vec<u8>,
+    values: Vec<f64>,
 }
 
 fn palette(data: &[u8], budget: &mut Budget) -> Result<Palette> {
@@ -66,7 +66,7 @@ fn palette(data: &[u8], budget: &mut Budget) -> Result<Palette> {
         return Err(DecodeError::InvalidData);
     }
     let depths = r.take(columns)?;
-    let mut values = budget.zeroed::<u8>(entries * columns)?;
+    let mut values = budget.zeroed::<f64>(entries * columns)?;
     for row in values.chunks_exact_mut(columns) {
         for (sample, &depth) in row.iter_mut().zip(depths) {
             let precision = usize::from(depth & 127) + 1;
@@ -82,7 +82,7 @@ fn palette(data: &[u8], budget: &mut Budget) -> Result<Palette> {
             if depth & 128 != 0 {
                 value ^= 1u64 << (precision - 1);
             }
-            *sample = ((value * 255 + maximum / 2) / maximum) as u8;
+            *sample = value as f64 * 255.0 / maximum as f64;
         }
     }
     if r.position != data.len() {
@@ -293,23 +293,21 @@ pub(super) fn decode(data: &[u8]) -> Result<Image> {
                 let row = (value as usize).min(palette.values.len() / palette.columns - 1);
                 palette.values[row * palette.columns + column]
             } else {
-                (value * 255.0 / maximum + 0.5).clamp(0.0, 255.0) as u8
+                (value * 255.0 / maximum).clamp(0.0, 255.0)
             }
+        };
+        // Keep the original precision until associated alpha has been divided out.
+        let alpha = alpha.map_or(255.0, sample);
+        let factor = if !premultiplied {
+            1.0
+        } else if alpha == 0.0 {
+            0.0
+        } else {
+            255.0 / alpha
         };
         let mut values = [0u8; 4];
         for (i, &(_, component)) in colors.iter().enumerate() {
-            values[i] = sample(component);
-        }
-        let opacity = alpha.map_or(255, sample);
-        if premultiplied {
-            for value in &mut values[..count] {
-                *value = if opacity == 0 {
-                    0
-                } else {
-                    ((u32::from(*value) * 255 + u32::from(opacity) / 2) / u32::from(opacity))
-                        .min(255) as u8
-                };
-            }
+            values[i] = (sample(component) * factor + 0.5) as u8;
         }
         let rgb = match model {
             ColorModel::Gray => [values[0]; 3],
@@ -332,7 +330,7 @@ pub(super) fn decode(data: &[u8]) -> Result<Image> {
                 }),
             },
         };
-        *pixel = [rgb[0], rgb[1], rgb[2], opacity];
+        *pixel = [rgb[0], rgb[1], rgb[2], (alpha + 0.5) as u8];
     }
     if model != ColorModel::Cmyk
         && let Some(t) = transform
@@ -2255,6 +2253,14 @@ mod tests {
     }
 
     #[test]
+    fn associated_alpha_preserves_low_intensity_samples() {
+        // Red 128 and alpha 256 in 16-bit premultiplied RGBA.
+        let image =
+            crate::decode(include_bytes!("../tests/images/jpeg2000/associated16.jp2")).unwrap();
+        assert_eq!(image.pixels(), [128, 0, 0, 1].repeat(64 * 64));
+    }
+
+    #[test]
     fn palette_maps_index_component_to_rgb() {
         let image = crate::decode(include_bytes!("../tests/images/jpeg2000/palette.jp2"))
             .expect("palette JPEG 2000");
@@ -2285,7 +2291,7 @@ mod tests {
         )
         .expect("palette entries");
         assert_eq!(values.columns, 2);
-        assert_eq!(values.values, [0, 0, 255, 255]);
+        assert_eq!(values.values, [0.0, 0.0, 255.0, 255.0]);
     }
 
     #[test]
