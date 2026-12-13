@@ -548,7 +548,6 @@ impl Jpeg {
         if !matches!(count, 1 | 3 | 4) {
             return Err(DecodeError::UnsupportedFeature);
         }
-        let mut total = 0;
         for _ in 0..count {
             let id = r.byte()?;
             let sample = r.byte()?;
@@ -564,7 +563,6 @@ impl Jpeg {
             }
             self.max_h = self.max_h.max(h);
             self.max_v = self.max_v.max(v);
-            total += h * v;
             self.components.push(Component {
                 id,
                 h,
@@ -579,7 +577,7 @@ impl Jpeg {
                 approximation: [-1; 64],
             });
         }
-        if total > 10 || r.remaining() != 0 {
+        if r.remaining() != 0 {
             return Err(DecodeError::InvalidHeader);
         }
         self.mcus_w = (self.width as usize).div_ceil(self.max_h * 8);
@@ -602,6 +600,7 @@ impl Jpeg {
             return Err(DecodeError::InvalidData);
         }
         let mut selectors = [(0usize, 0usize, 0usize); 4];
+        let mut blocks = 0;
         for n in 0..count {
             let id = s.byte()?;
             let index = self
@@ -616,7 +615,13 @@ impl Jpeg {
             if tables >> 4 > 3 || tables & 15 > 3 {
                 return Err(DecodeError::InvalidData);
             }
+            let component = &self.components[index];
+            blocks += component.h * component.v;
             selectors[n] = (index, (tables >> 4) as usize, (tables & 15) as usize);
+        }
+        // A non-interleaved scan always has one block per MCU.
+        if count > 1 && blocks > 10 {
+            return Err(DecodeError::InvalidHeader);
         }
         let start = s.byte()? as usize;
         let end = s.byte()? as usize;
