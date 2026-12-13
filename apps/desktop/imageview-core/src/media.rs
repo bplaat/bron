@@ -156,37 +156,43 @@ pub fn decode_pages(bytes: &[u8]) -> Result<Pages, String> {
         format: image.format().name(),
         metadata: image.metadata().to_vec(),
     };
+    let (loop_count, largest) = (image.loop_count(), image.largest_frame_index());
     // An animation is one page, the frames of a still image are the sizes of an icon.
     if image.is_animated() {
         return Ok(Pages {
-            pages: vec![raster(image.frames(), image.loop_count())],
+            pages: vec![raster(image.into_frames(), loop_count)],
             largest: 0,
             info,
         });
     }
-    let largest = image.largest_frame_index();
     Ok(Pages {
         pages: image
-            .frames()
-            .chunks(1)
-            .map(|frame| raster(frame, image.loop_count()))
+            .into_frames()
+            .into_iter()
+            .map(|frame| raster(vec![frame], loop_count))
             .collect(),
         largest,
         info,
     })
 }
 
-// A bitmap of frames of the same size.
-fn raster(frames: &[image::Frame], loop_count: LoopCount) -> Media {
+// A bitmap of frames of the same size. Each decoded frame is freed once it is converted, so
+// a long animation is not held twice, which a 32-bit process on Windows XP runs out of memory
+// for.
+fn raster(frames: Vec<image::Frame>, loop_count: LoopCount) -> Media {
     let bitmap = frames[0].bitmap();
+    let (width, height) = (bitmap.width(), bitmap.height());
     Media::Raster(Raster {
-        width: bitmap.width(),
-        height: bitmap.height(),
+        width,
+        height,
         frames: frames
-            .iter()
-            .map(|frame| Frame {
-                pixels: premultiplied_bgra(frame.pixels()),
-                delay: frame.delay(),
+            .into_iter()
+            .map(|frame| {
+                let delay = frame.delay();
+                Frame {
+                    pixels: premultiplied_bgra(&frame.into_bitmap().into_data()),
+                    delay,
+                }
             })
             .collect(),
         loop_count,
