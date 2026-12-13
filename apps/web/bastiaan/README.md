@@ -14,8 +14,9 @@ My personal website inside a Windows XP desktop running in your browser with [v8
 - Sessions are saved in IndexedDB. The welcome back notice lets you start fresh. Browser storage cleanup and new
   disk builds clear saved sessions.
 - Visitors share a LAN for multiplayer games. The relay assigns addresses on `10.86.0.0/16` without internet access.
-- Includes [the website as a native app](../../desktop/bastiaan), [Reversi](../../../games/reversi), [2048](../../../games/2048),
-  Age of Empires I and II, Civilization III, Minesweeper, Pinball and Windows Media Player with music.
+- Includes [the website as a native app](../../desktop/bastiaan), [Reversi](../../../games/reversi),
+  [Frogger](../../../games/frogger), [2048](../../../games/2048), Age of Empires I and II, Civilization III,
+  Minesweeper, Pinball and Windows Media Player with music.
 - The website is also available as plain HTML without JavaScript.
 
 ## License

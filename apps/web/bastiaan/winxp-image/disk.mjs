@@ -233,13 +233,11 @@ if (mode === 'software') {
     tryMtools('mdel', '::/hiberfil.sys');
     zeroFree();
 } else if (mode === 'apps') {
-    // Their software/ folders install them with shortcuts and logon entries, a new build only replaces the exe and
-    // 2048's MiniBlink
-    const apps = { bastiaan: 'Bastiaan', reversi: 'Reversi', game2048: '2048', redsquare: 'RedSquare' };
-    for (const [name, folder] of Object.entries(apps)) {
-        copy(path.join(root, 'software', name, `${name}.exe`), `/Program Files/${folder}/${name}.exe`);
+    // The freshly built files of the native apps over the ones their setups installed: <file>=<path in Program Files>
+    for (const arg of process.argv.slice(4)) {
+        const [file, target] = arg.split('=');
+        copy(file, `/Program Files/${target}`);
     }
-    copy(path.join(root, 'software', 'game2048', 'miniblink.dll'), '/Program Files/2048/miniblink.dll');
 } else if (mode === 'test') {
     // The freshly built display drivers over the installed ones, so a test needs no new setup
     const drivers = path.join(guest, 'target', 'i686-winxp-windows-driver', 'release');

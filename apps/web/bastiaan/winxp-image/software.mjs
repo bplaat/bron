@@ -10,10 +10,12 @@ import { startQemu } from './qemu.mjs';
 const image = path.resolve(process.argv[2]);
 const out = path.dirname(image);
 let done = false;
+let failure;
 const qemu = await startQemu({
     image,
     onLine(line) {
         if (line.startsWith('LOG ')) console.log(`guest: ${line.slice(4)}`);
+        if (line.startsWith('ERROR ')) failure = line.slice(6);
         if (line === 'DONE') done = true;
     },
 });
@@ -27,4 +29,5 @@ while (!done) {
 }
 console.log(`software installed after ${Math.round((Date.now() - start) / 60000)}m`);
 await qemu.quitWhenIdle();
+if (failure) throw new Error(failure);
 process.exit(0);

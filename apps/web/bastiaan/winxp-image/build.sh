@@ -29,19 +29,24 @@ xp=$root/tools/winxp-toolchain/bin
 # Software that is unpacked on the host
 for dir in software/*/; do [ ! -f "$dir/Makefile" ] || make -s -C "$dir"; done
 
-# The native apps of the repository, built with its Windows XP toolchain
-"$xp/cargo" build --release --locked -p bastiaan-app -p reversi -p game2048
-release=$root/target/$target/release
-cp "$release/bastiaan-app.exe" software/bastiaan/bastiaan.exe
-for app in reversi game2048; do cp "$release/$app.exe" "software/$app/"; done
-# 2048's web view, which loads it from its own folder
-build_dir=${CARGO_BUILD_BUILD_DIR:-$root/target/cargo-build/winxp}
-cp "$build_dir/$target/release/miniblink.dll" software/game2048/
-
-# RedSquare is built with NASM.
-redsquare=$root/examples/windows/redsquare
+# The native apps of the repository, built with its Windows XP toolchain and NASM, packed into the setup wizards
+# that the software stage runs silently
+"$xp/cargo" build --release --locked -p bastiaan-app -p reversi -p game2048 -p frogger
+release=$PWD/$root/target/$target/release
+miniblink=$PWD/${CARGO_BUILD_BUILD_DIR:-$root/target/cargo-build/winxp}/$target/release/miniblink.dll
+redsquare=$PWD/$root/examples/windows/redsquare
 make -C "$redsquare" redsquare-x86.exe
-cp "$redsquare/redsquare-x86.exe" software/redsquare/redsquare.exe
+# Usage: installer <software folder> <installer.nsi> <app exe> [makensis defines]
+installer() {
+    dir=$1 nsi=$2 app=$3
+    shift 3
+    makensis -V2 -DAPP="$app" -DOUTPUT="$PWD/software/$dir/$dir-setup.exe" "$@" "$nsi"
+}
+installer bastiaan "$root/apps/desktop/bastiaan-app/meta/windows/installer.nsi" "$release/bastiaan-app.exe"
+installer reversi "$root/games/reversi/meta/windows/installer.nsi" "$release/reversi.exe"
+installer frogger "$root/games/frogger/meta/windows/installer.nsi" "$release/frogger.exe"
+installer game2048 "$root/games/game2048/meta/windows/installer.nsi" "$release/game2048.exe" -DMINIBLINK="$miniblink"
+installer redsquare "$redsquare/installer.nsi" "$redsquare/redsquare-x86.exe"
 
 # 1. Unattended Windows install in QEMU
 if [ ! -f out/install.img ]; then
@@ -62,9 +67,8 @@ fi
 # 2. Software installs in QEMU, on a copy of the base install
 if [ ! -f out/software.img ]; then
     ./software/toolchain/build.sh
-    rm -rf software/toolchain/Toolchain
-    mkdir -p software/toolchain/Toolchain
-    cp -R "$root/target/winxp-dev-toolchain/Toolchain/." software/toolchain/Toolchain/
+    makensis -V2 -DTOOLCHAIN="$PWD/$root/target/winxp-dev-toolchain/Toolchain" \
+        -DOUTPUT="$PWD/software/toolchain/toolchain-setup.exe" software/toolchain/installer.nsi
     clone out/install.img out/software.part.img
     ./disk.mjs software out/software.part.img
     ./software.mjs out/software.part.img
@@ -82,7 +86,10 @@ fi
 
 # 4. The freshly built native apps over the installed ones, on a copy so the stages above stay as they are
 clone out/disk.img out/site.img
-./disk.mjs apps out/site.img
+./disk.mjs apps out/site.img "$release/bastiaan-app.exe=Bastiaan/bastiaan.exe" \
+    "$release/reversi.exe=Reversi/reversi.exe" "$release/frogger.exe=Frogger/frogger.exe" \
+    "$release/game2048.exe=2048/game2048.exe" "$miniblink=2048/miniblink.dll" \
+    "$redsquare/redsquare-x86.exe=RedSquare/redsquare.exe"
 
 # 5. Streamed disk chunks, only the changed ones, the desktop snapshot and the boot screen for the site
 ./make-state.mjs out/site.img ../web/public/winxp

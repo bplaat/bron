@@ -8,8 +8,10 @@ The XP image build cross-compiles the 32-bit tools from source with the
 - GNU windres 2.42
 - GNU Make 4.4.1
 
-The XP image installs the kit to `%ProgramFiles%\Toolchain` and appends its `bin` directory to the system PATH.
-Build any project under `%USERPROFILE%\My Documents\My Projects` from an XP command prompt.
+`installer.nsi` packs the kit and the projects below into `toolchain-setup.exe`, an NSIS setup wizard for Windows XP
+and later that the XP image runs with `/S`. It installs the kit to `%ProgramFiles%\Toolchain`, appends its `bin`
+directory to the system PATH and adds a Toolchain Command Prompt to the Start menu. The projects go to
+`My Documents\My Projects` of the user and of new users. Build any project from a command prompt:
 
 ```bat
 cd /d "%USERPROFILE%\My Documents\My Projects\hello-world"

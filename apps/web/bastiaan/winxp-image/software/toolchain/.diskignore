@@ -3,3 +3,5 @@ build.sh
 include
 lib
 patches
+installer.nsi
+projects

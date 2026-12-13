@@ -5,9 +5,9 @@ The build installs Windows, guest drivers and software, applies settings, activa
 
 ## Building
 
-Builds on macOS and Linux with Node.js, QEMU, mtools, NASM, innoextract and the
-[Windows XP toolchain](../../../../tools/winxp-toolchain): `brew install qemu mtools nasm innoextract` on macOS,
-`apt install build-essential curl qemu-system-x86 mtools nasm libarchive-tools innoextract` on Linux. Run from the root
+Builds on macOS and Linux with Node.js, QEMU, mtools, NASM, NSIS 3, innoextract and the
+[Windows XP toolchain](../../../../tools/winxp-toolchain): `brew install qemu mtools nasm nsis innoextract` on macOS,
+`apt install build-essential curl qemu-system-x86 mtools nasm nsis libarchive-tools innoextract` on Linux. Run from the root
 of the repository:
 
 ```sh
@@ -59,8 +59,8 @@ Generated: `winxp-image/out/` (install images, screenshots), the built `.exe`/`.
    boots v86. `v86setup.exe` installs drivers, applies settings, activates Windows and creates the `bplaat` account.
    Activation failure stops the build. The first user logon reapplies settings reset by Windows and fills the Media
    Player library. Setup files, temp folders and caches are removed and free space is zeroed. Output: `out/disk.img`.
-4. **Native apps** (`disk.mjs apps`): copies freshly built Bastiaan, Reversi, RedSquare and 2048 with its
-   MiniBlink DLL onto a copy of the disk. The software stage installs their shortcuts and logon entry. Output: `out/site.img`.
+4. **Native apps** (`disk.mjs apps`): copies freshly built Bastiaan, Reversi, Frogger, RedSquare and 2048 with its
+   MiniBlink DLL over the installed ones on a copy of the disk. Output: `out/site.img`.
 5. **Site** (`make-state.mjs`, `chunks.mjs`, `bootscreen.mjs`): compresses the disk into 1 MiB zstd chunks, only the
    chunks that changed since the last build, saves a desktop snapshot at 1024x768 and extracts boot screen assets from
    `ntoskrnl.exe`. The build ID in `disk.json` invalidates browser sessions from older builds.
@@ -78,8 +78,12 @@ Generated: `winxp-image/out/` (install images, screenshots), the built `.exe`/`.
   other than DHCP disabled.
 - Notification balloons, the XP tour, Desktop Cleanup Wizard, low disk warnings, AutoRun and first-run prompts disabled.
 - Windows Media Player with its menu bar, album art from MP3 covers (`Folder.jpg`), My Music and Windows MIDI files.
-- Desktop shortcuts for My Computer, My Documents, Media Player, Bastiaan, Reversi, RedSquare, 2048, Minesweeper,
-  Pinball and the games below. [Bastiaan](../../../desktop/bastiaan), the website as a native app, starts at logon.
+- Desktop shortcuts for My Computer, My Documents, Media Player, Bastiaan, Reversi, Frogger, RedSquare, 2048,
+  Minesweeper, Pinball and the games below. [Bastiaan](../../../desktop/bastiaan-app), the website as a native app,
+  starts at logon.
+  These native apps are installed by their NSIS setup wizards, which `build.sh` builds into `software/*/*-setup.exe`
+  and the software stage runs with `/S`. Run the same EXE without `/S` for the interactive wizard. Use
+  `build.sh software` after changing an installer.
 - Age of Empires with The Rise of Rome and MIDI music; Age of Empires II with The Conquerors, CD music and videos;
   Civilization III Complete; LEGO Rock Raiders with its videos in `Program Files\LEGO Media\Games\Rock Raiders`.
 - Notepad++ without its updater, associated with text and source files; MiTeC EXE Explorer, Hexadecimal Editor and
