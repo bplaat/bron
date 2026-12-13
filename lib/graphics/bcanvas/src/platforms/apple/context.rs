@@ -16,7 +16,7 @@ use crate::cache::{GradientKey, LruCache};
 use crate::path::{Command, Path};
 use crate::{
     CanvasState, CanvasStyle, Color, CompositeOperation, FillRule, FontWeight, Gradient,
-    GradientShape, GradientSpread, LineCap, LineJoin, TextExtents, single_line,
+    GradientShape, LineCap, LineJoin, TextExtents, single_line,
 };
 
 const MAX_TEXT_STYLES: usize = 64;
@@ -655,11 +655,7 @@ unsafe fn clip_path(context: CGContextRef, rule: FillRule) {
     }
 }
 
-// The most periods drawn of a reflected or repeated gradient.
-const MAX_SPREAD_PERIODS: f64 = 4096.0;
-
-/// Fill the clip with a gradient. Core Graphics only pads gradients, so a reflected or
-/// repeated one is drawn as one padded gradient over the periods the clip covers.
+/// Fill the clip with a gradient in its own coordinate system.
 unsafe fn draw_gradient(context: CGContextRef, resources: &Resources, gradient: &Arc<Gradient>) {
     if gradient.stops.is_empty() {
         return;
@@ -668,7 +664,6 @@ unsafe fn draw_gradient(context: CGContextRef, resources: &Resources, gradient: 
         x: x.into(),
         y: y.into(),
     };
-    let pad = gradient.spread == GradientSpread::Pad;
     unsafe {
         CGContextConcatCTM(context, affine(gradient.transform));
         let clip = CGContextGetClipBoundingBox(context);
@@ -693,74 +688,24 @@ unsafe fn draw_gradient(context: CGContextRef, resources: &Resources, gradient: 
             ),
         ];
         let extend = K_CG_GRADIENT_DRAWS_BEFORE_START | K_CG_GRADIENT_DRAWS_AFTER_END;
-        match gradient.shape {
+        let (shape, periods) = gradient.covering(corners);
+        let native = resources.gradient(gradient, periods);
+        match shape {
             GradientShape::Linear { start, end } => {
-                let (start, end) = (point(start), point(end));
-                let (dx, dy) = (end.x - start.x, end.y - start.y);
-                let length_squared = dx * dx + dy * dy;
-                if pad || length_squared == 0.0 {
-                    let native = resources.gradient(gradient, [0, 0]);
-                    CGContextDrawLinearGradient(context, native.0, start, end, extend);
-                    return;
-                }
-                let project =
-                    |(x, y): (f64, f64)| ((x - start.x) * dx + (y - start.y) * dy) / length_squared;
-                let first = corners
-                    .into_iter()
-                    .map(project)
-                    .fold(f64::INFINITY, f64::min);
-                let last = corners
-                    .into_iter()
-                    .map(project)
-                    .fold(f64::NEG_INFINITY, f64::max);
-                let first = first.floor().max(-MAX_SPREAD_PERIODS / 2.0);
-                let last = last.ceil().min(first + MAX_SPREAD_PERIODS);
-                let native = resources.gradient(gradient, [first as i32, last as i32]);
-                let along = |t: f64| CGPoint {
-                    x: start.x + dx * t,
-                    y: start.y + dy * t,
-                };
-                CGContextDrawLinearGradient(context, native.0, along(first), along(last), extend);
+                CGContextDrawLinearGradient(context, native.0, point(start), point(end), extend);
             }
             GradientShape::Radial {
                 focal,
                 center,
                 radius,
             } => {
-                let (focal, center, radius) = (point(focal), point(center), f64::from(radius));
-                if pad || radius == 0.0 {
-                    let native = resources.gradient(gradient, [0, 0]);
-                    CGContextDrawRadialGradient(
-                        context, native.0, focal, 0.0, center, radius, extend,
-                    );
-                    return;
-                }
-                // The circle of period t has its center at focal + t * (center - focal) and
-                // radius t * radius, so it covers every point within t * (radius - |d|) of the
-                // focal point.
-                let (dx, dy) = (center.x - focal.x, center.y - focal.y);
-                let reach = radius - dx.hypot(dy);
-                let farthest = corners
-                    .into_iter()
-                    .map(|(x, y)| (x - focal.x).hypot(y - focal.y))
-                    .fold(0.0, f64::max);
-                let periods = if reach > 0.0 {
-                    (farthest / reach).ceil().clamp(1.0, MAX_SPREAD_PERIODS)
-                } else {
-                    MAX_SPREAD_PERIODS
-                };
-                let native = resources.gradient(gradient, [0, periods as i32]);
-                let end = CGPoint {
-                    x: focal.x + dx * periods,
-                    y: focal.y + dy * periods,
-                };
                 CGContextDrawRadialGradient(
                     context,
                     native.0,
-                    focal,
+                    point(focal),
                     0.0,
-                    end,
-                    radius * periods,
+                    point(center),
+                    f64::from(radius),
                     extend,
                 );
             }

@@ -872,6 +872,53 @@ mod tests {
     }
 
     #[test]
+    fn reset_releases_the_initial_clip() {
+        for mut canvas in [
+            super::OffscreenCanvas::new(4, 2),
+            super::OffscreenCanvas::new_recording(4.0, 2.0),
+        ] {
+            canvas.draw(|ctx| {
+                ctx.fill_rect(0.0, 0.0, 4.0, 2.0);
+                ctx.rect(0.0, 0.0, 1.0, 2.0);
+                ctx.clip();
+                ctx.reset();
+                ctx.fill_rect(2.0, 0.0, 1.0, 2.0);
+            });
+            assert_eq!(
+                canvas
+                    .pixels()
+                    .iter()
+                    .skip(3)
+                    .step_by(4)
+                    .copied()
+                    .collect::<Vec<_>>(),
+                [0, 0, 255, 0, 0, 0, 255, 0]
+            );
+        }
+    }
+
+    #[test]
+    fn recordings_isolate_clears_and_blends_and_normalize_negative_sizes() {
+        let draw = |mut source: super::OffscreenCanvas| {
+            source.draw(|ctx| {
+                ctx.set_global_composite_operation(super::CompositeOperation::Multiply);
+                ctx.set_fill_style(Color::rgb(255, 0, 0));
+                ctx.fill_rect(0.0, 0.0, 2.0, 2.0);
+                ctx.clear_rect(1.0, 0.0, 1.0, 2.0);
+            });
+            scene_pixels(|ctx| {
+                ctx.set_fill_style(Color::rgb(0, 0, 255));
+                ctx.fill_rect(0.0, 0.0, 16.0, 16.0);
+                ctx.draw_canvas(&source, 4.0, 2.0, -4.0, -2.0);
+            })
+        };
+        assert_eq!(
+            draw(super::OffscreenCanvas::new_recording(4.0, 2.0)),
+            draw(super::OffscreenCanvas::new(4, 2))
+        );
+    }
+
+    #[test]
     fn recordings_replay_like_drawing_directly() {
         let mut recording = super::OffscreenCanvas::new_recording(16.0, 16.0);
         recording.draw(draw_scene);
@@ -955,6 +1002,28 @@ mod tests {
         recording.draw(|ctx| ctx.translate(1.0, 0.0));
         recording.draw(|ctx| ctx.fill_rect(0.0, 0.0, 1.0, 1.0));
         assert_eq!(&recording.pixels()[3..8], [255, 0, 0, 0, 0]);
+    }
+
+    #[test]
+    fn linear_recordings_encode_after_blending_and_preserve_canvas_state() {
+        let source = super::OffscreenCanvas::record_linear_rgb(4.0, 4.0, |ctx| {
+            ctx.fill_rect(0.0, 0.0, 4.0, 4.0);
+            ctx.set_fill_style(Color::rgba(255, 255, 255, 128));
+            ctx.fill_rect(0.0, 0.0, 2.0, 4.0);
+        });
+        let mut target = super::OffscreenCanvas::with_scale_factor(8, 8, 2.0);
+        target.draw(|ctx| {
+            ctx.translate(2.0, 2.0);
+            ctx.draw_canvas(&source, 0.0, 0.0, 4.0, 4.0);
+            ctx.set_fill_style(Color::rgb(255, 0, 0));
+            ctx.fill_rect(4.0, 0.0, 1.0, 4.0);
+        });
+        let pixel = |x: usize| (6 * 16 + x) * 4;
+        let row = target.pixels();
+        assert_eq!(row[pixel(2) + 3], 0);
+        assert!(row[pixel(6)].abs_diff(188) <= 3);
+        assert_eq!(&row[pixel(10)..pixel(11)], [0, 0, 0, 255]);
+        assert_eq!(&row[pixel(13)..pixel(14)], [255, 0, 0, 255]);
     }
 
     #[test]
@@ -1429,6 +1498,78 @@ impl CanvasGradient {
 }
 
 impl Gradient {
+    // Core Graphics and web canvas only pad gradients. Extend the geometry and
+    // repeat the stops over the visible periods, bounded for very short gradients.
+    #[cfg(any(target_vendor = "apple", target_family = "wasm"))]
+    pub(crate) fn covering(&self, corners: [(f64, f64); 4]) -> (GradientShape, [i32; 2]) {
+        let original = (self.shape, [0, 0]);
+        if self.spread == GradientSpread::Pad || self.stops.len() < 2 {
+            return original;
+        }
+        let limit = (1_000_000 / (self.stops.len() + 2)).clamp(1, 4096) as f64;
+        match self.shape {
+            GradientShape::Linear { start, end } => {
+                let (x, y) = (f64::from(start.0), f64::from(start.1));
+                let (dx, dy) = (f64::from(end.0) - x, f64::from(end.1) - y);
+                let length_squared = dx * dx + dy * dy;
+                if length_squared == 0.0 {
+                    return original;
+                }
+                let project = |(cx, cy)| ((cx - x) * dx + (cy - y) * dy) / length_squared;
+                let first = corners
+                    .into_iter()
+                    .map(project)
+                    .fold(f64::INFINITY, f64::min)
+                    .floor();
+                let last = corners
+                    .into_iter()
+                    .map(project)
+                    .fold(f64::NEG_INFINITY, f64::max)
+                    .ceil();
+                let last = last.min(first + limit);
+                if first >= last || first < f64::from(i32::MIN) || last > f64::from(i32::MAX) {
+                    return original;
+                }
+                let along = |t: f64| ((x + dx * t) as f32, (y + dy * t) as f32);
+                (
+                    GradientShape::Linear {
+                        start: along(first),
+                        end: along(last),
+                    },
+                    [first as i32, last as i32],
+                )
+            }
+            GradientShape::Radial {
+                focal,
+                center,
+                radius,
+            } => {
+                let (x, y) = (f64::from(focal.0), f64::from(focal.1));
+                let (dx, dy) = (f64::from(center.0) - x, f64::from(center.1) - y);
+                // Each additional circle moves its center by (dx,dy).
+                let reach = f64::from(radius) - dx.hypot(dy);
+                let farthest = corners
+                    .into_iter()
+                    .map(|(cx, cy)| (cx - x).hypot(cy - y))
+                    .fold(0.0, f64::max);
+                let periods = if reach > 0.0 {
+                    (farthest / reach).ceil().clamp(1.0, limit)
+                } else {
+                    limit
+                };
+                let center = ((x + dx * periods) as f32, (y + dy * periods) as f32);
+                (
+                    GradientShape::Radial {
+                        focal,
+                        center,
+                        radius: radius * periods as f32,
+                    },
+                    [0, periods as i32],
+                )
+            }
+        }
+    }
+
     /// The stops covering the periods `first..last` of a reflected or repeated gradient as
     /// one padded gradient, for graphics APIs without native spread modes.
     #[cfg_attr(not(target_vendor = "apple"), allow(dead_code))]
@@ -1441,6 +1582,12 @@ impl Gradient {
             let mut add = |offset: f32, color| {
                 stops.push(((base + offset) / periods as f32, color));
             };
+            if self.spread == GradientSpread::Repeat
+                && let Some(&(offset, color)) = self.stops.first()
+                && offset > 0.0
+            {
+                add(0.0, color);
+            }
             if reversed {
                 self.stops
                     .iter()
@@ -1450,6 +1597,12 @@ impl Gradient {
                 self.stops
                     .iter()
                     .for_each(|&(offset, color)| add(offset, color));
+                if self.spread == GradientSpread::Repeat
+                    && let Some(&(offset, color)) = self.stops.last()
+                    && offset < 1.0
+                {
+                    add(1.0, color);
+                }
             }
         }
         stops
@@ -1876,6 +2029,7 @@ enum OffscreenBackend {
     // The recorded drawing, with its pixels once they are read.
     Recording {
         ops: Ops,
+        needs_layer: bool,
         raster: Mutex<Option<PlatformOffscreenCanvas>>,
     },
 }
@@ -1921,6 +2075,7 @@ impl OffscreenCanvas {
         Self {
             backend: OffscreenBackend::Recording {
                 ops: Ops::default(),
+                needs_layer: false,
                 raster: Mutex::default(),
             },
             width,
@@ -1928,6 +2083,28 @@ impl OffscreenCanvas {
             scale_factor: 1.0,
             logical_size,
         }
+    }
+
+    /// Record a drawing whose input RGB channels are linear sRGB. Playback composites
+    /// into an isolated linear RGBA8 surface at device resolution, then encodes to sRGB.
+    pub fn record_linear_rgb(
+        width: f32,
+        height: f32,
+        draw: impl for<'frame> FnOnce(&mut CanvasRenderingContext2d<'frame>),
+    ) -> Self {
+        let mut canvas = Self::new_recording(width, height);
+        canvas.draw(draw);
+        if let OffscreenBackend::Recording {
+            ops, needs_layer, ..
+        } = &mut canvas.backend
+        {
+            *ops = Arc::new(vec![crate::recording::Op::LinearRgb(
+                std::mem::take(ops),
+                [width, height],
+            )]);
+            *needs_layer = false;
+        }
+        canvas
     }
 
     /// Native pixels per logical pixel.
@@ -1977,7 +2154,11 @@ impl OffscreenCanvas {
                 drop(context);
                 platform.end_draw();
             }
-            OffscreenBackend::Recording { ops, raster } => {
+            OffscreenBackend::Recording {
+                ops,
+                raster,
+                needs_layer,
+            } => {
                 // Recordings that drew these ops keep them shared, the new ops replay them.
                 let previous = match Arc::get_mut(ops) {
                     Some(unique) => std::mem::take(unique),
@@ -1995,6 +2176,7 @@ impl OffscreenCanvas {
                 context.close();
                 context.backend.restore();
                 if let Backend::Recording(recorder) = &mut context.backend {
+                    *needs_layer |= recorder.needs_layer;
                     let mut recorded = std::mem::take(&mut recorder.ops);
                     recorded.shrink_to_fit();
                     match Arc::get_mut(ops) {
@@ -2015,13 +2197,18 @@ impl OffscreenCanvas {
                 .get_mut()
                 .unwrap_or_else(PoisonError::into_inner)
                 .pixels(),
-            OffscreenBackend::Recording { ops, raster } => {
+            OffscreenBackend::Recording { ops, raster, .. } => {
                 let raster = raster.get_mut().unwrap_or_else(PoisonError::into_inner);
                 if raster.is_none()
                     && let Some(mut platform) = new_platform(self.width, self.height)
                 {
                     let mut backend = Backend::Platform(platform.begin_draw(self.scale_factor));
-                    backend.replay(ops, Transform::IDENTITY);
+                    backend.replay(
+                        ops,
+                        Transform::IDENTITY,
+                        self.scale_factor,
+                        self.logical_size.into(),
+                    );
                     drop(backend);
                     platform.end_draw();
                     *raster = Some(platform);
@@ -2047,7 +2234,7 @@ fn pixel_size((width, height): (f32, f32), scale_factor: f32) -> Option<(u32, u3
 }
 
 // A bitmap of nonzero dimensions whose bytes fit in u32.
-fn new_platform(width: u32, height: u32) -> Option<PlatformOffscreenCanvas> {
+pub(crate) fn new_platform(width: u32, height: u32) -> Option<PlatformOffscreenCanvas> {
     let length = width
         .checked_mul(height)
         .and_then(|pixels| pixels.checked_mul(4))
@@ -2062,11 +2249,15 @@ fn new_platform(width: u32, height: u32) -> Option<PlatformOffscreenCanvas> {
 /// Convert straight-alpha sRGB RGBA8 pixels to the premultiplied BGRA8 pixels of a
 /// `CanvasImage`, in one allocation.
 pub fn premultiplied_bgra(rgba: &[u8]) -> Arc<[u8]> {
+    encode_bgra(rgba, |channel| channel)
+}
+
+pub(crate) fn encode_bgra(rgba: &[u8], encode: impl Fn(u8) -> u8) -> Arc<[u8]> {
     let mut pixels = Arc::<[u8]>::from(rgba);
     let unique = Arc::get_mut(&mut pixels).expect("new pixels are unique");
     for pixel in unique.as_chunks_mut::<4>().0 {
         let [red, green, blue, alpha] = *pixel;
-        // Opaque pixels, like all of a photo, only swap their channels.
+        let [red, green, blue] = [red, green, blue].map(&encode);
         *pixel = if alpha == 255 {
             [blue, green, red, alpha]
         } else {
@@ -2180,11 +2371,14 @@ fn finite(values: &[f32]) -> bool {
     values.iter().all(|value| value.is_finite())
 }
 
+fn normalize_rect([x, y, w, h]: [f32; 4]) -> [f32; 4] {
+    [x.min(x + w), y.min(y + h), w.abs(), h.abs()]
+}
+
 // Normalize negative sizes and clip a source rectangle to the image, mapping the destination
 // along with it, like `drawImage`. None when nothing is left to draw.
 fn clip_source(source: [f32; 4], dest: [f32; 4], size: [f32; 2]) -> Option<([f32; 4], [f32; 4])> {
-    let normalize = |[x, y, w, h]: [f32; 4]| [x.min(x + w), y.min(y + h), w.abs(), h.abs()];
-    let ([sx, sy, sw, sh], [dx, dy, dw, dh]) = (normalize(source), normalize(dest));
+    let ([sx, sy, sw, sh], [dx, dy, dw, dh]) = (normalize_rect(source), normalize_rect(dest));
     if sw == 0.0 || sh == 0.0 || dw == 0.0 || dh == 0.0 {
         return None;
     }
@@ -2481,7 +2675,11 @@ impl<'a> CanvasRenderingContext2d<'a> {
         height: f32,
         scale_factor: f32,
     ) -> Self {
-        Self::with_backend(Backend::Platform(platform), width, height, scale_factor)
+        let mut context =
+            Self::with_backend(Backend::Platform(platform), width, height, scale_factor);
+        // Keep the frame's initial clip available to reset(), as recordings do.
+        context.backend.save();
+        context
     }
     fn with_backend(backend: Backend, width: f32, height: f32, scale_factor: f32) -> Self {
         static START: OnceLock<Instant> = OnceLock::new();
@@ -2630,6 +2828,11 @@ impl<'a> CanvasRenderingContext2d<'a> {
     }
     /// Set how drawing and layers composite onto the existing content.
     pub const fn set_global_composite_operation(&mut self, operation: CompositeOperation) {
+        if !matches!(operation, CompositeOperation::SourceOver)
+            && let Backend::Recording(recorder) = &mut self.backend
+        {
+            recorder.needs_layer = true;
+        }
         self.state.composite = operation;
     }
     /// Whether scaled images are smoothed, otherwise their pixels stay sharp.
@@ -2775,6 +2978,9 @@ impl<'a> CanvasRenderingContext2d<'a> {
         if ![x, y, width, height].iter().all(|v| v.is_finite()) {
             return;
         }
+        if let Backend::Recording(recorder) = &mut self.backend {
+            recorder.needs_layer = true;
+        }
         self.backend.clear_rect(x, y, width, height);
     }
     /// Fill a rectangle.
@@ -2848,6 +3054,18 @@ impl<'a> CanvasRenderingContext2d<'a> {
     pub fn stroke_path(&mut self, path: &Path2D) {
         if self.state.transform.inverse().is_some() {
             self.backend.stroke(&self.state, &path.0);
+        }
+    }
+    /// Stroke a path at the given logical width, with a minimum of one device pixel.
+    /// A width of zero draws a hairline even when a recording is scaled.
+    pub fn stroke_path_with_pixel_minimum(&mut self, path: &Path2D, width: f32) {
+        if width.is_finite() && width >= 0.0 && self.state.transform.inverse().is_some() {
+            let state = CanvasState {
+                line_width: width,
+                ..self.state.clone()
+            };
+            self.backend
+                .pixel_stroke(&state, &path.0, Transform::IDENTITY, self.scale_factor);
         }
     }
     /// Clip future drawing to the current path.
@@ -2998,21 +3216,31 @@ impl<'a> CanvasRenderingContext2d<'a> {
                 self.backend
                     .draw_image(&self.state, &image, &pixels, source, dest);
             }
-            OffscreenBackend::Recording { ops, .. } => {
+            OffscreenBackend::Recording {
+                ops, needs_layer, ..
+            } => {
                 let (canvas_width, canvas_height) = canvas.logical_size;
                 if [canvas_width, canvas_height, width, height].contains(&0.0) {
                     return;
                 }
+                let [x, y, width, height] = normalize_rect([x, y, width, height]);
                 self.save();
                 self.clip_rect([x, y, width, height]);
-                let layer = self.state.alpha < 1.0
+                // Clears and blend modes inside the recording must only see its own pixels.
+                let layer = *needs_layer
+                    || self.state.alpha != 1.0
                     || self.state.composite != CompositeOperation::SourceOver;
                 if layer {
                     self.begin_layer();
                 }
                 self.translate(x, y);
                 self.scale(width / canvas_width, height / canvas_height);
-                self.backend.replay(ops, self.state.transform);
+                self.backend.replay(
+                    ops,
+                    self.state.transform,
+                    self.scale_factor,
+                    [self.width, self.height],
+                );
                 if layer {
                     self.end_layer();
                 }
@@ -3079,10 +3307,12 @@ impl<'a> CanvasRenderingContext2d<'a> {
     /// drawing state and an empty path, and clear the canvas.
     pub fn reset(&mut self) {
         self.close();
+        self.backend.restore();
+        self.backend.save();
         self.state = CanvasState::default();
         self.begin_path();
         self.backend.reset_transform();
-        self.backend.clear_rect(0.0, 0.0, self.width, self.height);
+        self.clear_rect(0.0, 0.0, self.width, self.height);
     }
     /// The current transform `[a, b, c, d, e, f]`, like `getTransform`.
     pub const fn get_transform(&self) -> [f32; 6] {
@@ -3106,6 +3336,9 @@ impl<'a> CanvasRenderingContext2d<'a> {
 impl Drop for CanvasRenderingContext2d<'_> {
     fn drop(&mut self) {
         self.close();
+        if let Backend::Platform(platform) = &mut self.backend {
+            platform.restore();
+        }
     }
 }
 

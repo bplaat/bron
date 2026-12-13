@@ -17,6 +17,8 @@ text on Linux, `android.graphics.Canvas` on Android, and the 2D context of a can
 ## Getting Started
 
 ```rust,no_run
+# #[cfg(feature = "window")]
+# {
 use bcanvas::{CanvasBuilder, Color};
 use bwindow::{Event, EventLoopBuilder, WindowBuilder, WindowEvent};
 
@@ -36,6 +38,7 @@ event_loop.run(move |event| {
         }
     }
 });
+# }
 ```
 
 Drawing state resets each frame. `draw` returns whether its closure ran; handle that

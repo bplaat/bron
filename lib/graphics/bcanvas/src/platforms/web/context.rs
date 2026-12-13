@@ -13,8 +13,9 @@ use web_sys::{
 
 use super::{context_2d, create_canvas};
 use crate::path::{Command, Path};
+use crate::transform::Transform;
 use crate::{
-    CanvasState, CanvasStyle, FillRule, FontWeight, GradientShape, TextExtents,
+    CanvasState, CanvasStyle, FillRule, FontWeight, GradientShape, GradientSpread, TextExtents,
     copy_bgra_premultiplied_to_rgba, single_line,
 };
 
@@ -392,6 +393,19 @@ impl PlatformCanvasContext {
         self.context.restore();
     }
 
+    // Map the canvas corners into gradient space, including the device scale.
+    fn gradient_corners(&self, transform: Matrix) -> Option<[(f64, f64); 4]> {
+        let m = self.context.get_transform().ok()?;
+        let matrix = Transform([m.a(), m.b(), m.c(), m.d(), m.e(), m.f()].map(|v| v as f32));
+        let inverse = matrix.concat(Transform(transform)).inverse()?;
+        let canvas = self.context.canvas()?;
+        let (w, h) = (canvas.width() as f32, canvas.height() as f32);
+        Some([[0.0, 0.0], [w, 0.0], [0.0, h], [w, h]].map(|point| {
+            let [x, y] = inverse.point(point);
+            (f64::from(x), f64::from(y))
+        }))
+    }
+
     // Set the fill or stroke paint and its composite operation, its alpha is in the colors.
     fn set_paint(&mut self, s: &CanvasState, is_stroke: bool) {
         let context = &self.context;
@@ -420,7 +434,14 @@ impl PlatformCanvasContext {
             }
             CanvasStyle::Gradient(gradient) => {
                 let gradient = &gradient.0;
-                let paint = match gradient.shape {
+                let (shape, periods) = if gradient.spread != GradientSpread::Pad
+                    && let Some(corners) = self.gradient_corners(gradient.transform)
+                {
+                    gradient.covering(corners)
+                } else {
+                    (gradient.shape, [0, 0])
+                };
+                let paint = match shape {
                     GradientShape::Linear { start, end } => Ok(context.create_linear_gradient(
                         f64::from(start.0),
                         f64::from(start.1),
@@ -441,7 +462,14 @@ impl PlatformCanvasContext {
                     ),
                 };
                 let Ok(paint) = paint else { return };
-                for &(offset, color) in &gradient.stops {
+                let expanded;
+                let stops = if periods == [0, 0] {
+                    &gradient.stops
+                } else {
+                    expanded = gradient.spread_stops(periods[0], periods[1]);
+                    &expanded
+                };
+                for &(offset, color) in stops {
                     let _ = paint.add_color_stop(offset, &rgba(color.components(s.alpha)));
                 }
                 if is_stroke {
