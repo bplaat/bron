@@ -72,11 +72,12 @@ pub(super) fn decode(data: &[u8]) -> Result<Image> {
     let mut budget = Budget::default();
     let mut decoded = BTreeSet::new();
     for entry in entries(data)? {
-        if !decoded.insert((entry.offset, entry.size)) {
+        if decoded.contains(&(entry.offset, entry.size)) {
             continue;
         }
         match decode_entry(data, entry) {
             Ok(mut image) => {
+                decoded.insert((entry.offset, entry.size));
                 budget.claim(image.frames[0].bitmap.data.len())?;
                 if largest.is_none_or(|(_, largest)| entry.rank() > largest.rank()) {
                     largest = Some((frames.len(), entry));
@@ -228,6 +229,9 @@ mod tests {
         let first_offset = data[18..22].to_vec();
         data[34..38].copy_from_slice(&first_offset);
         assert_eq!(decode(&data).expect("ICO").frames().len(), 1);
+        // A bad dimension in the first entry must not hide a valid alias.
+        data[6] = 3;
+        assert_eq!(decode(&data).expect("valid alias").width(), 2);
     }
 
     #[test]
