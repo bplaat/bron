@@ -21,6 +21,7 @@ use crate::{
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum RenderMode {
     Normal,
+    Linear,
     AlphaMask,
     LuminanceMask,
 }
@@ -268,10 +269,11 @@ pub(crate) fn linear_stops(stops: &mut Vec<GradientStop>) {
 fn canvas_color(color: Color, mode: RenderMode) -> CanvasColor {
     let channel = |value: f64| (value.clamp(0.0, 1.0) * 255.0).round() as u8;
     let alpha = match mode {
-        RenderMode::Normal => {
-            let display = |value: f64| match color.color_space {
-                ColorSpace::LinearSrgb => display_channel(value),
-                ColorSpace::Srgb => value,
+        RenderMode::Normal | RenderMode::Linear => {
+            let display = |value: f64| match (color.color_space, mode) {
+                (ColorSpace::Srgb, RenderMode::Linear) => linear_channel(value),
+                (ColorSpace::LinearSrgb, RenderMode::Normal) => display_channel(value),
+                _ => value,
             };
             return CanvasColor::rgba(
                 channel(display(color.red)),

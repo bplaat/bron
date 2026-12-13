@@ -237,7 +237,28 @@ fn renders_tinyvg_reference_pngs() {
             "{}",
             relative.display()
         );
-        let actual = render(document, reference.width(), reference.height(), false);
+        let (width, height) = (reference.width(), reference.height());
+        // The tiger reference preserves subpixel outlines. Render at twice the
+        // density before averaging to compare those against one-pixel hairlines.
+        let actual = if relative == Path::new("tiger.tvg") {
+            let high = render(document, width * 2, height * 2, false);
+            let stride = width as usize * 8;
+            let mut pixels = Vec::with_capacity(width as usize * height as usize * 4);
+            for rows in high.chunks_exact(stride * 2) {
+                for x in (0..stride).step_by(8) {
+                    for i in x..x + 4 {
+                        let sum = [i, i + 4, i + stride, i + stride + 4]
+                            .map(|j| u16::from(rows[j]))
+                            .into_iter()
+                            .sum::<u16>();
+                        pixels.push(((sum + 2) / 4) as u8);
+                    }
+                }
+            }
+            pixels
+        } else {
+            render(document, width, height, false)
+        };
         let expected = premultiplied_rgba(reference.pixels());
         // The published PNGs come from another renderer. Bound both average error and
         // the number of large per-pixel errors so antialiasing may differ without

@@ -33,6 +33,14 @@ Selectors support element names, classes, IDs, direct children and descendants.
 Unsupported declarations are skipped where possible. Text, embedded images,
 filters, scripts, animation and external resources are outside this subset.
 
+## TinyVG
+
+The binary v1 decoder supports all ten drawing commands, all path instructions,
+8-, 16- and 32-bit coordinates, RGBA8888, RGB565 and floating-point RGBA.
+Gradients interpolate in linear light. Translucent paints use a linear RGBA8
+layer at playback resolution. Strokes have a one-device-pixel minimum, including
+outlines on filled shapes. Custom color encodings and textual TinyVG are unsupported.
+
 ## Tests and benchmarks
 
 Run `cargo test -p vector --lib --test render` and `cargo bench -p vector --bench vector`. The SVG

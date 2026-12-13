@@ -6,13 +6,13 @@
 
 // Draws TinyVG documents with a canvas.
 
-use bcanvas::{CanvasRenderingContext2d, OffscreenCanvas};
+use bcanvas::{CanvasRenderingContext2d, Color as CanvasColor, LineCap, LineJoin, OffscreenCanvas};
 
 use super::{Command, Error, Path, PathOperation, Style, Subpath, parse};
-use crate::draw::{RenderMode, fill, new_canvas, path2d, stroke};
+use crate::draw::{self, RenderMode, fill, new_canvas, path2d};
 use crate::{
-    Color, FillRule, GradientStop, LineCap, LineJoin, Paint, PathSegment, Point, SpreadMethod,
-    StrokeStyle, Transform, VectorDecodeError, append_arc,
+    Color, FillRule, GradientStop, Paint, PathSegment, Point, SpreadMethod, Transform,
+    VectorDecodeError, append_arc,
 };
 
 const MAX_SEGMENTS: usize = 1_000_000;
@@ -30,15 +30,35 @@ pub(crate) fn decode(data: &[u8]) -> Result<OffscreenCanvas, VectorDecodeError> 
     if document.commands.len() > MAX_SEGMENTS {
         return Err(VectorDecodeError::ResourceLimit);
     }
+    // Only paints with partial coverage need an isolated linear blending surface.
+    if document.commands.iter().any(|command| match command {
+        Command::Fill { style, .. } | Command::Stroke { style, .. } => style.translucent(),
+        Command::FillStroke {
+            fill_style,
+            line_style,
+            ..
+        } => fill_style.translucent() || line_style.translucent(),
+    }) {
+        let mut result = Ok(());
+        let canvas = OffscreenCanvas::record_linear_rgb(
+            document.size.width as f32,
+            document.size.height as f32,
+            |context| {
+                result = draw(context, &document.commands, RenderMode::Linear);
+            },
+        );
+        return result.map(|()| canvas);
+    }
     let mut canvas = new_canvas(document.size);
     let mut result = Ok(());
-    canvas.draw(|context| result = draw(context, &document.commands));
+    canvas.draw(|context| result = draw(context, &document.commands, RenderMode::Normal));
     result.map(|()| canvas)
 }
 
 fn draw(
     context: &mut CanvasRenderingContext2d<'_>,
     commands: &[Command],
+    mode: RenderMode,
 ) -> Result<(), VectorDecodeError> {
     let mut segments = 0_usize;
     let mut add = |path: &[PathSegment]| {
@@ -48,78 +68,53 @@ fn draw(
         }
         Ok(path2d(path))
     };
+    context.set_line_cap(LineCap::Round);
+    context.set_line_join(LineJoin::Round);
     for command in commands {
-        match command {
-            Command::Fill { path, style } => {
-                let path = add(&convert_path(path)?)?;
-                fill(
-                    context,
-                    &path,
-                    &convert_paint(*style),
-                    FillRule::EvenOdd,
-                    RenderMode::Normal,
-                );
-            }
+        let (path, inside, outline) = match command {
+            Command::Fill { path, style } => (path, Some(*style), None),
             Command::Stroke {
                 path,
                 style,
                 line_width,
-            } => {
-                let paint = convert_paint(*style);
-                if has_variable_width(path, *line_width) {
-                    let outline = add(&TinyVgStrokeBuilder::build(path, *line_width)?)?;
-                    fill(
-                        context,
-                        &outline,
-                        &paint,
-                        FillRule::NonZero,
-                        RenderMode::Normal,
-                    );
-                } else {
-                    let path = add(&convert_path(path)?)?;
-                    stroke(
-                        context,
-                        &path,
-                        &paint,
-                        &tinyvg_stroke(*line_width),
-                        RenderMode::Normal,
-                    );
-                }
-            }
+            } => (path, None, Some((*style, *line_width))),
             Command::FillStroke {
                 path,
                 fill_style,
                 line_style,
                 line_width,
-            } => {
-                let shape = add(&convert_path(path)?)?;
-                fill(
-                    context,
-                    &shape,
-                    &convert_paint(*fill_style),
-                    FillRule::EvenOdd,
-                    RenderMode::Normal,
-                );
-                let paint = convert_paint(*line_style);
-                if has_variable_width(path, *line_width) {
-                    let outline = add(&TinyVgStrokeBuilder::build(path, *line_width)?)?;
-                    fill(
-                        context,
-                        &outline,
-                        &paint,
-                        FillRule::NonZero,
-                        RenderMode::Normal,
-                    );
-                } else {
-                    stroke(
-                        context,
-                        &shape,
-                        &paint,
-                        &tinyvg_stroke(*line_width),
-                        RenderMode::Normal,
-                    );
-                }
-            }
+            } => (path, Some(*fill_style), Some((*line_style, *line_width))),
+        };
+        let shape = add(&convert_path(path)?)?;
+        if let Some(style) = inside {
+            fill(
+                context,
+                &shape,
+                &convert_paint(style, mode),
+                FillRule::EvenOdd,
+                mode,
+            );
+        }
+        let Some((style, width)) = outline else {
+            continue;
+        };
+        let paint = draw::style(&convert_paint(style, mode), mode);
+        if has_variable_width(path, width) {
+            let outline = add(&TinyVgStrokeBuilder::build(path, width)?)?;
+            // Union the taper and a device hairline before applying translucent paint.
+            context.begin_mask_layer();
+            let white = CanvasColor::rgb(255, 255, 255);
+            context.set_fill_style(white);
+            context.fill_path(&outline);
+            context.set_stroke_style(white);
+            context.stroke_path_with_pixel_minimum(&shape, 0.0);
+            context.end_mask();
+            context.set_fill_style(paint);
+            context.fill_rect(0.0, 0.0, context.width(), context.height());
+            context.end_layer();
+        } else {
+            context.set_stroke_style(paint);
+            context.stroke_path_with_pixel_minimum(&shape, width as f32);
         }
     }
     Ok(())
@@ -146,7 +141,6 @@ impl TinyVgStrokeBuilder {
     const CURVE_STEPS: usize = 16;
     const ARC_STEPS: usize = 100;
     const MAX_SEGMENTS: usize = 1_000_000;
-    const MIN_RADIUS: f64 = 0.35;
 
     fn build(path: &Path, initial_width: f64) -> Result<Vec<PathSegment>, VectorDecodeError> {
         let mut builder = Self {
@@ -324,8 +318,8 @@ impl TinyVgStrokeBuilder {
         width: f64,
         next_width: f64,
     ) -> Result<(), VectorDecodeError> {
-        let radius = (width / 2.0).max(Self::MIN_RADIUS);
-        let next_radius = (next_width / 2.0).max(Self::MIN_RADIUS);
+        let radius = width / 2.0;
+        let next_radius = next_width / 2.0;
         let dx = to.x - from.x;
         let dy = to.y - from.y;
         let distance = dx.hypot(dy);
@@ -385,6 +379,9 @@ impl TinyVgStrokeBuilder {
         let start = (from.y - center.y).atan2(from.x - center.x);
         let end = (to.y - center.y).atan2(to.x - center.x);
         let delta = (end - start).rem_euclid(std::f64::consts::TAU);
+        if count == 0 {
+            return;
+        }
         let step = delta / count as f64;
         for index in 0..count {
             let first = start + step * index as f64;
@@ -495,20 +492,28 @@ fn lerp(start: f64, end: f64, amount: f64) -> f64 {
     start + (end - start) * amount
 }
 
-const fn tinyvg_stroke(width: f64) -> StrokeStyle {
-    StrokeStyle {
-        width,
-        line_cap: LineCap::Round,
-        line_join: LineJoin::Round,
-        miter_limit: 4.0,
-        dash_array: Vec::new(),
-        dash_offset: 0.0,
+impl Style {
+    const fn translucent(self) -> bool {
+        let (start, end) = match self {
+            Self::Solid(color) => (color, color),
+            Self::LinearGradient {
+                start_color,
+                end_color,
+                ..
+            } => (start_color, end_color),
+            Self::RadialGradient {
+                center_color,
+                edge_color,
+                ..
+            } => (center_color, edge_color),
+        };
+        start.alpha != end.alpha || start.alpha > 0.0 && start.alpha < 1.0
     }
 }
 
-fn convert_paint(style: Style) -> Paint {
+fn convert_paint(style: Style, mode: RenderMode) -> Paint {
     let stops = |start: Color, end: Color| {
-        vec![
+        let mut stops = vec![
             GradientStop {
                 offset: 0.0,
                 color: start,
@@ -517,7 +522,11 @@ fn convert_paint(style: Style) -> Paint {
                 offset: 1.0,
                 color: end,
             },
-        ]
+        ];
+        if mode == RenderMode::Normal {
+            draw::linear_stops(&mut stops);
+        }
+        stops
     };
     match style {
         Style::Solid(color) => Paint::Solid(color),
@@ -647,6 +656,90 @@ mod tests {
         let (path, line_width) = stroke_path(data);
         assert!(has_variable_width(&path, line_width));
         TinyVgStrokeBuilder::build(&path, line_width).expect("outline")
+    }
+
+    #[test]
+    fn gradients_interpolate_in_linear_light() {
+        for command in [0x42, 0x82] {
+            let mut data = header(101, 2, &[[0, 0, 0, 255], [255, 255, 255, 255]]);
+            data.extend_from_slice(&[command, 0, 0, 0, 101, 0, 0, 1, 0, 0, 101, 2, 0]);
+            let mut image = crate::decode_vector(&data).unwrap();
+            let midpoint = pixel(&mut image, 50, 0);
+            assert!(midpoint[0].abs_diff(188) <= 4, "{midpoint:?}");
+        }
+    }
+
+    #[test]
+    fn translucent_commands_blend_in_linear_light_at_replay_scale() {
+        let mut data = header(10, 10, &[[0, 0, 0, 255], [255, 255, 255, 128]]);
+        data.extend_from_slice(&[2, 0, 0, 0, 0, 10, 10, 2, 0, 1, 0, 0, 5, 10, 0]);
+        let mut image = crate::decode_vector(&data).unwrap();
+        assert!(pixel(&mut image, 2, 5)[0].abs_diff(188) <= 3);
+        let mut outer = OffscreenCanvas::new_recording(20.0, 20.0);
+        outer.draw(|ctx| ctx.draw_canvas(&image, 5.0, 5.0, 10.0, 10.0));
+        let mut target = OffscreenCanvas::new(30, 40);
+        target.draw(|ctx| ctx.draw_canvas(&outer, -12.0, 0.0, 40.0, 40.0));
+        assert!(pixel(&mut target, 4, 20)[0].abs_diff(188) <= 3);
+        assert_eq!(pixel(&mut target, 12, 20), [0, 0, 0, 255]);
+        assert_eq!(pixel(&mut target, 20, 20), [0, 0, 0, 0]);
+    }
+
+    #[test]
+    fn fractional_outlines_cover_at_least_one_pixel() {
+        let mut data = header(16, 16, &[[0, 0, 0, 0], [255, 0, 0, 255]]);
+        data[3] |= 2;
+        data.extend_from_slice(&[9, 0, 0, 1, 1, 8, 16, 48, 32, 0]);
+        let mut image = crate::decode_vector(&data).unwrap();
+        let coverage =
+            u16::from(pixel(&mut image, 8, 3)[3]) + u16::from(pixel(&mut image, 8, 4)[3]);
+        assert!(coverage.abs_diff(255) < 16, "{coverage}");
+    }
+
+    #[test]
+    fn standard_color_encodings_and_coordinate_sizes() {
+        for (range, bytes) in [(0x40, 1), (0, 2), (0x80, 4)] {
+            for format in [0, 0x10, 0x20] {
+                let mut data = vec![0x72, 0x56, 1, range | format];
+                let unit = |n: i32| n.to_le_bytes()[..bytes].to_vec();
+                data.extend(unit(8));
+                data.extend(unit(8));
+                data.push(1);
+                match format {
+                    0 => data.extend([255, 0, 0, 255]),
+                    0x10 => data.extend(31_u16.to_le_bytes()),
+                    _ => data.extend([1.0, 0.0, 0.0, 1.0].into_iter().flat_map(f32::to_le_bytes)),
+                }
+                data.extend([2, 0, 0]);
+                for value in [-1, 0, 9, 8] {
+                    data.extend(unit(value));
+                }
+                data.push(0);
+                let mut image = crate::decode_vector(&data).unwrap();
+                assert_eq!(pixel(&mut image, 4, 4), [255, 0, 0, 255]);
+            }
+        }
+    }
+
+    #[test]
+    fn hairlines_keep_their_device_width_when_replayed() {
+        for command in [
+            &[4, 0, 0, 0, 2, 8, 14, 8, 0][..],
+            // A zero-width segment followed by a taper to two units.
+            &[7, 0, 0, 0, 1, 2, 8, 0, 10, 8, 0x10, 2, 14, 8, 0][..],
+        ] {
+            let data = [header(16, 16, &[[255, 0, 0, 255]]), command.to_vec()].concat();
+            let image = crate::decode_vector(&data).unwrap();
+            for size in [8, 16, 64] {
+                let mut canvas = OffscreenCanvas::new(size, size);
+                canvas.draw(|ctx| ctx.draw_canvas(&image, 0.0, 0.0, size as f32, size as f32));
+                let coverage: u32 = canvas
+                    .pixels()
+                    .chunks_exact(size as usize * 4)
+                    .map(|row| u32::from(row[size as usize + 3]))
+                    .sum();
+                assert!(coverage.abs_diff(255) < 16, "{size}: {coverage}");
+            }
+        }
     }
 
     #[test]
