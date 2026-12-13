@@ -15,6 +15,8 @@ use super::{
 const fn dimension(kind: &[u8]) -> Option<u32> {
     Some(match kind {
         b"is32" | b"icp4" | b"ic04" => 16,
+        b"icsb" => 18,
+        b"icsB" => 36,
         b"il32" | b"icp5" | b"ic11" | b"ic05" => 32,
         b"ih32" => 48,
         b"icp6" | b"ic12" => 64,
@@ -114,7 +116,7 @@ fn decode_icon(data: &[u8], (kind, payload, size): Icon<'_>) -> Result<Image> {
         b"il32" => (3, b"l8mk"),
         b"ih32" => (3, b"h8mk"),
         b"it32" => (3, b"t8mk"),
-        b"ic04" | b"ic05" => (4, b""),
+        b"ic04" | b"ic05" | b"icsb" | b"icsB" => (4, b""),
         _ => return Err(DecodeError::UnsupportedFeature),
     };
     let len = pixel_len(size, size)?;
@@ -292,6 +294,21 @@ mod tests {
     fn plane(value: u8) -> Vec<u8> {
         // Two 128-pixel repetitions fill one 16x16 plane.
         vec![253, value, 253, value]
+    }
+
+    #[test]
+    fn sidebar_icons_decode_at_both_scales() {
+        let mut argb = b"ARGB".to_vec();
+        // 130 + 130 + 64 pixels per channel.
+        for value in [255, 16, 32, 64] {
+            argb.extend_from_slice(&[255, value, 255, value, 189, value]);
+        }
+        let image = decode(&icon(&[(b"icsb", argb), (b"icsB", png(36))])).expect("sidebar");
+        assert_eq!(
+            image.frames()[0].pixels(),
+            [16, 32, 64, 255].repeat(18 * 18)
+        );
+        assert_eq!(image.width(), 36);
     }
 
     #[test]
