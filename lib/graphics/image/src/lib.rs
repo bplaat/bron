@@ -302,6 +302,11 @@ impl Bitmap {
     pub fn data(&self) -> &[u8] {
         &self.data
     }
+
+    /// Returns the row-major, straight-alpha sRGB RGBA8 pixels, without copying them.
+    pub fn into_data(self) -> Vec<u8> {
+        self.data
+    }
 }
 
 /// A complete displayed frame, after animation blending and before disposal.
@@ -320,6 +325,11 @@ impl Frame {
     /// Returns the complete displayed bitmap.
     pub const fn bitmap(&self) -> &Bitmap {
         &self.bitmap
+    }
+
+    /// Returns the complete displayed bitmap, without copying it.
+    pub fn into_bitmap(self) -> Bitmap {
+        self.bitmap
     }
 
     /// Returns canvas-sized, row-major, straight-alpha RGBA8 pixels.
@@ -382,6 +392,11 @@ impl Image {
     /// Returns one or more fully composited frames, in file order.
     pub fn frames(&self) -> &[Frame] {
         &self.frames
+    }
+
+    /// Returns the frames without copying them, so they can be converted one at a time.
+    pub fn into_frames(self) -> Vec<Frame> {
+        self.frames
     }
 
     /// Returns the largest frame: the largest size of an icon, the first frame otherwise.
