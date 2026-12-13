@@ -209,7 +209,7 @@ impl BmpHeader {
             colors = h.le32()? as usize;
             h.le32()?;
         }
-        if icon && colors == 0 && icon_colors != 0 {
+        if icon && depth <= 8 && colors == 0 && icon_colors != 0 {
             colors = icon_colors;
         }
         if (compression == BmpCompression::Rle8 && depth != 8)
@@ -398,6 +398,8 @@ impl BmpHeader {
             }
             if self.colors == 0 { max } else { self.colors }
         } else {
+            // Packed truecolor DIBs can include an optimization palette before the pixels.
+            r.take(self.colors.checked_mul(4).ok_or(DecodeError::InvalidData)?)?;
             0
         };
         for color in &mut palette[..palette_len] {
@@ -903,7 +905,7 @@ mod tests {
 
     #[test]
     fn decodes_standalone_dib() {
-        let bmp = bitmap(1, 1, 24, 0, &[], &[], &[3, 2, 1, 0]);
+        let bmp = bitmap(1, 1, 24, 0, &[], &[[255, 0, 0, 0]], &[3, 2, 1, 0]);
         assert_eq!(
             decode_dib(&bmp[14..]).expect("standalone DIB").pixels(),
             decode(&bmp).expect("BMP file").pixels()
