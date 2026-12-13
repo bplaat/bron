@@ -49,9 +49,15 @@ fn bitmap(data: &[u8], budget: &mut Budget) -> Result<(usize, usize, Vec<Pixel>)
     let mut alpha = None;
     while let Some((kind, payload)) = chunks.next()? {
         match kind {
-            b"ALPH" if alpha.is_none() => alpha = Some(payload),
+            b"ALPH" if alpha.is_none() && image.is_none() => alpha = Some(payload),
             b"VP8 " if image.is_none() => image = Some(lossy::decode(payload, budget)?),
-            b"VP8L" if image.is_none() => image = Some(lossless::decode(payload, budget)?),
+            b"VP8L" if image.is_none() && alpha.is_none() => {
+                image = Some(lossless::decode(payload, budget)?)
+            }
+            // RFC 9649 allows unknown chunks after the frame bitstream.
+            b"VP8 " | b"VP8L" | b"ALPH" | b"VP8X" | b"ANIM" | b"ANMF" | b"ICCP" | b"EXIF"
+            | b"XMP " => return Err(DecodeError::InvalidData),
+            _ if image.is_some() => {}
             _ => return Err(DecodeError::InvalidData),
         }
     }
@@ -335,6 +341,20 @@ mod tests {
                 assert!(a.abs_diff(*b) <= limit, "{name} sample {index}: {a} vs {b}");
             }
         }
+    }
+
+    #[test]
+    fn animation_ignores_unknown_frame_chunks() {
+        let source = include_bytes!("../../tests/images/webp/animated.webp");
+        let mut bytes = source.to_vec();
+        let at = bytes.windows(4).position(|w| w == b"ANMF").unwrap() + 4;
+        let size = u32::from_le_bytes(bytes[at..at + 4].try_into().unwrap());
+        let end = at + 4 + size as usize;
+        bytes.splice(end..end, *b"TEST\x01\0\0\0x\0");
+        bytes[at..at + 4].copy_from_slice(&(size + 10).to_le_bytes());
+        let length = bytes.len() as u32 - 8;
+        bytes[4..8].copy_from_slice(&length.to_le_bytes());
+        assert_eq!(decode(&bytes).unwrap(), decode(source).unwrap());
     }
 
     #[test]
