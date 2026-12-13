@@ -107,7 +107,7 @@ fn color(bytes: &[u8], depth: u8, alpha: bool) -> [u8; 4] {
 
 /// Decodes a TGA file whose header `Header::parse` accepted.
 pub(super) fn decode(data: &[u8], header: &Header) -> Result<Image> {
-    let attributes = attributes_type(data)?;
+    let (data, attributes) = image_data(data)?;
     let declared_alpha = header.descriptor & 0x0f != 0 || matches!(attributes, Some(2..=4));
     let mut r = Reader::new(data);
     r.take(HEADER_LEN + header.id_len)?;
@@ -210,27 +210,39 @@ pub(super) fn decode(data: &[u8], header: &Header) -> Result<Image> {
     ))
 }
 
-// A signed footer with an extension offset must reference a complete extension area.
-fn attributes_type(data: &[u8]) -> Result<Option<u8>> {
-    let Some(footer) = data.get(data.len().saturating_sub(FOOTER.len())..) else {
-        return Ok(None);
+// Keep footer and auxiliary data out of the pixel stream.
+fn image_data(data: &[u8]) -> Result<(&[u8], Option<u8>)> {
+    let Some((body, footer)) = data.split_last_chunk::<{ FOOTER.len() }>() else {
+        return Ok((data, None));
     };
-    if footer.len() != FOOTER.len() || footer[8..] != FOOTER[8..] {
-        return Ok(None);
+    if footer[8..] != FOOTER[8..] {
+        return Ok((data, None));
     }
-    let offset = u32::from_le_bytes([footer[0], footer[1], footer[2], footer[3]]) as usize;
-    if offset == 0 {
-        return Ok(None);
+    let mut end = body.len();
+    let mut offset = |bytes: &[u8]| -> Result<usize> {
+        let at = u32::from_le_bytes(bytes.try_into().expect("four bytes")) as usize;
+        if at > body.len() {
+            return Err(DecodeError::InvalidData);
+        }
+        if at != 0 {
+            end = end.min(at);
+        }
+        Ok(at)
+    };
+    offset(&footer[4..8])?;
+    let start = offset(&footer[..4])?;
+    if start == 0 {
+        return Ok((&body[..end], None));
     }
-    let extension = data
-        .get(..data.len() - FOOTER.len())
-        .and_then(|data| data.get(offset..))
-        .and_then(|data| data.get(..495))
-        .ok_or(DecodeError::InvalidData)?;
+    let extension = body[start..].get(..495).ok_or(DecodeError::InvalidData)?;
     if extension[..2] != 495u16.to_le_bytes() {
         return Err(DecodeError::InvalidData);
     }
-    Ok(Some(extension[494]))
+    // Color correction, postage stamp and scan line tables.
+    for field in extension[482..494].as_chunks::<4>().0 {
+        offset(field)?;
+    }
+    Ok((&body[..end], Some(extension[494])))
 }
 
 // MARK: Encoder
@@ -527,6 +539,11 @@ mod tests {
         // Truncated pixels.
         let mut data = header(3, (0, 0, 0), 8, 0);
         data.push(1);
+        assert_eq!(crate::decode(&data), Err(DecodeError::InvalidData));
+        data.extend_from_slice(&FOOTER);
+        assert_eq!(crate::decode(&data), Err(DecodeError::InvalidData));
+        data.truncate(HEADER_LEN + 1);
+        extension(&mut data, 3);
         assert_eq!(crate::decode(&data), Err(DecodeError::InvalidData));
         // A run packet crossing the image end.
         let mut data = header(11, (0, 0, 0), 8, 0);
