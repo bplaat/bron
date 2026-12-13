@@ -33,11 +33,17 @@ workspace = true
 
 [dependencies]
 baudio = { path = "../../lib/audio/baudio" }
-bwebgpu = { path = "../../lib/graphics/bwebgpu" }
 bwindow = { path = "../../lib/ui/bwindow" }
 preferences = { path = "../../lib/sys/preferences" }
 sfxr = "0.1.4"
 web-time = "1.1.0"
+
+# Windows XP renders with Direct3D 9
+[target.'cfg(not(target_vendor = "winxp"))'.dependencies]
+bwebgpu = { path = "../../lib/graphics/bwebgpu" }
+
+[target.'cfg(target_vendor = "winxp")'.dependencies]
+windows-core = "0.62.2"
 
 [build-dependencies]
 build-utils = { path = "../../lib/build/build-utils" }

@@ -6,10 +6,13 @@
 fn main() {
     println!("cargo:rerun-if-env-changed=CARGO_BUNDLE");
 
-    bwebgpu_shader_build::Builder::new()
-        .shader("scene.wgsl", "src/scene.wgsl")
-        .compile()
-        .expect("failed to compile shaders");
+    // Windows XP renders with the fixed function pipeline of Direct3D 9 instead
+    if std::env::var("CARGO_CFG_TARGET_VENDOR").as_deref() != Ok("winxp") {
+        bwebgpu_shader_build::Builder::new()
+            .shader("scene.wgsl", "src/scene.wgsl")
+            .compile()
+            .expect("failed to compile shaders");
+    }
 
     if std::env::var("CARGO_CFG_TARGET_OS").expect("CARGO_CFG_TARGET_OS not set") == "macos"
         && std::env::var_os("CARGO_BUNDLE").is_none()

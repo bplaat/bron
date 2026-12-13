@@ -664,6 +664,7 @@ dependencies = [
  "preferences",
  "sfxr",
  "web-time",
+ "windows-core",
 ]
 
 [[package]]

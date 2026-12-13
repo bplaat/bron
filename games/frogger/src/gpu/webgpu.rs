@@ -4,9 +4,9 @@
  * SPDX-License-Identifier: MIT
  */
 
-//! Native GPU surface and vertex rendering.
+//! Rendering with bwebgpu.
 
-const BACKGROUND_COLOR: u32 = 0xc7dfb5;
+use super::BACKGROUND_COLOR;
 
 struct VertexBuffer {
     buffer: bwebgpu::Buffer,
@@ -38,7 +38,7 @@ impl VertexBuffer {
     }
 }
 
-pub(super) struct Gpu {
+pub(crate) struct Gpu {
     surface: bwebgpu::Surface<'static>,
     device: bwebgpu::Device,
     queue: bwebgpu::Queue,
@@ -49,7 +49,7 @@ pub(super) struct Gpu {
 }
 
 impl Gpu {
-    pub(super) fn new(attachment: bwindow::WindowAttachment) -> Self {
+    pub(crate) fn new(attachment: bwindow::WindowAttachment) -> Self {
         // Configure the surface and device
         let instance = bwebgpu::Instance::default();
         let surface = instance.create_surface(attachment).expect("Create surface");
@@ -132,7 +132,7 @@ impl Gpu {
         })
     }
 
-    pub(super) fn resize(&mut self) {
+    pub(crate) fn resize(&mut self) {
         let (width, height) = self.surface.size();
         if width == 0 || height == 0 {
             return;
@@ -163,7 +163,7 @@ impl Gpu {
             .create_view(&Default::default())
     }
 
-    pub(super) fn render(&mut self, vertices: &[f32]) -> bool {
+    pub(crate) fn render(&mut self, vertices: &[f32]) -> bool {
         let (frame, reconfigure) = match self.surface.get_current_texture() {
             bwebgpu::CurrentSurfaceTexture::Success(frame) => (frame, false),
             bwebgpu::CurrentSurfaceTexture::Suboptimal(frame) => (frame, true),
