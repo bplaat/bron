@@ -25,6 +25,11 @@ directly without extraction. No asset catalogs or custom pack files are created.
 Windows automatically folds the shared asset package into the selected architecture
 package, so the runtime uses the same executable-relative asset paths.
 
+On the web, `cargo bundle --web` copies collections to `assets/<hash>/` alongside
+the Wasm file. The generated JavaScript module preloads all declared files into
+memory before the app starts. Use the same synchronous API as on desktop.
+Ordinary Wasm builds still embed the files.
+
 On Android, the app must register its Java VM and a global `Context` reference
 through `ndk-context` before reading bundled assets. `bwindow` does this during
 activity startup for apps that use it.

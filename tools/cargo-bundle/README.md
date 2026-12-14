@@ -64,7 +64,8 @@ Use [`cargo-bundle-assets`](../../lib/build/cargo-bundle-assets) to declare file
 with `#[derive(cargo_bundle_assets::Assets)]` and `#[folder = "assets"]`.
 Ordinary Cargo builds embed the bytes. Bundle builds copy declared files into
 macOS `Contents/Resources/<hash>/`, iOS `assets/<hash>/`, Windows
-MSIX asset packages containing `Assets/<hash>/`, or shared Android APK `assets/<hash>/` entries.
+MSIX asset packages containing `Assets/<hash>/`, shared Android APK `assets/<hash>/`
+entries, or web `assets/<hash>/` directories.
 Each collection has its own namespace, shared by all executable architectures.
 APK assets are stored without ZIP compression and read through the native asset
 manager. No runtime extraction, asset catalogs, build script, or pack format is
@@ -218,6 +219,11 @@ Serve `target/bundle/frogger/web/` over HTTP. The bundler copies static files fr
 [package.metadata.bundle.web]
 public_dir = "public" # optional, relative to Cargo.toml, defaults to meta/web
 ```
+
+For `cargo-bundle-assets` collections, the generated ES module fetches all declared
+files relative to its own URL before Wasm starts. This keeps `Assets::get()`
+synchronous. A failed fetch rejects the module import. Serve the generated
+`assets/` directory alongside the JavaScript and Wasm files.
 
 Keep icons and other static files in the public directory. The bundler copies the entire
 directory tree. Use relative links in `index.html` so each bundle can be served from its

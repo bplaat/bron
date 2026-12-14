@@ -29,14 +29,15 @@ pub(crate) fn configure(command: &mut Command) {
 }
 
 /// Collect inline metadata records, including all slices of universal executables.
-fn collect(bytes: &[u8]) -> io::Result<BTreeMap<String, PathBuf>> {
+fn collect(bytes: &mut [u8]) -> io::Result<BTreeMap<String, PathBuf>> {
     let mut files = BTreeMap::new();
     let mut offset = 0;
     while let Some(start) = bytes[offset..]
         .windows(MAGIC.len())
         .position(|window| window == MAGIC)
     {
-        let start = offset + start + MAGIC.len();
+        let header = offset + start;
+        let start = header + MAGIC.len();
         let length = bytes
             .get(start..start + 4)
             .ok_or_else(|| io::Error::other("Truncated asset metadata length"))?;
@@ -81,6 +82,8 @@ fn collect(bytes: &[u8]) -> io::Result<BTreeMap<String, PathBuf>> {
                 ));
             }
         }
+        // Omit build paths from published Wasm without changing section offsets.
+        bytes[header..end].fill(0);
         offset = end;
     }
     Ok(files)
@@ -89,20 +92,27 @@ fn collect(bytes: &[u8]) -> io::Result<BTreeMap<String, PathBuf>> {
 /// Copy declared resources beside the platform's executable or into its Resources directory.
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 pub(crate) fn copy(binary: impl AsRef<Path>, resources: impl AsRef<Path>) {
-    let bytes = fs::read(binary).expect("Failed to read executable asset metadata");
-    for (name, source) in collect(&bytes).expect("Failed to collect bundle assets") {
+    let mut bytes = fs::read(binary).expect("Failed to read executable asset metadata");
+    copy_resources(&mut bytes, resources);
+}
+
+/// Copy the declared files and clear the metadata in the in-memory executable.
+pub(crate) fn copy_resources(bytes: &mut [u8], resources: impl AsRef<Path>) -> Vec<String> {
+    let files = collect(bytes).expect("Failed to collect bundle assets");
+    for (name, source) in &files {
         let destination = resources.as_ref().join(name);
         fs::create_dir_all(destination.parent().expect("Asset has a parent"))
             .expect("Failed to create asset directory");
         fs::copy(source, destination).expect("Failed to copy bundle asset");
     }
+    files.into_keys().collect()
 }
 
 /// Merge declared asset payloads across executable architectures.
 pub(crate) fn collect_shared(binaries: &[PathBuf]) -> io::Result<BTreeMap<String, Vec<u8>>> {
     let mut shared = BTreeMap::new();
     for binary in binaries {
-        for (name, source) in collect(&fs::read(binary)?)? {
+        for (name, source) in collect(&mut fs::read(binary)?)? {
             let data = fs::read(source)?;
             if let Some(previous) = shared.insert(name, data.clone())
                 && previous != data
@@ -145,11 +155,29 @@ mod tests {
         bytes.extend(record(&root, "nested/example.txt"));
         bytes.extend(b"second architecture");
         bytes.extend(record(&root, "nested/example.txt"));
-        let files = collect(&bytes).expect("Valid fixture");
+        let files = collect(&mut bytes).expect("Valid fixture");
         assert_eq!(files.len(), 1);
         assert_eq!(
             fs::read(files.values().next().expect("Valid fixture")).expect("Valid fixture"),
             b"bundle fixture\n"
+        );
+    }
+
+    #[test]
+    fn stages_web_assets_without_publishing_build_paths() {
+        let scratch = tempfile::tempdir().expect("Create scratch directory");
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/assets");
+        let metadata = record(&root, "nested/example.txt");
+        let mut bytes = [b"header".as_slice(), &metadata, &metadata, b"tail"].concat();
+        let names = copy_resources(&mut bytes, scratch.path());
+        assert_eq!(names, ["0123456789abcdef/nested/example.txt"]);
+        assert_eq!(
+            fs::read(scratch.path().join(&names[0])).expect("Copied resource"),
+            b"bundle fixture\n"
+        );
+        assert_eq!(
+            bytes,
+            [b"header".as_slice(), &vec![0; metadata.len() * 2], b"tail"].concat()
         );
     }
 
@@ -203,7 +231,7 @@ mod tests {
         fs::write(second.join("file"), b"second").expect("Second asset");
         let mut bytes = record(&first, "file");
         bytes.extend(record(&second, "file"));
-        assert!(collect(&bytes).is_err());
+        assert!(collect(&mut bytes).is_err());
     }
 
     #[test]
@@ -213,28 +241,24 @@ mod tests {
         let length = (bytes.len() - MAGIC.len() - 4 + 1) as u32;
         bytes[MAGIC.len()..MAGIC.len() + 4].copy_from_slice(&length.to_le_bytes());
         bytes.push(0);
-        assert!(collect(&bytes).is_err());
+        assert!(collect(&mut bytes).is_err());
 
         let mut bytes = MAGIC.to_vec();
         bytes.extend_from_slice(&1u32.to_le_bytes());
         bytes.push(0xff);
-        assert!(collect(&bytes).is_err());
+        assert!(collect(&mut bytes).is_err());
     }
 
     #[test]
     fn rejects_invalid_names_and_truncated_records() {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/assets");
         for name in ["../Cargo.toml", "/etc/passwd", "nested\\example.txt", ""] {
-            assert!(collect(&record(&root, name)).is_err());
+            assert!(collect(&mut record(&root, name)).is_err());
         }
-        let bytes = record(&root, "nested/example.txt");
+        let mut bytes = record(&root, "nested/example.txt");
         for end in MAGIC.len()..bytes.len() {
-            assert!(collect(&bytes[..end]).is_err());
+            assert!(collect(&mut bytes[..end]).is_err());
         }
-        assert!(
-            collect(b"ordinary executable")
-                .expect("Valid fixture")
-                .is_empty()
-        );
+        assert!(collect(&mut [0; 32]).expect("Valid fixture").is_empty());
     }
 }

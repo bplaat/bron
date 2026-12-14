@@ -342,6 +342,7 @@ dependencies = [
  "jni",
  "ndk-context",
  "rust-embed",
+ "wasm-bindgen",
 ]
 
 [[package]]

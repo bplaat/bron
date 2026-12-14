@@ -41,6 +41,13 @@ pub(crate) fn bundle(args: &Args, target_dir: &str, manifest: &Manifest) {
     // Keep wasm-bindgen's snippets outside the public directory.
     let bindings = format!("{target_dir}/wasm-bindgen");
     remove_path_if_exists(&bindings);
+    fs::create_dir_all(&bindings).expect("Failed to create bindings directory");
+    let output = format!("{target_dir}/web");
+    copy_dir(source, &output).expect("Failed to copy web files");
+    let mut bytes = fs::read(wasm).expect("Failed to read WebAssembly");
+    let names = crate::assets::copy_resources(&mut bytes, Path::new(&output).join("assets"));
+    let input = format!("{bindings}/input.wasm");
+    fs::write(&input, bytes).expect("Failed to stage WebAssembly");
     assert!(
         Command::new("wasm-bindgen")
             .args([
@@ -54,7 +61,7 @@ pub(crate) fn bundle(args: &Args, target_dir: &str, manifest: &Manifest) {
                 "--out-dir"
             ])
             .arg(&bindings)
-            .arg(wasm)
+            .arg(input)
             .status()
             .expect("Failed to run wasm-bindgen")
             .success(),
@@ -73,8 +80,14 @@ pub(crate) fn bundle(args: &Args, target_dir: &str, manifest: &Manifest) {
     fs::write(&glue, source_js.replace(&bindgen_wasm, &wasm))
         .expect("Failed to write web bindings");
 
-    let output = format!("{target_dir}/web");
-    copy_dir(source, &output).expect("Failed to copy web files");
+    // Inject the manifest from a file so large collections fit on every command line.
+    let assets = format!("{bindings}/assets.mjs");
+    let paths = serde_json::to_string(&names).expect("Asset names are serializable");
+    fs::write(
+        &assets,
+        format!("export const CARGO_BUNDLE_ASSETS = {paths};"),
+    )
+    .expect("Failed to write asset manifest");
     let esbuild = if cfg!(windows) {
         "esbuild.cmd"
     } else {
@@ -83,6 +96,7 @@ pub(crate) fn bundle(args: &Args, target_dir: &str, manifest: &Manifest) {
     assert!(
         Command::new(Path::new("node_modules/.bin").join(esbuild))
             .arg(&glue)
+            .arg(format!("--inject:{assets}"))
             .args(["--bundle", "--format=esm", "--minify"])
             .arg(format!("--outdir={output}"))
             .status()
