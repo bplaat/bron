@@ -232,7 +232,7 @@ mod agent {
                 reserved1: 0,
             };
             // SAFETY: The handle is open and the DCB is valid for writes
-            unsafe { GetCommState(handle, &mut dcb) };
+            check(unsafe { GetCommState(handle, &mut dcb) })?;
             dcb.baud_rate = 115200;
             dcb.byte_size = 8;
             dcb.parity = 0;
@@ -250,11 +250,19 @@ mod agent {
             // program. Zero timeouts block until data comes in, the host decides when the next
             // program runs.
             unsafe {
-                SetCommState(handle, &dcb);
-                SetupComm(handle, 16 << 20, 64 << 10);
-                SetCommTimeouts(handle, &[0; 5]);
+                check(SetCommState(handle, &dcb))?;
+                check(SetupComm(handle, 16 << 20, 64 << 10))?;
+                check(SetCommTimeouts(handle, &[0; 5]))?;
             }
             Ok(serial)
+        }
+
+        fn check(result: i32) -> io::Result<()> {
+            if result == 0 {
+                Err(io::Error::last_os_error())
+            } else {
+                Ok(())
+            }
         }
     }
 }
