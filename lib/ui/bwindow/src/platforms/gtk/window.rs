@@ -112,7 +112,7 @@ impl PlatformWindow {
                 builder.size.width as i32,
                 builder.size.height as i32,
             );
-            gtk_window_set_resizable(window, builder.resizable);
+            gtk_window_set_resizable(window, GBoolean::from(builder.resizable));
             if let Some(min_size) = builder.min_size {
                 gtk_widget_set_size_request(
                     window as *mut GtkWidget,
@@ -316,7 +316,7 @@ impl crate::WindowInterface for PlatformWindow {
     }
 
     fn set_resizable(&mut self, resizable: bool) {
-        unsafe { gtk_window_set_resizable(self.0.window, resizable) }
+        unsafe { gtk_window_set_resizable(self.0.window, GBoolean::from(resizable)) }
     }
 
     fn set_theme(&mut self, theme: Theme) {
@@ -605,7 +605,7 @@ mod tests {
                             );
                             super::super::menu::update_actions();
                             let app = super::super::event_loop::application().cast();
-                            gtk_window_set_resizable(native, false);
+                            gtk_window_set_resizable(native, 0);
                             assert_eq!(
                                 g_action_group_get_action_enabled(
                                     app,
@@ -613,7 +613,7 @@ mod tests {
                                 ),
                                 0
                             );
-                            gtk_window_set_resizable(native, true);
+                            gtk_window_set_resizable(native, 1);
                             assert_ne!(
                                 g_action_group_get_action_enabled(
                                     app,

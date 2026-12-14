@@ -14,7 +14,7 @@
 #![no_std]
 #![allow(unsafe_code)]
 
-use core::ffi::{CStr, c_char, c_ulong, c_void};
+use core::ffi::{CStr, c_char, c_int, c_ulong, c_void};
 use core::ops::Deref;
 use core::ptr::NonNull;
 
@@ -24,6 +24,9 @@ pub struct GObject([u8; 0]);
 
 /// A GLib error domain identifier.
 pub type GQuark = u32;
+
+/// A GLib boolean, a C int that is zero for false.
+pub type GBoolean = c_int;
 
 /// An error reported through a GLib out parameter.
 #[repr(C)]

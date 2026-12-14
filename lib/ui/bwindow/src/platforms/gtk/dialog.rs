@@ -134,8 +134,10 @@ fn run_file_dialog(mut dialog: crate::FileDialog<'_>, action: Action) -> Option<
         };
 
         match action {
-            Action::Open { multiple } => gtk_file_chooser_set_select_multiple(chooser, multiple),
-            Action::Save => gtk_file_chooser_set_do_overwrite_confirmation(chooser, true),
+            Action::Open { multiple } => {
+                gtk_file_chooser_set_select_multiple(chooser, GBoolean::from(multiple));
+            }
+            Action::Save => gtk_file_chooser_set_do_overwrite_confirmation(chooser, 1),
         }
         if let Some(dir) = &dialog.directory
             && let Ok(dir) = CString::new(dir.as_os_str().as_bytes())

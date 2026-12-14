@@ -9,7 +9,7 @@
 use std::ffi::{c_char, c_int, c_void};
 
 pub(crate) use glib_ffi::{
-    G_CONNECT_DEFAULT, G_SIGNAL_MATCH_DATA, GError, GObject, OwnedObject, OwnedString,
+    G_CONNECT_DEFAULT, G_SIGNAL_MATCH_DATA, GBoolean, GError, GObject, OwnedObject, OwnedString,
     g_error_free, g_free, g_object_ref, g_object_unref, g_signal_connect_data,
     g_signal_handlers_disconnect_matched,
 };
@@ -250,7 +250,7 @@ unsafe extern "C" {
     );
     pub(crate) fn webkit_settings_set_enable_developer_extras(
         settings: *mut WebkitSettings,
-        enable: bool,
+        enable: GBoolean,
     );
     pub(crate) fn webkit_web_view_set_background_color(
         web_view: *mut WebKitWebView,

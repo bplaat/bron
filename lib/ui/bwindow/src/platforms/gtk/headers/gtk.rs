@@ -10,7 +10,7 @@
 use std::ffi::{c_char, c_void};
 
 use super::gdk::{GdkRGBA, GdkScreen};
-use super::glib::{GError, GSList};
+use super::glib::{GBoolean, GError, GSList};
 
 // MARK: GTK
 #[repr(C)]
@@ -111,8 +111,8 @@ unsafe extern "C" {
     pub(crate) fn gtk_window_get_size(window: *mut GtkWindow, width: *mut i32, height: *mut i32);
     pub(crate) fn gtk_window_set_default_size(window: *mut GtkWindow, width: i32, height: i32);
     pub(crate) fn gtk_window_resize(window: *mut GtkWindow, width: i32, height: i32);
-    pub(crate) fn gtk_window_set_resizable(window: *mut GtkWindow, resizable: bool);
-    pub(crate) fn gtk_window_is_maximized(window: *mut GtkWindow) -> bool;
+    pub(crate) fn gtk_window_set_resizable(window: *mut GtkWindow, resizable: GBoolean);
+    pub(crate) fn gtk_window_is_maximized(window: *mut GtkWindow) -> GBoolean;
     pub(crate) fn gtk_window_maximize(window: *mut GtkWindow);
     pub(crate) fn gtk_widget_show(widget: *mut GtkWidget);
     pub(crate) fn gtk_widget_show_all(window: *mut GtkWidget);
@@ -173,15 +173,18 @@ pub(crate) struct GtkFileChooserNative([u8; 0]);
 pub(crate) struct GtkNativeDialog([u8; 0]);
 
 unsafe extern "C" {
-    pub(crate) fn gtk_file_chooser_set_select_multiple(chooser: *mut c_void, select_multiple: bool);
+    pub(crate) fn gtk_file_chooser_set_select_multiple(
+        chooser: *mut c_void,
+        select_multiple: GBoolean,
+    );
     pub(crate) fn gtk_file_chooser_set_current_folder(
         chooser: *mut c_void,
         folder: *const c_char,
-    ) -> bool;
+    ) -> GBoolean;
     pub(crate) fn gtk_file_chooser_set_current_name(chooser: *mut c_void, name: *const c_char);
     pub(crate) fn gtk_file_chooser_set_do_overwrite_confirmation(
         chooser: *mut c_void,
-        confirm: bool,
+        confirm: GBoolean,
     );
     pub(crate) fn gtk_file_chooser_get_filenames(chooser: *mut c_void) -> *mut GSList;
     pub(crate) fn gtk_file_filter_new() -> *mut GtkFileFilter;
@@ -217,12 +220,12 @@ unsafe extern "C" {
         uri: *const c_char,
         timestamp: u32,
         error: *mut *mut GError,
-    ) -> bool;
+    ) -> GBoolean;
     // GTK 3.22+
     pub(crate) fn gtk_show_uri_on_window(
         parent: *mut GtkWindow,
         uri: *const c_char,
         timestamp: u32,
         error: *mut *mut GError,
-    ) -> bool;
+    ) -> GBoolean;
 }

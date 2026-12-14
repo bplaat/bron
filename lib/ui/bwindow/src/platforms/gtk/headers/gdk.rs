@@ -9,6 +9,8 @@
 
 use std::ffi::{c_char, c_void};
 
+use super::glib::GBoolean;
+
 // MARK: GDK
 pub(crate) const GDK_WINDOW_STATE_FULLSCREEN: u32 = 1 << 4;
 #[repr(C)]
@@ -119,7 +121,7 @@ unsafe extern "C" {
     pub(crate) fn gdk_monitor_get_geometry(monitor: *mut GdkMonitor, geometry: *mut GdkRectangle);
     pub(crate) fn gdk_monitor_get_workarea(monitor: *mut GdkMonitor, workarea: *mut GdkRectangle);
     pub(crate) fn gdk_monitor_get_scale_factor(monitor: *mut GdkMonitor) -> i32;
-    pub(crate) fn gdk_monitor_is_primary(monitor: *mut GdkMonitor) -> bool;
+    pub(crate) fn gdk_monitor_is_primary(monitor: *mut GdkMonitor) -> GBoolean;
 }
 
 /// Whether a display uses the Wayland backend.

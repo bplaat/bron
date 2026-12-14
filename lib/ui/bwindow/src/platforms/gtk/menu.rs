@@ -473,7 +473,7 @@ pub(crate) fn update_actions() {
                 let state = if name.to_bytes() == b"bwindow-fullscreen" {
                     is_fullscreen(window)
                 } else {
-                    !window.is_null() && gtk_window_is_maximized(window)
+                    !window.is_null() && gtk_window_is_maximized(window) != 0
                 };
                 g_simple_action_set_state(action, g_variant_new_boolean(state as i32));
             }

@@ -490,7 +490,7 @@ impl crate::MonitorInterface for PlatformMonitor {
 
     fn is_primary(&self) -> bool {
         cfg_select! {
-            gtk3_22 => unsafe { gdk_monitor_is_primary(self.monitor) },
+            gtk3_22 => unsafe { gdk_monitor_is_primary(self.monitor) != 0 },
             _ => unsafe { gdk_screen_get_primary_monitor(gdk_screen_get_default()) == self.index },
         }
     }

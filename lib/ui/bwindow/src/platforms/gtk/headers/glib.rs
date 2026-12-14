@@ -10,7 +10,7 @@
 use std::ffi::{c_char, c_void};
 
 pub(crate) use glib_ffi::{
-    G_CONNECT_AFTER, G_CONNECT_DEFAULT, G_SIGNAL_MATCH_DATA, GError, GObject, OwnedError,
+    G_CONNECT_AFTER, G_CONNECT_DEFAULT, G_SIGNAL_MATCH_DATA, GBoolean, GError, GObject, OwnedError,
     OwnedObject, OwnedString, g_error_free, g_free, g_object_ref, g_object_ref_sink,
     g_object_unref, g_signal_connect_data, g_signal_handlers_disconnect_matched,
 };
@@ -65,7 +65,7 @@ unsafe extern "C" {
         file: *const c_char,
         flags: i32,
         error: *mut *mut GError,
-    ) -> bool;
+    ) -> GBoolean;
     pub(crate) fn g_key_file_get_integer(
         key_file: *mut GKeyFile,
         group_name: *const c_char,
@@ -77,7 +77,7 @@ unsafe extern "C" {
         group_name: *const c_char,
         key: *const c_char,
         error: *mut *mut c_void,
-    ) -> bool;
+    ) -> GBoolean;
     pub(crate) fn g_key_file_set_integer(
         key_file: *mut GKeyFile,
         group_name: *const c_char,
@@ -88,13 +88,13 @@ unsafe extern "C" {
         key_file: *mut GKeyFile,
         group_name: *const c_char,
         key: *const c_char,
-        value: bool,
+        value: GBoolean,
     );
     pub(crate) fn g_key_file_save_to_file(
         key_file: *mut GKeyFile,
         file: *const c_char,
         error: *mut *mut c_void,
-    ) -> bool;
+    ) -> GBoolean;
     pub(crate) fn g_key_file_free(key_file: *mut GKeyFile);
     pub(crate) fn g_filename_from_uri(
         uri: *const c_char,

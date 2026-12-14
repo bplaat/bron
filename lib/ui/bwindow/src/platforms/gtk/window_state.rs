@@ -42,7 +42,7 @@ pub(super) fn load_window_state(window: *mut GtkWindow) -> Option<GdkRectangle> 
             if rect.width > 0 && rect.height > 0 {
                 gtk_window_set_default_size(window, rect.width, rect.height);
             }
-            if g_key_file_get_boolean(settings, group, c"maximized".as_ptr(), null_mut()) {
+            if g_key_file_get_boolean(settings, group, c"maximized".as_ptr(), null_mut()) != 0 {
                 gtk_window_maximize(window);
             }
             Some(rect)
@@ -60,7 +60,7 @@ pub(super) fn restored_geometry(window: *mut GtkWindow) -> Option<GdkRectangle> 
     unsafe {
         let native = gtk_widget_get_window(window.cast());
         if native.is_null()
-            || gtk_window_is_maximized(window)
+            || gtk_window_is_maximized(window) != 0
             || gdk_window_get_state(native) & GDK_WINDOW_STATE_FULLSCREEN != 0
         {
             return None;

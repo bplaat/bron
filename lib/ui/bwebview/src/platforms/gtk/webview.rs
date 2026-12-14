@@ -229,7 +229,7 @@ impl PlatformWebview {
             let webview_settings = webkit_web_view_get_settings(webview);
             webkit_settings_set_user_agent(webview_settings, useragent.as_ptr());
             if cfg!(debug_assertions) {
-                webkit_settings_set_enable_developer_extras(webview_settings, true);
+                webkit_settings_set_enable_developer_extras(webview_settings, 1);
             }
 
             if let Some(should_load_url) = builder.should_load_url {
