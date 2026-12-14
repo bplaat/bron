@@ -14,7 +14,7 @@ use std::ffi::c_void;
 
 use windows_core::GUID;
 use windows_core::raw::{ComInterface, IUnknownVtbl};
-use windows_strings::w;
+use windows_strings::{PCWSTR, w};
 
 pub(super) use super::super::headers::*;
 
@@ -173,14 +173,8 @@ impl std::fmt::Display for LPWSTR {
         if self.0.is_null() {
             return Ok(());
         }
-        let mut len = 0;
-        unsafe {
-            while *self.0.add(len) != 0 {
-                len += 1;
-            }
-        }
-        let str = String::from_utf16_lossy(unsafe { std::slice::from_raw_parts(self.0, len) });
-        write!(f, "{str}")
+        // SAFETY: A non-null LPWSTR is a null-terminated string owned by self.
+        unsafe { std::fmt::Display::fmt(&PCWSTR(self.0).display(), f) }
     }
 }
 impl Drop for LPWSTR {

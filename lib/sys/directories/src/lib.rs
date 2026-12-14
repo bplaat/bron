@@ -17,7 +17,11 @@ compile_error!("Unsupported platform");
 #[cfg(windows)]
 #[allow(unsafe_code)]
 pub(crate) mod windows {
+    use std::ffi::OsString;
+    use std::os::windows::ffi::OsStringExt;
     use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
+
+    use windows_strings::PCWSTR;
 
     use super::*;
 
@@ -41,23 +45,6 @@ pub(crate) mod windows {
     impl LPWSTR {
         pub(crate) const fn as_mut_ptr(&mut self) -> *mut *mut u16 {
             &mut self.0
-        }
-    }
-    impl std::fmt::Display for LPWSTR {
-        fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-            if self.0.is_null() {
-                return Ok(());
-            }
-            let mut len = 0;
-            // SAFETY: self.0 is a valid non-null Windows wide string pointer (checked above); scanning until the null terminator is safe.
-            unsafe {
-                while *self.0.add(len) != 0 {
-                    len += 1;
-                }
-            }
-            // SAFETY: self.0 is non-null and len is the number of valid u16 code units before the null terminator.
-            let str = String::from_utf16_lossy(unsafe { std::slice::from_raw_parts(self.0, len) });
-            write!(f, "{str}")
         }
     }
     impl Drop for LPWSTR {
@@ -206,7 +193,11 @@ pub(crate) mod windows {
                 path.as_mut_ptr(),
             )
         };
-        PathBuf::from(path.to_string())
+        if path.0.is_null() {
+            return PathBuf::new();
+        }
+        // SAFETY: SHGetKnownFolderPath returned a null-terminated string that path owns.
+        PathBuf::from(unsafe { OsString::from_wide(PCWSTR(path.0).as_wide()) })
     }
 
     const TOKEN_QUERY: u32 = 0x0008;

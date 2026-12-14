@@ -5,6 +5,8 @@
  */
 
 use std::collections::HashSet;
+use std::ffi::OsString;
+use std::os::windows::ffi::OsStringExt;
 use std::os::windows::fs::OpenOptionsExt;
 use std::os::windows::io::AsRawHandle;
 use std::path::{Path, PathBuf};
@@ -298,7 +300,7 @@ fn final_path(file: &fs::File) -> io::Result<PathBuf> {
             return Err(io::Error::last_os_error());
         }
         if length < buffer.len() {
-            return Ok(PathBuf::from(String::from_utf16_lossy(&buffer[..length])));
+            return Ok(OsString::from_wide(&buffer[..length]).into());
         }
         buffer.resize(length, 0);
     }

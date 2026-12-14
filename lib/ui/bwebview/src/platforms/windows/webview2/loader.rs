@@ -10,6 +10,7 @@
 //! WebView2Loader's policy, environment-variable, preview-channel, or packaged-app overrides.
 
 use std::ffi::{OsStr, OsString, c_void};
+use std::os::windows::ffi::OsStringExt;
 use std::path::PathBuf;
 use std::ptr::null_mut;
 
@@ -166,7 +167,7 @@ fn read_runtime_dir(root: HKEY) -> Option<OsString> {
         .iter()
         .position(|&value| value == 0)
         .unwrap_or(path.len());
-    (len > 0).then(|| OsString::from(String::from_utf16_lossy(&path[..len])))
+    (len > 0).then(|| OsString::from_wide(&path[..len]))
 }
 
 fn runtime_api_version(runtime_dir: &OsStr) -> Option<u32> {

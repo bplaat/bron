@@ -15,6 +15,9 @@ use crate::catalog::PathRoot;
 
 #[allow(unsafe_code)]
 fn system_directory() -> Option<PathBuf> {
+    use std::ffi::OsString;
+    use std::os::windows::ffi::OsStringExt;
+
     use crate::headers::GetSystemDirectoryW;
 
     let mut buffer = vec![0_u16; 260];
@@ -25,8 +28,7 @@ fn system_directory() -> Option<PathBuf> {
             return None;
         }
         if (length as usize) < buffer.len() {
-            buffer.truncate(length as usize);
-            return Some(PathBuf::from(String::from_utf16_lossy(&buffer)));
+            return Some(OsString::from_wide(&buffer[..length as usize]).into());
         }
         buffer.resize(length as usize + 1, 0);
     }

@@ -454,6 +454,7 @@ version = "6.0.0+patch"
 dependencies = [
  "jni",
  "ndk-context",
+ "windows-strings",
 ]
 
 [[package]]
