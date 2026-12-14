@@ -12,6 +12,7 @@
 use std::cell::{Cell, RefCell};
 use std::ffi::c_void;
 use std::ptr::{null, null_mut};
+use std::rc::Rc;
 use std::sync::Once;
 
 use bcanvas::{CanvasRenderingContext2d, HwndCanvas};
@@ -196,7 +197,7 @@ struct State {
 
 /// A native view that scrolls a page vertically.
 pub(crate) struct ScrollView {
-    state: Box<State>,
+    state: Rc<State>,
 }
 
 impl ScrollView {
@@ -208,7 +209,7 @@ impl ScrollView {
         else {
             unreachable!("expected a Win32 window");
         };
-        let state = Box::new(State {
+        let state = Rc::new(State {
             attachment,
             hwnd: Cell::new(null_mut()),
             canvas: RefCell::new(None),
@@ -220,7 +221,7 @@ impl ScrollView {
             updating_scroll_bar: Cell::new(false),
         });
         register_class();
-        // SAFETY: The class is registered and the boxed state outlives the window, which this
+        // SAFETY: The class is registered and the state outlives the window, which this
         // view destroys before dropping it.
         unsafe {
             let hwnd = CreateWindowExW(
@@ -238,7 +239,7 @@ impl ScrollView {
                 null_mut(),
             );
             assert!(!hwnd.is_null(), "could not create the scroll view");
-            SetWindowLongPtrW(hwnd, GWLP_USERDATA, &raw const *state as isize);
+            SetWindowLongPtrW(hwnd, GWLP_USERDATA, Rc::as_ptr(&state) as isize);
             state.hwnd.set(hwnd);
             *state.canvas.borrow_mut() = Some(HwndCanvas::new(hwnd));
             state
@@ -307,7 +308,7 @@ impl ScrollView {
 
 impl Drop for ScrollView {
     fn drop(&mut self) {
-        let hwnd = self.state.hwnd.get();
+        let hwnd = self.state.hwnd.replace(null_mut());
         // SAFETY: The window procedure forgets the state before it is freed.
         unsafe {
             if IsWindow(hwnd) != 0 {
@@ -420,16 +421,15 @@ impl State {
 
     // Paints through the window's RedrawRequested, or later when the event loop is busy.
     fn paint(&self) {
-        self.painting.set(true);
-        let drawn = self.attachment.event_sender().redraw(|| {});
-        self.painting.set(false);
         let hwnd = self.hwnd.get();
-        // SAFETY: The window is alive, a frame that wasn't drawn is drawn by the timer.
-        unsafe {
-            ValidateRect(hwnd, null());
-            if !drawn {
-                SetTimer(hwnd, REPAINT_TIMER, 16, null());
-            }
+        // SAFETY: Validate this paint before application code can invalidate the next frame.
+        unsafe { ValidateRect(hwnd, null()) };
+        let previous = self.painting.replace(true);
+        let finish = || self.painting.set(previous);
+        if !self.attachment.event_sender().redraw(finish) {
+            finish();
+            // SAFETY: No application callback ran, so the window is still alive.
+            unsafe { SetTimer(hwnd, REPAINT_TIMER, 16, null()) };
         }
     }
 
@@ -462,11 +462,16 @@ unsafe extern "system" fn window_proc(
     wparam: WPARAM,
     lparam: LPARAM,
 ) -> LRESULT {
-    // SAFETY: The user data is the state of the view, which clears it before freeing it.
-    let state = unsafe { (GetWindowLongPtrW(hwnd, GWLP_USERDATA) as *const State).as_ref() };
-    let Some(state) = state else {
+    // SAFETY: The view clears the pointer before releasing its Rc.
+    let pointer = unsafe { GetWindowLongPtrW(hwnd, GWLP_USERDATA) } as *const State;
+    if pointer.is_null() {
         // SAFETY: Messages without state get the default handling.
         return unsafe { DefWindowProcW(hwnd, message, wparam, lparam) };
+    }
+    // SAFETY: Keep the state alive even if a nested callback drops the scroll view.
+    let state = unsafe {
+        Rc::increment_strong_count(pointer);
+        Rc::from_raw(pointer)
     };
     match message {
         WM_PAINT => state.paint(),
@@ -537,6 +542,8 @@ unsafe extern "system" fn window_proc(
             // SAFETY: The window is going away, so it forgets the state.
             unsafe { SetWindowLongPtrW(hwnd, GWLP_USERDATA, 0) };
             state.hwnd.set(null_mut());
+            // SAFETY: Let Windows finish destroying its own window data.
+            return unsafe { DefWindowProcW(hwnd, message, wparam, lparam) };
         }
         // SAFETY: Other messages get the default handling.
         _ => return unsafe { DefWindowProcW(hwnd, message, wparam, lparam) },

@@ -225,8 +225,8 @@ impl Drop for ScrollView {
 }
 
 impl State {
-    fn connect(&self) {
-        let data = std::ptr::from_ref(self).cast::<c_void>();
+    fn connect(self: &Rc<Self>) {
+        let data = Rc::as_ptr(self).cast::<c_void>();
         let area = self.area.as_ptr();
         let signals: [(*mut c_void, &CStr, *const c_void); 6] = [
             (area, c"draw", draw as *const c_void),
@@ -279,11 +279,16 @@ impl State {
 }
 
 // Draws through the window's RedrawRequested, or again when the event loop is idle.
-extern "C" fn draw(_: *mut c_void, cr: *mut c_void, state: &State) -> i32 {
-    state.context.set(cr);
-    let drawn = state.sender.redraw(|| {});
-    state.context.set(null_mut());
-    if !drawn {
+extern "C" fn draw(_: *mut c_void, cr: *mut c_void, pointer: *const State) -> i32 {
+    // SAFETY: The view disconnects the signal before releasing its Rc. A redraw can drop it.
+    let state = unsafe {
+        Rc::increment_strong_count(pointer);
+        Rc::from_raw(pointer)
+    };
+    let previous = state.context.replace(cr);
+    let finish = || state.context.set(previous);
+    if !state.sender.redraw(finish) {
+        finish();
         // SAFETY: The idle callback holds a reference to the drawing area.
         unsafe { g_idle_add(redraw_later, g_object_ref(state.area.as_ptr())) };
     }

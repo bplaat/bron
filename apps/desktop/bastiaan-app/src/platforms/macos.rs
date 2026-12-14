@@ -146,10 +146,10 @@ define_class!(
                 let graphics: *mut Object = msg_send![class!(NSGraphicsContext), currentContext];
                 msg_send![graphics, CGContext]
             };
-            self.ivars().context.set(context);
-            let drawn = self.ivars().sender.redraw(|| {});
-            self.ivars().context.set(null_mut());
-            if !drawn {
+            let previous = self.ivars().context.replace(context);
+            let finish = || self.ivars().context.set(previous);
+            if !self.ivars().sender.redraw(finish) {
+                finish();
                 // SAFETY: The view is alive and implements `redraw`.
                 unsafe {
                     let _: () = msg_send![self,
