@@ -11,3 +11,6 @@ platforms = ["macos", "linux"]
 
 [lints]
 workspace = true
+
+[dependencies]
+tempfile = "3.27"

@@ -18,6 +18,8 @@ use std::sync::mpsc;
 use std::time::{Duration, SystemTime};
 use std::{env, fs, thread};
 
+use tempfile::{Builder, TempPath};
+
 const SNAPSHOT: &str = "ready";
 const STARTUP_DIR: &str = "::/Documents and Settings/All Users/Start Menu/Programs/Startup";
 /// Without its other entry the boot menu doesn't wait
@@ -98,51 +100,48 @@ fn run(options: &Options) -> io::Result<u8> {
     prepare(&dir)?;
     let program = fs::read(&options.program)?;
 
-    // The snapshot's disk changes during a run, so every run gets its own copy
-    let disk = dir.join(format!("run-{}.qcow2", std::process::id()));
+    // The snapshot's disk changes during a run, so every run gets its own copy, next to the base
+    // image its overlay refers to
+    let disk = TempPath::from_path(dir.join(format!("run-{}.qcow2", std::process::id())));
     clone_file(&dir.join("ready.qcow2"), &disk)?;
-    let result = (|| {
-        let mut qemu = Qemu::start(&disk, true)?;
-        let mut header = format!("RUN {}", program.len());
-        for argument in &options.arguments {
-            header.push(' ');
-            header.push_str(&quote(argument));
-        }
-        header.push('\n');
-        qemu.serial.write_all(header.as_bytes())?;
-        qemu.serial.write_all(&program)?;
+    let mut qemu = Qemu::start(&disk, true)?;
+    let mut header = format!("RUN {}", program.len());
+    for argument in &options.arguments {
+        header.push(' ');
+        header.push_str(&quote(argument));
+    }
+    header.push('\n');
+    qemu.serial.write_all(header.as_bytes())?;
+    qemu.serial.write_all(&program)?;
 
-        let events = forward_output(qemu.serial.try_clone()?);
-        // A screenshot is taken after the wait, also when the program still runs
-        let deadline = options
-            .shot
-            .as_ref()
-            .map_or(options.timeout, |_| options.wait);
-        let code = match events.recv_timeout(deadline) {
-            Ok(Some(code)) => Some(code),
-            Ok(None) | Err(mpsc::RecvTimeoutError::Disconnected) => {
-                return Err(io::Error::other("the agent stopped"));
-            }
-            Err(mpsc::RecvTimeoutError::Timeout) => None,
-        };
-        if let Some(shot) = &options.shot {
-            qemu.screenshot(shot)?;
+    let events = forward_output(qemu.serial.try_clone()?);
+    // A screenshot is taken after the wait, also when the program still runs
+    let deadline = options
+        .shot
+        .as_ref()
+        .map_or(options.timeout, |_| options.wait);
+    let code = match events.recv_timeout(deadline) {
+        Ok(Some(code)) => Some(code),
+        Ok(None) | Err(mpsc::RecvTimeoutError::Disconnected) => {
+            return Err(io::Error::other("the agent stopped"));
         }
-        qemu.quit()?;
-        match code {
-            Some(code) => Ok(u8::try_from(code).unwrap_or_else(|_| {
-                eprintln!("winxp-runner: the program exited with 0x{code:08x}");
-                1
-            })),
-            None if options.shot.is_some() => Ok(0),
-            None => Err(io::Error::other(format!(
-                "the program didn't exit within {} seconds",
-                options.timeout.as_secs()
-            ))),
-        }
-    })();
-    _ = fs::remove_file(&disk);
-    result
+        Err(mpsc::RecvTimeoutError::Timeout) => None,
+    };
+    if let Some(shot) = &options.shot {
+        qemu.screenshot(shot)?;
+    }
+    qemu.quit()?;
+    match code {
+        Some(code) => Ok(u8::try_from(code).unwrap_or_else(|_| {
+            eprintln!("winxp-runner: the program exited with 0x{code:08x}");
+            1
+        })),
+        None if options.shot.is_some() => Ok(0),
+        None => Err(io::Error::other(format!(
+            "the program didn't exit within {} seconds",
+            options.timeout.as_secs()
+        ))),
+    }
 }
 
 /// Quotes an argument for the Windows command line
@@ -370,10 +369,10 @@ struct Qemu {
 
 impl Qemu {
     fn start(disk: &Path, restore: bool) -> io::Result<Self> {
-        let id = std::process::id();
         // Socket paths have to be short, so they don't go in the build directory
-        let serial = env::temp_dir().join(format!("winxp-runner-{id}-serial.sock"));
-        let monitor = env::temp_dir().join(format!("winxp-runner-{id}-monitor.sock"));
+        let sockets = Builder::new().prefix("winxp-runner-").tempdir()?;
+        let serial = sockets.path().join("serial.sock");
+        let monitor = sockets.path().join("monitor.sock");
         let mut qemu = Command::new("qemu-system-i386");
         qemu.args(["-machine", "pc,acpi=off,hpet=off,vmport=off"])
             .args(["-accel", "tcg,thread=single,tb-size=512"])
@@ -407,8 +406,6 @@ impl Qemu {
             serial: connect(&serial)?,
             monitor: connect(&monitor)?,
         };
-        _ = fs::remove_file(&serial);
-        _ = fs::remove_file(&monitor);
         qemu.read_prompt()?;
         Ok(qemu)
     }
