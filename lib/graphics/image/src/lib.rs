@@ -975,6 +975,7 @@ mod tests {
     fn ico_reference_corpus() {
         test_support::run_raster_format("ico");
     }
+
     #[cfg(feature = "tga")]
     #[test]
     fn tga_reference_corpus() {
