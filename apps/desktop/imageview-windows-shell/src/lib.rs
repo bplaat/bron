@@ -71,11 +71,17 @@ impl<T: Interfaces<N>, const N: usize> ComObject<T, N> {
     /// # Safety
     /// `this` must be the interface at `index` of a live object.
     pub(crate) unsafe fn from_interface<'a>(this: *mut c_void, index: usize) -> &'a Self {
-        // SAFETY: The vtables are the first field, so the object starts `index` pointers before.
-        unsafe { &*this.cast::<*const c_void>().sub(index).cast::<Self>() }
+        // SAFETY: The caller passes the interface at `index` of a live object.
+        unsafe { &*Self::object(this, index) }
     }
 
-    fn query(&self, iid: &GUID, out: *mut *mut c_void) -> HRESULT {
+    // The raw object pointer, which keeps the provenance of the allocation for freeing it
+    const unsafe fn object(this: *mut c_void, index: usize) -> *mut Self {
+        // SAFETY: The vtables are the first field, so the object starts `index` pointers before.
+        unsafe { this.cast::<*const c_void>().sub(index).cast::<Self>() }
+    }
+
+    unsafe fn query(object: *mut Self, iid: &GUID, out: *mut *mut c_void) -> HRESULT {
         if out.is_null() {
             return E_POINTER;
         }
@@ -89,9 +95,11 @@ impl<T: Interfaces<N>, const N: usize> ComObject<T, N> {
             unsafe { *out = null_mut() };
             return E_NOINTERFACE;
         };
-        self.references.fetch_add(1, Ordering::Relaxed);
-        // SAFETY: The caller supplies a writable out pointer.
-        unsafe { *out = (&raw const self.vtables[index]).cast_mut().cast() };
+        // SAFETY: The caller passes a live object and a writable out pointer.
+        unsafe {
+            (*object).references.fetch_add(1, Ordering::Relaxed);
+            *out = (&raw mut (*object).vtables[index]).cast();
+        }
         S_OK
     }
 }
@@ -107,7 +115,7 @@ pub(crate) const fn unknown<T: Interfaces<N>, const N: usize, const I: usize>() 
             return E_POINTER;
         }
         // SAFETY: COM calls this with the interface at index I and a valid IID.
-        unsafe { ComObject::<T, N>::from_interface(this, I).query(&*iid, out) }
+        unsafe { ComObject::<T, N>::query(ComObject::<T, N>::object(this, I), &*iid, out) }
     }
     unsafe extern "system" fn add_ref<T: Interfaces<N>, const N: usize, const I: usize>(
         this: *mut c_void,
@@ -120,11 +128,12 @@ pub(crate) const fn unknown<T: Interfaces<N>, const N: usize, const I: usize>() 
         this: *mut c_void,
     ) -> u32 {
         // SAFETY: COM calls this with the interface at index I.
-        let object = unsafe { ComObject::<T, N>::from_interface(this, I) };
-        let references = object.references.fetch_sub(1, Ordering::AcqRel) - 1;
+        let object = unsafe { ComObject::<T, N>::object(this, I) };
+        // SAFETY: The object is live until its last reference is released.
+        let references = unsafe { (*object).references.fetch_sub(1, Ordering::AcqRel) } - 1;
         if references == 0 {
             // SAFETY: The last reference is gone, so the boxed object is freed once.
-            drop(unsafe { Box::from_raw(std::ptr::from_ref(object).cast_mut()) });
+            drop(unsafe { Box::from_raw(object) });
         }
         references
     }
