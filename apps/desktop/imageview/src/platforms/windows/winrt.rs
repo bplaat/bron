@@ -13,9 +13,11 @@
 use std::cell::{Cell, OnceCell};
 use std::ffi::c_void;
 use std::mem::{forget, offset_of};
-use std::ptr::{NonNull, from_ref, null_mut};
+use std::ptr::null_mut;
 use std::sync::atomic::{AtomicU32, Ordering};
 
+pub(crate) use windows_core::GUID;
+pub(crate) use windows_core::raw::{ComInterface, IUnknownVtbl, check};
 use windows_strings::{wide, wide_literal as w};
 
 pub(crate) type HRESULT = i32;
@@ -25,26 +27,6 @@ pub(crate) type Result<T> = std::result::Result<T, HRESULT>;
 const S_OK: HRESULT = 0;
 const E_NOINTERFACE: HRESULT = 0x8000_4002_u32 as i32;
 pub(crate) const E_POINTER: HRESULT = 0x8000_4003_u32 as i32;
-
-#[repr(C)]
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub(crate) struct GUID {
-    data1: u32,
-    data2: u16,
-    data3: u16,
-    data4: [u8; 8],
-}
-
-impl GUID {
-    pub(crate) const fn from_u128(value: u128) -> Self {
-        Self {
-            data1: (value >> 96) as u32,
-            data2: (value >> 80) as u16,
-            data3: (value >> 64) as u16,
-            data4: (value as u64).to_be_bytes(),
-        }
-    }
-}
 
 pub(crate) const IID_IUNKNOWN: GUID = GUID::from_u128(0x00000000_0000_0000_c000_000000000046);
 pub(crate) const IID_IINSPECTABLE: GUID = GUID::from_u128(0xaf86e2e0_b12d_4c6a_9c5a_d7aa65101e90);
@@ -217,11 +199,6 @@ unsafe extern "system" {
     fn RoActivateInstance(class: HSTRING, instance: *mut *mut c_void) -> HRESULT;
 }
 
-/// Turns a failed `HRESULT` into an error.
-pub(crate) const fn check(result: HRESULT) -> Result<()> {
-    if result < 0 { Err(result) } else { Ok(()) }
-}
-
 /// Declares a partial COM interface, with its inherited vtable first.
 macro_rules! interface {
     ($(#[$attr:meta])* $interface:ident, $vtable:ident : $base:ty { $($name:ident: $ty:ty,)* }) => {
@@ -258,105 +235,8 @@ pub(crate) fn out(f: impl FnOnce(*mut *mut c_void) -> HRESULT) -> Result<ComPtr>
     unsafe { ComPtr::create(f) }
 }
 
-/// Associates an interface's ABI type with its IID.
-///
-/// # Safety
-/// Implementors must represent the interface identified by IID with an IUnknown-compatible vtable.
-pub(super) unsafe trait ComInterface {
-    const IID: GUID;
-}
-
-/// One owned COM reference. IUnknown is the common type of heterogeneous XAML objects.
-#[repr(transparent)]
-pub(crate) struct ComPtr<T = IUnknown>(NonNull<T>);
-
-impl<T> ComPtr<T> {
-    /// The function must return an owned COM reference of type T.
-    pub(super) unsafe fn create(f: impl FnOnce(*mut *mut c_void) -> HRESULT) -> Result<Self> {
-        let mut raw = null_mut();
-        let result = f(&mut raw);
-        // SAFETY: A non-null out parameter transfers an owned reference, including a partial result.
-        let object = unsafe { Self::from_interface(raw.cast()) };
-        check(result)?;
-        object.ok_or(E_POINTER)
-    }
-
-    /// Takes ownership of one reference to a live COM interface of type T.
-    pub(super) unsafe fn from_interface(raw: *mut T) -> Option<Self> {
-        NonNull::new(raw).map(Self)
-    }
-
-    pub(crate) const fn as_raw(&self) -> *mut c_void {
-        self.0.as_ptr().cast()
-    }
-
-    fn unknown(&self) -> &IUnknownVtbl {
-        // SAFETY: Every live interface starts with an IUnknown-compatible vtable.
-        unsafe { &*(*self.as_raw().cast::<IUnknown>()).vtbl }
-    }
-
-    /// Transfers this owned reference to the COM caller.
-    #[cfg(test)]
-    const fn into_raw(self) -> *mut c_void {
-        let raw = self.as_raw();
-        forget(self);
-        raw
-    }
-
-    pub(crate) fn cast(&self, iid: &GUID) -> Result<ComPtr> {
-        let raw = self.query_raw(iid)?;
-        // SAFETY: Every queried interface can be held through its IUnknown prefix.
-        Ok(ComPtr(raw.cast()))
-    }
-
-    pub(super) fn query<U: ComInterface>(&self) -> Result<ComPtr<U>> {
-        let raw = self.query_raw(&U::IID)?;
-        // U associates the requested IID with its ABI type.
-        Ok(ComPtr(raw.cast()))
-    }
-
-    fn query_raw(&self, iid: &GUID) -> Result<NonNull<c_void>> {
-        let mut raw = null_mut();
-        // SAFETY: The source interface is live and raw is writable.
-        check(unsafe { (self.unknown().QueryInterface)(self.as_raw(), iid, &mut raw) })?;
-        NonNull::new(raw).ok_or(E_POINTER)
-    }
-}
-
-impl ComPtr {
-    /// Takes ownership of one reference through the common IUnknown prefix.
-    pub(crate) unsafe fn from_raw(raw: *mut c_void) -> Option<Self> {
-        // SAFETY: The caller transfers a reference with an IUnknown prefix.
-        unsafe { Self::from_interface(raw.cast()) }
-    }
-
-    /// Borrows an interface through its IUnknown prefix without changing its reference count.
-    ///
-    /// # Safety
-    /// A non-null pointer must remain a live COM interface on this apartment for the borrow.
-    pub(super) const unsafe fn from_raw_borrowed(raw: &*mut c_void) -> Option<&Self> {
-        if raw.is_null() {
-            return None;
-        }
-        // SAFETY: ComPtr is transparent over a non-null pointer, and the caller keeps it live.
-        Some(unsafe { &*from_ref(raw).cast::<Self>() })
-    }
-}
-
-impl<T> Clone for ComPtr<T> {
-    fn clone(&self) -> Self {
-        // SAFETY: This reference keeps the object alive during AddRef.
-        unsafe { (self.unknown().AddRef)(self.as_raw()) };
-        Self(self.0)
-    }
-}
-
-impl<T> Drop for ComPtr<T> {
-    fn drop(&mut self) {
-        // SAFETY: This pointer owns the reference it releases.
-        unsafe { (self.unknown().Release)(self.as_raw()) };
-    }
-}
+/// One owned COM reference, untyped for heterogeneous XAML objects behind IUnknown.
+pub(crate) type ComPtr<T = c_void> = windows_core::raw::ComPtr<T>;
 
 /// An owned WinRT string.
 pub(crate) struct HString(HSTRING);
@@ -447,23 +327,14 @@ pub(crate) fn compose(class: &[u16], factory_iid: &GUID) -> Result<ComPtr> {
 
 // MARK: COM objects
 
-type QueryInterfaceFn =
-    unsafe extern "system" fn(*mut c_void, *const GUID, *mut *mut c_void) -> HRESULT;
 type RefCountFn = unsafe extern "system" fn(*mut c_void) -> u32;
 type GetIidsFn = unsafe extern "system" fn(*mut c_void, *mut u32, *mut *mut GUID) -> HRESULT;
 type GetRuntimeClassNameFn = unsafe extern "system" fn(*mut c_void, *mut HSTRING) -> HRESULT;
 type GetTrustLevelFn = unsafe extern "system" fn(*mut c_void, *mut i32) -> HRESULT;
 
 #[repr(C)]
-pub(crate) struct IUnknown {
+struct IUnknown {
     vtbl: *const IUnknownVtbl,
-}
-
-#[repr(C)]
-pub(super) struct IUnknownVtbl {
-    pub(super) QueryInterface: QueryInterfaceFn,
-    pub(super) AddRef: RefCountFn,
-    pub(super) Release: RefCountFn,
 }
 
 #[repr(C)]
@@ -803,7 +674,7 @@ fn compose_application(
     }));
     // SAFETY: The new outer object owns its initial COM reference. Keep that reference
     // guarded even if the factory fails after temporarily retaining the object.
-    let _outer = unsafe { ComPtr::from_raw(outer.cast()) }.expect("application outer");
+    let _outer = unsafe { ComPtr::<c_void>::from_raw(outer.cast()) }.expect("application outer");
     let mut inner = null_mut();
     let application = out(|value| create(outer.cast(), &mut inner, value));
     // SAFETY: The guard keeps outer alive, and its destructor will release any returned inner.
@@ -926,7 +797,7 @@ unsafe fn controls_provider(this: *mut c_void) -> Option<&'static ComPtr> {
             activate(w!(
                 "Microsoft.UI.Xaml.XamlTypeInfo.XamlControlsXamlMetaDataProvider"
             ))
-            .and_then(|provider| provider.cast(&IID_IXAML_METADATA_PROVIDER))
+            .and_then(|provider| provider.query_iid(&IID_IXAML_METADATA_PROVIDER))
             .ok()
         })
         .as_ref()

@@ -307,7 +307,7 @@ impl SaveOptions {
                     .collect(),
             });
             // SAFETY: This is an owned IFileDialogEvents reference with the vtable above.
-            let events = unsafe { ComPtr::from_interface(Box::into_raw(events)) }?;
+            let events = unsafe { ComPtr::from_raw(Box::into_raw(events)) }?;
             let mut token = 0;
             // SAFETY: Both objects are live during the initial update, and Advise retains the handler.
             unsafe {

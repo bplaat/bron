@@ -107,7 +107,7 @@ pub(crate) struct MediaVisual {
 impl MediaVisual {
     /// Puts a visual inside a XAML element, drawn over its content.
     pub(crate) fn new(element: &ComPtr) -> Result<Self> {
-        let element = element.cast(&IID_IUI_ELEMENT)?;
+        let element = element.query_iid(&IID_IUI_ELEMENT)?;
         let statics = factory(
             w!("Microsoft.UI.Xaml.Hosting.ElementCompositionPreview"),
             &IID_IELEMENT_COMPOSITION_PREVIEW_STATICS,
@@ -125,29 +125,29 @@ impl MediaVisual {
                     raw
                 )
             })?
-            .cast(&IID_ICOMPOSITION_OBJECT)?;
+            .query_iid(&IID_ICOMPOSITION_OBJECT)?;
             let compositor =
                 out(|raw| call!(composition_object, ICompositionObject::GetCompositor, raw))?;
             let mut device = null_mut();
             call!(context, ID3D11DeviceChild::GetDevice, &mut device);
             let device = ComPtr::from_raw(device).ok_or(E_POINTER)?;
-            let interop = compositor.cast(&IID_ICOMPOSITOR_INTEROP)?;
-            let graphics = ComPtr::create(|raw| {
+            let interop = compositor.query_iid(&IID_ICOMPOSITOR_INTEROP)?;
+            let graphics = ComPtr::<ICompositionGraphicsDevice>::create(|raw| {
                 call!(
                     interop,
                     ICompositorInterop::CreateGraphicsDevice,
                     device.as_raw(),
-                    raw
+                    raw.cast()
                 )
             })?;
             let sprite = out(|raw| call!(compositor, ICompositor::CreateSpriteVisual, raw))?;
             let brush = ComPtr::<ICompositionSurfaceBrush>::create(|raw| {
-                call!(compositor, ICompositor::CreateSurfaceBrush, raw)
+                call!(compositor, ICompositor::CreateSurfaceBrush, raw.cast())
             })?;
             check(call!(
                 sprite,
                 ISpriteVisual::SetBrush,
-                brush.cast(&IID_ICOMPOSITION_BRUSH)?.as_raw()
+                brush.query_iid(&IID_ICOMPOSITION_BRUSH)?.as_raw()
             ))?;
             let visual = sprite.query::<IVisual>()?;
             check(call!(
@@ -184,7 +184,7 @@ impl MediaVisual {
             )
         })?;
         Ok(Surface {
-            surface: surface.cast(&IID_ICOMPOSITION_SURFACE)?,
+            surface: surface.query_iid(&IID_ICOMPOSITION_SURFACE)?,
             size: (width, height),
         })
     }
@@ -199,7 +199,7 @@ impl MediaVisual {
         );
         let interop = surface
             .surface
-            .cast(&IID_ICOMPOSITION_DRAWING_SURFACE_INTEROP)?;
+            .query_iid(&IID_ICOMPOSITION_DRAWING_SURFACE_INTEROP)?;
         let mut offset = POINT::default();
         // SAFETY: The queried interop returns an owned texture and the offset of the
         // drawing region. The byte count was checked for that region, and EndDraw
@@ -290,7 +290,7 @@ fn d3d11_context() -> Result<ComPtr<ID3D11DeviceContext>> {
     for driver in [D3D_DRIVER_TYPE_HARDWARE, D3D_DRIVER_TYPE_WARP] {
         // SAFETY: The device is released again, the context keeps it alive.
         let context = unsafe {
-            ComPtr::create(|raw| {
+            ComPtr::<ID3D11DeviceContext>::create(|raw| {
                 let mut device = null_mut();
                 let result = D3D11CreateDevice(
                     null_mut(),
@@ -302,7 +302,7 @@ fn d3d11_context() -> Result<ComPtr<ID3D11DeviceContext>> {
                     D3D11_SDK_VERSION,
                     &mut device,
                     null_mut(),
-                    raw,
+                    raw.cast(),
                 );
                 drop(ComPtr::from_raw(device));
                 result
@@ -311,7 +311,7 @@ fn d3d11_context() -> Result<ComPtr<ID3D11DeviceContext>> {
         match context {
             Ok(context) => {
                 // The compositor can use the device from its own thread too.
-                if let Ok(multithread) = context.cast(&IID_ID3D11_MULTITHREAD) {
+                if let Ok(multithread) = context.query_iid(&IID_ID3D11_MULTITHREAD) {
                     // SAFETY: The context was queried for ID3D11Multithread.
                     unsafe {
                         call!(

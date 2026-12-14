@@ -42,12 +42,12 @@ thread_local! {
 pub(crate) fn shutdown() {
     let runtime = RUNTIME.with_borrow_mut(Option::take);
     if let Some((dispatcher, manager, application)) = runtime {
-        if let Ok(closable) = manager.cast(&IID_ICLOSABLE) {
+        if let Ok(closable) = manager.query_iid(&IID_ICLOSABLE) {
             // SAFETY: The XAML manager was queried for IClosable on its owning thread.
             unsafe { call!(closable, IClosable::Close) };
         }
         let iid = GUID::from_u128(0x4c68ee2a_1cb1_5591_a3a2_9b590b8f8b9a);
-        if let Ok(controller) = dispatcher.cast(&iid) {
+        if let Ok(controller) = dispatcher.query_iid(&iid) {
             // SAFETY: The controller was queried on its owning thread. Shutting it down
             // drains the queue, including the asynchronous XAML shutdown.
             unsafe { call!(controller, IDispatcherQueueController2::ShutdownQueue) };
@@ -244,7 +244,7 @@ fn start() -> std::result::Result<(), StartError> {
     .map_err(failed("XAML manager"))?;
     // The Fluent styles of the WinUI controls, like the App.xaml of a WinUI app has.
     let resources = activate(w!("Microsoft.UI.Xaml.Controls.XamlControlsResources"))
-        .and_then(|resources| resources.cast(&IID_IRESOURCE_DICTIONARY))
+        .and_then(|resources| resources.query_iid(&IID_IRESOURCE_DICTIONARY))
         .map_err(failed("controls resources"))?;
     // SAFETY: The application and resource dictionary live on this XAML thread.
     unsafe {
@@ -396,8 +396,8 @@ impl Bitmap {
         })
         .ok()?;
         Some(Self {
-            source: bitmap.cast(&IID_IIMAGE_SOURCE).ok()?,
-            bitmap: bitmap.cast(&IID_IWRITEABLE_BITMAP).ok()?,
+            source: bitmap.query_iid(&IID_IIMAGE_SOURCE).ok()?,
+            bitmap: bitmap.query_iid(&IID_IWRITEABLE_BITMAP).ok()?,
             size: (width as u32, height as u32),
         })
     }
@@ -427,7 +427,7 @@ impl Bitmap {
         // the write. The slice length is the bitmap extent times four bytes per pixel.
         unsafe {
             let Ok(buffer) = out(|raw| call!(self.bitmap, IWriteableBitmap::GetPixelBuffer, raw))
-                .and_then(|buffer| buffer.cast(&IID_IBUFFER_BYTE_ACCESS))
+                .and_then(|buffer| buffer.query_iid(&IID_IBUFFER_BYTE_ACCESS))
             else {
                 return;
             };
@@ -539,7 +539,7 @@ fn boxed(iid: &GUID, create: impl FnOnce(&ComPtr, *mut *mut c_void) -> HRESULT) 
     )
     .ok()?;
     out(|raw| create(&statics, raw))
-        .and_then(|value| value.cast(iid))
+        .and_then(|value| value.query_iid(iid))
         .ok()
 }
 
@@ -748,15 +748,15 @@ impl Dialog {
             escape_xml(title),
             escape_xml(description)
         );
-        let content = load_xaml(&xaml)?.cast(&IID_ICONTENT_DIALOG)?;
-        let element = content.cast(&IID_IUI_ELEMENT)?;
-        let root = root.cast(&IID_IUI_ELEMENT)?;
+        let content = load_xaml(&xaml)?.query_iid(&IID_ICONTENT_DIALOG)?;
+        let element = content.query_iid(&IID_IUI_ELEMENT)?;
+        let root = root.query_iid(&IID_IUI_ELEMENT)?;
         // SAFETY: Both elements were queried for IUIElement on the same XAML thread.
         unsafe {
             let xaml_root = out(|raw| call!(root, IUIElement::GetXamlRoot, raw))?;
             check(call!(element, IUIElement::SetXamlRoot, xaml_root.as_raw()))?;
-            let root_theme = root.cast(&IID_IFRAMEWORK_ELEMENT)?;
-            let dialog_theme = element.cast(&IID_IFRAMEWORK_ELEMENT)?;
+            let root_theme = root.query_iid(&IID_IFRAMEWORK_ELEMENT)?;
+            let dialog_theme = element.query_iid(&IID_IFRAMEWORK_ELEMENT)?;
             let mut theme = 0i32;
             check(call!(
                 root_theme,
@@ -772,7 +772,7 @@ impl Dialog {
         let handler = event_handler(IID_DIALOG_CLOSED_HANDLER, move |_, args| {
             let mut result = 0i32;
             if let Some(args) =
-                args.and_then(|args| args.cast(&IID_ICONTENT_DIALOG_CLOSED_EVENT_ARGS).ok())
+                args.and_then(|args| args.query_iid(&IID_ICONTENT_DIALOG_CLOSED_EVENT_ARGS).ok())
             {
                 // SAFETY: The event arguments were queried for the closed-event interface.
                 unsafe { call!(args, IContentDialogClosedEventArgs::GetResult, &mut result) };
@@ -818,12 +818,12 @@ pub(crate) fn find_name(root: &ComPtr, name: &[u16], iid: &GUID) -> Result<ComPt
     let name = HString::from_wide(name);
     // SAFETY: The queried framework element and name HSTRING live through the call.
     out(|raw| unsafe { call!(root, IFrameworkElement::FindName, name.as_raw(), raw) })
-        .and_then(|element| element.cast(iid))
+        .and_then(|element| element.query_iid(iid))
 }
 
 /// Shows or collapses an element.
 pub(crate) fn set_visible(element: &ComPtr, visible: bool) {
-    if let Ok(element) = element.cast(&IID_IUI_ELEMENT) {
+    if let Ok(element) = element.query_iid(&IID_IUI_ELEMENT) {
         // SAFETY: The query succeeded and the visibility value is Visible (0) or Collapsed (1).
         unsafe { call!(element, IUIElement::SetVisibility, i32::from(!visible)) };
     }
@@ -913,7 +913,7 @@ impl Island {
             ))
             .map_err(failed("title bar"))?;
             let title_bar2 = title_bar
-                .cast(&IID_IAPP_WINDOW_TITLE_BAR2)
+                .query_iid(&IID_IAPP_WINDOW_TITLE_BAR2)
                 .map_err(failed("title bar"))?;
             check(call!(
                 title_bar2,
@@ -935,7 +935,7 @@ impl Island {
             check(call!(source, IDesktopWindowXamlSource::Initialize, id))
                 .map_err(failed("XAML island"))?;
             let bridge = out(|raw| call!(source, IDesktopWindowXamlSource::GetSiteBridge, raw))
-                .and_then(|bridge| bridge.cast(&IID_IDESKTOP_SITE_BRIDGE))
+                .and_then(|bridge| bridge.query_iid(&IID_IDESKTOP_SITE_BRIDGE))
                 .map_err(failed("XAML island"))?;
             check(call!(bridge, IDesktopSiteBridge::Show)).map_err(failed("XAML island"))?;
             (source, bridge)
@@ -951,10 +951,10 @@ impl Island {
             .replace("{SIDEBAR_WIDTH}", &SIDEBAR_WIDTH.to_string())
             .replace("{INSPECTOR_WIDTH}", &INSPECTOR_WIDTH.to_string());
         let root = load_xaml(&xaml)
-            .and_then(|root| root.cast(&IID_IFRAMEWORK_ELEMENT))
+            .and_then(|root| root.query_iid(&IID_IFRAMEWORK_ELEMENT))
             .map_err(failed("window content"))?;
         let element = root
-            .cast(&IID_IUI_ELEMENT)
+            .query_iid(&IID_IUI_ELEMENT)
             .map_err(failed("window content"))?;
         // SAFETY: The XAML source and its new content live on the same thread.
         unsafe {
@@ -977,7 +977,7 @@ impl Island {
             w!("Microsoft.UI.Xaml.Media.MicaBackdrop"),
             &IID_IMICA_BACKDROP_FACTORY,
         )
-        .and_then(|mica| mica.cast(&IID_ISYSTEM_BACKDROP))
+        .and_then(|mica| mica.query_iid(&IID_ISYSTEM_BACKDROP))
         // SAFETY: The backdrop was queried for ISystemBackdrop and lives through the call.
         .and_then(|mica| unsafe {
             check(call!(
@@ -1085,7 +1085,7 @@ impl Island {
             #[cfg(feature = "edit")]
             let (opened, toggled) = (edit.tool_open.clone(), edit.toggled.clone());
             event_handler(IID_ROUTED_EVENT_HANDLER, move |sender, _| {
-                let Ok(sender) = sender.cast(&IID_IFRAMEWORK_ELEMENT) else {
+                let Ok(sender) = sender.query_iid(&IID_IFRAMEWORK_ELEMENT) else {
                     return;
                 };
                 let mut name = null_mut();
@@ -1110,10 +1110,10 @@ impl Island {
         };
         for (name, _) in actions() {
             let element = find(name, &IID_IFRAMEWORK_ELEMENT).map_err(failed("window content"))?;
-            match element.cast(&IID_IBUTTON_BASE) {
+            match element.query_iid(&IID_IBUTTON_BASE) {
                 Ok(button) => add_event!(&button, IButtonBase::AddClick, &clicked),
                 Err(_) => element
-                    .cast(&IID_IMENU_FLYOUT_ITEM)
+                    .query_iid(&IID_IMENU_FLYOUT_ITEM)
                     .and_then(|item| add_event!(&item, IMenuFlyoutItem::AddClick, &clicked)),
             }
             .map_err(failed("window content"))?;
@@ -1123,7 +1123,7 @@ impl Island {
         // The handlers on the scroll viewer get it as their sender, so they keep no reference to
         // it that would keep it alive.
         let view_changed = event_handler(IID_VIEW_CHANGED_EVENT_HANDLER, move |sender, args| {
-            let Ok(scroller) = sender.cast(&IID_ISCROLL_VIEWER) else {
+            let Ok(scroller) = sender.query_iid(&IID_ISCROLL_VIEWER) else {
                 return;
             };
             let mut factor = 1.0f32;
@@ -1134,9 +1134,10 @@ impl Island {
             // SAFETY: The captured zoom label is an ITextBlock and its new text lives through the call.
             _ = unsafe { check(call!(zoom, ITextBlock::SetText, label.as_raw())) };
             let mut intermediate = 0u8;
-            if let Some(args) =
-                args.and_then(|args| args.cast(&IID_ISCROLL_VIEWER_VIEW_CHANGED_EVENT_ARGS).ok())
-            {
+            if let Some(args) = args.and_then(|args| {
+                args.query_iid(&IID_ISCROLL_VIEWER_VIEW_CHANGED_EVENT_ARGS)
+                    .ok()
+            }) {
                 // SAFETY: The arguments were queried for IScrollViewerViewChangedEventArgs.
                 unsafe {
                     call!(
@@ -1180,7 +1181,7 @@ impl Island {
                 // The window can show once the island is laid out, it draws that layout in the
                 // same frame.
                 reveal();
-                if let Ok(scroller) = sender.cast(&IID_ISCROLL_VIEWER)
+                if let Ok(scroller) = sender.query_iid(&IID_ISCROLL_VIEWER)
                     && let Some((x, y, zoom)) = pending.take()
                 {
                     change_view(&scroller, x, y, zoom);
@@ -1188,7 +1189,7 @@ impl Island {
             })
         };
         let element = scroller
-            .cast(&IID_IFRAMEWORK_ELEMENT)
+            .query_iid(&IID_IFRAMEWORK_ELEMENT)
             .map_err(failed("window content"))?;
         let mut token = 0i64;
         // SAFETY: The scroll viewer was queried for IFrameworkElement and retains the delegate.
@@ -1271,8 +1272,8 @@ impl Island {
             event_handler(IID_POINTER_EVENT_HANDLER, move |sender, args| {
                 let (Some((point, args)), Ok(scroller), Ok(element)) = (
                     args.and_then(|args| mouse_drag_point(sender, args)),
-                    sender.cast(&IID_ISCROLL_VIEWER),
-                    sender.cast(&IID_IUI_ELEMENT),
+                    sender.query_iid(&IID_ISCROLL_VIEWER),
+                    sender.query_iid(&IID_IUI_ELEMENT),
                 ) else {
                     return;
                 };
@@ -1315,7 +1316,7 @@ impl Island {
                     return;
                 }
                 let (Some((start, (x, y))), Ok(scroller)) =
-                    (drag.get(), sender.cast(&IID_ISCROLL_VIEWER))
+                    (drag.get(), sender.query_iid(&IID_ISCROLL_VIEWER))
                 else {
                     return;
                 };
@@ -1332,7 +1333,7 @@ impl Island {
             #[cfg(feature = "edit")]
             marks.end();
         });
-        let element = scroller.cast(&IID_IUI_ELEMENT)?;
+        let element = scroller.query_iid(&IID_IUI_ELEMENT)?;
         add_event!(element, IUIElement::AddPointerPressed, pressed)?;
         add_event!(element, IUIElement::AddPointerMoved, moved)?;
         add_event!(element, IUIElement::AddPointerReleased, released)?;
@@ -1390,7 +1391,7 @@ impl Island {
 
     /// Replaces the content of a panel.
     pub(crate) fn set_panel_content(&self, panel: Panel, content: &ComPtr) {
-        let Ok(element) = content.cast(&IID_IUI_ELEMENT) else {
+        let Ok(element) = content.query_iid(&IID_IUI_ELEMENT) else {
             return;
         };
         // SAFETY: The panel host is an IBorder and the child was queried for IUIElement.
@@ -1479,7 +1480,7 @@ impl Island {
 
     /// Gives the scroll viewer the keyboard focus, so the keys scroll the media.
     pub(crate) fn focus(&self) {
-        if let Ok(element) = self.scroller.cast(&IID_IUI_ELEMENT) {
+        if let Ok(element) = self.scroller.query_iid(&IID_IUI_ELEMENT) {
             let mut focused = 0u8;
             // SAFETY: The element was queried for IUIElement. Focus state 3 is programmatic.
             unsafe { call!(element, IUIElement::Focus, 3i32, &mut focused) };
@@ -1552,7 +1553,7 @@ impl Island {
 impl Drop for Island {
     fn drop(&mut self) {
         self.stop_rendered();
-        if let Ok(closable) = self.source.cast(&IID_ICLOSABLE) {
+        if let Ok(closable) = self.source.query_iid(&IID_ICLOSABLE) {
             // SAFETY: The XAML source was queried for IClosable on its owning thread.
             unsafe { call!(closable, IClosable::Close) };
         }
@@ -1568,7 +1569,7 @@ pub(crate) fn set_image(image: &ComPtr, bitmap: &Bitmap, size: (f64, f64)) {
 
 // Sizes an element in logical pixels.
 fn set_size(element: &ComPtr, (width, height): (f64, f64)) {
-    if let Ok(element) = element.cast(&IID_IFRAMEWORK_ELEMENT) {
+    if let Ok(element) = element.query_iid(&IID_IFRAMEWORK_ELEMENT) {
         // SAFETY: The element was queried for IFrameworkElement on this XAML thread.
         unsafe {
             call!(element, IFrameworkElement::SetWidth, width);
@@ -1640,8 +1641,8 @@ fn scroll_offsets(scroller: &ComPtr) -> (f64, f64) {
 // The position of a mouse pointer with the primary button down relative to the element that got
 // the event, and the event arguments.
 fn mouse_drag_point(element: &ComPtr, args: &ComPtr) -> Option<(Point, ComPtr)> {
-    let args = args.cast(&IID_IPOINTER_ROUTED_EVENT_ARGS).ok()?;
-    let element = element.cast(&IID_IUI_ELEMENT).ok()?;
+    let args = args.query_iid(&IID_IPOINTER_ROUTED_EVENT_ARGS).ok()?;
+    let element = element.query_iid(&IID_IUI_ELEMENT).ok()?;
     // SAFETY: The queried event arguments and element are live on this XAML thread.
     // Each returned pointer object stays owned while its properties are read.
     unsafe {

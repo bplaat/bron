@@ -154,6 +154,7 @@ objc2 = "0.6.5"
 objc2-core-foundation = "0.3.2"
 
 [target.'cfg(windows)'.dependencies]
+windows-core = "0.62.2"
 windows-strings = "0.5.1"
 
 [build-dependencies]

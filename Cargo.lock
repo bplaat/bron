@@ -822,6 +822,7 @@ dependencies = [
  "imageview-core",
  "objc2",
  "objc2-core-foundation",
+ "windows-core",
  "windows-strings",
 ]
 

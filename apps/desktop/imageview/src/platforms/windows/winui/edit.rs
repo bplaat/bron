@@ -281,7 +281,7 @@ pub(super) fn clicked(
     if TOGGLES
         .iter()
         .any(|toggle| toggle.strip_suffix(&[0]) == Some(name))
-        && let Ok(toggle) = sender.cast(&IID_ITOGGLE_BUTTON)
+        && let Ok(toggle) = sender.query_iid(&IID_ITOGGLE_BUTTON)
         && let Some(checked) = boxed_bool(action == toggled.get())
     {
         // SAFETY: The sender was queried for IToggleButton and checked owns the boxed boolean.
@@ -299,7 +299,8 @@ pub(super) fn add_escape(
     on_action: Rc<dyn Fn(&'static str)>,
 ) -> Result<()> {
     let key_down = event_handler(IID_KEY_EVENT_HANDLER, move |_, args| {
-        let Some(args) = args.and_then(|args| args.cast(&IID_IKEY_ROUTED_EVENT_ARGS).ok()) else {
+        let Some(args) = args.and_then(|args| args.query_iid(&IID_IKEY_ROUTED_EVENT_ARGS).ok())
+        else {
             return;
         };
         let mut key = 0i32;
@@ -313,7 +314,7 @@ pub(super) fn add_escape(
         }
     });
     scroller
-        .cast(&IID_IUI_ELEMENT)
+        .query_iid(&IID_IUI_ELEMENT)
         .and_then(|element| add_event!(&element, IUIElement::AddKeyDown, &key_down))
 }
 
@@ -428,7 +429,7 @@ impl Island {
 
     /// Shows the controls of an edit tool, or hides them.
     pub(crate) fn set_tool(&self, content: Option<&ComPtr>) {
-        let element = content.and_then(|content| content.cast(&IID_IUI_ELEMENT).ok());
+        let element = content.and_then(|content| content.query_iid(&IID_IUI_ELEMENT).ok());
         // SAFETY: The border accepts the queried IUIElement or null to clear its child.
         _ = unsafe {
             check(call!(

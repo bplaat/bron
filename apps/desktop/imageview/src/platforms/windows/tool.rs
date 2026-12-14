@@ -276,7 +276,7 @@ impl ToolPanel {
         values: &[f32],
         defaults: &[f32],
     ) -> Result<Self> {
-        let content = load_xaml(&xaml(tool, controls))?.cast(&IID_IFRAMEWORK_ELEMENT)?;
+        let content = load_xaml(&xaml(tool, controls))?.query_iid(&IID_IFRAMEWORK_ELEMENT)?;
         let entries = controls
             .iter()
             .enumerate()
@@ -335,7 +335,7 @@ impl ToolPanel {
                     event_handler(IID_SELECTION_CHANGED_EVENT_HANDLER, callback),
                 )?,
                 Control::Toggle { .. } => add_event!(
-                    entry.interface.cast(&IID_IBUTTON_BASE)?,
+                    entry.interface.query_iid(&IID_IBUTTON_BASE)?,
                     IButtonBase::AddClick,
                     event_handler(IID_ROUTED_EVENT_HANDLER, callback),
                 )?,

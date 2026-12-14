@@ -121,7 +121,7 @@ impl Panels {
     /// Lists the pages with one selected, the sidebar shows when there are several.
     pub(super) fn set_pages(&self, island: &Island, pages: &[Media], page: usize) -> Result<()> {
         self.pages.available.set(pages.len() > 1);
-        let content = load_xaml(&pages_xaml(pages))?.cast(&IID_IFRAMEWORK_ELEMENT)?;
+        let content = load_xaml(&pages_xaml(pages))?.query_iid(&IID_IFRAMEWORK_ELEMENT)?;
         let mut selected = Vec::with_capacity(pages.len());
         for (index, media) in pages.iter().enumerate() {
             if let Some((bitmap, size)) = thumbnail(media) {
