@@ -15,14 +15,16 @@ use core::fmt::{self, Display, Formatter};
 use core::time::Duration;
 
 mod math;
+pub mod mipmap;
 
 #[cfg(any(feature = "jpeg", feature = "png", feature = "webp"))]
 mod metadata;
 
 #[cfg(feature = "gif")]
 use math::round;
+use math::roundf;
 #[cfg(feature = "jpeg")]
-use math::{roundf, truncf};
+use math::truncf;
 
 mod encoder;
 pub use color::{linear_to_srgb, srgb_to_linear};

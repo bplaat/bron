@@ -22,6 +22,9 @@ For APNG or GIF, give `encode_animation` a list of full-size frames, their
 display times, and a loop count. GIF supports up to 256 colors per frame and
 binary transparency. JPEG requires opaque pixels.
 
+`mipmap` halves RGBA images in linear light with alpha-weighted 2x2 filtering, and keeps
+the alpha test coverage of cutouts across mipmap levels.
+
 `Format::from_extension` and `Format::from_signature` find the format of a file name or
 encoded bytes, and `Format::can_encode` tells whether images can be written in it.
 

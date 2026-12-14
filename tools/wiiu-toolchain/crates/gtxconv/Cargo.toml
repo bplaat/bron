@@ -11,6 +11,7 @@ workspace = true
 
 [dependencies]
 basic-toml = "0.1.10"
+bc1-texture = { path = "../../../../lib/graphics/bc1-texture" }
 image = { path = "../../../../lib/graphics/image" }
 serde = { version = "1.0", features = ["derive"] }
 

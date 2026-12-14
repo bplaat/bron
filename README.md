@@ -138,6 +138,7 @@ Most of these libraries are intended primarily for personal use, but can still b
 
 - [bcanvas](lib/graphics/bcanvas) Native 2D canvas content, without a browser dependency
 - [image](lib/graphics/image) A minimal BMP, GIF, ICO, JPEG, PNG/APNG, QOI, and TGA image decoder crate
+- [bc1-texture](lib/graphics/bc1-texture) Shared BC1 and GX CMPR block compression
 - [vector](lib/graphics/vector) SVG (subset) and TinyVG decoders with a backend-neutral display list
 - [bwebgpu](lib/graphics/bwebgpu) A native GPU rendering library for bwindow
 - [bwebgpu-shader-build](lib/graphics/bwebgpu-shader-build) Build-time native WGSL compilation for bwebgpu

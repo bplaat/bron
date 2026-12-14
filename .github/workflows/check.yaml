@@ -207,8 +207,8 @@ jobs:
         shell: bash
         env:
           NDS_SOURCES: ${{ hashFiles('tools/nds-toolchain/**', '!tools/nds-toolchain/test/**') }}
-          WII_SOURCES: ${{ hashFiles('tools/wii-toolchain/**', '!tools/wii-toolchain/test/**', 'lib/graphics/image/**', 'lib/data/deflate/**', 'Cargo.toml', 'Cargo.lock', 'rust-toolchain.toml', '.cargo/config.toml') }}
-          WIIU_SOURCES: ${{ hashFiles('tools/wiiu-toolchain/**', '!tools/wiiu-toolchain/test/**', 'lib/graphics/image/**', 'lib/data/deflate/**', 'lib/data/gzip/**', 'Cargo.toml', 'Cargo.lock', 'rust-toolchain.toml', '.cargo/config.toml') }}
+          WII_SOURCES: ${{ hashFiles('tools/wii-toolchain/**', '!tools/wii-toolchain/test/**', 'lib/graphics/image/**', 'lib/graphics/bc1-texture/**', 'lib/data/deflate/**', 'Cargo.toml', 'Cargo.lock', 'rust-toolchain.toml', '.cargo/config.toml') }}
+          WIIU_SOURCES: ${{ hashFiles('tools/wiiu-toolchain/**', '!tools/wiiu-toolchain/test/**', 'lib/graphics/image/**', 'lib/graphics/bc1-texture/**', 'lib/data/deflate/**', 'lib/data/gzip/**', 'Cargo.toml', 'Cargo.lock', 'rust-toolchain.toml', '.cargo/config.toml') }}
           WINXP_SOURCES: ${{ hashFiles('tools/winxp-toolchain/**', '!tools/winxp-toolchain/test/**') }}
         run: |
           . tools/winxp-toolchain/llvm.sh
@@ -230,7 +230,7 @@ jobs:
       # so date the checkout before any cached build, the exact keys keep a stale build from being used
       - name: Date toolchain sources before cached builds
         run: |
-          find tools/{nds,wii,wiiu,winxp}-toolchain lib/graphics/image lib/data/{deflate,gzip} \
+          find tools/{nds,wii,wiiu,winxp}-toolchain lib/graphics/{image,bc1-texture} lib/data/{deflate,gzip} \
             Cargo.toml Cargo.lock rust-toolchain.toml .cargo/config.toml -exec touch -d 2000-01-01 {} +
       - uses: actions/cache@v6.1.0
         with:

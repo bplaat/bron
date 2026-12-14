@@ -6,15 +6,20 @@
 
 //! Mipmap filtering in linear light that keeps the alpha test coverage of cutouts.
 
-/// The fraction of pixels that pass an alpha test at half opacity.
-pub(crate) fn coverage(pixels: &[u8]) -> f32 {
+use alloc::vec::Vec;
+
+use crate::{linear_to_srgb, roundf, srgb_to_linear};
+
+/// The fraction of pixels in a nonempty RGBA image that pass an alpha test at half opacity.
+pub fn coverage(pixels: &[u8]) -> f32 {
     let pixels = pixels.as_chunks::<4>().0;
     pixels.iter().filter(|pixel| pixel[3] >= 128).count() as f32 / pixels.len() as f32
 }
 
 /// Scales the alpha of a mipmap so as many pixels pass the alpha test as in the full image,
-/// otherwise cutouts like leaves fade away in the distance.
-pub(crate) fn preserve_coverage(pixels: &mut [u8], coverage: f32) {
+/// otherwise cutouts like leaves fade away in the distance. Pass a nonempty RGBA image and
+/// the coverage of the original level.
+pub fn preserve_coverage(pixels: &mut [u8], coverage: f32) {
     if coverage == 0.0 || coverage == 1.0 {
         return;
     }
@@ -25,20 +30,20 @@ pub(crate) fn preserve_coverage(pixels: &mut [u8], coverage: f32) {
         .map(|pixel| pixel[3])
         .collect();
     alphas.sort_unstable_by(|a, b| b.cmp(a));
-    let target = ((coverage * alphas.len() as f32).round() as usize).clamp(1, alphas.len());
+    let target = (roundf(coverage * alphas.len() as f32) as usize).clamp(1, alphas.len());
     let threshold = f32::from(alphas[target - 1]);
     if threshold == 0.0 {
         return;
     }
     for pixel in pixels.as_chunks_mut::<4>().0 {
-        pixel[3] = (f32::from(pixel[3]) * 128.0 / threshold).round().min(255.0) as u8;
+        pixel[3] = roundf(f32::from(pixel[3]) * 128.0 / threshold).min(255.0) as u8;
     }
 }
 
 /// Halves an RGBA image by averaging 2x2 pixels in linear light, like GPUs filter sRGB
 /// textures. Colors are weighted by alpha, so transparent pixels don't darken the edges of
-/// cutouts.
-pub(crate) fn downsample(pixels: &[u8], width: usize, height: usize) -> Vec<u8> {
+/// cutouts. Both dimensions must be positive and even.
+pub fn downsample(pixels: &[u8], width: usize, height: usize) -> Vec<u8> {
     let mut output = Vec::with_capacity(width * height);
     for y in (0..height).step_by(2) {
         for x in (0..width).step_by(2) {
@@ -48,18 +53,18 @@ pub(crate) fn downsample(pixels: &[u8], width: usize, height: usize) -> Vec<u8> 
                 let pixel = &pixels[((y + dy) * width + x + dx) * 4..];
                 let weight = f32::from(pixel[3]) / 255.0;
                 for channel in 0..3 {
-                    color[channel] += image::srgb_to_linear(pixel[channel]) * weight;
+                    color[channel] += srgb_to_linear(pixel[channel]) * weight;
                 }
                 alpha += weight;
             }
             for channel in color {
                 output.push(if alpha > 0.0 {
-                    image::linear_to_srgb(channel / alpha)
+                    linear_to_srgb(channel / alpha)
                 } else {
                     0
                 });
             }
-            output.push((alpha / 4.0 * 255.0).round() as u8);
+            output.push(roundf(alpha / 4.0 * 255.0) as u8);
         }
     }
     output

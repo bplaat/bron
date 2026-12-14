@@ -111,6 +111,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "bc1-texture"
+version = "0.1.0"
+
+[[package]]
 name = "bcanvas"
 version = "0.1.0"
 dependencies = [
@@ -714,6 +718,7 @@ name = "gtxconv"
 version = "0.1.0"
 dependencies = [
  "basic-toml",
+ "bc1-texture",
  "criterion",
  "image",
  "serde",
@@ -723,6 +728,7 @@ dependencies = [
 name = "gxtexconv"
 version = "0.1.0"
 dependencies = [
+ "bc1-texture",
  "criterion",
  "image",
 ]

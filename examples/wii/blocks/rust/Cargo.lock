@@ -3,6 +3,10 @@
 version = 4
 
 [[package]]
+name = "bc1-texture"
+version = "0.1.0"
+
+[[package]]
 name = "blocks"
 version = "0.1.0"
 dependencies = [
@@ -22,6 +26,7 @@ version = "0.1.0"
 name = "gxtexconv"
 version = "0.1.0"
 dependencies = [
+ "bc1-texture",
  "image",
 ]
 

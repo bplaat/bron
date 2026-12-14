@@ -4,13 +4,11 @@
  * SPDX-License-Identifier: MIT
  */
 
-//! A DXT1 compressor for GX CMPR textures. It starts with the base colors of the libtxc_dxtn
-//! compressor that devkitPro's gxtexconv uses, then searches nearby 565 colors for the lowest
-//! error with the palette the GX hardware decodes.
+//! Block compression for GPU textures.
 
 use std::array;
 
-pub(crate) type Rgb = [i32; 3];
+type Rgb = [i32; 3];
 
 /// The error weights per channel, roughly the squared weights of the luminance conversion.
 const WEIGHTS: Rgb = [4, 16, 1];
@@ -49,25 +47,38 @@ fn from_rgb565(color: u16) -> Rgb {
     [r << 3 | r >> 2, g << 2 | g >> 4, b << 3 | b >> 2]
 }
 
-/// Returns the colors the GX hardware decodes: four colors blended at 3/8 and 5/8 when
-/// color0 > color1, otherwise three colors (the fourth is transparent).
-fn hardware_palette(color0: u16, color1: u16) -> ([Rgb; 4], usize) {
+// GX CMPR uses 5/8 and 3/8 for its four-color palette; BC1 uses 2/3 and 1/3.
+fn hardware_palette<const CMPR: bool>(color0: u16, color1: u16) -> ([Rgb; 4], usize) {
     let (a, b) = (from_rgb565(color0), from_rgb565(color1));
     if color0 > color1 {
-        let blend = |x: &Rgb, y: &Rgb| array::from_fn(|c| (x[c] * 5 + y[c] * 3) >> 3);
+        let blend = |x: &Rgb, y: &Rgb| {
+            array::from_fn(|c| {
+                if CMPR {
+                    (x[c] * 5 + y[c] * 3) >> 3
+                } else {
+                    (x[c] * 2 + y[c]) / 3
+                }
+            })
+        };
         ([a, b, blend(&a, &b), blend(&b, &a)], 4)
     } else {
         ([a, b, array::from_fn(|c| (a[c] + b[c]) / 2), [0; 3]], 3)
     }
 }
 
-/// Encodes a GX CMPR block: big endian colors and the first pixel of a row in the high bits of
-/// its index byte. Returns the block and its error.
-fn encode_block(planes: &Planes, color0: u16, color1: u16) -> ([u8; 8], i32) {
-    let (palette, size) = hardware_palette(color0, color1);
+// GX CMPR stores big endian endpoints and puts the first pixel in the high bits.
+fn encode_block<const CMPR: bool>(planes: &Planes, color0: u16, color1: u16) -> ([u8; 8], i32) {
+    let (palette, size) = hardware_palette::<CMPR>(color0, color1);
     let mut block = [0; 8];
-    block[0..2].copy_from_slice(&color0.to_be_bytes());
-    block[2..4].copy_from_slice(&color1.to_be_bytes());
+    let endpoint_bytes = |color: u16| {
+        if CMPR {
+            color.to_be_bytes()
+        } else {
+            color.to_le_bytes()
+        }
+    };
+    block[0..2].copy_from_slice(&endpoint_bytes(color0));
+    block[2..4].copy_from_slice(&endpoint_bytes(color1));
     // Separate channels and loops of one element width keep the pixels independent for SIMD.
     let mut errors = [i32::MAX; 16];
     let mut indices = [0i32; 16];
@@ -88,15 +99,16 @@ fn encode_block(planes: &Planes, color0: u16, color1: u16) -> ([u8; 8], i32) {
         }
     }
     for (i, index) in indices.into_iter().enumerate() {
-        block[4 + i / 4] |= (index as u8) << (6 - 2 * (i % 4));
+        let shift = if CMPR { 6 - 2 * (i % 4) } else { 2 * (i % 4) };
+        block[4 + i / 4] |= (index as u8) << shift;
     }
     (block, errors.iter().sum())
 }
 
 /// Encodes the endpoints in the four color or three color mode, whichever has less error.
-fn encode_best_mode(planes: &Planes, a: u16, b: u16) -> ([u8; 8], i32) {
-    let four_colors = encode_block(planes, a.max(b), a.min(b));
-    let three_colors = encode_block(planes, a.min(b), a.max(b));
+fn encode_best_mode<const CMPR: bool>(planes: &Planes, a: u16, b: u16) -> ([u8; 8], i32) {
+    let four_colors = encode_block::<CMPR>(planes, a.max(b), a.min(b));
+    let three_colors = encode_block::<CMPR>(planes, a.min(b), a.max(b));
     if three_colors.1 < four_colors.1 {
         three_colors
     } else {
@@ -104,11 +116,20 @@ fn encode_best_mode(planes: &Planes, a: u16, b: u16) -> ([u8; 8], i32) {
     }
 }
 
-/// Compresses a 4x4 block of colors to a GX CMPR block.
-pub(crate) fn compress_block(colors: &[Rgb; 16]) -> [u8; 8] {
+/// Compresses a 4x4 RGB block in row order to standard BC1.
+pub fn compress_bc1(colors: &[[u8; 3]; 16]) -> [u8; 8] {
+    compress_block::<false>(&colors.map(|color| color.map(i32::from)))
+}
+
+/// Compresses a 4x4 RGB block in row order to one GX CMPR sub-block.
+pub fn compress_cmpr(colors: &[[u8; 3]; 16]) -> [u8; 8] {
+    compress_block::<true>(&colors.map(|color| color.map(i32::from)))
+}
+
+fn compress_block<const CMPR: bool>(colors: &[Rgb; 16]) -> [u8; 8] {
     let mut endpoints = base_colors(colors).map(|color| to_rgb565(&color));
     let planes = split_planes(colors);
-    let (mut block, mut error) = encode_best_mode(&planes, endpoints[0], endpoints[1]);
+    let (mut block, mut error) = encode_best_mode::<CMPR>(&planes, endpoints[0], endpoints[1]);
 
     // Step the channels of both endpoints while that lowers the error
     let mut improved = true;
@@ -125,7 +146,7 @@ pub(crate) fn compress_block(colors: &[Rgb; 16]) -> [u8; 8] {
                     candidate[endpoint] =
                         (candidate[endpoint] & !(max << shift)) | ((value as u16) << shift);
                     let (candidate_block, candidate_error) =
-                        encode_best_mode(&planes, candidate[0], candidate[1]);
+                        encode_best_mode::<CMPR>(&planes, candidate[0], candidate[1]);
                     if candidate_error < error {
                         (block, error, endpoints) = (candidate_block, candidate_error, candidate);
                         improved = true;
@@ -180,16 +201,22 @@ fn base_colors(colors: &[Rgb; 16]) -> [Rgb; 2] {
 mod tests {
     use super::*;
 
-    /// Returns the error of a block as the GX hardware decodes it.
-    fn decoded_error(colors: &[Rgb; 16], block: &[u8; 8]) -> i32 {
-        let color0 = u16::from_be_bytes([block[0], block[1]]);
-        let color1 = u16::from_be_bytes([block[2], block[3]]);
-        let (palette, _) = hardware_palette(color0, color1);
+    /// Returns the error of a block as the GPU decodes it.
+    fn decoded_error<const CMPR: bool>(colors: &[Rgb; 16], block: &[u8; 8]) -> i32 {
+        let endpoint = if CMPR {
+            u16::from_be_bytes
+        } else {
+            u16::from_le_bytes
+        };
+        let color0 = endpoint([block[0], block[1]]);
+        let color1 = endpoint([block[2], block[3]]);
+        let (palette, _) = hardware_palette::<CMPR>(color0, color1);
         colors
             .iter()
             .enumerate()
             .map(|(i, color)| {
-                let index = block[4 + i / 4] >> (6 - 2 * (i % 4)) & 3;
+                let shift = if CMPR { 6 - 2 * (i % 4) } else { 2 * (i % 4) };
+                let index = block[4 + i / 4] >> shift & 3;
                 color_error(color, &palette[index as usize])
             })
             .sum()
@@ -197,6 +224,11 @@ mod tests {
 
     #[test]
     fn block_search_matches_nearest_palette_colors() {
+        check_palette_colors::<false>();
+        check_palette_colors::<true>();
+    }
+
+    fn check_palette_colors<const CMPR: bool>() {
         let mut state = 0x2545_f491u32;
         let mut next = move || {
             state ^= state << 13;
@@ -210,14 +242,15 @@ mod tests {
                 [value & 255, value >> 8 & 255, value >> 16 & 255].map(|sample| sample as i32)
             });
             let (color0, color1) = (next() as u16, next() as u16);
-            let (palette, size) = hardware_palette(color0, color1);
-            let (block, error) = encode_block(&split_planes(&colors), color0, color1);
+            let (palette, size) = hardware_palette::<CMPR>(color0, color1);
+            let (block, error) = encode_block::<CMPR>(&split_planes(&colors), color0, color1);
             let mut expected = block;
             expected[4..].fill(0);
             let mut expected_error = 0;
             for (i, color) in colors.iter().enumerate() {
                 let (index, pixel_error) = nearest(color, &palette[..size]);
-                expected[4 + i / 4] |= (index as u8) << (6 - 2 * (i % 4));
+                let shift = if CMPR { 6 - 2 * (i % 4) } else { 2 * (i % 4) };
+                expected[4 + i / 4] |= (index as u8) << shift;
                 expected_error += pixel_error;
             }
             assert_eq!((block, error), (expected, expected_error));
@@ -227,14 +260,28 @@ mod tests {
     #[test]
     fn compresses_solid_block_losslessly() {
         let colors = [[255, 255, 255]; 16];
-        assert_eq!(decoded_error(&colors, &compress_block(&colors)), 0);
+        assert_eq!(
+            decoded_error::<false>(&colors, &compress_block::<false>(&colors)),
+            0
+        );
+        assert_eq!(
+            decoded_error::<true>(&colors, &compress_block::<true>(&colors)),
+            0
+        );
     }
 
     #[test]
     fn compresses_two_565_colors_losslessly() {
         let (a, b) = (from_rgb565(0xf800), from_rgb565(0x07ff));
         let colors = array::from_fn(|i| if i % 3 == 0 { a } else { b });
-        assert_eq!(decoded_error(&colors, &compress_block(&colors)), 0);
+        assert_eq!(
+            decoded_error::<false>(&colors, &compress_block::<false>(&colors)),
+            0
+        );
+        assert_eq!(
+            decoded_error::<true>(&colors, &compress_block::<true>(&colors)),
+            0
+        );
     }
 
     #[test]
@@ -244,7 +291,26 @@ mod tests {
             [i * 16, 255 - i * 9, (i * 37) % 256]
         });
         let base = base_colors(&colors).map(|color| to_rgb565(&color));
-        let (_, base_error) = encode_best_mode(&split_planes(&colors), base[0], base[1]);
-        assert!(decoded_error(&colors, &compress_block(&colors)) < base_error);
+        check_search::<false>(&colors, base);
+        check_search::<true>(&colors, base);
+    }
+
+    fn check_search<const CMPR: bool>(colors: &[Rgb; 16], [a, b]: [u16; 2]) {
+        let (_, base_error) = encode_best_mode::<CMPR>(&split_planes(colors), a, b);
+        assert!(decoded_error::<CMPR>(colors, &compress_block::<CMPR>(colors)) < base_error);
+    }
+
+    #[test]
+    fn writes_endpoints_and_indices_in_each_formats_order() {
+        let mut colors = [[0, 0, 255]; 16];
+        colors[0] = [255, 0, 0];
+        assert_eq!(
+            compress_bc1(&colors),
+            [0x00, 0xf8, 0x1f, 0x00, 0b01_01_01_00, 0x55, 0x55, 0x55]
+        );
+        assert_eq!(
+            compress_cmpr(&colors),
+            [0xf8, 0x00, 0x00, 0x1f, 0b00_01_01_01, 0x55, 0x55, 0x55]
+        );
     }
 }

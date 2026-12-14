@@ -1,0 +1,10 @@
+[package]
+name = "bc1-texture"
+version = "0.1.0"
+authors.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[lints]
+workspace = true

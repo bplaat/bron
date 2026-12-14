@@ -10,13 +10,13 @@ use std::fmt::{self, Display, Formatter};
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use bc1_texture::compress_bc1;
+use image::mipmap;
 use serde::Deserialize;
 
 use crate::addrlib::SurfaceLayout;
 
 mod addrlib;
-mod bc1;
-mod mipmap;
 
 const GFD_MAGIC: u32 = 0x4766_7832;
 const GFD_VERSION_MAJOR: u32 = 7;
@@ -281,12 +281,12 @@ fn elements(
                     element
                 }
                 Format::Bc1 => {
-                    let colors: [bc1::Rgb; 16] = std::array::from_fn(|i| {
+                    let colors = std::array::from_fn(|i| {
                         let i = i as u32;
                         let pixel = pixel(x * 4 + i % 4, y * 4 + i / 4);
-                        [pixel[0], pixel[1], pixel[2]].map(i32::from)
+                        [pixel[0], pixel[1], pixel[2]]
                     });
-                    bc1::compress_block(&colors)
+                    compress_bc1(&colors)
                 }
             };
             (x, y, element)

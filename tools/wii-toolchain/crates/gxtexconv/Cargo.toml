@@ -10,6 +10,7 @@ repository.workspace = true
 workspace = true
 
 [dependencies]
+bc1-texture = { path = "../../../../lib/graphics/bc1-texture" }
 image = { path = "../../../../lib/graphics/image" }
 
 [dev-dependencies]
