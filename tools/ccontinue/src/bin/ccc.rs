@@ -152,49 +152,44 @@ Environment:
 }
 
 mod temp {
-    use std::path::PathBuf;
+    use std::path::Path;
     use std::sync::atomic::{AtomicU64, Ordering};
+
+    use tempfile::{Builder, TempDir};
 
     static TEMP_COUNTER: AtomicU64 = AtomicU64::new(0);
 
     /// Manages temporary file creation with a consistent naming scheme.
-    /// Each compiler process gets its own temp_dir/ccontinue/ccc_<pid> workspace.
+    /// Each compiler process gets its own temp_dir/ccontinue/ccc_* workspace.
     pub(super) struct TempFileManager {
-        base_dir: PathBuf,
+        base_dir: TempDir,
     }
 
     impl TempFileManager {
         /// Creates a manager with a per-process workspace.
         pub(super) fn new() -> Self {
-            let mut base = std::env::temp_dir();
-            base.push("ccontinue");
-            base.push(format!("ccc_{}", std::process::id()));
-            std::fs::create_dir_all(&base).unwrap_or_else(|error| {
-                eprintln!("[ERROR] Can't create temp dir: {error}");
-                std::process::exit(1);
-            });
-            Self { base_dir: base }
+            let parent = std::env::temp_dir().join("ccontinue");
+            let base_dir = std::fs::create_dir_all(&parent)
+                .and_then(|()| Builder::new().prefix("ccc_").tempdir_in(&parent))
+                .unwrap_or_else(|error| {
+                    eprintln!("[ERROR] Can't create temp dir: {error}");
+                    std::process::exit(1);
+                });
+            Self { base_dir }
         }
 
         /// Returns the per-process temporary directory.
-        pub(super) const fn base_dir(&self) -> &PathBuf {
-            &self.base_dir
+        pub(super) fn base_dir(&self) -> &Path {
+            self.base_dir.path()
         }
 
         /// Creates a unique temporary file path with the provided extension.
         pub(super) fn temp_file(&self, extension: &str) -> String {
             let number = TEMP_COUNTER.fetch_add(1, Ordering::Relaxed);
-            let name = format!("ccc_{}_{number}{extension}", std::process::id());
-            let path = self.base_dir.join(name);
+            let path = self.base_dir().join(format!("ccc_{number}{extension}"));
             path.to_str()
                 .expect("temp file path is valid UTF-8")
                 .to_owned()
-        }
-    }
-
-    impl Drop for TempFileManager {
-        fn drop(&mut self) {
-            let _ = std::fs::remove_dir_all(&self.base_dir);
         }
     }
 }

@@ -13,6 +13,7 @@ workspace = true
 cc = "1.13"
 indexmap = "2.14"
 regex = { version = "1.13", default-features = false, features = ["std", "unicode-perl"] }
+tempfile = "3.27"
 
 [build-dependencies]
 cc = "1.13"

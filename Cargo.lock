@@ -363,6 +363,7 @@ dependencies = [
  "cc",
  "indexmap",
  "regex",
+ "tempfile",
 ]
 
 [[package]]

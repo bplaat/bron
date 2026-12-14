@@ -6,7 +6,7 @@
 
 //! Integration tests for the ccc transpiler.
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::Command;
 use std::{env, fs};
 
@@ -15,28 +15,6 @@ use regex::Regex;
 const SANITIZER_CFLAGS: &str =
     "-O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer -fno-sanitize-recover=all";
 const SANITIZER_LDFLAGS: &str = "-fsanitize=address,undefined";
-
-struct TestDirectory {
-    path: PathBuf,
-}
-
-impl TestDirectory {
-    fn new(group_index: usize) -> Result<Self, String> {
-        let path = env::temp_dir().join(format!(
-            "ccontinue_test_suite_{}_{}",
-            std::process::id(),
-            group_index
-        ));
-        fs::create_dir_all(&path).map_err(|error| error.to_string())?;
-        Ok(Self { path })
-    }
-}
-
-impl Drop for TestDirectory {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.path);
-    }
-}
 
 const fn sanitizers_enabled() -> bool {
     cfg!(any(target_os = "linux", target_os = "macos"))
@@ -193,9 +171,9 @@ fn run_normal(
 }
 
 fn run_group(group_index: usize, test_files: &[&str]) {
-    let directory = TestDirectory::new(group_index).expect("create test directory");
+    let directory = tempfile::tempdir().expect("create test directory");
     let executable =
-        build_group(&directory.path, group_index, test_files).expect("build test group");
+        build_group(directory.path(), group_index, test_files).expect("build test group");
     let mut failures = Vec::new();
     for test_file in test_files {
         let (expected_exit, expected_stdout) = parse_test_meta(test_file);
