@@ -43,6 +43,9 @@ impl Dib {
             let mut bits = null_mut();
             let bitmap = CreateDIBSection(dc, &info, DIB_RGB_COLORS, &mut bits, null_mut(), 0);
             let Some(storage) = NonNull::new(bits.cast()).filter(|_| !bitmap.is_null()) else {
+                if !bitmap.is_null() {
+                    DeleteObject(bitmap);
+                }
                 DeleteDC(dc);
                 return None;
             };

@@ -151,6 +151,7 @@ unsafe extern "system" {
         section: *mut c_void,
         offset: u32,
     ) -> *mut c_void;
+    pub(crate) fn DeleteObject(object: *mut c_void) -> i32;
 }
 
 #[link(name = "user32")]

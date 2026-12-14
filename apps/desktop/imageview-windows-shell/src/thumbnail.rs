@@ -130,7 +130,12 @@ fn create_bitmap(thumbnail: &image::Bitmap) -> Option<*mut c_void> {
     let mut bits = null_mut();
     // SAFETY: The info describes a 32-bit top-down DIB, the system allocates its bits.
     let bitmap = unsafe { CreateDIBSection(null_mut(), &info, 0, &mut bits, null_mut(), 0) };
-    if bitmap.is_null() || bits.is_null() {
+    if bitmap.is_null() {
+        return None;
+    }
+    if bits.is_null() {
+        // SAFETY: The bitmap was created above and is not handed out.
+        unsafe { DeleteObject(bitmap) };
         return None;
     }
     let length = width as usize * height as usize * 4;
