@@ -5,6 +5,7 @@
  */
 
 use cargo_bundle_assets::Assets;
+use image::mipmap;
 use plaatcraft::assets::{PARTS, SKY, TILES};
 use plaatcraft::tiles::FACE_TILES;
 use plaatcraft::world;
@@ -90,54 +91,6 @@ fn resize_nearest(image: &Image, width: u32, height: u32) -> Vec<u8> {
     output
 }
 
-fn downsample(pixels: &[u8], size: u32) -> Vec<u8> {
-    let next = size / 2;
-    let mut output = Vec::with_capacity((next * next * 4) as usize);
-    for y in 0..next {
-        for x in 0..next {
-            let mut color = [0.0f32; 3];
-            let mut alpha = 0.0;
-            for dy in 0..2 {
-                for dx in 0..2 {
-                    let index = (((y * 2 + dy) * size + x * 2 + dx) * 4) as usize;
-                    let a = f32::from(pixels[index + 3]) / 255.0;
-                    for channel in 0..3 {
-                        color[channel] += image::srgb_to_linear(pixels[index + channel]) * a;
-                    }
-                    alpha += a;
-                }
-            }
-            // Alpha-weighted filtering prevents black fringes around transparent sprites.
-            for c in color {
-                output.push(if alpha > 0.0 {
-                    image::linear_to_srgb(c / alpha)
-                } else {
-                    0
-                });
-            }
-            output.push((alpha * 0.25 * 255.0).round() as u8);
-        }
-    }
-    output
-}
-
-fn preserve_coverage(pixels: &mut [u8], coverage: f32) {
-    if coverage == 1.0 || coverage == 0.0 {
-        return;
-    }
-    let mut alphas: Vec<_> = pixels.as_chunks::<4>().0.iter().map(|p| p[3]).collect();
-    alphas.sort_unstable_by(|a, b| b.cmp(a));
-    let target = ((coverage * alphas.len() as f32).round() as usize).clamp(1, alphas.len());
-    let threshold = f32::from(alphas[target - 1]);
-    if threshold == 0.0 {
-        return;
-    }
-    let scale = 128.0 / threshold;
-    for pixel in pixels.as_chunks_mut::<4>().0 {
-        pixel[3] = (f32::from(pixel[3]) * scale).round().min(255.0) as u8;
-    }
-}
-
 pub(crate) fn load(
     device: &bwebgpu::Device,
     queue: &bwebgpu::Queue,
@@ -171,13 +124,7 @@ pub(crate) fn load(
         } else {
             resize_nearest(&image, SIZE, SIZE)
         };
-        let coverage = pixels
-            .as_chunks::<4>()
-            .0
-            .iter()
-            .filter(|p| p[3] >= 128)
-            .count() as f32
-            / (SIZE * SIZE) as f32;
+        let coverage = mipmap::coverage(&pixels);
         let mut size = SIZE;
         for mip in 0..8 {
             queue.write_texture(
@@ -204,8 +151,8 @@ pub(crate) fn load(
                 },
             );
             if size > 1 {
-                pixels = downsample(&pixels, size);
-                preserve_coverage(&mut pixels, coverage);
+                pixels = mipmap::downsample(&pixels, size as usize, size as usize);
+                mipmap::preserve_coverage(&mut pixels, coverage);
                 size /= 2;
             }
         }
@@ -262,13 +209,7 @@ mod tests {
             assert_eq!((image.width, image.height), (SIZE, SIZE));
             let mut pixels = image.pixels;
             let has_transparency = pixels.as_chunks::<4>().0.iter().any(|p| p[3] < 255);
-            let coverage = pixels
-                .as_chunks::<4>()
-                .0
-                .iter()
-                .filter(|p| p[3] >= 128)
-                .count() as f32
-                / (SIZE * SIZE) as f32;
+            let coverage = mipmap::coverage(&pixels);
             let mut size = SIZE;
             loop {
                 assert_eq!(pixels.len(), (size * size * 4) as usize);
@@ -279,8 +220,8 @@ mod tests {
                 if size == 1 {
                     break;
                 }
-                pixels = downsample(&pixels, size);
-                preserve_coverage(&mut pixels, coverage);
+                pixels = mipmap::downsample(&pixels, size as usize, size as usize);
+                mipmap::preserve_coverage(&mut pixels, coverage);
                 size /= 2;
             }
         }
@@ -289,7 +230,7 @@ mod tests {
     #[test]
     fn transparent_pixels_do_not_darken_visible_mip_colors() {
         let input = [255, 0, 0, 255, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
-        assert_eq!(downsample(&input, 2), vec![255, 0, 0, 64]);
+        assert_eq!(mipmap::downsample(&input, 2, 2), vec![255, 0, 0, 64]);
     }
 
     #[test]
