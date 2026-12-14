@@ -8,9 +8,7 @@
 
 use core::f32::consts::PI;
 
-#[cfg(not(any(test, feature = "std")))]
-#[allow(unused_imports)] // A dependency may link std and supply inherent float methods.
-use crate::math::Float;
+use crate::math::{powi, sinf};
 use crate::{Rng, WaveType};
 
 // MARK: Oscillator
@@ -83,28 +81,28 @@ impl Oscillator {
 
     pub(crate) fn reset_vibrato(&mut self, vib_speed: f32, vib_strength: f32) {
         self.vib_phase = 0.0;
-        self.vib_speed = vib_speed.powi(2) * 0.01;
+        self.vib_speed = powi(vib_speed, 2) * 0.01;
         self.vib_amp = vib_strength * 0.5;
     }
 
     pub(crate) fn reset(&mut self, params: &OscillatorParams) {
         self.wave_type = params.wave_type;
-        self.fperiod = 100.0 / (params.base_freq.powi(2) + 0.001);
-        self.fmaxperiod = 100.0 / (params.freq_limit.powi(2) + 0.001);
-        self.fslide = 1.0 - params.freq_ramp.powi(3) * 0.01;
-        self.fdslide = -params.freq_dramp.powi(3) * 0.000001;
+        self.fperiod = 100.0 / (powi(params.base_freq, 2) + 0.001);
+        self.fmaxperiod = 100.0 / (powi(params.freq_limit, 2) + 0.001);
+        self.fslide = 1.0 - powi(params.freq_ramp, 3) * 0.01;
+        self.fdslide = -powi(params.freq_dramp, 3) * 0.000001;
         self.square_duty = 0.5 - params.duty * 0.5;
         self.square_slide = -params.duty_ramp * 0.00005;
         self.arp_mod = if params.arp_mod >= 0.0 {
-            1.0 - params.arp_mod.powi(2) * 0.9
+            1.0 - powi(params.arp_mod, 2) * 0.9
         } else {
-            1.0 - params.arp_mod.powi(2) * 10.0
+            1.0 - powi(params.arp_mod, 2) * 10.0
         };
         self.arp_time = 0;
         self.arp_limit = if params.arp_speed == 1.0 {
             0
         } else {
-            ((1.0 - params.arp_speed).powi(2) * 20000.0 + 32.0) as i32
+            (powi(1.0 - params.arp_speed, 2) * 20000.0 + 32.0) as i32
         };
     }
 
@@ -119,7 +117,7 @@ impl Oscillator {
         self.fperiod = (self.fperiod * self.fslide).min(self.fmaxperiod);
 
         self.vib_phase += self.vib_speed;
-        let vibrato = 1.0 + self.vib_phase.sin() * self.vib_amp;
+        let vibrato = 1.0 + sinf(self.vib_phase) * self.vib_amp;
 
         self.period = ((vibrato * self.fperiod) as u32).max(8);
         self.square_duty = (self.square_duty + self.square_slide).clamp(0.0, 0.5);
@@ -144,7 +142,7 @@ impl Oscillator {
                 }
             }
             WaveType::Triangle => 1.0 - fp * 2.0,
-            WaveType::Sine => (fp * 2.0 * PI).sin(),
+            WaveType::Sine => sinf(fp * 2.0 * PI),
             WaveType::Noise => self.noise_buffer[(fp * 32.0) as usize],
         }
     }
@@ -170,7 +168,7 @@ pub(crate) struct Envelope {
 
 /// The length of an envelope stage in samples
 pub(crate) fn stage_length(value: f32) -> u32 {
-    (value.powi(2) * 100_000.0) as u32
+    (powi(value, 2) * 100_000.0) as u32
 }
 
 impl Envelope {
@@ -274,11 +272,11 @@ impl HighLowPassFilter {
     ) {
         self.fltp = 0.0;
         self.fltdp = 0.0;
-        self.fltw = lpf_freq.powi(3) * 0.1;
+        self.fltw = powi(lpf_freq, 3) * 0.1;
         self.fltw_d = 1.0 + lpf_ramp * 0.0001;
-        self.fltdmp = (5.0 / (1.0 + lpf_resonance.powi(2) * 20.0) * (0.01 + self.fltw)).min(0.8);
+        self.fltdmp = (5.0 / (1.0 + powi(lpf_resonance, 2) * 20.0) * (0.01 + self.fltw)).min(0.8);
         self.fltphp = 0.0;
-        self.flthp = hpf_freq.powi(2) * 0.1;
+        self.flthp = powi(hpf_freq, 2) * 0.1;
         self.flthp_d = 1.0 + hpf_ramp * 0.0003;
     }
 
@@ -322,8 +320,8 @@ impl Phaser {
     }
 
     pub(crate) fn reset(&mut self, pha_offset: f32, pha_ramp: f32) {
-        self.fphase = pha_offset.powi(2) * 1020.0 * pha_offset.signum();
-        self.fdphase = pha_ramp.powi(2) * pha_ramp.signum();
+        self.fphase = powi(pha_offset, 2) * 1020.0 * pha_offset.signum();
+        self.fdphase = powi(pha_ramp, 2) * pha_ramp.signum();
     }
 
     pub(crate) fn advance(&mut self) {

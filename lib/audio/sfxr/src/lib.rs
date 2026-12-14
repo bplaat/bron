@@ -8,12 +8,9 @@
 #![cfg_attr(not(any(test, feature = "std")), no_std)]
 
 use crate::generator::{Envelope, HighLowPassFilter, Oscillator, OscillatorParams, Phaser};
-#[cfg(not(any(test, feature = "std")))]
-#[allow(unused_imports)] // A dependency may link std and supply inherent float methods.
-use crate::math::Float;
+use crate::math::powi;
 
 mod generator;
-#[cfg(not(any(test, feature = "std")))]
 mod math;
 
 /// The sample rate of the generated sound in Hz.
@@ -314,7 +311,7 @@ impl Sample {
             s.base_freq = rng.range_f32(0.2, 0.9);
             s.freq_ramp = rng.range_f32(-0.2, -0.4);
         }
-        s.base_freq = s.base_freq.powi(2);
+        s.base_freq = powi(s.base_freq, 2);
         if rng.chance(1, 4) {
             s.freq_ramp = 0.0;
         }
@@ -506,7 +503,7 @@ impl Generator {
         self.rep_limit = if s.repeat_speed == 0.0 {
             0
         } else {
-            ((1.0 - s.repeat_speed).powi(2) * 20_000.0 * 32.0) as i32
+            (powi(1.0 - s.repeat_speed, 2) * 20_000.0 * 32.0) as i32
         };
     }
 
