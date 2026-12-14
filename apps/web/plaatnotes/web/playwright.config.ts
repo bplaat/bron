@@ -20,6 +20,8 @@ export default defineConfig({
         timeout: 10_000,
     },
     use: {
+        // Tests stay silent
+        launchOptions: { args: ['--mute-audio'] },
         baseURL: boundPort ? `http://127.0.0.1:${boundPort}/` : undefined,
         trace: 'on-first-retry',
     },

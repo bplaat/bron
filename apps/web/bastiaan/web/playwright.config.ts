@@ -18,6 +18,10 @@ if (process.platform === 'darwin') mkdirSync(firefoxHome, { recursive: true });
 // Vite listens on a free port, which the webServer wait below reads from its output
 const boundPort = process.env.BASTIAAN_TEST_PORT;
 
+// Tests stay silent: Chromium and Firefox mute what pages play, WebKit has no switch for it
+const muteChromium = ['--mute-audio'];
+const muteFirefox = { 'media.volume_scale': '0.0' };
+
 export default defineConfig({
     testDir: './e2e',
     fullyParallel: true,
@@ -40,17 +44,17 @@ export default defineConfig({
             use: {
                 ...devices['Desktop Chrome'],
                 channel: process.platform === 'darwin' ? 'chromium' : undefined,
-                launchOptions: { args: ['--enable-unsafe-webgpu'] },
+                launchOptions: { args: ['--enable-unsafe-webgpu', ...muteChromium] },
             },
         },
         {
             name: 'firefox',
             use: {
                 ...devices['Desktop Firefox'],
-                launchOptions:
-                    process.platform === 'darwin'
-                        ? { env: { ...process.env, CFFIXED_USER_HOME: firefoxHome } }
-                        : undefined,
+                launchOptions: {
+                    firefoxUserPrefs: muteFirefox,
+                    env: process.platform === 'darwin' ? { ...process.env, CFFIXED_USER_HOME: firefoxHome } : undefined,
+                },
             },
         },
         { name: 'webkit', use: { ...devices['Desktop Safari'] } },
