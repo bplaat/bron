@@ -1963,12 +1963,6 @@ unsafe extern "C" {
 }
 
 #[cfg(all(feature = "window", not(target_os = "android")))]
-// The BSDs only ship versioned library names, which the linker resolves from `cairo`.
-#[cfg_attr(
-    target_os = "linux",
-    link(name = "libcairo.so.2", kind = "dylib", modifiers = "+verbatim")
-)]
-#[cfg_attr(not(target_os = "linux"), link(name = "cairo"))]
 unsafe extern "C" {
     pub(super) fn cairo_region_subtract(region: *mut c_void, other: *mut c_void) -> i32;
     pub(super) fn cairo_region_destroy(region: *mut c_void);
