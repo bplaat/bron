@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: MIT
  */
 
-use std::ffi::{CStr, OsStr, c_void};
+use std::ffi::{OsStr, c_void};
 use std::os::unix::ffi::OsStrExt;
 use std::path::PathBuf;
 use std::ptr::{null, null_mut};
@@ -25,12 +25,10 @@ pub unsafe fn gtk_dropped_paths(selection: *mut c_void) -> Vec<PathBuf> {
     let mut uri = uris;
     unsafe {
         while !(*uri).is_null() {
-            let filename = g_filename_from_uri(*uri, null_mut(), null_mut());
-            if !filename.is_null() {
-                paths.push(PathBuf::from(OsStr::from_bytes(
-                    CStr::from_ptr(filename).to_bytes(),
-                )));
-                g_free(filename.cast());
+            if let Some(filename) =
+                OwnedString::from_raw(g_filename_from_uri(*uri, null_mut(), null_mut()))
+            {
+                paths.push(PathBuf::from(OsStr::from_bytes(filename.to_bytes())));
             }
             uri = uri.add(1);
         }

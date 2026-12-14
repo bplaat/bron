@@ -572,10 +572,9 @@ fn js_result_to_string(result: *mut WebKitJavascriptResult) -> String {
     cfg_select! {
         any(webkit2gtk_4_1, webkit2gtk_4_0_jsc_glib) => {
             let value = unsafe { webkit_javascript_result_get_js_value(result) };
-            let s = unsafe { jsc_value_to_string(value) };
-            let message = unsafe { CStr::from_ptr(s) }.to_string_lossy().into_owned();
-            unsafe { g_free(s.cast()) };
-            message
+            unsafe { OwnedString::from_raw(jsc_value_to_string(value)) }
+                .map(|string| string.to_string_lossy().into_owned())
+                .unwrap_or_default()
         }
         _ => {
             let ctx = unsafe { webkit_javascript_result_get_global_context(result) };

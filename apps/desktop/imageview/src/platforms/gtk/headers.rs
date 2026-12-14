@@ -226,7 +226,7 @@ unsafe extern "C" {
 mod edit {
     use std::ffi::{c_char, c_void};
 
-    pub(crate) use glib_ffi::g_free;
+    pub(crate) use glib_ffi::OwnedString;
 
     pub(crate) const GDK_SHIFT_MASK: u32 = 1 << 0;
     pub(crate) const GDK_KEY_RETURN: u32 = 0xff0d;

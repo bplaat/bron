@@ -46,11 +46,10 @@ impl State {
         unsafe {
             let index = gtk_combo_box_get_active(self.format).max(0) as usize;
             let extension = self.extensions[index];
-            let raw = gtk_file_chooser_get_current_name(self.chooser);
-            if !raw.is_null() {
-                let name = CStr::from_ptr(raw).to_string_lossy().into_owned();
-                g_free(raw.cast());
-                let name = c_string(&with_extension(&name, extension));
+            if let Some(name) =
+                OwnedString::from_raw(gtk_file_chooser_get_current_name(self.chooser))
+            {
+                let name = c_string(&with_extension(&name.to_string_lossy(), extension));
                 gtk_file_chooser_set_current_name(self.chooser, name.as_ptr());
             }
             let quality = i32::from(has_quality(extension));

@@ -553,10 +553,8 @@ fn native_accelerator(accelerator: Accelerator) -> CString {
         if let Some(key) = shifted {
             // GTK matches shifted punctuation by its resulting keysym (e.g. question),
             // whereas AppKit and Win32 keep the base key plus Shift.
-            let native = gtk_accelerator_name(key, modifiers & !1);
-            let name = CStr::from_ptr(native).to_owned();
-            g_free(native.cast());
-            return name;
+            let native = OwnedString::from_raw(gtk_accelerator_name(key, modifiers & !1));
+            return native.expect("accelerator name").to_owned();
         }
     }
     name

@@ -6,7 +6,7 @@
 
 use std::cell::{Cell, RefCell};
 use std::env;
-use std::ffi::{CStr, CString, c_char, c_void};
+use std::ffi::{CString, c_char, c_void};
 use std::mem::MaybeUninit;
 use std::process::exit;
 use std::ptr::{null, null_mut};
@@ -176,13 +176,11 @@ extern "C" fn open_files(
     let mut paths = Vec::new();
     for index in 0..count {
         unsafe {
-            let path = g_file_get_path(*files.add(index as usize));
-            if !path.is_null() {
+            if let Some(path) = OwnedString::from_raw(g_file_get_path(*files.add(index as usize))) {
                 use std::os::unix::ffi::OsStrExt;
                 paths.push(std::path::PathBuf::from(std::ffi::OsStr::from_bytes(
-                    CStr::from_ptr(path).to_bytes(),
+                    path.to_bytes(),
                 )));
-                g_free(path.cast());
             }
         }
     }
@@ -207,16 +205,8 @@ pub(super) fn system_theme() -> Theme {
             null::<c_void>(),
         );
     }
-    let theme_name_is_dark = if theme_name.is_null() {
-        false
-    } else {
-        let is_dark = unsafe { CStr::from_ptr(theme_name) }
-            .to_string_lossy()
-            .to_ascii_lowercase()
-            .contains("dark");
-        unsafe { g_free(theme_name as *mut c_void) };
-        is_dark
-    };
+    let theme_name_is_dark = unsafe { OwnedString::from_raw(theme_name) }
+        .is_some_and(|name| name.to_string_lossy().to_ascii_lowercase().contains("dark"));
     if prefer_dark != 0 || theme_name_is_dark {
         Theme::Dark
     } else {
@@ -460,17 +450,16 @@ impl crate::MonitorInterface for PlatformMonitor {
                 if model.is_null() {
                     "Monitor".to_owned()
                 } else {
-                    CStr::from_ptr(model).to_string_lossy().into_owned()
+                    std::ffi::CStr::from_ptr(model)
+                        .to_string_lossy()
+                        .into_owned()
                 }
             },
             _ => unsafe {
-                let ptr = gdk_screen_get_monitor_plug_name(gdk_screen_get_default(), self.index);
-                if ptr.is_null() {
-                    format!("Monitor {}", self.index)
-                } else {
-                    let name = CStr::from_ptr(ptr).to_string_lossy().into_owned();
-                    g_free(ptr as *mut c_void);
-                    name
+                let name = gdk_screen_get_monitor_plug_name(gdk_screen_get_default(), self.index);
+                match OwnedString::from_raw(name) {
+                    Some(name) => name.to_string_lossy().into_owned(),
+                    None => format!("Monitor {}", self.index),
                 }
             },
         }

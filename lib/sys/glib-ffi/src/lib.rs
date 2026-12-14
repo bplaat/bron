@@ -7,7 +7,7 @@
 //! GLib and GObject ownership for hand-written GTK, WebKitGTK and libsecret bindings.
 //!
 //! Declares object reference counting, floating-reference sinking, owned object references,
-//! GError cleanup and the signal connection ABI and links glib-2.0 and gobject-2.0. Each crate
+//! owned strings, GError cleanup and the signal connection ABI and links glib-2.0 and gobject-2.0. Each crate
 //! keeps its toolkit declarations in its own headers and links their libraries from its build
 //! script.
 
@@ -15,6 +15,7 @@
 #![allow(unsafe_code)]
 
 use core::ffi::{CStr, c_char, c_ulong, c_void};
+use core::ops::Deref;
 use core::ptr::NonNull;
 
 /// An opaque GObject instance.
@@ -107,6 +108,40 @@ impl Drop for OwnedError {
     }
 }
 
+/// An owned NUL-terminated GLib string that is freed on drop.
+pub struct OwnedString(NonNull<c_char>);
+
+impl OwnedString {
+    /// Takes ownership of a string if the pointer is non-null.
+    ///
+    /// # Safety
+    ///
+    /// A non-null pointer must be a NUL-terminated string allocated by GLib, owned by the
+    /// caller and not freed elsewhere.
+    pub const unsafe fn from_raw(string: *mut c_char) -> Option<Self> {
+        match NonNull::new(string) {
+            Some(string) => Some(Self(string)),
+            None => None,
+        }
+    }
+}
+
+impl Deref for OwnedString {
+    type Target = CStr;
+
+    fn deref(&self) -> &CStr {
+        // SAFETY: An owned string stays NUL-terminated until it is freed.
+        unsafe { CStr::from_ptr(self.0.as_ptr()) }
+    }
+}
+
+impl Drop for OwnedString {
+    fn drop(&mut self) {
+        // SAFETY: The string is owned and freed exactly once.
+        unsafe { g_free(self.0.as_ptr().cast()) };
+    }
+}
+
 /// An owned GObject reference that is released on drop.
 pub struct OwnedObject<T>(NonNull<T>);
 
@@ -195,7 +230,7 @@ mod tests {
     )))]
     mod objects {
         use core::cell::Cell;
-        use core::ptr::null;
+        use core::ptr::{null, null_mut};
 
         use super::*;
 
@@ -208,6 +243,7 @@ mod tests {
                 ...
             ) -> *mut c_void;
             fn g_object_is_floating(object: *mut c_void) -> i32;
+            fn g_strdup(string: *const c_char) -> *mut c_char;
             fn g_object_weak_ref(
                 object: *mut c_void,
                 notify: extern "C" fn(*mut c_void, *mut c_void),
@@ -248,6 +284,16 @@ mod tests {
             assert!(!flag.get());
             drop(cloned);
             assert!(flag.get());
+        }
+
+        #[test]
+        fn frees_owned_strings() {
+            // SAFETY: A null pointer is no string.
+            assert!(unsafe { OwnedString::from_raw(null_mut()) }.is_none());
+            // SAFETY: A duplicated string is allocated by GLib and owned by the caller.
+            let string =
+                unsafe { OwnedString::from_raw(g_strdup(c"glib".as_ptr())) }.expect("string");
+            assert_eq!(&*string, c"glib");
         }
 
         #[test]
