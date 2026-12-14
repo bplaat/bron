@@ -9,8 +9,8 @@
 use std::ffi::{c_char, c_void};
 
 pub(crate) use glib_ffi::{
-    G_SIGNAL_MATCH_DATA, g_object_ref, g_object_ref_sink, g_object_unref, g_signal_connect_data,
-    g_signal_handlers_disconnect_matched,
+    G_SIGNAL_MATCH_DATA, OwnedObject, g_object_ref, g_object_ref_sink, g_object_unref,
+    g_signal_connect_data, g_signal_handlers_disconnect_matched,
 };
 
 #[cfg(feature = "edit")]

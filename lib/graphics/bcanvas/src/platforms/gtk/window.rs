@@ -11,7 +11,7 @@ use std::rc::Rc;
 
 use bwindow::{NativeContentHandle, WindowAttachment, WindowEventSender};
 use glib_ffi::{
-    G_CONNECT_DEFAULT, G_SIGNAL_MATCH_DATA, g_object_ref, g_object_unref, g_signal_connect_data,
+    G_CONNECT_DEFAULT, G_SIGNAL_MATCH_DATA, OwnedObject, g_signal_connect_data,
     g_signal_handlers_disconnect_matched,
 };
 
@@ -31,7 +31,7 @@ unsafe extern "C" {
 // Draws the shared drawing area of the window with Cairo in its draw signal, the window
 // delivers the interaction and paces the animation frames.
 struct CanvasData {
-    widget: *mut GtkWidget,
+    widget: OwnedObject<GtkWidget>,
     sender: WindowEventSender,
     closed: Cell<bool>,
     painting: Cell<bool>,
@@ -47,7 +47,7 @@ impl CanvasData {
         if self.painting.get() {
             self.sender.request_animation_frame();
         } else {
-            unsafe { gtk_widget_queue_draw(self.widget) };
+            unsafe { gtk_widget_queue_draw(self.widget.as_ptr()) };
         }
     }
 
@@ -58,7 +58,7 @@ impl CanvasData {
         self.frame.borrow_mut().take();
         unsafe {
             g_signal_handlers_disconnect_matched(
-                self.widget.cast(),
+                self.widget.as_ptr().cast(),
                 G_SIGNAL_MATCH_DATA,
                 0,
                 0,
@@ -67,7 +67,7 @@ impl CanvasData {
                 self as *const Self as *mut c_void,
             );
             // The window paints its background again.
-            gtk_widget_queue_draw(self.widget);
+            gtk_widget_queue_draw(self.widget.as_ptr());
         }
     }
 
@@ -76,12 +76,6 @@ impl CanvasData {
             Rc::increment_strong_count(data);
             Rc::from_raw(data)
         }
-    }
-}
-
-impl Drop for CanvasData {
-    fn drop(&mut self) {
-        unsafe { g_object_unref(self.widget.cast()) };
     }
 }
 
@@ -98,9 +92,8 @@ impl PlatformCanvas {
         };
         unsafe {
             let widget = widget.cast::<GtkWidget>();
-            g_object_ref(widget.cast());
             let data = Rc::new(CanvasData {
-                widget,
+                widget: OwnedObject::retain(widget).expect("live content widget"),
                 sender: attachment.event_sender(),
                 closed: Cell::new(false),
                 painting: Cell::new(false),

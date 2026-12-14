@@ -419,12 +419,11 @@ extern "C" fn window_on_close(
     _self: &mut WindowData,
 ) -> c_int {
     let request = CloseRequest::new();
-    let window = _self.window;
+    // Keep the GObject alive if this request is queued by a nested native callback.
+    let window = unsafe { OwnedObject::retain(_self.window) }.expect("live window");
     let host = _self.host.clone();
     #[cfg(feature = "remember_window_state")]
     let restored = _self.restored.as_ref().map(std::cell::Cell::get);
-    // Keep the GObject alive if this request is queued by a nested native callback.
-    unsafe { g_object_ref(window.cast()) };
     crate::dispatch::send_then(
         crate::Event::Window(
             _self.window_id,
@@ -435,11 +434,10 @@ extern "C" fn window_on_close(
                 host.close();
                 #[cfg(feature = "remember_window_state")]
                 if let Some(restored) = restored {
-                    save_window_state(window, restored);
+                    save_window_state(window.as_ptr(), restored);
                 }
-                unsafe { gtk_widget_destroy(window as *mut GtkWidget) };
+                unsafe { gtk_widget_destroy(window.as_ptr().cast()) };
             }
-            unsafe { g_object_unref(window.cast()) };
         },
     );
     // TRUE as a gboolean, the window is destroyed by the close request instead
@@ -576,8 +574,13 @@ mod tests {
                             gtk_container_add(native.cast(), entry);
                             gtk_widget_show(entry);
                             gtk_window_set_focus(native, entry);
-                            let group = g_simple_action_group_new();
-                            let action = g_simple_action_new(c"Undo".as_ptr(), null());
+                            let group = OwnedObject::from_raw(g_simple_action_group_new())
+                                .expect("action group");
+                            let action = OwnedObject::from_raw(g_simple_action_new(
+                                c"Undo".as_ptr(),
+                                null(),
+                            ))
+                            .expect("action");
                             extern "C" fn undo(
                                 _: *mut GSimpleAction,
                                 _: *mut GVariant,
@@ -586,16 +589,20 @@ mod tests {
                                 count.set(count.get() + 1);
                             }
                             g_signal_connect_data(
-                                action.cast(),
+                                action.as_ptr().cast(),
                                 c"activate".as_ptr(),
                                 undo as *const c_void,
                                 Rc::as_ptr(&undone).cast(),
                                 null(),
                                 G_CONNECT_DEFAULT,
                             );
-                            g_simple_action_set_enabled(action, 0);
-                            g_action_map_add_action(group, action);
-                            gtk_widget_insert_action_group(entry, c"bwindow-edit".as_ptr(), group);
+                            g_simple_action_set_enabled(action.as_ptr(), 0);
+                            g_action_map_add_action(group.as_ptr(), action.as_ptr());
+                            gtk_widget_insert_action_group(
+                                entry,
+                                c"bwindow-edit".as_ptr(),
+                                group.as_ptr(),
+                            );
                             super::super::menu::update_actions();
                             let app = super::super::event_loop::application().cast();
                             gtk_window_set_resizable(native, false);
@@ -619,7 +626,7 @@ mod tests {
                                 g_action_group_get_action_enabled(app, c"bwindow-undo".as_ptr()),
                                 0
                             );
-                            g_simple_action_set_enabled(action, 1);
+                            g_simple_action_set_enabled(action.as_ptr(), 1);
                             assert_ne!(
                                 g_action_group_get_action_enabled(app, c"bwindow-undo".as_ptr()),
                                 0
@@ -629,8 +636,6 @@ mod tests {
                                 c"bwindow-undo".as_ptr(),
                                 null_mut(),
                             );
-                            g_object_unref(action.cast());
-                            g_object_unref(group.cast());
                             super::super::menu::edit(native, c"SelectAll");
                             super::super::menu::edit(native, c"Cut");
                             assert_eq!(std::ffi::CStr::from_ptr(gtk_entry_get_text(entry)), c"");

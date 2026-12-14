@@ -81,7 +81,7 @@ pub(crate) struct Window {
     content: Rc<widget::Widget>,
     pub(super) widget: *mut c_void,
     pub(super) redraw: Rc<Repaint>,
-    pub(super) startup_clock: *mut c_void,
+    pub(super) startup_clock: Option<vk::OwnedObject<c_void>>,
     // The Wayland surface, which shows buffers at their scale instead of GDK.
     wl_surface: Option<*mut c_void>,
 }
@@ -89,9 +89,9 @@ pub(crate) struct Window {
 impl Drop for Window {
     fn drop(&mut self) {
         unsafe {
-            if !self.startup_clock.is_null() {
+            if let Some(clock) = &self.startup_clock {
                 vk::g_signal_handlers_disconnect_matched(
-                    self.startup_clock.cast(),
+                    clock.as_ptr(),
                     vk::G_SIGNAL_MATCH_DATA,
                     0,
                     0,
@@ -99,7 +99,6 @@ impl Drop for Window {
                     ptr::null_mut(),
                     Rc::as_ptr(&self.redraw) as *mut c_void,
                 );
-                vk::g_object_unref(self.startup_clock.cast());
             }
             let window = gtk_widget_get_window(self.widget);
             if !window.is_null() {
@@ -241,7 +240,7 @@ impl Window {
                 return Err(Error("Vulkan requires a GTK window".into()));
             };
             let content = widget::Widget::new(area, parent);
-            let widget = content.handle;
+            let widget = content.handle.as_ptr();
             let window = platform_window(bwindow::NativeWindowHandle::Gtk(widget))?;
             let wl_surface = match window {
                 PlatformWindow::Wayland { surface, .. } => Some(surface),
@@ -256,10 +255,13 @@ impl Window {
             // commits its first frame. Presenting repeatedly before that commit
             // can merge Vulkan FIFO timestamps and cause a fatal protocol error.
             let startup_clock = if wayland {
-                let clock = vk::gtk_widget_get_frame_clock(parent);
-                vk::g_object_ref(clock.cast());
+                vk::OwnedObject::retain(vk::gtk_widget_get_frame_clock(parent))
+            } else {
+                None
+            };
+            if let Some(clock) = &startup_clock {
                 vk::g_signal_connect_data(
-                    clock.cast(),
+                    clock.as_ptr(),
                     c"after-paint".as_ptr(),
                     surface_after_paint as *const c_void,
                     Rc::as_ptr(&redraw).cast(),
@@ -267,10 +269,7 @@ impl Window {
                     // GDK must commit and desynchronize first.
                     vk::G_CONNECT_AFTER,
                 );
-                clock
-            } else {
-                ptr::null_mut()
-            };
+            }
             let native_window = gtk_widget_get_window(widget);
             vk::g_object_set_data(
                 native_window,

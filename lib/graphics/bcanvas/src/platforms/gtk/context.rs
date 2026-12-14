@@ -7,7 +7,7 @@
 use std::ffi::{CString, c_void};
 use std::sync::Arc;
 
-use glib_ffi::g_object_unref;
+use glib_ffi::OwnedObject;
 
 use super::headers::*;
 use crate::path::{Command, Path};
@@ -23,7 +23,7 @@ pub(crate) struct PlatformCanvasContext {
     degenerate: bool,
     saved: Vec<bool>,
     // The text layout, created when text is first drawn or measured, and its font.
-    layout: Option<*mut c_void>,
+    layout: Option<OwnedObject<c_void>>,
     font: Option<(Arc<str>, FontWeight, f32)>,
     layers: Vec<Layer>,
 }
@@ -413,16 +413,19 @@ impl PlatformCanvasContext {
     // The layout of one line of text in the font of a state, which follows the transform.
     fn layout(&mut self, s: &CanvasState, text: &str) -> *mut c_void {
         let cr = self.cr;
-        let layout = *self.layout.get_or_insert_with(|| unsafe {
-            let layout = pango_cairo_create_layout(cr);
-            // Grayscale like filled outlines, as fontconfig may ask for subpixel glyphs.
-            let options = cairo_font_options_create();
-            cairo_font_options_set_antialias(options, CAIRO_ANTIALIAS_GRAY);
-            pango_cairo_context_set_font_options(pango_layout_get_context(layout), options);
-            cairo_font_options_destroy(options);
-            pango_layout_context_changed(layout);
-            layout
-        });
+        let layout = self
+            .layout
+            .get_or_insert_with(|| unsafe {
+                let layout = pango_cairo_create_layout(cr);
+                // Grayscale like filled outlines, as fontconfig may ask for subpixel glyphs.
+                let options = cairo_font_options_create();
+                cairo_font_options_set_antialias(options, CAIRO_ANTIALIAS_GRAY);
+                pango_cairo_context_set_font_options(pango_layout_get_context(layout), options);
+                cairo_font_options_destroy(options);
+                pango_layout_context_changed(layout);
+                OwnedObject::from_raw(layout).expect("Pango layout")
+            })
+            .as_ptr();
         let font = (s.font_family.clone(), s.font_weight, s.font_size);
         if self.font.as_ref() != Some(&font) {
             let family =
@@ -487,9 +490,6 @@ impl PlatformCanvasContext {
 impl Drop for PlatformCanvasContext {
     fn drop(&mut self) {
         unsafe {
-            if let Some(layout) = self.layout {
-                g_object_unref(layout);
-            }
             cairo_new_path(self.cr);
             cairo_restore(self.cr);
         }

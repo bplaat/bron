@@ -9,8 +9,8 @@
 use std::ffi::{c_char, c_int, c_void};
 
 pub(crate) use glib_ffi::{
-    G_CONNECT_DEFAULT, G_SIGNAL_MATCH_DATA, GError, GObject, g_error_free, g_free, g_object_ref,
-    g_object_unref, g_signal_connect_data, g_signal_handlers_disconnect_matched,
+    G_CONNECT_DEFAULT, G_SIGNAL_MATCH_DATA, GError, GObject, OwnedObject, g_error_free, g_free,
+    g_object_ref, g_object_unref, g_signal_connect_data, g_signal_handlers_disconnect_matched,
 };
 
 // MARK: GTK

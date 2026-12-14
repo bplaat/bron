@@ -18,7 +18,7 @@ use bwindow::{
     WindowEvent, WindowEventSender,
 };
 use glib_ffi::{
-    G_SIGNAL_MATCH_DATA, g_object_ref, g_object_ref_sink, g_object_unref, g_signal_connect_data,
+    G_SIGNAL_MATCH_DATA, OwnedObject, g_object_ref, g_object_unref, g_signal_connect_data,
     g_signal_handlers_disconnect_matched,
 };
 
@@ -70,8 +70,8 @@ unsafe extern "C" {
 
 struct State {
     sender: WindowEventSender,
-    scrolled_window: *mut c_void,
-    area: *mut c_void,
+    area: OwnedObject<c_void>,
+    scrolled_window: OwnedObject<c_void>,
     // The cairo context while the drawing area draws itself.
     context: Cell<*mut c_void>,
 }
@@ -90,31 +90,36 @@ impl ScrollView {
         // keeps the scrolled window it embeds alive while the attachment is open.
         let state = unsafe {
             let scrolled_window =
-                g_object_ref_sink(gtk_scrolled_window_new(null_mut(), null_mut()));
-            gtk_scrolled_window_set_policy(scrolled_window, GTK_POLICY_NEVER, GTK_POLICY_AUTOMATIC);
-            let area = g_object_ref(gtk_drawing_area_new());
+                OwnedObject::from_floating(gtk_scrolled_window_new(null_mut(), null_mut()))
+                    .expect("scrolled window");
+            gtk_scrolled_window_set_policy(
+                scrolled_window.as_ptr(),
+                GTK_POLICY_NEVER,
+                GTK_POLICY_AUTOMATIC,
+            );
+            let area = OwnedObject::retain(gtk_drawing_area_new()).expect("drawing area");
             gtk_widget_add_events(
-                area,
+                area.as_ptr(),
                 GDK_POINTER_MOTION_MASK
                     | GDK_BUTTON_PRESS_MASK
                     | GDK_BUTTON_RELEASE_MASK
                     | GDK_KEY_PRESS_MASK
                     | GDK_LEAVE_NOTIFY_MASK,
             );
-            gtk_widget_set_can_focus(area, 1);
-            gtk_container_add(scrolled_window, area);
+            gtk_widget_set_can_focus(area.as_ptr(), 1);
+            gtk_container_add(scrolled_window.as_ptr(), area.as_ptr());
             Rc::new(State {
                 sender: attachment.event_sender(),
-                scrolled_window,
                 area,
+                scrolled_window,
                 context: Cell::new(null_mut()),
             })
         };
         state.connect();
         // SAFETY: The scrolled window is a live widget that the window lays out from now on.
         unsafe {
-            attachment.set_native_view(NativeViewHandle::Gtk(state.scrolled_window));
-            gtk_widget_grab_focus(state.area);
+            attachment.set_native_view(NativeViewHandle::Gtk(state.scrolled_window.as_ptr()));
+            gtk_widget_grab_focus(state.area.as_ptr());
         }
         // Redraws, also the animation frames, paint through the drawing area
         let redraw_state = Rc::downgrade(&state);
@@ -141,9 +146,9 @@ impl ScrollView {
             cairo_translate(cr, 0.0, state.scroll());
             bcanvas::draw_native(
                 NativeContext::Cairo(cr),
-                gtk_widget_get_allocated_width(state.area) as f32,
-                gtk_widget_get_allocated_height(state.scrolled_window) as f32,
-                gtk_widget_get_scale_factor(state.area) as f32,
+                gtk_widget_get_allocated_width(state.area.as_ptr()) as f32,
+                gtk_widget_get_allocated_height(state.scrolled_window.as_ptr()) as f32,
+                gtk_widget_get_scale_factor(state.area.as_ptr()) as f32,
                 draw,
             );
             cairo_restore(cr);
@@ -159,7 +164,7 @@ impl ScrollView {
     /// Sets the height of the page, which the scroll bar scrolls through.
     pub(crate) fn set_content_height(&self, height: f32) {
         // SAFETY: The drawing area is alive, the scrolled window grows it to the visible area.
-        unsafe { gtk_widget_set_size_request(self.state.area, -1, height.ceil() as i32) };
+        unsafe { gtk_widget_set_size_request(self.state.area.as_ptr(), -1, height.ceil() as i32) };
     }
 
     /// Paints the page again.
@@ -178,15 +183,18 @@ impl ScrollView {
         // SAFETY: The drawing area's window is alive while it is realized, the window keeps
         // a reference to the cursor.
         unsafe {
-            let window = gtk_widget_get_window(self.state.area);
+            let window = gtk_widget_get_window(self.state.area.as_ptr());
             if window.is_null() {
                 return;
             }
-            let cursor = gdk_cursor_new_from_name(gdk_window_get_display(window), name.as_ptr());
-            gdk_window_set_cursor(window, cursor);
-            if !cursor.is_null() {
-                g_object_unref(cursor);
-            }
+            let cursor = OwnedObject::from_raw(gdk_cursor_new_from_name(
+                gdk_window_get_display(window),
+                name.as_ptr(),
+            ));
+            gdk_window_set_cursor(
+                window,
+                cursor.as_ref().map_or(null_mut(), OwnedObject::as_ptr),
+            );
         }
     }
 
@@ -201,7 +209,7 @@ impl Drop for ScrollView {
         // SAFETY: This view owns a reference to each widget, the handlers using the state are
         // disconnected before it is freed.
         unsafe {
-            for object in [state.area, state.adjustment()] {
+            for object in [state.area.as_ptr(), state.adjustment()] {
                 g_signal_handlers_disconnect_matched(
                     object,
                     G_SIGNAL_MATCH_DATA,
@@ -212,8 +220,6 @@ impl Drop for ScrollView {
                     data,
                 );
             }
-            g_object_unref(state.area);
-            g_object_unref(state.scrolled_window);
         }
     }
 }
@@ -221,13 +227,14 @@ impl Drop for ScrollView {
 impl State {
     fn connect(&self) {
         let data = std::ptr::from_ref(self).cast::<c_void>();
+        let area = self.area.as_ptr();
         let signals: [(*mut c_void, &CStr, *const c_void); 6] = [
-            (self.area, c"draw", draw as *const c_void),
-            (self.area, c"motion-notify-event", motion as *const c_void),
-            (self.area, c"button-press-event", button as *const c_void),
-            (self.area, c"button-release-event", button as *const c_void),
-            (self.area, c"leave-notify-event", leave as *const c_void),
-            (self.area, c"key-press-event", key_press as *const c_void),
+            (area, c"draw", draw as *const c_void),
+            (area, c"motion-notify-event", motion as *const c_void),
+            (area, c"button-press-event", button as *const c_void),
+            (area, c"button-release-event", button as *const c_void),
+            (area, c"leave-notify-event", leave as *const c_void),
+            (area, c"key-press-event", key_press as *const c_void),
         ];
         for (object, signal, handler) in signals {
             // SAFETY: The handlers match the signal signatures and the view disconnects them
@@ -249,7 +256,7 @@ impl State {
 
     fn adjustment(&self) -> *mut c_void {
         // SAFETY: The scrolled window is alive and owns its adjustment.
-        unsafe { gtk_scrolled_window_get_vadjustment(self.scrolled_window) }
+        unsafe { gtk_scrolled_window_get_vadjustment(self.scrolled_window.as_ptr()) }
     }
 
     fn scroll(&self) -> f64 {
@@ -259,7 +266,7 @@ impl State {
 
     fn redraw(&self) {
         // SAFETY: The drawing area is alive while the state is.
-        unsafe { gtk_widget_queue_draw(self.area) };
+        unsafe { gtk_widget_queue_draw(self.area.as_ptr()) };
     }
 
     // A point of the drawing area in the visible area.
@@ -278,7 +285,7 @@ extern "C" fn draw(_: *mut c_void, cr: *mut c_void, state: &State) -> i32 {
     state.context.set(null_mut());
     if !drawn {
         // SAFETY: The idle callback holds a reference to the drawing area.
-        unsafe { g_idle_add(redraw_later, g_object_ref(state.area)) };
+        unsafe { g_idle_add(redraw_later, g_object_ref(state.area.as_ptr())) };
     }
     1
 }

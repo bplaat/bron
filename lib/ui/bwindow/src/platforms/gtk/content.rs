@@ -189,23 +189,23 @@ impl Content {
                     "Could not access the native pointer device".into(),
                 ));
             }
-            let cursor = gdk_cursor_new_for_display(display, GDK_BLANK_CURSOR);
-            if cursor.is_null() {
+            let Some(cursor) =
+                OwnedObject::from_raw(gdk_cursor_new_for_display(display, GDK_BLANK_CURSOR))
+            else {
                 return Err(PointerLockError(
                     "Could not create a hidden pointer cursor".into(),
                 ));
-            }
+            };
             let status = gdk_seat_grab(
                 seat,
                 window,
                 GDK_SEAT_CAPABILITY_POINTER,
                 1,
-                cursor,
+                cursor.as_ptr(),
                 null(),
                 null(),
                 null_mut(),
             );
-            g_object_unref(cursor.cast());
             if status != 0 {
                 return Err(PointerLockError(format!(
                     "GDK pointer lock failed with status {status}"
@@ -236,11 +236,14 @@ impl Content {
                 CursorIcon::Pointer => c"pointer",
                 CursorIcon::Progress => c"progress",
             };
-            let cursor = gdk_cursor_new_from_name(gdk_window_get_display(window), name.as_ptr());
-            gdk_window_set_cursor(window, cursor);
-            if !cursor.is_null() {
-                g_object_unref(cursor.cast());
-            }
+            let cursor = OwnedObject::from_raw(gdk_cursor_new_from_name(
+                gdk_window_get_display(window),
+                name.as_ptr(),
+            ));
+            gdk_window_set_cursor(
+                window,
+                cursor.as_ref().map_or(null_mut(), OwnedObject::as_ptr),
+            );
         }
     }
 

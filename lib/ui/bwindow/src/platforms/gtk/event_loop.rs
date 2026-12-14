@@ -22,7 +22,7 @@ use crate::{
 pub(crate) struct PlatformEventLoop {
     theme: Theme,
     wake: Arc<Wake>,
-    application: *mut GtkApplication,
+    application: OwnedObject<GtkApplication>,
 }
 
 impl PlatformEventLoop {
@@ -50,7 +50,7 @@ impl PlatformEventLoop {
                 .expect("application name contains NUL");
                 g_set_application_name(name.as_ptr());
             }
-            let application = gtk_application_new(
+            let owner = OwnedObject::from_raw(gtk_application_new(
                 gtk_id.as_ref().map_or(null(), |id| id.as_ptr()),
                 G_APPLICATION_HANDLES_OPEN
                     | if builder.single_instance {
@@ -58,8 +58,9 @@ impl PlatformEventLoop {
                     } else {
                         G_APPLICATION_NON_UNIQUE
                     },
-            );
-            assert!(!application.is_null(), "could not create GtkApplication");
+            ))
+            .expect("could not create GtkApplication");
+            let application = owner.as_ptr();
             g_signal_connect_data(
                 application.cast(),
                 c"activate".as_ptr(),
@@ -83,7 +84,7 @@ impl PlatformEventLoop {
             );
             if g_application_get_is_remote(application.cast()) != 0 {
                 let status = run_application(application);
-                g_object_unref(application.cast());
+                drop(owner);
                 exit(status);
             }
             if let Some(ref id) = app_id_name {
@@ -100,7 +101,7 @@ impl PlatformEventLoop {
             LAUNCH_HOLD.set(true);
             super::menu::register(application, menu);
             APP_ID.set(builder.app_id);
-            application
+            owner
         };
         Self {
             application,
@@ -240,7 +241,7 @@ impl crate::EventLoopInterface for PlatformEventLoop {
         crate::dispatch::start(event_handler);
 
         if !EXIT_REQUESTED.get() {
-            unsafe { run_application(self.application) }
+            unsafe { run_application(self.application.as_ptr()) }
         } else {
             0
         }
@@ -301,7 +302,6 @@ impl Drop for PlatformEventLoop {
         {
             unsafe { g_source_remove(id) };
         }
-        unsafe { g_object_unref(self.application.cast()) };
     }
 }
 

@@ -6,9 +6,10 @@
 
 //! GLib and GObject ownership for hand-written GTK, WebKitGTK and libsecret bindings.
 //!
-//! Declares object reference counting, floating-reference sinking, GError cleanup and the
-//! signal connection ABI and links glib-2.0 and gobject-2.0. Each crate keeps its toolkit
-//! declarations in its own headers and links their libraries from its build script.
+//! Declares object reference counting, floating-reference sinking, owned object references,
+//! GError cleanup and the signal connection ABI and links glib-2.0 and gobject-2.0. Each crate
+//! keeps its toolkit declarations in its own headers and links their libraries from its build
+//! script.
 
 #![no_std]
 #![allow(unsafe_code)]
@@ -106,6 +107,70 @@ impl Drop for OwnedError {
     }
 }
 
+/// An owned GObject reference that is released on drop.
+pub struct OwnedObject<T>(NonNull<T>);
+
+impl<T> OwnedObject<T> {
+    /// Takes ownership of a full reference if the pointer is non-null.
+    ///
+    /// # Safety
+    ///
+    /// A non-null pointer must be a GObject carrying a reference owned by the caller.
+    pub const unsafe fn from_raw(object: *mut T) -> Option<Self> {
+        match NonNull::new(object) {
+            Some(object) => Some(Self(object)),
+            None => None,
+        }
+    }
+
+    /// Acquires a reference if the pointer is non-null.
+    ///
+    /// # Safety
+    ///
+    /// A non-null pointer must be a live GObject.
+    pub unsafe fn retain(object: *mut T) -> Option<Self> {
+        if object.is_null() {
+            return None;
+        }
+        // SAFETY: The caller supplies a live GObject, returned with a new reference.
+        unsafe { Self::from_raw(g_object_ref(object.cast()).cast()) }
+    }
+
+    /// Takes ownership of a floating reference, or acquires one to a non-floating object,
+    /// if the pointer is non-null.
+    ///
+    /// # Safety
+    ///
+    /// A non-null pointer must be a live GObject.
+    pub unsafe fn from_floating(object: *mut T) -> Option<Self> {
+        if object.is_null() {
+            return None;
+        }
+        // SAFETY: The caller supplies a live GObject, returned with a full reference.
+        unsafe { Self::from_raw(g_object_ref_sink(object.cast()).cast()) }
+    }
+
+    /// Borrows the object pointer.
+    pub const fn as_ptr(&self) -> *mut T {
+        self.0.as_ptr()
+    }
+}
+
+impl<T> Clone for OwnedObject<T> {
+    fn clone(&self) -> Self {
+        // SAFETY: The owned reference keeps the object live while another is acquired.
+        unsafe { g_object_ref(self.as_ptr().cast()) };
+        Self(self.0)
+    }
+}
+
+impl<T> Drop for OwnedObject<T> {
+    fn drop(&mut self) {
+        // SAFETY: The reference is owned and released exactly once.
+        unsafe { g_object_unref(self.as_ptr().cast()) };
+    }
+}
+
 // MARK: Tests
 #[cfg(test)]
 mod tests {
@@ -119,5 +184,85 @@ mod tests {
         assert_eq!(offset_of!(GError, code), 4);
         assert_eq!(offset_of!(GError, message), 8);
         assert_eq!(size_of::<GError>(), 8 + size_of::<*mut c_char>());
+    }
+
+    // The build script links GLib on the GTK platforms only.
+    #[cfg(not(any(
+        target_vendor = "apple",
+        target_os = "windows",
+        target_os = "android",
+        target_family = "wasm"
+    )))]
+    mod objects {
+        use core::cell::Cell;
+        use core::ptr::null;
+
+        use super::*;
+
+        unsafe extern "C" {
+            fn g_object_get_type() -> usize;
+            fn g_initially_unowned_get_type() -> usize;
+            fn g_object_new(
+                object_type: usize,
+                first_property_name: *const c_char,
+                ...
+            ) -> *mut c_void;
+            fn g_object_is_floating(object: *mut c_void) -> i32;
+            fn g_object_weak_ref(
+                object: *mut c_void,
+                notify: extern "C" fn(*mut c_void, *mut c_void),
+                data: *mut c_void,
+            );
+        }
+
+        extern "C" fn finalized(data: *mut c_void, _: *mut c_void) {
+            // SAFETY: The data is the flag of the test, which outlives the object.
+            unsafe { (*data.cast::<Cell<bool>>()).set(true) };
+        }
+
+        // A new object of a type, which sets the flag when it is finalized.
+        unsafe fn watched(object_type: usize, flag: &Cell<bool>) -> *mut c_void {
+            // SAFETY: The type is instantiable and the flag outlives the object.
+            unsafe {
+                let object = g_object_new(object_type, null::<c_char>());
+                g_object_weak_ref(
+                    object,
+                    finalized,
+                    core::ptr::from_ref(flag).cast_mut().cast(),
+                );
+                object
+            }
+        }
+
+        #[test]
+        fn releases_owned_references() {
+            let flag = Cell::new(false);
+            // SAFETY: A new GObject carries a full reference.
+            let object = unsafe { OwnedObject::from_raw(watched(g_object_get_type(), &flag)) }
+                .expect("object");
+            // SAFETY: The object is alive.
+            let retained = unsafe { OwnedObject::retain(object.as_ptr()) }.expect("retained");
+            let cloned = object.clone();
+            drop(object);
+            drop(retained);
+            assert!(!flag.get());
+            drop(cloned);
+            assert!(flag.get());
+        }
+
+        #[test]
+        fn sinks_floating_references() {
+            let flag = Cell::new(false);
+            // SAFETY: A new initially unowned object carries a floating reference.
+            let object = unsafe {
+                let object = watched(g_initially_unowned_get_type(), &flag);
+                assert_ne!(g_object_is_floating(object), 0);
+                OwnedObject::from_floating(object).expect("object")
+            };
+            // SAFETY: The sunk object is alive.
+            assert_eq!(unsafe { g_object_is_floating(object.as_ptr()) }, 0);
+            drop(object);
+            assert!(flag.get());
+        }
     }
 }

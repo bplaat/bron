@@ -55,21 +55,20 @@ unsafe fn install_edit_actions(view: *mut WebKitWebView) {
         }
     }
     unsafe {
-        let group = g_simple_action_group_new();
+        let group = OwnedObject::from_raw(g_simple_action_group_new()).expect("action group");
         for name in EDIT_COMMANDS {
-            let action = g_simple_action_new(name.as_ptr(), null());
+            let action =
+                OwnedObject::from_raw(g_simple_action_new(name.as_ptr(), null())).expect("action");
             g_signal_connect_object(
-                action.cast(),
+                action.as_ptr().cast(),
                 c"activate".as_ptr(),
                 activate as *const c_void,
                 view.cast(),
                 G_CONNECT_DEFAULT,
             );
-            g_action_map_add_action(group, action);
-            g_object_unref(action.cast());
+            g_action_map_add_action(group.as_ptr(), action.as_ptr());
         }
-        gtk_widget_insert_action_group(view.cast(), c"bwindow-edit".as_ptr(), group);
-        g_object_unref(group.cast());
+        gtk_widget_insert_action_group(view.cast(), c"bwindow-edit".as_ptr(), group.as_ptr());
         // Older WebKit versions have no editor-state change notification.
         let state = webkit_web_view_get_editor_state(view);
         if g_signal_lookup(
@@ -752,10 +751,13 @@ fn webkit_finish_uri_scheme_response(
 
     cfg_select! {
         webkit2gtk_4_1 => {
-            let uri_scheme_response = unsafe { webkit_uri_scheme_response_new(stream, body_len) };
+            let uri_scheme_response = unsafe {
+                OwnedObject::from_raw(webkit_uri_scheme_response_new(stream.as_ptr(), body_len))
+            }
+            .expect("URI scheme response");
             unsafe {
                 webkit_uri_scheme_response_set_status(
-                    uri_scheme_response,
+                    uri_scheme_response.as_ptr(),
                     res.status as u32,
                     null(),
                 )
@@ -769,12 +771,14 @@ fn webkit_finish_uri_scheme_response(
                 }
                 headers
             };
-            unsafe { webkit_uri_scheme_response_set_http_headers(uri_scheme_response, headers) };
+            unsafe {
+                webkit_uri_scheme_response_set_http_headers(uri_scheme_response.as_ptr(), headers)
+            };
             if let Some(content_type) = res.headers.get("Content-Type") {
                 let content_type = c_string(content_type);
                 unsafe {
                     webkit_uri_scheme_response_set_content_type(
-                        uri_scheme_response,
+                        uri_scheme_response.as_ptr(),
                         content_type.as_ptr(),
                     )
                 };
@@ -782,9 +786,8 @@ fn webkit_finish_uri_scheme_response(
             unsafe {
                 webkit_uri_scheme_request_finish_with_response(
                     uri_scheme_request,
-                    uri_scheme_response,
+                    uri_scheme_response.as_ptr(),
                 );
-                g_object_unref(uri_scheme_response.cast());
             }
         }
         _ => {
@@ -792,18 +795,17 @@ fn webkit_finish_uri_scheme_response(
             unsafe {
                 webkit_uri_scheme_request_finish(
                     uri_scheme_request,
-                    stream,
+                    stream.as_ptr(),
                     body_len,
                     content_type.as_ref().map_or(null(), |ct| ct.as_ptr()),
                 );
             }
         }
     }
-    unsafe { g_object_unref(stream.cast()) };
 }
 
 #[cfg(feature = "custom_protocol")]
-fn response_body_stream(body: Vec<u8>) -> *mut GInputStream {
+fn response_body_stream(body: Vec<u8>) -> OwnedObject<GInputStream> {
     extern "C" fn body_data_destroy(data: *mut c_void) {
         drop(unsafe { Box::from_raw(data.cast::<Vec<u8>>()) });
     }
@@ -818,7 +820,7 @@ fn response_body_stream(body: Vec<u8>) -> *mut GInputStream {
         );
         let stream = g_memory_input_stream_new_from_bytes(bytes);
         g_bytes_unref(bytes);
-        stream
+        OwnedObject::from_raw(stream).expect("memory input stream")
     }
 }
 
@@ -833,14 +835,13 @@ mod tests {
             let mut body = Vec::with_capacity(expected.len() + 1024);
             body.extend_from_slice(&expected);
             let stream = response_body_stream(body);
+            drop(stream.clone());
             unsafe {
-                g_object_ref(stream.cast());
-                g_object_unref(stream.cast());
                 let mut actual = vec![0; expected.len() + 1];
                 let mut bytes_read = 0;
                 assert_ne!(
                     g_input_stream_read_all(
-                        stream,
+                        stream.as_ptr(),
                         actual.as_mut_ptr().cast(),
                         actual.len(),
                         &mut bytes_read,
@@ -851,7 +852,6 @@ mod tests {
                 );
                 actual.truncate(bytes_read);
                 assert_eq!(actual, expected);
-                g_object_unref(stream.cast());
             }
         }
     }

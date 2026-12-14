@@ -819,14 +819,17 @@ unsafe fn set_cursor(widget: *mut c_void, name: *const std::ffi::c_char) {
             return;
         }
         let cursor = if name.is_null() {
-            null_mut()
+            None
         } else {
-            gdk_cursor_new_from_name(gtk_widget_get_display(widget), name)
+            OwnedObject::from_raw(gdk_cursor_new_from_name(
+                gtk_widget_get_display(widget),
+                name,
+            ))
         };
-        gdk_window_set_cursor(window, cursor);
-        if !cursor.is_null() {
-            g_object_unref(cursor);
-        }
+        gdk_window_set_cursor(
+            window,
+            cursor.as_ref().map_or(null_mut(), OwnedObject::as_ptr),
+        );
     }
 }
 

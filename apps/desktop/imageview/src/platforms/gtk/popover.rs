@@ -252,7 +252,7 @@ unsafe fn control_widgets(control: Control) -> (*mut c_void, *mut c_void, *mut c
 
 /// The popover of an open tool, which closes when dropped.
 pub(super) struct Popover {
-    popover: *mut c_void,
+    popover: OwnedObject<c_void>,
     state: Rc<State>,
 }
 
@@ -396,12 +396,12 @@ impl Popover {
 
             // The window owns the popover, the reference keeps it alive until it is dropped,
             // also when the window is destroyed first.
-            let popover = g_object_ref_sink(gtk_popover_new(anchor));
-            gtk_popover_set_modal(popover, 0);
-            gtk_popover_set_position(popover, GTK_POS_BOTTOM);
-            gtk_container_add(popover, content);
+            let popover = OwnedObject::from_floating(gtk_popover_new(anchor)).expect("popover");
+            gtk_popover_set_modal(popover.as_ptr(), 0);
+            gtk_popover_set_position(popover.as_ptr(), GTK_POS_BOTTOM);
+            gtk_container_add(popover.as_ptr(), content);
             g_signal_connect_data(
-                popover,
+                popover.as_ptr(),
                 c"key-press-event".as_ptr(),
                 key_press as *const c_void,
                 null(),
@@ -409,7 +409,7 @@ impl Popover {
                 0,
             );
             gtk_widget_show_all(content);
-            gtk_widget_show(popover);
+            gtk_widget_show(popover.as_ptr());
             Self { popover, state }
         }
     }
@@ -424,9 +424,6 @@ impl Drop for Popover {
     fn drop(&mut self) {
         // SAFETY: This owns a reference to the popover, which keeps it alive until it is
         // destroyed with its controls.
-        unsafe {
-            gtk_widget_destroy(self.popover);
-            g_object_unref(self.popover);
-        }
+        unsafe { gtk_widget_destroy(self.popover.as_ptr()) };
     }
 }

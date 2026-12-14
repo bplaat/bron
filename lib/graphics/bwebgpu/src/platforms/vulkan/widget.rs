@@ -14,16 +14,15 @@ use super::headers::*;
 /// The shared drawing area of the window as a native window for Vulkan to present into,
 /// the window delivers its interaction.
 pub(super) struct Widget {
-    pub(super) handle: *mut c_void,
+    pub(super) handle: OwnedObject<c_void>,
     pub(super) lost: Cell<bool>,
 }
 
 impl Widget {
     pub(super) fn new(area: *mut c_void, parent: *mut c_void) -> Rc<Self> {
         unsafe {
-            g_object_ref(area);
             let widget = Rc::new(Self {
-                handle: area,
+                handle: OwnedObject::retain(area).expect("live content area"),
                 lost: Cell::new(false),
             });
             let data = Rc::as_ptr(&widget).cast();
@@ -60,7 +59,7 @@ impl Drop for Widget {
     fn drop(&mut self) {
         unsafe {
             g_signal_handlers_disconnect_matched(
-                self.handle.cast(),
+                self.handle.as_ptr(),
                 G_SIGNAL_MATCH_DATA,
                 0,
                 0,
@@ -68,7 +67,6 @@ impl Drop for Widget {
                 ptr::null_mut(),
                 self as *mut Self as *mut c_void,
             );
-            g_object_unref(self.handle.cast());
         }
     }
 }
@@ -250,7 +248,7 @@ mod tests {
             .get_default_config(&adapter, width, height)
             .expect("config");
         surface.configure(&device, &config);
-        if !surface.native.primary().startup_clock.is_null() {
+        if surface.native.primary().startup_clock.is_some() {
             for _ in 0..8 {
                 assert!(matches!(
                     surface.get_current_texture(),

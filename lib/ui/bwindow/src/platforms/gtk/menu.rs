@@ -147,16 +147,16 @@ pub(super) unsafe fn register(
         }
     }
     unsafe {
-        let menubar = g_menu_new();
+        let new_menu = || OwnedObject::from_raw(g_menu_new()).expect("could not create GMenu");
+        let menubar = new_menu();
         for group in menus(custom).menus {
-            let submenu = g_menu_new();
-            let mut section = g_menu_new();
+            let submenu = new_menu();
+            let mut section = new_menu();
             for entry in group.entries {
                 let MenuBuilderEntry::Item(item) = entry else {
-                    if g_menu_model_get_n_items(section.cast()) > 0 {
-                        g_menu_append_section(submenu, null(), section.cast());
-                        g_object_unref(section.cast());
-                        section = g_menu_new();
+                    if g_menu_model_get_n_items(section.as_ptr().cast()) > 0 {
+                        g_menu_append_section(submenu.as_ptr(), null(), section.as_ptr().cast());
+                        section = new_menu();
                     }
                     continue;
                 };
@@ -166,22 +166,23 @@ pub(super) unsafe fn register(
                     CString::new(format!("app.{}", name.to_str().expect("ASCII action")))
                         .expect("invalid action");
                 let toggle = matches!(name.to_bytes(), b"bwindow-fullscreen" | b"bwindow-maximize");
-                let action = if toggle {
+                let action = OwnedObject::from_raw(if toggle {
                     g_simple_action_new_stateful(name.as_ptr(), null(), g_variant_new_boolean(0))
                 } else {
                     g_simple_action_new(name.as_ptr(), null())
-                };
+                })
+                .expect("could not create GSimpleAction");
                 if let Some(custom) = custom {
                     #[cfg(feature = "menu")]
                     g_simple_action_set_enabled(
-                        action,
+                        action.as_ptr(),
                         i32::from(crate::menu::is_menu_item_enabled(&custom)),
                     );
                     CUSTOM_ACTIONS.with_borrow_mut(|actions| {
                         actions.push((custom.clone(), name.clone()));
                     });
                     g_signal_connect_data(
-                        action.cast(),
+                        action.as_ptr().cast(),
                         c"activate".as_ptr(),
                         activate_custom as *const c_void,
                         Box::into_raw(Box::new(custom)).cast(),
@@ -190,7 +191,7 @@ pub(super) unsafe fn register(
                     );
                 } else {
                     g_signal_connect_data(
-                        action.cast(),
+                        action.as_ptr().cast(),
                         if toggle {
                             c"change-state".as_ptr()
                         } else {
@@ -202,14 +203,15 @@ pub(super) unsafe fn register(
                         G_CONNECT_DEFAULT,
                     );
                 }
-                g_action_map_add_action(application.cast(), action);
-                g_object_unref(action.cast());
+                g_action_map_add_action(application.cast(), action.as_ptr());
                 let title = CString::new(item.title).expect("menu title contains NUL");
-                let menu_item = g_menu_item_new(title.as_ptr(), detailed.as_ptr());
+                let menu_item =
+                    OwnedObject::from_raw(g_menu_item_new(title.as_ptr(), detailed.as_ptr()))
+                        .expect("could not create GMenuItem");
                 if let Some(accelerator) = item.accelerator {
                     let key = native_accelerator(accelerator);
                     g_menu_item_set_attribute(
-                        menu_item,
+                        menu_item.as_ptr(),
                         c"accel".as_ptr(),
                         c"s".as_ptr(),
                         key.as_ptr(),
@@ -220,19 +222,15 @@ pub(super) unsafe fn register(
                         [key.as_ptr(), null()].as_ptr(),
                     );
                 }
-                g_menu_append_item(section, menu_item);
-                g_object_unref(menu_item.cast());
+                g_menu_append_item(section.as_ptr(), menu_item.as_ptr());
             }
-            if g_menu_model_get_n_items(section.cast()) > 0 {
-                g_menu_append_section(submenu, null(), section.cast());
+            if g_menu_model_get_n_items(section.as_ptr().cast()) > 0 {
+                g_menu_append_section(submenu.as_ptr(), null(), section.as_ptr().cast());
             }
-            g_object_unref(section.cast());
             let title = CString::new(group.title).expect("menu title contains NUL");
-            g_menu_append_submenu(menubar, title.as_ptr(), submenu.cast());
-            g_object_unref(submenu.cast());
+            g_menu_append_submenu(menubar.as_ptr(), title.as_ptr(), submenu.as_ptr().cast());
         }
-        gtk_application_set_menubar(application, menubar.cast());
-        g_object_unref(menubar.cast());
+        gtk_application_set_menubar(application, menubar.as_ptr().cast());
         g_signal_connect_data(
             application.cast(),
             c"notify::active-window".as_ptr(),
@@ -265,20 +263,17 @@ extern "C" fn activate(action: *mut GSimpleAction, state: *mut GVariant, _: *mut
     let application = super::event_loop::application();
     let window = unsafe { gtk_application_get_active_window(application) };
     unsafe {
-        if !window.is_null() {
-            g_object_ref(window.cast());
-        }
+        let _active = OwnedObject::retain(window);
         match name.to_bytes() {
             b"bwindow-quit" => {
                 let mut entry = gtk_application_get_windows(application);
                 let mut windows = Vec::new();
                 while !entry.is_null() {
-                    windows.push(g_object_ref((*entry).data.cast()).cast::<GtkWindow>());
+                    windows.extend(OwnedObject::retain((*entry).data.cast::<GtkWindow>()));
                     entry = (*entry).next;
                 }
                 for window in windows {
-                    gtk_window_close(window);
-                    g_object_unref(window.cast());
+                    gtk_window_close(window.as_ptr());
                 }
             }
             b"bwindow-about" => gtk_show_about_dialog(
@@ -311,9 +306,6 @@ extern "C" fn activate(action: *mut GSimpleAction, state: *mut GVariant, _: *mut
                     edit(window, command);
                 }
             }
-        }
-        if !window.is_null() {
-            g_object_unref(window.cast());
         }
     }
     update_actions();
@@ -401,9 +393,7 @@ pub(super) fn edit(window: *mut GtkWindow, command: &CStr) {
     }
     let focus = unsafe { gtk_window_get_focus(window) };
     unsafe {
-        if !focus.is_null() {
-            g_object_ref(focus.cast());
-        }
+        let _focus = OwnedObject::retain(focus);
         if !matches!(command.to_bytes(), b"Undo" | b"Redo")
             && (is_type(focus, c"GtkEditable") || is_type(focus, c"GtkTextView"))
         {
@@ -422,9 +412,6 @@ pub(super) fn edit(window: *mut GtkWindow, command: &CStr) {
             if !group.is_null() {
                 g_action_group_activate_action(group, command.as_ptr(), null_mut());
             }
-        }
-        if !focus.is_null() {
-            g_object_unref(focus.cast());
         }
     }
 }
