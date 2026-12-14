@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24">
+    <defs>
+        <linearGradient id="yellow" x1="0" y1="0" x2="0" y2="1">
+            <stop stop-color="#fff1a8" />
+            <stop offset="1" stop-color="#efb02a" />
+        </linearGradient>
+        <linearGradient id="metal" x1="0" y1="0" x2="1" y2="1">
+            <stop stop-color="#f4f6f8" />
+            <stop offset="1" stop-color="#97a3b0" />
+        </linearGradient>
+        <linearGradient id="pink" x1="0" y1="0" x2="0" y2="1">
+            <stop stop-color="#ffc6d4" />
+            <stop offset="1" stop-color="#e0607e" />
+        </linearGradient>
+        <linearGradient id="wood" x1="0" y1="0" x2="0" y2="1">
+            <stop stop-color="#ffe2b0" />
+            <stop offset="1" stop-color="#d9a25a" />
+        </linearGradient>
+    </defs>
+    <path d="M15.5 3.5L20.5 8.5L8.5 20.5L3.5 15.5Z" fill="url(#yellow)" stroke="#9a6a10" stroke-linejoin="round" />
+    <path d="M15.5 3.5L17 2C17.8 1.2 19 1.2 19.8 2L22 4.2C22.8 5 22.8 6.2 22 7L20.5 8.5Z" fill="url(#pink)"
+        stroke="#9c2f4a" stroke-linejoin="round" />
+    <path d="M14 5L19 10" stroke="#5d6976" stroke-width="2.6" />
+    <path d="M14 5L19 10" stroke="url(#metal)" stroke-width="1.4" />
+    <path d="M3.5 15.5L8.5 20.5L2 22Z" fill="url(#wood)" stroke="#8f5f20" stroke-linejoin="round" />
+    <path d="M2.6 19.6L4.4 21.4L2 22Z" fill="#3a3a3a" />
+    <path d="M15.5 5.5L6 15" stroke="#ffffff" stroke-opacity=".7" />
+</svg>

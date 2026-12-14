@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24">
+    <defs>
+        <linearGradient id="yellow" x1="0" y1="0" x2="0" y2="1">
+            <stop stop-color="#fff1a8" />
+            <stop offset="1" stop-color="#efb02a" />
+        </linearGradient>
+        <linearGradient id="folder" x1="0" y1="0" x2="0" y2="1">
+            <stop stop-color="#fbd86a" />
+            <stop offset="1" stop-color="#d8941e" />
+        </linearGradient>
+        <linearGradient id="paper" x1="0" y1="0" x2="0" y2="1">
+            <stop stop-color="#ffffff" />
+            <stop offset="1" stop-color="#e4e8ee" />
+        </linearGradient>
+    </defs>
+    <path d="M1.5 5C1.5 4.2 2.2 3.5 3 3.5H8.5L10.5 5.5H19C19.8 5.5 20.5 6.2 20.5 7V19.5H1.5Z" fill="url(#folder)"
+        stroke="#8f5f10" stroke-linejoin="round" />
+    <path d="M4.5 7.5H17.5V13.5H4.5Z" fill="url(#paper)" stroke="#7d8894" />
+    <path d="M6.5 9.5H15.5M6.5 11.5H13.5" stroke="#9aa6b2" />
+    <path d="M5 10.5H23L19.75 19.5H1.5Z" fill="url(#yellow)" stroke="#9a6a10" stroke-linejoin="round" />
+    <path d="M5.75 11.5H21.5L21.1 12.6H5.35Z" fill="#ffffff" opacity=".7" />
+</svg>

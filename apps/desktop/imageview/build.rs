@@ -6,6 +6,38 @@
 
 #![doc = include_str!("README.md")]
 
+const FILE_TYPE_ICONS: [&str; 15] = [
+    "apng", "bmp", "gif", "icns", "ico", "jpeg2000", "jpeg", "netpbm", "png", "qoi", "svg", "tga",
+    "tiff", "tinyvg", "webp",
+];
+
+const TOOLBAR_ICONS: [&str; 24] = [
+    "actual_size",
+    "adjust",
+    "crop",
+    "done",
+    "edit",
+    "filters",
+    "flip_horizontal",
+    "flip_vertical",
+    "info",
+    "next",
+    "open",
+    "previous",
+    "redo",
+    "resize",
+    "rotate_left",
+    "rotate_right",
+    "select_ellipse",
+    "select_rectangle",
+    "select_whole",
+    "sidebar",
+    "undo",
+    "zoom_fit",
+    "zoom_in",
+    "zoom_out",
+];
+
 fn main() {
     println!("cargo:rerun-if-env-changed=CARGO_BUNDLE");
     let target_os = std::env::var("CARGO_CFG_TARGET_OS").expect("CARGO_CFG_TARGET_OS not set");
@@ -24,28 +56,30 @@ fn main() {
     }
 
     if target_os == "windows" {
+        // The file type icons are resources 100 and on, as the file types in Cargo.toml name
+        // them, the toolbar icons of the classic view 200 and on, in the order of its `Icon`.
+        let mut icons = Vec::new();
+        for (id, name) in (100..).zip(FILE_TYPE_ICONS) {
+            icons.push((
+                format!("meta/windows/file-types/{name}.ico"),
+                id.to_string(),
+            ));
+        }
+        if target_vendor == "winxp" || target_vendor == "win7" {
+            for (id, name) in (200..).zip(TOOLBAR_ICONS) {
+                icons.push((format!("meta/windows/toolbar/{name}.ico"), id.to_string()));
+            }
+        }
+        let icons: Vec<_> = icons
+            .iter()
+            .map(|(path, id)| (path.as_str(), id.as_str()))
+            .collect();
         build_utils::windows::compile_application(
             "ImageView",
             "ImageView",
             "Copyright © 2026 Bastiaan van der Plaat",
             "meta/windows/icon.ico",
-            &[
-                ("meta/windows/file-types/apng.ico", "2"),
-                ("meta/windows/file-types/bmp.ico", "3"),
-                ("meta/windows/file-types/gif.ico", "4"),
-                ("meta/windows/file-types/icns.ico", "5"),
-                ("meta/windows/file-types/ico.ico", "6"),
-                ("meta/windows/file-types/jpeg2000.ico", "7"),
-                ("meta/windows/file-types/jpeg.ico", "8"),
-                ("meta/windows/file-types/netpbm.ico", "9"),
-                ("meta/windows/file-types/png.ico", "10"),
-                ("meta/windows/file-types/qoi.ico", "11"),
-                ("meta/windows/file-types/svg.ico", "12"),
-                ("meta/windows/file-types/tga.ico", "13"),
-                ("meta/windows/file-types/tiff.ico", "14"),
-                ("meta/windows/file-types/tinyvg.ico", "15"),
-                ("meta/windows/file-types/webp.ico", "16"),
-            ],
+            &icons,
         )
         .expect("failed to compile Windows resources");
     }

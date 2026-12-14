@@ -18,6 +18,7 @@ use std::ptr::{null, null_mut};
 
 use windows_strings::wide_literal as w;
 
+use super::headers::newer_imports;
 use super::winrt::*;
 
 const IID_IELEMENT_COMPOSITION_PREVIEW_STATICS: GUID =
@@ -71,9 +72,8 @@ pub(super) struct TextureBox {
     back: u32,
 }
 
-#[link(name = "d3d11")]
-unsafe extern "system" {
-    fn D3D11CreateDevice(
+newer_imports! {
+    "d3d11" in "d3d11.dll" fn D3D11CreateDevice(
         adapter: *mut c_void,
         driver_type: i32,
         software: *mut c_void,
@@ -84,7 +84,7 @@ unsafe extern "system" {
         device: *mut *mut c_void,
         feature_level: *mut i32,
         context: *mut *mut c_void,
-    ) -> HRESULT;
+    ) -> HRESULT = super::headers::E_NOTIMPL;
 }
 
 /// Pixels of the media on the GPU.
@@ -276,7 +276,11 @@ impl MediaVisual {
         };
     }
 
-    #[cfg(all(test, feature = "edit"))]
+    #[cfg(all(
+        test,
+        feature = "edit",
+        not(any(target_vendor = "winxp", target_vendor = "win7"))
+    ))]
     pub(crate) fn is_pixelated(&self) -> bool {
         self.pixelated.get() == Some(true)
     }

@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24">
+    <defs>
+        <linearGradient id="blue" x1="0" y1="0" x2="0" y2="1">
+            <stop stop-color="#a9dcff" />
+            <stop offset="1" stop-color="#1667d0" />
+        </linearGradient>
+        <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+            <stop stop-color="#d9f0ff" />
+            <stop offset="1" stop-color="#6cb4ec" />
+        </linearGradient>
+        <linearGradient id="grass" x1="0" y1="0" x2="0" y2="1">
+            <stop stop-color="#9ddc62" />
+            <stop offset="1" stop-color="#3e8f22" />
+        </linearGradient>
+    </defs>
+    <path d="M6.5 7.5H17.5V16.5H6.5Z" fill="url(#sky)" stroke="#3a78b0" />
+    <circle cx="15.0" cy="10.0" r="1.25" fill="#fff2a0" stroke="#e0a020" stroke-width=".5" />
+    <path d="M7.0 16.0L10.35 11.55L13.1 13.98L14.75 12.719999999999999L17.0 16.0Z" fill="url(#grass)" stroke="#2c6a16"
+        stroke-width=".5" stroke-linejoin="round" />
+
+    <path d="M2.5 7V2.5H7M17 2.5H21.5V7M21.5 17V21.5H17M7 21.5H2.5V17" stroke="#0c3f8f" stroke-width="3.2"
+        stroke-linecap="round" stroke-linejoin="round" fill="none" />
+    <path d="M2.5 7V2.5H7M17 2.5H21.5V7M21.5 17V21.5H17M7 21.5H2.5V17" stroke="url(#blue)" stroke-width="1.6"
+        stroke-linecap="round" stroke-linejoin="round" fill="none" />
+</svg>

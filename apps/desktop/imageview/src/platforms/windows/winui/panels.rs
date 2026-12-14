@@ -9,18 +9,20 @@
 //! pane, and an inspector with the information about the image. Their content is XAML generated
 //! from the pages and information. The sidebar starts open, the inspector closed.
 
-use std::cell::{Cell, RefCell};
+use std::cell::RefCell;
 use std::fmt::Write;
 
 use bwindow::WindowId;
 use imageview_core::{InfoSection, Media, render_media};
 use windows_strings::wide;
 
-use super::winrt::*;
-use super::winui::{
-    Bitmap, IButtonBase, INSPECTOR_WIDTH, Island, Panel, SIDEBAR_WIDTH, add_event, escape_xml,
-    find_name, load_xaml, set_image, set_visible,
+use super::super::PanelState;
+use super::Panel;
+use super::island::{
+    Bitmap, IButtonBase, INSPECTOR_WIDTH, Island, SIDEBAR_WIDTH, add_event, escape_xml, find_name,
+    load_xaml, set_image, set_visible,
 };
+use super::winrt::*;
 use crate::AppEvent;
 
 // The largest side of a page thumbnail in logical pixels, and how many pixels it has for each,
@@ -29,37 +31,6 @@ const THUMBNAIL_SIZE: f64 = 112.0;
 const THUMBNAIL_DENSITY: f64 = 2.0;
 
 const XMLNS: &str = r#"xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml""#;
-
-// Whether a panel is open with its button, has something to show, and is hidden while editing.
-struct PanelState {
-    open: Cell<bool>,
-    available: Cell<bool>,
-    hidden: Cell<bool>,
-}
-
-impl PanelState {
-    const fn new(open: bool, available: bool) -> Self {
-        Self {
-            open: Cell::new(open),
-            available: Cell::new(available),
-            hidden: Cell::new(false),
-        }
-    }
-
-    const fn is_available(&self) -> bool {
-        self.available.get() && !self.hidden.get()
-    }
-
-    const fn is_shown(&self) -> bool {
-        self.open.get() && self.is_available()
-    }
-
-    fn toggle(&self) {
-        if self.is_available() {
-            self.open.set(!self.open.get());
-        }
-    }
-}
 
 /// The sidebar and inspector of a window.
 pub(super) struct Panels {

@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24">
+    <defs>
+        <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+            <stop stop-color="#d9f0ff" />
+            <stop offset="1" stop-color="#6cb4ec" />
+        </linearGradient>
+        <linearGradient id="grass" x1="0" y1="0" x2="0" y2="1">
+            <stop stop-color="#9ddc62" />
+            <stop offset="1" stop-color="#3e8f22" />
+        </linearGradient>
+    </defs>
+    <path d="M2.5 4.5H21.5V19.5H2.5Z" fill="url(#sky)" stroke="#3a78b0" />
+    <circle cx="19.0" cy="7.0" r="1.25" fill="#fff2a0" stroke="#e0a020" stroke-width=".5" />
+    <path d="M3.0 19.0L9.149999999999999 11.25L13.9 15.299999999999999L16.75 13.2L21.0 19.0Z" fill="url(#grass)"
+        stroke="#2c6a16" stroke-width=".5" stroke-linejoin="round" />
+
+    <path d="M2.5 4.5H21.5V19.5H2.5Z" fill="none" stroke="#2b323a" />
+</svg>

@@ -20,6 +20,8 @@ pub(crate) use windows_core::GUID;
 pub(crate) use windows_core::raw::{ComInterface, IUnknownVtbl, check};
 use windows_strings::{wide, wide_literal as w};
 
+use super::headers::newer_imports;
+
 pub(crate) type HRESULT = i32;
 pub(crate) type HSTRING = *mut c_void;
 pub(crate) type Result<T> = std::result::Result<T, HRESULT>;
@@ -186,19 +188,22 @@ pub(crate) struct TypeName {
     kind: i32,
 }
 
-#[link(name = "runtimeobject")]
-unsafe extern "system" {
-    fn WindowsCreateString(text: *const u16, length: u32, string: *mut HSTRING) -> HRESULT;
-    fn WindowsDeleteString(string: HSTRING) -> HRESULT;
-    fn WindowsGetStringRawBuffer(string: HSTRING, length: *mut u32) -> *const u16;
-    fn RoInitialize(init_type: i32) -> HRESULT;
-    fn RoUninitialize();
-    fn RoGetActivationFactory(
+// The Windows Runtime came with Windows 8.
+newer_imports! {
+    "runtimeobject" in "combase.dll" fn WindowsCreateString(text: *const u16, length: u32, string: *mut HSTRING) -> HRESULT =
+        super::headers::E_NOTIMPL;
+    "runtimeobject" in "combase.dll" fn WindowsDeleteString(string: HSTRING) -> HRESULT = super::headers::E_NOTIMPL;
+    "runtimeobject" in "combase.dll" fn WindowsGetStringRawBuffer(string: HSTRING, length: *mut u32) -> *const u16 =
+        std::ptr::null();
+    "runtimeobject" in "combase.dll" fn RoInitialize(init_type: i32) -> HRESULT = super::headers::E_NOTIMPL;
+    "runtimeobject" in "combase.dll" fn RoUninitialize();
+    "runtimeobject" in "combase.dll" fn RoGetActivationFactory(
         class: HSTRING,
         iid: *const GUID,
         factory: *mut *mut c_void,
-    ) -> HRESULT;
-    fn RoActivateInstance(class: HSTRING, instance: *mut *mut c_void) -> HRESULT;
+    ) -> HRESULT = super::headers::E_NOTIMPL;
+    "runtimeobject" in "combase.dll" fn RoActivateInstance(class: HSTRING, instance: *mut *mut c_void) -> HRESULT =
+        super::headers::E_NOTIMPL;
 }
 
 /// Keeps WinRT active on the XAML thread until its last interface is released.

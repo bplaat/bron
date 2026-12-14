@@ -17,10 +17,10 @@ use bwindow::WindowId;
 use imageview_core::edit::{Control, Tool};
 use windows_strings::{wide, wide_literal as w};
 
-use super::winrt::*;
-use super::winui::{
+use super::island::{
     IButtonBase, ITextBlock, IToggleButton, add_event, boxed_bool, escape_xml, find_name, load_xaml,
 };
+use super::winrt::*;
 use crate::AppEvent;
 
 // The largest size of an image side.

@@ -38,91 +38,91 @@ windows_app_sdk = "2.0"
 
 [[package.metadata.bundle.windows.file_types]]
 name = "Animated PNG Image"
-icon = 2
+icon = 100
 extensions = ["apng"]
 perceived_type = "image"
 
 [[package.metadata.bundle.windows.file_types]]
 name = "BMP Image"
-icon = 3
+icon = 101
 extensions = ["bmp", "dib"]
 perceived_type = "image"
 
 [[package.metadata.bundle.windows.file_types]]
 name = "GIF Image"
-icon = 4
+icon = 102
 extensions = ["gif"]
 perceived_type = "image"
 
 [[package.metadata.bundle.windows.file_types]]
 name = "Apple Icon"
-icon = 5
+icon = 103
 extensions = ["icns"]
 perceived_type = "image"
 
 [[package.metadata.bundle.windows.file_types]]
 name = "Icon"
-icon = 6
+icon = 104
 extensions = ["ico"]
 perceived_type = "image"
 
 [[package.metadata.bundle.windows.file_types]]
 name = "JPEG 2000 Image"
-icon = 7
+icon = 105
 extensions = ["j2c", "j2k", "jp2", "jpc"]
 perceived_type = "image"
 
 [[package.metadata.bundle.windows.file_types]]
 name = "JPEG Image"
-icon = 8
+icon = 106
 extensions = ["jfif", "jpe", "jpeg", "jpg"]
 perceived_type = "image"
 
 [[package.metadata.bundle.windows.file_types]]
 name = "Netpbm Image"
-icon = 9
+icon = 107
 extensions = ["pam", "pbm", "pgm", "pnm", "ppm"]
 perceived_type = "image"
 
 [[package.metadata.bundle.windows.file_types]]
 name = "PNG Image"
-icon = 10
+icon = 108
 extensions = ["png"]
 perceived_type = "image"
 
 [[package.metadata.bundle.windows.file_types]]
 name = "QOI Image"
-icon = 11
+icon = 109
 extensions = ["qoi"]
 perceived_type = "image"
 
 [[package.metadata.bundle.windows.file_types]]
 name = "SVG Image"
-icon = 12
+icon = 110
 extensions = ["svg", "svgz"]
 perceived_type = "image"
 
 [[package.metadata.bundle.windows.file_types]]
 name = "TGA Image"
-icon = 13
+icon = 111
 extensions = ["tga"]
 perceived_type = "image"
 
 [[package.metadata.bundle.windows.file_types]]
 name = "TIFF Image"
-icon = 14
+icon = 112
 extensions = ["tif", "tiff"]
 perceived_type = "image"
 
 [[package.metadata.bundle.windows.file_types]]
 name = "TinyVG Image"
-icon = 15
+icon = 113
 extensions = ["tvg"]
 perceived_type = "image"
 
 [[package.metadata.bundle.windows.file_types]]
 name = "WebP Image"
-icon = 16
+icon = 114
 extensions = ["webp"]
 perceived_type = "image"
 
@@ -147,6 +147,8 @@ imageview-core = { path = "../imageview-core", default-features = false }
 
 [target.'cfg(not(any(target_vendor = "apple", windows)))'.dependencies]
 glib-ffi = { path = "../../../lib/sys/glib-ffi" }
+
+[target.'cfg(any(not(any(target_vendor = "apple", windows)), target_vendor = "winxp", target_vendor = "win7"))'.dependencies]
 image = { path = "../../../lib/graphics/image" }
 
 [target.'cfg(target_os = "macos")'.dependencies]

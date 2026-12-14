@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24">
+    <defs>
+        <linearGradient id="metal" x1="0" y1="0" x2="1" y2="1">
+            <stop stop-color="#f4f6f8" />
+            <stop offset="1" stop-color="#97a3b0" />
+        </linearGradient>
+        <linearGradient id="dark" x1="0" y1="0" x2="1" y2="1">
+            <stop stop-color="#6d7782" />
+            <stop offset="1" stop-color="#2b323a" />
+        </linearGradient>
+        <linearGradient id="lens" x1="0" y1="0" x2="0" y2="1">
+            <stop stop-color="#ffffff" />
+            <stop offset="1" stop-color="#8ccaf2" />
+        </linearGradient>
+    </defs>
+    <path d="M14.5 14.5L20.5 20.5" stroke="#1b2026" stroke-width="5" stroke-linecap="round" />
+    <path d="M14.5 14.5L20.5 20.5" stroke="url(#dark)" stroke-width="3" stroke-linecap="round" />
+    <circle cx="9.5" cy="9.5" r="7" fill="url(#metal)" stroke="#5d6976" />
+    <circle cx="9.5" cy="9.5" r="5.25" fill="url(#lens)" stroke="#3d6f99" stroke-width=".75" />
+    <path d="M6 7.75C6.6 6.1 8 5.1 9.75 5" stroke="#ffffff" stroke-width="1.2" stroke-linecap="round" opacity=".9" />
+    <path d="M6.5 9.5H12.5" stroke="#1a5fc0" stroke-width="2.4" stroke-linecap="round" />
+</svg>

@@ -51,11 +51,15 @@ pub(crate) fn ask_save(window: &Window, request: &SaveRequest<'_>) -> Option<Sav
         dialog = dialog.directory(directory);
     }
     let path = dialog.save_file()?;
-    let options = options?;
+    // The Save As dialog of Windows XP has no room for the options, the file keeps its quality
+    // and natural size there.
+    let (quality, scale) = options.map_or((request.quality, 1.0), |options| {
+        (options.quality(), options.scale())
+    });
     Some(SaveChoice {
         path,
-        quality: options.quality(),
-        scale: options.scale(),
+        quality,
+        scale,
     })
 }
 

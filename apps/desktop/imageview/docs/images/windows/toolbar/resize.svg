@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24">
+    <defs>
+        <linearGradient id="green" x1="0" y1="0" x2="0" y2="1">
+            <stop stop-color="#b8f08a" />
+            <stop offset="1" stop-color="#2f9a1c" />
+        </linearGradient>
+        <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+            <stop stop-color="#d9f0ff" />
+            <stop offset="1" stop-color="#6cb4ec" />
+        </linearGradient>
+        <linearGradient id="grass" x1="0" y1="0" x2="0" y2="1">
+            <stop stop-color="#9ddc62" />
+            <stop offset="1" stop-color="#3e8f22" />
+        </linearGradient>
+    </defs>
+    <path d="M7.5 2.5H21.5V16.5H7.5Z" fill="#f1f6fc" stroke="#0c3f8f" stroke-dasharray="2 1" />
+
+    <path d="M2.5 12.5H11.5V21.5H2.5Z" fill="url(#sky)" stroke="#3a78b0" />
+    <circle cx="9.0" cy="15.0" r="1.25" fill="#fff2a0" stroke="#e0a020" stroke-width=".5" />
+    <path d="M3.0 21.0L5.65 16.55L7.8999999999999995 18.98L9.25 17.72L11.0 21.0Z" fill="url(#grass)" stroke="#2c6a16"
+        stroke-width=".5" stroke-linejoin="round" />
+
+    <path d="M10 14L18 6M13 5.5H18.5V11" stroke="#1f6a12" stroke-width="3.4" stroke-linecap="round"
+        stroke-linejoin="round" fill="none" />
+    <path d="M10 14L18 6M13 5.5H18.5V11" stroke="url(#green)" stroke-width="1.8" stroke-linecap="round"
+        stroke-linejoin="round" fill="none" />
+</svg>

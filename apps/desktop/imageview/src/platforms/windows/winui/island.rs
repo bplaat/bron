@@ -19,14 +19,15 @@ use std::sync::OnceLock;
 use imageview_core::{MAXIMUM_MAGNIFICATION, MINIMUM_MAGNIFICATION};
 use windows_strings::{wide, wide_literal as w};
 
-#[cfg(feature = "edit")]
-pub(crate) use self::edit::Mark;
+use super::super::icon::icon_pixels;
+use super::Panel;
 use super::composition::{MediaVisual, Surface};
+#[cfg(feature = "edit")]
+use super::edit;
+#[cfg(feature = "edit")]
+pub(crate) use super::edit::Mark;
 use super::headers::*;
 use super::winrt::*;
-
-#[cfg(feature = "edit")]
-mod edit;
 
 /// The height of the header bar, the tall caption buttons of the window fill it.
 pub(crate) const HEADER_HEIGHT: f64 = 48.0;
@@ -93,11 +94,11 @@ const CONTENT_SCALE: f64 = MINIMUM_MAGNIFICATION / MIN_ZOOM_FACTOR;
 const MAX_ZOOM_FACTOR: f64 = MAXIMUM_MAGNIFICATION / CONTENT_SCALE;
 
 // Where the buttons start, after the app icon.
-const BUTTONS_LEFT: f64 = 44.0;
+pub(super) const BUTTONS_LEFT: f64 = 44.0;
 // The space between the last buttons and the caption buttons.
-const END_GAP: f64 = 8.0;
+pub(super) const END_GAP: f64 = 8.0;
 // The space between groups of buttons.
-const GROUP_SPACING: f64 = 8.0;
+pub(super) const GROUP_SPACING: f64 = 8.0;
 
 /// The narrowest header bar that fits the icon, the sidebar and navigation buttons, a trimmed
 /// title area, the zoom, Info and Edit buttons and the tall caption buttons, so they never overlap.
@@ -122,13 +123,13 @@ pub(crate) const MIN_WIDTH: f64 = BUTTONS_LEFT
 // app icon and navigation buttons, the centered title and the zoom and Edit buttons before the
 // caption buttons, or the edit groups and the Done button, above a scroll viewer that zooms and
 // pans the media over a checkerboard.
-const XAML: &str = include_str!("winui/winui.xaml");
+const XAML: &str = include_str!("xaml/winui.xaml");
 
 // The XAML of the edit controls, empty in a build without editing.
 #[cfg(feature = "edit")]
 macro_rules! edit_xaml {
     ($file:literal) => {
-        include_str!(concat!("winui/", $file))
+        include_str!(concat!("xaml/", $file))
     };
 }
 #[cfg(not(feature = "edit"))]
@@ -206,10 +207,28 @@ impl StartError {
 
 /// Loads the Windows App Runtime and starts XAML on this thread, or explains why it can not
 /// and exits.
+#[cfg(not(any(target_vendor = "winxp", target_vendor = "win7")))]
 pub(crate) fn init() {
     if let Err(error) = start() {
         error.show(null_mut());
         std::process::exit(1);
+    }
+}
+
+/// Loads the Windows App Runtime and starts XAML on this thread, returns whether it could. The
+/// `winxp` and `win7` targets show the classic view without it.
+#[cfg(any(target_vendor = "winxp", target_vendor = "win7"))]
+pub(crate) fn init() -> bool {
+    match start() {
+        Ok(()) => true,
+        Err(StartError::Failed(component, result)) => {
+            eprintln!(
+                "Could not create the WinUI {component} (0x{:08x})",
+                result as u32
+            );
+            false
+        }
+        Err(StartError::Missing | StartError::Unsupported) => false,
     }
 }
 
@@ -425,13 +444,6 @@ impl Bitmap {
         self.size
     }
 
-    /// Replaces the pixels, which are as many as the bitmap has.
-    pub(crate) fn write(&self, pixels: &[u8]) {
-        let length = self.size.0 as usize * self.size.1 as usize * 4;
-        assert_eq!(pixels.len(), length, "bitmap pixels have the wrong size");
-        self.update(|buffer| buffer.copy_from_slice(pixels));
-    }
-
     /// Convert canvas pixels directly into the WinUI buffer without a second full-size image.
     pub(crate) fn write_rgba(&self, pixels: &[u8]) {
         let length = self.size.0 as usize * self.size.1 as usize * 4;
@@ -481,72 +493,10 @@ pub(crate) fn premultiplied_bgra(target: &mut [u8], rgba: &[u8]) {
 
 // The icon of the executable as a bitmap of `size` pixels.
 fn app_icon(size: i32) -> Option<Bitmap> {
-    let pixels = icon_pixels(size)?;
+    let pixels = icon_pixels(1, size)?;
     let bitmap = Bitmap::new(size as u32, size as u32)?;
-    bitmap.write(&pixels);
+    bitmap.write_rgba(&pixels);
     Some(bitmap)
-}
-
-// The premultiplied BGRA pixels of the executable icon, which the resource compiler stores as
-// resource 1, at `size` pixels.
-fn icon_pixels(size: i32) -> Option<Vec<u8>> {
-    // SAFETY: The icon and its bitmaps are freed after their pixels are copied.
-    unsafe {
-        let icon = LoadImageW(
-            GetModuleHandleW(null()),
-            std::ptr::without_provenance(1),
-            IMAGE_ICON,
-            size,
-            size,
-            0,
-        );
-        if icon.is_null() {
-            return None;
-        }
-        let mut info = std::mem::zeroed::<ICONINFO>();
-        let found = GetIconInfo(icon, &mut info) != 0;
-        DestroyIcon(icon);
-        if !found {
-            return None;
-        }
-        let mut header = BITMAPINFOHEADER {
-            biSize: size_of::<BITMAPINFOHEADER>() as u32,
-            biWidth: size,
-            biHeight: -size,
-            biPlanes: 1,
-            biBitCount: 32,
-            biCompression: 0,
-            biSizeImage: 0,
-            biXPelsPerMeter: 0,
-            biYPelsPerMeter: 0,
-            biClrUsed: 0,
-            biClrImportant: 0,
-        };
-        let mut pixels = vec![0u8; (size * size * 4) as usize];
-        let hdc = GetDC(null_mut());
-        let lines = GetDIBits(
-            hdc,
-            info.hbmColor,
-            0,
-            size as u32,
-            pixels.as_mut_ptr().cast(),
-            &mut header,
-            DIB_RGB_COLORS,
-        );
-        ReleaseDC(null_mut(), hdc);
-        DeleteObject(info.hbmColor);
-        DeleteObject(info.hbmMask);
-        if lines != size {
-            return None;
-        }
-        for pixel in pixels.as_chunks_mut::<4>().0 {
-            let alpha = u16::from(pixel[3]);
-            for channel in &mut pixel[..3] {
-                *channel = (u16::from(*channel) * alpha / 255) as u8;
-            }
-        }
-        Some(pixels)
-    }
 }
 
 /// Boxes a property value and queries its IReference interface.
@@ -566,11 +516,11 @@ fn boxed(iid: &GUID, create: impl FnOnce(&ComPtr, *mut *mut c_void) -> HRESULT) 
 pub(crate) struct Island {
     source: ComPtr,
     bridge: ComPtr,
-    root: ComPtr,
+    pub(super) root: ComPtr,
     title: ComPtr,
     subtitle: ComPtr,
     heading: ComPtr,
-    title_bar: ComPtr,
+    pub(super) title_bar: ComPtr,
     scroller: ComPtr,
     media: ComPtr,
     media_visual: MediaVisual,
@@ -578,10 +528,10 @@ pub(crate) struct Island {
     spinner: ComPtr,
     // The panels beside the image, their contents and the buttons that open them.
     panels: [PanelElements; 2],
-    regions: Rc<Regions>,
+    pub(super) regions: Rc<Regions>,
     // The edit controls, the overlay of the crop rectangle or selection and the tool card.
     #[cfg(feature = "edit")]
-    edit: edit::EditElements,
+    pub(super) edit: edit::EditElements,
     // A view change asked for before the scroll viewer was laid out, which it would ignore.
     pending: Rc<Cell<Option<View>>>,
     // Whether the window draws the Mica backdrop itself, under the transparent island.
@@ -589,15 +539,6 @@ pub(crate) struct Island {
     // The composition target statics and the registration of the rendered frame handler,
     // until the first frame is rendered.
     rendered: Cell<Option<(ComPtr, i64)>>,
-}
-
-/// A panel beside the image.
-#[derive(Clone, Copy)]
-pub(crate) enum Panel {
-    /// The sidebar with the pages of a file with several.
-    Pages,
-    /// The inspector with the information about the image.
-    Info,
 }
 
 // The elements of a panel: the panel, the border that holds its content and its toggle button.
@@ -608,20 +549,20 @@ struct PanelElements {
 }
 
 // The button groups in the header bar, which take clicks instead of dragging the window.
-struct Regions {
+pub(super) struct Regions {
     non_client: ComPtr,
     title_bar: ComPtr,
-    start: ComPtr,
-    end: ComPtr,
+    pub(super) start: ComPtr,
+    pub(super) end: ComPtr,
     // The edit groups, some of which move to the More menu while editing.
     #[cfg(feature = "edit")]
-    edit: edit::EditRegions,
+    pub(super) edit: edit::EditRegions,
     // The width and header bar height in physical pixels and the scale.
-    size: Cell<(i32, i32, f64)>,
+    pub(super) size: Cell<(i32, i32, f64)>,
 }
 
 // The width of an element in logical pixels.
-fn actual_width(element: &ComPtr) -> f64 {
+pub(super) fn actual_width(element: &ComPtr) -> f64 {
     let mut width = 0.0;
     // SAFETY: The caller supplies an IFrameworkElement on this XAML thread.
     unsafe { call!(element, IFrameworkElement::GetActualWidth, &mut width) };
@@ -629,7 +570,7 @@ fn actual_width(element: &ComPtr) -> f64 {
 }
 
 impl Regions {
-    fn update(&self) {
+    pub(super) fn update(&self) {
         let (width, height, scale) = self.size.get();
         if width == 0 {
             return;
@@ -1468,7 +1409,11 @@ impl Island {
         scroll_offsets(&self.scroller)
     }
 
-    #[cfg(all(test, feature = "edit"))]
+    #[cfg(all(
+        test,
+        feature = "edit",
+        not(any(target_vendor = "winxp", target_vendor = "win7"))
+    ))]
     pub(super) fn scrollable_size(&self) -> (f64, f64) {
         let (mut width, mut height) = (0.0, 0.0);
         // SAFETY: The island retains its IScrollViewer and both outputs are writable.

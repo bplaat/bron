@@ -140,7 +140,6 @@ unsafe extern "system" {
     pub(crate) fn InvalidateRect(hwnd: HWND, rect: *const RECT, erase: BOOL) -> BOOL;
     pub(crate) fn SetTimer(hwnd: HWND, id: usize, elapse: u32, function: *const c_void) -> usize;
     pub(crate) fn KillTimer(hwnd: HWND, id: usize) -> BOOL;
-    pub(crate) fn GetDpiForWindow(hwnd: HWND) -> u32;
     pub(crate) fn LoadCursorW(instance: *mut c_void, name: *const u16) -> *mut c_void;
     pub(crate) fn GetWindowTextW(hwnd: HWND, text: *mut u16, max: i32) -> i32;
     pub(crate) fn GetWindowTextLengthW(hwnd: HWND) -> i32;
@@ -174,8 +173,8 @@ unsafe extern "system" {
 /// Any stored pointer or window procedure must remain valid while installed.
 pub(crate) unsafe fn SetWindowLong(hwnd: HWND, index: i32, value: isize) -> isize {
     cfg_select! {
-        // SAFETY: The caller guarantees valid arguments; Win32 uses LONG for pointers on 32-bit.
         target_pointer_width = "32" => {
+            // SAFETY: The caller guarantees valid arguments; Win32 uses LONG for pointers on 32-bit.
             (unsafe { SetWindowLongW(hwnd, index, value as i32) }) as isize
         }
         // SAFETY: The caller guarantees the SetWindowLongPtrW contract.
@@ -198,8 +197,8 @@ pub(crate) unsafe fn GetWindowLong(hwnd: HWND, index: i32) -> isize {
 /// The handle, index, and value must satisfy the Win32 SetClassLongPtrW contract.
 pub(crate) unsafe fn SetClassLong(hwnd: HWND, index: i32, value: isize) -> usize {
     cfg_select! {
-        // SAFETY: The caller guarantees valid arguments; Win32 uses LONG for pointers on 32-bit.
         target_pointer_width = "32" => {
+            // SAFETY: The caller guarantees valid arguments; Win32 uses LONG for pointers on 32-bit.
             (unsafe { SetClassLongW(hwnd, index, value as i32) }) as usize
         }
         // SAFETY: The caller guarantees the SetClassLongPtrW contract.
@@ -223,15 +222,87 @@ unsafe extern "system" {
     ) -> i32;
 }
 
-#[link(name = "dwmapi")]
-unsafe extern "system" {
-    pub(crate) fn DwmExtendFrameIntoClientArea(hwnd: HWND, margins: *const MARGINS) -> i32;
-    pub(crate) fn DwmSetWindowAttribute(
+/// Declares system functions newer than Windows XP, which the normal Windows targets import from
+/// an import library and the `winxp` and `win7` targets load once at runtime from a DLL,
+/// returning the fallback without them, or nothing for functions without a result.
+macro_rules! newer_imports {
+    ($($module:literal in $dll:literal fn $name:ident($($arg:ident: $type:ty),* $(,)?) $(-> $ret:ty)? $(= $fallback:expr)?;)*) => {
+        $(
+            #[cfg(not(any(target_vendor = "winxp", target_vendor = "win7")))]
+            #[link(name = $module)]
+            unsafe extern "system" {
+                pub(crate) fn $name($($arg: $type),*) $(-> $ret)?;
+            }
+
+            /// # Safety
+            /// The arguments must satisfy the contract of the system function.
+            #[cfg(any(target_vendor = "winxp", target_vendor = "win7"))]
+            #[allow(non_snake_case, clippy::too_many_arguments, reason = "the system function takes them")]
+            pub(crate) unsafe fn $name($($arg: $type),*) $(-> $ret)? {
+                type Function = unsafe extern "system" fn($($type),*) $(-> $ret)?;
+                static FUNCTION: std::sync::OnceLock<usize> = std::sync::OnceLock::new();
+                let address = *FUNCTION.get_or_init(|| {
+                    // SAFETY: The names are null-terminated, a loaded DLL stays loaded.
+                    unsafe {
+                        let module = $crate::platforms::windows::headers::LoadLibraryW(
+                            ::windows_strings::w!($dll).as_ptr(),
+                        );
+                        if module.is_null() {
+                            return 0;
+                        }
+                        $crate::platforms::windows::headers::GetProcAddress(
+                            module,
+                            concat!(stringify!($name), "\0").as_ptr().cast(),
+                        ) as usize
+                    }
+                });
+                if address == 0 {
+                    return $($fallback)?;
+                }
+                // SAFETY: The function has this signature, the caller upholds its contract.
+                unsafe { std::mem::transmute::<usize, Function>(address)($($arg),*) }
+            }
+        )*
+    };
+}
+pub(crate) use newer_imports;
+
+newer_imports! {
+    "user32" in "user32.dll" fn GetDpiForWindow(hwnd: HWND) -> u32 = system_dpi(hwnd);
+    "kernel32" in "kernel32.dll" fn GetCurrentPackageFullName(length: *mut u32, name: *mut u16) -> i32 =
+        APPMODEL_ERROR_NO_PACKAGE;
+    "dwmapi" in "dwmapi.dll" fn DwmExtendFrameIntoClientArea(hwnd: HWND, margins: *const MARGINS) -> i32 =
+        E_NOTIMPL;
+    "dwmapi" in "dwmapi.dll" fn DwmSetWindowAttribute(
         hwnd: HWND,
         attribute: u32,
         value: *const c_void,
         size: u32,
-    ) -> i32;
+    ) -> i32 = E_NOTIMPL;
+}
+
+pub(crate) const E_NOTIMPL: i32 = 0x8000_4001_u32 as i32;
+#[cfg(any(target_vendor = "winxp", target_vendor = "win7"))]
+const APPMODEL_ERROR_NO_PACKAGE: i32 = 15700;
+
+// The DPI of the screen before Windows 10 had one for each window.
+#[cfg(any(target_vendor = "winxp", target_vendor = "win7"))]
+fn system_dpi(hwnd: HWND) -> u32 {
+    const LOGPIXELSX: i32 = 88;
+    #[link(name = "gdi32")]
+    unsafe extern "system" {
+        fn GetDeviceCaps(hdc: *mut c_void, index: i32) -> i32;
+    }
+    // SAFETY: The device context is released again.
+    unsafe {
+        let hdc = GetDC(hwnd);
+        if hdc.is_null() {
+            return 96;
+        }
+        let dpi = GetDeviceCaps(hdc, LOGPIXELSX);
+        ReleaseDC(hwnd, hdc);
+        dpi.max(96) as u32
+    }
 }
 
 #[link(name = "kernel32")]
@@ -245,7 +316,6 @@ unsafe extern "system" {
     pub(crate) fn GlobalUnlock(memory: *mut c_void) -> BOOL;
     pub(crate) fn GlobalFree(memory: *mut c_void) -> *mut c_void;
     pub(crate) fn HeapFree(heap: *mut c_void, flags: u32, memory: *mut c_void) -> BOOL;
-    pub(crate) fn GetCurrentPackageFullName(length: *mut u32, name: *mut u16) -> i32;
 }
 
 pub(crate) type SUBCLASSPROC =

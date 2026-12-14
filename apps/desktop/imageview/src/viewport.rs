@@ -10,8 +10,10 @@
 
 use std::time::{Duration, Instant};
 
-#[cfg(not(windows))]
+#[cfg(any(not(windows), target_vendor = "winxp", target_vendor = "win7"))]
 use bcanvas::CanvasRenderingContext2d;
+#[cfg(any(target_vendor = "winxp", target_vendor = "win7"))]
+use imageview_core::draw_checkerboard;
 #[cfg(not(any(target_os = "macos", windows)))]
 use imageview_core::draw_checkerboard_clipped;
 use imageview_core::{
@@ -311,6 +313,22 @@ impl Viewport {
         self.draw_media(context, self.origin((0.0, 0.0)));
     }
 
+    /// Draws the checkerboard and the shown media of the visible area, with the crop rectangle or
+    /// selection over it, for a platform that draws the visible area again when it scrolls.
+    #[cfg(any(target_vendor = "winxp", target_vendor = "win7"))]
+    pub(crate) fn paint_visible(&self, context: &mut CanvasRenderingContext2d<'_>, dark: bool) {
+        draw_checkerboard(context, context.width(), context.height(), dark);
+        self.draw_media(context, self.origin(self.scroll));
+        #[cfg(feature = "edit")]
+        self.paint_marks(context);
+    }
+
+    /// How much the media is magnified.
+    #[cfg(any(target_vendor = "winxp", target_vendor = "win7"))]
+    pub(crate) const fn magnification(&self) -> f64 {
+        self.magnification
+    }
+
     // Where the media is drawn in a canvas scrolled to a position.
     fn origin(&self, scroll: (f64, f64)) -> (f64, f64) {
         (
@@ -320,7 +338,7 @@ impl Viewport {
     }
 
     // Draws the shown media at its magnified size from an origin.
-    #[cfg(not(windows))]
+    #[cfg(any(not(windows), target_vendor = "winxp", target_vendor = "win7"))]
     fn draw_media(&self, context: &mut CanvasRenderingContext2d<'_>, origin: (f64, f64)) {
         let (renderer, frame) = self.drawn();
         let (width, height) = self.content();

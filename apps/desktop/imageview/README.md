@@ -66,11 +66,32 @@ cargo build -p imageview --no-default-features
   registered by the MSIX package
 - Native file icons for each image format, with editable [SVG sources](docs/images/windows/file-types/)
   and artwork for small icons, registered by the MSIX package for Details and other icon views;
-  the compressed ICO assets live in `meta/windows/file-types/`
+  the ICO assets live in `meta/windows/file-types/`
 - Light and dark themes, also for the scroll bars and caption buttons
 - The edit controls in the header bar, with the controls of a tool in a card over the image and
   the Filters in a menu flyout. Save As uses the file types of the dialog for the format and adds
   combo boxes for the JPEG quality and size
+
+### Windows XP, Vista, 7 and 8
+
+The `winxp` and `win7` targets load the Windows App SDK at runtime and use the WinUI window
+where it is installed, and else a classic window of Win32 common controls that follows the
+visual style of each Windows version:
+
+- A toolbar with the groups of the header bars of the other views and dividers between them,
+  Done last while editing, with icons at the size of the display scale from their ICO files,
+  see below, tooltips, and the Filters in a dropdown menu; disabled buttons get faded gray icons
+- A status bar with the image size, the page and the magnification, and a marquee progress bar
+  while an image loads or an edit is applied
+- A canvas sunken into the window with classic scroll bars that zooms with Control and the wheel
+  around the pointer and pans by dragging, drawn with Direct2D, or GDI+ on Windows XP
+- The pages in a thumbnail list view and the information in a grouped report list view
+- The controls of a tool in a small tool window below its button, with trackbars, number fields
+  with arrows, dropdown lists and checkboxes, that moves along with the window and keeps its
+  caption active. Alerts are task dialogs, message boxes on Windows XP, whose Save As dialog
+  saves with the default JPEG quality and natural size
+- On Windows XP, which has no preview pane, the shell extension makes the Explorer thumbnails as
+  an image extractor, and recent images go to the Recent Documents
 
 ### Linux
 
@@ -92,10 +113,17 @@ cargo build -p imageview --no-default-features
 
 The MSIX package registers custom file icons for each supported image format with editable
 [SVG sources](docs/images/windows/file-types/) and shared document bases.
-The ICO files are embedded in the Windows executable and referenced by resource ID in the MSIX manifest.
+The ICO files are embedded in the Windows executable as resources 100 and on and referenced by resource ID in the
+MSIX manifest.
 ICO sizes 16, 20, 24, 32, 40, and 48 px use the `.small.svg` artwork;
 sizes 64, 96, 128, and 256 px use the regular `.svg` artwork.
-The PNG images embedded in `meta/windows/file-types/` ICO assets are losslessly optimized.
+The 256 px image is a losslessly optimized PNG image, the smaller sizes are 32-bit BMP images, which Windows XP reads.
+
+The toolbar of the classic view on Windows XP, Vista, 7 and 8 uses the icons in `meta/windows/toolbar/`, baked from
+their [SVG sources](docs/images/windows/toolbar/) at the 24 px toolbar size of 100, 125, 150 and 200% display
+scales: 24, 30, 36 and 48 px, as 32-bit BMP images, embedded in the executable as resources 200 and on. They follow
+the toolbar style of Windows XP that also fits Windows Vista and 7: front-facing, lit from the upper left, rich
+gradients with a darker outline and no drop shadow.
 
 ## macOS Entitlements
 

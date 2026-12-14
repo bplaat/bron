@@ -299,7 +299,8 @@ impl App {
         let media = pages
             .as_ref()
             .map(|pages| pages.pages[pages.largest].clone());
-        let size = content_size(media.as_ref());
+        let media_size = media.as_ref().map(Media::size);
+        let size = content_size(media_size);
         let window = WindowBuilder::new()
             .title(title(&path, media.as_ref(), false))
             .size(size)
@@ -314,9 +315,10 @@ impl App {
         let mut window = window;
         let view = MediaView::new(&window, media, self.theme);
         #[cfg(windows)]
-        // WinUI extends content into the title bar, changing the native client rectangle.
+        // WinUI extends content into the title bar, changing the native client rectangle, the
+        // classic view knows the room of its toolbar and status bar once it is made.
         {
-            window.set_size(size);
+            window.set_size(content_size(media_size));
             view.zoom_to_fit();
         }
         self.active = Some(window.id());
@@ -376,7 +378,7 @@ impl App {
                     window.opening = None;
                     window.version = load.version;
                     // The window opened with the loading size gets the size of its media.
-                    let size = content_size(Some(&pages.pages[pages.largest]));
+                    let size = content_size(Some(pages.pages[pages.largest].size()));
                     #[cfg(target_os = "macos")]
                     window.view.resize_window(size);
                     #[cfg(not(target_os = "macos"))]
@@ -680,16 +682,22 @@ impl App {
     }
 }
 
-// The content size a window opens with for media, or while the media loads.
-fn content_size(media: Option<&Media>) -> LogicalSize {
-    let (width, height) = media.map_or(LOADING_SIZE, |media| {
-        let (width, height) = media.size();
+// The content size a window opens with for media of a natural size, or while the media loads.
+fn content_size(media_size: Option<(f64, f64)>) -> LogicalSize {
+    let (width, height) = media_size.map_or(LOADING_SIZE, |(width, height)| {
         preferred_content_size(width, height)
     });
     #[cfg(target_os = "macos")]
     let width = width.max(MINIMUM_TOOLBAR_WIDTH);
+    // The room the view takes around the media
     #[cfg(windows)]
-    let height = height + f64::from(platforms::CONTENT_HEADER_HEIGHT);
+    let (width, height) = {
+        let (chrome_width, chrome_height) = platforms::content_chrome();
+        (
+            width + f64::from(chrome_width),
+            height + f64::from(chrome_height),
+        )
+    };
     LogicalSize::new(
         (width as f32).max(platforms::MIN_SIZE.0),
         (height as f32).max(platforms::MIN_SIZE.1),
@@ -841,16 +849,17 @@ mod tests {
 
     #[cfg(windows)]
     #[test]
-    fn window_size_reserves_the_header_above_the_image() {
+    fn window_size_reserves_the_room_around_the_image() {
         let bytes =
             fs::read(Path::new(env!("CARGO_MANIFEST_DIR")).join("examples/dice.png")).unwrap();
         let media = imageview_core::decode_media(&bytes).unwrap();
-        let size = content_size(Some(&media));
-        assert_eq!(size.width, 800.0);
-        assert_eq!(size.height, 600.0 + platforms::CONTENT_HEADER_HEIGHT);
+        let (chrome_width, chrome_height) = platforms::content_chrome();
+        let size = content_size(Some(media.size()));
+        assert_eq!(size.width, 800.0 + chrome_width);
+        assert_eq!(size.height, 600.0 + chrome_height);
         assert_eq!(
             content_size(None).height,
-            LOADING_SIZE.1 as f32 + platforms::CONTENT_HEADER_HEIGHT
+            LOADING_SIZE.1 as f32 + chrome_height
         );
     }
 
