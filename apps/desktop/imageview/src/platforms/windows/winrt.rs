@@ -347,7 +347,7 @@ pub(super) struct IInspectableVtbl {
     GetTrustLevel: GetTrustLevelFn,
 }
 
-// Returns `this` for the given interfaces, which every object here also is agile for.
+// Event handlers can capture UI-thread state. Only immutable color references are agile.
 unsafe fn query_interface(
     this: *mut c_void,
     iid: *const GUID,
@@ -358,7 +358,7 @@ unsafe fn query_interface(
     // SAFETY: COM passes a valid interface id and out pointer.
     unsafe {
         let iid = &*iid;
-        if *iid == IID_IUNKNOWN || *iid == IID_IAGILE_OBJECT || interfaces.contains(iid) {
+        if *iid == IID_IUNKNOWN || interfaces.contains(iid) {
             add_ref(this);
             *object = this;
             S_OK
@@ -544,7 +544,7 @@ unsafe extern "system" fn color_reference_query_interface(
             this,
             iid,
             object,
-            &[IID_IINSPECTABLE, IID_IREFERENCE_COLOR],
+            &[IID_IINSPECTABLE, IID_IREFERENCE_COLOR, IID_IAGILE_OBJECT],
             color_reference_add_ref,
         )
     }
@@ -874,6 +874,23 @@ mod tests {
     use std::rc::Rc;
 
     use super::*;
+
+    #[test]
+    fn only_color_references_are_agile() {
+        let handler = event_handler(IID_ROUTED_EVENT_HANDLER, |_, _| {});
+        assert!(matches!(
+            handler.query_iid(&IID_IAGILE_OBJECT),
+            Err(E_NOINTERFACE)
+        ));
+        assert!(handler.query_iid(&IID_ROUTED_EVENT_HANDLER).is_ok());
+        let color = color_reference(Color {
+            a: 255,
+            r: 0,
+            g: 0,
+            b: 0,
+        });
+        assert!(color.query_iid(&IID_IAGILE_OBJECT).is_ok());
+    }
 
     #[test]
     fn callback_borrows_arguments_without_changing_refcounts() {
