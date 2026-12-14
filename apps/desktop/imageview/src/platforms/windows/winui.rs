@@ -34,25 +34,35 @@ pub(crate) const HEADER_HEIGHT: f64 = 48.0;
 pub(crate) const SIDEBAR_WIDTH: f64 = 168.0;
 pub(crate) const INSPECTOR_WIDTH: f64 = 260.0;
 
+struct Runtime {
+    // Fields drop in order after the dispatcher drains.
+    _application: ComPtr,
+    manager: ComPtr,
+    dispatcher: ComPtr,
+    _apartment: WinRtApartment,
+}
+
 thread_local! {
-    static RUNTIME: RefCell<Option<(ComPtr, ComPtr, ComPtr)>> = const { RefCell::new(None) };
+    static RUNTIME: RefCell<Option<Runtime>> = const { RefCell::new(None) };
 }
 
 /// Finish XAML work before the event loop uninitializes COM.
 pub(crate) fn shutdown() {
-    let runtime = RUNTIME.with_borrow_mut(Option::take);
-    if let Some((dispatcher, manager, application)) = runtime {
-        if let Ok(closable) = manager.query_iid(&IID_ICLOSABLE) {
+    drop(RUNTIME.with_borrow_mut(Option::take));
+}
+
+impl Drop for Runtime {
+    fn drop(&mut self) {
+        if let Ok(closable) = self.manager.query_iid(&IID_ICLOSABLE) {
             // SAFETY: The XAML manager was queried for IClosable on its owning thread.
             unsafe { call!(closable, IClosable::Close) };
         }
         let iid = GUID::from_u128(0x4c68ee2a_1cb1_5591_a3a2_9b590b8f8b9a);
-        if let Ok(controller) = dispatcher.query_iid(&iid) {
+        if let Ok(controller) = self.dispatcher.query_iid(&iid) {
             // SAFETY: The controller was queried on its owning thread. Shutting it down
             // drains the queue, including the asynchronous XAML shutdown.
             unsafe { call!(controller, IDispatcherQueueController2::ShutdownQueue) };
         }
-        drop((application, manager, dispatcher));
     }
 }
 
@@ -204,10 +214,11 @@ pub(crate) fn init() {
 }
 
 fn start() -> std::result::Result<(), StartError> {
+    let failed = |component| move |result| StartError::Failed(component, result);
+    let apartment = WinRtApartment::new().map_err(failed("Windows Runtime"))?;
     if !is_packaged() {
         add_framework()?;
     }
-    let failed = |component| move |result| StartError::Failed(component, result);
     // XAML runs on the dispatcher queue of this thread, and keeps running while windows come
     // and go when the thread keeps its XAML manager. Shut both down before COM uninitializes.
     // SAFETY: The factory IID selects the dispatcher statics for this thread.
@@ -255,7 +266,14 @@ fn start() -> std::result::Result<(), StartError> {
         ))
     }
     .map_err(failed("controls resources"))?;
-    RUNTIME.with_borrow_mut(|runtime| *runtime = Some((dispatcher, manager, application)));
+    RUNTIME.with_borrow_mut(|runtime| {
+        *runtime = Some(Runtime {
+            dispatcher,
+            manager,
+            _application: application,
+            _apartment: apartment,
+        });
+    });
     Ok(())
 }
 

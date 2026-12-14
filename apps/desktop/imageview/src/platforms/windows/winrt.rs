@@ -191,12 +191,33 @@ unsafe extern "system" {
     fn WindowsCreateString(text: *const u16, length: u32, string: *mut HSTRING) -> HRESULT;
     fn WindowsDeleteString(string: HSTRING) -> HRESULT;
     fn WindowsGetStringRawBuffer(string: HSTRING, length: *mut u32) -> *const u16;
+    fn RoInitialize(init_type: i32) -> HRESULT;
+    fn RoUninitialize();
     fn RoGetActivationFactory(
         class: HSTRING,
         iid: *const GUID,
         factory: *mut *mut c_void,
     ) -> HRESULT;
     fn RoActivateInstance(class: HSTRING, instance: *mut *mut c_void) -> HRESULT;
+}
+
+/// Keeps WinRT active on the XAML thread until its last interface is released.
+pub(crate) struct WinRtApartment(std::marker::PhantomData<*mut ()>);
+
+impl WinRtApartment {
+    pub(crate) fn new() -> Result<Self> {
+        const RO_INIT_SINGLETHREADED: i32 = 0;
+        // SAFETY: The event loop initialized this UI thread as an STA.
+        check(unsafe { RoInitialize(RO_INIT_SINGLETHREADED) })?;
+        Ok(Self(std::marker::PhantomData))
+    }
+}
+
+impl Drop for WinRtApartment {
+    fn drop(&mut self) {
+        // SAFETY: This guard owns one successful call on this thread.
+        unsafe { RoUninitialize() };
+    }
 }
 
 /// Declares a partial COM interface, with its inherited vtable first.
