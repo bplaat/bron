@@ -14,7 +14,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use objc2::rc::{Retained, autoreleasepool};
-use objc2::runtime::AnyObject;
+use objc2::runtime::{AnyObject, Bool};
 use objc2::{Encode, Encoding, class, msg_send};
 use objc2_core_foundation::{CFRetained, CFString};
 
@@ -179,10 +179,10 @@ impl Handle {
         autoreleasepool(|_| {
             let mut error: *mut AnyObject = ptr::null_mut();
             // SAFETY: this is a live IOUSBHostDevice and arguments match the SDK declaration.
-            let success: bool = unsafe {
-                msg_send![&self.object, configureWithValue:usize::from(configuration), matchInterfaces:true, error:(&mut error as *mut *mut AnyObject).cast::<c_void>()]
+            let success: Bool = unsafe {
+                msg_send![&self.object, configureWithValue:usize::from(configuration), matchInterfaces:Bool::YES, error:(&mut error as *mut *mut AnyObject).cast::<c_void>()]
             };
-            bool_result(success, error)
+            bool_result(success.as_bool(), error)
         })
     }
 
@@ -219,10 +219,10 @@ impl Handle {
             let mut error: *mut AnyObject = ptr::null_mut();
             // SAFETY: the request has Apple's packed ABI; the mutable data object and output
             // pointers remain live until this synchronous method returns.
-            let success: bool = unsafe {
+            let success: Bool = unsafe {
                 msg_send![&self.object, sendDeviceRequest:request, data:buffer, bytesTransferred:(&mut transferred as *mut usize).cast::<c_void>(), completionTimeout:timeout.as_secs_f64(), error:(&mut error as *mut *mut AnyObject).cast::<c_void>()]
             };
-            bool_result(success, error)?;
+            bool_result(success.as_bool(), error)?;
             Ok(transferred)
         })
     }
