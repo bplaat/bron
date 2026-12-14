@@ -16,6 +16,38 @@ const UNSIGNED_PUBLISHER_OID: &str = "OID.2.25.311729368913984317654407730594956
 const MIN_OS_VERSION: &str = "10.0.22000.0";
 const MAX_OS_VERSION_TESTED: &str = "10.0.26100.0";
 
+// The extension namespaces of the manifest elements, by prefix
+const NAMESPACES: [(&str, &str); 7] = [
+    (
+        "uap",
+        "http://schemas.microsoft.com/appx/manifest/uap/windows10",
+    ),
+    (
+        "uap10",
+        "http://schemas.microsoft.com/appx/manifest/uap/windows10/10",
+    ),
+    (
+        "rescap",
+        "http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities",
+    ),
+    (
+        "desktop2",
+        "http://schemas.microsoft.com/appx/manifest/desktop/windows10/2",
+    ),
+    (
+        "desktop6",
+        "http://schemas.microsoft.com/appx/manifest/desktop/windows10/6",
+    ),
+    (
+        "desktop7",
+        "http://schemas.microsoft.com/appx/manifest/desktop/windows10/7",
+    ),
+    (
+        "com",
+        "http://schemas.microsoft.com/appx/manifest/com/windows10",
+    ),
+];
+
 // The publisher of the Windows App Runtime framework packages
 const MICROSOFT_PUBLISHER: &str =
     "CN=Microsoft Corporation, O=Microsoft Corporation, L=Redmond, S=Washington, C=US";
@@ -70,17 +102,6 @@ pub(crate) fn appx_manifest(
     }
 
     let mut xml = String::new();
-    xml.push_str(r#"<?xml version="1.0" encoding="utf-8"?>
-<Package xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
-    xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
-    xmlns:uap10="http://schemas.microsoft.com/appx/manifest/uap/windows10/10"
-    xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
-    xmlns:desktop2="http://schemas.microsoft.com/appx/manifest/desktop/windows10/2"
-    xmlns:desktop6="http://schemas.microsoft.com/appx/manifest/desktop/windows10/6"
-    xmlns:desktop7="http://schemas.microsoft.com/appx/manifest/desktop/windows10/7"
-    xmlns:com="http://schemas.microsoft.com/appx/manifest/com/windows10"
-    IgnorableNamespaces="uap uap10 rescap desktop2 desktop6 desktop7 com">
-"#);
     _ = writeln!(
         xml,
         r#"    <Identity Name="{}" Publisher="CN={}, {UNSIGNED_PUBLISHER_OID}" Version="{}" ProcessorArchitecture="{arch}"/>"#,
@@ -262,7 +283,31 @@ pub(crate) fn appx_manifest(
         _ = writeln!(xml, "    </Capabilities>");
     }
     _ = writeln!(xml, "</Package>");
-    xml
+
+    // Declare only the extension namespaces that the elements and attributes use
+    let namespaces = NAMESPACES
+        .iter()
+        .filter(|(prefix, _)| {
+            xml.contains(&format!("<{prefix}:")) || xml.contains(&format!(" {prefix}:"))
+        })
+        .collect::<Vec<_>>();
+    let mut package = String::from(
+        r#"<?xml version="1.0" encoding="utf-8"?>
+<Package xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10""#,
+    );
+    for (prefix, uri) in &namespaces {
+        _ = write!(package, "\n    xmlns:{prefix}=\"{uri}\"");
+    }
+    let prefixes = namespaces
+        .iter()
+        .map(|(prefix, _)| *prefix)
+        .collect::<Vec<_>>();
+    _ = writeln!(
+        package,
+        "\n    IgnorableNamespaces=\"{}\">",
+        prefixes.join(" ")
+    );
+    package + &xml
 }
 
 // MakeAppx /r derives the neutral resource manifest from this main-package template.
@@ -515,6 +560,9 @@ windows_app_sdk = "2.0"
             r#"<PackageDependency Name="Microsoft.WindowsAppRuntime.2" MinVersion="2.0.0.0" Publisher="CN=Microsoft Corporation, O=Microsoft Corporation, L=Redmond, S=Washington, C=US"/>"#
         ));
         assert!(xml.find("<TargetDeviceFamily") < xml.find("<PackageDependency"));
+        // Only the namespaces of the elements and attributes it has
+        assert!(xml.contains(r#"IgnorableNamespaces="uap uap10 rescap">"#));
+        assert!(!xml.contains("xmlns:desktop2") && !xml.contains("xmlns:com="));
     }
 
     #[test]
