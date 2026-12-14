@@ -259,7 +259,7 @@ pub(crate) fn open_url(url: &str) {
             unsafe { msg_send![class!(UIApplication), sharedApplication] };
         let options: *mut Object = unsafe { msg_send![class!(NSDictionary), dictionary] };
         let _: () = unsafe {
-            msg_send![application, openURL:url, options:options, completionHandler:null_mut::<std::ffi::c_void>()]
+            msg_send![application, openURL:url, options:options, completionHandler:null_mut::<Object>()]
         };
     }
 }
