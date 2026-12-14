@@ -148,7 +148,7 @@ impl PlatformWebview {
             webkit_user_content_manager_add_script(user_content_manager, user_script);
             webkit_user_script_unref(user_script);
             g_signal_connect_data(
-                user_content_manager as *mut GObject,
+                user_content_manager.cast(),
                 c"script-message-received::ipc".as_ptr(),
                 webview_on_message_ipc as *const c_void,
                 data as *const WebviewData as *const c_void,
@@ -162,7 +162,7 @@ impl PlatformWebview {
             #[cfg(feature = "log")]
             {
                 g_signal_connect_data(
-                    user_content_manager as *mut GObject,
+                    user_content_manager.cast(),
                     c"script-message-received::console".as_ptr(),
                     webview_on_message_console as *const c_void,
                     data as *const WebviewData as *const c_void,
@@ -245,7 +245,7 @@ impl PlatformWebview {
             }
 
             g_signal_connect_data(
-                webview as *mut GObject,
+                webview.cast(),
                 c"load-changed".as_ptr(),
                 webview_on_load_changed as *const c_void,
                 data as *const WebviewData as *const c_void,
@@ -253,7 +253,7 @@ impl PlatformWebview {
                 G_CONNECT_DEFAULT,
             );
             g_signal_connect_data(
-                webview as *mut GObject,
+                webview.cast(),
                 c"notify::title".as_ptr(),
                 webview_on_title_changed as *const c_void,
                 data as *const WebviewData as *const c_void,
@@ -261,7 +261,7 @@ impl PlatformWebview {
                 G_CONNECT_DEFAULT,
             );
             g_signal_connect_data(
-                webview as *mut GObject,
+                webview.cast(),
                 c"decide-policy".as_ptr(),
                 webview_on_navigation_policy_decision as *const c_void,
                 data as *const WebviewData as *const c_void,
@@ -319,7 +319,7 @@ impl WebviewData {
             if !manager.is_null() {
                 g_signal_handlers_disconnect_matched(
                     manager.cast(),
-                    16,
+                    G_SIGNAL_MATCH_DATA,
                     0,
                     0,
                     null_mut(),
@@ -330,7 +330,7 @@ impl WebviewData {
             if !view.is_null() {
                 g_signal_handlers_disconnect_matched(
                     view.cast(),
-                    16,
+                    G_SIGNAL_MATCH_DATA,
                     0,
                     0,
                     null_mut(),
@@ -784,7 +784,7 @@ fn webkit_finish_uri_scheme_response(
                     uri_scheme_request,
                     uri_scheme_response,
                 );
-                g_object_unref(uri_scheme_response as *mut GObject);
+                g_object_unref(uri_scheme_response.cast());
             }
         }
         _ => {

@@ -9,12 +9,13 @@
 
 use std::ffi::{c_char, c_void};
 
+pub(crate) use glib_ffi::{
+    G_CONNECT_AFTER, G_CONNECT_DEFAULT, G_SIGNAL_MATCH_DATA, GError, GObject, OwnedError,
+    g_error_free, g_free, g_object_ref, g_object_ref_sink, g_object_unref, g_signal_connect_data,
+    g_signal_handlers_disconnect_matched,
+};
+
 // MARK: GObject
-#[repr(C)]
-pub(crate) struct GObject([u8; 0]);
-pub(crate) const G_CONNECT_DEFAULT: i32 = 0;
-pub(crate) const G_CONNECT_AFTER: i32 = 1;
-pub(crate) const G_SIGNAL_MATCH_DATA: u32 = 1 << 4;
 unsafe extern "C" {
     #[cfg(test)]
     pub(crate) fn g_object_notify(object: *mut GObject, property: *const c_char);
@@ -23,32 +24,11 @@ unsafe extern "C" {
     pub(crate) fn g_signal_emit_by_name(instance: *mut GObject, signal: *const c_char, ...);
     pub(crate) fn g_object_get(instance: *mut GObject, first_property_name: *const c_char, ...);
     pub(crate) fn g_object_set(instance: *mut GObject, first_property_name: *const c_char, ...);
-    pub(crate) fn g_signal_connect_data(
-        instance: *mut GObject,
-        detailed_signal: *const c_char,
-        c_handler: *const c_void,
-        data: *const c_void,
-        destroy_data: *const c_void,
-        connect_flags: i32,
-    );
-    pub(crate) fn g_object_unref(object: *mut GObject);
-    pub(crate) fn g_object_ref(object: *mut GObject) -> *mut GObject;
     pub(crate) fn g_type_from_name(name: *const c_char) -> usize;
     pub(crate) fn g_type_check_instance_is_a(instance: *mut c_void, type_: usize) -> i32;
-    pub(crate) fn g_signal_handlers_disconnect_matched(
-        instance: *mut GObject,
-        mask: u32,
-        signal_id: u32,
-        detail: u32,
-        closure: *mut c_void,
-        func: *mut c_void,
-        data: *mut c_void,
-    ) -> u32;
 }
 
 // MARK: GLib
-#[repr(C)]
-pub(crate) struct GError([u8; 0]);
 #[repr(C)]
 pub(crate) struct GKeyFile([u8; 0]);
 #[repr(C)]
@@ -79,7 +59,6 @@ unsafe extern "C" {
         notify: extern "C" fn(*mut c_void),
     ) -> u32;
     pub(crate) fn g_source_remove(tag: u32) -> i32;
-    pub(crate) fn g_error_free(error: *mut GError);
     pub(crate) fn g_key_file_new() -> *mut GKeyFile;
     pub(crate) fn g_key_file_load_from_file(
         key_file: *mut GKeyFile,
@@ -117,7 +96,6 @@ unsafe extern "C" {
         error: *mut *mut c_void,
     ) -> bool;
     pub(crate) fn g_key_file_free(key_file: *mut GKeyFile);
-    pub(crate) fn g_free(mem: *mut c_void);
     pub(crate) fn g_filename_from_uri(
         uri: *const c_char,
         hostname: *mut *mut c_char,

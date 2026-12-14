@@ -53,9 +53,7 @@ fn emit_unity_progress(progress: Option<f32>) {
         if unity.connection.is_null() {
             let mut error = null_mut();
             unity.connection = g_bus_get_sync(G_BUS_TYPE_SESSION, null_mut(), &mut error);
-            if !error.is_null() {
-                g_error_free(error);
-            }
+            drop(OwnedError::from_raw(error));
         }
         if unity.connection.is_null() {
             return;
@@ -84,9 +82,7 @@ fn emit_unity_progress(progress: Option<f32>) {
             parameters,
             &mut error,
         );
-        if !error.is_null() {
-            g_error_free(error);
-        }
+        drop(OwnedError::from_raw(error));
         g_variant_unref(parameters);
     });
 }
@@ -162,8 +158,7 @@ unsafe fn register_unity_query_object(unity: &mut Unity) {
                 &mut error,
             );
         }
-        if !error.is_null() {
-            unsafe { g_error_free(error) };
+        if unsafe { OwnedError::from_raw(error) }.is_some() {
             return;
         }
     }
@@ -188,9 +183,7 @@ unsafe fn register_unity_query_object(unity: &mut Unity) {
             &mut error,
         );
     }
-    if !error.is_null() {
-        unsafe { g_error_free(error) };
-    }
+    drop(unsafe { OwnedError::from_raw(error) });
 }
 
 extern "C" fn unity_method_call(

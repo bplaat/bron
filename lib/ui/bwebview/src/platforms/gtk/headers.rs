@@ -8,9 +8,12 @@
 
 use std::ffi::{c_char, c_int, c_void};
 
+pub(crate) use glib_ffi::{
+    G_CONNECT_DEFAULT, G_SIGNAL_MATCH_DATA, GError, GObject, g_error_free, g_free, g_object_ref,
+    g_object_unref, g_signal_connect_data, g_signal_handlers_disconnect_matched,
+};
+
 // MARK: GTK
-#[repr(C)]
-pub(crate) struct GError([u8; 0]);
 #[repr(C)]
 pub(crate) struct GVariantType([u8; 0]);
 #[repr(C)]
@@ -20,12 +23,9 @@ pub(crate) struct GInputStream([u8; 0]);
 #[repr(C)]
 pub(crate) struct GBytes([u8; 0]);
 #[repr(C)]
-pub(crate) struct GObject([u8; 0]);
-#[repr(C)]
 pub(crate) struct GSimpleAction([u8; 0]);
 #[repr(C)]
 pub(crate) struct GVariant([u8; 0]);
-pub(crate) const G_CONNECT_DEFAULT: i32 = 0;
 #[repr(C)]
 pub(crate) struct GdkDragContext([u8; 0]);
 #[repr(C)]
@@ -43,13 +43,11 @@ pub(crate) struct GtkWidget([u8; 0]);
 pub(crate) struct GtkWindow([u8; 0]);
 
 unsafe extern "C" {
-    pub(crate) fn g_free(memory: *mut c_void);
     pub(crate) fn g_error_new_literal(
         domain: u32,
         code: c_int,
         message: *const c_char,
     ) -> *mut GError;
-    pub(crate) fn g_error_free(error: *mut GError);
     pub(crate) fn g_quark_from_static_string(string: *const c_char) -> u32;
     pub(crate) fn g_bytes_new_with_free_func(
         data: *const c_void,
@@ -78,22 +76,12 @@ unsafe extern "C" {
         first_property_name: *const c_char,
         ...
     ) -> *mut GObject;
-    pub(crate) fn g_object_ref(object: *mut GObject) -> *mut GObject;
-    pub(crate) fn g_object_unref(object: *mut GObject);
     pub(crate) fn g_object_get_data(object: *mut GObject, key: *const c_char) -> *mut c_void;
     pub(crate) fn g_object_set_data_full(
         object: *mut GObject,
         key: *const c_char,
         data: *mut c_void,
         destroy: *const c_void,
-    );
-    pub(crate) fn g_signal_connect_data(
-        instance: *mut GObject,
-        detailed_signal: *const c_char,
-        c_handler: *const c_void,
-        data: *const c_void,
-        destroy_data: *const c_void,
-        connect_flags: i32,
     );
     pub(crate) fn g_signal_connect_object(
         instance: *mut GObject,
@@ -102,15 +90,6 @@ unsafe extern "C" {
         object: *mut GObject,
         flags: i32,
     );
-    pub(crate) fn g_signal_handlers_disconnect_matched(
-        instance: *mut GObject,
-        mask: u32,
-        signal_id: u32,
-        detail: u32,
-        closure: *mut c_void,
-        func: *mut c_void,
-        data: *mut c_void,
-    ) -> u32;
     pub(crate) fn g_signal_lookup(name: *const c_char, type_: usize) -> u32;
     pub(crate) fn g_simple_action_group_new() -> *mut c_void;
     pub(crate) fn g_simple_action_new(

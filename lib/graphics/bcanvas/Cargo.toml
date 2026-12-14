@@ -44,6 +44,9 @@ web-sys = { version = "0.3.107", features = [
     "Window",
 ] }
 
+[target.'cfg(not(any(target_vendor = "apple", windows, target_os = "android", target_family = "wasm")))'.dependencies]
+glib-ffi = { path = "../../sys/glib-ffi" }
+
 [target.'cfg(windows)'.dependencies]
 windows-core = "0.62.2"
 windows-strings = "0.5.1"

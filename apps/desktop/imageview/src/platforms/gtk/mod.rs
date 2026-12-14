@@ -316,7 +316,7 @@ impl Drop for MediaView {
         self.popover.take();
         let state = &self.state;
         state.stop_animation();
-        let data = from_ref::<State>(state).cast::<c_void>();
+        let data = from_ref::<State>(state).cast::<c_void>().cast_mut();
         // SAFETY: This view owns a reference to each object and the attachment keeps the window
         // alive, the handlers using the state are disconnected before it is freed.
         unsafe {

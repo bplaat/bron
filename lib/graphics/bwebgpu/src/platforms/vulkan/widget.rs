@@ -61,7 +61,7 @@ impl Drop for Widget {
         unsafe {
             g_signal_handlers_disconnect_matched(
                 self.handle.cast(),
-                16,
+                G_SIGNAL_MATCH_DATA,
                 0,
                 0,
                 ptr::null_mut(),

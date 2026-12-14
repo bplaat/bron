@@ -19,6 +19,9 @@ zeroize = "1.9"
 [target.'cfg(windows)'.dependencies]
 windows-strings = "0.5.1"
 
+[target.'cfg(any(target_os = "linux", target_os = "freebsd", target_os = "dragonfly", target_os = "openbsd", target_os = "netbsd"))'.dependencies]
+glib-ffi = { path = "../glib-ffi" }
+
 [build-dependencies]
 build-utils = { path = "../../build/build-utils" }
 

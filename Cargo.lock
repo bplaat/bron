@@ -95,6 +95,7 @@ dependencies = [
  "bcanvas",
  "build-utils",
  "bwindow",
+ "glib-ffi",
  "image",
  "jiff",
  "objc2",
@@ -121,6 +122,7 @@ version = "0.1.0"
 dependencies = [
  "build-utils",
  "bwindow",
+ "glib-ffi",
  "image",
  "jni",
  "ndk-context",
@@ -248,6 +250,7 @@ version = "0.1.0"
 dependencies = [
  "bitflags",
  "bwindow",
+ "glib-ffi",
  "image",
  "js-sys",
  "objc2",
@@ -272,6 +275,7 @@ dependencies = [
  "block2",
  "build-utils",
  "bwindow",
+ "glib-ffi",
  "jni",
  "log",
  "mime_guess",
@@ -295,6 +299,7 @@ dependencies = [
  "block2",
  "build-utils",
  "directories",
+ "glib-ffi",
  "jni",
  "ndk-context",
  "objc2",
@@ -710,6 +715,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "glib-ffi"
+version = "0.1.0"
+dependencies = [
+ "build-utils",
+]
+
+[[package]]
 name = "granit-parser"
 version = "2.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -818,6 +830,7 @@ dependencies = [
  "block2",
  "build-utils",
  "bwindow",
+ "glib-ffi",
  "image",
  "imageview-core",
  "objc2",
@@ -924,6 +937,7 @@ name = "keyring"
 version = "4.2.0+patch"
 dependencies = [
  "build-utils",
+ "glib-ffi",
  "windows-strings",
  "zeroize",
 ]

@@ -17,6 +17,10 @@ use bwindow::{
     LogicalPoint, Modifiers, MouseButton, MouseEvent, NativeViewHandle, Window, WindowAttachment,
     WindowEvent, WindowEventSender,
 };
+use glib_ffi::{
+    G_SIGNAL_MATCH_DATA, g_object_ref, g_object_ref_sink, g_object_unref, g_signal_connect_data,
+    g_signal_handlers_disconnect_matched,
+};
 
 use super::LINE;
 
@@ -33,7 +37,6 @@ const GDK_KEY_PAGE_DOWN: u32 = 0xff56;
 const GDK_KEY_END: u32 = 0xff57;
 const GTK_POLICY_AUTOMATIC: i32 = 1;
 const GTK_POLICY_NEVER: i32 = 2;
-const G_SIGNAL_MATCH_DATA: i32 = 1 << 4;
 
 // GTK, GDK, GLib and cairo, which bwindow and bcanvas link.
 unsafe extern "C" {
@@ -59,27 +62,7 @@ unsafe extern "C" {
     fn gdk_window_get_display(window: *mut c_void) -> *mut c_void;
     fn gdk_window_set_cursor(window: *mut c_void, cursor: *mut c_void);
     fn gdk_cursor_new_from_name(display: *mut c_void, name: *const c_char) -> *mut c_void;
-    fn g_signal_connect_data(
-        instance: *mut c_void,
-        signal: *const c_char,
-        handler: *const c_void,
-        data: *const c_void,
-        destroy: *mut c_void,
-        flags: i32,
-    ) -> u64;
-    fn g_signal_handlers_disconnect_matched(
-        instance: *mut c_void,
-        mask: i32,
-        signal: u32,
-        detail: u32,
-        closure: *mut c_void,
-        function: *mut c_void,
-        data: *const c_void,
-    ) -> u32;
     fn g_idle_add(function: extern "C" fn(*mut c_void) -> i32, data: *mut c_void) -> u32;
-    fn g_object_ref(object: *mut c_void) -> *mut c_void;
-    fn g_object_ref_sink(object: *mut c_void) -> *mut c_void;
-    fn g_object_unref(object: *mut c_void);
     fn cairo_save(cr: *mut c_void);
     fn cairo_restore(cr: *mut c_void);
     fn cairo_translate(cr: *mut c_void, x: f64, y: f64);
@@ -214,7 +197,7 @@ impl ScrollView {
 impl Drop for ScrollView {
     fn drop(&mut self) {
         let state = &self.state;
-        let data = Rc::as_ptr(state).cast::<c_void>();
+        let data = Rc::as_ptr(state).cast::<c_void>().cast_mut();
         // SAFETY: This view owns a reference to each widget, the handlers using the state are
         // disconnected before it is freed.
         unsafe {

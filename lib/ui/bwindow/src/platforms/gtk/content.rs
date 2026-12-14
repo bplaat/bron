@@ -38,7 +38,6 @@ const GDK_BLANK_CURSOR: i32 = -2;
 
 unsafe extern "C" {
     fn gtk_drawing_area_new() -> *mut GtkWidget;
-    fn g_object_ref_sink(object: *mut GObject) -> *mut GObject;
     fn gtk_widget_set_can_focus(widget: *mut GtkWidget, can_focus: i32);
     fn gtk_widget_add_events(widget: *mut GtkWidget, events: i32);
     fn gtk_widget_grab_focus(widget: *mut GtkWidget);
@@ -206,7 +205,7 @@ impl Content {
                 null(),
                 null_mut(),
             );
-            g_object_unref(cursor);
+            g_object_unref(cursor.cast());
             if status != 0 {
                 return Err(PointerLockError(format!(
                     "GDK pointer lock failed with status {status}"
@@ -240,7 +239,7 @@ impl Content {
             let cursor = gdk_cursor_new_from_name(gdk_window_get_display(window), name.as_ptr());
             gdk_window_set_cursor(window, cursor);
             if !cursor.is_null() {
-                g_object_unref(cursor);
+                g_object_unref(cursor.cast());
             }
         }
     }

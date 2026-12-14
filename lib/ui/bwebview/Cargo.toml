@@ -23,6 +23,9 @@ mime_guess = { version = "2.0", default-features = false, optional = true }
 rust-embed = { version = "8.14", optional = true }
 small-http = { version = "0.2.1", optional = true, default-features = false }
 
+[target.'cfg(any(target_os = "linux", target_os = "freebsd", target_os = "dragonfly", target_os = "openbsd", target_os = "netbsd"))'.dependencies]
+glib-ffi = { path = "../../sys/glib-ffi" }
+
 [target.'cfg(target_os = "android")'.dependencies]
 jni = "0.22.4"
 ndk-context = "0.1.1"

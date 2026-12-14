@@ -6,7 +6,12 @@
 
 //! GTK, GDK, GLib and cairo declarations, bwindow and bcanvas link their libraries.
 
-use std::ffi::{c_char, c_ulong, c_void};
+use std::ffi::{c_char, c_void};
+
+pub(crate) use glib_ffi::{
+    G_SIGNAL_MATCH_DATA, g_object_ref, g_object_ref_sink, g_object_unref, g_signal_connect_data,
+    g_signal_handlers_disconnect_matched,
+};
 
 #[cfg(feature = "edit")]
 pub(crate) use self::edit::*;
@@ -38,7 +43,6 @@ pub(crate) const GTK_ORIENTATION_HORIZONTAL: i32 = 0;
 pub(crate) const GTK_ORIENTATION_VERTICAL: i32 = 1;
 pub(crate) const GTK_ICON_SIZE_BUTTON: i32 = 4;
 pub(crate) const G_BINDING_SYNC_CREATE: u32 = 1 << 1;
-pub(crate) const G_SIGNAL_MATCH_DATA: i32 = 1 << 4;
 pub(crate) const GDK_WINDOW_STATE_WITHDRAWN: u32 = 1 << 0;
 pub(crate) const GDK_WINDOW_STATE_ICONIFIED: u32 = 1 << 1;
 pub(crate) const CAIRO_CONTENT_COLOR: i32 = 0x1000;
@@ -119,26 +123,6 @@ unsafe extern "C" {
         flags: u32,
     ) -> *mut c_void;
 
-    pub(crate) fn g_object_ref(object: *mut c_void) -> *mut c_void;
-    pub(crate) fn g_object_ref_sink(object: *mut c_void) -> *mut c_void;
-    pub(crate) fn g_object_unref(object: *mut c_void);
-    pub(crate) fn g_signal_connect_data(
-        instance: *mut c_void,
-        signal: *const c_char,
-        handler: *const c_void,
-        data: *const c_void,
-        destroy: *const c_void,
-        flags: i32,
-    ) -> c_ulong;
-    pub(crate) fn g_signal_handlers_disconnect_matched(
-        instance: *mut c_void,
-        mask: i32,
-        signal: u32,
-        detail: u32,
-        closure: *mut c_void,
-        handler: *mut c_void,
-        data: *const c_void,
-    ) -> u32;
     pub(crate) fn g_timeout_add(
         interval: u32,
         function: extern "C" fn(*mut c_void) -> i32,
@@ -242,6 +226,8 @@ unsafe extern "C" {
 mod edit {
     use std::ffi::{c_char, c_void};
 
+    pub(crate) use glib_ffi::g_free;
+
     pub(crate) const GDK_SHIFT_MASK: u32 = 1 << 0;
     pub(crate) const GDK_KEY_RETURN: u32 = 0xff0d;
     pub(crate) const GDK_KEY_ESCAPE: u32 = 0xff1b;
@@ -341,6 +327,5 @@ mod edit {
             confirm: i32,
         );
         pub(crate) fn gtk_file_chooser_get_current_name(chooser: *mut c_void) -> *mut c_char;
-        pub(crate) fn g_free(memory: *mut c_void);
     }
 }

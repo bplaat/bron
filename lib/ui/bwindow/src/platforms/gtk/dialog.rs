@@ -176,7 +176,7 @@ fn run_file_dialog(mut dialog: crate::FileDialog<'_>, action: Action) -> Option<
         });
 
         if native {
-            g_object_unref(chooser as *mut GObject);
+            g_object_unref(chooser.cast());
         } else {
             gtk_widget_destroy(chooser as *mut GtkWidget);
         }

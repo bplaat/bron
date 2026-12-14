@@ -146,6 +146,7 @@ bwindow = { path = "../../../lib/ui/bwindow", features = ["dialog", "file_drop",
 imageview-core = { path = "../imageview-core", default-features = false }
 
 [target.'cfg(not(any(target_vendor = "apple", windows)))'.dependencies]
+glib-ffi = { path = "../../../lib/sys/glib-ffi" }
 image = { path = "../../../lib/graphics/image" }
 
 [target.'cfg(target_os = "macos")'.dependencies]

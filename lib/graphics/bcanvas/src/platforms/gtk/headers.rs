@@ -157,5 +157,4 @@ unsafe extern "C" {
     pub(super) fn pango_font_description_set_weight(font: *mut c_void, weight: i32);
     pub(super) fn pango_font_description_set_absolute_size(font: *mut c_void, size: f64);
     pub(super) fn pango_font_description_free(font: *mut c_void);
-    pub(super) fn g_object_unref(object: *mut c_void);
 }

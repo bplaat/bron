@@ -43,7 +43,7 @@ pub(super) unsafe fn connect_signals(webview: *mut WebKitWebView, data: &Webview
     let data = data as *const WebviewData as *const c_void;
     unsafe {
         g_signal_connect_data(
-            webview as *mut GObject,
+            webview.cast(),
             c"drag-leave".as_ptr(),
             webview_on_drag_leave as *const c_void,
             data,
@@ -51,7 +51,7 @@ pub(super) unsafe fn connect_signals(webview: *mut WebKitWebView, data: &Webview
             G_CONNECT_DEFAULT,
         );
         g_signal_connect_data(
-            webview as *mut GObject,
+            webview.cast(),
             c"drag-drop".as_ptr(),
             webview_on_drag_drop as *const c_void,
             data,
@@ -59,7 +59,7 @@ pub(super) unsafe fn connect_signals(webview: *mut WebKitWebView, data: &Webview
             G_CONNECT_DEFAULT,
         );
         g_signal_connect_data(
-            webview as *mut GObject,
+            webview.cast(),
             c"drag-data-received".as_ptr(),
             webview_on_drag_data_received as *const c_void,
             data,

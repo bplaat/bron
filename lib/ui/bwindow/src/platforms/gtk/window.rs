@@ -163,7 +163,7 @@ impl PlatformWindow {
             }
 
             g_signal_connect_data(
-                window as *mut GObject,
+                window.cast(),
                 c"destroy".as_ptr(),
                 window_on_destroy as *const c_void,
                 window_data.as_mut() as *mut _ as *const c_void,
@@ -181,7 +181,7 @@ impl PlatformWindow {
                 );
             }
             g_signal_connect_data(
-                window as *mut GObject,
+                window.cast(),
                 c"style-updated".as_ptr(),
                 window_on_style_updated as *const c_void,
                 window_data.as_mut() as *mut _ as *const c_void,
@@ -190,7 +190,7 @@ impl PlatformWindow {
             );
             if !is_wayland {
                 g_signal_connect_data(
-                    window as *mut GObject,
+                    window.cast(),
                     c"configure-event".as_ptr(),
                     window_on_move as *const c_void,
                     window_data.as_mut() as *mut _ as *const c_void,
@@ -199,7 +199,7 @@ impl PlatformWindow {
                 );
             }
             g_signal_connect_data(
-                window as *mut GObject,
+                window.cast(),
                 c"size-allocate".as_ptr(),
                 window_on_resize as *const c_void,
                 window_data.as_mut() as *mut _ as *const c_void,
@@ -215,7 +215,7 @@ impl PlatformWindow {
                 G_CONNECT_DEFAULT,
             );
             g_signal_connect_data(
-                window as *mut GObject,
+                window.cast(),
                 c"delete-event".as_ptr(),
                 window_on_close as *const c_void,
                 window_data.as_mut() as *mut _ as *const c_void,
@@ -349,7 +349,7 @@ impl crate::WindowInterface for PlatformWindow {
 fn set_theme(theme: Theme) {
     unsafe {
         g_object_set(
-            gtk_settings_get_default() as *mut GObject,
+            gtk_settings_get_default().cast(),
             c"gtk-application-prefer-dark-theme".as_ptr(),
             i32::from(theme == Theme::Dark),
             null::<c_void>(),
@@ -424,7 +424,7 @@ extern "C" fn window_on_close(
     #[cfg(feature = "remember_window_state")]
     let restored = _self.restored.as_ref().map(std::cell::Cell::get);
     // Keep the GObject alive if this request is queued by a nested native callback.
-    unsafe { g_object_ref(window as *mut GObject) };
+    unsafe { g_object_ref(window.cast()) };
     crate::dispatch::send_then(
         crate::Event::Window(
             _self.window_id,
@@ -439,7 +439,7 @@ extern "C" fn window_on_close(
                 }
                 unsafe { gtk_widget_destroy(window as *mut GtkWidget) };
             }
-            unsafe { g_object_unref(window as *mut GObject) };
+            unsafe { g_object_unref(window.cast()) };
         },
     );
     // TRUE as a gboolean, the window is destroyed by the close request instead

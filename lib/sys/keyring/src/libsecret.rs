@@ -6,8 +6,10 @@
 
 #![allow(unsafe_code)]
 
-use std::ffi::{CStr, CString, c_char, c_void};
+use std::ffi::{CString, c_char, c_void};
 use std::ptr::{null, null_mut};
+
+use glib_ffi::{GError, OwnedError};
 
 use crate::{Error, Result, platform_failure};
 
@@ -19,13 +21,6 @@ struct SecretSchema([u8; 0]);
 
 #[repr(C)]
 struct SecretValue([u8; 0]);
-
-#[repr(C)]
-struct GError {
-    domain: u32,
-    code: i32,
-    message: *mut c_char,
-}
 
 unsafe extern "C" {
     fn secret_schema_new(name: *const c_char, flags: i32, ...) -> *mut SecretSchema;
@@ -58,7 +53,6 @@ unsafe extern "C" {
     ) -> *mut SecretValue;
     fn secret_value_get(value: *mut SecretValue, length: *mut usize) -> *const c_char;
     fn secret_value_unref(value: *mut SecretValue);
-    fn g_error_free(error: *mut GError);
 }
 
 struct Schema(*mut SecretSchema);
@@ -138,8 +132,9 @@ pub(crate) fn set_secret(service: &str, account: &str, secret: &[u8]) -> Result<
             null::<c_char>(),
         )
     };
-    if !error.is_null() {
-        return Err(take_error(error, "store"));
+    // SAFETY: GLib transfers a reported error to the caller.
+    if let Some(error) = unsafe { OwnedError::from_raw(error) } {
+        return Err(failure(&error, "store"));
     }
     if succeeded == 0 {
         Err(platform_failure(
@@ -169,8 +164,9 @@ pub(crate) fn get_secret(service: &str, account: &str) -> Result<Vec<u8>> {
         )
     };
     let value = (!value.is_null()).then(|| OwnedSecretValue(value));
-    if !error.is_null() {
-        return Err(take_error(error, "load"));
+    // SAFETY: GLib transfers a reported error to the caller.
+    if let Some(error) = unsafe { OwnedError::from_raw(error) } {
+        return Err(failure(&error, "load"));
     }
     let Some(value) = value else {
         return Err(Error::NoEntry);
@@ -208,8 +204,9 @@ pub(crate) fn delete_credential(service: &str, account: &str) -> Result<()> {
             null::<c_char>(),
         )
     };
-    if !error.is_null() {
-        return Err(take_error(error, "delete"));
+    // SAFETY: GLib transfers a reported error to the caller.
+    if let Some(error) = unsafe { OwnedError::from_raw(error) } {
+        return Err(failure(&error, "delete"));
     }
     if removed == 0 {
         Err(Error::NoEntry)
@@ -222,14 +219,9 @@ fn c_string(value: &str) -> Result<CString> {
     CString::new(value).map_err(platform_failure)
 }
 
-fn take_error(error: *mut GError, operation: &str) -> Error {
-    // SAFETY: a non-NULL GError from GLib has a valid NUL-terminated message until freed.
-    let message = unsafe { CStr::from_ptr((*error).message) }
-        .to_string_lossy()
-        .into_owned();
-    // SAFETY: ownership of this GError was transferred to the caller.
-    unsafe { g_error_free(error) };
+fn failure(error: &OwnedError, operation: &str) -> Error {
     platform_failure(format!(
-        "failed to {operation} libsecret credential: {message}"
+        "failed to {operation} libsecret credential: {}",
+        error.message().to_string_lossy()
     ))
 }

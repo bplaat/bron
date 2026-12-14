@@ -10,37 +10,18 @@ use std::ptr::{null, null_mut};
 use std::rc::Rc;
 
 use bwindow::{NativeContentHandle, WindowAttachment, WindowEventSender};
+use glib_ffi::{
+    G_CONNECT_DEFAULT, G_SIGNAL_MATCH_DATA, g_object_ref, g_object_unref, g_signal_connect_data,
+    g_signal_handlers_disconnect_matched,
+};
 
 use crate::CanvasRenderingContext2d;
 use crate::platforms::gtk::context::PlatformCanvasContext;
-use crate::platforms::gtk::headers::g_object_unref;
 
-#[repr(C)]
-struct GObject([u8; 0]);
 #[repr(C)]
 struct GtkWidget([u8; 0]);
 
-const G_CONNECT_DEFAULT: i32 = 0;
-
 unsafe extern "C" {
-    fn g_signal_connect_data(
-        instance: *mut GObject,
-        detailed_signal: *const std::ffi::c_char,
-        c_handler: *const c_void,
-        data: *const c_void,
-        destroy_data: *const c_void,
-        connect_flags: i32,
-    );
-    fn g_signal_handlers_disconnect_matched(
-        instance: *mut GObject,
-        mask: u32,
-        signal_id: u32,
-        detail: u32,
-        closure: *mut c_void,
-        func: *mut c_void,
-        data: *mut c_void,
-    ) -> u32;
-    fn g_object_ref(object: *mut GObject) -> *mut GObject;
     fn gtk_widget_get_allocated_width(widget: *mut GtkWidget) -> i32;
     fn gtk_widget_get_allocated_height(widget: *mut GtkWidget) -> i32;
     fn gtk_widget_get_scale_factor(widget: *mut GtkWidget) -> i32;
@@ -78,7 +59,7 @@ impl CanvasData {
         unsafe {
             g_signal_handlers_disconnect_matched(
                 self.widget.cast(),
-                16,
+                G_SIGNAL_MATCH_DATA,
                 0,
                 0,
                 null_mut(),

@@ -92,7 +92,7 @@ impl Drop for Window {
             if !self.startup_clock.is_null() {
                 vk::g_signal_handlers_disconnect_matched(
                     self.startup_clock.cast(),
-                    16, // G_SIGNAL_MATCH_DATA
+                    vk::G_SIGNAL_MATCH_DATA,
                     0,
                     0,
                     ptr::null_mut(),
@@ -108,7 +108,7 @@ impl Drop for Window {
             }
             vk::g_signal_handlers_disconnect_matched(
                 self.widget.cast(),
-                16, // G_SIGNAL_MATCH_DATA
+                vk::G_SIGNAL_MATCH_DATA,
                 0,
                 0,
                 ptr::null_mut(),
@@ -264,7 +264,8 @@ impl Window {
                     surface_after_paint as *const c_void,
                     Rc::as_ptr(&redraw).cast(),
                     ptr::null(),
-                    1, // G_CONNECT_AFTER: GDK must commit and desynchronize first.
+                    // GDK must commit and desynchronize first.
+                    vk::G_CONNECT_AFTER,
                 );
                 clock
             } else {

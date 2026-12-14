@@ -7,6 +7,8 @@
 use std::ffi::{CString, c_void};
 use std::sync::Arc;
 
+use glib_ffi::g_object_unref;
+
 use super::headers::*;
 use crate::path::{Command, Path};
 use crate::{

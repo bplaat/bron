@@ -198,7 +198,7 @@ pub(super) fn system_theme() -> Theme {
     let mut theme_name: *mut c_char = null_mut();
     unsafe {
         g_object_get(
-            settings as *mut GObject,
+            settings.cast(),
             c"gtk-application-prefer-dark-theme".as_ptr(),
             &mut prefer_dark,
             c"gtk-theme-name".as_ptr(),

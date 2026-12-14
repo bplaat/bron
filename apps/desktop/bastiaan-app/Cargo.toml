@@ -27,6 +27,9 @@ image = { path = "../../../lib/graphics/image", default-features = false, featur
 jiff = { version = "1.1", default-features = false, features = ["std"] }
 vector = { path = "../../../lib/graphics/vector", default-features = false, features = ["tinyvg"] }
 
+[target.'cfg(not(any(target_vendor = "apple", windows, target_os = "android")))'.dependencies]
+glib-ffi = { path = "../../../lib/sys/glib-ffi" }
+
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2 = "0.6.5"
 
