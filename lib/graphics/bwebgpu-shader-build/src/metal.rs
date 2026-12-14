@@ -5,7 +5,7 @@
  */
 
 use std::ffi::OsString;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::Command;
 use std::{env, fs};
 
@@ -13,8 +13,13 @@ use crate::Result;
 use crate::output::write_if_changed;
 
 pub(crate) fn compile(source: &Path, air: &Path, library: &Path, target: &str) -> Result<()> {
-    let temporary_air = TemporaryFile::new(air);
-    let temporary_library = TemporaryFile::new(library);
+    let directory = air.parent().expect("Metal AIR path has a parent");
+    let temporary = tempfile::Builder::new()
+        .prefix(".metal-")
+        .tempdir_in(directory)
+        .map_err(|e| format!("{}: create temporary directory: {e}", directory.display()))?;
+    let temporary_air = temporary.path().join("shader.air");
+    let temporary_library = temporary.path().join("shader.metallib");
     let mut compiler = Command::new("xcrun");
     let ios = target == "ios";
     let simulator = env::var("TARGET")
@@ -56,26 +61,22 @@ pub(crate) fn compile(source: &Path, air: &Path, library: &Path, target: &str) -
         argument.push(target);
         compiler.arg(argument);
     }
-    compiler
-        .arg("-c")
-        .arg(source)
-        .arg("-o")
-        .arg(&temporary_air.0);
+    compiler.arg("-c").arg(source).arg("-o").arg(&temporary_air);
     run(&mut compiler, "Metal AIR compilation")?;
     run(
         Command::new("xcrun")
             .args(["-sdk", sdk, "metallib"])
-            .arg(&temporary_air.0)
+            .arg(&temporary_air)
             .arg("-o")
-            .arg(&temporary_library.0),
+            .arg(&temporary_library),
         "Metal library linking",
     )?;
-    let air_bytes = fs::read(&temporary_air.0)
-        .map_err(|e| format!("{}: read compiled AIR: {e}", temporary_air.0.display()))?;
-    let library_bytes = fs::read(&temporary_library.0).map_err(|e| {
+    let air_bytes = fs::read(&temporary_air)
+        .map_err(|e| format!("{}: read compiled AIR: {e}", temporary_air.display()))?;
+    let library_bytes = fs::read(&temporary_library).map_err(|e| {
         format!(
             "{}: read compiled Metal library: {e}",
-            temporary_library.0.display()
+            temporary_library.display()
         )
     })?;
     write_if_changed(air, &air_bytes)?;
@@ -100,20 +101,4 @@ fn run(command: &mut Command, operation: &str) -> Result<()> {
         .collect::<Vec<_>>()
         .join("\n");
     Err(format!("{operation} failed:\n{diagnostics}").into())
-}
-
-struct TemporaryFile(PathBuf);
-
-impl TemporaryFile {
-    fn new(path: &Path) -> Self {
-        let mut temporary = path.as_os_str().to_owned();
-        temporary.push(format!(".{}.tmp", std::process::id()));
-        Self(temporary.into())
-    }
-}
-
-impl Drop for TemporaryFile {
-    fn drop(&mut self) {
-        let _ = fs::remove_file(&self.0);
-    }
 }

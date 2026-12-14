@@ -328,21 +328,13 @@ fn single_sampler_tables(source: &str) -> Result<String> {
 #[cfg(test)]
 mod tests {
     use std::fs;
-    use std::time::{SystemTime, UNIX_EPOCH};
 
     use super::{configure_hlsl, single_sampler_tables};
 
     #[test]
     fn spirv_targets_follow_fallback_feature() {
-        let nonce = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .expect("system time")
-            .as_nanos();
-        let directory = std::env::temp_dir().join(format!(
-            "bwebgpu-shader-build-{}-{nonce}",
-            std::process::id()
-        ));
-        fs::create_dir_all(&directory).expect("create test directory");
+        let temporary = tempfile::tempdir().expect("create test directory");
+        let directory = temporary.path();
         fs::write(
             directory.join("shader.wgsl"),
             "@vertex fn main() -> @builtin(position) vec4<f32> { return vec4<f32>(0.0); }",
@@ -352,7 +344,7 @@ mod tests {
             let out = directory.join(target);
             crate::Builder::new()
                 .shader("shader", "shader.wgsl")
-                .compile_to(&directory, &out, target)
+                .compile_to(directory, &out, target)
                 .expect("compile SPIR-V shader");
             let mut files = fs::read_dir(&out)
                 .expect("read shader outputs")
@@ -381,20 +373,13 @@ mod tests {
             }
             assert!(descriptor.contains("(\"main\", \"main\")"));
         }
-        fs::remove_dir_all(directory).expect("remove test directory");
+        temporary.close().expect("remove test directory");
     }
 
     #[test]
     fn web_shaders_embed_wgsl() {
-        let nonce = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .expect("system time")
-            .as_nanos();
-        let directory = std::env::temp_dir().join(format!(
-            "bwebgpu-shader-build-web-{}-{nonce}",
-            std::process::id()
-        ));
-        fs::create_dir_all(&directory).expect("create test directory");
+        let temporary = tempfile::tempdir().expect("create test directory");
+        let directory = temporary.path();
         fs::write(
             directory.join("shader.wgsl"),
             "@vertex fn main() -> @builtin(position) vec4<f32> { return vec4<f32>(0.0); }",
@@ -403,7 +388,7 @@ mod tests {
         let out = directory.join("web");
         crate::Builder::new()
             .shader("shader", "shader.wgsl")
-            .compile_to(&directory, &out, "web")
+            .compile_to(directory, &out, "web")
             .expect("compile WGSL shader");
         let descriptor = fs::read_to_string(out.join("shader.rs")).expect("read descriptor");
         assert_eq!(
@@ -416,7 +401,7 @@ mod tests {
         );
         assert!(descriptor.contains("ShaderSource::Text(\"@vertex fn main()"));
         assert!(descriptor.contains("(\"main\", \"main\")"));
-        fs::remove_dir_all(directory).expect("remove test directory");
+        temporary.close().expect("remove test directory");
     }
 
     #[test]

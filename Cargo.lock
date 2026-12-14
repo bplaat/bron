@@ -265,6 +265,7 @@ name = "bwebgpu-shader-build"
 version = "0.1.0"
 dependencies = [
  "naga",
+ "tempfile",
  "windows-core",
  "windows-strings",
 ]
