@@ -22,15 +22,19 @@ const MINIBLINK_ARCHIVE_SHA256: &str =
 
 fn download_verified(path: &Path, url: &str, expected_sha256: &str) -> Vec<u8> {
     if !path.is_file() {
-        let temporary = path.with_extension("part");
+        let directory = path.parent().expect("MiniBlink download has a parent");
+        let temporary =
+            tempfile::NamedTempFile::new_in(directory).expect("cannot create MiniBlink download");
         let status = Command::new("curl")
             .args(["--fail", "--location", "--retry", "3", "--output"])
-            .arg(&temporary)
+            .arg(temporary.path())
             .arg(url)
             .status()
             .expect("MiniBlink download requires curl");
         assert!(status.success(), "MiniBlink download failed: {url}");
-        fs::rename(temporary, path).expect("cannot save MiniBlink download");
+        temporary
+            .persist(path)
+            .expect("cannot save MiniBlink download");
     }
     let bytes = fs::read(path).expect("cannot read MiniBlink download");
     let checksum = Sha256::digest(&bytes)

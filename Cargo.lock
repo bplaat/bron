@@ -294,6 +294,7 @@ dependencies = [
  "serde_json",
  "sha2",
  "small-http",
+ "tempfile",
  "windows-core",
  "windows-strings",
  "zip",
