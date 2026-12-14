@@ -17,13 +17,12 @@
 use std::collections::BTreeMap;
 use std::ffi::{CStr, CString, c_int};
 use std::marker::PhantomData;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use super::files;
 use super::local::Saved;
 use super::platform::Platform;
 use super::settings::Settings;
-use super::sync::Mutex;
 use crate::database::{
     self as schema, APPLICATION_ID, Connection, SQLITE_OPEN_CREATE, VERSION, validate_name,
 };
@@ -35,7 +34,7 @@ const ROOT: &str = "/data/plaatcraft/worlds";
 const SETTINGS: &CStr = c"/data/plaatcraft/settings.db";
 
 /// The connection of the open world, `None` while no world of this console is played.
-pub(super) type Sqlite<P> = Mutex<<P as Platform>::Lock, Option<WorldDatabase>>;
+pub(super) type Sqlite = Mutex<Option<WorldDatabase>>;
 
 /// A saved world, `modified` is when it was last saved in seconds since 1970.
 pub(super) type WorldFile = files::Entry;
@@ -48,7 +47,7 @@ pub(super) struct Opened {
 
 pub(super) struct Storage<P: Platform> {
     pub(super) ready: bool,
-    pub(super) sqlite: Arc<Sqlite<P>>,
+    pub(super) sqlite: Arc<Sqlite>,
     platform: PhantomData<P>,
 }
 
@@ -63,7 +62,12 @@ impl<P: Platform> Storage<P> {
 
     /// Mounts the card again, so a replaced card is noticed. Only while no world is open.
     pub(super) fn refresh(&mut self) -> bool {
-        if self.sqlite.lock().is_none() {
+        if self
+            .sqlite
+            .lock()
+            .expect("World database poisoned")
+            .is_none()
+        {
             self.ready = mount::<P>();
         }
         self.ready
@@ -117,7 +121,7 @@ impl<P: Platform> Storage<P> {
     /// Creates a world with the seed and returns its trimmed name.
     pub(super) fn create(&self, name: &str, seed: u64) -> Result<String, String> {
         let name = self.available(name)?;
-        let _sqlite = self.sqlite.lock();
+        let _sqlite = self.sqlite.lock().expect("World database poisoned");
         let db = open(&c_path(&Self::path(name, "")), SQLITE_OPEN_CREATE)?;
         db.transaction(|| {
             db.exec(schema::SCHEMA)?;
@@ -130,7 +134,7 @@ impl<P: Platform> Storage<P> {
 
     /// Opens a world for the stream's worker and reads what the game needs of it.
     pub(super) fn open(&self, name: &str) -> Result<Opened, String> {
-        let mut sqlite = self.sqlite.lock();
+        let mut sqlite = self.sqlite.lock().expect("World database poisoned");
         let db = open(&c_path(&Self::path(name, "")), 0)
             .map_err(|_| "Could not open this world, play it on a computer first")?;
         let opened = Self::read(&db)?;
@@ -177,12 +181,12 @@ impl<P: Platform> Storage<P> {
 
     /// Closes the open world, the stream saved it.
     pub(super) fn close(&self) {
-        self.sqlite.lock().take();
+        self.sqlite.lock().expect("World database poisoned").take();
     }
 
     /// The saved player of a guest of the open world.
     pub(super) fn guest(&self, name: &str) -> Result<Option<Player>, String> {
-        let sqlite = self.sqlite.lock();
+        let sqlite = self.sqlite.lock().expect("World database poisoned");
         let db = &sqlite.as_ref().ok_or("No world is open")?.0;
         let mut statement = db.prepare(schema::GUEST)?;
         statement.bind_blob(1, name.as_bytes())?;
@@ -217,7 +221,7 @@ impl<P: Platform> Storage<P> {
         if !self.ready {
             return None;
         }
-        let _sqlite = self.sqlite.lock();
+        let _sqlite = self.sqlite.lock().expect("World database poisoned");
         let db = open(SETTINGS, 0).ok()?;
         let mut statement = db.prepare(c"SELECT data FROM settings WHERE id=1").ok()?;
         if !statement.row().ok()? {
@@ -230,7 +234,7 @@ impl<P: Platform> Storage<P> {
         if !self.ready {
             return Err("Insert a FAT32 SD card to save the settings".into());
         }
-        let _sqlite = self.sqlite.lock();
+        let _sqlite = self.sqlite.lock().expect("World database poisoned");
         let db = open(SETTINGS, SQLITE_OPEN_CREATE)?;
         db.exec(c"CREATE TABLE IF NOT EXISTS settings(id INTEGER PRIMARY KEY CHECK(id=1), data BLOB NOT NULL)")?;
         let mut statement = db.prepare(c"INSERT OR REPLACE INTO settings(id,data) VALUES(1,?1)")?;

@@ -19,7 +19,7 @@ use wut_sys::*;
 use crate::wiiu::audio::Ax;
 use crate::wiiu::gx2::Gx2;
 use crate::wiiu::input::Controllers;
-use crate::wiiu::system::{Condvar, Mutex, WiiUSocket};
+use crate::wiiu::system::WiiUSocket;
 
 mod audio;
 mod gx2;
@@ -31,8 +31,6 @@ mod usb;
 struct WiiU;
 
 impl Platform for WiiU {
-    type Lock = Mutex;
-    type Signal = Condvar;
     type Socket = WiiUSocket;
     type Gpu = Gx2;
     type Audio = Ax;

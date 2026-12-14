@@ -7,11 +7,12 @@
 //! Times the chunk pipeline of the stream's worker on the console's CPU, the ports run it
 //! instead of the game for their benchmark.
 
+use std::sync::Mutex;
+
 use super::mesh;
 use super::platform::{Gpu, Platform};
 use super::storage::Sqlite;
 use super::stream::Store;
-use super::sync::Mutex;
 use crate::world::{self, ChunkData, Coord, QUAD_BYTES};
 
 // A grid of chunks at spawn and one in the hills, to cover several biomes
@@ -30,10 +31,10 @@ pub fn bench<P: Platform>() -> String {
     // The stream worker reuses the neighbors of the chunks it builds after this one, here
     // without a world, so nothing is stored
     let mut store = Store::new(world::WORLD_SEED);
-    let sqlite: Sqlite<P> = Mutex::new(None);
+    let sqlite: Sqlite = Mutex::new(None);
     let start = P::seconds();
     for (index, &coord) in coords.iter().enumerate() {
-        store.build::<P>(&sqlite, coord, &coords[index + 1..]);
+        store.build(&sqlite, coord, &coords[index + 1..]);
     }
     let streamed = P::seconds() - start;
     let mut totals = [0.0; 7];

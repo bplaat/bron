@@ -4,15 +4,14 @@
  * SPDX-License-Identifier: MIT
  */
 
-//! Threads, mutexes and condition variables of libogc's LWP kernel, its sockets, the time
-//! base and the system settings.
+//! Threads of libogc's LWP kernel, its sockets, the time base and the system settings.
 
 use std::ffi::{CStr, c_void};
 use std::ptr;
 use std::sync::atomic::{AtomicBool, AtomicI32, Ordering};
 
 use libogc_sys::*;
-use plaatcraft::client::{Address, Io, Lock, Signal, Socket, Thread};
+use plaatcraft::client::{Address, Io, Socket, Thread};
 
 // The Wii time base runs at a quarter of the 243 MHz bus clock
 pub(crate) const TICKS_PER_SECOND: f64 = 60_750_000.0;
@@ -21,46 +20,6 @@ const ADDRESS_LENGTH: u32 = 16;
 
 pub(crate) fn seconds() -> f64 {
     unsafe { gettime() as f64 / TICKS_PER_SECOND }
-}
-
-pub(crate) struct Mutex(mutex_t);
-
-// SAFETY: LWP grants exclusive ownership and the wrapper stores a handle.
-unsafe impl Lock for Mutex {
-    fn new() -> Self {
-        let mut handle = LWP_MUTEX_NULL;
-        assert_eq!(unsafe { LWP_MutexInit(&mut handle, false) }, 0);
-        Self(handle)
-    }
-
-    fn lock(&self) {
-        assert_eq!(unsafe { LWP_MutexLock(self.0) }, 0);
-    }
-
-    unsafe fn unlock(&self) {
-        unsafe { LWP_MutexUnlock(self.0) };
-    }
-}
-
-pub(crate) struct Condvar(cond_t);
-
-// SAFETY: LWP waits with the supplied mutex and reacquires it before returning.
-unsafe impl Signal<Mutex> for Condvar {
-    fn new() -> Self {
-        let mut handle = LWP_COND_NULL;
-        assert_eq!(unsafe { LWP_CondInit(&mut handle) }, 0);
-        Self(handle)
-    }
-
-    unsafe fn wait(&self, lock: &Mutex) {
-        if unsafe { LWP_CondWait(self.0, lock.0) } != 0 {
-            std::process::abort();
-        }
-    }
-
-    fn signal(&self) {
-        unsafe { LWP_CondSignal(self.0) };
-    }
 }
 
 /// Starts a thread that runs forever, higher priorities run first. The stack is allocated

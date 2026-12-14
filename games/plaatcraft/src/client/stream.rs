@@ -14,14 +14,13 @@
 //! its neighbors, so it keeps the chunks next to the chunks it still has to build.
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
-use std::sync::Arc;
+use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::{array, mem};
 
 use super::local::Saved;
 use super::mesh;
 use super::platform::{Gpu, Platform, Thread};
 use super::storage::Sqlite;
-use super::sync::{Condvar, Mutex};
 use crate::world::{self, CHUNK_SIZE, ChunkData, Coord, Edit, HEIGHT, WORLD_SEED};
 
 type Mesh<P> = <<P as Platform>::Gpu as Gpu>::Mesh;
@@ -101,10 +100,16 @@ impl<M> Shared<M> {
 }
 
 struct Worker<P: Platform> {
-    shared: Mutex<P::Lock, Shared<Mesh<P>>>,
-    wake: Condvar<P::Lock, P::Signal>,
-    saved: Condvar<P::Lock, P::Signal>,
-    sqlite: Arc<Sqlite<P>>,
+    shared: Mutex<Shared<Mesh<P>>>,
+    wake: Condvar,
+    saved: Condvar,
+    sqlite: Arc<Sqlite>,
+}
+
+impl<P: Platform> Worker<P> {
+    fn lock(&self) -> MutexGuard<'_, Shared<Mesh<P>>> {
+        self.shared.lock().expect("Stream poisoned")
+    }
 }
 
 pub(super) struct JobResult {
@@ -138,7 +143,7 @@ pub(super) struct Stream<P: Platform> {
 }
 
 impl<P: Platform> Stream<P> {
-    pub(super) fn start(sqlite: Arc<Sqlite<P>>) -> Self {
+    pub(super) fn start(sqlite: Arc<Sqlite>) -> Self {
         let worker = Arc::new(Worker {
             shared: Mutex::new(Shared {
                 seed: WORLD_SEED,
@@ -187,7 +192,7 @@ impl<P: Platform> Stream<P> {
         self.needed.clear();
         self.center = None;
         self.edits.clear();
-        let mut shared = self.worker.shared.lock();
+        let mut shared = self.worker.lock();
         *shared = Shared {
             seed,
             epoch: self.epoch,
@@ -197,27 +202,26 @@ impl<P: Platform> Stream<P> {
 
     /// Saves the world in the background with the changed chunks.
     pub(super) fn save(&mut self, saved: Saved) {
-        self.worker.shared.lock().save = Some(saved);
-        self.worker.wake.signal();
+        self.worker.lock().save = Some(saved);
+        self.worker.wake.notify_one();
     }
 
     /// Waits until the worker wrote the last save.
     pub(super) fn flush(&mut self) -> Result<(), String> {
-        let mut shared = self.worker.shared.lock();
+        let mut shared = self.worker.lock();
         while shared.save.is_some() || shared.saving {
-            shared = self.worker.saved.wait(shared);
+            shared = self.worker.saved.wait(shared).expect("Stream poisoned");
         }
         shared.error.take().map_or(Ok(()), Err)
     }
 
     /// Why the last background save failed.
     pub(super) fn error(&mut self) -> Option<String> {
-        self.worker.shared.lock().error.take()
+        self.worker.lock().error.take()
     }
 
     pub(super) fn cancel_jobs(&mut self, id: u32) {
         self.worker
-            .shared
             .lock()
             .jobs
             .retain(|&(peer, _, tag)| peer != id || tag.is_some());
@@ -244,7 +248,7 @@ impl<P: Platform> Stream<P> {
         views.push(center);
         let distance = self.distance();
         let visible = |coord| views.iter().any(|&view| in_range(coord, view, distance));
-        let mut shared = self.worker.shared.lock();
+        let mut shared = self.worker.lock();
         for built in mem::take(&mut shared.built) {
             if built.epoch != self.epoch {
                 continue;
@@ -307,7 +311,7 @@ impl<P: Platform> Stream<P> {
                 }
             }
         }
-        self.worker.wake.signal();
+        self.worker.wake.notify_one();
     }
 
     /// The blocks of a loaded chunk with its edits, for the integrated server.
@@ -391,12 +395,12 @@ impl<P: Platform> Stream<P> {
             self.requested.remove(&coord);
             return;
         };
-        let mut shared = self.worker.shared.lock();
+        let mut shared = self.worker.lock();
         shared.supplied.insert(coord, chunk);
         if !shared.queue.contains(&coord) {
             shared.queue.push(coord);
         }
-        self.worker.wake.signal();
+        self.worker.wake.notify_one();
     }
 
     pub(super) fn invalidate(&mut self, edits: &[Edit], revision: u64) {
@@ -411,17 +415,17 @@ impl<P: Platform> Stream<P> {
     }
 
     pub(super) fn job(&mut self, id: u32, coord: Coord, tag: Option<u64>) -> bool {
-        let mut shared = self.worker.shared.lock();
+        let mut shared = self.worker.lock();
         if shared.jobs.len() >= 32 {
             return false;
         }
         shared.jobs.push_back((id, coord, tag));
-        self.worker.wake.signal();
+        self.worker.wake.notify_one();
         true
     }
 
     pub(super) fn results(&mut self) -> Vec<JobResult> {
-        let results = mem::take(&mut self.worker.shared.lock().results);
+        let results = mem::take(&mut self.worker.lock().results);
         for result in &results {
             let distance = |c: Coord| {
                 self.centers
@@ -474,7 +478,7 @@ impl<P: Platform> Stream<P> {
         for (&coord, chunk) in &mut self.nearby {
             chunk.apply_edits(coord, edits);
         }
-        let mut shared = self.worker.shared.lock();
+        let mut shared = self.worker.lock();
         // The server's chunks of a LAN world have its edits
         if !self.remote {
             shared.edits.extend_from_slice(edits);
@@ -502,7 +506,7 @@ impl<P: Platform> Stream<P> {
         } else {
             shared.urgent.splice(0..0, rebuild);
         }
-        self.worker.wake.signal();
+        self.worker.wake.notify_one();
     }
 }
 
@@ -532,7 +536,7 @@ impl Store {
     }
 
     // The blocks of a chunk, from memory, the open world or the generator.
-    fn load<P: Platform>(&mut self, sqlite: &Sqlite<P>, coord: Coord) -> &mut ChunkData {
+    fn load(&mut self, sqlite: &Sqlite, coord: Coord) -> &mut ChunkData {
         if !self.chunks.contains_key(&coord) {
             let unsaved = self.unsaved.remove(&coord);
             let chunk = match unsaved {
@@ -540,14 +544,18 @@ impl Store {
                     self.changed.insert(coord);
                     ChunkData::decode_blocks(&data).ok()
                 }
-                None => sqlite.lock().as_ref().and_then(|db| match db.chunk(coord) {
-                    Ok(None) => {
-                        self.generated.insert(coord);
-                        None
-                    }
-                    // An unreadable chunk is generated again, but stays intact on the card
-                    stored => stored.ok().flatten(),
-                }),
+                None => sqlite
+                    .lock()
+                    .expect("World database poisoned")
+                    .as_ref()
+                    .and_then(|db| match db.chunk(coord) {
+                        Ok(None) => {
+                            self.generated.insert(coord);
+                            None
+                        }
+                        // An unreadable chunk is generated again, but stays intact on the card
+                        stored => stored.ok().flatten(),
+                    }),
             };
             let chunk = chunk.unwrap_or_else(|| ChunkData::generate_blocks(self.seed, coord));
             self.chunks.insert(coord, chunk);
@@ -556,12 +564,7 @@ impl Store {
     }
 
     /// Lights a chunk, `pending` are the chunks that are built later, so their neighbors stay.
-    pub(super) fn build<P: Platform>(
-        &mut self,
-        sqlite: &Sqlite<P>,
-        coord: Coord,
-        pending: &[Coord],
-    ) -> ChunkData {
+    pub(super) fn build(&mut self, sqlite: &Sqlite, coord: Coord, pending: &[Coord]) -> ChunkData {
         let near = |(x, z): Coord, base: Coord| (x - base.0).abs() <= 1 && (z - base.1).abs() <= 1;
         let far: Vec<_> = self
             .chunks
@@ -577,7 +580,7 @@ impl Store {
             }
         }
         for index in 0..9 {
-            self.load::<P>(sqlite, world::neighbor(coord, index));
+            self.load(sqlite, world::neighbor(coord, index));
         }
         // A built chunk is stored, like Minecraft keeps every chunk it loaded
         if self.generated.remove(&coord) {
@@ -588,13 +591,13 @@ impl Store {
         ChunkData::lit(chunks)
     }
 
-    fn edit<P: Platform>(&mut self, sqlite: &Sqlite<P>, edits: &[Edit]) {
+    fn edit(&mut self, sqlite: &Sqlite, edits: &[Edit]) {
         let coords: BTreeSet<_> = edits
             .iter()
             .map(|edit| world::chunk_of(edit.position))
             .collect();
         for coord in coords {
-            self.load::<P>(sqlite, coord).apply_edits(coord, edits);
+            self.load(sqlite, coord).apply_edits(coord, edits);
             self.generated.remove(&coord);
             self.changed.insert(coord);
         }
@@ -602,11 +605,7 @@ impl Store {
 
     // Writes the changed chunks and the saved state when it changed, the chunks alone
     // without one.
-    fn save<P: Platform>(
-        &mut self,
-        sqlite: &Sqlite<P>,
-        saved: Option<Saved>,
-    ) -> Result<(), String> {
+    fn save(&mut self, sqlite: &Sqlite, saved: Option<Saved>) -> Result<(), String> {
         let saved = saved.filter(|saved| self.saved.as_ref() != Some(saved));
         if saved.is_none() && self.changed.is_empty() && self.unsaved.is_empty() {
             return Ok(());
@@ -615,7 +614,7 @@ impl Store {
             self.unsaved
                 .insert(coord, self.chunks[&coord].encode_blocks());
         }
-        let sqlite = sqlite.lock();
+        let sqlite = sqlite.lock().expect("World database poisoned");
         let db = sqlite.as_ref().ok_or("The world is closed")?;
         db.save(&self.unsaved, saved.as_ref())?;
         self.unsaved.clear();
@@ -635,7 +634,7 @@ fn work<P: Platform>(worker: &Worker<P>) {
     loop {
         let unsaved = |store: &Store| store.changed.len() + store.unsaved.len();
         let full = unsaved(&store) > limit;
-        let mut shared = worker.shared.lock();
+        let mut shared = worker.lock();
         while !full
             && shared.urgent.is_empty()
             && shared.queue.is_empty()
@@ -643,7 +642,7 @@ fn work<P: Platform>(worker: &Worker<P>) {
             && shared.edits.is_empty()
             && shared.save.is_none()
         {
-            shared = worker.wake.wait(shared);
+            shared = worker.wake.wait(shared).expect("Stream poisoned");
         }
         if shared.epoch != store_epoch {
             store = Store::new(shared.seed);
@@ -656,18 +655,18 @@ fn work<P: Platform>(worker: &Worker<P>) {
         // The edits and saves go before the chunks, which are built with the edits
         if !edits.is_empty() || save.is_some() || full {
             drop(shared);
-            store.edit::<P>(&worker.sqlite, &edits);
+            store.edit(&worker.sqlite, &edits);
             let mut result = Ok(());
             if save.is_some() || unsaved(&store) > limit {
-                result = store.save::<P>(&worker.sqlite, save);
+                result = store.save(&worker.sqlite, save);
                 limit = unsaved(&store) + MAX_UNSAVED;
             }
-            let mut shared = worker.shared.lock();
+            let mut shared = worker.lock();
             shared.saving = false;
             if let Err(error) = result {
                 shared.error = Some(error);
             }
-            worker.saved.signal();
+            worker.saved.notify_one();
             continue;
         }
         let job = if shared.urgent.is_empty() && (shared.queue.is_empty() || serve_guest) {
@@ -715,9 +714,9 @@ fn work<P: Platform>(worker: &Worker<P>) {
         let (revision, epoch, world_revision) =
             (shared.revision, shared.epoch, shared.world_revision);
         drop(shared);
-        let chunk = supplied.unwrap_or_else(|| store.build::<P>(&worker.sqlite, coord, &pending));
+        let chunk = supplied.unwrap_or_else(|| store.build(&worker.sqlite, coord, &pending));
         if let Some((id, coord, tag)) = job {
-            let mut shared = worker.shared.lock();
+            let mut shared = worker.lock();
             if shared.epoch == epoch {
                 shared.building = None;
                 shared.results.push(JobResult {
@@ -736,7 +735,7 @@ fn work<P: Platform>(worker: &Worker<P>) {
                 mesh: P::Gpu::mesh(&mesh::build(&chunk.mesh(), P::Gpu::has_alpha)),
                 blocks: chunk.encode(),
             };
-            let mut shared = worker.shared.lock();
+            let mut shared = worker.lock();
             if shared.epoch == epoch {
                 shared.building = None;
                 shared.built.push(built);
@@ -773,7 +772,7 @@ mod tests {
         stream.update((0, 0));
         assert_eq!(stream.distance(), 4);
         {
-            let mut shared = stream.worker.shared.lock();
+            let mut shared = stream.worker.lock();
             assert!(shared.queue.contains(&(0, 0)));
             assert!(shared.queue.contains(&(100, 100)));
             assert!(!shared.queue.contains(&(50, 50)));
@@ -795,6 +794,6 @@ mod tests {
         assert_eq!(stream.distance(), 8);
         assert!(stream.chunks.contains_key(&(0, 0)));
         assert!(!stream.chunks.contains_key(&(100, 100)));
-        assert!(stream.worker.shared.lock().queue.contains(&(7, 0)));
+        assert!(stream.worker.lock().queue.contains(&(7, 0)));
     }
 }

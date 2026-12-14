@@ -7,10 +7,9 @@
 //! Nonblocking LAN I/O on its own thread, using the shared desktop wire format.
 
 use std::collections::{BTreeMap, VecDeque};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use super::platform::{Address, Io, Platform, Socket, Thread};
-use super::sync::Mutex;
 use crate::protocol::{
     self, Announcement, ClientFrame, DISCOVERY_PORT, Datagram, FRAME_HEADER, GAME_PORT, MAX_FRAME,
     Request, Response, ServerFrame, VERSION, validate_name,
@@ -48,12 +47,12 @@ struct Shared {
     events: VecDeque<Event>,
 }
 
-pub(super) struct Network<P: Platform> {
-    shared: Arc<Mutex<P::Lock, Shared>>,
+pub(super) struct Network {
+    shared: Arc<Mutex<Shared>>,
 }
 
-impl<P: Platform> Network<P> {
-    pub(super) fn new() -> Self {
+impl Network {
+    pub(super) fn new<P: Platform>() -> Self {
         let shared = Arc::new(Mutex::new(Shared {
             commands: VecDeque::new(),
             events: VecDeque::new(),
@@ -64,7 +63,11 @@ impl<P: Platform> Network<P> {
     }
 
     fn send(&self, command: Command) {
-        self.shared.lock().commands.push_back(command);
+        self.shared
+            .lock()
+            .expect("Network poisoned")
+            .commands
+            .push_back(command);
     }
 
     pub(super) fn discover(&self) {
@@ -86,7 +89,7 @@ impl<P: Platform> Network<P> {
 
     #[cfg(test)]
     pub(super) fn inject(&self, event: Event) {
-        self.shared.lock().events.push_back(event);
+        self::event(&self.shared, event);
     }
 
     pub(super) fn connect(&self, address: Address, name: &str) {
@@ -110,7 +113,7 @@ impl<P: Platform> Network<P> {
     }
 
     pub(super) fn events(&self) -> VecDeque<Event> {
-        std::mem::take(&mut self.shared.lock().events)
+        std::mem::take(&mut self.shared.lock().expect("Network poisoned").events)
     }
 }
 
@@ -228,13 +231,17 @@ impl<S: Socket> Connection<S> {
     }
 }
 
-fn event<L: super::platform::Lock>(shared: &Mutex<L, Shared>, event: Event) {
-    shared.lock().events.push_back(event);
+fn event(shared: &Mutex<Shared>, event: Event) {
+    shared
+        .lock()
+        .expect("Network poisoned")
+        .events
+        .push_back(event);
 }
 
 // An event of a datagram, which is dropped when too many events wait.
-fn datagram_event<L: super::platform::Lock>(shared: &Mutex<L, Shared>, event: Event) {
-    let mut state = shared.lock();
+fn datagram_event(shared: &Mutex<Shared>, event: Event) {
+    let mut state = shared.lock().expect("Network poisoned");
     if state.events.len() < MAX_EVENTS {
         state.events.push_back(event);
     }
@@ -277,7 +284,7 @@ fn host<S: Socket>(backlog: usize) -> Option<(S, S)> {
     Some((listener, udp(GAME_PORT)?))
 }
 
-fn run<P: Platform>(shared: &Mutex<P::Lock, Shared>) {
+fn run<P: Platform>(shared: &Mutex<Shared>) {
     let mut ready = false;
     let mut discovery: Option<P::Socket> = None;
     let mut hosted: Option<Host<P::Socket>> = None;
@@ -286,7 +293,7 @@ fn run<P: Platform>(shared: &Mutex<P::Lock, Shared>) {
     let mut next_id = P::MAX_LOCAL_PLAYERS as u32;
     let mut last_announce = 0.0;
     loop {
-        let commands = std::mem::take(&mut shared.lock().commands);
+        let commands = std::mem::take(&mut shared.lock().expect("Network poisoned").commands);
         for command in commands {
             if !ready && !matches!(command, Command::Stop) {
                 match P::connect_network() {
@@ -395,7 +402,7 @@ fn run<P: Platform>(shared: &Mutex<P::Lock, Shared>) {
             connections.insert(next_id, Connection::new(socket));
             next_id += 1;
         }
-        let receive = shared.lock().events.len() < MAX_EVENTS;
+        let receive = shared.lock().expect("Network poisoned").events.len() < MAX_EVENTS;
         for (&id, connection) in &mut connections {
             for frame in connection.poll(receive) {
                 if id == 0 {
@@ -497,7 +504,7 @@ mod tests {
 
     #[test]
     fn dropping_network_releases_shared_state() {
-        let network = Network::<TestPlatform>::new();
+        let network = Network::new::<TestPlatform>();
         let shared = Arc::downgrade(&network.shared);
         network.discover();
         drop(network);

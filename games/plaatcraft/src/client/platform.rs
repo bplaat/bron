@@ -19,10 +19,6 @@ pub type Mtx44 = [[f32; 4]; 4];
 
 /// The console the client runs on.
 pub trait Platform: Sized + 'static {
-    /// A mutex of the system's threads.
-    type Lock: Lock;
-    /// A condition variable that waits with a [`Platform::Lock`].
-    type Signal: Signal<Self::Lock>;
     /// A TCP or UDP socket.
     type Socket: Socket;
     /// The GPU that draws the game.
@@ -77,42 +73,6 @@ pub enum Thread {
     Network,
     /// Reads USB input without blocking rendering.
     Input,
-}
-
-/// A mutex of the system's threads.
-///
-/// # Safety
-/// A successful lock must grant exclusive ownership and synchronize with the previous unlock.
-/// The mutex must remain valid if its Rust wrapper moves.
-#[allow(unsafe_code)]
-pub unsafe trait Lock: Send + Sync {
-    /// Creates an unlocked mutex.
-    fn new() -> Self;
-    /// Waits until the mutex is unlocked and locks it.
-    fn lock(&self);
-    /// Unlocks the mutex.
-    ///
-    /// # Safety
-    /// The current thread must own the mutex.
-    unsafe fn unlock(&self);
-}
-
-/// A condition variable of the system's threads.
-///
-/// # Safety
-/// Waiting must release the mutex atomically with blocking and restore ownership before
-/// returning or unwinding.
-#[allow(unsafe_code)]
-pub unsafe trait Signal<L: Lock>: Send + Sync {
-    /// Creates a condition variable.
-    fn new() -> Self;
-    /// Unlocks the mutex while waiting and then locks it again.
-    ///
-    /// # Safety
-    /// The current thread must own the mutex.
-    unsafe fn wait(&self, lock: &L);
-    /// Wakes a waiting thread.
-    fn signal(&self);
 }
 
 /// An IPv4 address and port.

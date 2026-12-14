@@ -20,7 +20,7 @@ use plaatcraft::server::Limits;
 use crate::wii::audio::Aesnd;
 use crate::wii::gx::Gx;
 use crate::wii::input::Remote;
-use crate::wii::system::{Condvar, Mutex, WiiSocket};
+use crate::wii::system::WiiSocket;
 
 mod audio;
 mod gx;
@@ -36,8 +36,6 @@ static POWER_PRESSED: AtomicBool = AtomicBool::new(false);
 struct Wii;
 
 impl Platform for Wii {
-    type Lock = Mutex;
-    type Signal = Condvar;
     type Socket = WiiSocket;
     type Gpu = Gx;
     type Audio = Aesnd;

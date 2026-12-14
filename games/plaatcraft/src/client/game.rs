@@ -176,7 +176,7 @@ pub struct Game<P: Platform> {
     last_save: f32,
     messages: VecDeque<(String, f32)>,
     particles: Particles,
-    network: Network<P>,
+    network: Network,
     // The integrated server of a world played on this console, and what it saves
     server: Option<Server>,
     saved: Saved,
@@ -259,7 +259,7 @@ impl<P: Platform> Game<P> {
             last_save: 0.0,
             messages: VecDeque::new(),
             particles: Particles::default(),
-            network: Network::new(),
+            network: Network::new::<P>(),
             server: None,
             saved: Saved::default(),
             jobs: VecDeque::new(),
@@ -1872,7 +1872,7 @@ fn background_camera() -> Camera {
 pub(crate) mod tests {
 
     use super::super::platform::{
-        Audio, Fog, Io, Lock, Mtx, Mtx44, Pass, Signal, Socket, State, Texture, Thread, Vertex,
+        Audio, Fog, Io, Mtx, Mtx44, Pass, Socket, State, Texture, Thread, Vertex,
     };
     use super::*;
     use crate::protocol::Player;
@@ -1900,32 +1900,6 @@ pub(crate) mod tests {
         vertices: Vec<Vertex>,
     }
 
-    pub(crate) struct TestLock(std::sync::atomic::AtomicBool);
-
-    // SAFETY: The acquire swap grants exclusive ownership or panics before returning.
-    #[allow(unsafe_code)]
-    unsafe impl Lock for TestLock {
-        fn new() -> Self {
-            Self(std::sync::atomic::AtomicBool::new(false))
-        }
-        fn lock(&self) {
-            assert!(!self.0.swap(true, std::sync::atomic::Ordering::Acquire));
-        }
-        unsafe fn unlock(&self) {
-            self.0.store(false, std::sync::atomic::Ordering::Release);
-        }
-    }
-    // SAFETY: The test device panics without releasing the mutex.
-    #[allow(unsafe_code)]
-    unsafe impl Signal<TestLock> for Device {
-        fn new() -> Self {
-            Self::default()
-        }
-        unsafe fn wait(&self, _: &TestLock) {
-            panic!("Tests must not wait on a worker");
-        }
-        fn signal(&self) {}
-    }
     impl Socket for Device {
         fn tcp() -> Option<Self> {
             None
@@ -2025,8 +1999,6 @@ pub(crate) mod tests {
         }
     }
     impl<const PLAYERS: usize> Platform for TestConsole<PLAYERS> {
-        type Lock = TestLock;
-        type Signal = Device;
         type Socket = Device;
         type Gpu = Device;
         type Audio = Device;

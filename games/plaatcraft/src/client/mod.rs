@@ -26,12 +26,11 @@ mod settings;
 pub mod sound;
 mod storage;
 mod stream;
-mod sync;
 
 pub use bench::bench;
 pub use game::{Game, viewport};
 pub use light::{NIGHT_DAYLIGHT, linear_palette, linear_rgb, palette};
 pub use platform::{
-    Address, Audio, Controller, Fog, Gpu, Io, Lock, Mtx, Mtx44, Pass, Platform, Signal, Socket,
-    State, Texture, Thread, Vertex,
+    Address, Audio, Controller, Fog, Gpu, Io, Mtx, Mtx44, Pass, Platform, Socket, State, Texture,
+    Thread, Vertex,
 };

@@ -4,13 +4,11 @@
  * SPDX-License-Identifier: MIT
  */
 
-//! Threads, mutexes and condition variables of Cafe OS, the nsysnet sockets and the time base.
+//! Threads of Cafe OS, the nsysnet sockets and the time base.
 
-use std::cell::UnsafeCell;
 use std::ffi::{c_char, c_int, c_void};
-use std::mem::MaybeUninit;
 
-use plaatcraft::client::{Address, Io, Lock, Signal, Socket, Thread};
+use plaatcraft::client::{Address, Io, Socket, Thread};
 use wut_sys::*;
 
 const STACK_SIZE: usize = 256 * 1024;
@@ -25,67 +23,6 @@ pub(crate) fn seconds() -> f64 {
 /// Waits about a frame.
 pub(crate) fn sleep_frame() {
     unsafe { OSSleepTicks(i64::from(OSTimerClockSpeed() / 60)) };
-}
-
-// Cafe OS links the waiting threads into its mutexes and conditions and changes them, so they
-// stay on the heap in a cell
-fn zeroed<T>() -> Box<UnsafeCell<T>> {
-    Box::new(UnsafeCell::new(unsafe {
-        MaybeUninit::<T>::zeroed().assume_init()
-    }))
-}
-
-pub(crate) struct Mutex(Box<UnsafeCell<OSMutex>>);
-
-// The mutex is made for sharing between threads
-unsafe impl Send for Mutex {}
-unsafe impl Sync for Mutex {}
-
-// SAFETY: Cafe OS grants exclusive ownership and the boxed mutex has a stable address.
-unsafe impl Lock for Mutex {
-    fn new() -> Self {
-        let mutex = zeroed();
-        unsafe { OSInitMutex(mutex.get()) };
-        Self(mutex)
-    }
-
-    fn lock(&self) {
-        let mutex = self.0.get();
-        // Cafe OS mutexes are recursive. Reject a second guard on the same thread.
-        unsafe {
-            OSLockMutex(mutex);
-            if (*mutex).count != 1 {
-                OSUnlockMutex(mutex);
-                panic!("attempted to lock an already owned mutex");
-            }
-        }
-    }
-
-    unsafe fn unlock(&self) {
-        unsafe { OSUnlockMutex(self.0.get()) };
-    }
-}
-
-pub(crate) struct Condvar(Box<UnsafeCell<OSCondition>>);
-
-unsafe impl Send for Condvar {}
-unsafe impl Sync for Condvar {}
-
-// SAFETY: Cafe OS waits with the supplied mutex and reacquires it before returning.
-unsafe impl Signal<Mutex> for Condvar {
-    fn new() -> Self {
-        let condition = zeroed();
-        unsafe { OSInitCond(condition.get()) };
-        Self(condition)
-    }
-
-    unsafe fn wait(&self, lock: &Mutex) {
-        unsafe { OSWaitCond(self.0.get(), lock.0.get()) };
-    }
-
-    fn signal(&self) {
-        unsafe { OSSignalCond(self.0.get()) };
-    }
 }
 
 #[repr(C, align(16))]
@@ -104,7 +41,8 @@ pub(crate) fn spawn(thread: Thread, entry: Box<dyn FnOnce() + Send>) {
         Thread::Worker => (OS_THREAD_ATTRIB_AFFINITY_CPU2, 20),
         Thread::Network | Thread::Input => (OS_THREAD_ATTRIB_AFFINITY_CPU0, 18),
     };
-    let handle = Box::leak(zeroed::<OSThread>()).get();
+    // Cafe OS keeps the thread in its lists, so it stays on the heap
+    let handle = Box::into_raw(unsafe { Box::<OSThread>::new_zeroed().assume_init() });
     let stack = Box::leak(unsafe { Box::<Stack>::new_zeroed().assume_init() });
     let created = unsafe {
         OSCreateThread(
