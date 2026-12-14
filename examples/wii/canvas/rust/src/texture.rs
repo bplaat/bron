@@ -25,8 +25,8 @@ impl Texture {
             return Err(());
         }
 
-        let padded_width = (width + 3) & !3;
-        let padded_height = (height + 3) & !3;
+        let padded_width = width.next_multiple_of(4);
+        let padded_height = height.next_multiple_of(4);
         let mut pixels = AlignedBuffer::new_zeroed(padded_width * padded_height * 4).ok_or(())?;
         let mut out = 0;
         {

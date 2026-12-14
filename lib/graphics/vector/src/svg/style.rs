@@ -891,9 +891,9 @@ fn parse_paint(value: &str, current: Color) -> Result<PaintValue, VectorDecodeEr
     } else if value.eq_ignore_ascii_case("context-stroke") {
         Ok(PaintValue::ContextStroke)
     } else if let Some(rest) = value.strip_prefix("url(") {
-        let close = rest.find(')').ok_or(VectorDecodeError::InvalidData)?;
-        let reference = rest[..close].trim().to_owned();
-        let fallback = rest[close + 1..].trim();
+        let (reference, fallback) = rest.split_once(')').ok_or(VectorDecodeError::InvalidData)?;
+        let reference = reference.trim().to_owned();
+        let fallback = fallback.trim();
         let fallback = if fallback.is_empty() {
             None
         } else if fallback.eq_ignore_ascii_case("none") {

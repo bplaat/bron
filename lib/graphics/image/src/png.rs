@@ -1031,7 +1031,7 @@ fn unfilter_pixels<const N: usize>(row: &mut [u8], previous: Option<&[u8]>, filt
         (3, Some(previous)) => {
             for (x, b) in row.iter_mut().zip(previous.as_chunks::<N>().0) {
                 for k in 0..N {
-                    x[k] = x[k].wrapping_add(((u16::from(a[k]) + u16::from(b[k])) / 2) as u8);
+                    x[k] = x[k].wrapping_add(a[k].midpoint(b[k]));
                 }
                 a = *x;
             }
@@ -1255,9 +1255,7 @@ fn png_filter(row: &[u8], previous: &[u8], bpp: usize, filter: u8, output: &mut 
                 tail.iter()
                     .zip(up_tail)
                     .zip(row)
-                    .map(|((&value, &up), &left)| {
-                        value.wrapping_sub(((u16::from(left) + u16::from(up)) / 2) as u8)
-                    }),
+                    .map(|((&value, &up), &left)| value.wrapping_sub(left.midpoint(up))),
             );
         }
         _ => {
@@ -1318,9 +1316,7 @@ fn png_best_filter(row: &[u8], previous: &[u8], bpp: usize) -> u8 {
                     .iter()
                     .zip(ups)
                     .zip(lefts)
-                    .map(|((&value, &up), &left)| {
-                        value.wrapping_sub(((u16::from(left) + u16::from(up)) / 2) as u8)
-                    }),
+                    .map(|((&value, &up), &left)| value.wrapping_sub(left.midpoint(up))),
             ),
             png_filter_cost(
                 values
@@ -2344,7 +2340,7 @@ mod tests {
                         0 => 0,
                         1 => a,
                         2 => b,
-                        3 => ((u16::from(a) + u16::from(b)) / 2) as u8,
+                        3 => a.midpoint(b),
                         4 => {
                             let p = i32::from(a) + i32::from(b) - i32::from(c);
                             let (_, v) = [
@@ -2400,7 +2396,7 @@ mod tests {
                         0 => 0,
                         1 => a,
                         2 => b,
-                        3 => ((u16::from(a) + u16::from(b)) / 2) as u8,
+                        3 => a.midpoint(b),
                         4 => paeth(a, b, c),
                         _ => unreachable!(),
                     };

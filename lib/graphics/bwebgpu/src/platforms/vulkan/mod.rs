@@ -1361,7 +1361,7 @@ impl Context {
                 .iter()
                 .map(|u| match u {
                     Upload::Buffer { data, .. } | Upload::Texture { data, .. } => {
-                        (data.len() + 3) & !3
+                        data.len().next_multiple_of(4)
                     }
                 })
                 .sum();
@@ -1454,7 +1454,7 @@ impl Context {
                             );
                         }
                     }
-                    offset += (data.len() + 3) & !3;
+                    offset += data.len().next_multiple_of(4);
                 }
                 frame.staging.push(staging);
             }

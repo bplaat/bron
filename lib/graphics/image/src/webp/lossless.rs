@@ -194,7 +194,7 @@ fn add(a: Pixel, b: Pixel) -> Pixel {
     core::array::from_fn(|i| a[i].wrapping_add(b[i]))
 }
 fn average(a: Pixel, b: Pixel) -> Pixel {
-    core::array::from_fn(|i| ((u16::from(a[i]) + u16::from(b[i])) / 2) as u8)
+    core::array::from_fn(|i| a[i].midpoint(b[i]))
 }
 fn clamp(v: i32) -> u8 {
     v.clamp(0, 255) as u8
@@ -325,8 +325,8 @@ fn stream(
                                     let mut left = 0;
                                     let mut top = 0;
                                     for c in 0..4 {
-                                        left += (i32::from(t[c]) - i32::from(tl[c])).abs();
-                                        top += (i32::from(l[c]) - i32::from(tl[c])).abs();
+                                        left += i32::from(t[c].abs_diff(tl[c]));
+                                        top += i32::from(l[c].abs_diff(tl[c]));
                                     }
                                     if left < top { l } else { t }
                                 }

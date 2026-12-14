@@ -13,7 +13,7 @@ use std::ffi::c_void;
 use std::mem::{MaybeUninit, offset_of};
 use std::ops::Range;
 use std::ptr::{self, NonNull};
-use std::sync::atomic::{AtomicPtr, Ordering};
+use std::sync::LazyLock;
 
 use plaatcraft::client::{
     Fog, Gpu, Mtx, Mtx44, NIGHT_DAYLIGHT, Pass, State, Texture, Vertex, linear_palette, linear_rgb,
@@ -124,32 +124,12 @@ struct Palettes {
     srgb: [f32; 256],
 }
 
-static PALETTES: AtomicPtr<Palettes> = AtomicPtr::new(ptr::null_mut());
-
-// The palettes, made once for all chunks, two threads that both make them keep one
-fn palettes() -> &'static Palettes {
-    let mut palettes = PALETTES.load(Ordering::Acquire);
-    if palettes.is_null() {
-        let made = Box::into_raw(Box::new(Palettes {
-            day: linear_palette(1.0),
-            night: linear_palette(NIGHT_DAYLIGHT),
-            srgb: std::array::from_fn(|value| linear_rgb([value as u8; 3])[0]),
-        }));
-        palettes = match PALETTES.compare_exchange(
-            ptr::null_mut(),
-            made,
-            Ordering::AcqRel,
-            Ordering::Acquire,
-        ) {
-            Ok(_) => made,
-            Err(existing) => {
-                drop(unsafe { Box::from_raw(made) });
-                existing
-            }
-        };
-    }
-    unsafe { &*palettes }
-}
+// The palettes, made once for all chunks
+static PALETTES: LazyLock<Palettes> = LazyLock::new(|| Palettes {
+    day: linear_palette(1.0),
+    night: linear_palette(NIGHT_DAYLIGHT),
+    srgb: std::array::from_fn(|value| linear_rgb([value as u8; 3])[0]),
+});
 
 const fn pass_index(pass: Pass) -> usize {
     match pass {
@@ -403,7 +383,7 @@ impl Gx2 {
         self.used = range.end;
         self.texture(texture);
         let stream = &mut self.stream.slice()[range.clone()];
-        let srgb = &palettes().srgb;
+        let srgb = &PALETTES.srgb;
         for (target, vertex) in stream.iter_mut().zip(vertices) {
             let color = linear_color(vertex.color, srgb);
             *target = GpuVertex {
@@ -434,7 +414,7 @@ impl Gpu for Gx2 {
             draws: Vec::with_capacity(source.groups.len()),
             sections: Default::default(),
         };
-        let palettes = palettes();
+        let palettes = &*PALETTES;
         let vertices = mesh.buffer.slice();
         for (target, vertex) in vertices.iter_mut().zip(&source.vertices) {
             let light = usize::from(vertex.light);

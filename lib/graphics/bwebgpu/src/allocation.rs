@@ -25,7 +25,7 @@ impl Ranges {
             return None;
         }
         let (index, start) = self.free.iter().enumerate().find_map(|(index, range)| {
-            let start = range.start.checked_add(alignment - 1)? & !(alignment - 1);
+            let start = range.start.checked_next_multiple_of(alignment)?;
             (start.checked_add(size)? <= range.end).then_some((index, start))
         })?;
         let range = self.free.remove(index);

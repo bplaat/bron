@@ -426,7 +426,7 @@ impl Qemu {
     }
 
     fn screenshot(&mut self, path: &Path) -> io::Result<()> {
-        let path = env::current_dir()?.join(path);
+        let path = std::path::absolute(path)?;
         let reply = self.command(&format!("screendump {} -f png", path.display()))?;
         if !path.exists() {
             // The monitor echoes the command first, its answer follows on the next lines

@@ -800,7 +800,7 @@ fn decode_binary_row(packet: &[u8], columns: &[Column]) -> Result<Vec<Value>, St
     if reader.u8()? != 0 {
         return Err(protocol_error("invalid binary result row header"));
     }
-    let null_bitmap = reader.bytes((columns.len() + 9) / 8)?;
+    let null_bitmap = reader.bytes((columns.len() + 2).div_ceil(8))?;
     let mut values = Vec::with_capacity(columns.len());
     for (index, column) in columns.iter().enumerate() {
         if null_bitmap[(index + 2) / 8] & (1 << ((index + 2) % 8)) != 0 {
