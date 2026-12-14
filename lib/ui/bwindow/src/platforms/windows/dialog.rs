@@ -178,6 +178,7 @@ pub(crate) struct PlatformFileDialog;
 impl crate::FileDialogInterface for PlatformFileDialog {
     fn pick_file(dialog: crate::FileDialog<'_>) -> Option<PathBuf> {
         unsafe {
+            let _apartment = windows_core::init_sta().ok()?;
             let Ok(dlg) =
                 create_dialog::<IFileOpenDialog>(&CLSID_FileOpenDialog, &IID_IFileOpenDialog)
             else {
@@ -200,6 +201,7 @@ impl crate::FileDialogInterface for PlatformFileDialog {
 
     fn pick_files(dialog: crate::FileDialog<'_>) -> Option<Vec<PathBuf>> {
         unsafe {
+            let _apartment = windows_core::init_sta().ok()?;
             let Ok(dlg) =
                 create_dialog::<IFileOpenDialog>(&CLSID_FileOpenDialog, &IID_IFileOpenDialog)
             else {
@@ -226,6 +228,7 @@ impl crate::FileDialogInterface for PlatformFileDialog {
 
     fn save_file(mut dialog: crate::FileDialog<'_>) -> Option<PathBuf> {
         unsafe {
+            let _apartment = windows_core::init_sta().ok()?;
             let Ok(dlg) =
                 create_dialog::<IFileSaveDialog>(&CLSID_FileSaveDialog, &IID_IFileSaveDialog)
             else {
