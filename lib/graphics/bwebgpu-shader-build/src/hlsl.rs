@@ -14,7 +14,9 @@ pub(crate) use crate::hlsl::platform::compile;
 mod platform {
     use std::ffi::{CStr, CString, c_void};
     use std::fs;
-    use std::ptr::NonNull;
+
+    use windows_core::raw::{ComPtr, IUnknownVtbl};
+    use windows_strings::w;
 
     use super::*;
     use crate::output::write_if_changed;
@@ -50,8 +52,6 @@ mod platform {
             })
             .collect()
     }
-
-    use windows_strings::w;
 
     struct Compiler {
         module: *mut c_void,
@@ -125,35 +125,9 @@ mod platform {
         }
     }
 
-    struct ComPtr<T>(NonNull<T>);
-
-    impl<T> ComPtr<T> {
-        // The pointer must transfer one owned reference.
-        unsafe fn from_raw(pointer: *mut T) -> Option<Self> {
-            NonNull::new(pointer).map(Self)
-        }
-
-        fn unknown(&self) -> &IUnknownVtbl {
-            unsafe { &**self.0.as_ptr().cast::<*const IUnknownVtbl>() }
-        }
-    }
-
-    impl<T> Clone for ComPtr<T> {
-        fn clone(&self) -> Self {
-            unsafe { (self.unknown().add_ref)(self.0.as_ptr().cast()) };
-            Self(self.0)
-        }
-    }
-
-    impl<T> Drop for ComPtr<T> {
-        fn drop(&mut self) {
-            unsafe { (self.unknown().release)(self.0.as_ptr().cast()) };
-        }
-    }
-
-    impl ComPtr<ID3DBlob> {
+    impl ID3DBlob {
         fn bytes(&self) -> &[u8] {
-            let blob = self.0.as_ptr();
+            let blob = std::ptr::from_ref(self).cast_mut();
             unsafe {
                 let vtbl = &*(*blob).vtbl;
                 std::slice::from_raw_parts(
@@ -162,22 +136,6 @@ mod platform {
                 )
             }
         }
-    }
-
-    #[repr(C)]
-    struct Guid {
-        data1: u32,
-        data2: u16,
-        data3: u16,
-        data4: [u8; 8],
-    }
-
-    #[repr(C)]
-    struct IUnknownVtbl {
-        query_interface:
-            unsafe extern "system" fn(*mut c_void, *const Guid, *mut *mut c_void) -> i32,
-        add_ref: unsafe extern "system" fn(*mut c_void) -> u32,
-        release: unsafe extern "system" fn(*mut c_void) -> u32,
     }
 
     #[repr(C)]
