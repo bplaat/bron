@@ -238,7 +238,7 @@ mod tests {
         let builder = WindowBuilder::new().title("Shortcut translation test");
         let host = crate::content::ContentHost::new(builder.window_id, None, false);
         let mut window = super::super::window::PlatformWindow::new(&builder, host);
-        let hwnd = window.0.hwnd;
+        let hwnd = window.hwnd();
         let menu = MenuBarBuilder::new().menu(MenuBuilder::new("File").item(
             MenuItem::new("Save As", "test.native_save_as").accelerator(Accelerator::new(
                 Modifiers::CONTROL | Modifiers::SHIFT,

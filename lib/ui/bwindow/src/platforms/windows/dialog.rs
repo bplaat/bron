@@ -26,7 +26,7 @@ impl crate::MessageDialogInterface for PlatformMessageDialog {
     fn show(dialog: crate::MessageDialog<'_>) -> crate::MessageDialogResult {
         let parent = dialog
             .parent
-            .map(|window| window.0.hwnd)
+            .map(|window| window.hwnd())
             .unwrap_or_else(|| unsafe { GetActiveWindow() });
         let Some(task_dialog) = optional_proc!(
             7,
@@ -288,7 +288,7 @@ unsafe fn show_file_dialog<'a>(
         }
         let hwnd = dialog
             .parent
-            .map(|window| window.0.hwnd)
+            .map(|window| window.hwnd())
             .unwrap_or_else(|| GetActiveWindow());
         (dlg.Show(hwnd) == S_OK).then_some(())
     }
@@ -391,7 +391,7 @@ fn fallback_file_dialog(
         lStructSize: size_of::<OPENFILENAMEW>() as u32,
         hwndOwner: dialog
             .parent
-            .map(|window| window.0.hwnd)
+            .map(|window| window.hwnd())
             .unwrap_or_else(|| unsafe { GetActiveWindow() }),
         lpstrFilter: if filters.is_empty() {
             null()

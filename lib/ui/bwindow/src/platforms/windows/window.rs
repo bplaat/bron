@@ -4,9 +4,11 @@
  * SPDX-License-Identifier: MIT
  */
 
+use std::cell::Cell;
 use std::env;
 use std::path::PathBuf;
 use std::ptr::{null, null_mut};
+use std::rc::Rc;
 
 use windows_strings::wide;
 
@@ -29,26 +31,28 @@ use crate::{
     WindowEvent,
 };
 
-pub(super) struct WindowData {
-    host: std::rc::Rc<crate::content::ContentHost>,
-    pub(crate) window_id: crate::WindowId,
-    pub(super) hwnd: HWND,
-    pub(super) dpi: u32,
-    pub(super) min_size: Option<LogicalSize>,
-    pub(super) background_color: Option<u32>,
-    theme: Option<Theme>,
+struct WindowData {
+    host: Rc<crate::content::ContentHost>,
+    hwnd: Cell<HWND>,
+    dpi: Cell<u32>,
+    min_size: Cell<Option<LogicalSize>>,
+    background_color: Cell<Option<u32>>,
+    theme: Cell<Option<Theme>>,
     interaction: Interaction,
     #[cfg(feature = "remember_window_state")]
-    pub(super) remember_window_state: bool,
+    remember_window_state: bool,
     #[cfg(feature = "progress_bar")]
-    progress_bar: ProgressBar,
+    progress_bar: std::cell::RefCell<ProgressBar>,
 }
 
 thread_local! {
-    static WINDOW_COUNT: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    static WINDOW_COUNT: Cell<usize> = const { Cell::new(0) };
 }
 
-pub(crate) struct PlatformWindow(pub(super) Box<WindowData>);
+pub(crate) struct PlatformWindow {
+    id: crate::WindowId,
+    data: Rc<WindowData>,
+}
 
 fn logical_to_physical(value: f32, dpi: u32) -> i32 {
     (value * dpi as f32 / USER_DEFAULT_SCREEN_DPI as f32).round() as i32
@@ -123,52 +127,55 @@ impl WindowData {
         let mut rect = RECT {
             left: 0,
             top: 0,
-            right: logical_to_physical(size.width, self.dpi),
-            bottom: logical_to_physical(size.height, self.dpi),
+            right: logical_to_physical(size.width, self.dpi.get()),
+            bottom: logical_to_physical(size.height, self.dpi.get()),
         };
         unsafe {
             // Custom title bars can change the non-client area without changing WS_CAPTION.
             // Measure the live frame instead of assuming the default caption dimensions.
             let mut outer = RECT::default();
             let mut client = RECT::default();
-            if GetWindowRect(self.hwnd, &mut outer) != FALSE
-                && GetClientRect(self.hwnd, &mut client) != FALSE
+            if GetWindowRect(self.hwnd.get(), &mut outer) != FALSE
+                && GetClientRect(self.hwnd.get(), &mut client) != FALSE
             {
                 rect.right += (outer.right - outer.left) - (client.right - client.left);
                 rect.bottom += (outer.bottom - outer.top) - (client.bottom - client.top);
                 return rect;
             }
-            let style = GetWindowLong(self.hwnd, GWL_STYLE) as u32;
-            adjust_window_rect_for_dpi(&mut rect, style, FALSE, 0, self.dpi);
+            let style = GetWindowLong(self.hwnd.get(), GWL_STYLE) as u32;
+            adjust_window_rect_for_dpi(&mut rect, style, FALSE, 0, self.dpi.get());
         }
         rect
     }
 }
 
 impl PlatformWindow {
-    pub(crate) const fn id(&self) -> crate::WindowId {
-        self.0.window_id
+    pub(super) fn hwnd(&self) -> HWND {
+        self.data.hwnd.get()
     }
 
-    pub(crate) fn new(
-        builder: &WindowBuilder,
-        host: std::rc::Rc<crate::content::ContentHost>,
-    ) -> Self {
+    pub(crate) const fn id(&self) -> crate::WindowId {
+        self.id
+    }
+
+    pub(crate) fn new(builder: &WindowBuilder, host: Rc<crate::content::ContentHost>) -> Self {
         let initial_dpi = unsafe { system_dpi() };
-        let mut window_data = Box::new(WindowData {
-            host: host.clone(),
-            window_id: builder.window_id,
-            hwnd: null_mut(),
-            dpi: initial_dpi,
-            min_size: builder.min_size,
-            background_color: builder.background_color,
-            theme: builder.theme,
-            interaction: Interaction::default(),
-            #[cfg(feature = "remember_window_state")]
-            remember_window_state: builder.remember_window_state,
-            #[cfg(feature = "progress_bar")]
-            progress_bar: ProgressBar::default(),
-        });
+        let window = PlatformWindow {
+            id: builder.window_id,
+            data: Rc::new(WindowData {
+                host: host.clone(),
+                hwnd: Cell::new(null_mut()),
+                dpi: Cell::new(initial_dpi),
+                min_size: Cell::new(builder.min_size),
+                background_color: Cell::new(builder.background_color),
+                theme: Cell::new(builder.theme),
+                interaction: Interaction::default(),
+                #[cfg(feature = "remember_window_state")]
+                remember_window_state: builder.remember_window_state,
+                #[cfg(feature = "progress_bar")]
+                progress_bar: Default::default(),
+            }),
+        };
 
         // Check if window class is already registered
         let instance = unsafe { GetModuleHandleW(null()) };
@@ -259,9 +266,9 @@ impl PlatformWindow {
                 null_mut(),
                 null_mut(),
                 instance,
-                window_data.as_mut() as *mut WindowData as LPARAM,
+                Rc::as_ptr(&window.data) as LPARAM,
             );
-            window_data.hwnd = hwnd;
+            window.data.hwnd.set(hwnd);
             // The window stays hidden from the screen until the application filled it, see
             // WM_REVEAL.
             set_cloaked(hwnd, true);
@@ -284,7 +291,7 @@ impl PlatformWindow {
             } else {
                 window_dpi
             };
-            window_data.dpi = dpi;
+            window.data.dpi.set(dpi);
             host.scale_factor_changed(dpi as f32 / USER_DEFAULT_SCREEN_DPI as f32);
             if !restored_window_state && dpi != initial_dpi {
                 let (rect, position_set) = calculate_window_rect(builder, monitor, style, dpi);
@@ -309,49 +316,49 @@ impl PlatformWindow {
             PostMessageW(hwnd, WM_REVEAL, 0, 0);
         }
 
-        PlatformWindow(window_data)
+        window
     }
 }
 
 impl crate::WindowInterface for PlatformWindow {
     fn close(&mut self) {
         #[cfg(feature = "remember_window_state")]
-        if self.0.remember_window_state {
-            save_window_state(self.0.hwnd);
+        if self.data.remember_window_state {
+            save_window_state(self.hwnd());
         }
-        unsafe { DestroyWindow(self.0.hwnd) };
+        unsafe { DestroyWindow(self.hwnd()) };
     }
 
     fn set_title(&mut self, title: impl AsRef<str>) {
         let title = wide(title.as_ref());
-        unsafe { SetWindowTextW(self.0.hwnd, title.as_ptr()) };
+        unsafe { SetWindowTextW(self.hwnd(), title.as_ptr()) };
     }
 
     fn position(&self) -> LogicalPoint {
         let mut rect = RECT::default();
-        unsafe { GetWindowRect(self.0.hwnd, &mut rect) };
+        unsafe { GetWindowRect(self.hwnd(), &mut rect) };
         LogicalPoint::new(
-            physical_to_logical(rect.left, self.0.dpi),
-            physical_to_logical(rect.top, self.0.dpi),
+            physical_to_logical(rect.left, self.data.dpi.get()),
+            physical_to_logical(rect.top, self.data.dpi.get()),
         )
     }
 
     fn size(&self) -> LogicalSize {
         let mut rect = RECT::default();
-        unsafe { GetClientRect(self.0.hwnd, &mut rect) };
+        unsafe { GetClientRect(self.hwnd(), &mut rect) };
         LogicalSize::new(
-            physical_to_logical(rect.right - rect.left, self.0.dpi),
-            physical_to_logical(rect.bottom - rect.top, self.0.dpi),
+            physical_to_logical(rect.right - rect.left, self.data.dpi.get()),
+            physical_to_logical(rect.bottom - rect.top, self.data.dpi.get()),
         )
     }
 
     fn set_position(&mut self, point: LogicalPoint) {
         unsafe {
             SetWindowPos(
-                self.0.hwnd,
+                self.hwnd(),
                 null_mut(),
-                logical_to_physical(point.x, self.0.dpi),
-                logical_to_physical(point.y, self.0.dpi),
+                logical_to_physical(point.x, self.data.dpi.get()),
+                logical_to_physical(point.y, self.data.dpi.get()),
                 0,
                 0,
                 SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE,
@@ -361,14 +368,14 @@ impl crate::WindowInterface for PlatformWindow {
 
     fn center(&mut self) {
         let mut rect = RECT::default();
-        unsafe { GetWindowRect(self.0.hwnd, &mut rect) };
+        unsafe { GetWindowRect(self.hwnd(), &mut rect) };
         let monitor = PlatformMonitor::new(unsafe {
-            MonitorFromWindow(self.0.hwnd, MONITOR_DEFAULTTONEAREST)
+            MonitorFromWindow(self.hwnd(), MONITOR_DEFAULTTONEAREST)
         });
         let work_rect = monitor.work_rect();
         unsafe {
             SetWindowPos(
-                self.0.hwnd,
+                self.hwnd(),
                 null_mut(),
                 work_rect.left + (work_rect.right - work_rect.left - (rect.right - rect.left)) / 2,
                 work_rect.top + (work_rect.bottom - work_rect.top - (rect.bottom - rect.top)) / 2,
@@ -380,10 +387,10 @@ impl crate::WindowInterface for PlatformWindow {
     }
 
     fn set_size(&mut self, size: LogicalSize) {
-        let rect = self.0.client_rect(size);
+        let rect = self.data.client_rect(size);
         unsafe {
             SetWindowPos(
-                self.0.hwnd,
+                self.hwnd(),
                 null_mut(),
                 0,
                 0,
@@ -395,19 +402,19 @@ impl crate::WindowInterface for PlatformWindow {
     }
 
     fn set_min_size(&mut self, min_size: LogicalSize) {
-        self.0.min_size = Some(min_size);
+        self.data.min_size.set(Some(min_size));
     }
 
     fn set_resizable(&mut self, resizable: bool) {
         unsafe {
-            let style = GetWindowLong(self.0.hwnd, GWL_STYLE) as u32;
+            let style = GetWindowLong(self.hwnd(), GWL_STYLE) as u32;
             // Fullscreen popups have no frame to change
             if style & WS_POPUP != 0 {
                 return;
             }
             let flags = WS_THICKFRAME | WS_MAXIMIZEBOX;
             SetWindowLong(
-                self.0.hwnd,
+                self.hwnd(),
                 GWL_STYLE,
                 if resizable {
                     style | flags
@@ -417,7 +424,7 @@ impl crate::WindowInterface for PlatformWindow {
             );
             // The frame is cached until it is recalculated
             SetWindowPos(
-                self.0.hwnd,
+                self.hwnd(),
                 null_mut(),
                 0,
                 0,
@@ -429,23 +436,23 @@ impl crate::WindowInterface for PlatformWindow {
     }
 
     fn set_theme(&mut self, theme: Theme) {
-        self.0.theme = Some(theme);
-        let host = self.0.host.clone();
-        unsafe { set_titlebar_theme(self.0.hwnd, theme) };
+        self.data.theme.set(Some(theme));
+        let host = self.data.host.clone();
+        unsafe { set_titlebar_theme(self.hwnd(), theme) };
         host.theme_changed(theme);
     }
 
     fn set_background_color(&mut self, color: u32) {
-        self.0.background_color = Some(color);
-        unsafe { InvalidateRect(self.0.hwnd, null_mut(), TRUE) };
+        self.data.background_color.set(Some(color));
+        unsafe { InvalidateRect(self.hwnd(), null_mut(), TRUE) };
     }
 
     fn set_cursor(&mut self, cursor: CursorIcon) {
-        self.0.interaction.set_cursor(self.0.hwnd, cursor);
+        self.data.interaction.set_cursor(self.hwnd(), cursor);
     }
 
     fn request_pointer_lock(&mut self) -> Result<(), PointerLockError> {
-        self.0.interaction.lock_pointer(self.0.hwnd)
+        self.data.interaction.lock_pointer(self.hwnd())
     }
 
     fn exit_pointer_lock(&mut self) {
@@ -454,7 +461,10 @@ impl crate::WindowInterface for PlatformWindow {
 
     #[cfg(feature = "progress_bar")]
     fn windows_set_progress_bar(&mut self, progress: Option<f32>, state: WindowsProgressBarState) {
-        self.0.progress_bar.set(self.0.hwnd, progress, state);
+        self.data
+            .progress_bar
+            .borrow_mut()
+            .set(self.hwnd(), progress, state);
     }
 }
 
@@ -493,24 +503,31 @@ unsafe extern "system" fn window_proc(
     w_param: WPARAM,
     l_param: LPARAM,
 ) -> LRESULT {
-    let _self = unsafe {
+    let data = unsafe {
         let ptr = if msg == WM_NCCREATE {
             let create = &*(l_param as *const CREATESTRUCTW);
             let ptr = create.lpCreateParams.cast::<WindowData>();
+            // The HWND holds its own reference until WM_NCDESTROY.
+            Rc::increment_strong_count(ptr);
             SetWindowLong(hwnd, GWL_USERDATA, ptr as isize);
             ptr
         } else {
             GetWindowLong(hwnd, GWL_USERDATA) as *mut WindowData
         };
-        let Some(window_data) = ptr.as_mut() else {
+        if ptr.is_null() {
             return DefWindowProcW(hwnd, msg, w_param, l_param);
-        };
-        window_data
+        }
+        if msg == WM_NCDESTROY {
+            SetWindowLong(hwnd, GWL_USERDATA, 0);
+        } else {
+            // A nested message can destroy the window before this callback returns.
+            Rc::increment_strong_count(ptr);
+        }
+        Rc::from_raw(ptr)
     };
     if let Some(result) = unsafe {
-        _self
-            .interaction
-            .handle(hwnd, &_self.host, _self.dpi, msg, w_param, l_param)
+        data.interaction
+            .handle(hwnd, &data.host, data.dpi.get(), msg, w_param, l_param)
     } {
         return result;
     }
@@ -522,8 +539,7 @@ unsafe extern "system" fn window_proc(
             0
         }
         super::frame::WM_ANIMATION_FRAME => {
-            let host = _self.host.clone();
-            host.animation_frame();
+            data.host.animation_frame();
             0
         }
         WM_PAINT => {
@@ -532,9 +548,7 @@ unsafe extern "system" fn window_proc(
             let mut paint = PAINTSTRUCT::default();
             unsafe { BeginPaint(hwnd, &mut paint) };
             unsafe { EndPaint(hwnd, &paint) };
-            // Painting can run application code and destroy this window.
-            // End the raw WindowData borrow before entering that callback.
-            let host = _self.host.clone();
+            let host = &data.host;
             if !host.paint() {
                 host.event_sender().send(WindowEvent::RedrawRequested);
             }
@@ -542,8 +556,8 @@ unsafe extern "system" fn window_proc(
         }
         // WM_SETTINGCHANGE and WM_THEMECHANGED, including the application's color mode.
         0x001A | 0x031A => {
-            let theme = _self.theme.unwrap_or_else(system_theme);
-            let host = _self.host.clone();
+            let theme = data.theme.get().unwrap_or_else(system_theme);
+            let host = &data.host;
             unsafe { set_titlebar_theme(hwnd, theme) };
             host.theme_changed(theme);
             if msg == 0x001A && w_param == SPI_SETWORKAREA {
@@ -553,32 +567,28 @@ unsafe extern "system" fn window_proc(
         }
         // WM_DISPLAYCHANGE
         0x007E => {
-            _self
-                .host
-                .clone()
-                .event_sender()
-                .send(WindowEvent::MonitorChanged);
+            data.host.event_sender().send(WindowEvent::MonitorChanged);
             0
         }
         #[cfg(feature = "progress_bar")]
         message if message == TASKBAR_BUTTON_CREATED.load(std::sync::atomic::Ordering::Relaxed) => {
-            _self.progress_bar.button_created(hwnd);
+            data.progress_bar.borrow_mut().button_created(hwnd);
             0
         }
         // Keyboard input goes to the native view filling the window.
-        WM_SETFOCUS if let Some(view) = _self.host.native_view() => {
+        WM_SETFOCUS if let Some(view) = data.host.native_view() => {
             unsafe { SetFocus(view) };
             0
         }
         WM_CREATE => {
             WINDOW_COUNT.with(|count| count.set(count.get() + 1));
-            send_event(crate::Event::Window(_self.window_id, WindowEvent::Create));
+            send_event(crate::Event::Window(data.host.id(), WindowEvent::Create));
             0
         }
         // Content painting the client area draws the background itself, erasing would flicker.
-        WM_ERASEBKGND if _self.host.has_paint() => 1,
+        WM_ERASEBKGND if data.host.has_paint() => 1,
         WM_ERASEBKGND => {
-            if let Some(color) = _self.background_color {
+            if let Some(color) = data.background_color.get() {
                 let hdc = w_param as HDC;
                 let mut client_rect = RECT::default();
                 unsafe { GetClientRect(hwnd, &mut client_rect) };
@@ -600,10 +610,10 @@ unsafe extern "system" fn window_proc(
             let mut rect = RECT::default();
             unsafe { GetWindowRect(hwnd, &mut rect) };
             send_event(crate::Event::Window(
-                _self.window_id,
+                data.host.id(),
                 WindowEvent::Move(LogicalPoint::new(
-                    physical_to_logical(rect.left, _self.dpi),
-                    physical_to_logical(rect.top, _self.dpi),
+                    physical_to_logical(rect.left, data.dpi.get()),
+                    physical_to_logical(rect.top, data.dpi.get()),
                 )),
             ));
             0
@@ -611,9 +621,9 @@ unsafe extern "system" fn window_proc(
         WM_SIZE => {
             let width = (l_param as u16) as i32;
             let height = ((l_param >> 16) as u16) as i32;
-            let host = _self.host.clone();
-            let id = _self.window_id;
-            let dpi = _self.dpi;
+            let host = &data.host;
+            let id = host.id();
+            let dpi = data.dpi.get();
             // Native content resizing may reenter application code and drop the window.
             host.resize(width as u32, height as u32);
             if host.is_closed() {
@@ -629,9 +639,9 @@ unsafe extern "system" fn window_proc(
             0
         }
         WM_DPICHANGED => {
-            _self.dpi = (w_param >> 16) as u32;
-            let host = _self.host.clone();
-            let scale = _self.dpi as f32 / USER_DEFAULT_SCREEN_DPI as f32;
+            data.dpi.set((w_param >> 16) as u32);
+            let host = &data.host;
+            let scale = data.dpi.get() as f32 / USER_DEFAULT_SCREEN_DPI as f32;
             let window_rect = unsafe { &*(l_param as *const RECT) };
             unsafe {
                 SetWindowPos(
@@ -655,8 +665,8 @@ unsafe extern "system" fn window_proc(
             0
         }
         WM_GETMINMAXINFO => {
-            if let Some(min_size) = _self.min_size {
-                let rect = _self.client_rect(min_size);
+            if let Some(min_size) = data.min_size.get() {
+                let rect = data.client_rect(min_size);
                 unsafe {
                     let minmax_info: *mut MINMAXINFO = l_param as *mut MINMAXINFO;
                     (*minmax_info).ptMinTrackSize.x = rect.right - rect.left;
@@ -667,37 +677,30 @@ unsafe extern "system" fn window_proc(
         }
         #[cfg(feature = "file_drop")]
         WM_DROPFILES => {
-            unsafe { handle_file_drop(_self.window_id, w_param as HDROP) };
+            unsafe { handle_file_drop(data.host.id(), w_param as HDROP) };
             0
         }
         WM_CLOSE => {
             let request = CloseRequest::new();
-            #[cfg(feature = "remember_window_state")]
-            let remember = _self.remember_window_state;
-            let id = _self.window_id;
+            let id = data.host.id();
             crate::dispatch::send_then(
                 crate::Event::Window(id, WindowEvent::CloseRequested(request.clone())),
                 move || {
-                    // Another queued close may already have destroyed this native window.
-                    let data = unsafe { GetWindowLong(hwnd, GWL_USERDATA) as *const WindowData };
-                    if data.is_null()
-                        || unsafe { (*data).window_id } != id
-                        || request.default_prevented()
-                    {
+                    if request.default_prevented() || data.host.is_closed() {
                         return;
                     }
                     #[cfg(feature = "remember_window_state")]
-                    if remember {
+                    if data.remember_window_state {
                         save_window_state(hwnd);
                     }
-                    unsafe { (*data).host.close() };
+                    data.host.close();
                     unsafe { DestroyWindow(hwnd) };
                 },
             );
             0
         }
         WM_DESTROY => {
-            _self.host.close();
+            data.host.close();
             WINDOW_COUNT.with(|count| {
                 count.set(count.get() - 1);
                 if count.get() == 0 {
@@ -705,12 +708,6 @@ unsafe extern "system" fn window_proc(
                 }
             });
             0
-        }
-        // The handle stays readable until the messages it is handling return, and the window
-        // data is freed when the window is dropped, so callbacks after this must not find it.
-        WM_NCDESTROY => {
-            unsafe { SetWindowLong(hwnd, GWL_USERDATA, 0) };
-            unsafe { DefWindowProcW(hwnd, msg, w_param, l_param) }
         }
         _ => unsafe { DefWindowProcW(hwnd, msg, w_param, l_param) },
     }
@@ -821,7 +818,7 @@ mod dpi_tests {
         let builder = WindowBuilder::new().title("Custom title bar size test");
         let host = crate::content::ContentHost::new(builder.window_id, None, false);
         let mut window = PlatformWindow::new(&builder, host);
-        let hwnd = window.0.hwnd;
+        let hwnd = window.hwnd();
         // SAFETY: The replacement procedure lives for the duration of the test. FRAMECHANGED
         // asks Windows to recalculate the client area with that procedure.
         let previous = unsafe {
@@ -854,7 +851,7 @@ mod dpi_tests {
         let builder = WindowBuilder::new().title("Subclass identification test");
         let host = crate::content::ContentHost::new(builder.window_id, None, false);
         let mut window = PlatformWindow::new(&builder, host);
-        let hwnd = window.0.hwnd;
+        let hwnd = window.hwnd();
         assert!(is_app_window(hwnd));
         // WinUI replaces the instance procedure when it attaches to the window.
         let previous = unsafe { SetWindowLong(hwnd, -4, DefWindowProcW as *const () as isize) };
@@ -892,10 +889,10 @@ mod dpi_tests {
         host.request_redraw();
         assert!(events.borrow().is_empty(), "redraw must wait for WM_PAINT");
         // Input delivered before the pending paint must reach the application first.
-        unsafe { window_proc(window.0.hwnd, 0x0100, 0x41, 0x001e0001) };
-        unsafe { UpdateWindow(window.0.hwnd) };
+        unsafe { window_proc(window.hwnd(), 0x0100, 0x41, 0x001e0001) };
+        unsafe { UpdateWindow(window.hwnd()) };
         assert_eq!(*events.borrow(), ["key", "paint"]);
-        unsafe { UpdateWindow(window.0.hwnd) };
+        unsafe { UpdateWindow(window.hwnd()) };
         assert_eq!(events.borrow().len(), 2, "redraws must coalesce");
 
         window.close();
