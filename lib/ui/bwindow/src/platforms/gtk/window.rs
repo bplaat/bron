@@ -31,18 +31,7 @@ pub(super) struct WindowData {
 }
 
 extern "C" fn window_on_destroy(_: *mut GtkWidget, data: &WindowData) {
-    // The screen outlives the window
-    unsafe {
-        g_signal_handlers_disconnect_matched(
-            gdk_screen_get_default().cast(),
-            G_SIGNAL_MATCH_DATA,
-            0,
-            0,
-            null_mut(),
-            null_mut(),
-            data as *const WindowData as *mut c_void,
-        )
-    };
+    data.disconnect_handlers(unsafe { gdk_screen_get_default().cast() });
     data.host.close();
 }
 
@@ -55,6 +44,20 @@ extern "C" fn window_on_style_updated(_: *mut GtkWidget, data: &WindowData) {
 }
 
 impl WindowData {
+    fn disconnect_handlers(&self, instance: *mut c_void) {
+        unsafe {
+            g_signal_handlers_disconnect_matched(
+                instance,
+                G_SIGNAL_MATCH_DATA,
+                0,
+                0,
+                null_mut(),
+                null_mut(),
+                std::ptr::from_ref(self).cast_mut().cast(),
+            );
+        }
+    }
+
     // Remember the geometry the window restores to.
     #[cfg(feature = "remember_window_state")]
     fn track_restored(&self) {
@@ -484,15 +487,9 @@ impl Drop for PlatformWindow {
     fn drop(&mut self) {
         self.0.content.disconnect();
         unsafe {
-            g_signal_handlers_disconnect_matched(
-                self.0.window.cast(),
-                G_SIGNAL_MATCH_DATA,
-                0,
-                0,
-                null_mut(),
-                null_mut(),
-                self.0.as_mut() as *mut _ as *mut c_void,
-            );
+            // The screen outlives windows dropped before the destroy signal.
+            self.0.disconnect_handlers(gdk_screen_get_default().cast());
+            self.0.disconnect_handlers(self.0.window.cast());
             g_object_unref(self.0.window.cast());
         }
     }
