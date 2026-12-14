@@ -256,7 +256,7 @@ struct ComGuard(bool);
 
 impl ComGuard {
     fn new() -> Self {
-        // SAFETY: COM may already be initialized, then it isn't uninitialized on drop.
+        // SAFETY: CoUninitialize must balance every successful call, including S_FALSE.
         Self(unsafe { sys::CoInitializeEx(ptr::null(), sys::COINIT_MULTITHREADED) } >= 0)
     }
 }
