@@ -7,6 +7,8 @@
 //! COM, shell, GDI and window declarations.
 
 #![allow(non_snake_case, clippy::upper_case_acronyms)]
+// Windows XP has no preview pane, so the declarations of the preview handler go unused there.
+#![cfg_attr(target_vendor = "winxp", allow(dead_code, unused_imports))]
 
 use std::ffi::c_void;
 
@@ -31,6 +33,8 @@ pub(crate) const CLASS_E_NOAGGREGATION: HRESULT = 0x8004_0110_u32 as i32;
 pub(crate) const CLASS_E_CLASSNOTAVAILABLE: HRESULT = 0x8004_0111_u32 as i32;
 pub(crate) const WTSAT_ARGB: u32 = 2;
 pub(crate) const E_NOTIMPL: HRESULT = 0x8000_4001_u32 as i32;
+pub(crate) const E_PENDING: HRESULT = 0x8000_000a_u32 as i32;
+pub(crate) const IEIFLAG_ASYNC: u32 = 0x0001;
 
 pub(crate) const WS_CHILD: u32 = 0x4000_0000;
 pub(crate) const WS_VISIBLE: u32 = 0x1000_0000;
@@ -73,12 +77,27 @@ pub(crate) const IID_IOBJECT_WITH_SITE: GUID = GUID::from_values(
     0x11cf,
     [0xa2, 0x29, 0x00, 0xaa, 0x00, 0x3d, 0x73, 0x52],
 );
+pub(crate) const IID_IPERSIST_FILE: GUID =
+    GUID::from_values(0x10b, 0, 0, [0xc0, 0, 0, 0, 0, 0, 0, 0x46]);
+pub(crate) const IID_IEXTRACT_IMAGE: GUID = GUID::from_values(
+    0xbb2e_617c,
+    0x0920,
+    0x11d1,
+    [0x9a, 0x0b, 0x00, 0xc0, 0x4f, 0xc2, 0xd6, 0xc1],
+);
 pub(crate) const IID_IOLE_WINDOW: GUID =
     GUID::from_values(0x114, 0, 0, [0xc0, 0, 0, 0, 0, 0, 0, 0x46]);
 
 #[repr(C)]
 pub(crate) struct IUnknown {
     pub(crate) vtbl: *const IUnknownVtbl,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Default)]
+pub(crate) struct SIZE {
+    pub(crate) cx: i32,
+    pub(crate) cy: i32,
 }
 
 #[repr(C)]

@@ -5,6 +5,7 @@
  */
 
 //! Windows Explorer preview and thumbnail handlers for the image formats ImageView displays.
+//! Windows XP has no preview pane, so there the thumbnail handler extracts images the way of XP.
 
 #![allow(unsafe_code)]
 // The MSVC linker wants the COM entry points exported as PRIVATE, which rustc can't express.
@@ -21,6 +22,7 @@ use windows_core::raw::IUnknownVtbl;
 use crate::headers::*;
 
 mod headers;
+#[cfg(not(target_vendor = "winxp"))]
 mod preview;
 mod thumbnail;
 
@@ -33,6 +35,7 @@ pub(crate) const CLSID_THUMBNAIL_PROVIDER: GUID = GUID::from_values(
     0x4d28,
     [0x95, 0x2e, 0x41, 0x0e, 0x18, 0x58, 0x80, 0x1b],
 );
+#[cfg(not(target_vendor = "winxp"))]
 const CLSID_PREVIEW_HANDLER: GUID = GUID::from_values(
     0x1d46_8ad5,
     0xf899,
@@ -41,7 +44,7 @@ const CLSID_PREVIEW_HANDLER: GUID = GUID::from_values(
 );
 
 // Larger files are not shown, which keeps a thumbnail request from exhausting memory.
-const MAX_FILE_SIZE: usize = 256 * 1024 * 1024;
+pub(crate) const MAX_FILE_SIZE: usize = 256 * 1024 * 1024;
 
 /// The interfaces a COM object implements, in the order of its vtables.
 pub(crate) trait Interfaces<const N: usize> {
@@ -157,6 +160,15 @@ pub(crate) fn guard(method: impl FnOnce() -> HRESULT) -> HRESULT {
     catch_unwind(AssertUnwindSafe(method)).unwrap_or(E_FAIL)
 }
 
+/// Reads a whole file, none when it is larger than the maximum file size.
+pub(crate) fn read_file(path: impl AsRef<std::path::Path>) -> Option<Vec<u8>> {
+    let path = path.as_ref();
+    if std::fs::metadata(path).ok()?.len() > MAX_FILE_SIZE as u64 {
+        return None;
+    }
+    std::fs::read(path).ok()
+}
+
 /// Reads a whole stream.
 ///
 /// # Safety
@@ -239,6 +251,7 @@ static THUMBNAIL_FACTORY: ClassFactory = ClassFactory {
     create: thumbnail::create,
 };
 
+#[cfg(not(target_vendor = "winxp"))]
 static PREVIEW_FACTORY: ClassFactory = ClassFactory {
     vtable: &FACTORY_VTABLE,
     create: preview::create,
@@ -330,6 +343,7 @@ pub unsafe extern "system" fn DllGetClassObject(
     // SAFETY: COM supplies a valid class ID.
     let factory = match unsafe { *clsid.cast::<GUID>() } {
         CLSID_THUMBNAIL_PROVIDER => &THUMBNAIL_FACTORY,
+        #[cfg(not(target_vendor = "winxp"))]
         CLSID_PREVIEW_HANDLER => &PREVIEW_FACTORY,
         _ => return CLASS_E_CLASSNOTAVAILABLE,
     };
