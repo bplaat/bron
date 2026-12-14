@@ -148,6 +148,7 @@ pub(crate) struct GDBusInterfaceVTable {
     pub(crate) method_call: Option<GDBusMethodCallFunc>,
     pub(crate) get_property: *const c_void,
     pub(crate) set_property: *const c_void,
+    pub(crate) padding: [*mut c_void; 8],
 }
 // SAFETY: A vtable only holds function pointers and is never written.
 unsafe impl Sync for GDBusInterfaceVTable {}
@@ -265,6 +266,11 @@ unsafe extern "C" {
         user_data_free_func: *const c_void,
         error: *mut *mut GError,
     ) -> u32;
+    pub(crate) fn g_dbus_method_invocation_return_dbus_error(
+        invocation: *mut GDBusMethodInvocation,
+        error_name: *const c_char,
+        error_message: *const c_char,
+    );
     pub(crate) fn g_dbus_method_invocation_return_value(
         invocation: *mut GDBusMethodInvocation,
         parameters: *mut GVariant,

@@ -37,6 +37,7 @@ static UNITY_VTABLE: GDBusInterfaceVTable = GDBusInterfaceVTable {
     method_call: Some(unity_method_call),
     get_property: null(),
     set_property: null(),
+    padding: [null_mut(); 8],
 };
 
 // MARK: Unity launcher entry
@@ -197,10 +198,24 @@ extern "C" fn unity_method_call(
     _data: *mut c_void,
 ) {
     if unsafe { CStr::from_ptr(method_name) }.to_bytes() != b"Query" {
+        unsafe {
+            g_dbus_method_invocation_return_dbus_error(
+                invocation,
+                c"org.freedesktop.DBus.Error.UnknownMethod".as_ptr(),
+                c"Unknown launcher entry method".as_ptr(),
+            );
+        }
         return;
     }
     let desktop_id = unity_desktop_id();
     let Ok(app_uri) = CString::new(format!("application://{desktop_id}")) else {
+        unsafe {
+            g_dbus_method_invocation_return_dbus_error(
+                invocation,
+                c"org.freedesktop.DBus.Error.Failed".as_ptr(),
+                c"Invalid desktop ID".as_ptr(),
+            );
+        }
         return;
     };
     unsafe {
