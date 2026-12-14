@@ -4,10 +4,11 @@
  * SPDX-License-Identifier: MIT
  */
 
-use std::fs;
 use std::fs::{File, OpenOptions};
 use std::io::{self, Cursor, Read};
 use std::path::{Component, Path};
+use std::time::Duration;
+use std::{fs, thread};
 
 use small_http::{Request, Response};
 use url::Url;
@@ -40,7 +41,28 @@ pub(crate) fn download_jar(url: &str, destination: &str, lock_file: &str) -> io:
     fs::write(destination, bytes)
 }
 
+// Maven Central's CDN now and then fails a request for an artifact it has, even with a 404, so a
+// download is tried a few times before it fails
 fn download(url: &str) -> io::Result<Vec<u8>> {
+    const ATTEMPTS: u32 = 3;
+    const PAUSE: Duration = if cfg!(test) {
+        Duration::from_millis(10)
+    } else {
+        Duration::from_secs(1)
+    };
+    let mut attempt = 1;
+    loop {
+        match download_once(url) {
+            Err(_) if attempt < ATTEMPTS => {
+                thread::sleep(PAUSE * attempt);
+                attempt += 1;
+            }
+            result => return result,
+        }
+    }
+}
+
+fn download_once(url: &str) -> io::Result<Vec<u8>> {
     let response = fetch(url)?;
     let status = response.status as u16;
     if status != 200 {
@@ -194,15 +216,25 @@ mod tests {
     }
 
     #[test]
+    fn retries_a_failed_download() {
+        let (url, server) = server(vec![
+            response("404 Not Found", b"missing"),
+            response("200 OK", &jar()),
+        ]);
+        assert_eq!(download(&url).unwrap(), jar());
+        assert_eq!(server.join().unwrap().len(), 2);
+    }
+
+    #[test]
     fn failed_and_invalid_downloads_are_not_cached() {
         for body in [
             response("404 Not Found", b"missing"),
             response("200 OK", b"not a jar"),
         ] {
             let temp = tempfile::tempdir().unwrap();
-            let (url, server) = server(vec![body]);
+            let (url, server) = server(vec![body; 3]);
             assert!(download_to(temp.path(), &url).is_err());
-            assert_eq!(server.join().unwrap().len(), 1);
+            assert_eq!(server.join().unwrap().len(), 3);
             assert!(!temp.path().join("artifact.jar").exists());
         }
     }
