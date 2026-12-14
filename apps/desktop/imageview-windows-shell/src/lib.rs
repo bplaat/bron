@@ -17,7 +17,6 @@ use std::sync::atomic::{AtomicU32, Ordering};
 
 use windows_core::GUID;
 use windows_core::raw::IUnknownVtbl;
-use windows_strings::w;
 
 use crate::headers::*;
 
@@ -25,7 +24,10 @@ mod headers;
 mod preview;
 mod thumbnail;
 
-const CLSID_THUMBNAIL_PROVIDER: GUID = GUID::from_values(
+#[cfg(test)]
+mod test_support;
+
+pub(crate) const CLSID_THUMBNAIL_PROVIDER: GUID = GUID::from_values(
     0x8098_2b38,
     0xae66,
     0x4d28,
@@ -111,6 +113,11 @@ pub(crate) const fn unknown<T: Interfaces<N>, const N: usize, const I: usize>() 
         iid: *const GUID,
         out: *mut *mut c_void,
     ) -> HRESULT {
+        if out.is_null() {
+            return E_POINTER;
+        }
+        // SAFETY: COM supplies a writable out pointer, including on failure.
+        unsafe { *out = null_mut() };
         if iid.is_null() {
             return E_POINTER;
         }
@@ -155,6 +162,12 @@ pub(crate) fn guard(method: impl FnOnce() -> HRESULT) -> HRESULT {
 /// # Safety
 /// `stream` must be a live IStream.
 pub(crate) unsafe fn read_stream(stream: *mut IStream) -> Option<Vec<u8>> {
+    // SAFETY: The caller supplies a live stream.
+    unsafe { read_stream_limit(stream, MAX_FILE_SIZE) }
+}
+
+// Reads a whole stream of at most `limit` bytes.
+unsafe fn read_stream_limit(stream: *mut IStream, limit: usize) -> Option<Vec<u8>> {
     if stream.is_null() {
         return None;
     }
@@ -177,7 +190,7 @@ pub(crate) unsafe fn read_stream(stream: *mut IStream) -> Option<Vec<u8>> {
             return None;
         }
         let data = chunk.get(..read as usize)?;
-        if data.len() > MAX_FILE_SIZE - bytes.len() {
+        if data.len() > limit - bytes.len() {
             return None;
         }
         bytes.extend_from_slice(data);
@@ -185,27 +198,6 @@ pub(crate) unsafe fn read_stream(stream: *mut IStream) -> Option<Vec<u8>> {
             return Some(bytes);
         }
     }
-}
-
-/// Whether Windows apps use the dark theme.
-pub(crate) fn is_dark() -> bool {
-    let mut light = 1u32;
-    let mut size = size_of::<u32>() as u32;
-    let key = w!("Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize");
-    let value = w!("AppsUseLightTheme");
-    // SAFETY: The strings are null terminated and the data is a DWORD.
-    let status = unsafe {
-        RegGetValueW(
-            HKEY_CURRENT_USER,
-            key.as_ptr(),
-            value.as_ptr(),
-            RRF_RT_REG_DWORD,
-            null_mut(),
-            (&raw mut light).cast(),
-            &mut size,
-        )
-    };
-    status == 0 && light == 0
 }
 
 // MARK: Class factory
@@ -257,7 +249,12 @@ unsafe extern "system" fn factory_query_interface(
     iid: *const GUID,
     out: *mut *mut c_void,
 ) -> HRESULT {
-    if iid.is_null() || out.is_null() {
+    if out.is_null() {
+        return E_POINTER;
+    }
+    // SAFETY: COM supplies a writable out pointer.
+    unsafe { *out = null_mut() };
+    if iid.is_null() {
         return E_POINTER;
     }
     // SAFETY: COM supplies a valid IID and a writable out pointer.
@@ -283,6 +280,14 @@ unsafe extern "system" fn factory_create_instance(
     iid: *const GUID,
     out: *mut *mut c_void,
 ) -> HRESULT {
+    if out.is_null() {
+        return E_POINTER;
+    }
+    // SAFETY: COM supplies a writable out pointer.
+    unsafe { *out = null_mut() };
+    if iid.is_null() {
+        return E_POINTER;
+    }
     if !outer.is_null() {
         return CLASS_E_NOAGGREGATION;
     }
@@ -314,7 +319,12 @@ pub unsafe extern "system" fn DllGetClassObject(
     iid: *const c_void,
     out: *mut *mut c_void,
 ) -> HRESULT {
-    if clsid.is_null() || out.is_null() {
+    if out.is_null() {
+        return E_POINTER;
+    }
+    // SAFETY: COM supplies a writable out pointer even when the class or IID is invalid.
+    unsafe { *out = null_mut() };
+    if clsid.is_null() || iid.is_null() {
         return E_POINTER;
     }
     // SAFETY: COM supplies a valid class ID.
@@ -337,4 +347,83 @@ pub unsafe extern "system" fn DllGetClassObject(
 #[unsafe(no_mangle)]
 pub const extern "system" fn DllCanUnloadNow() -> HRESULT {
     S_FALSE
+}
+
+#[cfg(test)]
+mod tests {
+    use std::ptr::{dangling_mut, null};
+
+    use super::*;
+    use crate::test_support::{create, memory_stream};
+
+    #[test]
+    fn failed_com_queries_clear_output_pointers() {
+        let _apartment = windows_core::init_sta().expect("COM apartment");
+        let unknown = GUID::from_values(0xdead_beef, 0, 0, [0; 8]);
+        let mut output = dangling_mut();
+        // SAFETY: All non-null inputs are valid IDs; sentinels only enter writable outputs.
+        unsafe {
+            assert_eq!(
+                DllGetClassObject(
+                    std::ptr::from_ref(&unknown).cast(),
+                    std::ptr::from_ref(&IID_ICLASS_FACTORY).cast(),
+                    &mut output
+                ),
+                CLASS_E_CLASSNOTAVAILABLE
+            );
+            assert!(output.is_null());
+            output = dangling_mut();
+            assert_eq!(DllGetClassObject(null(), null(), &mut output), E_POINTER);
+            assert!(output.is_null());
+            assert_eq!(
+                DllGetClassObject(
+                    std::ptr::from_ref(&CLSID_THUMBNAIL_PROVIDER).cast(),
+                    std::ptr::from_ref(&IID_ICLASS_FACTORY).cast(),
+                    &mut output
+                ),
+                S_OK
+            );
+            let factory = windows_core::raw::ComPtr::<c_void>::from_raw(output).expect("factory");
+            let vtable = &**factory.as_ptr().cast::<*const IClassFactoryVtbl>();
+            output = dangling_mut();
+            assert_eq!(
+                (vtable.CreateInstance)(
+                    factory.as_raw(),
+                    factory.as_raw(),
+                    &IID_IUNKNOWN,
+                    &mut output
+                ),
+                CLASS_E_NOAGGREGATION
+            );
+            assert!(output.is_null());
+            output = dangling_mut();
+            assert_eq!(
+                (vtable.CreateInstance)(factory.as_raw(), null_mut(), null(), &mut output),
+                E_POINTER
+            );
+            assert!(output.is_null());
+            let object = create(&CLSID_THUMBNAIL_PROVIDER, &IID_IUNKNOWN);
+            let unknown_vtable = &**object.as_ptr().cast::<*const IUnknownVtbl>();
+            output = dangling_mut();
+            assert_eq!(
+                (unknown_vtable.QueryInterface)(object.as_raw(), null(), &mut output),
+                E_POINTER
+            );
+            assert!(output.is_null());
+        }
+    }
+
+    #[test]
+    fn stream_reads_enforce_the_limit_before_appending() {
+        let _apartment = windows_core::init_sta().expect("COM apartment");
+        let exact = memory_stream(b"1234");
+        let oversized = memory_stream(b"12345");
+        let empty = memory_stream(b"");
+        // SAFETY: The wrappers keep all streams alive through each read.
+        unsafe {
+            assert_eq!(read_stream_limit(exact.as_ptr(), 4), Some(b"1234".to_vec()));
+            assert_eq!(read_stream_limit(oversized.as_ptr(), 4), None);
+            assert_eq!(read_stream_limit(empty.as_ptr(), 0), Some(Vec::new()));
+        }
+    }
 }

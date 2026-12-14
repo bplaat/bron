@@ -14,13 +14,17 @@ use std::sync::Mutex;
 
 use imageview_core::{decode_media, render_thumbnail};
 use windows_core::GUID;
-use windows_core::raw::IUnknownVtbl;
+use windows_core::raw::{ComPtr, IUnknownVtbl};
 
 use crate::headers::*;
 use crate::{ComObject, Interfaces, guard, read_stream, unknown};
 
+// The bytes of the image, with the stream they came from, which stays open while the handler
+// is initialized.
+type Source = (Vec<u8>, ComPtr<IStream>);
+
 struct Thumbnail {
-    bytes: Mutex<Option<Vec<u8>>>,
+    source: Mutex<Option<Source>>,
 }
 
 impl Interfaces<2> for Thumbnail {
@@ -54,24 +58,25 @@ pub(crate) fn create() -> *mut c_void {
             (&raw const THUMBNAIL_VTABLE).cast(),
         ],
         Thumbnail {
-            bytes: Mutex::new(None),
+            source: Mutex::new(None),
         },
     )
 }
 
 unsafe extern "system" fn initialize(this: *mut c_void, stream: *mut IStream, _: u32) -> HRESULT {
+    if stream.is_null() {
+        return E_POINTER;
+    }
     guard(|| {
-        // SAFETY: COM calls this with the first interface and a live stream.
-        let (object, bytes) = unsafe { (Object::from_interface(this, 0), read_stream(stream)) };
-        let Some(bytes) = bytes else {
-            return E_FAIL;
+        // SAFETY: COM calls this with the first interface and a live stream, which stays open.
+        let (object, source) = unsafe { (Object::from_interface(this, 0), ComPtr::retain(stream)) };
+        let Some(source) = source else {
+            return E_POINTER;
         };
-        *object
+        // SAFETY: As above.
+        object
             .value
-            .bytes
-            .lock()
-            .unwrap_or_else(|error| error.into_inner()) = Some(bytes);
-        S_OK
+            .set_source(|| unsafe { read_stream(stream) }, source)
     })
 }
 
@@ -81,25 +86,22 @@ unsafe extern "system" fn get_thumbnail(
     bitmap: *mut *mut c_void,
     alpha: *mut u32,
 ) -> HRESULT {
+    // SAFETY: Initialize each supplied output before any operation that can fail.
+    unsafe {
+        if !bitmap.is_null() {
+            *bitmap = null_mut();
+        }
+        if !alpha.is_null() {
+            *alpha = 0;
+        }
+    }
     if bitmap.is_null() || alpha.is_null() {
         return E_POINTER;
     }
     guard(|| {
         // SAFETY: COM calls this with the second interface.
         let object = unsafe { Object::from_interface(this, 1) };
-        let bytes = object
-            .value
-            .bytes
-            .lock()
-            .unwrap_or_else(|error| error.into_inner());
-        let Some(thumbnail) = bytes
-            .as_deref()
-            .and_then(|bytes| decode_media(bytes).ok())
-            .and_then(|media| render_thumbnail(media, size))
-        else {
-            return E_FAIL;
-        };
-        let Some(native) = create_bitmap(&thumbnail) else {
+        let Some(native) = object.value.bitmap(size) else {
             return E_FAIL;
         };
         // SAFETY: The out pointers were checked, the caller owns the bitmap.
@@ -158,4 +160,99 @@ fn create_bitmap(thumbnail: &image::Bitmap) -> Option<*mut c_void> {
         ];
     }
     Some(bitmap)
+}
+
+impl Thumbnail {
+    // Keeps the bytes of the image, which are read when it is rendered, once.
+    fn set_source(
+        &self,
+        read: impl FnOnce() -> Option<Vec<u8>>,
+        stream: ComPtr<IStream>,
+    ) -> HRESULT {
+        let mut source = self
+            .source
+            .lock()
+            .unwrap_or_else(|error| error.into_inner());
+        if source.is_some() {
+            return ERROR_ALREADY_INITIALIZED;
+        }
+        let Some(bytes) = read() else {
+            return E_FAIL;
+        };
+        *source = Some((bytes, stream));
+        S_OK
+    }
+
+    // Renders the image into a bitmap of at most `size` pixels on its longest side.
+    fn bitmap(&self, size: u32) -> Option<*mut c_void> {
+        let source = self
+            .source
+            .lock()
+            .unwrap_or_else(|error| error.into_inner());
+        let (bytes, _) = source.as_ref()?;
+        let thumbnail = render_thumbnail(decode_media(bytes).ok()?, size)?;
+        create_bitmap(&thumbnail)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::CLSID_THUMBNAIL_PROVIDER;
+    use crate::test_support::{create, memory_stream, references};
+
+    #[test]
+    fn thumbnail_initialization_outputs_and_stream_lifetime() {
+        let _apartment = windows_core::init_sta().expect("COM apartment");
+        let initialize_interface = create(&CLSID_THUMBNAIL_PROVIDER, &IID_IINITIALIZE_WITH_STREAM);
+        let thumbnail = initialize_interface
+            .query_iid(&IID_ITHUMBNAIL_PROVIDER)
+            .expect("interface");
+        let stream = memory_stream(include_bytes!("../../imageview/tests/fixtures/rgb.qoi"));
+        // SAFETY: All interfaces are live and all output pointers are writable.
+        unsafe {
+            let mut bitmap = std::ptr::dangling_mut();
+            let mut alpha = 99;
+            assert_eq!(
+                get_thumbnail(thumbnail.as_raw(), 64, &mut bitmap, &mut alpha),
+                E_FAIL
+            );
+            assert!(bitmap.is_null());
+            assert_eq!(alpha, 0);
+            assert_eq!(
+                get_thumbnail(thumbnail.as_raw(), 64, null_mut(), &mut alpha),
+                E_POINTER
+            );
+            bitmap = std::ptr::dangling_mut();
+            assert_eq!(
+                get_thumbnail(thumbnail.as_raw(), 64, &mut bitmap, null_mut()),
+                E_POINTER
+            );
+            assert!(bitmap.is_null());
+            assert_eq!(
+                initialize(initialize_interface.as_raw(), null_mut(), 0),
+                E_POINTER
+            );
+            assert_eq!(references(&stream), 1);
+            assert_eq!(
+                initialize(initialize_interface.as_raw(), stream.as_ptr(), 0),
+                S_OK
+            );
+            assert_eq!(references(&stream), 2);
+            assert_eq!(
+                initialize(initialize_interface.as_raw(), stream.as_ptr(), 0),
+                ERROR_ALREADY_INITIALIZED
+            );
+            assert_eq!(
+                get_thumbnail(thumbnail.as_raw(), 64, &mut bitmap, &mut alpha),
+                S_OK
+            );
+            assert!(!bitmap.is_null());
+            assert_eq!(alpha, WTSAT_ARGB);
+            assert_ne!(DeleteObject(bitmap), 0);
+        }
+        drop(thumbnail);
+        drop(initialize_interface);
+        assert_eq!(references(&stream), 1);
+    }
 }

@@ -22,23 +22,22 @@ use windows_core::raw::{ComPtr, IUnknownVtbl};
 use windows_strings::{PCWSTR, w};
 
 use crate::headers::*;
-use crate::{ComObject, Interfaces, guard, is_dark, read_stream, unknown};
+use crate::{ComObject, Interfaces, guard, read_stream, unknown};
 
 const CLASS_NAME: PCWSTR = w!("ImageViewPreview");
 const ANIMATION_TIMER: usize = 1;
-const E_NOTIMPL: HRESULT = 0x8000_4001_u32 as i32;
 
 struct Preview {
     parent: Cell<HWND>,
     rect: Cell<(i32, i32, i32, i32)>,
-    bytes: RefCell<Option<Vec<u8>>>,
+    bytes: RefCell<Option<(ComPtr<IStream>, Vec<u8>)>>,
     site: RefCell<Option<ComPtr<IUnknown>>>,
     view: RefCell<Option<Box<View>>>,
 }
 
 // The child window that shows the media.
 struct View {
-    hwnd: HWND,
+    hwnd: Cell<HWND>,
     canvas: RefCell<HwndCanvas>,
     renderer: MediaRenderer,
     dark: bool,
@@ -138,22 +137,29 @@ impl Drop for Preview {
 
 impl Preview {
     fn close(&self) {
-        if let Some(view) = self.view.borrow_mut().take() {
+        let view = self.view.borrow_mut().take();
+        if let Some(view) = view {
             // SAFETY: The view owns its window, which forgets the view before it is freed.
             unsafe {
-                SetWindowLongPtrW(view.hwnd, GWLP_USERDATA, 0);
-                DestroyWindow(view.hwnd);
+                let hwnd = view.hwnd.get();
+                if !hwnd.is_null() {
+                    SetWindowLongPtrW(hwnd, GWLP_USERDATA, 0);
+                    DestroyWindow(hwnd);
+                }
             }
         }
     }
 
     fn place(&self) {
         if let Some(view) = &*self.view.borrow() {
+            if view.hwnd.get().is_null() {
+                return;
+            }
             let (left, top, right, bottom) = self.rect.get();
             // SAFETY: The view window is alive.
             per_monitor_dpi(|| unsafe {
                 SetWindowPos(
-                    view.hwnd,
+                    view.hwnd.get(),
                     null_mut(),
                     left,
                     top,
@@ -161,7 +167,7 @@ impl Preview {
                     bottom - top,
                     SWP_NOZORDER | SWP_NOACTIVATE,
                 );
-                InvalidateRect(view.hwnd, null(), 0);
+                InvalidateRect(view.hwnd.get(), null(), 0);
             });
         }
     }
@@ -170,17 +176,26 @@ impl Preview {
 // Explorer is per monitor DPI aware and passes rectangles in physical pixels, so the preview
 // window is created and placed with that awareness instead of the one of the host process.
 fn per_monitor_dpi<T>(f: impl FnOnce() -> T) -> T {
+    struct RestoreDpi(isize);
+    impl Drop for RestoreDpi {
+        fn drop(&mut self) {
+            if self.0 != 0 {
+                // SAFETY: This context was returned by SetThreadDpiAwarenessContext.
+                unsafe { SetThreadDpiAwarenessContext(self.0) };
+            }
+        }
+    }
     // SAFETY: Only the DPI awareness of this thread changes, until it is restored below.
     let previous =
         unsafe { SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2) };
-    let result = f();
-    // SAFETY: The previous context came from the call above.
-    unsafe { SetThreadDpiAwarenessContext(previous) };
-    result
+    let _restore = RestoreDpi(previous);
+    f()
 }
 
-const fn rect_of(rect: &RECT) -> (i32, i32, i32, i32) {
-    (rect.left, rect.top, rect.right, rect.bottom)
+fn rect_of(rect: &RECT) -> Option<(i32, i32, i32, i32)> {
+    let width = rect.right.checked_sub(rect.left)?;
+    let height = rect.bottom.checked_sub(rect.top)?;
+    (width >= 0 && height >= 0).then_some((rect.left, rect.top, rect.right, rect.bottom))
 }
 
 unsafe extern "system" fn set_window(
@@ -191,15 +206,27 @@ unsafe extern "system" fn set_window(
     if rect.is_null() {
         return E_POINTER;
     }
+    if parent.is_null() {
+        return E_INVALIDARG;
+    }
     guard(|| {
         // SAFETY: COM calls this with the first interface and a valid rectangle.
         let preview = unsafe { &Object::from_interface(this, 0).value };
         // SAFETY: The rectangle was checked to be non-null.
-        preview.rect.set(rect_of(unsafe { &*rect }));
-        // A new parent needs a new window, which the next preview creates.
-        if preview.parent.replace(parent) != parent {
-            preview.close();
+        let Some(rect) = rect_of(unsafe { &*rect }) else {
+            return E_INVALIDARG;
+        };
+        if preview.parent.get() != parent {
+            let hwnd = preview.view.borrow().as_ref().map(|view| view.hwnd.get());
+            if let Some(hwnd) = hwnd.filter(|hwnd| !hwnd.is_null()) {
+                // SAFETY: Both windows are live; reparent without discarding an active preview.
+                if per_monitor_dpi(|| unsafe { SetParent(hwnd, parent) }).is_null() {
+                    return E_FAIL;
+                }
+            }
         }
+        preview.parent.set(parent);
+        preview.rect.set(rect);
         preview.place();
         S_OK
     })
@@ -213,7 +240,10 @@ unsafe extern "system" fn set_rect(this: *mut c_void, rect: *const RECT) -> HRES
         // SAFETY: COM calls this with the first interface and a valid rectangle.
         let preview = unsafe { &Object::from_interface(this, 0).value };
         // SAFETY: The rectangle was checked to be non-null.
-        preview.rect.set(rect_of(unsafe { &*rect }));
+        let Some(rect) = rect_of(unsafe { &*rect }) else {
+            return E_INVALIDARG;
+        };
+        preview.rect.set(rect);
         preview.place();
         S_OK
     })
@@ -223,12 +253,13 @@ unsafe extern "system" fn do_preview(this: *mut c_void) -> HRESULT {
     guard(|| {
         // SAFETY: COM calls this with the first interface.
         let preview = unsafe { &Object::from_interface(this, 0).value };
-        let Some(media) = preview
-            .bytes
-            .borrow()
-            .as_deref()
-            .and_then(|bytes| decode_media(bytes).ok())
-        else {
+        if preview.parent.get().is_null() {
+            return E_FAIL;
+        }
+        let Some((_, bytes)) = &*preview.bytes.borrow() else {
+            return E_FAIL;
+        };
+        let Ok(media) = decode_media(bytes) else {
             return E_FAIL;
         };
         preview.close();
@@ -256,7 +287,7 @@ unsafe extern "system" fn do_preview(this: *mut c_void) -> HRESULT {
             return E_FAIL;
         }
         let view = Box::new(View {
-            hwnd,
+            hwnd: Cell::new(hwnd),
             // SAFETY: The window lives as long as the view, which destroys it.
             canvas: RefCell::new(unsafe { HwndCanvas::new(hwnd) }),
             renderer: MediaRenderer::new(media),
@@ -265,7 +296,10 @@ unsafe extern "system" fn do_preview(this: *mut c_void) -> HRESULT {
             frame: Cell::new(0),
         });
         // SAFETY: The boxed view outlives its window, which forgets it before it is freed.
-        unsafe { SetWindowLongPtrW(hwnd, GWLP_USERDATA, &*view as *const View as isize) };
+        unsafe {
+            SetWindowLongPtrW(hwnd, GWLP_USERDATA, &*view as *const View as isize);
+            InvalidateRect(hwnd, null(), 0);
+        }
         view.advance();
         *preview.view.borrow_mut() = Some(view);
         S_OK
@@ -285,9 +319,10 @@ unsafe extern "system" fn unload(this: *mut c_void) -> HRESULT {
 unsafe extern "system" fn set_focus(this: *mut c_void) -> HRESULT {
     // SAFETY: COM calls this with the first interface.
     let preview = unsafe { &Object::from_interface(this, 0).value };
-    if let Some(view) = &*preview.view.borrow() {
+    let hwnd = preview.view.borrow().as_ref().map(|view| view.hwnd.get());
+    if let Some(hwnd) = hwnd.filter(|hwnd| !hwnd.is_null()) {
         // SAFETY: The view window is alive.
-        unsafe { SetFocus(view.hwnd) };
+        unsafe { SetFocus(hwnd) };
     }
     S_OK
 }
@@ -306,14 +341,25 @@ const unsafe extern "system" fn translate_accelerator(_: *mut c_void, _: *mut c_
 }
 
 unsafe extern "system" fn initialize(this: *mut c_void, stream: *mut IStream, _: u32) -> HRESULT {
+    if stream.is_null() {
+        return E_POINTER;
+    }
     guard(|| {
         // SAFETY: COM calls this with the second interface and a live stream.
-        let (preview, bytes) =
-            unsafe { (&Object::from_interface(this, 1).value, read_stream(stream)) };
+        let preview = unsafe { &Object::from_interface(this, 1).value };
+        if preview.bytes.borrow().is_some() {
+            return ERROR_ALREADY_INITIALIZED;
+        }
+        // SAFETY: The caller supplies a live source stream.
+        let bytes = unsafe { read_stream(stream) };
         let Some(bytes) = bytes else {
             return E_FAIL;
         };
-        *preview.bytes.borrow_mut() = Some(bytes);
+        // SAFETY: The stream is live, it stays open until Unload or the handler is released.
+        let Some(source) = (unsafe { ComPtr::retain(stream) }) else {
+            return E_POINTER;
+        };
+        *preview.bytes.borrow_mut() = Some((source, bytes));
         S_OK
     })
 }
@@ -332,6 +378,14 @@ unsafe extern "system" fn get_site(
     iid: *const GUID,
     out: *mut *mut c_void,
 ) -> HRESULT {
+    if out.is_null() {
+        return E_POINTER;
+    }
+    // SAFETY: COM supplies a writable out pointer even when no site is set.
+    unsafe { *out = null_mut() };
+    if iid.is_null() {
+        return E_POINTER;
+    }
     // SAFETY: COM calls this with the third interface.
     let preview = unsafe { &Object::from_interface(this, 2).value };
     let Some(site) = preview.site.borrow().clone() else {
@@ -351,7 +405,7 @@ unsafe extern "system" fn get_window(this: *mut c_void, hwnd: *mut HWND) -> HRES
         .view
         .borrow()
         .as_ref()
-        .map_or(preview.parent.get(), |view| view.hwnd);
+        .map_or(preview.parent.get(), |view| view.hwnd.get());
     // SAFETY: The out pointer was checked.
     unsafe { *hwnd = window };
     S_OK
@@ -364,21 +418,27 @@ const unsafe extern "system" fn context_sensitive_help(_: *mut c_void, _: BOOL) 
 impl View {
     // Shows the current animation frame and schedules the next one.
     fn advance(&self) {
+        if self.hwnd.get().is_null() {
+            return;
+        }
         let (frame, next) = self.renderer.media().frame_at(self.start.elapsed());
         if self.frame.replace(frame) != frame {
             // SAFETY: The window is alive while the view is.
-            unsafe { InvalidateRect(self.hwnd, null(), 0) };
+            unsafe { InvalidateRect(self.hwnd.get(), null(), 0) };
         }
         if let Some(next) = next {
             // SAFETY: The window is alive and owns its timer.
             unsafe {
                 SetTimer(
-                    self.hwnd,
+                    self.hwnd.get(),
                     ANIMATION_TIMER,
                     next.as_millis().max(1) as u32,
                     null(),
                 )
             };
+        } else {
+            // SAFETY: A finished animation must stop its repeating Win32 timer.
+            unsafe { KillTimer(self.hwnd.get(), ANIMATION_TIMER) };
         }
     }
 
@@ -443,6 +503,9 @@ unsafe extern "system" fn window_proc(
         (WM_ERASEBKGND, _) => return 1,
         (WM_TIMER, Some(view)) if wparam == ANIMATION_TIMER => view.advance(),
         (WM_NCDESTROY, _) => {
+            if let Some(view) = view {
+                view.hwnd.set(null_mut());
+            }
             // SAFETY: The window is going away, so it forgets the view.
             unsafe { SetWindowLongPtrW(hwnd, GWLP_USERDATA, 0) };
         }
@@ -450,4 +513,170 @@ unsafe extern "system" fn window_proc(
         _ => return unsafe { DefWindowProcW(hwnd, message, wparam, lparam) },
     }
     0
+}
+
+/// Whether Windows apps use the dark theme.
+fn is_dark() -> bool {
+    let mut light = 1u32;
+    let mut size = size_of::<u32>() as u32;
+    let key = w!("Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize");
+    let value = w!("AppsUseLightTheme");
+    // SAFETY: The strings are null terminated and the data is a DWORD.
+    let status = unsafe {
+        RegGetValueW(
+            HKEY_CURRENT_USER,
+            key.as_ptr(),
+            value.as_ptr(),
+            RRF_RT_REG_DWORD,
+            null_mut(),
+            (&raw mut light).cast(),
+            &mut size,
+        )
+    };
+    status == 0 && light == 0
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::test_support::{create, memory_stream, references};
+
+    #[link(name = "user32")]
+    unsafe extern "system" {
+        fn GetParent(window: HWND) -> HWND;
+        fn IsWindow(window: HWND) -> BOOL;
+        fn SendMessageW(window: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT;
+    }
+
+    // A hidden standard window keeps the test on real HWNDs without displaying any UI.
+    struct Window(HWND);
+
+    impl Window {
+        fn new() -> Self {
+            // SAFETY: STATIC is a built-in class; the root window is never made visible.
+            let window = unsafe {
+                CreateWindowExW(
+                    0,
+                    w!("STATIC").as_ptr(),
+                    null(),
+                    0,
+                    0,
+                    0,
+                    100,
+                    100,
+                    null_mut(),
+                    null_mut(),
+                    null_mut(),
+                    null_mut(),
+                )
+            };
+            assert!(!window.is_null());
+            Self(window)
+        }
+    }
+
+    impl Drop for Window {
+        fn drop(&mut self) {
+            // SAFETY: This guard owns the hidden window on its creating thread.
+            unsafe { DestroyWindow(self.0) };
+        }
+    }
+
+    #[test]
+    fn live_preview_reparents_and_survives_host_destruction() {
+        let _apartment = windows_core::init_sta().expect("COM apartment");
+        let first = Window::new();
+        let second = Window::new();
+        let handler = create(&crate::CLSID_PREVIEW_HANDLER, &IID_IPREVIEW_HANDLER);
+        let initializer = handler
+            .query_iid(&IID_IINITIALIZE_WITH_STREAM)
+            .expect("interface");
+        let ole_window = handler.query_iid(&IID_IOLE_WINDOW).expect("interface");
+        let source = include_bytes!("../../imageview/tests/fixtures/rgb.qoi");
+        let stream = memory_stream(source);
+        let rect = RECT {
+            left: 0,
+            top: 0,
+            right: 80,
+            bottom: 60,
+        };
+        // SAFETY: All interfaces and HWNDs are live; all rectangle and output buffers are valid.
+        unsafe {
+            assert_eq!(do_preview(handler.as_raw()), E_FAIL);
+            assert_eq!(initialize(initializer.as_raw(), null_mut(), 0), E_POINTER);
+            assert_eq!(initialize(initializer.as_raw(), stream.as_ptr(), 0), S_OK);
+            assert_eq!(references(&stream), 2);
+            assert_eq!(
+                initialize(initializer.as_raw(), stream.as_ptr(), 0),
+                ERROR_ALREADY_INITIALIZED
+            );
+            assert_eq!(
+                set_window(handler.as_raw(), null_mut(), &rect),
+                E_INVALIDARG
+            );
+            assert_eq!(set_window(handler.as_raw(), first.0, &rect), S_OK);
+            assert_eq!(do_preview(handler.as_raw()), S_OK);
+            let mut child = null_mut();
+            assert_eq!(get_window(ole_window.as_raw(), &mut child), S_OK);
+            assert_eq!(GetParent(child), first.0);
+            SendMessageW(child, WM_PAINT, 0, 0);
+            assert_eq!(set_window(handler.as_raw(), second.0, &rect), S_OK);
+            let mut after = null_mut();
+            assert_eq!(get_window(ole_window.as_raw(), &mut after), S_OK);
+            assert_eq!(
+                after, child,
+                "SetWindow must preserve the existing preview window"
+            );
+            assert_eq!(GetParent(child), second.0);
+            let invalid = RECT {
+                left: i32::MIN,
+                top: 0,
+                right: i32::MAX,
+                bottom: 1,
+            };
+            assert_eq!(set_rect(handler.as_raw(), &invalid), E_INVALIDARG);
+            drop(second);
+            let preview = &Object::from_interface(handler.as_raw(), 0).value;
+            assert!(
+                preview
+                    .view
+                    .borrow()
+                    .as_ref()
+                    .expect("view")
+                    .hwnd
+                    .get()
+                    .is_null()
+            );
+            let replacement = Window::new();
+            assert_eq!(unload(handler.as_raw()), S_OK);
+            assert_ne!(
+                IsWindow(replacement.0),
+                0,
+                "Unload must not destroy a reused HWND"
+            );
+            assert_eq!(references(&stream), 1);
+            assert_eq!(unload(handler.as_raw()), S_OK);
+            let next = memory_stream(source);
+            assert_eq!(initialize(initializer.as_raw(), next.as_ptr(), 0), S_OK);
+            assert_eq!(set_window(handler.as_raw(), first.0, &rect), S_OK);
+            assert_eq!(do_preview(handler.as_raw()), S_OK);
+            assert_eq!(unload(handler.as_raw()), S_OK);
+            assert_eq!(references(&next), 1);
+        }
+    }
+
+    #[test]
+    fn missing_preview_site_clears_its_output() {
+        let _apartment = windows_core::init_sta().expect("COM apartment");
+        let handler = create(&crate::CLSID_PREVIEW_HANDLER, &IID_IOBJECT_WITH_SITE);
+        let mut output = std::ptr::dangling_mut();
+        // SAFETY: The handler and output are valid; no site has been assigned.
+        unsafe {
+            assert_eq!(
+                get_site(handler.as_raw(), &IID_IUNKNOWN, &mut output),
+                E_FAIL
+            );
+            assert!(output.is_null());
+        }
+    }
 }
