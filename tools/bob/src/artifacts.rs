@@ -4,11 +4,10 @@
  * SPDX-License-Identifier: MIT
  */
 
+use std::fs;
 use std::fs::{File, OpenOptions};
-use std::io::{self, Cursor, Read, Write};
+use std::io::{self, Cursor, Read};
 use std::path::{Component, Path};
-use std::time::Duration;
-use std::{fs, thread};
 
 use small_http::{Request, Response};
 use url::Url;
@@ -37,81 +36,18 @@ pub(crate) fn download_jar(url: &str, destination: &str, lock_file: &str) -> io:
     if valid_jar(destination) {
         return Ok(());
     }
-    // Remove corrupt cache entries while holding the lock, including on Windows.
-    if Path::new(destination).exists() {
-        fs::remove_file(destination)?;
-    }
-    let temporary = format!("{destination}.part");
-    let result = download_bytes(url).and_then(|bytes| {
-        let mut file = File::create(&temporary)?;
-        file.write_all(&bytes)?;
-        file.sync_all()?;
-        drop(file);
-        fs::rename(&temporary, destination)
-    });
-    if result.is_err() {
-        _ = fs::remove_file(&temporary);
-    }
-    result
+    let bytes = download(url).map_err(|error| io::Error::other(format!("{url}: {error}")))?;
+    fs::write(destination, bytes)
 }
 
-fn download_bytes(url: &str) -> io::Result<Vec<u8>> {
-    download_candidates(&download_urls(url))
-}
-
-fn download_candidates(urls: &[String]) -> io::Result<Vec<u8>> {
-    let mut last_error = io::Error::other("no download attempted");
-    for attempt in 0..3 {
-        let mut retry = false;
-        for candidate in urls {
-            let result = fetch(candidate).and_then(|response| {
-                let status = response.status as u16;
-                if status != 200 {
-                    let kind = if (400..500).contains(&status) && !matches!(status, 408 | 429) {
-                        io::ErrorKind::NotFound
-                    } else {
-                        io::ErrorKind::Other
-                    };
-                    return Err(io::Error::new(kind, format!("HTTP {status}")));
-                }
-                validate_jar(Cursor::new(&response.body))?;
-                Ok(response.body)
-            });
-            match result {
-                Ok(bytes) => return Ok(bytes),
-                Err(error) => {
-                    eprintln!("Failed to download {candidate}: {error}");
-                    retry |= error.kind() != io::ErrorKind::NotFound;
-                    last_error = error;
-                }
-            }
-        }
-        if !retry {
-            break;
-        }
-        if attempt < 2 {
-            thread::sleep(Duration::from_millis(250 << attempt));
-        }
+fn download(url: &str) -> io::Result<Vec<u8>> {
+    let response = fetch(url)?;
+    let status = response.status as u16;
+    if status != 200 {
+        return Err(io::Error::other(format!("HTTP {status}")));
     }
-    Err(io::Error::other(format!(
-        "download failed for {}: {last_error}",
-        urls.join(" or ")
-    )))
-}
-
-fn download_urls(url: &str) -> Vec<String> {
-    for host in [
-        "https://repo.maven.apache.org/maven2/",
-        "https://repo1.maven.org/maven2/",
-    ] {
-        if let Some(path) = url.strip_prefix(host) {
-            return vec![
-                format!("https://repo.maven.apache.org/maven2/{path}"),
-                format!("https://repo1.maven.org/maven2/{path}"),
-            ];
-        }
-    }
-    vec![url.to_owned()]
+    validate_jar(Cursor::new(&response.body))?;
+    Ok(response.body)
 }
 
 fn fetch(url: &str) -> io::Result<Response> {
@@ -160,9 +96,10 @@ pub(crate) fn add_dex(source: &str, dex: &str, destination: &str) -> io::Result<
 // MARK: Tests
 #[cfg(test)]
 mod tests {
-    use std::io::{BufRead, BufReader};
+    use std::io::{BufRead, BufReader, Write};
     use std::net::TcpListener;
-    use std::time::Instant;
+    use std::thread;
+    use std::time::{Duration, Instant};
 
     use super::*;
 
@@ -225,59 +162,49 @@ mod tests {
         (url, handle)
     }
 
-    #[test]
-    fn retries_truncated_responses_and_invalid_jars_before_caching() {
-        let temp = tempfile::tempdir().unwrap();
-        let directory = temp.path();
-        let destination = directory.join("artifact.jar");
-        fs::write(&destination, b"corrupt cache").unwrap();
-        let bytes = jar();
-        let (url, server) = server(vec![
-            b"HTTP/1.1 200 OK\r\nContent-Length: 1000\r\n\r\npartial".to_vec(),
-            response("200 OK", b"not a jar"),
-            response("200 OK", &bytes),
-        ]);
+    fn download_to(directory: &Path, url: &str) -> io::Result<()> {
         download_jar(
-            &url,
-            destination.to_str().unwrap(),
+            url,
+            directory.join("artifact.jar").to_str().unwrap(),
             directory.join("lock").to_str().unwrap(),
         )
-        .unwrap();
-        assert_eq!(server.join().unwrap().len(), 3);
-        assert_eq!(fs::read(&destination).unwrap(), bytes);
-        assert!(!directory.join("artifact.jar.part").exists());
     }
 
     #[test]
-    fn follows_redirects_and_retries_server_errors() {
+    fn replaces_a_corrupt_cache_entry() {
+        let temp = tempfile::tempdir().unwrap();
+        let destination = temp.path().join("artifact.jar");
+        fs::write(&destination, b"corrupt cache").unwrap();
+        let (url, server) = server(vec![response("200 OK", &jar())]);
+        download_to(temp.path(), &url).unwrap();
+        assert_eq!(server.join().unwrap().len(), 1);
+        assert_eq!(fs::read(&destination).unwrap(), jar());
+    }
+
+    #[test]
+    fn follows_redirects() {
         let (url, server) = server(vec![
-            response("503 Service Unavailable", b"busy"),
             b"HTTP/1.1 302 Found\r\nLocation: /actual.jar\r\nContent-Length: 0\r\n\r\n".to_vec(),
             response("200 OK", &jar()),
         ]);
-        assert_eq!(download_bytes(&url).unwrap(), jar());
+        assert_eq!(download(&url).unwrap(), jar());
         let requests = server.join().unwrap();
-        assert_eq!(requests.len(), 3);
-        assert!(requests[2].starts_with("GET /actual.jar "));
+        assert_eq!(requests.len(), 2);
+        assert!(requests[1].starts_with("GET /actual.jar "));
     }
 
     #[test]
-    fn missing_artifacts_are_not_retried_or_cached() {
-        let temp = tempfile::tempdir().unwrap();
-        let directory = temp.path();
-        let destination = directory.join("artifact.jar");
-        let (url, server) = server(vec![response("404 Not Found", b"missing")]);
-        assert!(
-            download_jar(
-                &url,
-                destination.to_str().unwrap(),
-                directory.join("lock").to_str().unwrap()
-            )
-            .is_err()
-        );
-        assert_eq!(server.join().unwrap().len(), 1);
-        assert!(!destination.exists());
-        assert!(!directory.join("artifact.jar.part").exists());
+    fn failed_and_invalid_downloads_are_not_cached() {
+        for body in [
+            response("404 Not Found", b"missing"),
+            response("200 OK", b"not a jar"),
+        ] {
+            let temp = tempfile::tempdir().unwrap();
+            let (url, server) = server(vec![body]);
+            assert!(download_to(temp.path(), &url).is_err());
+            assert_eq!(server.join().unwrap().len(), 1);
+            assert!(!temp.path().join("artifact.jar").exists());
+        }
     }
 
     #[test]
@@ -337,31 +264,6 @@ mod tests {
         let mut data = Vec::new();
         archive.by_index(3).unwrap().read_to_end(&mut data).unwrap();
         assert_eq!(data, b"dex");
-    }
-
-    #[test]
-    fn central_urls_have_a_primary_and_fallback() {
-        let urls = download_urls("https://repo1.maven.org/maven2/example/artifact.jar");
-        assert_eq!(
-            urls,
-            [
-                "https://repo.maven.apache.org/maven2/example/artifact.jar",
-                "https://repo1.maven.org/maven2/example/artifact.jar",
-            ]
-        );
-        assert_eq!(
-            download_urls("https://example.org/custom.jar"),
-            ["https://example.org/custom.jar"]
-        );
-    }
-
-    #[test]
-    fn tries_the_fallback_host_after_a_failed_primary() {
-        let (primary, primary_server) = server(vec![response("429 Too Many Requests", b"busy")]);
-        let (fallback, fallback_server) = server(vec![response("200 OK", &jar())]);
-        assert_eq!(download_candidates(&[primary, fallback]).unwrap(), jar());
-        assert_eq!(primary_server.join().unwrap().len(), 1);
-        assert_eq!(fallback_server.join().unwrap().len(), 1);
     }
 
     #[test]
