@@ -7,13 +7,14 @@
 //! Metal renderer; objc2 supplies messaging and ownership only.
 
 use std::cell::{Cell, RefCell};
-use std::ffi::{c_char, c_void};
+use std::ffi::c_void;
 use std::ptr;
 use std::rc::Rc;
 
 use objc2::rc::{Retained, autoreleasepool};
 use objc2::runtime::{AnyObject, Bool};
 use objc2::{class, msg_send};
+use objc2_core_foundation::CFString;
 #[cfg(feature = "window")]
 pub(crate) use surface::{Factory, Surface};
 
@@ -45,26 +46,13 @@ unsafe fn layout_layer(view: &AnyObject, layer: &AnyObject) {
     }
 }
 
-fn string(value: &str) -> Object {
-    unsafe {
-        let object: *mut AnyObject = msg_send![class!(NSString), alloc];
-        owned(msg_send![object, initWithBytes: value.as_ptr().cast::<c_void>(), length: value.len(), encoding: 4usize])
-            .expect("NSString allocation")
-    }
-}
-
 fn error(value: *mut AnyObject) -> Error {
     if value.is_null() {
         return Error("Metal operation failed".into());
     }
     unsafe {
-        let description: *mut AnyObject = msg_send![value, localizedDescription];
-        let text: *const c_char = msg_send![description, UTF8String];
-        Error(
-            std::ffi::CStr::from_ptr(text)
-                .to_string_lossy()
-                .into_owned(),
-        )
+        let description: *const CFString = msg_send![value, localizedDescription];
+        Error((*description).to_string())
     }
 }
 const fn format(value: TextureFormat) -> usize {
@@ -254,7 +242,7 @@ impl Context {
                     msg_send![&*self.device, newLibraryWithData: &*data, error: error_out]
                 }
                 NativeSource::Text(source) => {
-                    msg_send![&*self.device, newLibraryWithSource: &*string(source), options: ptr::null::<AnyObject>(), error: error_out]
+                    msg_send![&*self.device, newLibraryWithSource: &*CFString::from_str(source), options: ptr::null::<AnyObject>(), error: error_out]
                 }
                 NativeSource::SpirV(_) | NativeSource::Glsl(_) => {
                     return Err(Error("Metal requires a Metal library".into()));
@@ -264,7 +252,9 @@ impl Context {
                 return Err(error(err));
             }
             let library = owned(library)?;
-            owned(msg_send![&*library, newFunctionWithName: &*string(shader.entry(entry))])
+            owned(
+                msg_send![&*library, newFunctionWithName: &*CFString::from_str(shader.entry(entry))],
+            )
         }
     }
 

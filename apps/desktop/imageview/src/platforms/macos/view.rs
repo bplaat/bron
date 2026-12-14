@@ -657,8 +657,8 @@ pub(super) const fn rect(x: f64, y: f64, width: f64, height: f64) -> CGRect {
 #[cfg(test)]
 mod tests {
     use imageview_core::decode_media;
-    use imageview_core::macos::ns_string;
     use objc2::rc::autoreleasepool;
+    use objc2_core_foundation::cfstr;
 
     use super::*;
 
@@ -686,11 +686,12 @@ mod tests {
 
     #[test]
     fn media_view_accepts_file_drops() {
+        let file_url = cfstr!("public.file-url");
         // SAFETY: The view stays retained during the test and uses AppKit selector signatures.
         autoreleasepool(|_| unsafe {
             let view = View::new(rect(0.0, 0.0, 320.0, 240.0), None);
             let types: *mut Object = msg_send![&*view, registeredDraggedTypes];
-            let accepts: Bool = msg_send![types, containsObject:ns_string("public.file-url")];
+            let accepts: Bool = msg_send![types, containsObject: file_url];
             assert!(accepts.as_bool());
             let handles: Bool = msg_send![&*view, respondsToSelector:sel!(performDragOperation:)];
             assert!(handles.as_bool());

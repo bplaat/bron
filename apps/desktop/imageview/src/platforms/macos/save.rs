@@ -13,7 +13,7 @@ use imageview_core::macos::ns_string;
 use objc2::rc::{Allocated, Retained, autoreleasepool};
 use objc2::runtime::{AnyObject as Object, Bool};
 use objc2::{class, define_class, msg_send, sel};
-use objc2_core_foundation::cfstr;
+use objc2_core_foundation::{CFRetained, CFString, cfstr};
 
 use super::headers::*;
 use crate::save::{
@@ -74,8 +74,8 @@ impl Target {
         // SAFETY: The panel and quality row are live while the panel is shown, the strings
         // and arrays are autoreleased.
         unsafe {
-            let name: *mut Object = msg_send![ivars.panel, nameFieldStringValue];
-            let name = with_extension(&string(name), extension);
+            let name: CFRetained<CFString> = msg_send![ivars.panel, nameFieldStringValue];
+            let name = with_extension(&name.to_string(), extension);
             let _: () = msg_send![ivars.panel, setNameFieldStringValue: ns_string(&name)];
             let kind: *mut Object =
                 msg_send![class!(UTType), typeWithFilenameExtension: ns_string(extension)];

@@ -16,6 +16,7 @@ use std::time::Duration;
 use objc2::rc::{Retained, autoreleasepool};
 use objc2::runtime::AnyObject;
 use objc2::{Encode, Encoding, class, msg_send};
+use objc2_core_foundation::{CFRetained, CFString};
 
 use crate::{DeviceDescriptor, Error};
 
@@ -28,7 +29,6 @@ type CfMutableDictionaryRef = *mut c_void;
 type CfStringRef = *const c_void;
 
 const K_IO_MAIN_PORT_DEFAULT: u32 = 0;
-const K_CF_STRING_ENCODING_UTF8: u32 = 0x0800_0100;
 const K_CF_NUMBER_SINT32_TYPE: i32 = 3;
 
 #[link(name = "IOKit", kind = "framework")]
@@ -55,11 +55,6 @@ unsafe extern "C" {}
 #[link(name = "CoreFoundation", kind = "framework")]
 unsafe extern "C" {
     static kCFAllocatorDefault: *const c_void;
-    fn CFStringCreateWithCString(
-        allocator: *const c_void,
-        string: *const c_char,
-        encoding: u32,
-    ) -> CfStringRef;
     fn CFNumberGetValue(number: CfTypeRef, number_type: i32, value: *mut c_void) -> bool;
     fn CFRelease(object: CfTypeRef);
 }
@@ -141,8 +136,8 @@ impl Device {
     pub(crate) fn device_descriptor(&self) -> Result<DeviceDescriptor, Error> {
         autoreleasepool(|_| {
             Ok(DeviceDescriptor::new(
-                registry_u16(self.service, c"idVendor")?,
-                registry_u16(self.service, c"idProduct")?,
+                registry_u16(self.service, "idVendor")?,
+                registry_u16(self.service, "idProduct")?,
             ))
         })
     }
@@ -254,17 +249,17 @@ impl Drop for Handle {
     }
 }
 
-fn registry_u16(service: IoService, key: &std::ffi::CStr) -> Result<u16, Error> {
-    // SAFETY: the allocator and UTF-8 key are valid CoreFoundation inputs.
-    let key = unsafe {
-        CFStringCreateWithCString(kCFAllocatorDefault, key.as_ptr(), K_CF_STRING_ENCODING_UTF8)
-    };
-    let key = NonNull::new(key.cast_mut()).ok_or(Error::NoMem)?;
+fn registry_u16(service: IoService, key: &str) -> Result<u16, Error> {
+    let key = CFString::from_str(key);
     // SAFETY: the service is live and `key` is a CFString.
-    let value =
-        unsafe { IORegistryEntryCreateCFProperty(service, key.as_ptr(), kCFAllocatorDefault, 0) };
-    // SAFETY: the created key is no longer needed after the property lookup.
-    unsafe { CFRelease(key.as_ptr()) };
+    let value = unsafe {
+        IORegistryEntryCreateCFProperty(
+            service,
+            CFRetained::as_ptr(&key).as_ptr().cast(),
+            kCFAllocatorDefault,
+            0,
+        )
+    };
     let value = NonNull::new(value.cast_mut()).ok_or(Error::NotFound)?;
     let mut number = 0i32;
     // SAFETY: USB ID properties are CFNumbers and `number` is valid output storage.
@@ -350,12 +345,10 @@ mod tests {
     #[test]
     fn maps_nserror_codes() {
         autoreleasepool(|_| {
-            // SAFETY: the string literal is NUL-terminated and valid for the duration of the call.
-            let domain: *mut AnyObject =
-                unsafe { msg_send![class!(NSString), stringWithUTF8String:c"IOKit".as_ptr()] };
+            let domain = CFString::from_str("IOKit");
             // SAFETY: NSError's constructor accepts this domain, code, and nil userInfo.
             let error: *mut AnyObject = unsafe {
-                msg_send![class!(NSError), errorWithDomain:domain, code:0xe000_02d6u32 as i32 as isize, userInfo:ptr::null_mut::<AnyObject>()]
+                msg_send![class!(NSError), errorWithDomain:&*domain, code:0xe000_02d6u32 as i32 as isize, userInfo:ptr::null_mut::<AnyObject>()]
             };
             assert_eq!(error_from_nserror(error), Error::Timeout);
         });

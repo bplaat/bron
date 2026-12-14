@@ -16,7 +16,7 @@ use imageview_core::macos::ns_string;
 use objc2::rc::{Allocated, Retained};
 use objc2::runtime::{AnyObject as Object, Bool};
 use objc2::{class, define_class, msg_send, sel};
-use objc2_core_foundation::cfstr;
+use objc2_core_foundation::{CFRetained, CFString, cfstr};
 
 use super::headers::*;
 use crate::AppEvent;
@@ -298,32 +298,32 @@ define_class!(
         }
 
         #[unsafe(method(toolbar:itemForItemIdentifier:willBeInsertedIntoToolbar:))]
-        fn _item(&self, _: *mut Object, identifier: *mut Object, _: Bool) -> Option<Retained<Object>> {
+        fn _item(&self, _: *mut Object, identifier: &CFString, _: Bool) -> Option<Retained<Object>> {
             self.item(identifier)
         }
 
         #[unsafe(method(itemSelected:))]
         fn _item_selected(&self, sender: *mut Object) {
             // SAFETY: The sender is a toolbar item group.
-            let (identifier, index): (*mut Object, isize) =
+            let (identifier, index): (CFRetained<CFString>, isize) =
                 unsafe { (msg_send![sender, itemIdentifier], msg_send![sender, selectedIndex]) };
-            self.run_action(identifier, index);
+            self.run_action(&identifier, index);
         }
 
         #[cfg(feature = "edit")]
         #[unsafe(method(buttonSelected:))]
         fn _button_selected(&self, sender: *mut Object) {
             // SAFETY: The sender is a toolbar item.
-            let identifier: *mut Object = unsafe { msg_send![sender, itemIdentifier] };
-            self.run_action(identifier, 0);
+            let identifier: CFRetained<CFString> = unsafe { msg_send![sender, itemIdentifier] };
+            self.run_action(&identifier, 0);
         }
 
         #[unsafe(method(menuItemSelected:))]
         fn _menu_item_selected(&self, sender: *mut Object) {
             // SAFETY: The sender is a menu item of a group or menu.
-            let (identifier, index): (*mut Object, isize) =
+            let (identifier, index): (CFRetained<CFString>, isize) =
                 unsafe { (msg_send![sender, representedObject], msg_send![sender, tag]) };
-            self.run_action(identifier, index);
+            self.run_action(&identifier, index);
         }
     }
 );
@@ -341,18 +341,16 @@ impl ToolbarDelegate {
     }
 
     // The item of an identifier of this delegate's mode.
-    fn item_at(&self, identifier: *mut Object) -> Option<&'static Item> {
+    fn item_at(&self, identifier: &CFString) -> Option<&'static Item> {
         let mode = self.ivars().mode;
-        // SAFETY: AppKit passes item identifiers, which are strings.
-        let identifier = unsafe { string(identifier) };
+        let identifier = identifier.to_string();
         let index = (0..mode.items().len()).find(|index| mode.identifier(*index) == identifier)?;
         mode.items().get(index)
     }
 
-    fn item(&self, identifier: *mut Object) -> Option<Retained<Object>> {
+    fn item(&self, identifier: &CFString) -> Option<Retained<Object>> {
         let target = self as *const Self as *mut Object;
-        // SAFETY: AppKit passes item identifiers, which are strings.
-        if unsafe { string(identifier) } == SIDEBAR_SEPARATOR {
+        if identifier.to_string() == SIDEBAR_SEPARATOR {
             // SAFETY: The separator follows the first divider of the split view, the one
             // after the sidebar, which is only added while the split view has the sidebar.
             return unsafe {
@@ -469,7 +467,7 @@ impl ToolbarDelegate {
     }
 
     // Runs the action of a button of the item of an identifier.
-    fn run_action(&self, identifier: *mut Object, index: isize) {
+    fn run_action(&self, identifier: &CFString, index: isize) {
         let Some(item) = self.item_at(identifier) else {
             return;
         };
@@ -521,7 +519,7 @@ fn item_identifiers(mode: Mode, sidebar: bool) -> *mut Object {
 fn menu(
     label: &str,
     sections: &[&[Button]],
-    identifier: *mut Object,
+    identifier: &CFString,
     target: *mut Object,
 ) -> Retained<Object> {
     // SAFETY: All objects are valid AppKit instances, the menu retains its items.
@@ -547,7 +545,7 @@ fn menu(
 fn entry(
     button: &Button,
     index: isize,
-    identifier: *mut Object,
+    identifier: &CFString,
     target: *mut Object,
 ) -> Retained<Object> {
     // SAFETY: All objects are valid AppKit instances, the item sends its action to the target.
@@ -572,7 +570,7 @@ fn overflow_item(
     label: &str,
     image: &str,
     buttons: &[Button],
-    identifier: *mut Object,
+    identifier: &CFString,
     target: *mut Object,
 ) -> Retained<Object> {
     if let [button] = buttons {
@@ -653,8 +651,8 @@ impl Toolbars {
                 msg_send![items, objectAtIndex: 0usize]
             };
             let has_sidebar = !first.is_null() && {
-                let identifier: *mut Object = msg_send![first, itemIdentifier];
-                string(identifier) == string(NSToolbarToggleSidebarItemIdentifier)
+                let identifier: CFRetained<CFString> = msg_send![first, itemIdentifier];
+                *identifier == *NSToolbarToggleSidebarItemIdentifier.cast::<CFString>()
             };
             if sidebar && !has_sidebar {
                 for identifier in sidebar_identifiers().into_iter().rev() {
@@ -697,8 +695,8 @@ impl Toolbars {
             (0..count)
                 .map(|index| -> *mut Object { msg_send![items, objectAtIndex: index] })
                 .find(|item| {
-                    let item_identifier: *mut Object = msg_send![*item, itemIdentifier];
-                    string(item_identifier) == identifier
+                    let item_identifier: CFRetained<CFString> = msg_send![*item, itemIdentifier];
+                    item_identifier.to_string() == identifier
                 })
         }
     }

@@ -6,9 +6,11 @@
 
 //! Certificate verification with Security.framework trust evaluation
 
-use std::ffi::{c_char, c_void};
+use std::ffi::c_void;
+use std::ptr::NonNull;
 use std::sync::Arc;
 
+use objc2_core_foundation::{CFRetained, CFString};
 use rustls::crypto::CryptoProvider;
 use rustls::pki_types::{CertificateDer, ServerName, UnixTime};
 use rustls::{CertificateError, Error};
@@ -19,7 +21,6 @@ use crate::utils::{invalid_certificate, server_name_str};
 type CFTypeRef = *const c_void;
 type OSStatus = i32;
 
-const K_CF_STRING_ENCODING_UTF8: u32 = 0x0800_0100;
 /// Seconds between the Unix epoch and the Core Foundation epoch (2001-01-01).
 const CF_ABSOLUTE_TIME_UNIX_OFFSET: f64 = 978_307_200.0;
 
@@ -42,24 +43,15 @@ unsafe extern "C" {
         num_values: isize,
         callbacks: *const c_void,
     ) -> CFTypeRef;
-    fn CFStringCreateWithBytes(
-        allocator: CFTypeRef,
-        bytes: *const u8,
-        num_bytes: isize,
-        encoding: u32,
-        is_external_representation: u8,
-    ) -> CFTypeRef;
-    fn CFStringGetCString(string: CFTypeRef, buffer: *mut c_char, size: isize, encoding: u32)
-    -> u8;
     fn CFDateCreate(allocator: CFTypeRef, at: f64) -> CFTypeRef;
     fn CFErrorGetCode(error: CFTypeRef) -> isize;
-    fn CFErrorCopyDescription(error: CFTypeRef) -> CFTypeRef;
+    fn CFErrorCopyDescription(error: CFTypeRef) -> Option<NonNull<CFString>>;
 }
 
 #[link(name = "Security", kind = "framework")]
 unsafe extern "C" {
     fn SecCertificateCreateWithData(allocator: CFTypeRef, data: CFTypeRef) -> CFTypeRef;
-    fn SecPolicyCreateSSL(server: u8, hostname: CFTypeRef) -> CFTypeRef;
+    fn SecPolicyCreateSSL(server: u8, hostname: &CFString) -> CFTypeRef;
     fn SecTrustCreateWithCertificates(
         certificates: CFTypeRef,
         policies: CFTypeRef,
@@ -90,22 +82,6 @@ impl Cf {
         Self::new(
             unsafe { CFDataCreate(std::ptr::null(), bytes.as_ptr(), bytes.len() as isize) },
             "CFData",
-        )
-    }
-
-    fn string(text: &str) -> Result<Self, Error> {
-        // SAFETY: text is valid UTF-8 for text.len() bytes; CFStringCreateWithBytes copies them.
-        Self::new(
-            unsafe {
-                CFStringCreateWithBytes(
-                    std::ptr::null(),
-                    text.as_ptr(),
-                    text.len() as isize,
-                    K_CF_STRING_ENCODING_UTF8,
-                    0,
-                )
-            },
-            "CFString",
         )
     }
 
@@ -167,30 +143,14 @@ fn trust_error(error: &Cf) -> Error {
             Error::InvalidCertificate(CertificateError::UnknownIssuer)
         }
         _ => {
-            let mut description = [0 as c_char; 512];
-            // SAFETY: error is a valid CFError; description is a writable buffer of its length.
-            let ok = unsafe {
-                let string = CFErrorCopyDescription(error.0);
-                let ok = !string.is_null()
-                    && CFStringGetCString(
-                        string,
-                        description.as_mut_ptr(),
-                        description.len() as isize,
-                        K_CF_STRING_ENCODING_UTF8,
-                    ) != 0;
-                if !string.is_null() {
-                    CFRelease(string);
-                }
-                ok
+            // SAFETY: error is a valid CFError; the Copy function transfers one reference.
+            let description = unsafe {
+                CFErrorCopyDescription(error.0).map(|string| CFRetained::from_raw(string))
             };
-            let description = if ok {
-                // SAFETY: CFStringGetCString wrote a null-terminated string.
-                unsafe { std::ffi::CStr::from_ptr(description.as_ptr()) }
-                    .to_string_lossy()
-                    .into_owned()
-            } else {
-                "certificate verification failed".to_string()
-            };
+            let description = description.map_or_else(
+                || "certificate verification failed".to_string(),
+                |description| description.to_string(),
+            );
             invalid_certificate(format!("{description} (OSStatus {code})"))
         }
     }
@@ -227,9 +187,9 @@ impl Verifier {
             .map(|cert| Cf::certificate(cert))
             .collect::<Result<Vec<_>, _>>()?;
         let certificates = Cf::array(&certificates)?;
-        let hostname = Cf::string(&server_name_str(server_name))?;
-        // SAFETY: hostname is a valid CFString; the SSL policy checks the server's name.
-        let policy = Cf::new(unsafe { SecPolicyCreateSSL(1, hostname.0) }, "SecPolicy")?;
+        let hostname = CFString::from_str(&server_name_str(server_name));
+        // SAFETY: SecPolicyCreateSSL has no preconditions; the policy checks the server's name.
+        let policy = Cf::new(unsafe { SecPolicyCreateSSL(1, &hostname) }, "SecPolicy")?;
 
         let mut trust = std::ptr::null();
         // SAFETY: certificates and policy are valid CF objects; trust is a valid output location.

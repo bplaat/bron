@@ -17,7 +17,7 @@ use imageview_core::macos::ns_string;
 use objc2::rc::{Allocated, Retained};
 use objc2::runtime::{AnyObject as Object, Bool, Sel};
 use objc2::{Encode, Encoding, class, define_class, msg_send, sel};
-use objc2_core_foundation::{CGRect, CGSize, cfstr};
+use objc2_core_foundation::{CFRetained, CFString, CGRect, CGSize, cfstr};
 
 use super::headers::*;
 use super::view::rect;
@@ -143,8 +143,8 @@ impl Target {
                         }
                         // Only the digits count, whatever separators are typed.
                         Control::Number { .. } => {
-                            let text: *mut Object = msg_send![&*entry.view, stringValue];
-                            string(text)
+                            let text: CFRetained<CFString> = msg_send![&*entry.view, stringValue];
+                            text.to_string()
                                 .chars()
                                 .filter(char::is_ascii_digit)
                                 .collect::<String>()

@@ -259,6 +259,7 @@ dependencies = [
  "image",
  "js-sys",
  "objc2",
+ "objc2-core-foundation",
  "wasm-bindgen",
  "web-sys",
  "windows-core",
@@ -1297,6 +1298,7 @@ dependencies = [
  "jni",
  "ndk-context",
  "objc2",
+ "objc2-core-foundation",
  "serde_json",
  "tempfile",
  "web-sys",
@@ -1373,6 +1375,7 @@ name = "rusb"
 version = "0.9.4+patch"
 dependencies = [
  "objc2",
+ "objc2-core-foundation",
  "windows-strings",
 ]
 
@@ -1443,6 +1446,7 @@ version = "0.7.1+patch"
 dependencies = [
  "jni",
  "ndk-context",
+ "objc2-core-foundation",
  "rustls",
  "rustls-graviola",
  "tempfile",

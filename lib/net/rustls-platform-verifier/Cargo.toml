@@ -16,6 +16,9 @@ vendored = ["dep:webpki-roots"]
 rustls = { version = "0.23.48", default-features = false, features = ["std"] }
 webpki-roots = { version = "1.0", optional = true }
 
+[target.'cfg(target_vendor = "apple")'.dependencies]
+objc2-core-foundation = "0.3.2"
+
 [target.'cfg(target_os = "android")'.dependencies]
 jni = "0.22.4"
 ndk-context = "0.1.1"

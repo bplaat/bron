@@ -6,9 +6,8 @@
 
 //! Native framework declarations and constants.
 
-use std::ffi::{CStr, c_char, c_void};
+use std::ffi::c_void;
 
-use objc2::msg_send;
 use objc2::runtime::{AnyObject as Object, Bool};
 use objc2_core_foundation::CGRect;
 
@@ -105,25 +104,6 @@ unsafe extern "C" {
         intent: i32,
     ) -> *mut c_void;
     pub(crate) fn CGImageRelease(image: *mut c_void);
-}
-
-/// The contents of an NSString, empty for nil.
-///
-/// # Safety
-///
-/// `string` must be nil or a valid NSString.
-pub(crate) unsafe fn string(string: *mut Object) -> String {
-    if string.is_null() {
-        return String::new();
-    }
-    // SAFETY: The string is valid, its UTF-8 representation lives until it is copied.
-    unsafe {
-        let bytes: *const c_char = msg_send![string, UTF8String];
-        if bytes.is_null() {
-            return String::new();
-        }
-        CStr::from_ptr(bytes).to_string_lossy().into_owned()
-    }
 }
 
 /// An Objective-C boolean of a Rust one.

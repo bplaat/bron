@@ -5,14 +5,14 @@
  */
 
 use std::cell::OnceCell;
-use std::ffi::{CStr, c_void};
+use std::ffi::c_void;
 use std::mem::size_of_val;
 use std::ptr::{null, null_mut};
 
 use objc2::rc::{Allocated, Retained, autoreleasepool};
 use objc2::runtime::{AnyObject as Object, Bool};
 use objc2::{class, define_class, msg_send, sel};
-use objc2_core_foundation::{CGPoint, CGRect, CGSize, cfstr};
+use objc2_core_foundation::{CFRetained, CFString, CGPoint, CGRect, CGSize, cfstr};
 
 use crate::headers::{
     MTL_PIXEL_FORMAT_BGRA8_UNORM, MTL_PRIMITIVE_TYPE_TRIANGLE, MTLClearColor,
@@ -283,8 +283,7 @@ impl AppDelegate {
                 let _: () = msg_send![NSApp, terminate:null::<Object>()];
                 return;
             };
-            let device_name: Retained<Object> = msg_send![&device, name];
-            let device_name_utf8: *const std::ffi::c_char = msg_send![&device_name, UTF8String];
+            let device_name: CFRetained<CFString> = msg_send![&device, name];
             let supports_metal_4: Bool = msg_send![&device, supportsFamily:5002isize];
             let supports_metal_3: Bool = msg_send![&device, supportsFamily:5001isize];
             let metal_version = if supports_metal_4.as_bool() {
@@ -294,10 +293,7 @@ impl AppDelegate {
             } else {
                 "2 or earlier"
             };
-            eprintln!(
-                "Metal version: {metal_version}, device: {}",
-                CStr::from_ptr(device_name_utf8).to_string_lossy(),
-            );
+            eprintln!("Metal version: {metal_version}, device: {device_name}");
 
             let content_view: Option<Retained<Object>> = msg_send![&window, contentView];
             let Some(content_view) = content_view else {

@@ -7,11 +7,12 @@
 #![allow(unsafe_code)]
 
 use std::ffi::{c_char, c_void};
-use std::io;
+use std::{io, ptr};
 
 use objc2::rc::{Allocated, Retained, autoreleasepool};
 use objc2::runtime::{AnyClass, AnyObject, Bool};
 use objc2::{class, msg_send};
+use objc2_core_foundation::CFString;
 
 use crate::Value;
 
@@ -78,7 +79,7 @@ impl Store {
                 let is_string: Bool =
                     msg_send![&*object, isKindOfClass: class!(NSString).cast::<AnyClass>()];
                 if is_string.as_bool() {
-                    return text(&object).map(|text| Some(Value::String(text)));
+                    return Ok(Some(Value::String(text(&object))));
                 }
                 let is_data: Bool =
                     msg_send![&*object, isKindOfClass: class!(NSData).cast::<AnyClass>()];
@@ -171,32 +172,12 @@ fn preference_key(value: &str) -> Retained<AnyObject> {
 }
 
 fn string(value: &str) -> Retained<AnyObject> {
-    // SAFETY: bytes and length describe valid UTF-8, encoding 4 is UTF-8.
-    // initWithBytes copies the bytes and returns an owned NSString.
-    unsafe {
-        let allocated: Allocated<AnyObject> = msg_send![class!(NSString), alloc];
-        msg_send![allocated, initWithBytes: value.as_ptr().cast::<c_void>(), length: value.len(), encoding: 4usize]
-    }
+    Retained::into_any(CFString::from_str(value).into())
 }
 
-fn text(object: &AnyObject) -> io::Result<String> {
-    // SAFETY: callers check that object is NSString. UTF8String stays valid while
-    // object lives; the explicit length preserves embedded NUL characters.
-    unsafe {
-        let length: usize = msg_send![object, lengthOfBytesUsingEncoding: 4usize];
-        if length == 0 {
-            return Ok(String::new());
-        }
-        let bytes: *const c_char = msg_send![object, UTF8String];
-        if bytes.is_null() {
-            return Err(io::Error::new(
-                io::ErrorKind::InvalidData,
-                "invalid NSString",
-            ));
-        }
-        String::from_utf8(std::slice::from_raw_parts(bytes.cast::<u8>(), length).to_vec())
-            .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))
-    }
+fn text(object: &AnyObject) -> String {
+    // SAFETY: callers check that object is an NSString, which is toll-free bridged with CFString.
+    unsafe { &*ptr::from_ref(object).cast::<CFString>() }.to_string()
 }
 
 // MARK: Tests
