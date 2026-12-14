@@ -32,6 +32,7 @@ use windows_strings::{PCWSTR, w};
 use self::composition::Surface;
 use self::headers::*;
 use self::panels::Panels;
+pub(crate) use self::recent::note_recent_file;
 #[cfg(feature = "edit")]
 pub(crate) use self::save::SaveOptions;
 use self::winui::{Bitmap, HEADER_HEIGHT, Handlers, Island, MIN_WIDTH, Panel, premultiplied_bgra};
@@ -43,6 +44,7 @@ mod composition;
 mod edit;
 mod headers;
 mod panels;
+mod recent;
 #[cfg(feature = "edit")]
 mod save;
 #[cfg(feature = "edit")]

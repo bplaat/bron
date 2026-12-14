@@ -55,6 +55,8 @@ cargo build -p imageview --no-default-features
 
 ### Windows
 
+- Recently opened images in the taskbar Jump List (right-click ImageView's taskbar icon),
+  including images opened from the command line, dropped onto a window, or browsed in a folder
 - A WinUI 3 window from one XAML island, through handwritten Windows App SDK bindings without
   extra crates: a header bar with the toolbar buttons in the title bar, like a GTK header bar or
   a unified macOS toolbar, with Mica and tall caption buttons, above a ScrollViewer with overlay
