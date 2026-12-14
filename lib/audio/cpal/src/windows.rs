@@ -66,7 +66,6 @@ mod sys {
         [0x80, 0x00, 0x00, 0xaa, 0x00, 0x38, 0x9b, 0x71],
     );
 
-    pub(super) const COINIT_MULTITHREADED: u32 = 0;
     pub(super) const CLSCTX_ALL: u32 = 0x17;
     pub(super) const E_RENDER: i32 = 0;
     pub(super) const E_CAPTURE: i32 = 1;
@@ -210,8 +209,6 @@ mod sys {
 
     #[link(name = "ole32")]
     unsafe extern "system" {
-        pub(super) fn CoInitializeEx(reserved: *const c_void, flags: u32) -> HResult;
-        pub(super) fn CoUninitialize();
         pub(super) fn CoCreateInstance(
             clsid: *const Guid,
             outer: *mut c_void,
@@ -251,23 +248,9 @@ fn error(result: sys::HResult) -> Error {
 }
 
 // MARK: COM
-/// Initializes COM on the current thread until dropped
-struct ComGuard(bool);
-
-impl ComGuard {
-    fn new() -> Self {
-        // SAFETY: CoUninitialize must balance every successful call, including S_FALSE.
-        Self(unsafe { sys::CoInitializeEx(ptr::null(), sys::COINIT_MULTITHREADED) } >= 0)
-    }
-}
-
-impl Drop for ComGuard {
-    fn drop(&mut self) {
-        if self.0 {
-            // SAFETY: COM was initialized by this guard on this thread.
-            unsafe { sys::CoUninitialize() };
-        }
-    }
+/// Joins the process-wide MTA, which also works from an existing STA thread
+fn init_mta() -> Result<(), Error> {
+    windows_core::init_mta().map_err(|err| error(err.code().0))
 }
 
 /// Calls a factory whose out parameter receives an owned reference to T on this thread.
@@ -336,7 +319,7 @@ fn audio_client(direction: Direction) -> Result<ComPtr<sys::IAudioClient>, Error
 pub(crate) struct Device(Direction);
 
 pub(crate) fn default_device(direction: Direction) -> Option<Device> {
-    let _com = ComGuard::new();
+    init_mta().ok()?;
     audio_client(direction).ok().map(|_| Device(direction))
 }
 
@@ -345,7 +328,7 @@ pub(crate) type Stream = blocking::Stream;
 impl Device {
     /// The sample rate of the shared mode mix format
     pub(crate) fn default_sample_rate(&self) -> Result<SampleRate, Error> {
-        let _com = ComGuard::new();
+        init_mta()?;
         let client = audio_client(self.0)?;
         let mut format = ptr::null_mut();
         // SAFETY: the client is live, the returned format is freed with CoTaskMemFree.
@@ -381,13 +364,11 @@ struct Wasapi {
     event: OwnedHandle,
     buffer_frames: u32,
     channels: usize,
-    /// Dropped last, after all COM objects are released
-    _com: ComGuard,
 }
 
 impl Wasapi {
     fn open(config: &StreamConfig, callback: Callback) -> Result<Self, Error> {
-        let com = ComGuard::new();
+        init_mta()?;
         let client = audio_client(callback.direction())?;
 
         let block_align = config.channels * size_of::<f32>() as u16;
@@ -462,7 +443,6 @@ impl Wasapi {
             event,
             buffer_frames,
             channels: config.channels as usize,
-            _com: com,
         })
     }
 
