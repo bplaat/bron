@@ -4,15 +4,15 @@
  * SPDX-License-Identifier: MIT
  */
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::{Command, exit};
 use std::{env, fs};
 
+use build_utils::android::{Jdk, Sdk, java_major_version};
+
 use crate::executor::{ExecutorBuilder, TaskAction};
 use crate::manifest::AndroidMetadata;
-use crate::tasks::jvm::{
-    find_jdk_home, find_modules, get_class_name, get_java_major_version, jdk_bin,
-};
+use crate::tasks::jvm::{find_modules, get_class_name, jdk_bin};
 use crate::utils::{index_files, write_file_when_different};
 use crate::version::Version;
 use crate::{Bobje, Profile};
@@ -38,78 +38,18 @@ impl AndroidVars {
             .android
             .clone()
             .unwrap_or_default();
-        let android_home = env::var("ANDROID_HOME").expect("$ANDROID_HOME env var must be set");
-        let platform_jar = find_platform_jar(&android_home, android_metadata.target_sdk_version)
-            .unwrap_or_else(|| {
-                eprintln!(
-                    "No platform found for target_sdk_version {} in {android_home}/platforms",
-                    android_metadata.target_sdk_version
-                );
+        let sdk = Sdk::find_for_api(u32::from(android_metadata.target_sdk_version)).unwrap_or_else(
+            |error| {
+                eprintln!("{error}");
                 exit(1);
-            });
-
-        // Determine command_line_tools_path: prefer 'latest', else pick highest versioned folder
-        let cmdline_tools_dir = format!("{android_home}/cmdline-tools");
-        let latest_path = format!("{cmdline_tools_dir}/latest/bin");
-        let command_line_tools_path = if Path::new(&latest_path).exists() {
-            latest_path
-        } else {
-            // Find highest x.x versioned folder
-            let mut highest_version: Option<(Version, String)> = None;
-            if let Ok(entries) = fs::read_dir(&cmdline_tools_dir) {
-                for entry in entries.flatten() {
-                    let file_name = entry.file_name();
-                    let file_name_str = file_name.to_string_lossy();
-                    if let Ok(version) = Version::parse(&file_name_str)
-                        && highest_version
-                            .as_ref()
-                            .is_none_or(|(highest_version, _)| &version > highest_version)
-                    {
-                        highest_version = Some((version, file_name_str.to_string()));
-                    }
-                }
-            }
-            if let Some((_, folder)) = highest_version {
-                format!("{cmdline_tools_dir}/{folder}/bin")
-            } else {
-                eprintln!("No valid cmdline-tools found in {cmdline_tools_dir}");
-                exit(1);
-            }
-        };
-
-        // Find highest build-tools version matching the target_sdk_version
-        let build_tools_dir = format!("{android_home}/build-tools");
-        let mut highest_version: Option<Version> = None;
-        if let Ok(entries) = fs::read_dir(&build_tools_dir) {
-            for entry in entries.flatten() {
-                let file_name = entry.file_name();
-                let file_name_str = file_name.to_string_lossy();
-                if let Ok(version) = Version::parse(&file_name_str)
-                    && version.major == android_metadata.target_sdk_version
-                    && highest_version
-                        .as_ref()
-                        .is_none_or(|highest_version| &version > highest_version)
-                {
-                    highest_version = Some(version);
-                }
-            }
-        }
-        let build_tools_path = if let Some(version) = highest_version {
-            format!("{build_tools_dir}/{version}")
-        } else {
-            eprintln!(
-                "No build-tools found for target_sdk_version {} in {build_tools_dir}",
-                android_metadata.target_sdk_version
-            );
+            },
+        );
+        let command_line_tools = sdk.command_line_tools_bin().unwrap_or_else(|error| {
+            eprintln!("{error}");
             exit(1);
-        };
+        });
 
-        // Platform tools path
-        let platform_tools_path = format!("{android_home}/platform-tools");
-
-        // For Android, ensure JAVA_HOME points to compatible JDK
-        let overridden_java_home = find_android_java_home();
-        if let Some(ref java_home) = overridden_java_home {
+        if let Some(java_home) = find_android_java_home() {
             // SAFETY: This runs during single-threaded setup, so there are no concurrent environment reads or writes anywhere in the process.
             unsafe { env::set_var("JAVA_HOME", java_home) };
         }
@@ -117,9 +57,9 @@ impl AndroidVars {
         // Extend current path
         let mut path =
             env::split_paths(&env::var("PATH").expect("Can't read $PATH")).collect::<Vec<_>>();
-        path.insert(0, command_line_tools_path.into());
-        path.insert(1, build_tools_path.into());
-        path.insert(2, platform_tools_path.into());
+        path.insert(0, command_line_tools);
+        path.insert(1, sdk.build_tools);
+        path.insert(2, sdk.home.join("platform-tools"));
         let new_path_str = env::join_paths(&path).expect("Can't join paths");
         // SAFETY: This runs during single-threaded setup, so there are no concurrent environment reads or writes anywhere in the process.
         unsafe { env::set_var("PATH", new_path_str) };
@@ -127,40 +67,25 @@ impl AndroidVars {
         Self {
             id: id.clone(),
             android_metadata,
-            platform_jar,
+            platform_jar: sdk.platform_jar.display().to_string(),
         }
     }
 }
 
-fn find_platform_jar(android_home: &str, target_sdk_version: u16) -> Option<String> {
-    [
-        format!("{target_sdk_version}"),
-        format!("{target_sdk_version}.0"),
-    ]
-    .into_iter()
-    .map(|version| format!("{android_home}/platforms/android-{version}/android.jar"))
-    .find(|path| Path::new(path).is_file())
-}
-
-// Returns a JDK 17 (or else JDK 21) JAVA_HOME for Android tooling, or `None` when the
-// current JAVA_HOME is already JDK 17.
-fn find_android_java_home() -> Option<String> {
-    let version = get_java_major_version(&jdk_bin("java"))?;
-    if version == 17 {
+fn find_android_java_home() -> Option<PathBuf> {
+    let current_version = java_major_version(jdk_bin("java"));
+    if current_version == Some(17) {
         return None;
     }
-    eprintln!(
-        "JAVA_HOME points to Java {version} (!= 17), searching for JDK 17 or 21 for Android..."
-    );
-    if let Some(home) = find_jdk_home(17) {
-        return Some(home);
+    match Jdk::find() {
+        Ok(jdk) => Some(jdk.home().to_path_buf()),
+        Err(error) => {
+            if current_version != Some(21) {
+                eprintln!("Warning: {error}, Android build may fail");
+            }
+            None
+        }
     }
-    if let Some(home) = find_jdk_home(21) {
-        eprintln!("JDK 17 not found, falling back to JDK 21");
-        return Some(home);
-    }
-    eprintln!("Warning: could not find JDK 17 or 21, Android build may fail");
-    None
 }
 
 pub(crate) fn detect_android(bobje: &Bobje) -> bool {
@@ -657,38 +582,6 @@ fn parse_version_to_code(version: &str) -> u32 {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn finds_integer_and_decimal_platform_directories() {
-        let directory = env::temp_dir().join(format!("bob-platform-test-{}", std::process::id()));
-        let android_home = directory.to_str().expect("temporary directory path");
-        fs::create_dir_all(&directory).expect("create temporary SDK");
-        assert_eq!(find_platform_jar(android_home, 37), None);
-
-        let decimal_platform = directory.join("platforms/android-37.0");
-        fs::create_dir_all(&decimal_platform).expect("create decimal platform");
-        let decimal_jar = decimal_platform.join("android.jar");
-        fs::write(&decimal_jar, []).expect("create decimal platform jar");
-        assert_eq!(
-            find_platform_jar(android_home, 37)
-                .as_deref()
-                .map(Path::new),
-            Some(decimal_jar.as_path())
-        );
-        assert_eq!(find_platform_jar(android_home, 36), None);
-
-        let integer_platform = directory.join("platforms/android-37");
-        fs::create_dir_all(&integer_platform).expect("create integer platform");
-        let integer_jar = integer_platform.join("android.jar");
-        fs::write(&integer_jar, []).expect("create integer platform jar");
-        assert_eq!(
-            find_platform_jar(android_home, 37)
-                .as_deref()
-                .map(Path::new),
-            Some(integer_jar.as_path())
-        );
-        fs::remove_dir_all(directory).expect("remove temporary SDK");
-    }
 
     #[test]
     fn names_compiled_resources_like_aapt2_in_any_directory() {

@@ -177,6 +177,7 @@ name = "bob"
 version = "0.1.0"
 dependencies = [
  "basic-toml",
+ "build-utils",
  "directories",
  "dotenvy",
  "enable-ansi-support",

@@ -27,13 +27,13 @@ pub fn adb() -> PathBuf {
         .unwrap_or_else(|| PathBuf::from("adb"))
 }
 
-/// The Android SDK tools and the newest platform to compile against.
+/// The Android SDK tools and the platform to compile against.
 pub struct Sdk {
     /// The SDK directory.
     pub home: PathBuf,
-    /// The newest build-tools directory, with aapt2, d8, zipalign, and apksigner.
+    /// The selected build-tools directory, with aapt2, d8, zipalign, and apksigner.
     pub build_tools: PathBuf,
-    /// The API level of the newest platform with an android.jar.
+    /// The API level of the selected platform.
     pub platform: u32,
     /// The android.jar of that platform.
     pub platform_jar: PathBuf,
@@ -42,20 +42,36 @@ pub struct Sdk {
 impl Sdk {
     /// Find the SDK through ANDROID_HOME or its default location.
     pub fn find() -> Result<Self, String> {
-        let home = sdk_dir()?;
+        Self::discover(sdk_dir()?, None)
+    }
+
+    /// Find a specific platform and the newest build-tools with the same major version.
+    pub fn find_for_api(api: u32) -> Result<Self, String> {
+        Self::discover(sdk_dir()?, Some(api))
+    }
+
+    fn discover(home: PathBuf, api: Option<u32>) -> Result<Self, String> {
         if !home.is_dir() {
             return Err(format!(
                 "Android SDK not found at {}, set ANDROID_HOME",
                 home.display()
             ));
         }
-        let build_tools = newest_version_dir(&home.join("build-tools")).ok_or(
-            "Android SDK build-tools not found, install them with the SDK manager".to_string(),
-        )?;
-        let (platform, platform_jar) = newest_platform(&home).ok_or(
-            "No Android SDK platform with an android.jar found, install one with the SDK manager"
-                .to_string(),
-        )?;
+        let (platform, platform_jar) = match api {
+            Some(api) => platform_jar(&home, api)
+                .map(|jar| (api, jar))
+                .ok_or_else(|| format!("Android SDK platform {api} with an android.jar not found"))?,
+            None => newest_platform(&home).ok_or_else(|| {
+                "No Android SDK platform with an android.jar found, install one with the SDK manager"
+                    .to_string()
+            })?,
+        };
+        let build_tools =
+            newest_version_dir(&home.join("build-tools"), api).ok_or_else(|| match api {
+                Some(api) => format!("Android SDK build-tools for API {api} not found"),
+                None => "Android SDK build-tools not found, install them with the SDK manager"
+                    .to_string(),
+            })?;
         Ok(Self {
             home,
             build_tools,
@@ -64,11 +80,29 @@ impl Sdk {
         })
     }
 
+    /// The command-line tools bin directory, preferring `latest` over numbered releases.
+    pub fn command_line_tools_bin(&self) -> Result<PathBuf, String> {
+        let directory = self.home.join("cmdline-tools");
+        let latest = directory.join("latest/bin");
+        if latest.is_dir() {
+            return Ok(latest);
+        }
+        newest_version_dir(&directory, None)
+            .map(|path| path.join("bin"))
+            .filter(|path| path.is_dir())
+            .ok_or_else(|| {
+                format!(
+                    "No Android SDK command-line tools found in {}",
+                    directory.display()
+                )
+            })
+    }
+
     /// The bin directory of the NDK's LLVM toolchain, from ANDROID_NDK_HOME or the newest NDK.
     pub fn ndk_bin(&self) -> Result<PathBuf, String> {
         let ndk = env::var_os("ANDROID_NDK_HOME")
             .map(PathBuf::from)
-            .or_else(|| newest_version_dir(&self.home.join("ndk")))
+            .or_else(|| newest_version_dir(&self.home.join("ndk"), None))
             .ok_or(
                 "Android NDK not found, set ANDROID_NDK_HOME or install it with the SDK manager"
                     .to_string(),
@@ -109,16 +143,24 @@ fn parse_version(name: &str) -> Option<Vec<u32>> {
     name.split('.').map(|part| part.parse().ok()).collect()
 }
 
-fn newest_version_dir(dir: &Path) -> Option<PathBuf> {
+fn newest_version_dir(dir: &Path, major: Option<u32>) -> Option<PathBuf> {
     fs::read_dir(dir)
         .ok()?
         .filter_map(|entry| {
             let entry = entry.ok()?;
             let version = parse_version(entry.file_name().to_str()?)?;
-            Some((version, entry.path()))
+            (entry.path().is_dir() && major.is_none_or(|major| version.first() == Some(&major)))
+                .then(|| (version, entry.path()))
         })
         .max()
         .map(|(_, path)| path)
+}
+
+fn platform_jar(sdk: &Path, api: u32) -> Option<PathBuf> {
+    [format!("android-{api}"), format!("android-{api}.0")]
+        .into_iter()
+        .map(|name| sdk.join("platforms").join(name).join("android.jar"))
+        .find(|jar| jar.is_file())
 }
 
 // Platform directories are named like android-36 or android-37.0.
@@ -150,7 +192,9 @@ impl Jdk {
     /// Use JAVA_HOME when it is JDK 17, else an installed JDK 17, else JDK 21.
     pub fn find() -> Result<Self, String> {
         let java_home = env::var_os("JAVA_HOME").map(PathBuf::from);
-        let java_home_version = java_home.as_deref().and_then(major_version);
+        let java_home_version = java_home
+            .as_ref()
+            .and_then(|home| java_major_version(home.join("bin/java")));
         [17, 21]
             .into_iter()
             .find_map(|version| {
@@ -162,6 +206,11 @@ impl Jdk {
             })
             .map(|home| Self { home })
             .ok_or("JDK 17 or 21 not found, install one or set JAVA_HOME".to_string())
+    }
+
+    /// The installation directory to set as JAVA_HOME.
+    pub fn home(&self) -> &Path {
+        &self.home
     }
 
     /// A tool of this JDK, like javac or keytool.
@@ -188,12 +237,10 @@ impl Jdk {
     }
 }
 
-// java -version writes to stderr: openjdk version "17.0.1" ...
-fn major_version(home: &Path) -> Option<u32> {
-    let output = Command::new(home.join("bin/java"))
-        .arg("-version")
-        .output()
-        .ok()?;
+/// Read the major version reported by a Java executable.
+pub fn java_major_version(java: impl AsRef<OsStr>) -> Option<u32> {
+    // java -version writes to stderr: openjdk version "17.0.1" ...
+    let output = Command::new(java).arg("-version").output().ok()?;
     let stderr = String::from_utf8_lossy(&output.stderr);
     let version = stderr.split('"').nth(1)?;
     version.split(['.', '-', '+']).next()?.parse().ok()
@@ -243,6 +290,19 @@ fn find_jdk_home(version: u32) -> Option<PathBuf> {
         .into_iter()
         .map(PathBuf::from)
         .find(|path| has_java(path))
+        .or_else(|| {
+            let output = Command::new("update-java-alternatives")
+                .arg("--list")
+                .output()
+                .ok()?;
+            let java_tag = format!("java-{version}");
+            let temurin_tag = format!("temurin-{version}");
+            String::from_utf8_lossy(&output.stdout)
+                .lines()
+                .filter(|line| line.contains(&java_tag) || line.contains(&temurin_tag))
+                .filter_map(|line| line.split_whitespace().last().map(PathBuf::from))
+                .find(|path| has_java(path))
+        })
     }
 }
 
@@ -326,27 +386,51 @@ mod tests {
         for dir in [
             "build-tools/9.0.0",
             "build-tools/36.0.0",
-            "build-tools/37.0.0",
+            "build-tools/36.0.10",
+            "build-tools/36.0.2",
+            "build-tools/38.0.0",
             "build-tools/preview",
+            "cmdline-tools/9.0/bin",
+            "cmdline-tools/10.0/bin",
             "platforms/android-36",
             "platforms/android-37.0",
         ] {
             fs::create_dir_all(sdk.join(dir)).unwrap();
         }
-        assert_eq!(
-            newest_version_dir(&sdk.join("build-tools")),
-            Some(sdk.join("build-tools/37.0.0"))
-        );
-        assert_eq!(newest_platform(&sdk), None);
+        assert!(Sdk::discover(sdk.clone(), None).is_err());
         fs::write(sdk.join("platforms/android-36/android.jar"), []).unwrap();
-        assert_eq!(
-            newest_platform(&sdk),
-            Some((36, sdk.join("platforms/android-36/android.jar")))
-        );
+        assert!(Sdk::discover(sdk.clone(), Some(37)).is_err());
         fs::write(sdk.join("platforms/android-37.0/android.jar"), []).unwrap();
+        let newest = Sdk::discover(sdk.clone(), None).unwrap();
+        assert_eq!(newest.platform, 37);
         assert_eq!(
-            newest_platform(&sdk),
-            Some((37, sdk.join("platforms/android-37.0/android.jar")))
+            newest.platform_jar,
+            sdk.join("platforms/android-37.0/android.jar")
+        );
+        assert_eq!(newest.build_tools, sdk.join("build-tools/38.0.0"));
+        assert!(Sdk::discover(sdk.clone(), Some(37)).is_err());
+
+        fs::create_dir_all(sdk.join("build-tools/37.0.0")).unwrap();
+        let decimal = Sdk::discover(sdk.clone(), Some(37)).unwrap();
+        assert_eq!(decimal.platform_jar, newest.platform_jar);
+        fs::create_dir_all(sdk.join("platforms/android-37")).unwrap();
+        fs::write(sdk.join("platforms/android-37/android.jar"), []).unwrap();
+        assert_eq!(
+            Sdk::discover(sdk.clone(), Some(37)).unwrap().platform_jar,
+            sdk.join("platforms/android-37/android.jar")
+        );
+
+        let specific = Sdk::discover(sdk.clone(), Some(36)).unwrap();
+        assert_eq!(specific.platform, 36);
+        assert_eq!(specific.build_tools, sdk.join("build-tools/36.0.10"));
+        assert_eq!(
+            specific.command_line_tools_bin().unwrap(),
+            sdk.join("cmdline-tools/10.0/bin")
+        );
+        fs::create_dir_all(sdk.join("cmdline-tools/latest/bin")).unwrap();
+        assert_eq!(
+            specific.command_line_tools_bin().unwrap(),
+            sdk.join("cmdline-tools/latest/bin")
         );
         fs::remove_dir_all(sdk).unwrap();
     }

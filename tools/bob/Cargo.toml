@@ -11,6 +11,7 @@ workspace = true
 
 [dependencies]
 basic-toml = "0.1.10"
+build-utils = { path = "../../lib/build/build-utils" }
 directories = "6.0"
 dotenvy = "0.15.7"
 regex = { version = "1.13", default-features = false, features = ["std", "unicode-perl"] }
