@@ -19,11 +19,12 @@ use bwindow::WindowId;
 use bwindow::{EventLoopProxy, LogicalSize, NativeViewHandle, Theme, Window, WindowAttachment};
 #[cfg(feature = "edit")]
 use imageview_core::edit::{Control, Selection, Shape, Tool};
-use imageview_core::macos::{Point, Rect, Size, create_media_view, file_path, ns_string};
+use imageview_core::macos::{create_media_view, file_path, ns_string};
 use imageview_core::{InfoSection, Media};
 use objc2::rc::{Allocated, Retained, autoreleasepool};
 use objc2::runtime::{AnyObject as Object, Bool, Sel};
 use objc2::{class, define_class, msg_send, sel};
+use objc2_core_foundation::{CGPoint, CGRect, CGSize, cfstr};
 
 pub(crate) use self::browse::neighbour_path;
 use self::headers::*;
@@ -106,12 +107,12 @@ pub(crate) fn init(proxy: EventLoopProxy<AppEvent>) {
 
         let application: *mut Object = msg_send![class!(NSApplication), sharedApplication];
         let main_menu: *mut Object = msg_send![application, mainMenu];
-        let file_item: *mut Object = msg_send![main_menu, itemWithTitle: ns_string!("File")];
+        let file_item: *mut Object = msg_send![main_menu, itemWithTitle: cfstr!("File")];
         if file_item.is_null() {
             return;
         }
         let file_menu: *mut Object = msg_send![file_item, submenu];
-        let open_index: isize = msg_send![file_menu, indexOfItemWithTitle: ns_string!("Open...")];
+        let open_index: isize = msg_send![file_menu, indexOfItemWithTitle: cfstr!("Open...")];
         let _: () = msg_send![file_menu,
             insertItem: open_recent_item().as_ptr(),
             atIndex: open_index + 1
@@ -124,15 +125,15 @@ fn open_recent_item() -> Retained<Object> {
     // SAFETY: The item retains the submenu, which retains its clear item.
     unsafe {
         let item: Retained<Object> = msg_send![class!(NSMenuItem), new];
-        let _: () = msg_send![&*item, setTitle: ns_string!("Open Recent")];
+        let _: () = msg_send![&*item, setTitle: cfstr!("Open Recent")];
         let menu: Retained<Object> = msg_send![class!(NSMenu), new];
-        let _: () = msg_send![&*menu, setTitle: ns_string!("Open Recent")];
+        let _: () = msg_send![&*menu, setTitle: cfstr!("Open Recent")];
         let named: Bool = msg_send![&*menu, respondsToSelector: sel!(_setMenuName:)];
         if named.as_bool() {
-            let _: () = msg_send![&*menu, _setMenuName: ns_string!("NSRecentDocumentsMenu")];
+            let _: () = msg_send![&*menu, _setMenuName: cfstr!("NSRecentDocumentsMenu")];
         }
         let clear: Retained<Object> = msg_send![class!(NSMenuItem), new];
-        let _: () = msg_send![&*clear, setTitle: ns_string!("Clear Menu")];
+        let _: () = msg_send![&*clear, setTitle: cfstr!("Clear Menu")];
         let _: () = msg_send![&*clear, setAction: sel!(clearRecentDocuments:)];
         let _: () = msg_send![&*menu, addItem: clear.as_ptr()];
         let _: () = msg_send![&*item, setSubmenu: menu.as_ptr()];
@@ -194,11 +195,11 @@ impl MediaView {
             let _: () = msg_send![window, setStyleMask: style | NS_WINDOW_STYLE_MASK_FULL_SIZE_CONTENT_VIEW];
             // The unified toolbar changes the content size, so the window gets the size it was
             // built with back, keeping its top left corner in place.
-            let frame: Rect = msg_send![window, frame];
+            let frame: CGRect = msg_send![window, frame];
             Sidebar::place_below_toolbar(Retained::as_ptr(&view) as _);
             let toolbars = Toolbars::install(window, sidebar.split_view());
             set_content_size(window, size);
-            let top_left = Point {
+            let top_left = CGPoint {
                 x: frame.origin.x,
                 y: frame.origin.y + frame.size.height,
             };
@@ -510,9 +511,9 @@ impl MediaView {
 fn set_content_size(window: *mut Object, size: LogicalSize) {
     // SAFETY: The window is a live NSWindow.
     unsafe {
-        let frame: Rect = msg_send![window, frame];
-        let layout: Rect = msg_send![window, contentLayoutRect];
-        let content_size = Size {
+        let frame: CGRect = msg_send![window, frame];
+        let layout: CGRect = msg_send![window, contentLayoutRect];
+        let content_size = CGSize {
             width: f64::from(size.width),
             height: f64::from(size.height) + frame.size.height - layout.size.height,
         };
@@ -525,7 +526,7 @@ fn add_spinner(view: &View) -> Retained<Object> {
     const SIZE: f64 = 32.0;
     // SAFETY: The indicator is a valid AppKit view that the view retains as its subview.
     unsafe {
-        let bounds: Rect = msg_send![view, bounds];
+        let bounds: CGRect = msg_send![view, bounds];
         let spinner: Allocated<Object> = msg_send![class!(NSProgressIndicator), alloc];
         let spinner: Retained<Object> = msg_send![spinner, initWithFrame: rect(
             ((bounds.size.width - SIZE) / 2.0).round(),

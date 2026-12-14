@@ -11,10 +11,11 @@
 use std::cell::{Cell, RefCell};
 
 use imageview_core::InfoSection;
-use imageview_core::macos::{Rect, ns_string};
+use imageview_core::macos::ns_string;
 use objc2::rc::{Allocated, Retained};
 use objc2::runtime::{AnyObject as Object, Bool};
 use objc2::{class, define_class, msg_send};
+use objc2_core_foundation::CGRect;
 
 use super::headers::*;
 use super::sidebar::Sidebar;
@@ -61,7 +62,7 @@ pub(super) struct Inspector {
 
 impl Inspector {
     /// Adds a closed inspector to the right of a split view controller.
-    pub(super) fn new(controller: *mut Object, frame: Rect) -> Self {
+    pub(super) fn new(controller: *mut Object, frame: CGRect) -> Self {
         // SAFETY: All objects are valid AppKit instances, the split view controller retains the
         // item, which retains its view controller and views.
         unsafe {

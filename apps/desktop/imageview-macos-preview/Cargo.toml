@@ -16,3 +16,4 @@ workspace = true
 block2 = "0.6.2"
 imageview-core = { path = "../imageview-core", default-features = false }
 objc2 = "0.6.5"
+objc2-core-foundation = "0.3.2"

@@ -17,8 +17,8 @@ use std::sync::atomic::{AtomicBool, AtomicPtr, Ordering};
 use objc2::rc::{Allocated, Retained, autoreleasepool};
 use objc2::runtime::{AnyObject as Object, Bool};
 use objc2::{class, define_class, msg_send, sel};
+use objc2_core_foundation::cfstr;
 
-use super::headers::*;
 use crate::NativeWindowHandle;
 use crate::content::ContentHost;
 
@@ -124,8 +124,7 @@ impl FrameTarget {
                 return;
             }
             let description: *mut Object = msg_send![screen, deviceDescription];
-            let number: *mut Object =
-                msg_send![description, objectForKey:ns_string!("NSScreenNumber")];
+            let number: *mut Object = msg_send![description, objectForKey:cfstr!("NSScreenNumber")];
             if number.is_null() {
                 return;
             }

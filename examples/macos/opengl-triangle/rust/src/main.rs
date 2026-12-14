@@ -12,6 +12,7 @@ use std::ptr::null;
 use objc2::rc::{Allocated, Retained, autoreleasepool};
 use objc2::runtime::{AnyObject as Object, Bool};
 use objc2::{class, define_class, extern_class, msg_send, sel};
+use objc2_core_foundation::{CGPoint, CGRect, CGSize, cfstr};
 
 use crate::gl::*;
 use crate::headers::{
@@ -21,7 +22,6 @@ use crate::headers::{
     NS_OPENGL_PROFILE_VERSION_4_1_CORE, NS_VIEW_HEIGHT_SIZABLE, NS_VIEW_WIDTH_SIZABLE,
     NS_WINDOW_STYLE_MASK_CLOSABLE, NS_WINDOW_STYLE_MASK_MINIATURIZABLE,
     NS_WINDOW_STYLE_MASK_RESIZABLE, NS_WINDOW_STYLE_MASK_TITLED, NSApp, NSAppearanceNameDarkAqua,
-    NSPoint, NSRect, NSSize, ns_string,
 };
 
 mod gl;
@@ -163,7 +163,7 @@ define_class!(
         #[unsafe(method_id(initWithFrame:pixelFormat:))]
         fn _init(
             this: Allocated<Self>,
-            frame: NSRect,
+            frame: CGRect,
             pixel_format: &Object,
         ) -> Option<Retained<Self>> {
             unsafe {
@@ -192,7 +192,7 @@ define_class!(
         }
 
         #[unsafe(method(drawRect:))]
-        fn _draw(&self, dirty_rect: NSRect) {
+        fn _draw(&self, dirty_rect: CGRect) {
             self.draw(dirty_rect);
         }
     }
@@ -280,8 +280,8 @@ impl RendererView {
             let context: Option<Retained<Object>> = msg_send![self, openGLContext];
             let Some(context) = context else { return };
             let _: () = msg_send![&context, makeCurrentContext];
-            let bounds: NSRect = msg_send![self, bounds];
-            let backing_bounds: NSRect = msg_send![self, convertRectToBacking:bounds];
+            let bounds: CGRect = msg_send![self, bounds];
+            let backing_bounds: CGRect = msg_send![self, convertRectToBacking:bounds];
             glViewport(
                 0,
                 0,
@@ -291,7 +291,7 @@ impl RendererView {
         }
     }
 
-    fn draw(&self, _dirty_rect: NSRect) {
+    fn draw(&self, _dirty_rect: CGRect) {
         unsafe {
             let Some(state) = self.ivars().state.get() else {
                 return;
@@ -355,19 +355,19 @@ impl AppDelegate {
             let _: () = msg_send![&app_menu_item, setSubmenu:&*app_menu];
             let quit_item: Allocated<Object> = msg_send![class!(NSMenuItem), alloc];
             let quit_item: Retained<Object> = msg_send![quit_item,
-                initWithTitle:ns_string!("Quit Triangle"),
+                initWithTitle:cfstr!("Quit Triangle"),
                 action:sel!(terminate:),
-                keyEquivalent:ns_string!("q")];
+                keyEquivalent:cfstr!("q")];
             let _: () = msg_send![&app_menu, addItem:&*quit_item];
 
             let window: Allocated<Object> = msg_send![class!(NSWindow), alloc];
             let window: Retained<Object> = msg_send![window,
-                initWithContentRect:NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(1024.0, 768.0)),
+                initWithContentRect:CGRect::new(CGPoint::new(0.0, 0.0), CGSize::new(1024.0, 768.0)),
                 styleMask:NS_WINDOW_STYLE_MASK_TITLED | NS_WINDOW_STYLE_MASK_CLOSABLE | NS_WINDOW_STYLE_MASK_MINIATURIZABLE | NS_WINDOW_STYLE_MASK_RESIZABLE,
                 backing:NS_BACKING_STORE_BUFFERED,
                 defer:Bool::NO];
             let _: () = msg_send![&window, setReleasedWhenClosed:Bool::NO];
-            let _: () = msg_send![&window, setTitle:ns_string!("OpenGL Triangle")];
+            let _: () = msg_send![&window, setTitle:cfstr!("OpenGL Triangle")];
             let appearance: Option<Retained<Object>> =
                 msg_send![class!(NSAppearance), appearanceNamed:NSAppearanceNameDarkAqua];
             if let Some(appearance) = appearance {
@@ -375,15 +375,15 @@ impl AppDelegate {
             }
             let screen: Option<Retained<Object>> = msg_send![&window, screen];
             if let Some(screen) = screen {
-                let screen_frame: NSRect = msg_send![&screen, frame];
-                let window_frame: NSRect = msg_send![&window, frame];
+                let screen_frame: CGRect = msg_send![&screen, frame];
+                let window_frame: CGRect = msg_send![&window, frame];
                 let window_x = (screen_frame.size.width - window_frame.size.width) / 2.0;
                 let window_y = (screen_frame.size.height - window_frame.size.height) / 2.0;
                 let centered_frame =
-                    NSRect::new(NSPoint::new(window_x, window_y), window_frame.size);
+                    CGRect::new(CGPoint::new(window_x, window_y), window_frame.size);
                 let _: () = msg_send![&window, setFrame:centered_frame, display:Bool::YES];
             }
-            let _: () = msg_send![&window, setMinSize:NSSize::new(480.0, 360.0)];
+            let _: () = msg_send![&window, setMinSize:CGSize::new(480.0, 360.0)];
 
             let attributes = [
                 NS_OPENGL_PFA_OPENGL_PROFILE,
@@ -411,7 +411,7 @@ impl AppDelegate {
                 let _: () = msg_send![NSApp, terminate:null::<Object>()];
                 return;
             };
-            let bounds: NSRect = msg_send![&content_view, bounds];
+            let bounds: CGRect = msg_send![&content_view, bounds];
             let renderer: Allocated<RendererView> = msg_send![RendererView::class(), alloc];
             let renderer: Option<Retained<RendererView>> = msg_send![renderer,
                 initWithFrame:bounds,

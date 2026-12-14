@@ -15,15 +15,11 @@ use std::time::Duration;
 use bcanvas::{CanvasRenderingContext2d, NativeContext};
 use objc2::runtime::{AnyObject as Object, Bool, Sel};
 use objc2::{Message, class, msg_send};
+use objc2_core_foundation::{CGRect, CGSize, cfstr};
 
 use self::headers::*;
-pub use self::headers::{
-    __CFConstantStringClassReference, CFConstString, NS_VIEW_HEIGHT_SIZABLE, NS_VIEW_WIDTH_SIZABLE,
-    Point, Rect, Size, ns_string,
-};
+pub use self::headers::{NS_VIEW_HEIGHT_SIZABLE, NS_VIEW_WIDTH_SIZABLE, ns_string};
 pub use self::media_view::create_media_view;
-// The macro of the same name, which is exported from the crate root.
-pub use crate::ns_string;
 use crate::{Media, decode_media};
 
 mod headers;
@@ -125,7 +121,7 @@ pub unsafe fn file_path(url: *mut Object) -> Option<PathBuf> {
 /// `context` must be a valid `CGContext` for the duration of this call.
 pub unsafe fn draw_bottom_up(
     context: *mut c_void,
-    size: Size,
+    size: CGSize,
     draw: impl for<'frame> FnOnce(&mut CanvasRenderingContext2d<'frame>),
 ) {
     // SAFETY: The caller supplies a live context, whose state is restored before returning.
@@ -178,7 +174,7 @@ pub unsafe fn draw_view(
         if context.is_null() {
             return;
         }
-        let bounds: Rect = msg_send![view, bounds];
+        let bounds: CGRect = msg_send![view, bounds];
         bcanvas::draw_native(
             NativeContext::CoreGraphics(context),
             bounds.size.width as f32,
@@ -218,14 +214,14 @@ pub fn perform_after(target: &impl Message, selector: Sel, delay: Option<Duratio
 ///
 /// # Safety
 ///
-/// `domain` must point to a valid `NSString`, which [`ns_string!`] guarantees.
+/// `domain` must point to a valid `NSString`, which [`cfstr!`] guarantees.
 pub unsafe fn make_error(domain: *mut Object, description: &str) -> *mut Object {
     // SAFETY: The Foundation convenience constructors return autoreleased objects, and the caller
     // guarantees the domain is a valid string.
     unsafe {
         let user_info: *mut Object = msg_send![class!(NSDictionary),
             dictionaryWithObject: ns_string(description),
-            forKey: ns_string!("NSLocalizedDescription")
+            forKey: cfstr!("NSLocalizedDescription")
         ];
         msg_send![class!(NSError),
             errorWithDomain: domain,

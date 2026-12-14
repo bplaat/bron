@@ -11,12 +11,8 @@ use std::time::SystemTime;
 
 pub use image::LoopCount;
 
-// The `ns_string!` macro refers to these through the crate root.
 pub use crate::browse::{compare_names, is_supported, neighbour_path, sibling_index};
 pub use crate::info::{Info, InfoSection};
-#[cfg(target_os = "macos")]
-#[doc(hidden)]
-pub use crate::macos::{__CFConstantStringClassReference, CFConstString};
 pub use crate::media::{Frame, Media, Pages, Raster, decode_media, decode_pages};
 pub use crate::render::{
     CheckerTiles, MediaRenderer, draw_checkerboard, draw_checkerboard_clipped, render_media,

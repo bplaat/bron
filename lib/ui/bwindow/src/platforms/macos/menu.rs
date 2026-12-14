@@ -7,6 +7,7 @@
 use objc2::rc::Retained;
 use objc2::runtime::AnyObject as Object;
 use objc2::{class, msg_send, sel};
+use objc2_core_foundation::{CFRetained, CFString, cfstr};
 
 use super::headers::*;
 use crate::EventLoopBuilder;
@@ -198,10 +199,10 @@ impl NativeMenuItem {
     // Creates the NSMenuItem carrying this item's title, accelerator and target action
     unsafe fn create_native(self, app_delegate: *mut Object) -> Retained<Object> {
         let native_item: Retained<Object> = unsafe { msg_send![class!(NSMenuItem), new] };
-        let _: () = unsafe { msg_send![&native_item, setTitle:&*NSString::new(self.title)] };
+        let _: () = unsafe { msg_send![&native_item, setTitle:&*CFString::from_str(&self.title)] };
         if let Some(accelerator) = self.accelerator {
             let _: () = unsafe {
-                msg_send![&native_item, setKeyEquivalent:&*NSString::new(accelerator.key)]
+                msg_send![&native_item, setKeyEquivalent:&*CFString::from_str(accelerator.key)]
             };
             let _: () = unsafe {
                 msg_send![&native_item, setKeyEquivalentModifierMask:accelerator.modifiers]
@@ -262,7 +263,7 @@ impl NativeMenuItem {
                 let _: () = unsafe { msg_send![&native_item, setAction:sel!(menuItemSelected:)] };
                 let _: () = unsafe { msg_send![&native_item, setTarget:app_delegate] };
                 let _: () = unsafe {
-                    msg_send![&native_item, setRepresentedObject:&*NSString::new(action)]
+                    msg_send![&native_item, setRepresentedObject:&*CFString::from_str(&action)]
                 };
             }
         }
@@ -289,7 +290,7 @@ impl MenuEntry {
             MenuEntry::Separator => unsafe { msg_send![class!(NSMenuItem), separatorItem] },
             MenuEntry::ServicesMenu(title) => unsafe {
                 let native_item: Retained<Object> = msg_send![class!(NSMenuItem), new];
-                let _: () = msg_send![&native_item, setTitle:&*NSString::new(title)];
+                let _: () = msg_send![&native_item, setTitle:&*CFString::from_str(&title)];
                 let services_menu: Retained<Object> = msg_send![class!(NSMenu), new];
                 let _: () = msg_send![&native_item, setSubmenu:services_menu.as_ptr()];
                 let _: () = msg_send![application, setServicesMenu:services_menu.as_ptr()];
@@ -340,7 +341,8 @@ impl Menu {
         let menu_item: Retained<Object> = unsafe { msg_send![class!(NSMenuItem), new] };
         // The application menu takes its title from the process name, so never set one
         if !matches!(self.role, MenuRole::Application) {
-            let _: () = unsafe { msg_send![&menu_item, setTitle:&*NSString::new(self.title)] };
+            let _: () =
+                unsafe { msg_send![&menu_item, setTitle:&*CFString::from_str(&self.title)] };
         }
 
         let native_menu: Retained<Object> = unsafe { msg_send![class!(NSMenu), new] };
@@ -517,7 +519,8 @@ pub(super) unsafe fn create_menu_bar(
     app_delegate: *mut Object,
     builder: &mut EventLoopBuilder,
 ) {
-    let app_name: NSString = unsafe { msg_send![application, valueForKey:ns_string!("name")] };
+    let app_name: CFRetained<CFString> =
+        unsafe { msg_send![application, valueForKey:cfstr!("name")] };
     let menu_bar = MenuBar::with_defaults(&app_name.to_string());
     #[cfg(feature = "menu")]
     let menu_bar = menu_bar.merge(builder.menu.take());

@@ -15,6 +15,7 @@ use std::ptr::null_mut;
 use objc2::rc::{Allocated, Retained};
 use objc2::runtime::{AnyObject as Object, Bool};
 use objc2::{class, define_class, msg_send};
+use objc2_core_foundation::{CGPoint, CGRect};
 
 use super::headers::*;
 use super::input::{
@@ -56,7 +57,7 @@ define_class!(
                     CursorIcon::Default | CursorIcon::Progress => msg_send![class!(NSCursor), arrowCursor],
                 }
             };
-            let bounds: NSRect = unsafe { msg_send![self, bounds] };
+            let bounds: CGRect = unsafe { msg_send![self, bounds] };
             let _: () = unsafe { msg_send![self, addCursorRect:bounds, cursor:cursor] };
         }
 
@@ -128,7 +129,7 @@ define_class!(
 );
 
 impl ContentView {
-    pub(super) fn new(frame: NSRect, sender: WindowEventSender) -> Retained<Self> {
+    pub(super) fn new(frame: CGRect, sender: WindowEventSender) -> Retained<Self> {
         unsafe {
             let view: Allocated<Self> = msg_send![Self::class(), alloc];
             let view: Retained<Self> = msg_send![
@@ -170,9 +171,9 @@ impl ContentView {
     fn is_hit(&self, event: *mut Object) -> bool {
         unsafe {
             // Hit testing takes a point in the coordinates of the superview.
-            let point: NSPoint = msg_send![event, locationInWindow];
+            let point: CGPoint = msg_send![event, locationInWindow];
             let superview: *mut Object = msg_send![self, superview];
-            let point: NSPoint = if superview.is_null() {
+            let point: CGPoint = if superview.is_null() {
                 point
             } else {
                 msg_send![superview, convertPoint:point, fromView:null_mut::<Object>()]
@@ -210,7 +211,7 @@ pub(crate) unsafe fn embed_native_view(
         view.cast::<Object>(),
     );
     unsafe {
-        let bounds: NSRect = msg_send![content, bounds];
+        let bounds: CGRect = msg_send![content, bounds];
         let _: () = msg_send![view, setFrame:bounds];
         let _: () =
             msg_send![view, setAutoresizingMask:NS_VIEW_WIDTH_SIZABLE | NS_VIEW_HEIGHT_SIZABLE];

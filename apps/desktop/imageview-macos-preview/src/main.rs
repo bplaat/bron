@@ -12,14 +12,15 @@ use std::ptr::null_mut;
 
 use block2::{Block, RcBlock};
 use imageview_core::macos::{
-    NS_VIEW_HEIGHT_SIZABLE, NS_VIEW_WIDTH_SIZABLE, Point, Rect, Size, create_media_view,
-    dispatch_async, dispatch_async_main, extension_main, load_media, make_error, ns_string,
+    NS_VIEW_HEIGHT_SIZABLE, NS_VIEW_WIDTH_SIZABLE, create_media_view, dispatch_async,
+    dispatch_async_main, extension_main, load_media, make_error,
 };
 use imageview_core::preferred_content_size;
 use objc2::ffi::class_addProtocol;
 use objc2::rc::{Allocated, Retained};
 use objc2::runtime::{AnyClass, AnyObject as Object, AnyProtocol};
 use objc2::{class, define_class, msg_send};
+use objc2_core_foundation::{CGPoint, CGRect, CGSize, cfstr};
 
 mod headers;
 
@@ -86,9 +87,9 @@ impl PreviewViewController {
         unsafe {
             let view: Allocated<Object> = msg_send![class!(NSView), alloc];
             let view: Retained<Object> = msg_send![view,
-                initWithFrame: Rect {
-                    origin: Point { x: 0.0, y: 0.0 },
-                    size: Size { width: 640.0, height: 480.0 },
+                initWithFrame: CGRect {
+                    origin: CGPoint { x: 0.0, y: 0.0 },
+                    size: CGSize { width: 640.0, height: 480.0 },
                 }
             ];
             let this = self as *const Self as *mut Object;
@@ -129,9 +130,9 @@ impl PreviewViewController {
                         Ok(media) => {
                             let (width, height) = media.size();
                             let (width, height) = preferred_content_size(width, height);
-                            let size = Size { width, height };
+                            let size = CGSize { width, height };
                             let root: *mut Object = msg_send![this, view];
-                            let bounds: Rect = msg_send![root, bounds];
+                            let bounds: CGRect = msg_send![root, bounds];
                             let view = create_media_view(bounds, media);
                             let _: () = msg_send![&*view,
                                 setAutoresizingMask: NS_VIEW_WIDTH_SIZABLE | NS_VIEW_HEIGHT_SIZABLE
@@ -143,8 +144,10 @@ impl PreviewViewController {
                             completion.call(null_mut());
                         }
                         Err(description) => {
-                            let error =
-                                make_error(ns_string!("nl.bplaat.ImageView.Preview"), &description);
+                            let error = make_error(
+                                cfstr!("nl.bplaat.ImageView.Preview").cast(),
+                                &description,
+                            );
                             completion.call(error);
                         }
                     }

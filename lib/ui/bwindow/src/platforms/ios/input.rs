@@ -6,8 +6,8 @@
 
 use objc2::msg_send;
 use objc2::runtime::AnyObject as Object;
+use objc2_core_foundation::{CFRetained, CFString, CGPoint};
 
-use super::headers::*;
 use crate::{Key, KeyCode, KeyboardEvent, LogicalPoint, Modifiers, NamedKey, Touch};
 
 // The UIKeyModifierFlags bits.
@@ -68,7 +68,7 @@ pub(super) unsafe fn ios_key_event(key: *mut Object) -> Option<KeyboardEvent> {
     let key = match named_key(usage) {
         Some(named) => Key::Named(named),
         None => {
-            let characters: NSString = unsafe { msg_send![key, characters] };
+            let characters: CFRetained<CFString> = unsafe { msg_send![key, characters] };
             let text = characters.to_string();
             match text.chars().next() {
                 Some(character) if !character.is_control() => Key::Character(text),

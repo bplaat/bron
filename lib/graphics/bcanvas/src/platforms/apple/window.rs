@@ -12,6 +12,7 @@ use bwindow::{NativeContentHandle, WindowAttachment, WindowEventSender};
 use objc2::rc::{Allocated, Retained};
 use objc2::runtime::{AnyObject as Object, Bool};
 use objc2::{class, define_class, msg_send};
+use objc2_core_foundation::CGRect;
 
 use super::context::{PlatformCanvasContext, Resources};
 use super::headers::*;

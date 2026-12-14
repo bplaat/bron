@@ -13,10 +13,11 @@ use std::ptr::null_mut;
 
 use bwindow::WindowId;
 use imageview_core::Media;
-use imageview_core::macos::{NS_VIEW_WIDTH_SIZABLE, Rect, create_media_view, ns_string};
+use imageview_core::macos::{NS_VIEW_WIDTH_SIZABLE, create_media_view, ns_string};
 use objc2::rc::{Allocated, Retained};
 use objc2::runtime::{AnyObject as Object, Bool};
 use objc2::{class, define_class, msg_send, sel};
+use objc2_core_foundation::{CGRect, cfstr};
 
 use super::headers::*;
 use super::view::rect;
@@ -122,15 +123,14 @@ pub(super) struct Sidebar {
 impl Sidebar {
     /// Puts the media view next to a sidebar, `place_below_toolbar` places it below the
     /// toolbar once it is in the window.
-    pub(super) fn new(frame: Rect, content: *mut Object, window: WindowId) -> Self {
+    pub(super) fn new(frame: CGRect, content: *mut Object, window: WindowId) -> Self {
         // SAFETY: All objects are valid AppKit instances. The split view controller retains
         // its items, which retain their view controllers and views. The delegate is not
         // retained by the table and the notification center, it is removed from them on drop.
         unsafe {
             let table: Retained<Object> = msg_send![class!(NSTableView), new];
             let column: Allocated<Object> = msg_send![class!(NSTableColumn), alloc];
-            let column: Retained<Object> =
-                msg_send![column, initWithIdentifier: ns_string!("page")];
+            let column: Retained<Object> = msg_send![column, initWithIdentifier: cfstr!("page")];
             let _: () = msg_send![&*table, addTableColumn: &*column];
             let _: () = msg_send![&*table, setHeaderView: null_mut::<Object>()];
             let _: () = msg_send![&*table, setStyle: NS_TABLE_VIEW_STYLE_SOURCE_LIST];
@@ -296,7 +296,7 @@ impl Sidebar {
             } else if changed {
                 let collapsed: Bool = msg_send![&*ivars.item, isCollapsed];
                 let list: *mut Object = msg_send![&*self.list, superview];
-                let frame: Rect = msg_send![list, frame];
+                let frame: CGRect = msg_send![list, frame];
                 let _: () = msg_send![&*self.controller, removeSplitViewItem: &*ivars.item];
                 if resize_window && !collapsed.as_bool() {
                     self.grow_window(-frame.size.width);
@@ -314,7 +314,7 @@ impl Sidebar {
         // SAFETY: The split view is in its window.
         unsafe {
             let window: *mut Object = msg_send![self.view(), window];
-            let mut frame: Rect = msg_send![window, frame];
+            let mut frame: CGRect = msg_send![window, frame];
             frame.size.width += width;
             let _: () = msg_send![window, setFrame: frame, display: Bool::YES];
         }
@@ -351,7 +351,7 @@ impl Drop for Sidebar {
 }
 
 /// A view that fills its container, but for the top which is placed below the toolbar.
-pub(super) fn container(frame: Rect, view: &Object) -> Retained<Object> {
+pub(super) fn container(frame: CGRect, view: &Object) -> Retained<Object> {
     // SAFETY: The container retains the view, the constraints are between them.
     unsafe {
         let container: Allocated<Object> = msg_send![class!(NSView), alloc];

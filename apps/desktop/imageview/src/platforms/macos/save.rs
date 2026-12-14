@@ -13,6 +13,7 @@ use imageview_core::macos::ns_string;
 use objc2::rc::{Allocated, Retained, autoreleasepool};
 use objc2::runtime::{AnyObject as Object, Bool};
 use objc2::{class, define_class, msg_send, sel};
+use objc2_core_foundation::cfstr;
 
 use super::headers::*;
 use crate::save::{
@@ -166,7 +167,7 @@ unsafe fn add_controls(panel: *mut Object, request: &SaveRequest<'_>) -> Option<
         let anchor: *mut Object = msg_send![quality_slider, widthAnchor];
         let constraint: *mut Object = msg_send![anchor, constraintEqualToConstant: QUALITY_WIDTH];
         let _: () = msg_send![constraint, setActive: Bool::YES];
-        let value: *mut Object = msg_send![class!(NSTextField), labelWithString: ns_string!("")];
+        let value: *mut Object = msg_send![class!(NSTextField), labelWithString: cfstr!("")];
         let font: *mut Object = msg_send![class!(NSFont),
             monospacedDigitSystemFontOfSize: 0.0f64,
             weight: 0.0f64

@@ -7,9 +7,11 @@
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::ffi::c_void;
-use std::ptr::{null, null_mut};
+use std::ptr::{NonNull, null, null_mut};
 use std::rc::Rc;
 use std::sync::Arc;
+
+use objc2_core_foundation::{CFRetained, CFString, CFType, CGPoint, CGRect, CGSize, Type};
 
 use super::headers::*;
 use crate::cache::{GradientKey, LruCache};
@@ -435,7 +437,7 @@ impl PlatformCanvasContext {
             match &s.fill {
                 CanvasStyle::Color(color) => {
                     set_color(self.context, *color, false);
-                    CTLineDraw(line.as_ptr(), self.context);
+                    CTLineDraw(cf_ptr(&line), self.context);
                 }
                 // Gradients fill the glyphs in a layer bounded by the line, as Core Text
                 // ignores the clip drawing mode.
@@ -454,7 +456,7 @@ impl PlatformCanvasContext {
                     CGContextSetAlpha(self.context, 1.0);
                     CGContextSetBlendMode(self.context, blend_mode(CompositeOperation::SourceOver));
                     set_color(self.context, Color::rgb(0, 0, 0), false);
-                    CTLineDraw(line.as_ptr(), self.context);
+                    CTLineDraw(cf_ptr(&line), self.context);
                     CGContextSetBlendMode(self.context, blend_mode(CompositeOperation::SourceIn));
                     draw_gradient(self.context, &self.resources, &gradient.0);
                     CGContextEndTransparencyLayer(self.context);
@@ -471,7 +473,7 @@ impl PlatformCanvasContext {
         let line = text_line(text, &style);
         // The glyph bounds are above the baseline with y up.
         let ink = unsafe {
-            CTLineGetBoundsWithOptions(line.as_ptr(), K_CT_LINE_BOUNDS_USE_GLYPH_PATH_BOUNDS)
+            CTLineGetBoundsWithOptions(cf_ptr(&line), K_CT_LINE_BOUNDS_USE_GLYPH_PATH_BOUNDS)
         };
         let (left, bottom) = (ink.origin.x as f32, -ink.origin.y as f32);
         TextExtents {
@@ -813,22 +815,34 @@ fn rect(x: f32, y: f32, w: f32, h: f32) -> CGRect {
     }
 }
 
+type CFObject = CFRetained<CFType>;
+
+fn cf_ptr(object: &CFRetained<impl Type>) -> CFTypeRef {
+    CFRetained::as_ptr(object).as_ptr().cast()
+}
+
+unsafe fn from_create(pointer: CFTypeRef) -> Option<CFObject> {
+    let pointer = NonNull::new(pointer.cast_mut().cast())?;
+    // SAFETY: The caller provides one owned reference on success.
+    Some(unsafe { CFRetained::from_raw(pointer) })
+}
+
 fn text_line(text: &str, style: &TextStyle) -> CFObject {
-    let string = CFObject::string(&single_line(text));
+    let string = CFString::from_str(&single_line(text));
     unsafe {
-        let attributed = CFObject::from_create(CFAttributedStringCreate(
+        let attributed = from_create(CFAttributedStringCreate(
             null(),
-            string.as_ptr(),
-            style.attributes.as_ptr(),
+            cf_ptr(&string),
+            cf_ptr(&style.attributes),
         ))
         .expect("Could not create attributed string");
-        CFObject::from_create(CTLineCreateWithAttributedString(attributed.as_ptr()))
+        from_create(CTLineCreateWithAttributedString(cf_ptr(&attributed)))
             .expect("Could not create text line")
     }
 }
 
 fn line_width(line: &CFObject) -> f32 {
-    unsafe { CTLineGetTypographicBounds(line.as_ptr(), null_mut(), null_mut(), null_mut()) as f32 }
+    unsafe { CTLineGetTypographicBounds(cf_ptr(line), null_mut(), null_mut(), null_mut()) as f32 }
 }
 
 fn create_text_style(s: &CanvasState) -> TextStyle {
@@ -840,7 +854,7 @@ fn create_text_style(s: &CanvasState) -> TextStyle {
         family => family,
     };
     let mut font = named_font(family, size).unwrap_or_else(|| unsafe {
-        CFObject::from_create(CTFontCreateUIFontForLanguage(
+        from_create(CTFontCreateUIFontForLanguage(
             K_CT_FONT_UI_FONT_SYSTEM,
             size,
             null(),
@@ -850,8 +864,8 @@ fn create_text_style(s: &CanvasState) -> TextStyle {
     if s.font_weight == FontWeight::Bold {
         // Fonts without a bold face keep their regular face.
         if let Some(bold) = unsafe {
-            CFObject::from_create(CTFontCreateCopyWithSymbolicTraits(
-                font.as_ptr(),
+            from_create(CTFontCreateCopyWithSymbolicTraits(
+                cf_ptr(&font),
                 0.0,
                 null(),
                 K_CT_FONT_BOLD_TRAIT,
@@ -866,8 +880,8 @@ fn create_text_style(s: &CanvasState) -> TextStyle {
             kCTFontAttributeName,
             kCTForegroundColorFromContextAttributeName,
         ];
-        let values = [font.as_ptr(), kCFBooleanTrue];
-        let attributes = CFObject::from_create(CFDictionaryCreate(
+        let values = [cf_ptr(&font), kCFBooleanTrue];
+        let attributes = from_create(CFDictionaryCreate(
             null(),
             keys.as_ptr(),
             values.as_ptr(),
@@ -878,8 +892,8 @@ fn create_text_style(s: &CanvasState) -> TextStyle {
         .expect("Could not create text attributes");
         TextStyle {
             attributes,
-            ascent: CTFontGetAscent(font.as_ptr()) as f32,
-            descent: CTFontGetDescent(font.as_ptr()) as f32,
+            ascent: CTFontGetAscent(cf_ptr(&font)) as f32,
+            descent: CTFontGetDescent(cf_ptr(&font)) as f32,
         }
     }
 }
@@ -887,20 +901,20 @@ fn create_text_style(s: &CanvasState) -> TextStyle {
 /// Core Text substitutes a fallback font for unknown names, so only accept a font that
 /// matches the requested family, full or PostScript name.
 fn named_font(family: &str, size: f64) -> Option<CFObject> {
-    let name = CFObject::string(family);
+    let name = CFString::from_str(family);
     unsafe {
-        let font = CFObject::from_create(CTFontCreateWithName(name.as_ptr(), size, null()))?;
+        let font = from_create(CTFontCreateWithName(cf_ptr(&name), size, null()))?;
         [
             CTFontCopyFamilyName,
             CTFontCopyFullName,
             CTFontCopyPostScriptName,
         ]
         .into_iter()
-        .filter_map(|copy| CFObject::from_create(copy(font.as_ptr())))
+        .filter_map(|copy| from_create(copy(cf_ptr(&font))))
         .any(|candidate| {
             CFStringCompare(
-                name.as_ptr(),
-                candidate.as_ptr(),
+                cf_ptr(&name),
+                cf_ptr(&candidate),
                 K_CF_COMPARE_CASE_INSENSITIVE,
             ) == 0
         })
@@ -927,14 +941,13 @@ mod tests {
         });
         unsafe {
             let normal_font =
-                CFDictionaryGetValue(normal.attributes.as_ptr(), kCTFontAttributeName);
-            let bold_font = CFDictionaryGetValue(bold.attributes.as_ptr(), kCTFontAttributeName);
+                CFDictionaryGetValue(cf_ptr(&normal.attributes), kCTFontAttributeName);
+            let bold_font = CFDictionaryGetValue(cf_ptr(&bold.attributes), kCTFontAttributeName);
             let normal_family =
-                CFObject::from_create(CTFontCopyFamilyName(normal_font)).expect("family name");
-            let bold_family =
-                CFObject::from_create(CTFontCopyFamilyName(bold_font)).expect("family name");
+                from_create(CTFontCopyFamilyName(normal_font)).expect("family name");
+            let bold_family = from_create(CTFontCopyFamilyName(bold_font)).expect("family name");
             assert_eq!(
-                CFStringCompare(normal_family.as_ptr(), bold_family.as_ptr(), 0),
+                CFStringCompare(cf_ptr(&normal_family), cf_ptr(&bold_family), 0),
                 0
             );
             assert_ne!(CTFontGetSymbolicTraits(bold_font) & K_CT_FONT_BOLD_TRAIT, 0);

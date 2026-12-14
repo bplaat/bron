@@ -9,6 +9,7 @@ use std::ptr::null_mut;
 use objc2::rc::{Allocated, Retained};
 use objc2::runtime::{AnyObject as Object, Bool};
 use objc2::{class, define_class, msg_send, sel};
+use objc2_core_foundation::{CFRetained, CFString, CGPoint, CGRect, CGSize, cfstr};
 
 use super::content::ContentView;
 use super::event_loop::{
@@ -70,14 +71,14 @@ impl TitlebarDoubleClickAction {
 fn titlebar_double_click_action() -> TitlebarDoubleClickAction {
     let defaults: *mut Object = unsafe { msg_send![class!(NSUserDefaults), standardUserDefaults] };
     let global_domain: *mut Object =
-        unsafe { msg_send![defaults, persistentDomainForName:ns_string!("NSGlobalDomain")] };
+        unsafe { msg_send![defaults, persistentDomainForName:cfstr!("NSGlobalDomain")] };
     if global_domain.is_null() {
         return TitlebarDoubleClickAction::Zoom;
     }
 
     let action: *mut Object =
-        unsafe { msg_send![global_domain, objectForKey:ns_string!("AppleActionOnDoubleClick")] };
-    TitlebarDoubleClickAction::from_preference(NSString::value_of(action).as_deref())
+        unsafe { msg_send![global_domain, objectForKey:cfstr!("AppleActionOnDoubleClick")] };
+    TitlebarDoubleClickAction::from_preference(string_value(action).as_deref())
 }
 
 fn perform_titlebar_double_click(window: *mut Object) {
@@ -100,7 +101,7 @@ fn perform_titlebar_double_click(window: *mut Object) {
 // MARK: WindowDelegate
 struct WindowDelegateIvars {
     host: std::rc::Rc<crate::content::ContentHost>,
-    traffic_light_position: Option<NSPoint>,
+    traffic_light_position: Option<CGPoint>,
 }
 
 define_class!(
@@ -112,7 +113,7 @@ define_class!(
         #[unsafe(method(observeValueForKeyPath:ofObject:change:context:))]
         fn appearance_changed(&self, _: *mut Object, window: *mut Object, _: *mut Object, _: *mut std::ffi::c_void) {
             let appearance: *mut Object = unsafe { msg_send![window, effectiveAppearance] };
-            let name: NSString = unsafe { msg_send![appearance, name] };
+            let name: CFRetained<CFString> = unsafe { msg_send![appearance, name] };
             self.ivars().host.theme_changed(if name.to_string().contains("Dark") { Theme::Dark } else { Theme::Light });
         }
         #[unsafe(method(screenParametersChanged:))]
@@ -231,7 +232,7 @@ impl WindowDelegate {
     fn window_did_resize(&self, notification: *mut Object) {
         let window: *mut Object = unsafe { msg_send![notification, object] };
         let content_view: *mut Object = unsafe { msg_send![window, contentView] };
-        let frame: NSRect = unsafe { msg_send![content_view, frame] };
+        let frame: CGRect = unsafe { msg_send![content_view, frame] };
         let scale: f64 = unsafe { msg_send![window, backingScaleFactor] };
         self.layout_window_buttons(notification);
         let host = self.ivars().host.clone();
@@ -315,13 +316,13 @@ fn set_drag_view_hidden(window: *mut Object, hidden: bool) {
 // Add a titlebar drag view at the top of the flipped content view, above all content.
 fn add_drag_view(window: *mut Object, content_view: *mut Object) {
     let drag_view: Retained<Object> = unsafe { msg_send![DraggableView::class(), new] };
-    let bounds: NSRect = unsafe { msg_send![content_view, bounds] };
-    let content_layout_rect: NSRect = unsafe { msg_send![window, contentLayoutRect] };
+    let bounds: CGRect = unsafe { msg_send![content_view, bounds] };
+    let content_layout_rect: CGRect = unsafe { msg_send![window, contentLayoutRect] };
     let titlebar_height = bounds.size.height - content_layout_rect.size.height;
     let _: () = unsafe {
-        msg_send![&drag_view, setFrame:NSRect::new(
+        msg_send![&drag_view, setFrame:CGRect::new(
             bounds.origin,
-            NSSize::new(bounds.size.width, titlebar_height),
+            CGSize::new(bounds.size.width, titlebar_height),
         )]
     };
     let _: () = unsafe {
@@ -340,14 +341,14 @@ fn window_buttons(window: *mut Object) -> Option<[*mut Object; 3]> {
 }
 
 /// Titlebar height that keeps the window buttons at the same distance from the top and bottom
-fn traffic_light_titlebar_height(window: *mut Object, position: NSPoint) -> Option<f64> {
+fn traffic_light_titlebar_height(window: *mut Object, position: CGPoint) -> Option<f64> {
     let buttons = window_buttons(window)?;
-    let close_frame: NSRect = unsafe { msg_send![buttons[0], frame] };
+    let close_frame: CGRect = unsafe { msg_send![buttons[0], frame] };
     Some(position.y * 2.0 + close_frame.size.height)
 }
 
 /// Move the window buttons to a position from the top left corner of the window
-fn layout_window_buttons(window: *mut Object, position: NSPoint) {
+fn layout_window_buttons(window: *mut Object, position: CGPoint) {
     let style_mask: u64 = unsafe { msg_send![window, styleMask] };
     if style_mask & NS_WINDOW_STYLE_MASK_FULLSCREEN != 0 {
         return;
@@ -365,21 +366,21 @@ fn layout_window_buttons(window: *mut Object, position: NSPoint) {
     }
 
     // Resize the titlebar container to fit the buttons, anchored at the top of the window
-    let window_frame: NSRect = unsafe { msg_send![window, frame] };
-    let mut container_frame: NSRect = unsafe { msg_send![container_view, frame] };
+    let window_frame: CGRect = unsafe { msg_send![window, frame] };
+    let mut container_frame: CGRect = unsafe { msg_send![container_view, frame] };
     container_frame.size.height = titlebar_height;
     container_frame.origin.y = window_frame.size.height - titlebar_height;
     let _: () = unsafe { msg_send![container_view, setFrame:container_frame] };
     let _: () = unsafe {
-        msg_send![titlebar_view, setFrame:NSRect::new(NSPoint::new(0.0, 0.0), container_frame.size)]
+        msg_send![titlebar_view, setFrame:CGRect::new(CGPoint::new(0.0, 0.0), container_frame.size)]
     };
 
-    let close_frame: NSRect = unsafe { msg_send![buttons[0], frame] };
-    let miniaturize_frame: NSRect = unsafe { msg_send![buttons[1], frame] };
+    let close_frame: CGRect = unsafe { msg_send![buttons[0], frame] };
+    let miniaturize_frame: CGRect = unsafe { msg_send![buttons[1], frame] };
     let spacing = miniaturize_frame.origin.x - close_frame.origin.x;
     for (index, button) in buttons.into_iter().enumerate() {
         let _: () = unsafe {
-            msg_send![button, setFrameOrigin:NSPoint::new(position.x + spacing * index as f64, position.y)]
+            msg_send![button, setFrameOrigin:CGPoint::new(position.x + spacing * index as f64, position.y)]
         };
     }
 }
@@ -390,7 +391,7 @@ pub(super) struct PlatformWindowData {
     content_view: Retained<ContentView>,
     _delegate: Retained<Object>,
     pub(super) background_color: Option<u32>,
-    traffic_light_position: Option<NSPoint>,
+    traffic_light_position: Option<CGPoint>,
 }
 
 pub(crate) struct PlatformWindow(pub(super) Box<PlatformWindowData>);
@@ -414,7 +415,7 @@ impl PlatformWindow {
         let traffic_light_position = builder
             .macos_traffic_light_position
             .filter(|_| has_custom_titlebar)
-            .map(|position| NSPoint::new(position.x.into(), position.y.into()));
+            .map(|position| CGPoint::new(position.x.into(), position.y.into()));
 
         // Create WindowDelegate instance
         let delegate: Allocated<WindowDelegate> =
@@ -450,21 +451,21 @@ impl PlatformWindow {
         } else {
             unsafe { msg_send![class!(NSScreen), mainScreen] }
         };
-        let screen_rect: NSRect = unsafe { msg_send![screen, frame] };
+        let screen_rect: CGRect = unsafe { msg_send![screen, frame] };
         let content_size = if builder.should_fullscreen {
             screen_rect.size
         } else {
-            NSSize::new(builder.size.width as f64, builder.size.height as f64)
+            CGSize::new(builder.size.width as f64, builder.size.height as f64)
         };
         // The frame includes the title bar, Cocoa screen coordinates start at the bottom left
-        let frame: NSRect = unsafe {
-            msg_send![class!(NSWindow), frameRectForContentRect:NSRect::new(NSPoint::new(0.0, 0.0), content_size),
+        let frame: CGRect = unsafe {
+            msg_send![class!(NSWindow), frameRectForContentRect:CGRect::new(CGPoint::new(0.0, 0.0), content_size),
                 styleMask:window_style_mask]
         };
         let origin = if builder.should_fullscreen {
             screen_rect.origin
         } else if let Some(position) = builder.position {
-            NSPoint::new(
+            CGPoint::new(
                 screen_rect.origin.x + position.x as f64,
                 screen_rect.origin.y + screen_rect.size.height
                     - position.y as f64
@@ -472,8 +473,8 @@ impl PlatformWindow {
             )
         } else {
             // Centered in the area without the menu bar and Dock
-            let visible_rect: NSRect = unsafe { msg_send![screen, visibleFrame] };
-            NSPoint::new(
+            let visible_rect: CGRect = unsafe { msg_send![screen, visibleFrame] };
+            CGPoint::new(
                 visible_rect.origin.x + (visible_rect.size.width - frame.size.width) / 2.0,
                 visible_rect.origin.y + (visible_rect.size.height - frame.size.height) / 2.0,
             )
@@ -481,11 +482,11 @@ impl PlatformWindow {
 
         let window = unsafe {
             let window: Allocated<Object> = msg_send![class!(NSWindow), alloc];
-            let window: Retained<Object> = msg_send![window, initWithContentRect:NSRect::new(NSPoint::new(0.0, 0.0), content_size),
+            let window: Retained<Object> = msg_send![window, initWithContentRect:CGRect::new(CGPoint::new(0.0, 0.0), content_size),
                 styleMask:window_style_mask, backing:NS_BACKING_STORE_BUFFERED, defer:Bool::NO];
             let _: () = msg_send![&window, setReleasedWhenClosed:Bool::NO];
             let _: () = msg_send![&window, setFrameOrigin:origin];
-            let _: () = msg_send![&window, setTitle:&*NSString::new(&builder.title)];
+            let _: () = msg_send![&window, setTitle:&*CFString::from_str(&builder.title)];
             if builder.should_fullscreen {
                 let _: () = msg_send![&window, setLevel: 25i64];
             }
@@ -512,11 +513,11 @@ impl PlatformWindow {
                 let _: () = msg_send![&window, setAppearance:appearance];
             }
             if let Some(min_size) = builder.min_size {
-                let _: () = msg_send![&window, setContentMinSize:NSSize::new(min_size.width as f64, min_size.height as f64)];
+                let _: () = msg_send![&window, setContentMinSize:CGSize::new(min_size.width as f64, min_size.height as f64)];
             }
             #[cfg(feature = "remember_window_state")]
             if builder.remember_window_state {
-                let _: Bool = msg_send![&window, setFrameAutosaveName:ns_string!("window")];
+                let _: Bool = msg_send![&window, setFrameAutosaveName:cfstr!("window")];
             }
             let _: () = msg_send![&window, setDelegate:window_delegate.as_ptr()];
             #[cfg(feature = "file_drop")]
@@ -529,9 +530,9 @@ impl PlatformWindow {
         // The shared content view renderers draw into, it receives the interaction.
         let content_view = unsafe {
             let initial: *mut Object = msg_send![&window, contentView];
-            let frame: NSRect = msg_send![initial, frame];
+            let frame: CGRect = msg_send![initial, frame];
             let content_view = ContentView::new(
-                NSRect::new(NSPoint::new(0.0, 0.0), frame.size),
+                CGRect::new(CGPoint::new(0.0, 0.0), frame.size),
                 host.event_sender(),
             );
             let _: () = msg_send![&window, setContentView:&*content_view];
@@ -555,11 +556,11 @@ impl PlatformWindow {
             content_view.as_ptr().cast(),
         ));
         unsafe {
-            let _: () = msg_send![&window, addObserver:window_delegate.as_ptr(), forKeyPath:ns_string!("effectiveAppearance"), options:5usize, context:null_mut::<std::ffi::c_void>()];
+            let _: () = msg_send![&window, addObserver:window_delegate.as_ptr(), forKeyPath:cfstr!("effectiveAppearance"), options:5usize, context:null_mut::<std::ffi::c_void>()];
             // Screens added, removed or rearranged, or a changed menu bar or Dock
             let center: *mut Object = msg_send![class!(NSNotificationCenter), defaultCenter];
             let _: () = msg_send![center, addObserver:window_delegate.as_ptr(), selector:sel!(screenParametersChanged:),
-                name:ns_string!("NSApplicationDidChangeScreenParametersNotification"), object:null_mut::<Object>()];
+                name:cfstr!("NSApplicationDidChangeScreenParametersNotification"), object:null_mut::<Object>()];
         }
         // Windows built before the launch finished are shown by it, later ones right away.
         if has_launched() {
@@ -579,7 +580,7 @@ impl PlatformWindow {
 
 impl Drop for PlatformWindow {
     fn drop(&mut self) {
-        let key = NSString::new("effectiveAppearance");
+        let key = CFString::from_str("effectiveAppearance");
         let _: () = unsafe {
             msg_send![&self.0.window, removeObserver:self.0._delegate.as_ptr(), forKeyPath:&*key]
         };
@@ -597,7 +598,8 @@ impl crate::WindowInterface for PlatformWindow {
     }
 
     fn set_title(&mut self, title: impl AsRef<str>) {
-        let _: () = unsafe { msg_send![&self.0.window, setTitle:&*NSString::new(title)] };
+        let _: () =
+            unsafe { msg_send![&self.0.window, setTitle:&*CFString::from_str(title.as_ref())] };
         if let Some(position) = self.0.traffic_light_position {
             layout_window_buttons(self.0.window.as_ptr(), position);
         }
@@ -609,13 +611,13 @@ impl crate::WindowInterface for PlatformWindow {
 
     fn size(&self) -> LogicalSize {
         let content_view: *mut Object = unsafe { msg_send![&self.0.window, contentView] };
-        let frame: NSRect = unsafe { msg_send![content_view, frame] };
+        let frame: CGRect = unsafe { msg_send![content_view, frame] };
         LogicalSize::new(frame.size.width as f32, frame.size.height as f32)
     }
 
     fn set_position(&mut self, point: LogicalPoint) {
         unsafe {
-            msg_send![&self.0.window, setFrameTopLeftPoint:NSPoint::new(point.x.into(), cocoa_top(point.y))]
+            msg_send![&self.0.window, setFrameTopLeftPoint:CGPoint::new(point.x.into(), cocoa_top(point.y))]
         }
     }
 
@@ -625,9 +627,9 @@ impl crate::WindowInterface for PlatformWindow {
             screen = unsafe { msg_send![class!(NSScreen), mainScreen] };
         }
         // The whole frame centered in the area without the menu bar and Dock
-        let visible: NSRect = unsafe { msg_send![screen, visibleFrame] };
-        let frame: NSRect = unsafe { msg_send![&self.0.window, frame] };
-        let origin = NSPoint::new(
+        let visible: CGRect = unsafe { msg_send![screen, visibleFrame] };
+        let frame: CGRect = unsafe { msg_send![&self.0.window, frame] };
+        let origin = CGPoint::new(
             visible.origin.x + (visible.size.width - frame.size.width) / 2.0,
             visible.origin.y + (visible.size.height - frame.size.height) / 2.0,
         );
@@ -636,13 +638,13 @@ impl crate::WindowInterface for PlatformWindow {
 
     fn set_size(&mut self, size: LogicalSize) {
         unsafe {
-            msg_send![&self.0.window, setContentSize:NSSize::new(size.width as f64, size.height as f64)]
+            msg_send![&self.0.window, setContentSize:CGSize::new(size.width as f64, size.height as f64)]
         }
     }
 
     fn set_min_size(&mut self, min_size: LogicalSize) {
         unsafe {
-            msg_send![&self.0.window, setContentMinSize:NSSize::new(min_size.width as f64, min_size.height as f64)]
+            msg_send![&self.0.window, setContentMinSize:CGSize::new(min_size.width as f64, min_size.height as f64)]
         }
     }
 
@@ -696,7 +698,7 @@ impl crate::WindowInterface for PlatformWindow {
     }
 
     fn macos_titlebar_size(&self) -> LogicalSize {
-        let window_frame: NSRect = unsafe { msg_send![&self.0.window, frame] };
+        let window_frame: CGRect = unsafe { msg_send![&self.0.window, frame] };
         if let Some(titlebar_height) = self
             .0
             .traffic_light_position
@@ -704,7 +706,7 @@ impl crate::WindowInterface for PlatformWindow {
         {
             return LogicalSize::new(window_frame.size.width as f32, titlebar_height as f32);
         }
-        let content_layout_rect: NSRect = unsafe { msg_send![&self.0.window, contentLayoutRect] };
+        let content_layout_rect: CGRect = unsafe { msg_send![&self.0.window, contentLayoutRect] };
         LogicalSize::new(
             window_frame.size.width as f32,
             (window_frame.size.height - content_layout_rect.size.height) as f32,

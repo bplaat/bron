@@ -13,6 +13,7 @@ use std::sync::Arc;
 use objc2::rc::{Allocated, Retained, autoreleasepool};
 use objc2::runtime::{AnyClass, AnyObject as Object, Bool};
 use objc2::{class, define_class, msg_send, sel};
+use objc2_core_foundation::{CFRetained, CFString, CGPoint, CGRect};
 
 use super::headers::*;
 use super::menu::create_menu_bar;
@@ -159,7 +160,7 @@ impl AppDelegate {
                 let url: *mut Object = msg_send![urls, objectAtIndex:index];
                 let is_file_url: Bool = msg_send![url, isFileURL];
                 if is_file_url == Bool::YES {
-                    let path: NSString = msg_send![url, path];
+                    let path: CFRetained<CFString> = msg_send![url, path];
                     paths.push(PathBuf::from(path.to_string()));
                 }
             }
@@ -175,7 +176,7 @@ impl AppDelegate {
 
     #[cfg(feature = "menu")]
     fn menu_item_selected(&self, sender: *mut Object) {
-        let action: NSString = unsafe { msg_send![sender, representedObject] };
+        let action: CFRetained<CFString> = unsafe { msg_send![sender, representedObject] };
         if let Some(event) = crate::menu::action_event(action.to_string()) {
             send_event(event);
         }
@@ -187,10 +188,10 @@ impl AppDelegate {
         if selector != sel!(menuItemSelected:) {
             return Bool::YES;
         }
-        let action: NSString = unsafe { msg_send![item, representedObject] };
+        let action: CFRetained<CFString> = unsafe { msg_send![item, representedObject] };
         let action = action.to_string();
         if let Some(title) = crate::menu::menu_item_title(&action) {
-            let _: () = unsafe { msg_send![item, setTitle:&*NSString::new(title)] };
+            let _: () = unsafe { msg_send![item, setTitle:&*CFString::from_str(&title)] };
         }
         if crate::is_menu_item_enabled(&action) {
             Bool::YES
@@ -264,7 +265,7 @@ fn system_theme() -> Theme {
     unsafe {
         let application: *mut Object = msg_send![class!(NSApplication), sharedApplication];
         let appearance: *mut Object = msg_send![application, effectiveAppearance];
-        let name: NSString = msg_send![appearance, name];
+        let name: CFRetained<CFString> = msg_send![appearance, name];
         if name.to_string().contains("Dark") {
             Theme::Dark
         } else {
@@ -339,7 +340,7 @@ pub(super) fn stop() {
     // Wake AppKit's event fetch so stop also works from a main-run-loop callback.
     let event: *mut Object = unsafe {
         msg_send![class!(NSEvent), otherEventWithType:15usize,
-            location:NSPoint::new(0.0, 0.0), modifierFlags:0usize,
+            location:CGPoint::new(0.0, 0.0), modifierFlags:0usize,
             timestamp:0.0f64, windowNumber:0isize, context:null::<Object>(),
             subtype:0i16, data1:0isize, data2:0isize]
     };
@@ -400,7 +401,7 @@ fn primary_screen() -> *mut Object {
 
 /// The top left corner of a rect in Cocoa screen coordinates, which start at the bottom left
 /// of the primary screen.
-pub(super) fn top_left(rect: NSRect) -> LogicalPoint {
+pub(super) fn top_left(rect: CGRect) -> LogicalPoint {
     LogicalPoint::new(
         rect.origin.x as f32,
         (primary_screen_height() - rect.origin.y - rect.size.height) as f32,
@@ -417,7 +418,7 @@ fn primary_screen_height() -> f64 {
     if screen.is_null() {
         return 0.0;
     }
-    let frame: NSRect = unsafe { msg_send![screen, frame] };
+    let frame: CGRect = unsafe { msg_send![screen, frame] };
     frame.size.height
 }
 
@@ -436,7 +437,7 @@ impl PlatformMonitor {
 
 impl crate::MonitorInterface for PlatformMonitor {
     fn name(&self) -> String {
-        let name: NSString = unsafe { msg_send![&self.screen, localizedName] };
+        let name: CFRetained<CFString> = unsafe { msg_send![&self.screen, localizedName] };
         name.to_string()
     }
 
@@ -445,7 +446,7 @@ impl crate::MonitorInterface for PlatformMonitor {
     }
 
     fn size(&self) -> LogicalSize {
-        let frame: NSRect = unsafe { msg_send![&self.screen, frame] };
+        let frame: CGRect = unsafe { msg_send![&self.screen, frame] };
         LogicalSize::new(frame.size.width as f32, frame.size.height as f32)
     }
 
@@ -459,8 +460,8 @@ impl crate::MonitorInterface for PlatformMonitor {
     }
 
     fn safe_area(&self) -> LogicalInsets {
-        let frame: NSRect = unsafe { msg_send![&self.screen, frame] };
-        let visible: NSRect = unsafe { msg_send![&self.screen, visibleFrame] };
+        let frame: CGRect = unsafe { msg_send![&self.screen, frame] };
+        let visible: CGRect = unsafe { msg_send![&self.screen, visibleFrame] };
         // Cocoa screen coordinates start at the bottom left
         LogicalInsets::new(
             (frame.origin.y + frame.size.height - visible.origin.y - visible.size.height) as f32,
@@ -473,7 +474,8 @@ impl crate::MonitorInterface for PlatformMonitor {
 
 // MARK: Open URL
 pub(crate) fn open_url(url: &str) {
-    let url: *mut Object = unsafe { msg_send![class!(NSURL), URLWithString:&*NSString::new(url)] };
+    let url: *mut Object =
+        unsafe { msg_send![class!(NSURL), URLWithString:&*CFString::from_str(url)] };
     if !url.is_null() {
         let workspace: *mut Object = unsafe { msg_send![class!(NSWorkspace), sharedWorkspace] };
         let _: Bool = unsafe { msg_send![workspace, openURL:url] };
@@ -483,12 +485,14 @@ pub(crate) fn open_url(url: &str) {
 // MARK: Tests
 #[cfg(test)]
 mod tests {
+    use objc2_core_foundation::CGSize;
+
     use super::*;
 
     #[test]
     fn top_left_positions_round_trip_through_cocoa_coordinates() {
-        let size = NSSize::new(50.0, 100.0);
-        let rect = NSRect::new(NSPoint::new(10.0, cocoa_top(20.0) - size.height), size);
+        let size = CGSize::new(50.0, 100.0);
+        let rect = CGRect::new(CGPoint::new(10.0, cocoa_top(20.0) - size.height), size);
         let point = top_left(rect);
         assert_eq!((point.x, point.y), (10.0, 20.0));
     }

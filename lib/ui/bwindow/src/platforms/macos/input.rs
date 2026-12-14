@@ -8,6 +8,7 @@ use std::ptr::null_mut;
 
 use objc2::msg_send;
 use objc2::runtime::{AnyObject as Object, Bool};
+use objc2_core_foundation::{CFRetained, CFString, CGPoint};
 
 use super::headers::*;
 use crate::{
@@ -42,8 +43,8 @@ pub(super) unsafe fn macos_pointer_event(
     event: *mut Object,
     state: Option<ButtonState>,
 ) -> WindowEvent {
-    let point: NSPoint = unsafe { msg_send![event, locationInWindow] };
-    let point: NSPoint =
+    let point: CGPoint = unsafe { msg_send![event, locationInWindow] };
+    let point: CGPoint =
         unsafe { msg_send![view, convertPoint:point, fromView:null_mut::<Object>()] };
     let flags: u64 = unsafe { msg_send![event, modifierFlags] };
     let position = LogicalPoint::new(point.x as f32, point.y as f32);
@@ -120,7 +121,7 @@ pub(super) unsafe fn macos_key_event(event: *mut Object, state: ButtonState) -> 
             if chars.is_null() {
                 Key::Unidentified
             } else {
-                let chars: NSString = unsafe { msg_send![chars, copy] };
+                let chars: CFRetained<CFString> = unsafe { msg_send![chars, copy] };
                 let text = chars.to_string();
                 match text.chars().next() {
                     Some(c) if ('\u{f704}'..='\u{f71b}').contains(&c) => {
@@ -236,9 +237,9 @@ mod tests {
     // A flags changed event of a key with the modifier flags after it changed.
     fn flags_changed(code: u16, flags: u64) -> Option<WindowEvent> {
         objc2::rc::autoreleasepool(|_| unsafe {
-            let empty = NSString::new("");
+            let empty = CFString::from_str("");
             let event: *mut Object = msg_send![objc2::class!(NSEvent),
-                keyEventWithType:12u64, location:NSPoint::new(0.0, 0.0), modifierFlags:flags,
+                keyEventWithType:12u64, location:CGPoint::new(0.0, 0.0), modifierFlags:flags,
                 timestamp:0.0f64, windowNumber:0isize, context:null_mut::<Object>(),
                 characters:&*empty, charactersIgnoringModifiers:&*empty, isARepeat:Bool::NO,
                 keyCode:code];

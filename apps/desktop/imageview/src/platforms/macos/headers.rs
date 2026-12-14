@@ -8,9 +8,9 @@
 
 use std::ffi::{CStr, c_char, c_void};
 
-use imageview_core::macos::Rect;
 use objc2::msg_send;
 use objc2::runtime::{AnyObject as Object, Bool};
+use objc2_core_foundation::CGRect;
 
 #[cfg(feature = "edit")]
 pub(crate) const KEY_RETURN: u16 = 36;
@@ -81,7 +81,7 @@ unsafe extern "C" {
     ) -> *mut c_void;
     pub(crate) fn CGBitmapContextCreateImage(context: *mut c_void) -> *mut c_void;
     pub(crate) fn CGContextRelease(context: *mut c_void);
-    pub(crate) fn CGContextClearRect(context: *mut c_void, rect: Rect);
+    pub(crate) fn CGContextClearRect(context: *mut c_void, rect: CGRect);
     pub(crate) fn CGContextTranslateCTM(context: *mut c_void, x: f64, y: f64);
     pub(crate) fn CGContextScaleCTM(context: *mut c_void, x: f64, y: f64);
     pub(crate) fn CGDataProviderCreateWithData(

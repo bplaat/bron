@@ -7,9 +7,12 @@ edition = "2024"
 unsafe_op_in_unsafe_fn = "deny"
 
 [dependencies]
-objc2 = { path = "../../../../lib/apple/objc2" }
+objc2 = "0.6.5"
+objc2-core-foundation = "0.3.2"
 
 [patch.crates-io]
+objc2 = { path = "../../../../lib/apple/objc2" }
+objc2-core-foundation = { path = "../../../../lib/apple/objc2-core-foundation" }
 objc2-proc-macros = { path = "../../../../lib/apple/objc2-proc-macros" }
 
 [profile.release]

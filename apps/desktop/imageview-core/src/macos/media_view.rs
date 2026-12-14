@@ -10,8 +10,8 @@ use std::time::Instant;
 use objc2::rc::{Allocated, Retained};
 use objc2::runtime::{AnyObject as Object, Bool};
 use objc2::{define_class, msg_send, sel};
+use objc2_core_foundation::CGRect;
 
-use super::Rect;
 use crate::{Media, MediaRenderer};
 
 struct MediaViewIvars {
@@ -35,7 +35,7 @@ define_class!(
         }
 
         #[unsafe(method(drawRect:))]
-        fn _draw_rect(&self, _: Rect) {
+        fn _draw_rect(&self, _: CGRect) {
             self.draw();
         }
 
@@ -90,7 +90,7 @@ impl MediaView {
 
 /// Creates an owned main-thread view that draws media fitted into its bounds and plays its
 /// animation.
-pub fn create_media_view(frame: Rect, media: Media) -> Retained<Object> {
+pub fn create_media_view(frame: CGRect, media: Media) -> Retained<Object> {
     // SAFETY: MediaView is a registered NSView subclass.
     let view: Allocated<MediaView> = unsafe { msg_send![MediaView::class(), alloc] };
     let view = view.set_ivars(MediaViewIvars {

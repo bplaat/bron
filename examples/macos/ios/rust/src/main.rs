@@ -12,10 +12,10 @@ use std::ptr::null_mut;
 use objc2::rc::{Allocated, Retained, autoreleasepool};
 use objc2::runtime::{AnyObject as Object, Bool};
 use objc2::{class, define_class, msg_send};
+use objc2_core_foundation::{CGRect, cfstr};
 
 use crate::headers::{
-    NSLog, NSRect, NSTEXT_ALIGNMENT_CENTER, UI_USER_INTERFACE_STYLE_DARK, UIApplicationMain,
-    ns_string,
+    NSLog, NSTEXT_ALIGNMENT_CENTER, UI_USER_INTERFACE_STYLE_DARK, UIApplicationMain,
 };
 
 mod headers;
@@ -56,7 +56,7 @@ impl ViewController {
             let _: () = msg_send![&view, setBackgroundColor:&*background_color];
 
             let label: Retained<Object> = msg_send![class!(UILabel), new];
-            let _: () = msg_send![&label, setText:ns_string!("Hello iOS!")];
+            let _: () = msg_send![&label, setText:cfstr!("Hello iOS!")];
             let font: Retained<Object> = msg_send![class!(UIFont), systemFontOfSize:48.0];
             let _: () = msg_send![&label, setFont:&*font];
             let _: () = msg_send![&label, setTextAlignment:NSTEXT_ALIGNMENT_CENTER];
@@ -69,7 +69,7 @@ impl ViewController {
         unsafe {
             let _: () = msg_send![super(self), viewWillLayoutSubviews];
             let view: Retained<Object> = msg_send![self, view];
-            let bounds: NSRect = msg_send![&view, bounds];
+            let bounds: CGRect = msg_send![&view, bounds];
             let label = self.ivars().label.borrow().clone();
             if let Some(label) = label {
                 let _: () = msg_send![&label, setFrame:bounds];
@@ -107,7 +107,7 @@ impl AppDelegate {
     fn application_did_finish_launching(&self, _app: &Object, _options: *mut Object) -> Bool {
         unsafe {
             let main_screen: Retained<Object> = msg_send![class!(UIScreen), mainScreen];
-            let main_screen_bounds: NSRect = msg_send![&main_screen, bounds];
+            let main_screen_bounds: CGRect = msg_send![&main_screen, bounds];
             let window: Allocated<Object> = msg_send![class!(UIWindow), alloc];
             let window: Retained<Object> = msg_send![window, initWithFrame:main_screen_bounds];
             let _: () =
@@ -120,7 +120,7 @@ impl AppDelegate {
                 return Bool::NO;
             }
 
-            NSLog(ns_string!("Hello iOS!"));
+            NSLog(cfstr!("Hello iOS!"));
         }
         Bool::YES
     }
@@ -133,7 +133,7 @@ fn main() {
     let _ = AppDelegate::class();
 
     // Start application
-    let app_delegate_name = ns_string!("AppDelegate");
+    let app_delegate_name = cfstr!("AppDelegate");
     autoreleasepool(|_| {
         let mut args: Vec<Vec<u8>> = env::args()
             .map(|arg| CString::new(arg).expect("application arguments cannot contain NUL bytes"))

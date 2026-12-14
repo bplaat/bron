@@ -16,6 +16,7 @@ use imageview_core::macos::ns_string;
 use objc2::rc::{Allocated, Retained};
 use objc2::runtime::{AnyObject as Object, Bool};
 use objc2::{class, define_class, msg_send, sel};
+use objc2_core_foundation::cfstr;
 
 use super::headers::*;
 use crate::AppEvent;
@@ -381,7 +382,7 @@ impl ToolbarDelegate {
                     for button in *buttons {
                         let _: () =
                             msg_send![images, addObject: symbol(button.symbol, button.label)];
-                        let _: () = msg_send![labels, addObject: ns_string!("")];
+                        let _: () = msg_send![labels, addObject: cfstr!("")];
                     }
                     let group: Retained<Object> = msg_send![class!(NSToolbarItemGroup),
                         groupWithItemIdentifier: identifier,
@@ -555,7 +556,7 @@ fn entry(
         let entry: Retained<Object> = msg_send![entry,
             initWithTitle: ns_string(button.label),
             action: sel!(menuItemSelected:),
-            keyEquivalent: ns_string!("")
+            keyEquivalent: cfstr!("")
         ];
         let _: () = msg_send![&*entry, setImage: symbol(button.symbol, button.label)];
         let _: () = msg_send![&*entry, setTarget: target];

@@ -7,6 +7,7 @@ name = "bassietest"
 version = "0.1.0"
 dependencies = [
  "objc2",
+ "objc2-core-foundation",
 ]
 
 [[package]]
@@ -14,6 +15,13 @@ name = "objc2"
 version = "0.6.5+patch"
 dependencies = [
  "objc2-proc-macros",
+]
+
+[[package]]
+name = "objc2-core-foundation"
+version = "0.3.2"
+dependencies = [
+ "objc2",
 ]
 
 [[package]]

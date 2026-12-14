@@ -13,10 +13,11 @@ use std::ptr::null_mut;
 
 use bwindow::WindowId;
 use imageview_core::edit::{Control, Tool};
-use imageview_core::macos::{Rect, Size, ns_string};
+use imageview_core::macos::ns_string;
 use objc2::rc::{Allocated, Retained};
 use objc2::runtime::{AnyObject as Object, Bool, Sel};
 use objc2::{Encode, Encoding, class, define_class, msg_send, sel};
+use objc2_core_foundation::{CGRect, CGSize, cfstr};
 
 use super::headers::*;
 use super::view::rect;
@@ -301,9 +302,9 @@ impl Popover {
                 targeting.extend(Retained::retain(reset));
             }
             let cancel = text_button("Cancel", sel!(cancel:), target_ptr);
-            let _: () = msg_send![cancel, setKeyEquivalent: ns_string!("\u{1b}")];
+            let _: () = msg_send![cancel, setKeyEquivalent: cfstr!("\u{1b}")];
             let apply = text_button(tool.apply_label(), sel!(apply:), target_ptr);
-            let _: () = msg_send![apply, setKeyEquivalent: ns_string!("\r")];
+            let _: () = msg_send![apply, setKeyEquivalent: cfstr!("\r")];
             for button in [cancel, apply] {
                 let _: () = msg_send![&*buttons, addView: button, inGravity: NS_STACK_VIEW_GRAVITY_TRAILING];
                 targeting.extend(Retained::retain(button));
@@ -326,7 +327,7 @@ impl Popover {
                 msg_send![buttons_width, constraintEqualToAnchor: grid_width];
             let _: () = msg_send![constraint, setActive: Bool::YES];
             let _: () = msg_send![stack, layoutSubtreeIfNeeded];
-            let size: Size = msg_send![stack, fittingSize];
+            let size: CGSize = msg_send![stack, fittingSize];
 
             let controller: Retained<Object> = msg_send![class!(NSViewController), new];
             let _: () = msg_send![&*controller, setView: stack];
@@ -353,7 +354,7 @@ impl Popover {
                     let _: () = msg_send![&*self.popover, showRelativeToToolbarItem: item];
                 }
                 _ => {
-                    let bounds: Rect = msg_send![view, bounds];
+                    let bounds: CGRect = msg_send![view, bounds];
                     // The view is flipped, so the popover hangs below its top edge.
                     let _: () = msg_send![&*self.popover,
                         showRelativeToRect: rect(bounds.size.width / 2.0, 0.0, 1.0, 1.0),
@@ -449,7 +450,7 @@ unsafe fn control_views(
                 let _: () = msg_send![slider, setContinuous: Bool::YES];
                 width(&*slider, SLIDER_WIDTH);
                 let value: *mut Object =
-                    msg_send![class!(NSTextField), labelWithString: ns_string!("")];
+                    msg_send![class!(NSTextField), labelWithString: cfstr!("")];
                 let font: *mut Object = msg_send![class!(NSFont),
                     monospacedDigitSystemFontOfSize: 0.0f64,
                     weight: 0.0f64
@@ -465,11 +466,11 @@ unsafe fn control_views(
             }
             Control::Number { label: text } => {
                 let field: *mut Object =
-                    msg_send![class!(NSTextField), textFieldWithString: ns_string!("")];
+                    msg_send![class!(NSTextField), textFieldWithString: cfstr!("")];
                 let _: () = msg_send![field, setDelegate: target];
                 width(&*field, FIELD_WIDTH);
                 let unit: *mut Object =
-                    msg_send![class!(NSTextField), labelWithString: ns_string!("pixels")];
+                    msg_send![class!(NSTextField), labelWithString: cfstr!("pixels")];
                 (
                     Some(label(text)),
                     Retained::retain(field),

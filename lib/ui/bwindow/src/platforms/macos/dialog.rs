@@ -8,13 +8,14 @@ use block2::RcBlock;
 use objc2::rc::Retained;
 use objc2::runtime::{AnyObject as Object, Bool};
 use objc2::{class, msg_send};
+use objc2_core_foundation::{CFRetained, CFString, cfstr};
 
 use super::headers::*;
 
 const ESCAPE_KEY_EQUIVALENT: &str = "\u{1b}";
 
 fn escape_key_equivalent() -> *mut Object {
-    ns_string!(ESCAPE_KEY_EQUIVALENT)
+    cfstr!(ESCAPE_KEY_EQUIVALENT).cast()
 }
 
 pub(crate) struct PlatformMessageDialog;
@@ -30,16 +31,18 @@ impl crate::MessageDialogInterface for PlatformMessageDialog {
             };
             let _: () = msg_send![&alert, setAlertStyle:style];
             if dialog.title.is_empty() {
-                let _: () = msg_send![&alert, setMessageText:&*NSString::new(&dialog.description)];
-            } else {
-                let _: () = msg_send![&alert, setMessageText:&*NSString::new(&dialog.title)];
                 let _: () =
-                    msg_send![&alert, setInformativeText:&*NSString::new(&dialog.description)];
+                    msg_send![&alert, setMessageText:&*CFString::from_str(&dialog.description)];
+            } else {
+                let _: () = msg_send![&alert, setMessageText:&*CFString::from_str(&dialog.title)];
+                let _: () =
+                    msg_send![&alert, setInformativeText:&*CFString::from_str(&dialog.description)];
             }
 
             let labels = crate::dialog::message_button_labels(&dialog.buttons);
             for label in &labels {
-                let _: *mut Object = msg_send![&alert, addButtonWithTitle:&*NSString::new(label)];
+                let _: *mut Object =
+                    msg_send![&alert, addButtonWithTitle:&*CFString::from_str(label)];
             }
             if labels.len() > 1 {
                 let buttons: *mut Object = msg_send![&alert, buttons];
@@ -82,7 +85,7 @@ impl crate::FileDialogInterface for PlatformFileDialog {
             if result == NS_MODAL_RESPONSE_OK {
                 let urls: *mut Object = msg_send![panel, URLs];
                 let url: *mut Object = msg_send![urls, objectAtIndex: 0usize];
-                let path: NSString = msg_send![url, path];
+                let path: CFRetained<CFString> = msg_send![url, path];
                 Some(std::path::PathBuf::from(path.to_string()))
             } else {
                 None
@@ -104,7 +107,7 @@ impl crate::FileDialogInterface for PlatformFileDialog {
                 let paths: Vec<_> = (0..count)
                     .map(|i| {
                         let url: *mut Object = msg_send![urls, objectAtIndex: i];
-                        let path: NSString = msg_send![url, path];
+                        let path: CFRetained<CFString> = msg_send![url, path];
                         std::path::PathBuf::from(path.to_string())
                     })
                     .collect();
@@ -120,7 +123,8 @@ impl crate::FileDialogInterface for PlatformFileDialog {
             let panel: *mut Object = msg_send![class!(NSSavePanel), savePanel];
             setup_ns_panel(panel, &dialog);
             if let Some(filename) = &dialog.filename {
-                let _: () = msg_send![panel, setNameFieldStringValue: &*NSString::new(filename)];
+                let _: () =
+                    msg_send![panel, setNameFieldStringValue: &*CFString::from_str(filename)];
             }
             if let Some(customize) = dialog.customize.take() {
                 customize(crate::NativeFileDialog::AppKit(panel.cast()));
@@ -128,7 +132,7 @@ impl crate::FileDialogInterface for PlatformFileDialog {
             let result: i64 = run_panel_modal(panel, dialog.parent);
             if result == NS_MODAL_RESPONSE_OK {
                 let url: *mut Object = msg_send![panel, URL];
-                let path: NSString = msg_send![url, path];
+                let path: CFRetained<CFString> = msg_send![url, path];
                 Some(std::path::PathBuf::from(path.to_string()))
             } else {
                 None
@@ -140,18 +144,17 @@ impl crate::FileDialogInterface for PlatformFileDialog {
 unsafe fn setup_ns_panel(panel: *mut Object, dialog: &crate::FileDialog<'_>) {
     unsafe {
         if let Some(title) = &dialog.title {
-            let _: () = msg_send![panel, setTitle: &*NSString::new(title)];
+            let _: () = msg_send![panel, setTitle: &*CFString::from_str(title)];
         }
         if let Some(dir) = &dialog.directory {
-            let url: *mut Object =
-                msg_send![class!(NSURL), fileURLWithPath: &*NSString::new(dir.to_string_lossy())];
+            let url: *mut Object = msg_send![class!(NSURL), fileURLWithPath: &*CFString::from_str(&dir.to_string_lossy())];
             let _: () = msg_send![panel, setDirectoryURL: url];
         }
         if !dialog.filters.is_empty() {
             let arr: Retained<Object> = msg_send![class!(NSMutableArray), new];
             for filter in &dialog.filters {
                 for ext in &filter.extensions {
-                    let _: () = msg_send![&arr, addObject: &*NSString::new(ext)];
+                    let _: () = msg_send![&arr, addObject: &*CFString::from_str(ext)];
                 }
             }
             // setAllowedFileTypes: is deprecated in macOS 12 but still functional

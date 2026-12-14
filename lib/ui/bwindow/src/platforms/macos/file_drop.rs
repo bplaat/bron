@@ -10,11 +10,14 @@ use std::path::PathBuf;
 
 use objc2::runtime::{AnyObject as Object, Bool};
 use objc2::{class, msg_send};
+#[cfg(test)]
+use objc2_core_foundation::CFString;
+use objc2_core_foundation::cfstr;
 
 use super::event_loop::send_event;
 use super::headers::{
-    NS_DRAG_OPERATION_COPY, NSFilenamesPboardType, NSPasteboardURLReadingFileURLsOnlyKey, NSString,
-    is_kind_of, ns_string,
+    NS_DRAG_OPERATION_COPY, NSFilenamesPboardType, NSPasteboardURLReadingFileURLsOnlyKey,
+    is_kind_of, string_value,
 };
 use crate::WindowEvent;
 
@@ -78,7 +81,7 @@ unsafe fn pasteboard_paths(pasteboard: *mut Object) -> Vec<PathBuf> {
         let count: usize = msg_send![filenames, count];
         for index in 0..count {
             let filename: *mut Object = msg_send![filenames, objectAtIndex:index];
-            if let Some(filename) = NSString::value_of(filename) {
+            if let Some(filename) = string_value(filename) {
                 paths.push(PathBuf::from(filename));
             }
         }
@@ -106,7 +109,7 @@ pub unsafe fn file_drag_operation(sender: *mut Object) -> u64 {
 pub unsafe fn register_dragged_types(view: *mut Object) {
     unsafe {
         let dragged_types: *mut Object = msg_send![class!(NSMutableArray), array];
-        let _: () = msg_send![dragged_types, addObject:ns_string!("public.file-url")];
+        let _: () = msg_send![dragged_types, addObject:cfstr!("public.file-url")];
         let _: () = msg_send![dragged_types, addObject:NSFilenamesPboardType];
         let _: () = msg_send![view, registerForDraggedTypes:dragged_types];
     }
@@ -140,12 +143,13 @@ mod tests {
                 "https://example.com/db",
             ] {
                 let item: Retained<Object> = msg_send![class!(NSPasteboardItem), new];
-                let kind = NSString::new(if url.starts_with("file:") {
+                let kind = CFString::from_str(if url.starts_with("file:") {
                     "public.file-url"
                 } else {
                     "public.url"
                 });
-                let _: Bool = msg_send![&*item, setString:&*NSString::new(url), forType:&*kind];
+                let _: Bool =
+                    msg_send![&*item, setString:&*CFString::from_str(url), forType:&*kind];
                 let _: () = msg_send![&*items, addObject:&*item];
             }
             let _: Bool = msg_send![&*pasteboard, writeObjects:&*items];
@@ -159,7 +163,7 @@ mod tests {
                 ]
             );
             let _: isize = msg_send![&*pasteboard, clearContents];
-            let _: Bool = msg_send![&*pasteboard, setString:&*NSString::new("https://example.com/db"), forType:&*NSString::new("public.url")];
+            let _: Bool = msg_send![&*pasteboard, setString:&*CFString::from_str("https://example.com/db"), forType:&*CFString::from_str("public.url")];
             assert!(pasteboard_paths(pasteboard.as_ptr()).is_empty());
             let _: isize = msg_send![&*pasteboard, clearContents];
             assert!(pasteboard_paths(pasteboard.as_ptr()).is_empty());
@@ -175,7 +179,7 @@ mod tests {
             let pasteboard: Retained<Object> =
                 msg_send![class!(NSPasteboard), pasteboardWithUniqueName];
             let names: *mut Object =
-                msg_send![class!(NSArray), arrayWithObject:&*NSString::new("/tmp/font.pf")];
+                msg_send![class!(NSArray), arrayWithObject:&*CFString::from_str("/tmp/font.pf")];
             let types: *mut Object =
                 msg_send![class!(NSArray), arrayWithObject:NSFilenamesPboardType];
             let _: isize =

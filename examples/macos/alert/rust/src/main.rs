@@ -7,13 +7,12 @@
 use objc2::rc::{Retained, autoreleasepool};
 use objc2::runtime::AnyObject;
 use objc2::{class, msg_send};
-
-use crate::headers::ns_string;
+use objc2_core_foundation::cfstr;
 
 mod headers;
 
 fn main() {
-    let message = ns_string!("Hello Cocoa from Rust!");
+    let message = cfstr!("Hello Cocoa from Rust!");
     autoreleasepool(|_| unsafe {
         let alert: Retained<AnyObject> = msg_send![class!(NSAlert), new];
         let _: () = msg_send![&alert, setMessageText:message];

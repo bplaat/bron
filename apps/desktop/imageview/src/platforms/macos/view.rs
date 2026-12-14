@@ -17,7 +17,7 @@ use bwindow::ffi::{file_drag_operation, perform_file_drop, register_dragged_type
 #[cfg(feature = "edit")]
 use imageview_core::edit::{Selection, Shape};
 use imageview_core::macos::{
-    NS_VIEW_HEIGHT_SIZABLE, NS_VIEW_WIDTH_SIZABLE, Point, Rect, Size, backing_scale, perform_after,
+    NS_VIEW_HEIGHT_SIZABLE, NS_VIEW_WIDTH_SIZABLE, backing_scale, perform_after,
 };
 use imageview_core::{Media, PRECISE_ZOOM_RATE, WHEEL_ZOOM_RATE};
 use objc2::rc::{Allocated, Retained};
@@ -25,6 +25,7 @@ use objc2::rc::{Allocated, Retained};
 use objc2::runtime::Sel;
 use objc2::runtime::{AnyObject as Object, Bool};
 use objc2::{class, define_class, msg_send, sel};
+use objc2_core_foundation::{CGPoint, CGRect, CGSize};
 
 use super::headers::*;
 use super::layers::Layers;
@@ -44,7 +45,7 @@ define_class!(
 
     impl ScrollView {
         #[unsafe(method(hitTest:))]
-        fn _hit_test(&self, point: Point) -> *mut Object {
+        fn _hit_test(&self, point: CGPoint) -> *mut Object {
             // SAFETY: NSScrollView implements `hitTest:` and keeps its clip and document views.
             unsafe {
                 let hit: *mut Object = msg_send![super(self), hitTest: point];
@@ -156,7 +157,7 @@ define_class!(
         }
 
         #[unsafe(method(setFrameSize:))]
-        fn _set_frame_size(&self, size: Size) {
+        fn _set_frame_size(&self, size: CGSize) {
             // SAFETY: NSView implements `setFrameSize:` with this argument type.
             unsafe {
                 let _: () = msg_send![super(self), setFrameSize: size];
@@ -275,7 +276,7 @@ define_class!(
                 } else {
                     return;
                 };
-                let bounds: Rect = msg_send![self, bounds];
+                let bounds: CGRect = msg_send![self, bounds];
                 let _: () = msg_send![self, addCursorRect: bounds, cursor: cursor];
             }
         }
@@ -374,7 +375,7 @@ define_class!(
 
 impl View {
     /// Creates a view that shows the media zoomed to fit `frame`, or nothing while it loads.
-    pub(super) fn new(frame: Rect, media: Option<Media>) -> Retained<Self> {
+    pub(super) fn new(frame: CGRect, media: Option<Media>) -> Retained<Self> {
         // SAFETY: All objects are valid AppKit instances, the view retains the layers and the
         // scroll view above them as its subviews and observes its clip view until `stop`.
         unsafe {
@@ -440,7 +441,7 @@ impl View {
     }
 
     // The visible part of the document.
-    fn clip_bounds(&self) -> Rect {
+    fn clip_bounds(&self) -> CGRect {
         // SAFETY: The scroll view keeps its clip view.
         unsafe {
             let clip: *mut Object = msg_send![&*self.ivars().scroll_view, contentView];
@@ -461,7 +462,7 @@ impl View {
         // SAFETY: The scroll view keeps its clip and document views, scrolling posts the bounds
         // change that the viewport follows.
         unsafe {
-            let size = Size {
+            let size = CGSize {
                 width: bars[0].length,
                 height: bars[1].length,
             };
@@ -470,7 +471,7 @@ impl View {
             let _: () = msg_send![&*ivars.document, setFrameSize: size];
             let bars = Axis::BOTH.map(|axis| ivars.viewport.borrow().scroll_bar(axis));
             let clip: *mut Object = msg_send![&*ivars.scroll_view, contentView];
-            let origin = Point {
+            let origin = CGPoint {
                 x: bars[0].position,
                 y: bars[1].position,
             };
@@ -490,7 +491,7 @@ impl View {
         let ivars = self.ivars();
         let viewport = ivars.viewport.borrow();
         // SAFETY: The view is a live NSView.
-        let bounds: Rect = unsafe { msg_send![self, bounds] };
+        let bounds: CGRect = unsafe { msg_send![self, bounds] };
         ivars.layers.show(
             &viewport,
             bounds.size,
@@ -507,8 +508,8 @@ impl View {
     // The position of a mouse event in the view.
     fn pointer(&self, event: *mut Object) -> (f64, f64) {
         // SAFETY: AppKit passes a valid NSEvent and the view converts from window coordinates.
-        let point: Point = unsafe {
-            let location: Point = msg_send![event, locationInWindow];
+        let point: CGPoint = unsafe {
+            let location: CGPoint = msg_send![event, locationInWindow];
             msg_send![self, convertPoint: location, fromView: null_mut::<Object>()]
         };
         (point.x, point.y)
@@ -574,7 +575,7 @@ impl View {
     /// The longest side of the view in device pixels.
     pub(super) fn longest_pixels(&self) -> u32 {
         // SAFETY: The view is a live NSView.
-        let bounds: Rect = unsafe { msg_send![self, bounds] };
+        let bounds: CGRect = unsafe { msg_send![self, bounds] };
         (bounds.size.width.max(bounds.size.height) * backing_scale(self)).ceil() as u32
     }
 
@@ -645,10 +646,10 @@ impl View {
     }
 }
 
-pub(super) const fn rect(x: f64, y: f64, width: f64, height: f64) -> Rect {
-    Rect {
-        origin: Point { x, y },
-        size: Size { width, height },
+pub(super) const fn rect(x: f64, y: f64, width: f64, height: f64) -> CGRect {
+    CGRect {
+        origin: CGPoint { x, y },
+        size: CGSize { width, height },
     }
 }
 

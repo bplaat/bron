@@ -11,6 +11,7 @@ use std::rc::Rc;
 use objc2::rc::{Allocated, Retained};
 use objc2::runtime::{AnyObject as Object, Bool};
 use objc2::{class, define_class, msg_send};
+use objc2_core_foundation::{CFString, CGRect, CGSize};
 
 use super::content::ContentView;
 use super::event_loop::{send_event, theme_from_traits};
@@ -229,7 +230,7 @@ impl PlatformWindow {
         let _: () = unsafe { msg_send![&controller, setView:&*content] };
         let view: *mut Object = content.as_ptr().cast();
         unsafe {
-            let _: () = msg_send![&controller, setTitle:&*NSString::new(&builder.title)];
+            let _: () = msg_send![&controller, setTitle:&*CFString::from_str(&builder.title)];
             if let Some(color) = builder.background_color {
                 let _: () = msg_send![view, setBackgroundColor:ui_color(color)];
             }
@@ -265,7 +266,8 @@ impl crate::WindowInterface for PlatformWindow {
     }
 
     fn set_title(&mut self, title: impl AsRef<str>) {
-        let _: () = unsafe { msg_send![&self.0.controller, setTitle:&*NSString::new(title)] };
+        let _: () =
+            unsafe { msg_send![&self.0.controller, setTitle:&*CFString::from_str(title.as_ref())] };
     }
 
     fn position(&self) -> LogicalPoint {

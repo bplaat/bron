@@ -15,6 +15,7 @@ use bwindow::ffi::register_dragged_types;
 use objc2::rc::{Allocated, Retained};
 use objc2::runtime::{AnyObject as Object, Bool};
 use objc2::{class, define_class, msg_send};
+use objc2_core_foundation::{CFRetained, CFString, CGRect, cfstr};
 
 #[cfg(all(target_os = "macos", feature = "file_drop"))]
 use super::file_drop::droppable_webview_class;
@@ -22,16 +23,16 @@ use super::headers::*;
 use crate::{InjectionTime, TrustedUrl, WebviewBuilder, WebviewEvent, is_external_url};
 
 fn title_key_path() -> *mut Object {
-    ns_string!("title")
+    cfstr!("title").cast()
 }
 
 fn ipc_handler_name() -> *mut Object {
-    ns_string!("ipc")
+    cfstr!("ipc").cast()
 }
 
 #[cfg(feature = "log")]
 fn console_handler_name() -> *mut Object {
-    ns_string!("console")
+    cfstr!("console").cast()
 }
 
 struct WebviewDelegateIvars {
@@ -94,7 +95,7 @@ impl WebviewDelegate {
     }
 
     fn observe_value(&self, key_path: &Object, change: *mut Object) {
-        let key_path: NSString = unsafe { msg_send![key_path, copy] };
+        let key_path: CFRetained<CFString> = unsafe { msg_send![key_path, copy] };
         if key_path.to_string() == "title" {
             // A page without a title reports NSNull
             let title: *mut Object =
@@ -122,7 +123,7 @@ impl WebviewDelegate {
     }
 
     fn did_receive_script_message(&self, message: *mut Object) {
-        let name: NSString = unsafe { msg_send![message, name] };
+        let name: CFRetained<CFString> = unsafe { msg_send![message, name] };
         let name = name.to_string();
         // Pages can post any value, the scripts only post strings.
         let Some(body) = string_value(unsafe { msg_send![message, body] }) else {
@@ -257,7 +258,7 @@ impl PlatformWebview {
 
             #[cfg(feature = "custom_protocol")]
             for custom_protocol in builder.custom_protocols {
-                let url_scheme = NSString::new(&custom_protocol.scheme);
+                let url_scheme = CFString::from_str(&custom_protocol.scheme);
                 let delegate: Allocated<CustomProtocolDelegate> =
                     msg_send![CustomProtocolDelegate::class(), alloc];
                 let delegate: Retained<CustomProtocolDelegate> = msg_send![
@@ -307,7 +308,7 @@ impl PlatformWebview {
             #[cfg(target_os = "ios")]
             let device = {
                 let device: *mut Object = msg_send![class!(UIDevice), currentDevice];
-                let model: NSString = msg_send![device, model];
+                let model: CFRetained<CFString> = msg_send![device, model];
                 model.to_string()
             };
             #[cfg(target_os = "macos")]
@@ -317,11 +318,11 @@ impl PlatformWebview {
                 std::env::consts::ARCH,
                 env!("CARGO_PKG_VERSION"),
             );
-            let _: () = msg_send![&webview, setCustomUserAgent:&*NSString::new(&useragent)];
+            let _: () = msg_send![&webview, setCustomUserAgent:&*CFString::from_str(&useragent)];
             let _: () = msg_send![
                 &webview,
                 addObserver:webview_delegate.as_ptr(),
-                forKeyPath:ns_string!("title"),
+                forKeyPath:cfstr!("title"),
                 options:NS_KEY_VALUE_OBSERVING_OPTION_NEW,
                 context:null::<c_void>()
             ];
@@ -330,7 +331,7 @@ impl PlatformWebview {
             }
             if let Some(html) = builder.should_load_html {
                 self.0.trusted_url.set(TrustedUrl::HTML_URL);
-                let _: *mut Object = msg_send![&webview, loadHTMLString:&*NSString::new(html), baseURL:null::<Object>()];
+                let _: *mut Object = msg_send![&webview, loadHTMLString:&*CFString::from_str(&html), baseURL:null::<Object>()];
             }
             // isInspectable is available since iOS 16.4
             #[cfg(target_os = "ios")]
@@ -348,7 +349,7 @@ impl PlatformWebview {
                     msg_send![webview_configuration, preferences];
                 let ns_bool_yes: *mut Object =
                     msg_send![class!(NSNumber), numberWithBool:Bool::YES];
-                let _: () = msg_send![webview_preferences, setValue:ns_bool_yes, forKey:ns_string!("developerExtrasEnabled")];
+                let _: () = msg_send![webview_preferences, setValue:ns_bool_yes, forKey:cfstr!("developerExtrasEnabled")];
             }
             webview
         };
@@ -362,13 +363,13 @@ impl PlatformWebview {
                 msg_send![webview_configuration, userContentController];
             let user_script: Allocated<Object> = msg_send![class!(WKUserScript), alloc];
             let user_script: Retained<Object> = msg_send![user_script,
-                    initWithSource:&*NSString::new(script),
+                    initWithSource:&*CFString::from_str(script),
                     injectionTime:WK_USER_SCRIPT_INJECTION_TIME_AT_DOCUMENT_START,
                     forMainFrameOnly:Bool::YES];
             let _: () = msg_send![user_content_controller, addUserScript:user_script.as_ptr()];
-            let _: () = msg_send![user_content_controller, addScriptMessageHandler:webview_delegate.as_ptr(), name:ns_string!("ipc")];
+            let _: () = msg_send![user_content_controller, addScriptMessageHandler:webview_delegate.as_ptr(), name:cfstr!("ipc")];
             #[cfg(feature = "log")]
-            let _: () = msg_send![user_content_controller, addScriptMessageHandler:webview_delegate.as_ptr(), name:ns_string!("console")];
+            let _: () = msg_send![user_content_controller, addScriptMessageHandler:webview_delegate.as_ptr(), name:cfstr!("console")];
         }
 
         let content = webview.clone();
@@ -388,7 +389,7 @@ impl PlatformWebview {
 /// NSURL to load.
 unsafe fn load_request(webview: &Object, trusted_url: &TrustedUrl, url: &str) {
     unsafe {
-        let ns_url: *mut Object = msg_send![class!(NSURL), URLWithString:&*NSString::new(url)];
+        let ns_url: *mut Object = msg_send![class!(NSURL), URLWithString:&*CFString::from_str(url)];
         if ns_url.is_null() {
             return;
         }
@@ -419,7 +420,7 @@ impl crate::WebviewInterface for PlatformWebview {
         }
         self.0.trusted_url.set(TrustedUrl::HTML_URL);
         unsafe {
-            msg_send![self.webview(), loadHTMLString:&*NSString::new(html), baseURL:null::<c_void>()]
+            msg_send![self.webview(), loadHTMLString:&*CFString::from_str(html.as_ref()), baseURL:null::<c_void>()]
         }
     }
 
@@ -429,7 +430,7 @@ impl crate::WebviewInterface for PlatformWebview {
         }
         let script = script.as_ref();
         let _: () = unsafe {
-            msg_send![self.webview(), evaluateJavaScript:&*NSString::new(script), completionHandler:null::<Object>()]
+            msg_send![self.webview(), evaluateJavaScript:&*CFString::from_str(script), completionHandler:null::<Object>()]
         };
     }
 
@@ -444,7 +445,7 @@ impl crate::WebviewInterface for PlatformWebview {
                 msg_send![webview_configuration, userContentController];
             let user_script: Allocated<Object> = msg_send![class!(WKUserScript), alloc];
             let user_script: Retained<Object> = msg_send![user_script,
-                    initWithSource:&*NSString::new(script),
+                    initWithSource:&*CFString::from_str(script),
                     injectionTime: match injection_time {
                         InjectionTime::DocumentStart => WK_USER_SCRIPT_INJECTION_TIME_AT_DOCUMENT_START,
                         InjectionTime::DocumentLoaded => WK_USER_SCRIPT_INJECTION_TIME_AT_DOCUMENT_END,
@@ -471,7 +472,7 @@ fn set_transparent_background(webview: &Object) {
         #[cfg(target_os = "macos")]
         {
             let value: *mut Object = msg_send![class!(NSNumber), numberWithBool:Bool::NO];
-            let _: () = msg_send![webview, setValue:value, forKey:ns_string!("drawsBackground")];
+            let _: () = msg_send![webview, setValue:value, forKey:cfstr!("drawsBackground")];
         }
         #[cfg(target_os = "ios")]
         {
@@ -494,7 +495,7 @@ fn string_value(object: *mut Object) -> Option<String> {
     if !is_string.as_bool() {
         return None;
     }
-    let string: NSString = unsafe { msg_send![object, copy] };
+    let string: CFRetained<CFString> = unsafe { msg_send![object, copy] };
     Some(string.to_string())
 }
 
@@ -502,7 +503,7 @@ fn url_string(url: *mut Object) -> Option<String> {
     if url.is_null() {
         return None;
     }
-    let url: NSString = unsafe { msg_send![url, absoluteString] };
+    let url: CFRetained<CFString> = unsafe { msg_send![url, absoluteString] };
     Some(url.to_string())
 }
 
@@ -565,7 +566,7 @@ impl CustomProtocolDelegate {
             unsafe {
                 let error: *mut Object = msg_send![
                     class!(NSError),
-                    errorWithDomain:&*NSString::new("NSURLErrorDomain"),
+                    errorWithDomain:&*CFString::from_str("NSURLErrorDomain"),
                     code:-1000_isize,
                     userInfo:null_mut::<Object>()
                 ];
@@ -587,10 +588,10 @@ impl CustomProtocolDelegate {
 fn ns_request_to_http_request(ns_request: *mut Object) -> Option<small_http::Request> {
     use std::str::FromStr;
 
-    let method: NSString = unsafe { msg_send![ns_request, HTTPMethod] };
+    let method: CFRetained<CFString> = unsafe { msg_send![ns_request, HTTPMethod] };
     let method = method.to_string();
     let url: *mut Object = unsafe { msg_send![ns_request, URL] };
-    let url: NSString = unsafe { msg_send![url, absoluteString] };
+    let url: CFRetained<CFString> = unsafe { msg_send![url, absoluteString] };
     let mut req = small_http::Request {
         method: small_http::Method::from_str(&method).unwrap_or(small_http::Method::Get),
         url: url.to_string().parse().ok()?,
@@ -601,8 +602,8 @@ fn ns_request_to_http_request(ns_request: *mut Object) -> Option<small_http::Req
     let keys: *mut Object = unsafe { msg_send![headers, allKeys] };
     let count: usize = unsafe { msg_send![keys, count] };
     for i in 0..count {
-        let key: NSString = unsafe { msg_send![keys, objectAtIndex:i] };
-        let value: NSString = unsafe { msg_send![headers, objectForKey:&*key] };
+        let key: CFRetained<CFString> = unsafe { msg_send![keys, objectAtIndex:i] };
+        let value: CFRetained<CFString> = unsafe { msg_send![headers, objectForKey:&*key] };
         req = req.header(key.to_string(), value.to_string());
     }
 
@@ -632,12 +633,11 @@ fn http_response_to_ns_response(
 ) -> (Retained<Object>, Retained<Object>) {
     let ns_response: Retained<Object> = unsafe {
         let url: *mut Object =
-            msg_send![class!(NSURL), URLWithString:&*NSString::new(req.url.to_string())];
+            msg_send![class!(NSURL), URLWithString:&*CFString::from_str(&req.url.to_string())];
 
         let headers: *mut Object = msg_send![class!(NSMutableDictionary), dictionary];
         for (key, value) in &res.headers {
-            let _: () =
-                msg_send![headers, setObject:&*NSString::new(value), forKey:&*NSString::new(key)];
+            let _: () = msg_send![headers, setObject:&*CFString::from_str(value), forKey:&*CFString::from_str(key)];
         }
 
         let ns_response: Allocated<Object> = msg_send![class!(NSHTTPURLResponse), alloc];
@@ -645,7 +645,7 @@ fn http_response_to_ns_response(
             ns_response,
             initWithURL:url,
             statusCode:res.status as i64,
-            HTTPVersion:&*NSString::new(req.version.to_string()),
+            HTTPVersion:&*CFString::from_str(&req.version.to_string()),
             headerFields:headers
         ];
         ns_response
@@ -666,9 +666,9 @@ mod tests {
     #[test]
     fn only_strings_have_a_string_value() {
         autoreleasepool(|_| unsafe {
-            let string = NSString::new("title");
+            let string = CFString::from_str("title");
             assert_eq!(
-                string_value((&*string as *const Object).cast_mut()),
+                string_value(CFRetained::as_ptr(&string).as_ptr().cast()),
                 Some("title".to_owned())
             );
             let null: *mut Object = msg_send![class!(NSNull), null];

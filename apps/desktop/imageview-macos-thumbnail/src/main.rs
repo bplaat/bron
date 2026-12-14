@@ -16,11 +16,12 @@ use bcanvas::Color;
 use block2::{Block, RcBlock};
 use imageview_core::MediaRenderer;
 use imageview_core::macos::{
-    Point, Size, dispatch_async, draw_bottom_up, extension_main, load_media, make_error, ns_string,
+    dispatch_async, draw_bottom_up, extension_main, load_media, make_error,
 };
 use objc2::rc::Retained;
 use objc2::runtime::AnyObject as Object;
 use objc2::{class, define_class, msg_send};
+use objc2_core_foundation::{CGPoint, CGSize, cfstr};
 
 mod headers;
 
@@ -66,7 +67,7 @@ impl ThumbnailCompletion {
 
 fn provide_thumbnail(request: *mut Object, completion: &Block<dyn Fn(*mut Object, *mut Object)>) {
     // SAFETY: Quick Look supplies a valid request with a file URL and size constraints.
-    let (url, minimum_size, maximum_size, scale): (*mut Object, Size, Size, f64) = unsafe {
+    let (url, minimum_size, maximum_size, scale): (*mut Object, CGSize, CGSize, f64) = unsafe {
         (
             msg_send![request, fileURL],
             msg_send![request, minimumSize],
@@ -88,7 +89,7 @@ fn provide_thumbnail(request: *mut Object, completion: &Block<dyn Fn(*mut Object
             Err(description) => {
                 // SAFETY: Foundation error creation is safe on this worker queue.
                 let error = unsafe {
-                    make_error(ns_string!("nl.bplaat.ImageView.Thumbnail"), &description)
+                    make_error(cfstr!("nl.bplaat.ImageView.Thumbnail").cast(), &description)
                 };
                 completion.call(null_mut(), error);
                 return;
@@ -96,11 +97,11 @@ fn provide_thumbnail(request: *mut Object, completion: &Block<dyn Fn(*mut Object
         };
 
         let (width, height) = media.size();
-        let media_size = Size { width, height };
+        let media_size = CGSize { width, height };
         let context_size = thumbnail_context_size(media_size, minimum_size, maximum_size);
         let drawing_size = scaled(context_size, scale);
         let fitted_size = scaled(aspect_fit(media_size, context_size), scale);
-        let fitted_origin = Point {
+        let fitted_origin = CGPoint {
             x: (drawing_size.width - fitted_size.width) / 2.0,
             y: (drawing_size.height - fitted_size.height) / 2.0,
         };
@@ -149,28 +150,28 @@ fn provide_thumbnail(request: *mut Object, completion: &Block<dyn Fn(*mut Object
 }
 
 // Returns a Quick Look context size clamped to its accepted range.
-fn thumbnail_context_size(image: Size, minimum: Size, maximum: Size) -> Size {
+fn thumbnail_context_size(image: CGSize, minimum: CGSize, maximum: CGSize) -> CGSize {
     let fitted = aspect_fit(image, maximum);
-    Size {
+    CGSize {
         width: fitted.width.max(minimum.width).min(maximum.width),
         height: fitted.height.max(minimum.height).min(maximum.height),
     }
 }
 
 // Returns `image` fitted inside `bounds`, or `bounds` when the image has no size.
-fn aspect_fit(image: Size, bounds: Size) -> Size {
+fn aspect_fit(image: CGSize, bounds: CGSize) -> CGSize {
     if image.width <= 0.0 || image.height <= 0.0 {
         return bounds;
     }
     let scale = (bounds.width / image.width).min(bounds.height / image.height);
-    Size {
+    CGSize {
         width: image.width * scale,
         height: image.height * scale,
     }
 }
 
-fn scaled(size: Size, scale: f64) -> Size {
-    Size {
+fn scaled(size: CGSize, scale: f64) -> CGSize {
+    CGSize {
         width: size.width * scale,
         height: size.height * scale,
     }
@@ -189,15 +190,15 @@ mod tests {
     #[test]
     fn thumbnail_context_uses_the_image_aspect_ratio() {
         let size = thumbnail_context_size(
-            Size {
+            CGSize {
                 width: 400.0,
                 height: 200.0,
             },
-            Size {
+            CGSize {
                 width: 0.0,
                 height: 0.0,
             },
-            Size {
+            CGSize {
                 width: 100.0,
                 height: 100.0,
             },
@@ -209,15 +210,15 @@ mod tests {
     #[test]
     fn thumbnail_context_honors_the_minimum_without_exceeding_the_maximum() {
         let size = thumbnail_context_size(
-            Size {
+            CGSize {
                 width: 1000.0,
                 height: 10.0,
             },
-            Size {
+            CGSize {
                 width: 32.0,
                 height: 32.0,
             },
-            Size {
+            CGSize {
                 width: 256.0,
                 height: 256.0,
             },
@@ -228,12 +229,12 @@ mod tests {
 
     #[test]
     fn media_without_a_size_keeps_the_requested_bounds() {
-        let bounds = Size {
+        let bounds = CGSize {
             width: 128.0,
             height: 96.0,
         };
         let size = aspect_fit(
-            Size {
+            CGSize {
                 width: 0.0,
                 height: 0.0,
             },

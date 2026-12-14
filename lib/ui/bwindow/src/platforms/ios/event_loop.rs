@@ -11,8 +11,8 @@ use std::sync::Arc;
 use objc2::rc::{Allocated, Retained, autoreleasepool};
 use objc2::runtime::{AnyClass, AnyObject as Object, Bool};
 use objc2::{class, define_class, msg_send, sel};
+use objc2_core_foundation::{CFRetained, CFString, CGRect};
 
-use super::headers::*;
 use crate::mailbox::{Mailbox, Message};
 use crate::{EventLoopBuilder, LogicalPoint, LogicalSize, NativeEvent as Event, Theme};
 
@@ -22,7 +22,7 @@ unsafe extern "C" {
         argc: c_int,
         argv: *mut *mut c_char,
         principal_class_name: *mut Object,
-        delegate_class_name: &Object,
+        delegate_class_name: &CFString,
     ) -> c_int;
 }
 
@@ -146,7 +146,7 @@ impl crate::EventLoopInterface for PlatformEventLoop {
             let protocol = objc2::ffi::objc_getProtocol(c"UIWindowSceneDelegate".as_ptr());
             objc2::ffi::class_addProtocol(SceneDelegate::class().cast::<AnyClass>(), protocol);
         }
-        let delegate_class_name = NSString::new("AppDelegate");
+        let delegate_class_name = CFString::from_str("AppDelegate");
         autoreleasepool(|_| unsafe {
             UIApplicationMain(0, null_mut(), null_mut(), &delegate_class_name)
         })
@@ -227,7 +227,7 @@ impl PlatformMonitor {
 impl crate::MonitorInterface for PlatformMonitor {
     fn name(&self) -> String {
         let device: *mut Object = unsafe { msg_send![class!(UIDevice), currentDevice] };
-        let name: NSString = unsafe { msg_send![device, model] };
+        let name: CFRetained<CFString> = unsafe { msg_send![device, model] };
         name.to_string()
     }
 
@@ -252,7 +252,8 @@ impl crate::MonitorInterface for PlatformMonitor {
 
 // MARK: Open URL
 pub(crate) fn open_url(url: &str) {
-    let url: *mut Object = unsafe { msg_send![class!(NSURL), URLWithString:&*NSString::new(url)] };
+    let url: *mut Object =
+        unsafe { msg_send![class!(NSURL), URLWithString:&*CFString::from_str(url)] };
     if !url.is_null() {
         let application: *mut Object =
             unsafe { msg_send![class!(UIApplication), sharedApplication] };

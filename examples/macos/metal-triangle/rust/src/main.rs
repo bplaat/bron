@@ -12,6 +12,7 @@ use std::ptr::{null, null_mut};
 use objc2::rc::{Allocated, Retained, autoreleasepool};
 use objc2::runtime::{AnyObject as Object, Bool};
 use objc2::{class, define_class, msg_send, sel};
+use objc2_core_foundation::{CGPoint, CGRect, CGSize, cfstr};
 
 use crate::headers::{
     MTL_PIXEL_FORMAT_BGRA8_UNORM, MTL_PRIMITIVE_TYPE_TRIANGLE, MTLClearColor,
@@ -19,7 +20,7 @@ use crate::headers::{
     NS_BACKING_STORE_BUFFERED, NS_VIEW_HEIGHT_SIZABLE, NS_VIEW_WIDTH_SIZABLE,
     NS_WINDOW_STYLE_MASK_CLOSABLE, NS_WINDOW_STYLE_MASK_MINIATURIZABLE,
     NS_WINDOW_STYLE_MASK_RESIZABLE, NS_WINDOW_STYLE_MASK_TITLED, NSApp, NSAppearanceNameDarkAqua,
-    NSPoint, NSRect, NSSize, dispatch_data_create, ns_string,
+    dispatch_data_create,
 };
 
 mod headers;
@@ -74,7 +75,7 @@ define_class!(
         }
 
         #[unsafe(method(mtkView:drawableSizeWillChange:))]
-        fn _drawable_size_will_change(&self, view: &Object, size: NSSize) {
+        fn _drawable_size_will_change(&self, view: &Object, size: CGSize) {
             self.drawable_size_will_change(view, size);
         }
 
@@ -110,9 +111,9 @@ impl Renderer {
 
             let descriptor: Retained<Object> = msg_send![class!(MTLRenderPipelineDescriptor), new];
             let vertex_function: Option<Retained<Object>> =
-                msg_send![&library, newFunctionWithName:ns_string!("vertex_main")];
+                msg_send![&library, newFunctionWithName:cfstr!("vertex_main")];
             let fragment_function: Option<Retained<Object>> =
-                msg_send![&library, newFunctionWithName:ns_string!("fragment_main")];
+                msg_send![&library, newFunctionWithName:cfstr!("fragment_main")];
             let (Some(vertex_function), Some(fragment_function)) =
                 (vertex_function, fragment_function)
             else {
@@ -155,7 +156,7 @@ impl Renderer {
         }
     }
 
-    fn drawable_size_will_change(&self, _view: &Object, _size: NSSize) {}
+    fn drawable_size_will_change(&self, _view: &Object, _size: CGSize) {}
 
     fn draw(&self, view: &Object) {
         unsafe {
@@ -174,14 +175,14 @@ impl Renderer {
             let Some(command_buffer) = command_buffer else {
                 return;
             };
-            let _: () = msg_send![&command_buffer, setLabel:ns_string!("Rainbow Triangle")];
+            let _: () = msg_send![&command_buffer, setLabel:cfstr!("Rainbow Triangle")];
 
             let encoder: Option<Retained<Object>> = msg_send![&command_buffer,
                 renderCommandEncoderWithDescriptor:&*render_pass];
             let Some(encoder) = encoder else {
                 return;
             };
-            let _: () = msg_send![&encoder, setLabel:ns_string!("Triangle Render Pass")];
+            let _: () = msg_send![&encoder, setLabel:cfstr!("Triangle Render Pass")];
             let _: () = msg_send![&encoder, setRenderPipelineState:&*state.pipeline_state];
             let _: () = msg_send![&encoder,
                 setVertexBytes:VERTICES.as_ptr().cast::<c_void>(),
@@ -246,19 +247,19 @@ impl AppDelegate {
             let _: () = msg_send![&app_menu_item, setSubmenu:&*app_menu];
             let quit_item: Allocated<Object> = msg_send![class!(NSMenuItem), alloc];
             let quit_item: Retained<Object> = msg_send![quit_item,
-                initWithTitle:ns_string!("Quit Triangle"),
+                initWithTitle:cfstr!("Quit Triangle"),
                 action:sel!(terminate:),
-                keyEquivalent:ns_string!("q")];
+                keyEquivalent:cfstr!("q")];
             let _: () = msg_send![&app_menu, addItem:&*quit_item];
 
             let window: Allocated<Object> = msg_send![class!(NSWindow), alloc];
             let window: Retained<Object> = msg_send![window,
-                initWithContentRect:NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(1024.0, 768.0)),
+                initWithContentRect:CGRect::new(CGPoint::new(0.0, 0.0), CGSize::new(1024.0, 768.0)),
                 styleMask:NS_WINDOW_STYLE_MASK_TITLED | NS_WINDOW_STYLE_MASK_CLOSABLE | NS_WINDOW_STYLE_MASK_MINIATURIZABLE | NS_WINDOW_STYLE_MASK_RESIZABLE,
                 backing:NS_BACKING_STORE_BUFFERED,
                 defer:Bool::NO];
             let _: () = msg_send![&window, setReleasedWhenClosed:Bool::NO];
-            let _: () = msg_send![&window, setTitle:ns_string!("Triangle")];
+            let _: () = msg_send![&window, setTitle:cfstr!("Triangle")];
             let appearance: Option<Retained<Object>> =
                 msg_send![class!(NSAppearance), appearanceNamed:NSAppearanceNameDarkAqua];
             if let Some(appearance) = appearance {
@@ -266,15 +267,15 @@ impl AppDelegate {
             }
             let screen: Option<Retained<Object>> = msg_send![&window, screen];
             if let Some(screen) = screen {
-                let screen_frame: NSRect = msg_send![&screen, frame];
-                let window_frame: NSRect = msg_send![&window, frame];
+                let screen_frame: CGRect = msg_send![&screen, frame];
+                let window_frame: CGRect = msg_send![&window, frame];
                 let window_x = (screen_frame.size.width - window_frame.size.width) / 2.0;
                 let window_y = (screen_frame.size.height - window_frame.size.height) / 2.0;
                 let centered_frame =
-                    NSRect::new(NSPoint::new(window_x, window_y), window_frame.size);
+                    CGRect::new(CGPoint::new(window_x, window_y), window_frame.size);
                 let _: () = msg_send![&window, setFrame:centered_frame, display:Bool::YES];
             }
-            let _: () = msg_send![&window, setMinSize:NSSize::new(480.0, 360.0)];
+            let _: () = msg_send![&window, setMinSize:CGSize::new(480.0, 360.0)];
 
             let device = Retained::from_raw(MTLCreateSystemDefaultDevice());
             let Some(device) = device else {
@@ -304,7 +305,7 @@ impl AppDelegate {
                 let _: () = msg_send![NSApp, terminate:null::<Object>()];
                 return;
             };
-            let bounds: NSRect = msg_send![&content_view, bounds];
+            let bounds: CGRect = msg_send![&content_view, bounds];
             let metal_view: Allocated<Object> = msg_send![class!(MTKView), alloc];
             let metal_view: Retained<Object> =
                 msg_send![metal_view, initWithFrame:bounds, device:&*device];

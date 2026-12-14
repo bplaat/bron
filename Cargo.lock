@@ -124,6 +124,7 @@ dependencies = [
  "jni",
  "ndk-context",
  "objc2",
+ "objc2-core-foundation",
  "wasm-bindgen",
  "web-sys",
  "web-time",
@@ -269,6 +270,7 @@ dependencies = [
  "mime_guess",
  "ndk-context",
  "objc2",
+ "objc2-core-foundation",
  "rust-embed",
  "serde",
  "serde_json",
@@ -287,6 +289,7 @@ dependencies = [
  "jni",
  "ndk-context",
  "objc2",
+ "objc2-core-foundation",
  "wasm-bindgen",
  "web-sys",
 ]
@@ -806,6 +809,7 @@ dependencies = [
  "image",
  "imageview-core",
  "objc2",
+ "objc2-core-foundation",
 ]
 
 [[package]]
@@ -816,6 +820,7 @@ dependencies = [
  "criterion",
  "image",
  "objc2",
+ "objc2-core-foundation",
  "vector",
 ]
 
@@ -826,6 +831,7 @@ dependencies = [
  "block2",
  "imageview-core",
  "objc2",
+ "objc2-core-foundation",
 ]
 
 [[package]]
@@ -836,6 +842,7 @@ dependencies = [
  "block2",
  "imageview-core",
  "objc2",
+ "objc2-core-foundation",
 ]
 
 [[package]]
@@ -1079,6 +1086,13 @@ name = "objc2"
 version = "0.6.5+patch"
 dependencies = [
  "objc2-proc-macros",
+]
+
+[[package]]
+name = "objc2-core-foundation"
+version = "0.3.2"
+dependencies = [
+ "objc2",
 ]
 
 [[package]]

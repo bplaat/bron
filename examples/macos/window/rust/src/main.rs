@@ -10,12 +10,13 @@ use std::ptr::null;
 use objc2::rc::{Allocated, Retained, autoreleasepool};
 use objc2::runtime::{AnyObject as Object, Bool};
 use objc2::{class, define_class, msg_send, sel};
+use objc2_core_foundation::{CGPoint, CGRect, CGSize, cfstr};
 
 use crate::headers::{
     NS_APPLICATION_ACTIVATION_POLICY_REGULAR, NS_BACKING_STORE_BUFFERED,
     NS_WINDOW_STYLE_MASK_CLOSABLE, NS_WINDOW_STYLE_MASK_MINIATURIZABLE,
     NS_WINDOW_STYLE_MASK_RESIZABLE, NS_WINDOW_STYLE_MASK_TITLED, NSApp, NSAppearanceNameDarkAqua,
-    NSFontAttributeName, NSForegroundColorAttributeName, NSPoint, NSRect, NSSize, ns_string,
+    NSFontAttributeName, NSForegroundColorAttributeName,
 };
 
 mod headers;
@@ -28,14 +29,14 @@ define_class!(
 
     impl CanvasView {
         #[unsafe(method(drawRect:))]
-        fn _draw_rect(&self, dirty_rect: NSRect) { self.draw_rect(dirty_rect); }
+        fn _draw_rect(&self, dirty_rect: CGRect) { self.draw_rect(dirty_rect); }
     }
 );
 
 impl CanvasView {
-    fn draw_rect(&self, _dirty_rect: NSRect) {
+    fn draw_rect(&self, _dirty_rect: CGRect) {
         unsafe {
-            let text = ns_string!("Hello macOS!");
+            let text = cfstr!("Hello macOS!");
 
             let font: Retained<Object> = msg_send![class!(NSFont), systemFontOfSize:48.0];
             let color: Retained<Object> = msg_send![class!(NSColor), whiteColor];
@@ -46,10 +47,10 @@ impl CanvasView {
                 forKeys:keys.as_ptr().cast::<std::ffi::c_void>(),
                 count:keys.len()];
 
-            let size: NSSize = msg_send![text, sizeWithAttributes:&*attributes];
-            let frame: NSRect = msg_send![self, frame];
-            let rect = NSRect::new(
-                NSPoint::new(
+            let size: CGSize = msg_send![text, sizeWithAttributes:&*attributes];
+            let frame: CGRect = msg_send![self, frame];
+            let rect = CGRect::new(
+                CGPoint::new(
                     (frame.size.width - size.width) / 2.0,
                     (frame.size.height - size.height) / 2.0,
                 ),
@@ -104,9 +105,9 @@ impl AppDelegate {
 
             let about_menu_item: Allocated<Object> = msg_send![class!(NSMenuItem), alloc];
             let about_menu_item: Retained<Object> = msg_send![about_menu_item,
-                initWithTitle:ns_string!("About BassieTest"),
+                initWithTitle:cfstr!("About BassieTest"),
                 action:sel!(openAbout:),
-                keyEquivalent:ns_string!("")];
+                keyEquivalent:cfstr!("")];
             let _: () = msg_send![&app_menu, addItem:&*about_menu_item];
 
             let separator_item: Retained<Object> = msg_send![class!(NSMenuItem), separatorItem];
@@ -114,20 +115,20 @@ impl AppDelegate {
 
             let quit_menu_item: Allocated<Object> = msg_send![class!(NSMenuItem), alloc];
             let quit_menu_item: Retained<Object> = msg_send![quit_menu_item,
-                initWithTitle:ns_string!("Quit BassieTest"),
+                initWithTitle:cfstr!("Quit BassieTest"),
                 action:sel!(terminate:),
-                keyEquivalent:ns_string!("q")];
+                keyEquivalent:cfstr!("q")];
             let _: () = msg_send![&app_menu, addItem:&*quit_menu_item];
 
             // Create window
             let window: Allocated<Object> = msg_send![class!(NSWindow), alloc];
             let window: Retained<Object> = msg_send![window,
-                initWithContentRect:NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(1024.0, 768.0)),
+                initWithContentRect:CGRect::new(CGPoint::new(0.0, 0.0), CGSize::new(1024.0, 768.0)),
                 styleMask:NS_WINDOW_STYLE_MASK_TITLED | NS_WINDOW_STYLE_MASK_CLOSABLE | NS_WINDOW_STYLE_MASK_MINIATURIZABLE | NS_WINDOW_STYLE_MASK_RESIZABLE,
                 backing:NS_BACKING_STORE_BUFFERED,
                 defer:Bool::NO];
             let _: () = msg_send![&window, setReleasedWhenClosed:Bool::NO];
-            let _: () = msg_send![&window, setTitle:ns_string!("BassieTest")];
+            let _: () = msg_send![&window, setTitle:cfstr!("BassieTest")];
             let _: () = msg_send![&window, setTitlebarAppearsTransparent:Bool::YES];
             let appearance: Option<Retained<Object>> =
                 msg_send![class!(NSAppearance), appearanceNamed:NSAppearanceNameDarkAqua];
@@ -136,16 +137,16 @@ impl AppDelegate {
             }
             let screen: Option<Retained<Object>> = msg_send![&window, screen];
             if let Some(screen) = screen {
-                let screen_frame: NSRect = msg_send![&screen, frame];
-                let window_frame: NSRect = msg_send![&window, frame];
+                let screen_frame: CGRect = msg_send![&screen, frame];
+                let window_frame: CGRect = msg_send![&window, frame];
                 let window_x = (screen_frame.size.width - window_frame.size.width) / 2.0;
                 let window_y = (screen_frame.size.height - window_frame.size.height) / 2.0;
-                let _: () = msg_send![&window, setFrame:NSRect::new(NSPoint::new(window_x, window_y), window_frame.size), display:Bool::YES];
+                let _: () = msg_send![&window, setFrame:CGRect::new(CGPoint::new(window_x, window_y), window_frame.size), display:Bool::YES];
             }
-            let _: () = msg_send![&window, setMinSize:NSSize::new(320.0, 240.0)];
+            let _: () = msg_send![&window, setMinSize:CGSize::new(320.0, 240.0)];
             let background_color: Retained<Object> = msg_send![class!(NSColor), colorWithRed:(0x05 as f64) / 255.0, green:(0x44 as f64) / 255.0, blue:(0x5e as f64) / 255.0, alpha:1.0];
             let _: () = msg_send![&window, setBackgroundColor:&*background_color];
-            let _: Bool = msg_send![&window, setFrameAutosaveName:ns_string!("window")];
+            let _: Bool = msg_send![&window, setFrameAutosaveName:cfstr!("window")];
 
             // Create canvas
             let canvas_view: Retained<CanvasView> = msg_send![class!(CanvasView), new];

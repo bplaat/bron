@@ -14,11 +14,12 @@ use std::ptr::{NonNull, null, null_mut};
 use std::sync::Arc;
 
 use bcanvas::{CanvasRenderingContext2d, NativeContext, OffscreenCanvas};
-use imageview_core::macos::{NS_VIEW_HEIGHT_SIZABLE, NS_VIEW_WIDTH_SIZABLE, Point, Rect, Size};
+use imageview_core::macos::{NS_VIEW_HEIGHT_SIZABLE, NS_VIEW_WIDTH_SIZABLE};
 use imageview_core::{CheckerTiles, Media, Raster};
 use objc2::rc::{Allocated, Retained};
 use objc2::runtime::{AnyObject as Object, Bool};
 use objc2::{class, define_class, msg_send};
+use objc2_core_foundation::{CGPoint, CGRect, CGSize};
 
 use super::headers::*;
 use super::view::rect;
@@ -36,7 +37,7 @@ define_class!(
 
     impl Host {
         #[unsafe(method(hitTest:))]
-        const fn _hit_test(&self, _: Point) -> *mut Object {
+        const fn _hit_test(&self, _: CGPoint) -> *mut Object {
             null_mut()
         }
     }
@@ -73,7 +74,7 @@ struct Drawing {
 
 impl Layers {
     /// Creates the host view and its layers, with a top left origin.
-    pub(super) fn new(frame: Rect) -> Self {
+    pub(super) fn new(frame: CGRect) -> Self {
         // SAFETY: All objects are valid instances, the host view retains its root layer, which
         // retains its sublayers.
         unsafe {
@@ -119,7 +120,7 @@ impl Layers {
     pub(super) fn show(
         &self,
         viewport: &Viewport,
-        size: Size,
+        size: CGSize,
         scale: f64,
         dark: bool,
         settled: bool,
@@ -251,7 +252,7 @@ impl State {
         &mut self,
         vector: &Arc<OffscreenCanvas>,
         viewport: &Viewport,
-        size: Size,
+        size: CGSize,
         scale: f64,
         stale: bool,
     ) {
@@ -405,13 +406,13 @@ mod tests {
 
     use super::*;
 
-    const SIZE: Size = Size {
+    const SIZE: CGSize = CGSize {
         width: 400.0,
         height: 300.0,
     };
 
     // The contents image of a layer and its pixel width, with the frame of the layer.
-    fn shown(layer: &Object) -> (usize, Rect) {
+    fn shown(layer: &Object) -> (usize, CGRect) {
         // SAFETY: The layer is live and its contents is nil or an image.
         unsafe {
             let contents: *mut Object = msg_send![layer, contents];
@@ -464,7 +465,7 @@ mod tests {
                 }],
                 loop_count: LoopCount::Finite(1),
             });
-            let size = Size {
+            let size = CGSize {
                 width: 20.0,
                 height: 40.0,
             };
@@ -481,7 +482,7 @@ mod tests {
             assert_eq!(pixels[(35 * 20 + 10) * 4..][..4], [255, 0, 0, 255]);
 
             // The tile right below the middle has the alternate color, like the drawn one.
-            let size = Size {
+            let size = CGSize {
                 width: 48.0,
                 height: 48.0,
             };

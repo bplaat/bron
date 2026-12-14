@@ -5,8 +5,9 @@
  */
 
 use std::ffi::c_void;
-use std::ptr::{NonNull, null};
 use std::sync::OnceLock;
+
+use objc2_core_foundation::{CGPoint, CGRect};
 
 pub(super) type CGContextRef = *mut c_void;
 pub(super) type CFTypeRef = *const c_void;
@@ -14,50 +15,9 @@ pub(super) type CFStringRef = *const c_void;
 pub(super) type CFDictionaryRef = *const c_void;
 pub(super) type CTFontRef = *const c_void;
 
-pub(super) const K_CF_STRING_ENCODING_UTF8: u32 = 0x0800_0100;
 pub(super) const K_CF_COMPARE_CASE_INSENSITIVE: usize = 1;
 pub(super) const K_CT_FONT_UI_FONT_SYSTEM: u32 = 2;
 pub(super) const K_CT_FONT_BOLD_TRAIT: u32 = 1 << 1;
-
-#[derive(Clone, Copy)]
-#[repr(C)]
-pub(super) struct CGPoint {
-    pub(super) x: f64,
-    pub(super) y: f64,
-}
-
-#[derive(Clone, Copy)]
-#[repr(C)]
-pub(super) struct CGSize {
-    pub(super) width: f64,
-    pub(super) height: f64,
-}
-
-#[derive(Clone, Copy)]
-#[repr(C)]
-pub(super) struct CGRect {
-    pub(super) origin: CGPoint,
-    pub(super) size: CGSize,
-}
-
-// Window views pass the geometry through Objective-C messages.
-#[cfg(feature = "window")]
-mod encode {
-    use objc2::{Encode, Encoding};
-
-    use super::{CGPoint, CGRect, CGSize};
-
-    unsafe impl Encode for CGPoint {
-        const ENCODING: Encoding = Encoding::Struct("CGPoint", &[f64::ENCODING, f64::ENCODING]);
-    }
-    unsafe impl Encode for CGSize {
-        const ENCODING: Encoding = Encoding::Struct("CGSize", &[f64::ENCODING, f64::ENCODING]);
-    }
-    unsafe impl Encode for CGRect {
-        const ENCODING: Encoding =
-            Encoding::Struct("CGRect", &[CGPoint::ENCODING, CGSize::ENCODING]);
-    }
-}
 
 #[link(name = "CoreGraphics", kind = "framework")]
 unsafe extern "C" {
@@ -254,14 +214,6 @@ unsafe extern "C" {
     pub(super) static kCFBooleanTrue: CFTypeRef;
     pub(super) static kCFTypeDictionaryKeyCallBacks: c_void;
     pub(super) static kCFTypeDictionaryValueCallBacks: c_void;
-    pub(super) fn CFRelease(object: CFTypeRef);
-    pub(super) fn CFStringCreateWithBytes(
-        allocator: *const c_void,
-        bytes: *const u8,
-        length: isize,
-        encoding: u32,
-        external_representation: bool,
-    ) -> CFStringRef;
     pub(super) fn CFStringCompare(a: CFStringRef, b: CFStringRef, options: usize) -> isize;
     pub(super) fn CFDictionaryCreate(
         allocator: *const c_void,
@@ -319,37 +271,4 @@ unsafe extern "C" {
     ) -> f64;
     pub(super) fn CTLineDraw(line: CFTypeRef, context: CGContextRef);
     pub(super) fn CTLineGetBoundsWithOptions(line: CFTypeRef, options: usize) -> CGRect;
-}
-
-/// An owned Core Foundation object, released on drop.
-pub(super) struct CFObject(NonNull<c_void>);
-
-impl CFObject {
-    /// Take ownership of a +1 reference from a Create or Copy function.
-    pub(super) unsafe fn from_create(object: CFTypeRef) -> Option<Self> {
-        NonNull::new(object.cast_mut()).map(Self)
-    }
-
-    pub(super) const fn as_ptr(&self) -> CFTypeRef {
-        self.0.as_ptr().cast_const()
-    }
-
-    pub(super) fn string(text: &str) -> Self {
-        unsafe {
-            Self::from_create(CFStringCreateWithBytes(
-                null(),
-                text.as_ptr(),
-                text.len() as isize,
-                K_CF_STRING_ENCODING_UTF8,
-                false,
-            ))
-        }
-        .expect("Could not create string")
-    }
-}
-
-impl Drop for CFObject {
-    fn drop(&mut self) {
-        unsafe { CFRelease(self.as_ptr()) };
-    }
 }

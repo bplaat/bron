@@ -15,6 +15,7 @@ use std::ptr::null_mut;
 use objc2::rc::{Allocated, Retained};
 use objc2::runtime::{AnyObject as Object, Bool};
 use objc2::{class, define_class, msg_send, sel};
+use objc2_core_foundation::CGPoint;
 
 use super::headers::*;
 use super::input::{ios_key_event, ios_modifiers, ios_touches};
