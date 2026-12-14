@@ -16,7 +16,7 @@ use std::cell::Cell;
 use std::ffi::c_void;
 use std::ptr::{null, null_mut};
 
-use windows_strings::wide_literal;
+use windows_strings::wide_literal as w;
 
 use super::winrt::*;
 
@@ -109,7 +109,7 @@ impl MediaVisual {
     pub(crate) fn new(element: &ComPtr) -> Result<Self> {
         let element = element.cast(&IID_IUI_ELEMENT)?;
         let statics = factory(
-            wide_literal!("Microsoft.UI.Xaml.Hosting.ElementCompositionPreview"),
+            w!("Microsoft.UI.Xaml.Hosting.ElementCompositionPreview"),
             &IID_IELEMENT_COMPOSITION_PREVIEW_STATICS,
         )?;
         let context = d3d11_context()?;

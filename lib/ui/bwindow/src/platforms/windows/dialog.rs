@@ -14,7 +14,7 @@ use windows_core::GUID;
 use windows_core::raw::ComPtr;
 use windows_strings::wide;
 #[cfg(test)]
-use windows_strings::wide_literal;
+use windows_strings::wide_literal as w;
 
 use super::headers::*;
 
@@ -463,14 +463,14 @@ mod tests {
     #[test]
     fn reads_single_and_multiple_selections() {
         assert_eq!(
-            selected_paths(wide_literal!("C:\\My Files\\one.txt")),
+            selected_paths(w!("C:\\My Files\\one.txt")),
             Some(vec![PathBuf::from("C:\\My Files\\one.txt")])
         );
         let buffer = [
-            wide_literal!("C:\\My Files"),
-            wide_literal!("one.txt"),
-            wide_literal!("two words.txt"),
-            wide_literal!(""),
+            w!("C:\\My Files"),
+            w!("one.txt"),
+            w!("two words.txt"),
+            w!(""),
         ]
         .concat();
         assert_eq!(

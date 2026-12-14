@@ -5,7 +5,7 @@
  */
 
 #[cfg(any(target_vendor = "winxp", target_vendor = "win7"))]
-use windows_strings::wide_literal;
+use windows_strings::wide_literal as w;
 
 #[cfg(feature = "dialog")]
 pub(crate) use crate::platforms::windows::dialog::{PlatformFileDialog, PlatformMessageDialog};
@@ -82,7 +82,7 @@ fn load_system_proc(module: &[u16], symbol: &str) -> *const c_void {
     // Version 6 of comctl32 lives in WinSxS: only a load by bare name goes through the manifest's
     // activation context, a full path gets the old version 5.82 in the system directory
     let mut path;
-    let name = if module == wide_literal!("comctl32.dll") {
+    let name = if module == w!("comctl32.dll") {
         module
     } else {
         const MAX_PATH: usize = 260;

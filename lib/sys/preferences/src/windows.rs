@@ -101,11 +101,9 @@ macro_rules! vista_proc {
     }};
 }
 
-#[cfg(any(target_vendor = "winxp", test))]
-use windows_strings::w;
 use windows_strings::wide;
-#[cfg(test)]
-use windows_strings::wide_literal;
+#[cfg(any(target_vendor = "winxp", test))]
+use windows_strings::wide_literal as w;
 
 /// Finds a function of advapi32.dll, which is loaded as the fallback functions link it
 #[cfg(target_vendor = "winxp")]
@@ -465,7 +463,7 @@ mod tests {
         let test = TestStore::new();
         test.0.set("other", Value::Bool(true)).expect("create key");
         let registry = test.0.open(KEY_SET_VALUE).expect("open").expect("key");
-        let data = wide_literal!("%APPDATA%")
+        let data = w!("%APPDATA%")
             .iter()
             .copied()
             .flat_map(u16::to_le_bytes)

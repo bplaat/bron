@@ -16,7 +16,7 @@ use std::mem::{forget, offset_of};
 use std::ptr::{NonNull, from_ref, null_mut};
 use std::sync::atomic::{AtomicU32, Ordering};
 
-use windows_strings::{wide, wide_literal};
+use windows_strings::{wide, wide_literal as w};
 
 pub(crate) type HRESULT = i32;
 pub(crate) type HSTRING = *mut c_void;
@@ -773,7 +773,7 @@ static XAML_METADATA_PROVIDER_VTBL: XamlMetadataProviderVtbl = XamlMetadataProvi
 /// Creates the `Microsoft.UI.Xaml.Application` of this thread and returns its `IApplication`.
 pub(crate) fn create_application() -> Result<ComPtr> {
     let factory = factory(
-        wide_literal!("Microsoft.UI.Xaml.Application"),
+        w!("Microsoft.UI.Xaml.Application"),
         &IID_IAPPLICATION_FACTORY,
     )?;
     compose_application(|outer, inner, value| {
@@ -885,9 +885,7 @@ unsafe extern "system" fn application_get_runtime_class_name(
     name: *mut HSTRING,
 ) -> HRESULT {
     // SAFETY: COM passes a valid out pointer, the caller owns the new string.
-    unsafe {
-        *name = HString::from_wide(wide_literal!("Microsoft.UI.Xaml.Application")).into_raw()
-    };
+    unsafe { *name = HString::from_wide(w!("Microsoft.UI.Xaml.Application")).into_raw() };
     S_OK
 }
 
@@ -925,7 +923,7 @@ unsafe fn controls_provider(this: *mut c_void) -> Option<&'static ComPtr> {
     application
         .controls
         .get_or_init(|| {
-            activate(wide_literal!(
+            activate(w!(
                 "Microsoft.UI.Xaml.XamlTypeInfo.XamlControlsXamlMetaDataProvider"
             ))
             .and_then(|provider| provider.cast(&IID_IXAML_METADATA_PROVIDER))
