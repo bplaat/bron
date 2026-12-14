@@ -47,7 +47,11 @@ cfg_select! {
 ))]
 mod utils;
 
-// The vendored feature does not use the Android platform verifier.
+// Vendored roots bypass the native verifiers and their platform dependencies.
+#[cfg(all(feature = "vendored", target_vendor = "apple"))]
+use objc2_core_foundation as _;
+#[cfg(all(feature = "vendored", windows))]
+use windows_strings as _;
 #[cfg(all(feature = "vendored", target_os = "android"))]
 use {jni as _, ndk_context as _};
 
