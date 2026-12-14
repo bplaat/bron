@@ -207,18 +207,21 @@ impl Verifier {
         // SAFETY: Array.newInstance created an X509Certificate[] in this JNI frame.
         let chain = unsafe { JObjectArray::<JObject>::from_raw(env, chain.into_raw()) };
         for (index, der) in iter::once(end_entity).chain(intermediates).enumerate() {
-            let bytes = env.byte_array_from_slice(der)?;
-            let stream =
-                env.new_object(&stream_class, jni_sig!("([B)V"), &[JValue::Object(&bytes)])?;
-            let certificate = env
-                .call_method(
-                    &self.certificate_factory,
-                    jni_str!("generateCertificate"),
-                    jni_sig!("(Ljava/io/InputStream;)Ljava/security/cert/Certificate;"),
-                    &[JValue::Object(&stream)],
-                )?
-                .l()?;
-            chain.set_element(env, index, &certificate)?;
+            // The array retains the certificate after the per-certificate locals are released.
+            env.with_local_frame(8, |env| {
+                let bytes = env.byte_array_from_slice(der)?;
+                let stream =
+                    env.new_object(&stream_class, jni_sig!("([B)V"), &[JValue::Object(&bytes)])?;
+                let certificate = env
+                    .call_method(
+                        &self.certificate_factory,
+                        jni_str!("generateCertificate"),
+                        jni_sig!("(Ljava/io/InputStream;)Ljava/security/cert/Certificate;"),
+                        &[JValue::Object(&stream)],
+                    )?
+                    .l()?;
+                chain.set_element(env, index, &certificate)
+            })?;
         }
 
         let auth_type = env.new_string(AUTH_TYPE)?;
