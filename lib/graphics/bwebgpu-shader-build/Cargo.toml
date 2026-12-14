@@ -15,3 +15,6 @@ fallback = ["naga/glsl-out"]
 
 [dependencies]
 naga = { version = "=30.0.2", default-features = false, features = ["wgsl-in", "msl-out", "spv-out", "hlsl-out"] }
+
+[target.'cfg(windows)'.dependencies]
+windows-strings = "0.5.1"

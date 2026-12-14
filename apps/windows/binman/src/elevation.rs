@@ -10,6 +10,8 @@ use std::ffi::c_void;
 use std::io;
 use std::ptr::null;
 
+use windows_strings::{w, wide};
+
 use crate::headers::*;
 
 pub(crate) fn is_process_elevated() -> bool {
@@ -68,7 +70,7 @@ pub(crate) fn wait_for_parent_if_requested() {
 pub(crate) fn restart() -> io::Result<()> {
     let executable = std::env::current_exe()?;
     let operation = w!("runas");
-    let executable = wide(&executable.to_string_lossy());
+    let executable = wide(&executable);
     // SAFETY: GetCurrentProcessId has no preconditions.
     let parameters = format!("--elevated-from {}", unsafe { GetCurrentProcessId() });
     let parameters = wide(&parameters);

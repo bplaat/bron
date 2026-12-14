@@ -13,6 +13,7 @@ use bcanvas::{CanvasRenderingContext2d, OffscreenCanvas};
 use bwindow::WindowId;
 use imageview_core::Media;
 use imageview_core::edit::{Control, Selection, Shape, Tool};
+use windows_strings::w;
 
 use super::headers::*;
 use super::tool::ToolPanel;

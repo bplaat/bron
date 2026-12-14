@@ -99,6 +99,7 @@ dependencies = [
  "jiff",
  "objc2",
  "vector",
+ "windows-strings",
 ]
 
 [[package]]
@@ -143,6 +144,7 @@ dependencies = [
  "rust-embed",
  "serde",
  "serde_json",
+ "windows-strings",
 ]
 
 [[package]]
@@ -256,6 +258,7 @@ name = "bwebgpu-shader-build"
 version = "0.1.0"
 dependencies = [
  "naga",
+ "windows-strings",
 ]
 
 [[package]]
@@ -810,6 +813,7 @@ dependencies = [
  "imageview-core",
  "objc2",
  "objc2-core-foundation",
+ "windows-strings",
 ]
 
 [[package]]
@@ -908,6 +912,7 @@ name = "keyring"
 version = "4.2.0+patch"
 dependencies = [
  "build-utils",
+ "windows-strings",
  "zeroize",
 ]
 
@@ -1246,6 +1251,7 @@ dependencies = [
  "objc2",
  "serde_json",
  "web-sys",
+ "windows-strings",
 ]
 
 [[package]]
@@ -1318,6 +1324,7 @@ name = "rusb"
 version = "0.9.4+patch"
 dependencies = [
  "objc2",
+ "windows-strings",
 ]
 
 [[package]]
@@ -1390,6 +1397,7 @@ dependencies = [
  "rustls",
  "rustls-graviola",
  "webpki-roots",
+ "windows-strings",
 ]
 
 [[package]]
@@ -1820,6 +1828,10 @@ checksum = "7265c9301c16a8711c992c2d8da90ee77ef54b1ed51482d6dfeb00dc756b1297"
 dependencies = [
  "rustls-pki-types",
 ]
+
+[[package]]
+name = "windows-strings"
+version = "0.5.1"
 
 [[package]]
 name = "windows-sys"

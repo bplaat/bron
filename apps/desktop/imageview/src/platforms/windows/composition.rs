@@ -16,7 +16,8 @@ use std::cell::Cell;
 use std::ffi::c_void;
 use std::ptr::{null, null_mut};
 
-use super::headers::w;
+use windows_strings::wide_literal;
+
 use super::winrt::*;
 
 const IID_IELEMENT_COMPOSITION_PREVIEW_STATICS: GUID =
@@ -108,7 +109,7 @@ impl MediaVisual {
     pub(crate) fn new(element: &ComPtr) -> Result<Self> {
         let element = element.cast(&IID_IUI_ELEMENT)?;
         let statics = factory(
-            w!("Microsoft.UI.Xaml.Hosting.ElementCompositionPreview"),
+            wide_literal!("Microsoft.UI.Xaml.Hosting.ElementCompositionPreview"),
             &IID_IELEMENT_COMPOSITION_PREVIEW_STATICS,
         )?;
         let context = d3d11_context()?;

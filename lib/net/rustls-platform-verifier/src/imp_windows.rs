@@ -13,6 +13,7 @@ use std::sync::Arc;
 use rustls::crypto::CryptoProvider;
 use rustls::pki_types::{CertificateDer, ServerName, UnixTime};
 use rustls::{CertificateError, Error};
+use windows_strings::wide;
 
 use crate::utils::{invalid_certificate, server_name_str};
 
@@ -318,7 +319,7 @@ impl Chain {
 
     /// Run the SSL policy: trust, validity, key usage, revocation and the server name.
     fn verify_ssl_policy(&self, server_name: &str) -> Result<u32, Error> {
-        let server_name = server_name.encode_utf16().chain([0]).collect::<Vec<_>>();
+        let server_name = wide(server_name);
         let extra = SslExtraCertChainPolicyPara {
             cb_size: size_of::<SslExtraCertChainPolicyPara>() as u32,
             dw_auth_type: AUTHTYPE_SERVER,

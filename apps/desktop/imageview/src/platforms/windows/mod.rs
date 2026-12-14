@@ -27,6 +27,7 @@ use bwindow::{
 use imageview_core::{
     InfoSection, Media, clamp_magnification, draw_checkerboard, fit_magnification, window_title,
 };
+use windows_strings::{PCWSTR, w};
 
 use self::composition::Surface;
 use self::headers::*;
@@ -49,7 +50,7 @@ mod tool;
 mod winrt;
 mod winui;
 
-const CLASS_NAME: &[u16] = w!("ImageViewContent");
+const CLASS_NAME: PCWSTR = w!("ImageViewContent");
 const FRAME_SUBCLASS: usize = 1;
 const ANIMATION_TIMER: usize = 1;
 const REVEAL_TIMER: usize = 2;

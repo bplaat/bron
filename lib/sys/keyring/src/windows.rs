@@ -10,6 +10,7 @@
 use std::ffi::c_void;
 use std::ptr::{null_mut, slice_from_raw_parts};
 
+use windows_strings::wide;
 use zeroize::{Zeroize, Zeroizing};
 
 use crate::{Error, Result, platform_failure};
@@ -150,11 +151,6 @@ pub(crate) fn delete_credential(service: &str, account: &str) -> Result<()> {
             "failed to delete Windows credential (error {code})"
         ))),
     }
-}
-
-/// Encode a string as a null-terminated UTF-16 string.
-pub(crate) fn wide(text: &str) -> Vec<u16> {
-    text.encode_utf16().chain([0]).collect()
 }
 
 fn last_error(operation: &str) -> Error {

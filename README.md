@@ -210,6 +210,7 @@ Most of these libraries are intended primarily for personal use, but can still b
 - [simple_logger](lib/sys/simple_logger) A minimal replacement for the [simple_logger](https://crates.io/crates/simple_logger) crate
 - [terminal_size](lib/sys/terminal_size) A minimal replacement for the [terminal_size](https://crates.io/crates/terminal_size) crate
 - [threadpool](lib/sys/threadpool) A fixed and scalable thread pool for Rust
+- [windows-strings](lib/sys/windows-strings) A minimal replacement for Win32 string pointers and UTF-16 literals
 - [web-time](lib/sys/web-time) A minimal replacement for the [web-time](https://crates.io/crates/web-time) crate
 
 **Languages**

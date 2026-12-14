@@ -8,104 +8,110 @@
 //! menu when it is too narrow, the toggle buttons of the selection shapes, the overlay with the
 //! crop rectangle or selection, the card of the open tool and the drags that crop or select.
 
+use windows_strings::wide_literal;
+
 use super::*;
 
 // The edit buttons and menu items and the application actions they perform.
-pub(super) const EDIT_ACTIONS: &[(&str, &str)] = &[
-    ("Edit", "edit.toggle"),
-    ("Done", "edit.toggle"),
-    ("Undo", "edit.undo"),
-    ("Redo", "edit.redo"),
-    ("SelectWhole", "select.whole"),
-    ("SelectRectangle", "select.rectangle"),
-    ("SelectEllipse", "select.ellipse"),
-    ("RotateLeft", "image.rotate_left"),
-    ("RotateRight", "image.rotate_right"),
-    ("FlipHorizontal", "image.flip_horizontal"),
-    ("FlipVertical", "image.flip_vertical"),
-    ("Crop", "image.crop"),
-    ("Resize", "image.resize"),
-    ("Adjust", "filter.adjust"),
-    ("AutoEnhance", "filter.auto_enhance"),
-    ("Grayscale", "filter.grayscale"),
-    ("Sepia", "filter.sepia"),
-    ("Invert", "filter.invert"),
-    ("Threshold", "filter.threshold"),
-    ("Solarize", "filter.solarize"),
-    ("GaussianBlur", "filter.gaussian_blur"),
-    ("BoxBlur", "filter.box_blur"),
-    ("MotionBlur", "filter.motion_blur"),
-    ("RadialBlur", "filter.radial_blur"),
-    ("Sharpen", "filter.sharpen"),
-    ("ReduceNoise", "filter.reduce_noise"),
-    ("Pixelate", "filter.pixelate"),
-    ("MoreAutoEnhance", "filter.auto_enhance"),
-    ("MoreGrayscale", "filter.grayscale"),
-    ("MoreSepia", "filter.sepia"),
-    ("MoreInvert", "filter.invert"),
-    ("MoreThreshold", "filter.threshold"),
-    ("MoreSolarize", "filter.solarize"),
-    ("MoreGaussianBlur", "filter.gaussian_blur"),
-    ("MoreBoxBlur", "filter.box_blur"),
-    ("MoreMotionBlur", "filter.motion_blur"),
-    ("MoreRadialBlur", "filter.radial_blur"),
-    ("MoreSharpen", "filter.sharpen"),
-    ("MoreReduceNoise", "filter.reduce_noise"),
-    ("MorePixelate", "filter.pixelate"),
-    ("MoreRotateLeft", "image.rotate_left"),
-    ("MoreRotateRight", "image.rotate_right"),
-    ("MoreFlipHorizontal", "image.flip_horizontal"),
-    ("MoreFlipVertical", "image.flip_vertical"),
-    ("MoreSelectWhole", "select.whole"),
-    ("MoreSelectRectangle", "select.rectangle"),
-    ("MoreSelectEllipse", "select.ellipse"),
-    ("MoreCrop", "image.crop"),
-    ("MoreResize", "image.resize"),
-    ("MoreAdjust", "filter.adjust"),
+pub(super) const EDIT_ACTIONS: &[(&[u16], &str)] = &[
+    (wide_literal!("Edit"), "edit.toggle"),
+    (wide_literal!("Done"), "edit.toggle"),
+    (wide_literal!("Undo"), "edit.undo"),
+    (wide_literal!("Redo"), "edit.redo"),
+    (wide_literal!("SelectWhole"), "select.whole"),
+    (wide_literal!("SelectRectangle"), "select.rectangle"),
+    (wide_literal!("SelectEllipse"), "select.ellipse"),
+    (wide_literal!("RotateLeft"), "image.rotate_left"),
+    (wide_literal!("RotateRight"), "image.rotate_right"),
+    (wide_literal!("FlipHorizontal"), "image.flip_horizontal"),
+    (wide_literal!("FlipVertical"), "image.flip_vertical"),
+    (wide_literal!("Crop"), "image.crop"),
+    (wide_literal!("Resize"), "image.resize"),
+    (wide_literal!("Adjust"), "filter.adjust"),
+    (wide_literal!("AutoEnhance"), "filter.auto_enhance"),
+    (wide_literal!("Grayscale"), "filter.grayscale"),
+    (wide_literal!("Sepia"), "filter.sepia"),
+    (wide_literal!("Invert"), "filter.invert"),
+    (wide_literal!("Threshold"), "filter.threshold"),
+    (wide_literal!("Solarize"), "filter.solarize"),
+    (wide_literal!("GaussianBlur"), "filter.gaussian_blur"),
+    (wide_literal!("BoxBlur"), "filter.box_blur"),
+    (wide_literal!("MotionBlur"), "filter.motion_blur"),
+    (wide_literal!("RadialBlur"), "filter.radial_blur"),
+    (wide_literal!("Sharpen"), "filter.sharpen"),
+    (wide_literal!("ReduceNoise"), "filter.reduce_noise"),
+    (wide_literal!("Pixelate"), "filter.pixelate"),
+    (wide_literal!("MoreAutoEnhance"), "filter.auto_enhance"),
+    (wide_literal!("MoreGrayscale"), "filter.grayscale"),
+    (wide_literal!("MoreSepia"), "filter.sepia"),
+    (wide_literal!("MoreInvert"), "filter.invert"),
+    (wide_literal!("MoreThreshold"), "filter.threshold"),
+    (wide_literal!("MoreSolarize"), "filter.solarize"),
+    (wide_literal!("MoreGaussianBlur"), "filter.gaussian_blur"),
+    (wide_literal!("MoreBoxBlur"), "filter.box_blur"),
+    (wide_literal!("MoreMotionBlur"), "filter.motion_blur"),
+    (wide_literal!("MoreRadialBlur"), "filter.radial_blur"),
+    (wide_literal!("MoreSharpen"), "filter.sharpen"),
+    (wide_literal!("MoreReduceNoise"), "filter.reduce_noise"),
+    (wide_literal!("MorePixelate"), "filter.pixelate"),
+    (wide_literal!("MoreRotateLeft"), "image.rotate_left"),
+    (wide_literal!("MoreRotateRight"), "image.rotate_right"),
+    (wide_literal!("MoreFlipHorizontal"), "image.flip_horizontal"),
+    (wide_literal!("MoreFlipVertical"), "image.flip_vertical"),
+    (wide_literal!("MoreSelectWhole"), "select.whole"),
+    (wide_literal!("MoreSelectRectangle"), "select.rectangle"),
+    (wide_literal!("MoreSelectEllipse"), "select.ellipse"),
+    (wide_literal!("MoreCrop"), "image.crop"),
+    (wide_literal!("MoreResize"), "image.resize"),
+    (wide_literal!("MoreAdjust"), "filter.adjust"),
     // Opening the filters or More menu closes the card of the open tool, like opening a popover
     // closes the one that was open.
-    ("Filters", "tool.cancel"),
-    ("More", "tool.cancel"),
+    (wide_literal!("Filters"), "tool.cancel"),
+    (wide_literal!("More"), "tool.cancel"),
 ];
 
 // The toggle buttons of the selection shapes.
-const TOGGLES: [&str; 3] = ["SelectWhole", "SelectRectangle", "SelectEllipse"];
+const TOGGLES: [&[u16]; 3] = [
+    wide_literal!("SelectWhole"),
+    wide_literal!("SelectRectangle"),
+    wide_literal!("SelectEllipse"),
+];
 
 // The elements shown while viewing and while editing.
-const VIEW_ITEMS: [&[u16]; 2] = [w!("ViewStart"), w!("ViewEnd")];
-const EDIT_ITEMS: [&[u16]; 2] = [w!("EditStart"), w!("EditEnd")];
+const VIEW_ITEMS: [&[u16]; 2] = [wide_literal!("ViewStart"), wide_literal!("ViewEnd")];
+const EDIT_ITEMS: [&[u16]; 2] = [wide_literal!("EditStart"), wide_literal!("EditEnd")];
 
 // The edit buttons that always show, and the groups that move to the More menu when the header
 // bar is too narrow, from left to right, keeping selection available until last. The menu lists
 // items in toolbar order; separators appear with their groups so none are left at the edges.
-const EDIT_FIXED: [&[u16]; 2] = [w!("HistoryGroup"), w!("Done")];
+const EDIT_FIXED: [&[u16]; 2] = [wide_literal!("HistoryGroup"), wide_literal!("Done")];
 const OVERFLOW: [(&[u16], &[&[u16]]); 4] = [
     (
-        w!("TransformGroup"),
+        wide_literal!("TransformGroup"),
         &[
-            w!("MoreRotateLeft"),
-            w!("MoreRotateRight"),
-            w!("MoreFlipHorizontal"),
-            w!("MoreFlipVertical"),
+            wide_literal!("MoreRotateLeft"),
+            wide_literal!("MoreRotateRight"),
+            wide_literal!("MoreFlipHorizontal"),
+            wide_literal!("MoreFlipVertical"),
         ],
     ),
     (
-        w!("ToolsGroup"),
+        wide_literal!("ToolsGroup"),
         &[
-            w!("MoreTransformSeparator"),
-            w!("MoreCrop"),
-            w!("MoreResize"),
-            w!("MoreAdjust"),
+            wide_literal!("MoreTransformSeparator"),
+            wide_literal!("MoreCrop"),
+            wide_literal!("MoreResize"),
+            wide_literal!("MoreAdjust"),
         ],
     ),
-    (w!("Filters"), &[w!("MoreFilters")]),
+    (wide_literal!("Filters"), &[wide_literal!("MoreFilters")]),
     (
-        w!("SelectGroup"),
+        wide_literal!("SelectGroup"),
         &[
-            w!("MoreSelectWhole"),
-            w!("MoreSelectRectangle"),
-            w!("MoreSelectEllipse"),
-            w!("MoreSelectSeparator"),
+            wide_literal!("MoreSelectWhole"),
+            wide_literal!("MoreSelectRectangle"),
+            wide_literal!("MoreSelectEllipse"),
+            wide_literal!("MoreSelectSeparator"),
         ],
     ),
 ];
@@ -159,7 +165,7 @@ impl EditRegions {
                     })
                 })
                 .collect::<Result<Vec<_>>>()?,
-            more: find_name(root, w!("More"), &IID_IUI_ELEMENT)?,
+            more: find_name(root, wide_literal!("More"), &IID_IUI_ELEMENT)?,
             editing: Cell::new(false),
         })
     }
@@ -244,15 +250,15 @@ impl EditElements {
                     .iter()
                     .find(|(button, _)| button == name)
                     .map_or("", |(_, action)| *action);
-                find_name(root, &wide(name), &IID_ITOGGLE_BUTTON).map(|toggle| (action, toggle))
+                find_name(root, name, &IID_ITOGGLE_BUTTON).map(|toggle| (action, toggle))
             })
             .collect::<Result<Vec<_>>>()?;
         Ok(Self {
-            overlay: find_name(root, w!("Overlay"), &IID_IIMAGE)?,
-            tool: find_name(root, w!("Tool"), &IID_IBORDER)?,
+            overlay: find_name(root, wide_literal!("Overlay"), &IID_IIMAGE)?,
+            tool: find_name(root, wide_literal!("Tool"), &IID_IBORDER)?,
             view_items: elements(root, &VIEW_ITEMS)?,
             edit_items: elements(root, &EDIT_ITEMS)?,
-            edit_button: find_name(root, w!("Edit"), &IID_ICONTROL)?,
+            edit_button: find_name(root, wide_literal!("Edit"), &IID_ICONTROL)?,
             toggles,
             toggled: Rc::new(Cell::new("")),
             tool_open: Rc::new(Cell::new(false)),
@@ -264,7 +270,7 @@ impl EditElements {
 /// runs.
 pub(super) fn clicked(
     sender: &ComPtr,
-    name: &str,
+    name: &[u16],
     action: &str,
     toggled: &Cell<&'static str>,
     opened: &Cell<bool>,
@@ -272,7 +278,9 @@ pub(super) fn clicked(
     // A toggle button shows what the application selects rather than the click: it stays on
     // when clicked while on, and stays as it was while the application ignores the action, like
     // while an edit is applied.
-    if TOGGLES.contains(&name)
+    if TOGGLES
+        .iter()
+        .any(|toggle| toggle.strip_suffix(&[0]) == Some(name))
         && let Ok(toggle) = sender.cast(&IID_ITOGGLE_BUTTON)
         && let Some(checked) = boxed_bool(action == toggled.get())
     {
@@ -454,14 +462,18 @@ impl Island {
             "header controls overlap at width {width}, scale {scale}: {controls}"
         );
         if let Some(hidden) = filters_overflowed {
-            for (name, expected) in [(w!("Filters"), hidden), (w!("MoreFilters"), !hidden)] {
+            for (name, expected) in [
+                (wide_literal!("Filters"), hidden),
+                (wide_literal!("MoreFilters"), !hidden),
+            ] {
                 let element = find_name(&self.root, name, &IID_IUI_ELEMENT).unwrap();
                 let mut visibility = -1;
                 // SAFETY: The menu element was queried for IUIElement and visibility is writable.
                 unsafe { call!(element, IUIElement::GetVisibility, &mut visibility) };
                 assert_eq!(visibility, i32::from(expected), "filter menu visibility");
             }
-            let selection = find_name(&self.root, w!("SelectGroup"), &IID_IUI_ELEMENT).unwrap();
+            let selection =
+                find_name(&self.root, wide_literal!("SelectGroup"), &IID_IUI_ELEMENT).unwrap();
             let mut visibility = -1;
             // SAFETY: The selection element was queried for IUIElement and visibility is writable.
             unsafe { call!(selection, IUIElement::GetVisibility, &mut visibility) };

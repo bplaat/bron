@@ -15,6 +15,10 @@ use std::ptr::{self, NonNull};
 use std::sync::{Arc, LazyLock, Mutex, mpsc};
 use std::time::Duration;
 
+#[cfg(test)]
+use windows_strings::wide;
+use windows_strings::{PCWSTR, w};
+
 use crate::windows::headers::*;
 use crate::{DeviceDescriptor, Error};
 
@@ -452,7 +456,7 @@ fn first_registry_guids(values: &[(Dword, Vec<u16>)]) -> Vec<Guid> {
         .unwrap_or_default()
 }
 
-fn registry_value(key: &RegistryKey, name: &[u16]) -> Result<Option<(Dword, Vec<u16>)>, Error> {
+fn registry_value(key: &RegistryKey, name: PCWSTR) -> Result<Option<(Dword, Vec<u16>)>, Error> {
     let mut value_type = 0;
     let mut size = 0;
     // SAFETY: this is a standard registry value size query.
@@ -699,11 +703,7 @@ mod tests {
     use super::*;
 
     fn utf16_multi(values: &[&str]) -> Vec<u16> {
-        values
-            .iter()
-            .flat_map(|value| wide(value))
-            .chain([0])
-            .collect()
+        values.iter().flat_map(wide).chain([0]).collect()
     }
 
     #[test]

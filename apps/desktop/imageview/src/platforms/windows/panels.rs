@@ -14,8 +14,8 @@ use std::fmt::Write;
 
 use bwindow::WindowId;
 use imageview_core::{InfoSection, Media, render_media};
+use windows_strings::wide;
 
-use super::headers::wide;
 use super::winrt::*;
 use super::winui::{
     Bitmap, IButtonBase, INSPECTOR_WIDTH, Island, Panel, SIDEBAR_WIDTH, add_event, escape_xml,

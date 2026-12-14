@@ -17,6 +17,7 @@ use std::rc::Rc;
 use std::sync::OnceLock;
 
 use imageview_core::{MAXIMUM_MAGNIFICATION, MINIMUM_MAGNIFICATION};
+use windows_strings::{w, wide, wide_literal};
 
 #[cfg(feature = "edit")]
 pub(crate) use self::edit::Mark;
@@ -57,7 +58,7 @@ pub(crate) fn shutdown() {
 
 // The oldest Windows App SDK release ImageView supports, cargo-bundle writes the same
 // dependency into the MSIX manifest.
-const FRAMEWORK_FAMILY: &[u16] = w!("Microsoft.WindowsAppRuntime.2_8wekyb3d8bbwe");
+const FRAMEWORK_FAMILY: &[u16] = wide_literal!("Microsoft.WindowsAppRuntime.2_8wekyb3d8bbwe");
 const MIN_VERSION: u64 = 2 << 48;
 const MIN_VERSION_NAME: &str = "2.0";
 const DOWNLOAD_URL: &str = "https://learn.microsoft.com/windows/apps/windows-app-sdk/downloads";
@@ -65,14 +66,14 @@ const DOWNLOAD_URL: &str = "https://learn.microsoft.com/windows/apps/windows-app
 const STATEREPOSITORY_E_DEPENDENCY_NOT_RESOLVED: HRESULT = 0x8067_0016_u32 as i32;
 
 // The header bar buttons and the application actions they perform.
-const VIEW_ACTIONS: &[(&str, &str)] = &[
-    ("Previous", "view.previous"),
-    ("Next", "view.next"),
-    ("ZoomOut", "view.zoom_out"),
-    ("ResetZoom", "view.zoom_to_fit"),
-    ("ZoomIn", "view.zoom_in"),
-    ("SidebarButton", "view.sidebar"),
-    ("InfoButton", "view.info"),
+const VIEW_ACTIONS: &[(&[u16], &str)] = &[
+    (wide_literal!("Previous"), "view.previous"),
+    (wide_literal!("Next"), "view.next"),
+    (wide_literal!("ZoomOut"), "view.zoom_out"),
+    (wide_literal!("ResetZoom"), "view.zoom_to_fit"),
+    (wide_literal!("ZoomIn"), "view.zoom_in"),
+    (wide_literal!("SidebarButton"), "view.sidebar"),
+    (wide_literal!("InfoButton"), "view.info"),
 ];
 
 // The scroll viewer zooms from 0.1, so it shows the media at this scale and zooms that by the
@@ -137,7 +138,7 @@ const EDIT_XAML: [(&str, &str); 5] = [
 ];
 
 // The header bar buttons and menu items and the application actions they perform.
-fn actions() -> impl Iterator<Item = &'static (&'static str, &'static str)> {
+fn actions() -> impl Iterator<Item = &'static (&'static [u16], &'static str)> {
     let actions = VIEW_ACTIONS.iter();
     #[cfg(feature = "edit")]
     let actions = actions.chain(edit::EDIT_ACTIONS);
@@ -211,7 +212,7 @@ fn start() -> std::result::Result<(), StartError> {
     // and go when the thread keeps its XAML manager. Shut both down before COM uninitializes.
     // SAFETY: The factory IID selects the dispatcher statics for this thread.
     let dispatcher = factory(
-        w!("Microsoft.UI.Dispatching.DispatcherQueueController"),
+        wide_literal!("Microsoft.UI.Dispatching.DispatcherQueueController"),
         &IID_IDISPATCHER_QUEUE_CONTROLLER_STATICS,
     )
     .and_then(|statics| unsafe {
@@ -228,7 +229,7 @@ fn start() -> std::result::Result<(), StartError> {
     let application = create_application().map_err(failed("application"))?;
     // SAFETY: The factory IID selects the XAML manager statics for this thread.
     let manager = factory(
-        w!("Microsoft.UI.Xaml.Hosting.WindowsXamlManager"),
+        wide_literal!("Microsoft.UI.Xaml.Hosting.WindowsXamlManager"),
         &IID_IWINDOWS_XAML_MANAGER_STATICS,
     )
     .and_then(|statics| unsafe {
@@ -242,9 +243,11 @@ fn start() -> std::result::Result<(), StartError> {
     })
     .map_err(failed("XAML manager"))?;
     // The Fluent styles of the WinUI controls, like the App.xaml of a WinUI app has.
-    let resources = activate(w!("Microsoft.UI.Xaml.Controls.XamlControlsResources"))
-        .and_then(|resources| resources.cast(&IID_IRESOURCE_DICTIONARY))
-        .map_err(failed("controls resources"))?;
+    let resources = activate(wide_literal!(
+        "Microsoft.UI.Xaml.Controls.XamlControlsResources"
+    ))
+    .and_then(|resources| resources.cast(&IID_IRESOURCE_DICTIONARY))
+    .map_err(failed("controls resources"))?;
     // SAFETY: The application and resource dictionary live on this XAML thread.
     unsafe {
         check(call!(
@@ -378,7 +381,7 @@ impl Bitmap {
     /// Creates a transparent bitmap.
     pub(crate) fn new(width: u32, height: u32) -> Option<Self> {
         let factory = factory(
-            w!("Microsoft.UI.Xaml.Media.Imaging.WriteableBitmap"),
+            wide_literal!("Microsoft.UI.Xaml.Media.Imaging.WriteableBitmap"),
             &IID_IWRITEABLE_BITMAP_FACTORY,
         )
         .ok()?;
@@ -533,7 +536,7 @@ fn icon_pixels(size: i32) -> Option<Vec<u8>> {
 /// Boxes a property value and queries its IReference interface.
 fn boxed(iid: &GUID, create: impl FnOnce(&ComPtr, *mut *mut c_void) -> HRESULT) -> Option<ComPtr> {
     let statics = factory(
-        w!("Windows.Foundation.PropertyValue"),
+        wide_literal!("Windows.Foundation.PropertyValue"),
         &IID_IPROPERTY_VALUE_STATICS,
     )
     .ok()?;
@@ -685,7 +688,7 @@ pub(crate) struct Handlers {
 /// Creates the object of a XAML document.
 pub(crate) fn load_xaml(xaml: &str) -> Result<ComPtr> {
     let statics = factory(
-        w!("Microsoft.UI.Xaml.Markup.XamlReader"),
+        wide_literal!("Microsoft.UI.Xaml.Markup.XamlReader"),
         &IID_IXAML_READER_STATICS,
     )?;
     let xaml = HString::new(xaml);
@@ -890,7 +893,7 @@ impl Island {
 
         // The content extends into the title bar, under the caption buttons.
         let title_bar = factory(
-            w!("Microsoft.UI.Windowing.AppWindow"),
+            wide_literal!("Microsoft.UI.Windowing.AppWindow"),
             &IID_IAPP_WINDOW_STATICS,
         )
         .and_then(|statics| {
@@ -926,7 +929,7 @@ impl Island {
         // its site bridge. The bridge is queried for IDesktopSiteBridge before it is shown.
         let (source, bridge) = unsafe {
             let source = compose(
-                w!("Microsoft.UI.Xaml.Hosting.DesktopWindowXamlSource"),
+                wide_literal!("Microsoft.UI.Xaml.Hosting.DesktopWindowXamlSource"),
                 &IID_IDESKTOP_WINDOW_XAML_SOURCE_FACTORY,
             )
             .map_err(failed("XAML island"))?;
@@ -973,7 +976,7 @@ impl Island {
         // island catches up. The island keeps its own backdrop then too: closing an island
         // without one fails fast in CoreUIComponents.dll once a file dialog has been shown.
         let mica = compose(
-            w!("Microsoft.UI.Xaml.Media.MicaBackdrop"),
+            wide_literal!("Microsoft.UI.Xaml.Media.MicaBackdrop"),
             &IID_IMICA_BACKDROP_FACTORY,
         )
         .and_then(|mica| mica.cast(&IID_ISYSTEM_BACKDROP))
@@ -986,33 +989,49 @@ impl Island {
             ))
         });
         if mica.is_err() {
-            let background =
-                find(w!("Background"), &IID_IUI_ELEMENT).map_err(failed("window content"))?;
+            let background = find(wide_literal!("Background"), &IID_IUI_ELEMENT)
+                .map_err(failed("window content"))?;
             // SAFETY: find queried the background for IUIElement. Visibility 0 shows it.
             unsafe { call!(background, IUIElement::SetVisibility, 0i32) };
         }
-        let title = find(w!("Title"), &IID_ITEXT_BLOCK).map_err(failed("window content"))?;
-        let subtitle = find(w!("Subtitle"), &IID_ITEXT_BLOCK).map_err(failed("window content"))?;
-        let heading = find(w!("Heading"), &IID_IUI_ELEMENT).map_err(failed("window content"))?;
+        let title =
+            find(wide_literal!("Title"), &IID_ITEXT_BLOCK).map_err(failed("window content"))?;
+        let subtitle =
+            find(wide_literal!("Subtitle"), &IID_ITEXT_BLOCK).map_err(failed("window content"))?;
+        let heading =
+            find(wide_literal!("Heading"), &IID_IUI_ELEMENT).map_err(failed("window content"))?;
         // SAFETY: The window is alive.
         let scale = f64::from(unsafe { GetDpiForWindow(window) }.max(96)) / 96.0;
         if let Some(icon) = app_icon((16.0 * scale).round() as i32) {
-            let image = find(w!("Icon"), &IID_IIMAGE).map_err(failed("window content"))?;
+            let image =
+                find(wide_literal!("Icon"), &IID_IIMAGE).map_err(failed("window content"))?;
             // SAFETY: find queried the icon element for IImage, and the bitmap source is live.
             _ = unsafe { check(call!(image, IImage::SetSource, icon.source.as_raw())) };
         }
-        let zoom = find(w!("Zoom"), &IID_ITEXT_BLOCK).map_err(failed("window content"))?;
-        let start = find(w!("Start"), &IID_IFRAMEWORK_ELEMENT).map_err(failed("window content"))?;
-        let end = find(w!("End"), &IID_IFRAMEWORK_ELEMENT).map_err(failed("window content"))?;
-        let scroller =
-            find(w!("Scroller"), &IID_ISCROLL_VIEWER).map_err(failed("window content"))?;
-        let media = find(w!("Media"), &IID_IFRAMEWORK_ELEMENT).map_err(failed("window content"))?;
+        let zoom =
+            find(wide_literal!("Zoom"), &IID_ITEXT_BLOCK).map_err(failed("window content"))?;
+        let start = find(wide_literal!("Start"), &IID_IFRAMEWORK_ELEMENT)
+            .map_err(failed("window content"))?;
+        let end = find(wide_literal!("End"), &IID_IFRAMEWORK_ELEMENT)
+            .map_err(failed("window content"))?;
+        let scroller = find(wide_literal!("Scroller"), &IID_ISCROLL_VIEWER)
+            .map_err(failed("window content"))?;
+        let media = find(wide_literal!("Media"), &IID_IFRAMEWORK_ELEMENT)
+            .map_err(failed("window content"))?;
         let media_visual = MediaVisual::new(&media).map_err(failed("media visual"))?;
         let checkerboard =
-            find(w!("Checkerboard"), &IID_IIMAGE).map_err(failed("window content"))?;
+            find(wide_literal!("Checkerboard"), &IID_IIMAGE).map_err(failed("window content"))?;
         let panels = [
-            (w!("PagesPanel"), w!("PagesHost"), w!("SidebarButton")),
-            (w!("InfoPanel"), w!("InfoHost"), w!("InfoButton")),
+            (
+                wide_literal!("PagesPanel"),
+                wide_literal!("PagesHost"),
+                wide_literal!("SidebarButton"),
+            ),
+            (
+                wide_literal!("InfoPanel"),
+                wide_literal!("InfoHost"),
+                wide_literal!("InfoButton"),
+            ),
         ]
         .map(|(panel, host, button)| -> Result<PanelElements> {
             Ok(PanelElements {
@@ -1026,13 +1045,14 @@ impl Island {
             pages_panel.map_err(failed("window content"))?,
             info_panel.map_err(failed("window content"))?,
         ];
-        let spinner = find(w!("Spinner"), &IID_IUI_ELEMENT).map_err(failed("window content"))?;
+        let spinner =
+            find(wide_literal!("Spinner"), &IID_IUI_ELEMENT).map_err(failed("window content"))?;
         #[cfg(feature = "edit")]
         let edit = edit::EditElements::find(&root).map_err(failed("window content"))?;
 
         // The buttons in the title bar take clicks, the rest of it drags the window.
         let non_client = factory(
-            w!("Microsoft.UI.Input.InputNonClientPointerSource"),
+            wide_literal!("Microsoft.UI.Input.InputNonClientPointerSource"),
             &IID_IINPUT_NON_CLIENT_POINTER_SOURCE_STATICS,
         )
         .and_then(|statics| {
@@ -1093,20 +1113,22 @@ impl Island {
                     return;
                 }
                 // SAFETY: The name is owned by this call.
-                let name = unsafe { HString::from_raw(name) }.to_string_lossy();
-                let Some((_, action)) = actions().find(|(button, _)| *button == name) else {
+                let name = unsafe { HString::from_raw(name) };
+                let name = name.as_wide();
+                let Some((_, action)) =
+                    actions().find(|(button, _)| button.strip_suffix(&[0]) == Some(name))
+                else {
                     return;
                 };
                 #[cfg(feature = "edit")]
-                if !edit::clicked(&sender, &name, action, &toggled, &opened) {
+                if !edit::clicked(&sender, name, action, &toggled, &opened) {
                     return;
                 }
                 on_action(action);
             })
         };
         for (name, _) in actions() {
-            let element =
-                find(&wide(name), &IID_IFRAMEWORK_ELEMENT).map_err(failed("window content"))?;
+            let element = find(name, &IID_IFRAMEWORK_ELEMENT).map_err(failed("window content"))?;
             match element.cast(&IID_IBUTTON_BASE) {
                 Ok(button) => add_event!(&button, IButtonBase::AddClick, &clicked),
                 Err(_) => element
@@ -1202,7 +1224,7 @@ impl Island {
         // The window shows once the island has rendered its first frame, so it never shows the
         // empty window behind it.
         let statics = factory(
-            w!("Microsoft.UI.Xaml.Media.CompositionTarget"),
+            wide_literal!("Microsoft.UI.Xaml.Media.CompositionTarget"),
             &IID_ICOMPOSITION_TARGET_STATICS,
         )
         .map_err(failed("window content"))?;

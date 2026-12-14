@@ -12,8 +12,8 @@ use std::ptr::null_mut;
 use std::sync::atomic::{AtomicU32, Ordering};
 
 use bwindow::NativeFileDialog;
+use windows_strings::{wide, wide_literal};
 
-use super::headers::{w, wide};
 use super::winrt::{
     ComInterface, ComPtr, GUID, HRESULT, IID_IUNKNOWN, IUnknownVtbl, call, check, interface,
 };
@@ -275,7 +275,7 @@ impl SaveOptions {
                 combo(
                     QUALITY,
                     QUALITY_GROUP,
-                    w!("JPEG quality:"),
+                    wide_literal!("JPEG quality:"),
                     &qualities,
                     quality,
                 );
@@ -284,7 +284,7 @@ impl SaveOptions {
                 combo(
                     SIZE,
                     SIZE_GROUP,
-                    w!("Size:"),
+                    wide_literal!("Size:"),
                     &scale_titles(size),
                     natural_scale(),
                 );

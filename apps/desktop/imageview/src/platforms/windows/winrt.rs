@@ -16,7 +16,7 @@ use std::mem::{forget, offset_of};
 use std::ptr::{NonNull, from_ref, null_mut};
 use std::sync::atomic::{AtomicU32, Ordering};
 
-use super::headers::{w, wide};
+use windows_strings::{wide, wide_literal};
 
 pub(crate) type HRESULT = i32;
 pub(crate) type HSTRING = *mut c_void;
@@ -391,15 +391,15 @@ impl HString {
         raw
     }
 
-    pub(crate) fn to_string_lossy(&self) -> String {
+    pub(crate) fn as_wide(&self) -> &[u16] {
         let mut length = 0;
         // SAFETY: The buffer lives as long as the string.
         unsafe {
             let buffer = WindowsGetStringRawBuffer(self.0, &mut length);
             if buffer.is_null() {
-                return String::new();
+                return &[];
             }
-            String::from_utf16_lossy(std::slice::from_raw_parts(buffer, length as usize))
+            std::slice::from_raw_parts(buffer, length as usize)
         }
     }
 }
@@ -773,7 +773,7 @@ static XAML_METADATA_PROVIDER_VTBL: XamlMetadataProviderVtbl = XamlMetadataProvi
 /// Creates the `Microsoft.UI.Xaml.Application` of this thread and returns its `IApplication`.
 pub(crate) fn create_application() -> Result<ComPtr> {
     let factory = factory(
-        w!("Microsoft.UI.Xaml.Application"),
+        wide_literal!("Microsoft.UI.Xaml.Application"),
         &IID_IAPPLICATION_FACTORY,
     )?;
     compose_application(|outer, inner, value| {
@@ -885,7 +885,9 @@ unsafe extern "system" fn application_get_runtime_class_name(
     name: *mut HSTRING,
 ) -> HRESULT {
     // SAFETY: COM passes a valid out pointer, the caller owns the new string.
-    unsafe { *name = HString::from_wide(w!("Microsoft.UI.Xaml.Application")).into_raw() };
+    unsafe {
+        *name = HString::from_wide(wide_literal!("Microsoft.UI.Xaml.Application")).into_raw()
+    };
     S_OK
 }
 
@@ -923,7 +925,7 @@ unsafe fn controls_provider(this: *mut c_void) -> Option<&'static ComPtr> {
     application
         .controls
         .get_or_init(|| {
-            activate(w!(
+            activate(wide_literal!(
                 "Microsoft.UI.Xaml.XamlTypeInfo.XamlControlsXamlMetaDataProvider"
             ))
             .and_then(|provider| provider.cast(&IID_IXAML_METADATA_PROVIDER))

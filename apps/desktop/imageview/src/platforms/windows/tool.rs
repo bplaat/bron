@@ -15,8 +15,8 @@ use std::rc::{Rc, Weak};
 
 use bwindow::WindowId;
 use imageview_core::edit::{Control, Tool};
+use windows_strings::{wide, wide_literal};
 
-use super::headers::{w, wide};
 use super::winrt::*;
 use super::winui::{
     IButtonBase, ITextBlock, IToggleButton, add_event, boxed_bool, escape_xml, find_name, load_xaml,
@@ -342,7 +342,7 @@ impl ToolPanel {
             }
         }
         // Tools without a preview have nothing to reset.
-        if let Ok(button) = find_name(&content, w!("Reset"), &IID_IBUTTON_BASE) {
+        if let Ok(button) = find_name(&content, wide_literal!("Reset"), &IID_IBUTTON_BASE) {
             let reset = event_handler(IID_ROUTED_EVENT_HANDLER, move |_, _| {
                 if let Some(state) = weak.upgrade() {
                     state.set_values(&state.defaults);
@@ -351,7 +351,10 @@ impl ToolPanel {
             });
             add_event!(&button, IButtonBase::AddClick, &reset)?;
         }
-        for (name, action) in [(w!("Cancel"), "tool.cancel"), (w!("Apply"), "tool.apply")] {
+        for (name, action) in [
+            (wide_literal!("Cancel"), "tool.cancel"),
+            (wide_literal!("Apply"), "tool.apply"),
+        ] {
             let button = find_name(&content, name, &IID_IBUTTON_BASE)?;
             let clicked = event_handler(IID_ROUTED_EVENT_HANDLER, move |_, _| {
                 super::send(AppEvent::Action(action));

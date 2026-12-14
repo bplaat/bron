@@ -18,4 +18,9 @@ name = "v86-guest"
 version = "0.1.0"
 dependencies = [
  "sha1",
+ "windows-strings",
 ]
+
+[[package]]
+name = "windows-strings"
+version = "0.5.1"
