@@ -9,7 +9,11 @@
 
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
+import { createRequire } from 'node:module';
 import path from 'node:path';
+
+const require = createRequire(new URL('../web/package.json', import.meta.url));
+const jpeg = require('jpeg-js');
 
 const root = path.dirname(new URL(import.meta.url).pathname);
 const [mode, image] = process.argv.slice(2);
@@ -193,6 +197,10 @@ if (mode === 'software') {
 } else if (mode === 'setup') {
     installHal();
     copy(out('msgothic.ttc'), '/WINDOWS/Fonts/msgothic.ttc'); // registered and linked by v86setup
+    // Bliss at 1920x1200 over the 800x600 one, a bitmap as Windows shows wallpapers without Active Desktop
+    fs.writeFileSync(out('Bliss.bmp'), bitmap(jpeg.decode(fs.readFileSync(path.join(guest, 'bliss.jpg')))));
+    copy(out('Bliss.bmp'), '/WINDOWS/Web/Wallpaper/Bliss.bmp');
+    fs.rmSync(out('Bliss.bmp'));
     tryMtools('mdeltree', `::${V86}`);
     tryMtools('mmd', `::${V86}`);
     copyGuest('v86vid.inf', 'activate.vbs', 'library.vbs', 'user.bmp');
@@ -282,6 +290,31 @@ function coverArt(file) {
 }
 
 // Media Player shows a folder's hidden Folder.jpg as its album art, taken from the first MP3 with a cover
+// RGBA pixels as a 24 bit BMP file, its rows bottom up and padded to 4 bytes
+function bitmap({ width, height, data }) {
+    const stride = (width * 3 + 3) & ~3;
+    const file = Buffer.alloc(54 + stride * height);
+    file.write('BM');
+    file.writeUInt32LE(file.length, 2);
+    file.writeUInt32LE(54, 10);
+    file.writeUInt32LE(40, 14);
+    file.writeInt32LE(width, 18);
+    file.writeInt32LE(height, 22);
+    file.writeUInt16LE(1, 26);
+    file.writeUInt16LE(24, 28);
+    file.writeUInt32LE(stride * height, 34);
+    for (let y = 0; y < height; y++) {
+        const row = 54 + (height - 1 - y) * stride;
+        for (let x = 0; x < width; x++) {
+            const i = (y * width + x) * 4;
+            file[row + x * 3] = data[i + 2];
+            file[row + x * 3 + 1] = data[i + 1];
+            file[row + x * 3 + 2] = data[i];
+        }
+    }
+    return file;
+}
+
 function copyAlbumArt(source, target) {
     const entries = fs.readdirSync(source, { withFileTypes: true }).filter((entry) => !entry.name.startsWith('.'));
     const cover = entries
