@@ -419,9 +419,9 @@ impl crate::WebviewInterface for PlatformWebview {
             return;
         }
         self.0.trusted_url.set(TrustedUrl::HTML_URL);
-        unsafe {
-            msg_send![self.webview(), loadHTMLString:&*CFString::from_str(html.as_ref()), baseURL:null::<c_void>()]
-        }
+        let _: *mut Object = unsafe {
+            msg_send![self.webview(), loadHTMLString:&*CFString::from_str(html.as_ref()), baseURL:null::<Object>()]
+        };
     }
 
     fn evaluate_script(&mut self, script: impl AsRef<str>) {
