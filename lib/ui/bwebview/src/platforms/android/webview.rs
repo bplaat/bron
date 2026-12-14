@@ -358,6 +358,8 @@ fn response<'local>(
     for index in 0..request.len(env)? {
         let value = request.get_element(env, index)?;
         values.push(string(env, &value)?);
+        // Native methods get a small local reference table, so free each element right away
+        env.delete_local_ref(value);
     }
     let protocols = PROTOCOLS
         .lock()
