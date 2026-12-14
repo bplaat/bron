@@ -9,13 +9,15 @@ use std::ptr::{null, null_mut};
 use std::rc::Rc;
 use std::sync::Arc;
 
+use windows_strings::{wide, wide_literal};
+
 use super::composite::{Plane, Rect, Target, composite};
 use super::gradient;
 use super::headers::*;
 use crate::path::{Command, Path, Transform};
 use crate::platforms::windows::headers::{
     BITMAPINFOHEADER, DIB_RGB_COLORS, DeleteObject, FALSE, GdiFlush, HANDLE, HDC, SelectObject,
-    TRUE, w, wide,
+    TRUE,
 };
 use crate::platforms::windows::image::PlatformImage;
 use crate::{
@@ -1290,9 +1292,13 @@ fn normalized(x: f32, y: f32, w: f32, h: f32) -> (f32, f32, f32, f32) {
 // A font of a canvas family, with the system fonts of the generic families.
 fn new_font(family: &str, size: f32, style: i32) -> Font {
     let candidates: &[&[u16]] = match family {
-        "sans-serif" => &[w!("Segoe UI"), w!("Tahoma"), w!("Arial")],
-        "serif" => &[w!("Times New Roman")],
-        "monospace" => &[w!("Consolas"), w!("Courier New")],
+        "sans-serif" => &[
+            wide_literal!("Segoe UI"),
+            wide_literal!("Tahoma"),
+            wide_literal!("Arial"),
+        ],
+        "serif" => &[wide_literal!("Times New Roman")],
+        "monospace" => &[wide_literal!("Consolas"), wide_literal!("Courier New")],
         _ => &[],
     };
     let custom = wide(family);

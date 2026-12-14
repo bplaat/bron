@@ -13,13 +13,14 @@ use std::rc::Rc;
 use std::sync::OnceLock;
 
 #[cfg(feature = "file_drop")]
-use super::super::com::ComPtr;
+use windows_core::raw::ComPtr;
+#[cfg(feature = "custom_protocol")]
+use windows_strings::wide;
+
 #[cfg(feature = "file_drop")]
 use super::super::file_drop::{
     FileDropTarget, install_file_drop_targets, revoke_file_drop_targets,
 };
-#[cfg(feature = "custom_protocol")]
-use super::super::headers::wide;
 use super::super::headers::{GetClientRect, IDC_APPSTARTING, LoadCursorW, RECT, SetCursor};
 use super::headers::{Api, Frame, JsState, JsValue, View, string};
 use crate::{InjectionTime, TrustedUrl, WebviewBuilder, WebviewEvent, is_external_url};

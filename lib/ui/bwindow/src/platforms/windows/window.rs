@@ -8,6 +8,8 @@ use std::env;
 use std::path::PathBuf;
 use std::ptr::{null, null_mut};
 
+use windows_strings::wide;
+
 #[cfg(feature = "progress_bar")]
 use super::event_loop::TASKBAR_BUTTON_CREATED;
 use super::event_loop::{PlatformMonitor, send_event, system_theme, with_app_id};

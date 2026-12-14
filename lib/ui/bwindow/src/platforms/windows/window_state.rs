@@ -6,6 +6,8 @@
 
 use std::{env, mem, slice};
 
+use windows_strings::{wide, wide_literal};
+
 use super::event_loop::with_app_id;
 use super::headers::*;
 use super::{registry_value, set_registry_value};
@@ -35,7 +37,7 @@ pub(super) unsafe fn restore_window_state(hwnd: HWND) -> bool {
     if !registry_value(
         HKEY_CURRENT_USER,
         &window_key(),
-        w!("Placement"),
+        wide_literal!("Placement"),
         REG_BINARY,
         data,
     ) {
@@ -76,7 +78,7 @@ pub(super) fn save_window_state(hwnd: HWND) {
     set_registry_value(
         HKEY_CURRENT_USER,
         &window_key(),
-        w!("Placement"),
+        wide_literal!("Placement"),
         REG_BINARY,
         data,
     );

@@ -12,11 +12,12 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
+use windows_core::raw::ComPtr;
+use windows_strings::{w, wide};
+
 use super::headers::*;
 use crate::cache::{GradientKey, LruCache};
 use crate::path::{Command, Path, Point, Transform};
-use crate::platforms::windows::com::ComPtr;
-use crate::platforms::windows::headers::{w, wide};
 use crate::platforms::windows::image::PlatformImage;
 use crate::{
     CanvasState, CanvasStyle, Color, CompositeOperation, FillRule, FontWeight, Gradient,
@@ -192,11 +193,13 @@ pub(crate) struct Context {
 }
 
 impl Context {
-    pub(super) fn new<T: Deref<Target = ID2D1RenderTarget>>(
+    /// The native target must dereference to its ID2D1RenderTarget base at the same address.
+    pub(super) unsafe fn new<T: Deref<Target = ID2D1RenderTarget>>(
         target: &DrawTarget<T>,
         resources: Rc<Resources>,
     ) -> Self {
-        let native = target.native.upcast();
+        // SAFETY: The caller guarantees that T has this base interface.
+        let native = unsafe { target.native.upcast() };
         unsafe { native.SetTransform(&D2D_MATRIX_3X2_F::identity()) };
         let pixel_scale = unsafe { native.GetDpi() }.0 / 96.0;
         Self {
@@ -364,7 +367,8 @@ impl Context {
             native.BeginDraw();
             native.Clear(&D2D1_COLOR_F::default());
         }
-        let outer = std::mem::replace(&mut self.target, native.upcast());
+        // SAFETY: ID2D1BitmapRenderTarget begins with ID2D1RenderTarget.
+        let outer = std::mem::replace(&mut self.target, unsafe { native.upcast() });
         let outer_context = std::mem::replace(&mut self.context, device_context(&self.target));
         let outer_brush = std::mem::replace(&mut self.brush, brush);
         let outer_clips = std::mem::take(&mut self.clips);
@@ -1036,7 +1040,8 @@ impl Context {
     }
     fn color_brush(&self, color: Color, alpha: f32) -> ComPtr<ID2D1Brush> {
         unsafe { self.brush.SetColor(&color_f(color, alpha)) };
-        self.brush.upcast()
+        // SAFETY: ID2D1SolidColorBrush begins with ID2D1Brush.
+        unsafe { self.brush.upcast() }
     }
     // A brush for a style, whose gradient space maps through `to_world` into the world
     // transform of the draw.
@@ -1131,12 +1136,12 @@ impl Context {
         }
         let custom_family;
         let family = match s.font_family.as_ref() {
-            "sans-serif" => w!("Segoe UI"),
-            "serif" => w!("Times New Roman"),
-            "monospace" => w!("Consolas"),
+            "sans-serif" => w!("Segoe UI").as_ptr(),
+            "serif" => w!("Times New Roman").as_ptr(),
+            "monospace" => w!("Consolas").as_ptr(),
             name => {
                 custom_family = wide(name);
-                &custom_family
+                custom_family.as_ptr()
             }
         };
         let locale = w!("en-us");
@@ -1144,7 +1149,7 @@ impl Context {
             self.resources
                 .write
                 .CreateTextFormat(
-                    family.as_ptr(),
+                    family,
                     null_mut(),
                     match s.font_weight {
                         FontWeight::Normal => DWRITE_FONT_WEIGHT_NORMAL,

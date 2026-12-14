@@ -11,6 +11,8 @@ use std::ptr::{null, null_mut};
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 
+use windows_strings::{w, wide, wide_literal};
+
 use super::headers::*;
 use super::instance::SingleInstance;
 use super::{monitor_dpi, registry_value, set_process_dpi_aware, set_process_dpi_awareness};
@@ -157,8 +159,8 @@ pub(super) fn system_theme() -> Theme {
     let mut apps_use_light_theme = [0; 4];
     let found = registry_value(
         HKEY_CURRENT_USER,
-        w!("Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize"),
-        w!("AppsUseLightTheme"),
+        wide_literal!("Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize"),
+        wide_literal!("AppsUseLightTheme"),
         REG_DWORD,
         &mut apps_use_light_theme,
     );

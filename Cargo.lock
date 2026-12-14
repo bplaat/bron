@@ -129,6 +129,8 @@ dependencies = [
  "wasm-bindgen",
  "web-sys",
  "web-time",
+ "windows-core",
+ "windows-strings",
 ]
 
 [[package]]
@@ -279,6 +281,8 @@ dependencies = [
  "serde_json",
  "sha2",
  "small-http",
+ "windows-core",
+ "windows-strings",
  "zip",
 ]
 
@@ -295,6 +299,8 @@ dependencies = [
  "objc2-core-foundation",
  "wasm-bindgen",
  "web-sys",
+ "windows-core",
+ "windows-strings",
 ]
 
 [[package]]
@@ -856,6 +862,8 @@ dependencies = [
  "bcanvas",
  "image",
  "imageview-core",
+ "windows-core",
+ "windows-strings",
 ]
 
 [[package]]
@@ -1827,6 +1835,29 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7265c9301c16a8711c992c2d8da90ee77ef54b1ed51482d6dfeb00dc756b1297"
 dependencies = [
  "rustls-pki-types",
+]
+
+[[package]]
+name = "windows-core"
+version = "0.62.2"
+dependencies = [
+ "windows-result",
+ "windows-strings",
+]
+
+[[package]]
+name = "windows-link"
+version = "0.2.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f0805222e57f7521d6a62e36fa9163bc891acd422f971defe97d64e70d0a4fe5"
+
+[[package]]
+name = "windows-result"
+version = "0.4.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "7781fa89eaf60850ac3d2da7af8e5242a5ea78d1a11c49bf2910bb5a73853eb5"
+dependencies = [
+ "windows-link",
 ]
 
 [[package]]

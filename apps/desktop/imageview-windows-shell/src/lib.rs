@@ -15,20 +15,23 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::ptr::null_mut;
 use std::sync::atomic::{AtomicU32, Ordering};
 
+use windows_core::GUID;
+use windows_core::raw::IUnknownVtbl;
+use windows_strings::w;
+
 use crate::headers::*;
 
-mod com;
 mod headers;
 mod preview;
 mod thumbnail;
 
-const CLSID_THUMBNAIL_PROVIDER: GUID = GUID::new(
+const CLSID_THUMBNAIL_PROVIDER: GUID = GUID::from_values(
     0x8098_2b38,
     0xae66,
     0x4d28,
     [0x95, 0x2e, 0x41, 0x0e, 0x18, 0x58, 0x80, 0x1b],
 );
-const CLSID_PREVIEW_HANDLER: GUID = GUID::new(
+const CLSID_PREVIEW_HANDLER: GUID = GUID::from_values(
     0x1d46_8ad5,
     0xf899,
     0x453b,
@@ -281,7 +284,7 @@ unsafe extern "system" fn factory_create_instance(
         // SAFETY: Every created object starts with an IUnknown vtable, its own reference is
         // released after the requested interface took one.
         unsafe {
-            let object = com::ComPtr::<IUnknown>::from_raw(object.cast())
+            let object = windows_core::raw::ComPtr::<IUnknown>::from_raw(object.cast())
                 .expect("class factory returned an allocated COM object");
             ((*object.vtbl).QueryInterface)(object.as_ptr().cast(), iid, out)
         }

@@ -13,11 +13,13 @@ use std::ffi::{OsStr, OsString, c_void};
 use std::path::PathBuf;
 use std::ptr::null_mut;
 
+use windows_strings::{PCWSTR, w, wide};
+
 use super::headers::{
     ICoreWebView2CreateCoreWebView2EnvironmentCompletedHandler, ICoreWebView2EnvironmentOptions, *,
 };
 
-const STABLE_RUNTIME_KEY: &[u16] =
+const STABLE_RUNTIME_KEY: PCWSTR =
     w!("SOFTWARE\\Microsoft\\EdgeUpdate\\ClientState\\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}");
 
 // ICoreWebView2Settings2 is used unconditionally and first shipped in SDK 1.0.864.35.
@@ -83,8 +85,7 @@ fn load_runtime(runtime_dir: OsString) -> Result<(HMODULE, CreateEnvironment), u
         &PathBuf::from(runtime_dir)
             .join("EBWebView")
             .join(RUNTIME_ARCH)
-            .join("EmbeddedBrowserWebView.dll")
-            .to_string_lossy(),
+            .join("EmbeddedBrowserWebView.dll"),
     );
 
     let module = unsafe { LoadLibraryW(dll_path.as_ptr()) };

@@ -13,7 +13,10 @@
 use std::ffi::c_void;
 use std::ops::Deref;
 
-use crate::platforms::windows::com::{ComInterface, ComPtr, check};
+use windows_core::GUID;
+use windows_core::raw::{ComInterface, ComPtr, IUnknownVtbl, check};
+use windows_strings::{w, wide_literal};
+
 use crate::platforms::windows::headers::*;
 
 #[repr(C)]
@@ -1155,8 +1158,8 @@ fn exports() -> Option<&'static Exports> {
     static EXPORTS: std::sync::OnceLock<Option<Exports>> = std::sync::OnceLock::new();
     EXPORTS
         .get_or_init(|| unsafe {
-            let d2d1 = load_system_library(w!("d2d1.dll"));
-            let dwrite = load_system_library(w!("dwrite.dll"));
+            let d2d1 = load_system_library(wide_literal!("d2d1.dll"));
+            let dwrite = load_system_library(wide_literal!("dwrite.dll"));
             if d2d1.is_null() || dwrite.is_null() {
                 return None;
             }
@@ -1597,7 +1600,7 @@ mod tests {
             format
                 .SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_NEAR)
                 .expect("paragraph");
-            let text = w!("Reversi");
+            let text = wide_literal!("Reversi");
             let layout = factory
                 .CreateTextLayout(
                     text.as_ptr(),

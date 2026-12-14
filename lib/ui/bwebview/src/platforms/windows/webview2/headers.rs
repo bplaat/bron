@@ -12,7 +12,10 @@
 
 use std::ffi::c_void;
 
-use super::super::com::ComInterface;
+use windows_core::GUID;
+use windows_core::raw::{ComInterface, IUnknownVtbl};
+use windows_strings::w;
+
 pub(super) use super::super::headers::*;
 
 // MARK: Win32

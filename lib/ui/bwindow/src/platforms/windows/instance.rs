@@ -17,6 +17,8 @@ use std::sync::Arc;
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
+use windows_strings::wide;
+
 use super::event_loop::PlatformEventLoopProxy;
 use super::headers::*;
 use super::package_family_name;

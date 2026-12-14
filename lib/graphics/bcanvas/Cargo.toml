@@ -44,5 +44,9 @@ web-sys = { version = "0.3.107", features = [
     "Window",
 ] }
 
+[target.'cfg(windows)'.dependencies]
+windows-core = "0.62.2"
+windows-strings = "0.5.1"
+
 [build-dependencies]
 build-utils = { path = "../../build/build-utils" }

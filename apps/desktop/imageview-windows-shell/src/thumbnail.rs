@@ -13,6 +13,8 @@ use std::ptr::null_mut;
 use std::sync::Mutex;
 
 use imageview_core::{decode_media, render_thumbnail};
+use windows_core::GUID;
+use windows_core::raw::IUnknownVtbl;
 
 use crate::headers::*;
 use crate::{ComObject, Interfaces, guard, read_stream, unknown};

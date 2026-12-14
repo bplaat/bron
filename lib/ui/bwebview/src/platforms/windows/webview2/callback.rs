@@ -9,7 +9,9 @@ use std::ffi::c_void;
 use std::rc::Rc;
 use std::sync::atomic::{AtomicU32, Ordering, fence};
 
-use super::super::com::ComPtr;
+use windows_core::GUID;
+use windows_core::raw::{ComPtr, IUnknownVtbl};
+
 use super::headers::*;
 use super::webview::WebviewData;
 

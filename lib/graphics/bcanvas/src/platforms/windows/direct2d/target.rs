@@ -91,7 +91,8 @@ impl WindowTarget {
     ) -> Option<Context> {
         let target = self.get(hwnd, width, height, scale * 96.0)?;
         unsafe { target.native.BeginDraw() };
-        let context = Context::new(&target, self.resources.clone());
+        // SAFETY: ID2D1HwndRenderTarget begins with ID2D1RenderTarget.
+        let context = unsafe { Context::new(&target, self.resources.clone()) };
         self.drawing = Some(target);
         Some(context)
     }
@@ -160,7 +161,8 @@ impl OffscreenTarget {
             self.target.native.SetDpi(96.0 * scale, 96.0 * scale);
             self.target.native.BeginDraw();
         }
-        Context::new(&self.target, self.resources.clone())
+        // SAFETY: ID2D1DCRenderTarget begins with ID2D1RenderTarget.
+        unsafe { Context::new(&self.target, self.resources.clone()) }
     }
 
     pub(crate) fn end(&mut self) {

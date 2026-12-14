@@ -10,6 +10,9 @@
 
 use std::ffi::c_void;
 
+use windows_core::GUID;
+use windows_core::raw::IUnknownVtbl;
+
 pub(crate) type HRESULT = i32;
 pub(crate) type HWND = *mut c_void;
 pub(crate) type BOOL = i32;
@@ -40,62 +43,35 @@ pub(crate) const DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2: isize = -4;
 pub(crate) const HKEY_CURRENT_USER: isize = 0x8000_0001_u32 as i32 as isize;
 pub(crate) const RRF_RT_REG_DWORD: u32 = 0x0000_0010;
 
-#[repr(C)]
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub(crate) struct GUID {
-    pub(crate) data1: u32,
-    pub(crate) data2: u16,
-    pub(crate) data3: u16,
-    pub(crate) data4: [u8; 8],
-}
-
-impl GUID {
-    pub(crate) const fn new(data1: u32, data2: u16, data3: u16, data4: [u8; 8]) -> Self {
-        Self {
-            data1,
-            data2,
-            data3,
-            data4,
-        }
-    }
-}
-
-pub(crate) const IID_IUNKNOWN: GUID = GUID::new(0, 0, 0, [0xc0, 0, 0, 0, 0, 0, 0, 0x46]);
-pub(crate) const IID_ICLASS_FACTORY: GUID = GUID::new(1, 0, 0, [0xc0, 0, 0, 0, 0, 0, 0, 0x46]);
-pub(crate) const IID_IINITIALIZE_WITH_STREAM: GUID = GUID::new(
+pub(crate) const IID_IUNKNOWN: GUID = GUID::from_values(0, 0, 0, [0xc0, 0, 0, 0, 0, 0, 0, 0x46]);
+pub(crate) const IID_ICLASS_FACTORY: GUID =
+    GUID::from_values(1, 0, 0, [0xc0, 0, 0, 0, 0, 0, 0, 0x46]);
+pub(crate) const IID_IINITIALIZE_WITH_STREAM: GUID = GUID::from_values(
     0xb824_b49d,
     0x22ac,
     0x4161,
     [0xac, 0x8a, 0x99, 0x16, 0xe8, 0xfa, 0x3f, 0x7f],
 );
-pub(crate) const IID_ITHUMBNAIL_PROVIDER: GUID = GUID::new(
+pub(crate) const IID_ITHUMBNAIL_PROVIDER: GUID = GUID::from_values(
     0xe357_fccd,
     0xa995,
     0x4576,
     [0xb0, 0x1f, 0x23, 0x46, 0x30, 0x15, 0x4e, 0x96],
 );
-pub(crate) const IID_IPREVIEW_HANDLER: GUID = GUID::new(
+pub(crate) const IID_IPREVIEW_HANDLER: GUID = GUID::from_values(
     0x8895_b1c6,
     0xb41f,
     0x4c1c,
     [0xa5, 0x62, 0x0d, 0x56, 0x42, 0x50, 0x83, 0x6f],
 );
-pub(crate) const IID_IOBJECT_WITH_SITE: GUID = GUID::new(
+pub(crate) const IID_IOBJECT_WITH_SITE: GUID = GUID::from_values(
     0xfc48_01a3,
     0x2ba9,
     0x11cf,
     [0xa2, 0x29, 0x00, 0xaa, 0x00, 0x3d, 0x73, 0x52],
 );
-pub(crate) const IID_IOLE_WINDOW: GUID = GUID::new(0x114, 0, 0, [0xc0, 0, 0, 0, 0, 0, 0, 0x46]);
-
-/// The vtable of any COM interface, starting with IUnknown.
-#[repr(C)]
-pub(crate) struct IUnknownVtbl {
-    pub(crate) QueryInterface:
-        unsafe extern "system" fn(*mut c_void, *const GUID, *mut *mut c_void) -> HRESULT,
-    pub(crate) AddRef: unsafe extern "system" fn(*mut c_void) -> u32,
-    pub(crate) Release: unsafe extern "system" fn(*mut c_void) -> u32,
-}
+pub(crate) const IID_IOLE_WINDOW: GUID =
+    GUID::from_values(0x114, 0, 0, [0xc0, 0, 0, 0, 0, 0, 0, 0x46]);
 
 #[repr(C)]
 pub(crate) struct IUnknown {
@@ -241,56 +217,3 @@ unsafe extern "system" {
         size: *mut u32,
     ) -> i32;
 }
-
-/// Encode a string literal as a null-terminated UTF-16 string at compile time.
-macro_rules! w {
-    ($text:literal) => {{
-        const TEXT: &str = $text;
-        const LEN: usize = {
-            let bytes = TEXT.as_bytes();
-            let mut len = 1;
-            let mut i = 0;
-            while i < bytes.len() {
-                if bytes[i] & 0xc0 != 0x80 {
-                    len += if bytes[i] >= 0xf0 { 2 } else { 1 };
-                }
-                i += 1;
-            }
-            len
-        };
-        const WIDE: &[u16] = &{
-            let bytes = TEXT.as_bytes();
-            let mut result = [0; LEN];
-            let mut i = 0;
-            let mut j = 0;
-            while i < bytes.len() {
-                let first = bytes[i];
-                let (mut code, extra) = match first {
-                    0..=0x7f => (first as u32, 0),
-                    0xc0..=0xdf => ((first & 0x1f) as u32, 1),
-                    0xe0..=0xef => ((first & 0x0f) as u32, 2),
-                    _ => ((first & 0x07) as u32, 3),
-                };
-                let end = i + extra + 1;
-                i += 1;
-                while i < end {
-                    code = (code << 6) | (bytes[i] & 0x3f) as u32;
-                    i += 1;
-                }
-                assert!(code != 0, "wide string literal contains a null character");
-                if code > 0xffff {
-                    code -= 0x10000;
-                    result[j] = 0xd800 | (code >> 10) as u16;
-                    j += 1;
-                    result[j] = 0xdc00 | (code & 0x3ff) as u16;
-                } else {
-                    result[j] = code as u16;
-                }
-                j += 1;
-            }
-            result
-        };
-        WIDE
-    }};
-}
-pub(crate) use w;

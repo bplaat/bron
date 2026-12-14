@@ -8,6 +8,8 @@ use std::ffi::c_void;
 use std::rc::Rc;
 
 use bwindow::ffi::windows_translate_accelerator;
+use windows_core::GUID;
+use windows_core::raw::IUnknownVtbl;
 
 use super::callback::{self, CallbackHandle};
 use super::headers::*;

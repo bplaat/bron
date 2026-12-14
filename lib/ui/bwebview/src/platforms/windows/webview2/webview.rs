@@ -10,7 +10,9 @@ use std::ptr::null_mut;
 use std::rc::Rc;
 use std::{env, mem};
 
-use super::super::com::ComPtr;
+use windows_core::raw::ComPtr;
+use windows_strings::{w, wide};
+
 #[cfg(feature = "file_drop")]
 use super::super::file_drop::{FileDropTarget, install_file_drop_targets};
 use super::callback::{self, CallbackHandle};
@@ -719,7 +721,7 @@ fn replace_custom_protocol_in_url(url: &str, custom_protocols: &[CustomProtocol]
 fn webview2_request_to_http_request(
     request: &ICoreWebView2WebResourceRequest,
 ) -> Result<small_http::Request, HRESULT> {
-    use super::super::com::check;
+    use windows_core::raw::check;
 
     unsafe {
         use std::str::FromStr;

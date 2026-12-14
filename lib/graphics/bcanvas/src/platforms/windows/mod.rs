@@ -15,7 +15,6 @@ pub(crate) use self::offscreen::PlatformOffscreenCanvas;
 #[cfg(feature = "window")]
 pub(crate) use self::window::PlatformCanvas;
 
-mod com;
 mod context;
 mod dib;
 mod direct2d;

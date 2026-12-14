@@ -97,6 +97,7 @@ trybuild = { path = "lib/test/trybuild" }
 url = { path = "lib/net/url" }
 uuid = { path = "lib/data/uuid" }
 web-time = { path = "lib/sys/web-time" }
+windows-core = { path = "lib/sys/windows-core" }
 windows-strings = { path = "lib/sys/windows-strings" }
 winresource = { path = "lib/build/winresource" }
 zip = { path = "lib/data/zip" }

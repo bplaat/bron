@@ -7,6 +7,9 @@
 use std::cell::{Cell, RefCell};
 use std::ptr::null_mut;
 
+#[cfg(test)]
+use windows_strings::w;
+
 use super::headers::*;
 use crate::{Accelerator, KeyCode, MenuBarBuilder, Modifiers};
 

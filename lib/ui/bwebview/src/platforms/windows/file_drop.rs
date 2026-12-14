@@ -13,8 +13,9 @@ use std::ptr::null_mut;
 use std::sync::atomic::{AtomicU32, Ordering, fence};
 
 use bwindow::WindowEvent;
+use windows_core::GUID;
+use windows_core::raw::{ComPtr, IUnknownVtbl};
 
-use super::com::ComPtr;
 use super::headers::*;
 
 /// The COM drop target registered on each browser child window

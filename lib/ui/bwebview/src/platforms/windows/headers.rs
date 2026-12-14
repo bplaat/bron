@@ -12,6 +12,9 @@
 
 use std::ffi::{c_char, c_void};
 
+use windows_core::GUID;
+use windows_core::raw::IUnknownVtbl;
+
 // MARK: Win32
 pub(crate) type BOOL = i32;
 pub(crate) const TRUE: BOOL = 1;
@@ -71,23 +74,6 @@ unsafe extern "system" {
 }
 
 pub(crate) type HRESULT = i32;
-
-#[repr(C)]
-#[derive(PartialEq, Eq)]
-pub(crate) struct GUID {
-    pub(crate) data1: u32,
-    pub(crate) data2: u16,
-    pub(crate) data3: u16,
-    pub(crate) data4: [u8; 8],
-}
-
-#[repr(C)]
-pub(crate) struct IUnknownVtbl {
-    pub(crate) QueryInterface:
-        unsafe extern "system" fn(*mut c_void, *const GUID, *mut *mut c_void) -> HRESULT,
-    pub(crate) AddRef: unsafe extern "system" fn(*mut c_void) -> u32,
-    pub(crate) Release: unsafe extern "system" fn(*mut c_void) -> u32,
-}
 
 pub(crate) const S_OK: HRESULT = 0;
 pub(crate) const E_NOINTERFACE: HRESULT = 0x80004002u32 as HRESULT;
@@ -167,61 +153,3 @@ pub(crate) const IID_IUNKNOWN: GUID = GUID {
     data3: 0,
     data4: [0xc0, 0, 0, 0, 0, 0, 0, 0x46],
 };
-
-/// Encode a string as a null-terminated UTF-16 string.
-pub(crate) fn wide(text: &str) -> Vec<u16> {
-    text.encode_utf16().chain([0]).collect()
-}
-
-/// Encode a string literal as a null-terminated UTF-16 string at compile time.
-macro_rules! w {
-    ($text:literal) => {{
-        const TEXT: &str = $text;
-        const LEN: usize = {
-            let bytes = TEXT.as_bytes();
-            let mut len = 1;
-            let mut i = 0;
-            while i < bytes.len() {
-                if bytes[i] & 0xc0 != 0x80 {
-                    len += if bytes[i] >= 0xf0 { 2 } else { 1 };
-                }
-                i += 1;
-            }
-            len
-        };
-        const WIDE: &[u16] = &{
-            let bytes = TEXT.as_bytes();
-            let mut result = [0; LEN];
-            let mut i = 0;
-            let mut j = 0;
-            while i < bytes.len() {
-                let first = bytes[i];
-                let (mut code, extra) = match first {
-                    0..=0x7f => (first as u32, 0),
-                    0xc0..=0xdf => ((first & 0x1f) as u32, 1),
-                    0xe0..=0xef => ((first & 0x0f) as u32, 2),
-                    _ => ((first & 0x07) as u32, 3),
-                };
-                let end = i + extra + 1;
-                i += 1;
-                while i < end {
-                    code = (code << 6) | (bytes[i] & 0x3f) as u32;
-                    i += 1;
-                }
-                assert!(code != 0, "wide string literal contains a null character");
-                if code > 0xffff {
-                    code -= 0x10000;
-                    result[j] = 0xd800 | (code >> 10) as u16;
-                    j += 1;
-                    result[j] = 0xdc00 | (code & 0x3ff) as u16;
-                } else {
-                    result[j] = code as u16;
-                }
-                j += 1;
-            }
-            result
-        };
-        WIDE
-    }};
-}
-pub(crate) use w;

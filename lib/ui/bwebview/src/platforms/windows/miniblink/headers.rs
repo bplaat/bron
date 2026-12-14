@@ -11,7 +11,9 @@
 use std::ffi::{CStr, c_char, c_void};
 use std::sync::OnceLock;
 
-use super::super::headers::{GetLastError, GetProcAddress, HMODULE, HWND, LoadLibraryW, wide};
+use windows_strings::wide;
+
+use super::super::headers::{GetLastError, GetProcAddress, HMODULE, HWND, LoadLibraryW};
 
 pub(super) type View = *mut c_void;
 pub(super) type Frame = *mut c_void;
@@ -55,7 +57,7 @@ fn load_module() -> HMODULE {
         .with_file_name("miniblink.dll");
     // Keep the module loaded for the process lifetime. Its threads and global state
     // can outlive an individual browser window.
-    let module = unsafe { LoadLibraryW(wide(&dll.to_string_lossy()).as_ptr()) };
+    let module = unsafe { LoadLibraryW(wide(&dll).as_ptr()) };
     assert!(
         !module.is_null(),
         "cannot load {}: Win32 error {}",

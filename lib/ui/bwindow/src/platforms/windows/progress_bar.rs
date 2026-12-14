@@ -6,7 +6,8 @@
 
 use std::ptr::null_mut;
 
-use super::com::ComPtr;
+use windows_core::raw::ComPtr;
+
 use super::headers::*;
 use crate::WindowsProgressBarState;
 

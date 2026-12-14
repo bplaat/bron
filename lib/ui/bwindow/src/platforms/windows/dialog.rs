@@ -10,7 +10,12 @@ use std::os::windows::ffi::OsStringExt;
 use std::path::PathBuf;
 use std::ptr::{null, null_mut};
 
-use super::com::ComPtr;
+use windows_core::GUID;
+use windows_core::raw::ComPtr;
+use windows_strings::wide;
+#[cfg(test)]
+use windows_strings::wide_literal;
+
 use super::headers::*;
 
 const FIRST_CUSTOM_BUTTON_ID: i32 = 1000;
@@ -458,14 +463,14 @@ mod tests {
     #[test]
     fn reads_single_and_multiple_selections() {
         assert_eq!(
-            selected_paths(w!("C:\\My Files\\one.txt")),
+            selected_paths(wide_literal!("C:\\My Files\\one.txt")),
             Some(vec![PathBuf::from("C:\\My Files\\one.txt")])
         );
         let buffer = [
-            w!("C:\\My Files"),
-            w!("one.txt"),
-            w!("two words.txt"),
-            w!(""),
+            wide_literal!("C:\\My Files"),
+            wide_literal!("one.txt"),
+            wide_literal!("two words.txt"),
+            wide_literal!(""),
         ]
         .concat();
         assert_eq!(

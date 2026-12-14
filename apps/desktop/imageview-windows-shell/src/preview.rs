@@ -17,12 +17,14 @@ use std::time::Instant;
 
 use bcanvas::HwndCanvas;
 use imageview_core::{MediaRenderer, decode_media, draw_checkerboard};
+use windows_core::GUID;
+use windows_core::raw::{ComPtr, IUnknownVtbl};
+use windows_strings::{PCWSTR, w};
 
-use crate::com::ComPtr;
 use crate::headers::*;
 use crate::{ComObject, Interfaces, guard, is_dark, read_stream, unknown};
 
-const CLASS_NAME: &[u16] = w!("ImageViewPreview");
+const CLASS_NAME: PCWSTR = w!("ImageViewPreview");
 const ANIMATION_TIMER: usize = 1;
 const E_NOTIMPL: HRESULT = 0x8000_4001_u32 as i32;
 
