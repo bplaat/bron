@@ -31,7 +31,8 @@ for dir in software/*/; do [ ! -f "$dir/Makefile" ] || make -s -C "$dir"; done
 
 # The native apps of the repository, built with its Windows XP toolchain and NASM, packed into the setup wizards
 # that the software stage runs silently
-"$xp/cargo" build --release --locked -p bastiaan-app -p reversi -p game2048 -p frogger
+"$xp/cargo" build --release --locked -p bastiaan-app -p reversi -p game2048 -p frogger -p imageview \
+    -p imageview-windows-shell
 release=$PWD/$root/target/$target/release
 miniblink=$PWD/${CARGO_BUILD_BUILD_DIR:-$root/target/cargo-build/winxp}/$target/release/miniblink.dll
 redsquare=$PWD/$root/examples/windows/redsquare
@@ -46,6 +47,8 @@ installer bastiaan "$root/apps/desktop/bastiaan-app/meta/windows/installer.nsi" 
 installer reversi "$root/games/reversi/meta/windows/installer.nsi" "$release/reversi.exe"
 installer frogger "$root/games/frogger/meta/windows/installer.nsi" "$release/frogger.exe"
 installer game2048 "$root/games/game2048/meta/windows/installer.nsi" "$release/game2048.exe" -DMINIBLINK="$miniblink"
+installer imageview "$root/apps/desktop/imageview/meta/windows/installer.nsi" "$release/imageview.exe" \
+    -DSHELL_DLL="$release/imageview_windows_shell.dll"
 installer redsquare "$redsquare/installer.nsi" "$redsquare/redsquare-x86.exe"
 
 # 1. Unattended Windows install in QEMU
@@ -89,7 +92,8 @@ clone out/disk.img out/site.img
 ./disk.mjs apps out/site.img "$release/bastiaan-app.exe=Bastiaan/bastiaan.exe" \
     "$release/reversi.exe=Reversi/reversi.exe" "$release/frogger.exe=Frogger/frogger.exe" \
     "$release/game2048.exe=2048/game2048.exe" "$miniblink=2048/miniblink.dll" \
-    "$redsquare/redsquare-x86.exe=RedSquare/redsquare.exe"
+    "$release/imageview.exe=ImageView/imageview.exe" \
+    "$release/imageview_windows_shell.dll=ImageView/imageview-shell.dll" "$redsquare/redsquare-x86.exe=RedSquare/redsquare.exe"
 
 # 5. Streamed disk chunks, only the changed ones, the desktop snapshot and the boot screen for the site
 ./make-state.mjs out/site.img ../web/public/winxp

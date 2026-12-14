@@ -59,8 +59,9 @@ Generated: `winxp-image/out/` (install images, screenshots), the built `.exe`/`.
    boots v86. `v86setup.exe` installs drivers, applies settings, activates Windows and creates the `bplaat` account.
    Activation failure stops the build. The first user logon reapplies settings reset by Windows and fills the Media
    Player library. Setup files, temp folders and caches are removed and free space is zeroed. Output: `out/disk.img`.
-4. **Native apps** (`disk.mjs apps`): copies freshly built Bastiaan, Reversi, Frogger, RedSquare and 2048 with its
-   MiniBlink DLL over the installed ones on a copy of the disk. Output: `out/site.img`.
+4. **Native apps** (`disk.mjs apps`): copies freshly built Bastiaan, Reversi, Frogger, RedSquare, ImageView with its
+   shell extension and 2048 with its MiniBlink DLL over the installed ones on a copy of the disk. Output:
+   `out/site.img`.
 5. **Site** (`make-state.mjs`, `chunks.mjs`, `bootscreen.mjs`): compresses the disk into 1 MiB zstd chunks, only the
    chunks that changed since the last build, saves a desktop snapshot at 1024x768 and extracts boot screen assets from
    `ntoskrnl.exe`. The build ID in `disk.json` invalidates browser sessions from older builds.
@@ -78,7 +79,7 @@ Generated: `winxp-image/out/` (install images, screenshots), the built `.exe`/`.
   other than DHCP disabled.
 - Notification balloons, the XP tour, Desktop Cleanup Wizard, low disk warnings, AutoRun and first-run prompts disabled.
 - Windows Media Player with its menu bar, album art from MP3 covers (`Folder.jpg`), My Music and Windows MIDI files.
-- Desktop shortcuts for My Computer, My Documents, Media Player, Bastiaan, Reversi, Frogger, RedSquare, 2048,
+- Desktop shortcuts for My Computer, My Documents, Media Player, Bastiaan, Reversi, Frogger, RedSquare, 2048, ImageView,
   Minesweeper, Pinball and the games below. [Bastiaan](../../../desktop/bastiaan-app), the website as a native app,
   starts at logon.
   These native apps are installed by their NSIS setup wizards, which `build.sh` builds into `software/*/*-setup.exe`
@@ -91,6 +92,9 @@ Generated: `winxp-image/out/` (install images, screenshots), the built `.exe`/`.
 - Resource Hacker in `Program Files\Resource Hacker` with desktop and Start menu shortcuts when supplied.
 - [Win32 development toolchain](software/toolchain/README.md) in `Program Files\Toolchain` with Hello World, Analog
   Clock and the Direct3D 9 Triangle, Cube and Blocks sample projects in the user profile.
+- [ImageView](../../../desktop/imageview) with its classic Win32 view, the default for every image format it opens,
+  also those of the Windows Picture and Fax Viewer, with their file icons and thumbnails in Explorer made by its
+  [shell extension](../../../desktop/imageview-windows-shell).
 - Start menu entry for 7-Zip.
 
 ## Adding software
