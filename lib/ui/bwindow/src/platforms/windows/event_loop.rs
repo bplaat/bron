@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: MIT
  */
 
+use std::ffi::c_void;
 use std::mem::{self, size_of};
 use std::process::exit;
 use std::ptr::{null, null_mut};
@@ -15,7 +16,9 @@ use windows_strings::{wide, wide_literal as w};
 
 use super::headers::*;
 use super::instance::SingleInstance;
-use super::{monitor_dpi, registry_value, set_process_dpi_aware, set_process_dpi_awareness};
+use super::{
+    common_controls, monitor_dpi, registry_value, set_process_dpi_aware, set_process_dpi_awareness,
+};
 use crate::mailbox::{Mailbox, Message};
 use crate::{
     AppId, EventLoopBuilder, LogicalInsets, LogicalPoint, LogicalSize, NativeEvent as Event, Theme,
@@ -52,13 +55,19 @@ impl PlatformEventLoop {
         // SAFETY: The control descriptor is valid for this call.
         SETUP.call_once(|| unsafe {
             enable_high_dpi_awareness();
+            type InitCommonControlsEx =
+                unsafe extern "system" fn(*const INITCOMMONCONTROLSEX) -> BOOL;
+            let init = common_controls::proc(c"InitCommonControlsEx");
+            assert!(!init.is_null(), "comctl32.dll did not load");
+            let init = mem::transmute::<*const c_void, InitCommonControlsEx>(init);
             let controls = INITCOMMONCONTROLSEX {
                 dwSize: size_of::<INITCOMMONCONTROLSEX>() as u32,
                 dwICC: ICC_STANDARD_CLASSES,
             };
             assert!(
-                InitCommonControlsEx(&controls) != FALSE,
-                "InitCommonControlsEx failed"
+                init(&controls) != FALSE,
+                "InitCommonControlsEx failed: the application manifest must depend on version 6 \
+                 of the common controls"
             );
         });
         let ole = Ole::new();
@@ -140,6 +149,8 @@ impl PlatformEventLoop {
 }
 
 // Enable PerMonitorV2 when available without requiring Windows 10 1703
+// Each function fails with access denied when an application manifest or an earlier call already
+// set the DPI awareness of the process, which then stays as it is
 unsafe fn enable_high_dpi_awareness() {
     type SetProcessDpiAwarenessContext = unsafe extern "system" fn(isize) -> BOOL;
 
@@ -149,7 +160,9 @@ unsafe fn enable_high_dpi_awareness() {
         if !proc.is_null() {
             // SAFETY: proc points to SetProcessDpiAwarenessContext with this signature.
             let set_context: SetProcessDpiAwarenessContext = unsafe { mem::transmute(proc) };
-            if unsafe { set_context(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2) } != FALSE {
+            if unsafe { set_context(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2) } != FALSE
+                || unsafe { GetLastError() } == ERROR_ACCESS_DENIED
+            {
                 return;
             }
         }
@@ -157,7 +170,8 @@ unsafe fn enable_high_dpi_awareness() {
 
     // Windows 8.1 supports PerMonitor; Windows 7 and 8 support system DPI awareness.
     unsafe {
-        if set_process_dpi_awareness(PROCESS_PER_MONITOR_DPI_AWARE) < 0 {
+        let result = set_process_dpi_awareness(PROCESS_PER_MONITOR_DPI_AWARE);
+        if result < 0 && result != E_ACCESSDENIED {
             set_process_dpi_aware();
         }
     }

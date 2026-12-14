@@ -28,13 +28,20 @@ impl crate::MessageDialogInterface for PlatformMessageDialog {
             .parent
             .map(|window| window.hwnd())
             .unwrap_or_else(|| unsafe { GetActiveWindow() });
-        let Some(task_dialog) = optional_proc!(
-            7,
-            "comctl32",
-            TaskDialogIndirect(*const TASKDIALOGCONFIG, *mut i32, *mut i32, *mut BOOL) -> HRESULT
-        ) else {
+        // Windows XP has no task dialogs
+        type TaskDialogIndirect = unsafe extern "system" fn(
+            *const TASKDIALOGCONFIG,
+            *mut i32,
+            *mut i32,
+            *mut BOOL,
+        ) -> HRESULT;
+        let task_dialog = super::common_controls::proc(c"TaskDialogIndirect");
+        if task_dialog.is_null() {
             return fallback_message_box(parent, &dialog);
-        };
+        }
+        // SAFETY: The export has this signature.
+        let task_dialog =
+            unsafe { std::mem::transmute::<*const c_void, TaskDialogIndirect>(task_dialog) };
         let title = wide(&dialog.title);
         let description = wide(&dialog.description);
         let (common_buttons, labels) = task_dialog_buttons(&dialog.buttons);

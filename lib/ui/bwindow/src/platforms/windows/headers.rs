@@ -36,6 +36,8 @@ pub(crate) const ERROR_SUCCESS: i32 = 0;
 pub(crate) type HMODULE = *const c_void;
 
 pub(crate) const ERROR_ALREADY_EXISTS: u32 = 183;
+pub(crate) const ERROR_ACCESS_DENIED: u32 = 5;
+pub(crate) const E_ACCESSDENIED: HRESULT = 0x8007_0005u32 as i32;
 pub(crate) const WAIT_TIMEOUT: u32 = 258;
 pub(crate) const WAIT_ABANDONED: u32 = 128;
 pub(crate) const PAGE_READWRITE: u32 = 4;
@@ -83,6 +85,7 @@ unsafe extern "system" {
     ) -> *mut c_void;
     pub(crate) fn UnmapViewOfFile(address: *const c_void) -> i32;
     pub(crate) fn GetSystemDirectoryW(buffer: *mut u16, size: u32) -> u32;
+    pub(crate) fn GetWindowsDirectoryW(buffer: *mut u16, size: u32) -> u32;
     pub(crate) fn LoadLibraryW(path: *const u16) -> HMODULE;
     pub(crate) fn GetModuleHandleW(lpModuleName: *const w_char) -> HMODULE;
     pub(crate) fn GetProcAddress(hModule: HMODULE, lpProcName: *const c_char) -> *const c_void;
@@ -92,6 +95,28 @@ unsafe extern "system" {
         bInitialOwner: BOOL,
         lpName: *const w_char,
     ) -> HANDLE;
+}
+
+// Activation contexts
+pub(crate) const ACTCTX_FLAG_SET_PROCESS_DEFAULT: u32 = 0x0010;
+pub(crate) const INVALID_HANDLE_VALUE: HANDLE = -1isize as HANDLE;
+
+#[repr(C)]
+pub(crate) struct ACTCTXW {
+    pub(crate) cbSize: u32,
+    pub(crate) dwFlags: u32,
+    pub(crate) lpSource: *const u16,
+    pub(crate) wProcessorArchitecture: u16,
+    pub(crate) wLangId: u16,
+    pub(crate) lpAssemblyDirectory: *const u16,
+    pub(crate) lpResourceName: *const u16,
+    pub(crate) lpApplicationName: *const u16,
+    pub(crate) hModule: HMODULE,
+}
+
+#[link(name = "kernel32")]
+unsafe extern "system" {
+    pub(crate) fn CreateActCtxW(context: *const ACTCTXW) -> HANDLE;
 }
 
 // MARK: advapi32.dll
@@ -187,17 +212,21 @@ pub(crate) struct WNDCLASSEXW {
 }
 
 // MARK: comctl32.dll
+#[repr(C)]
+pub(crate) struct DLLVERSIONINFO {
+    pub(crate) cbSize: u32,
+    pub(crate) dwMajorVersion: u32,
+    pub(crate) dwMinorVersion: u32,
+    pub(crate) dwBuildNumber: u32,
+    pub(crate) dwPlatformID: u32,
+}
+
 pub(crate) const ICC_STANDARD_CLASSES: u32 = 0x4000;
 
 #[repr(C)]
 pub(crate) struct INITCOMMONCONTROLSEX {
     pub(crate) dwSize: u32,
     pub(crate) dwICC: u32,
-}
-
-#[link(name = "comctl32")]
-unsafe extern "system" {
-    pub(crate) fn InitCommonControlsEx(picce: *const INITCOMMONCONTROLSEX) -> BOOL;
 }
 
 pub(crate) const TDF_ALLOW_DIALOG_CANCELLATION: u32 = 0x0008;

@@ -4,9 +4,6 @@
  * SPDX-License-Identifier: MIT
  */
 
-#[cfg(any(target_vendor = "winxp", target_vendor = "win7"))]
-use windows_strings::wide_literal as w;
-
 #[cfg(feature = "dialog")]
 pub(crate) use crate::platforms::windows::dialog::{PlatformFileDialog, PlatformMessageDialog};
 pub(crate) use crate::platforms::windows::event_loop::{
@@ -54,6 +51,7 @@ macro_rules! optional_proc {
     }};
 }
 
+mod common_controls;
 #[cfg(feature = "dialog")]
 mod dialog;
 mod event_loop;
@@ -79,24 +77,16 @@ use self::headers::*;
 /// Loads a function of a DLL in the system directory, the DLL stays loaded
 #[cfg(any(target_vendor = "winxp", target_vendor = "win7"))]
 fn load_system_proc(module: &[u16], symbol: &str) -> *const c_void {
-    // Version 6 of comctl32 lives in WinSxS: only a load by bare name goes through the manifest's
-    // activation context, a full path gets the old version 5.82 in the system directory
-    let mut path;
-    let name = if module == w!("comctl32.dll") {
-        module
-    } else {
-        const MAX_PATH: usize = 260;
-        path = vec![0; MAX_PATH];
-        let length = unsafe { GetSystemDirectoryW(path.as_mut_ptr(), path.len() as u32) } as usize;
-        if length == 0 || length >= path.len() {
-            return std::ptr::null();
-        }
-        path.truncate(length);
-        path.push(u16::from(b'\\'));
-        path.extend_from_slice(module);
-        &path
-    };
-    let module = unsafe { LoadLibraryW(name.as_ptr()) };
+    const MAX_PATH: usize = 260;
+    let mut path = vec![0; MAX_PATH];
+    let length = unsafe { GetSystemDirectoryW(path.as_mut_ptr(), path.len() as u32) } as usize;
+    if length == 0 || length >= path.len() {
+        return std::ptr::null();
+    }
+    path.truncate(length);
+    path.push(u16::from(b'\\'));
+    path.extend_from_slice(module);
+    let module = unsafe { LoadLibraryW(path.as_ptr()) };
     if module.is_null() {
         return std::ptr::null();
     }

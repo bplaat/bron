@@ -136,6 +136,11 @@ an empty background or a layout change first. The event loop initializes COM as 
 single-threaded apartment, which the file dialogs, file drops and hosted content like WebView2
 or WinUI XAML islands need.
 
+The application manifest of `build_utils::windows::compile_application` is recommended but
+optional on Windows: without one, the event loop enables version 6 of the common controls through
+an activation context of the shell manifest of Windows, and per-monitor DPI awareness through
+the DPI awareness functions of each Windows version.
+
 ## Safe Area
 
 Content fills the whole window, also under the status bar, display cutouts and the home

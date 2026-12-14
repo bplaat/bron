@@ -14,10 +14,6 @@ fn main() {
     let target = env::var("CARGO_CFG_TARGET_OS").expect("target OS");
     let vendor = env::var("CARGO_CFG_TARGET_VENDOR").expect("target vendor");
     let family = env::var("CARGO_CFG_TARGET_FAMILY").unwrap_or_default();
-    if target == "windows" && env::var_os("CARGO_FEATURE_WINDOW").is_some() {
-        // Window tests need common controls v6, which the bwindow event loop requires.
-        build_utils::windows::compile_manifest("bcanvas").expect("Windows manifest");
-    }
     if vendor != "apple"
         && !matches!(target.as_str(), "windows" | "android")
         && !family.split(',').any(|family| family == "wasm")
