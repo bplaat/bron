@@ -4,7 +4,8 @@ Shared helpers for Cargo build scripts: Unix runtime library discovery, exact-fi
 linking, symbol checks, search paths, GTK capability flags, and custom Info.plist
 embedding for unbundled macOS binaries through `macos::embed_info_plist`. The
 `windows` module generates application
-manifests and compiles resources through winresource; callers select the Windows
+manifests and compiles resources through winresource (`compile_manifest` embeds only the
+manifest, for library test binaries that create windows); callers select the Windows
 target condition.
 
 Generic helpers handle library groups, linking, marker-symbol requirements, and

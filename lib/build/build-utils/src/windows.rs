@@ -22,22 +22,36 @@ pub fn compile_application(
     icon: &str,
     extra_icons: &[(&str, &str)],
 ) -> io::Result<()> {
-    let version = env::var("CARGO_PKG_VERSION").expect("CARGO_PKG_VERSION not set");
     let mut resources = WindowsResource::new();
     resources
         .set("ProductName", name)
         .set("FileDescription", description)
         .set("LegalCopyright", copyright)
         .set_icon(icon)
-        .set_manifest(&minify_xml(&application_manifest(
-            name,
-            &version,
-            &env::var("CARGO_CFG_TARGET_VENDOR").expect("CARGO_CFG_TARGET_VENDOR not set"),
-        )));
+        .set_manifest(&target_manifest(name));
     for &(path, id) in extra_icons {
         resources.set_icon_with_id(path, id);
     }
     resources.compile()
+}
+
+/// Compiles only the application manifest into every binary of the calling package.
+///
+/// Use this in library build scripts so test binaries that create windows get common
+/// controls v6 and DPI awareness like real applications.
+pub fn compile_manifest(name: &str) -> io::Result<()> {
+    WindowsResource::new()
+        .set_manifest(&target_manifest(name))
+        .compile()
+}
+
+/// The minified manifest for the package version and target vendor being built.
+fn target_manifest(name: &str) -> String {
+    minify_xml(&application_manifest(
+        name,
+        &env::var("CARGO_PKG_VERSION").expect("CARGO_PKG_VERSION not set"),
+        &env::var("CARGO_CFG_TARGET_VENDOR").expect("CARGO_CFG_TARGET_VENDOR not set"),
+    ))
 }
 
 /// Declares support for XP+, Windows 7+ or Windows 10+ according to the target vendor.
