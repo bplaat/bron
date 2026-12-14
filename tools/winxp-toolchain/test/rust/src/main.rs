@@ -43,6 +43,7 @@ fn main() -> ExitCode {
         ("threads", test_threads as fn()),
         ("sync", test_sync),
         ("thread locals", test_thread_locals),
+        ("thread locals in a loaded DLL", test_loaded_dll),
         ("time", test_time),
         ("env", test_env),
         ("fs", test_fs),
@@ -261,6 +262,35 @@ fn test_thread_locals() {
     check!(DROPPED.load(Ordering::Relaxed) == 10);
     LOCAL.with(|l| l.0.set(5));
     check!(LOCAL.with(|l| l.0.get()) == 5);
+}
+
+// The DLL of test/rust-dll, which build.sh builds first
+const DLL: &[u8] = include_bytes!(env!("WINXP_TEST_DLL"));
+
+#[link(name = "kernel32")]
+unsafe extern "system" {
+    fn LoadLibraryW(name: *const u16) -> *mut std::ffi::c_void;
+    fn GetProcAddress(module: *mut std::ffi::c_void, name: *const u8) -> *mut std::ffi::c_void;
+}
+
+fn test_loaded_dll() {
+    let path = env::temp_dir().join("winxp-toolchain-test.dll");
+    check!(fs::write(&path, DLL).is_ok());
+    let name = path.to_str().unwrap().encode_utf16().chain([0]).collect::<Vec<_>>();
+    // SAFETY: The name is a terminated wide string.
+    let module = unsafe { LoadLibraryW(name.as_ptr()) };
+    check!(!module.is_null());
+    if module.is_null() {
+        return;
+    }
+    // SAFETY: The module is loaded, the name is terminated.
+    let test = unsafe { GetProcAddress(module, c"test_thread_locals".as_ptr().cast()) };
+    check!(!test.is_null());
+    if !test.is_null() {
+        // SAFETY: The DLL exports the function with this signature.
+        let test: extern "C" fn() -> u32 = unsafe { std::mem::transmute(test) };
+        check!(test() == 0);
+    }
 }
 
 fn test_time() {

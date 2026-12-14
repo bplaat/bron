@@ -1,0 +1,131 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Bastiaan van der Plaat <bastiaan.v.d.plaat@gmail.com>
+Date: Mon, 14 Dec 2026 18:54:16 +0100
+Subject: [PATCH] Initialize the TLS keys with destructors without INIT_ONCE on
+ Windows XP
+
+Windows XP has no INIT_ONCE, which the keys use since the thread locals of the target live in TLS slots. A flag picks the thread that initializes the key, the others wait for the key it stores.
+---
+ .../std/src/sys/thread_local/key/windows.rs   | 74 ++++++++++++++-----
+ 1 file changed, 57 insertions(+), 17 deletions(-)
+
+diff --git a/library/std/src/sys/thread_local/key/windows.rs b/library/std/src/sys/thread_local/key/windows.rs
+index 36c744d..4627518 100644
+--- a/library/std/src/sys/thread_local/key/windows.rs
++++ b/library/std/src/sys/thread_local/key/windows.rs
+@@ -24,9 +24,12 @@
+ // FIXME: investigate using a fixed-size array instead, as the maximum number
+ //        of keys is [limited to 1088](https://learn.microsoft.com/en-us/windows/win32/ProcThread/thread-local-storage).
+ 
++#[cfg(not(target_vendor = "winxp"))]
+ use crate::cell::UnsafeCell;
+ use crate::ptr;
+ use crate::sync::atomic::Ordering::{AcqRel, Acquire, Relaxed, Release};
++#[cfg(target_vendor = "winxp")]
++use crate::sync::atomic::AtomicBool;
+ use crate::sync::atomic::{Atomic, AtomicPtr, AtomicU32};
+ use crate::sys::c;
+ use crate::sys::thread_local::guard;
+@@ -44,7 +47,12 @@ pub struct LazyKey {
+     /// Currently, destructors cannot be unregistered, so we cannot use racy
+     /// initialization for keys. Instead, we need synchronize initialization.
+     /// Use the Windows-provided `Once` since it does not require TLS.
++    #[cfg(not(target_vendor = "winxp"))]
+     once: UnsafeCell<c::INIT_ONCE>,
++    /// Windows XP has no `INIT_ONCE`, there the thread that sets this flag
++    /// initializes the key while the others wait for it.
++    #[cfg(target_vendor = "winxp")]
++    initializing: Atomic<bool>,
+ }
+ 
+ #[cold]
+@@ -59,7 +67,10 @@ impl LazyKey {
+             key: AtomicU32::new(0),
+             dtor,
+             next: AtomicPtr::new(ptr::null_mut()),
++            #[cfg(not(target_vendor = "winxp"))]
+             once: UnsafeCell::new(c::INIT_ONCE_STATIC_INIT),
++            #[cfg(target_vendor = "winxp")]
++            initializing: AtomicBool::new(false),
+         }
+     }
+ 
+@@ -77,6 +88,32 @@ impl LazyKey {
+         }
+     }
+ 
++    #[cfg(target_vendor = "winxp")]
++    #[cold]
++    unsafe fn init(&'static self) -> Key {
++        if self.dtor.is_none() {
++            return self.init_racy();
++        }
++        if self.initializing.swap(true, Acquire) {
++            // Some other thread initializes the key, wait until it stored it.
++            loop {
++                if let Some(key) = self.key.load(Acquire).checked_sub(1) {
++                    return key;
++                }
++                unsafe { c::SwitchToThread() };
++            }
++        }
++        let key = unsafe { c::TlsAlloc() };
++        if key == c::TLS_OUT_OF_INDEXES {
++            rtabort!("out of TLS indexes");
++        }
++        // Register the destructor before the key is visible, see below.
++        unsafe { register_dtor(self) };
++        self.key.store(key.wrapping_add(1), Release);
++        key
++    }
++
++    #[cfg(not(target_vendor = "winxp"))]
+     #[cold]
+     unsafe fn init(&'static self) -> Key {
+         if self.dtor.is_some() {
+@@ -121,25 +158,28 @@ impl LazyKey {
+                 key
+             }
+         } else {
+-            // If there is no destructor to clean up, we can use racy initialization.
++            self.init_racy()
++        }
++    }
+ 
+-            let key = unsafe { c::TlsAlloc() };
+-            if key == c::TLS_OUT_OF_INDEXES {
+-                rtabort!("out of TLS indexes");
+-            }
++    // If there is no destructor to clean up, we can use racy initialization.
++    fn init_racy(&'static self) -> Key {
++        let key = unsafe { c::TlsAlloc() };
++        if key == c::TLS_OUT_OF_INDEXES {
++            rtabort!("out of TLS indexes");
++        }
+ 
+-            match self.key.compare_exchange(0, key.wrapping_add(1), AcqRel, Acquire) {
+-                Ok(_) => key,
+-                Err(new) => unsafe {
+-                    // Some other thread completed initialization first, so destroy
+-                    // our key and use theirs.
+-                    let r = c::TlsFree(key);
+-                    if r != c::TRUE {
+-                        fail()
+-                    }
+-                    new.wrapping_sub(1)
+-                },
+-            }
++        match self.key.compare_exchange(0, key.wrapping_add(1), AcqRel, Acquire) {
++            Ok(_) => key,
++            Err(new) => unsafe {
++                // Some other thread completed initialization first, so destroy
++                // our key and use theirs.
++                let r = c::TlsFree(key);
++                if r != c::TRUE {
++                    fail()
++                }
++                new.wrapping_sub(1)
++            },
+         }
+     }
+ }

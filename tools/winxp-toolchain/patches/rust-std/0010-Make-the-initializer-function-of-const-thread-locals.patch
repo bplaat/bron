@@ -1,0 +1,41 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Bastiaan van der Plaat <bastiaan.v.d.plaat@gmail.com>
+Date: Mon, 14 Dec 2026 20:04:49 +0100
+Subject: [PATCH] Make the initializer function of const thread locals in TLS
+ slots const
+
+---
+ library/std/src/sys/thread_local/os.rs | 14 ++++++++++++--
+ 1 file changed, 12 insertions(+), 2 deletions(-)
+
+diff --git a/library/std/src/sys/thread_local/os.rs b/library/std/src/sys/thread_local/os.rs
+index 5fb937d..9e46e9a 100644
+--- a/library/std/src/sys/thread_local/os.rs
++++ b/library/std/src/sys/thread_local/os.rs
+@@ -18,14 +18,24 @@ pub macro thread_local_inner {
+     // provided type or type alias with a matching name. Please update the shadowing test in
+     // `tests/thread.rs` if these types are renamed.
+ 
++    // used to generate the `LocalKey` value for const-initialized thread locals, with a const
++    // initializer function, which tells clippy that the initializer is already const
++    (@key $t:ty, $($(#[$($align_attr:tt)*])+)?, const $init:block) => {
++        $crate::thread::local_impl::thread_local_inner!(@key_fn [const] $t, $($(#[$($align_attr)*])+)?, $init)
++    },
++
+     // used to generate the `LocalKey` value for `thread_local!`.
+-    (@key $t:ty, $($(#[$($align_attr:tt)*])+)?, $init:expr) => {{
++    (@key $t:ty, $($(#[$($align_attr:tt)*])+)?, $init:expr) => {
++        $crate::thread::local_impl::thread_local_inner!(@key_fn [] $t, $($(#[$($align_attr)*])+)?, $init)
++    },
++
++    (@key_fn [$($constness:tt)?] $t:ty, $($(#[$($align_attr:tt)*])+)?, $init:expr) => {{
+         // We intentionally have an argument-position `'static` lifetime so that elided lifetimes in `$t`
+         // become `'static` like they do for `const`s and `static`s, including in the other two
+         // `thread_local!` implementations.
+         #[allow(mismatched_lifetime_syntaxes)]
+         #[inline]
+-        fn __rust_std_internal_init_fn(_lifetime_elision: $crate::marker::PhantomData<&'static ()>) -> $t { $init }
++        $($constness)? fn __rust_std_internal_init_fn(_lifetime_elision: $crate::marker::PhantomData<&'static ()>) -> $t { $init }
+ 
+         // NOTE: this cannot import `LocalKey` or `Storage` with a `use` because that can shadow
+         // user provided type or type alias with a matching name. Please update the shadowing test

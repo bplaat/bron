@@ -23,7 +23,7 @@
     "exe-suffix": ".exe",
     "dll-tls-export": false,
     "dynamic-linking": true,
-    "has-thread-local": true,
+    "has-thread-local": false,
     "eh-frame-header": false,
     "emit-debug-gdb-scripts": false,
     "frame-pointer": "always",

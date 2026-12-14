@@ -51,15 +51,17 @@ Windows XP has some limits that the toolchain doesn't work around:
 
 - `std::os::windows::process::ProcThreadAttributeList` links functions from Windows Vista, a
   program that uses it doesn't start on Windows XP
-- DLLs that are loaded with `LoadLibrary` can't use thread locals, the Windows XP loader only sets
-  up the TLS of the DLLs that a program links
+- The thread local destructors of a DLL that is loaded with `LoadLibrary` don't run when a thread
+  exits, the Windows XP loader only calls the TLS callbacks of the DLLs that a program links
 - Without `SetThreadStackGuarantee` a stack overflow can end the process without its message
 
 ## Files
 
 - `i686-winxp-windows-gnu.json` is the Rust target: the `i686-pc-windows-gnullvm` target linked by
   rust-lld for Windows XP (subsystem 5.01), with the `winxp` vendor. The std patches and bron libraries
-  share compatibility paths with `win7`, while `cfg(target_vendor = "winxp")` selects XP-specific code
+  share compatibility paths with `win7`, while `cfg(target_vendor = "winxp")` selects XP-specific code.
+  Its thread locals use TLS slots of `TlsAlloc`, the Windows XP loader only sets up the static TLS
+  of the DLLs that a program links, not of the ones it loads later, like a shell extension
 - `i686-winxp-windows-driver.json` is the Rust target for kernel drivers, like the ones of the
   [v86 guest integration](../../apps/web/bastiaan/winxp-image/guest/): `no_std` without SSE or
   x87, which the kernel doesn't save, linked as a `.sys` with the checksum Windows requires
@@ -87,13 +89,14 @@ Windows XP has some limits that the toolchain doesn't work around:
     waits a minute and answers No before it saves the snapshot
 
 - `patches/rust-std/` are the std patches, see below
-- `test/rust/` is a Rust program that tests the toolchain, see below
+- `test/rust/` is a Rust program that tests the toolchain, see below, `test/rust-dll/` the DLL it
+  loads
 
 ## Test
 
 `./build.sh test` builds `test/rust/` and runs it in Windows XP. It checks threads, parking and sleeps,
 the mutex, condition variable, read-write lock, once cells, barrier and channels, thread local
-destructors, the clocks, the environment and arguments, files, directories, metadata, permissions,
+destructors, thread locals in a DLL it loads after it started, the clocks, the environment and arguments, files, directories, metadata, permissions,
 renames, canonical paths, hard links, file locks, child processes with piped output and the exit code of a panic, TCP
 and UDP on the loopback interface, name lookups and random numbers. It prints every failed check
 and `DONE <n> failed`.

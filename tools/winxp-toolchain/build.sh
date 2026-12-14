@@ -270,8 +270,14 @@ for command in "$@"; do
         all) build ;;
         export-patches) lock; export_patches ;;
         # The cargo wrapper builds the toolchain itself, so release the lock before it runs
-        test) (build); "$TOOLCHAIN_DIR/bin/cargo" run --release --manifest-path "$TOOLCHAIN_DIR/test/rust/Cargo.toml" \
-            --target-dir "$OBJECTS_DIR/test" -- one 'two words' ;;
+        # The test loads the DLL of test/rust-dll after it started, it embeds the DLL as the runner
+        # sends one program
+        test) (build)
+            "$TOOLCHAIN_DIR/bin/cargo" build --release --manifest-path "$TOOLCHAIN_DIR/test/rust-dll/Cargo.toml" \
+                --target-dir "$OBJECTS_DIR/test"
+            WINXP_TEST_DLL="$OBJECTS_DIR/test/i686-winxp-windows-gnu/release/winxp_toolchain_test_dll.dll" \
+                "$TOOLCHAIN_DIR/bin/cargo" run --release --manifest-path "$TOOLCHAIN_DIR/test/rust/Cargo.toml" \
+                --target-dir "$OBJECTS_DIR/test" -- one 'two words' ;;
         clean) lock; clean ;;
         *) die "Unknown command: $command" ;;
     esac
