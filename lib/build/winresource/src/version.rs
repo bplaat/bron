@@ -7,16 +7,11 @@
 use std::cmp::Ordering;
 use std::fmt::{self, Display, Formatter};
 
-/// A Microsoft version number
 #[derive(Debug, Clone)]
 pub(crate) struct MicrosoftVersion {
-    /// Major versnumberion
     pub major: u16,
-    /// Minor number
     pub minor: u16,
-    /// Build number
     pub build: u16,
-    /// Revision number
     pub revision: u16,
 }
 

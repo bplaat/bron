@@ -53,7 +53,6 @@ pub(super) struct Vector2 {
     y: f32,
 }
 
-/// `POINT`
 #[repr(C)]
 #[derive(Default)]
 pub(super) struct POINT {

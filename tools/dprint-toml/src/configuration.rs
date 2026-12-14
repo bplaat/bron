@@ -45,9 +45,7 @@ generate_str_to_from![
 pub(crate) enum IndentKind {
     /// Indents where the file already did.
     Maintain,
-    /// Always indents.
     Always,
-    /// Never indents.
     Never,
 }
 
@@ -68,7 +66,6 @@ generate_str_to_from![
 pub(crate) enum TrailingCommaKind {
     /// Writes one only when the array or inline table is written over multiple lines.
     OnlyMultiLine,
-    /// Never writes one.
     Never,
 }
 

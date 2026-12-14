@@ -77,7 +77,6 @@ pub(crate) struct Subpath {
 /// An absolute path node.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct PathNode {
-    /// The geometric operation.
     pub operation: PathOperation,
     /// An optional new stroke width starting at this node.
     pub line_width: Option<f64>,
@@ -106,9 +105,7 @@ pub(crate) enum PathOperation {
     },
     /// Draw an elliptical arc to an absolute point.
     ArcTo {
-        /// The horizontal radius.
         radius_x: f64,
-        /// The vertical radius.
         radius_y: f64,
         /// The clockwise ellipse rotation in degrees.
         rotation: f64,
@@ -126,26 +123,19 @@ pub(crate) enum PathOperation {
 /// A shape paint style with resolved colors.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum Style {
-    /// A uniform color.
     Solid(Color),
     /// A two-point linear gradient.
     LinearGradient {
-        /// The gradient start point.
         start: Point,
-        /// The gradient end point.
         end: Point,
-        /// The color at the start point.
         start_color: Color,
-        /// The color at the end point.
         end_color: Color,
     },
     /// A two-point radial gradient centered at `center`.
     RadialGradient {
-        /// The center of the gradient.
         center: Point,
         /// A point on the outer circle.
         edge: Point,
-        /// The color at the center.
         center_color: Color,
         /// The color at and beyond the edge.
         edge_color: Color,

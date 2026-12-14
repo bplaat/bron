@@ -16,29 +16,17 @@ use crate::MaxMindDbError;
 /// A decoded MaxMind DB data value.
 #[derive(Debug, Clone)]
 pub(crate) enum Value<'a> {
-    /// A UTF-8 string.
     Str(&'a str),
-    /// Raw bytes.
     Bytes(&'a [u8]),
-    /// A 64-bit float (double).
     F64(f64),
-    /// A 32-bit float.
     F32(f32),
-    /// A boolean.
     Bool(bool),
-    /// A signed 32-bit integer.
     I32(i32),
-    /// An unsigned 16-bit integer.
     U16(u16),
-    /// An unsigned 32-bit integer.
     U32(u32),
-    /// An unsigned 64-bit integer.
     U64(u64),
-    /// An unsigned 128-bit integer.
     U128(u128),
-    /// A map of string keys to values.
     Map(HashMap<&'a str, Value<'a>>),
-    /// An ordered array of values.
     Array(Vec<Value<'a>>),
 }
 

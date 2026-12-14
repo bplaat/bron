@@ -33,7 +33,6 @@ pub(super) fn with_env<T>(f: impl FnOnce(&mut Env) -> Result<T>) -> T {
     ndk_context::with_env(f).expect("JNI call failed")
 }
 
-// A global object reference.
 pub(super) type GlobalObject = Global<JObject<'static>>;
 
 const VOID: ReturnType = ReturnType::Primitive(Primitive::Void);

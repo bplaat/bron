@@ -158,7 +158,6 @@ pub(crate) struct Transform {
 }
 
 impl Transform {
-    /// The identity transform.
     pub(crate) const IDENTITY: Self = Self {
         a: 1.0,
         b: 0.0,
@@ -211,24 +210,18 @@ pub(crate) enum PathSegment {
 /// A straight-alpha color.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Color {
-    /// Red component.
     pub(crate) red: f64,
-    /// Green component.
     pub(crate) green: f64,
-    /// Blue component.
     pub(crate) blue: f64,
-    /// Alpha component.
     pub(crate) alpha: f64,
     /// RGB transfer function.
     pub(crate) color_space: ColorSpace,
 }
 
-/// A gradient color stop.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct GradientStop {
     /// Clamped, nondecreasing position.
     pub(crate) offset: f64,
-    /// Stop color.
     pub(crate) color: Color,
 }
 
@@ -243,7 +236,6 @@ pub(crate) enum SpreadMethod {
 /// A resolved vector paint.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum Paint {
-    /// A uniform color.
     Solid(Color),
     /// A linear gradient in paint space.
     LinearGradient {
@@ -290,13 +282,9 @@ pub(crate) enum LineJoin {
 /// Resolved stroke parameters.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct StrokeStyle {
-    /// Stroke width.
     pub(crate) width: f64,
-    /// End cap.
     pub(crate) line_cap: LineCap,
-    /// Corner join.
     pub(crate) line_join: LineJoin,
-    /// Miter limit.
     pub(crate) miter_limit: f64,
     /// Alternating dash and gap lengths.
     pub(crate) dash_array: Vec<f64>,

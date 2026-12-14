@@ -18,7 +18,6 @@ mod brick;
 mod consts;
 mod wall;
 
-// Global wall state
 static WALL: RwLock<Option<Wall>> = RwLock::new(None);
 
 fn wall_init(
