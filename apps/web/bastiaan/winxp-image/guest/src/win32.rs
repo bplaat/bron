@@ -447,6 +447,7 @@ unsafe extern "system" {
 #[link(name = "ole32")]
 unsafe extern "system" {
     pub fn CoInitialize(reserved: *mut c_void) -> i32;
+    pub fn CoUninitialize();
 }
 
 #[link(name = "setupapi")]

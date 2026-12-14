@@ -536,7 +536,8 @@ fn main() {
         if GetLastError() == ERROR_ALREADY_EXISTS {
             return;
         }
-        CoInitialize(ptr::null_mut());
+        let hr = CoInitialize(ptr::null_mut());
+        assert!(hr >= 0, "CoInitialize failed ({hr:#010x})");
         enable_privilege("SeSystemtimePrivilege");
         enable_privilege("SeShutdownPrivilege");
 
@@ -579,5 +580,6 @@ fn main() {
         while GetMessageW(&mut message, ptr::null_mut(), 0, 0) > 0 {
             DispatchMessageW(&message);
         }
+        CoUninitialize();
     }
 }
