@@ -10,10 +10,10 @@
 
 use std::ptr::null_mut;
 
-use block2::{Block, RcBlock};
+use block2::Block;
 use imageview_core::macos::{
-    NS_VIEW_HEIGHT_SIZABLE, NS_VIEW_WIDTH_SIZABLE, create_media_view, dispatch_async,
-    dispatch_async_main, extension_main, load_media, make_error,
+    NS_VIEW_HEIGHT_SIZABLE, NS_VIEW_WIDTH_SIZABLE, SendBlock, SendableUrl, create_media_view,
+    dispatch_async, dispatch_async_main, extension_main, load_media, make_error,
 };
 use imageview_core::preferred_content_size;
 use objc2::ffi::class_addProtocol;
@@ -46,8 +46,6 @@ define_class!(
     }
 );
 
-struct PreviewCompletion(RcBlock<dyn Fn(*mut Object)>);
-
 struct MainQueueObject(Retained<Object>);
 
 // SAFETY: This wrapper only transports an AppKit object without accessing it. The pointer is only
@@ -57,27 +55,6 @@ unsafe impl Send for MainQueueObject {}
 impl MainQueueObject {
     const fn as_ptr_on_main(&self) -> *mut Object {
         self.0.as_ptr()
-    }
-}
-
-struct SendableUrl(Retained<Object>);
-
-// SAFETY: NSURL is immutable and safe to read while this uniquely owned wrapper is on a worker.
-unsafe impl Send for SendableUrl {}
-
-impl SendableUrl {
-    const fn as_ptr(&self) -> *mut Object {
-        self.0.as_ptr()
-    }
-}
-
-// SAFETY: Quick Look completion blocks are escaping blocks intended for asynchronous use. This
-// wrapper moves its owned copy to the main queue and invokes it there exactly once.
-unsafe impl Send for PreviewCompletion {}
-
-impl PreviewCompletion {
-    fn call(&self, error: *mut Object) {
-        self.0.call((error,));
     }
 }
 
@@ -112,8 +89,9 @@ impl PreviewViewController {
             let this = MainQueueObject(
                 Retained::retain(this).expect("cannot retain a null preview controller"),
             );
-            let url = SendableUrl(Retained::retain(url).expect("cannot retain a null URL"));
-            let completion = PreviewCompletion(completion.copy());
+            let url = SendableUrl::retain(url);
+            // Quick Look completion handlers may be called from any thread.
+            let completion = SendBlock::copy(completion);
             (this, url, completion)
         };
 
@@ -126,7 +104,7 @@ impl PreviewViewController {
                     let this = this.as_ptr_on_main();
                     let current: *mut Object = msg_send![this, representedObject];
                     match media {
-                        Ok(_) if current != url.as_ptr() => completion.call(null_mut()),
+                        Ok(_) if current != url.as_ptr() => completion.call((null_mut(),)),
                         Ok(media) => {
                             let (width, height) = media.size();
                             let (width, height) = preferred_content_size(width, height);
@@ -141,14 +119,14 @@ impl PreviewViewController {
                                 msg_send![class!(NSArray), arrayWithObject: view.as_ptr()];
                             let _: () = msg_send![root, setSubviews: subviews];
                             let _: () = msg_send![this, setPreferredContentSize: size];
-                            completion.call(null_mut());
+                            completion.call((null_mut(),));
                         }
                         Err(description) => {
                             let error = make_error(
                                 cfstr!("nl.bplaat.ImageView.Preview").cast(),
                                 &description,
                             );
-                            completion.call(error);
+                            completion.call((error,));
                         }
                     }
                 }

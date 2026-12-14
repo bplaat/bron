@@ -845,6 +845,7 @@ name = "imageview-core"
 version = "0.1.0"
 dependencies = [
  "bcanvas",
+ "block2",
  "criterion",
  "image",
  "objc2",

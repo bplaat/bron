@@ -7,12 +7,15 @@
 //! AppKit support for ImageView and its Quick Look extensions.
 
 use std::ffi::{CStr, CString, OsStr, c_char, c_void};
+use std::ops::Deref;
 use std::os::unix::ffi::OsStrExt;
 use std::path::PathBuf;
 use std::ptr::null_mut;
 use std::time::Duration;
 
 use bcanvas::{CanvasRenderingContext2d, NativeContext};
+use block2::{Block, RcBlock};
+use objc2::rc::Retained;
 use objc2::runtime::{AnyObject as Object, Bool, Sel};
 use objc2::{Message, class, msg_send};
 use objc2_core_foundation::{CGRect, CGSize, cfstr};
@@ -24,6 +27,55 @@ use crate::{Media, decode_media};
 
 mod headers;
 mod media_view;
+
+/// A retained `NSURL` that can move to another queue.
+pub struct SendableUrl(Retained<Object>);
+
+// SAFETY: NSURL is immutable, so this uniquely owned retained copy can be read from any queue.
+unsafe impl Send for SendableUrl {}
+
+impl SendableUrl {
+    /// Retains `url` so it outlives the callback that supplied it.
+    ///
+    /// # Safety
+    ///
+    /// `url` must point to a valid `NSURL`.
+    pub unsafe fn retain(url: *mut Object) -> Self {
+        // SAFETY: The caller guarantees url is a valid NSURL.
+        Self(unsafe { Retained::retain(url) }.expect("cannot retain a null URL"))
+    }
+
+    /// Returns the retained `NSURL`.
+    pub const fn as_ptr(&self) -> *mut Object {
+        self.0.as_ptr()
+    }
+}
+
+/// An owned copy of an escaping completion block that can move to another queue.
+pub struct SendBlock<F: ?Sized>(RcBlock<F>);
+
+// SAFETY: Quick Look completion blocks are escaping blocks intended for asynchronous use, this
+// wrapper only moves its owned copy to the queue that invokes it.
+unsafe impl<F: ?Sized> Send for SendBlock<F> {}
+
+impl<F: ?Sized> SendBlock<F> {
+    /// Copies `block` so it outlives the callback that supplied it.
+    ///
+    /// # Safety
+    ///
+    /// `block` must be safe to invoke and release on another thread.
+    pub unsafe fn copy(block: &Block<F>) -> Self {
+        Self(block.copy())
+    }
+}
+
+impl<F: ?Sized> Deref for SendBlock<F> {
+    type Target = Block<F>;
+
+    fn deref(&self) -> &Block<F> {
+        &self.0
+    }
+}
 
 /// Runs `work` asynchronously on a user-initiated global GCD queue.
 pub fn dispatch_async<F>(work: F)

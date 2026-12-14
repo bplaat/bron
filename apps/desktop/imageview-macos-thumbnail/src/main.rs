@@ -16,9 +16,8 @@ use bcanvas::Color;
 use block2::{Block, RcBlock};
 use imageview_core::MediaRenderer;
 use imageview_core::macos::{
-    dispatch_async, draw_bottom_up, extension_main, load_media, make_error,
+    SendBlock, SendableUrl, dispatch_async, draw_bottom_up, extension_main, load_media, make_error,
 };
-use objc2::rc::Retained;
 use objc2::runtime::AnyObject as Object;
 use objc2::{class, define_class, msg_send};
 use objc2_core_foundation::{CGPoint, CGSize, cfstr};
@@ -42,29 +41,6 @@ define_class!(
     }
 );
 
-struct ThumbnailCompletion(RcBlock<dyn Fn(*mut Object, *mut Object)>);
-
-struct SendableUrl(Retained<Object>);
-
-// SAFETY: NSURL is immutable and this wrapper only carries it to the worker that reads it.
-unsafe impl Send for SendableUrl {}
-
-impl SendableUrl {
-    const fn as_ptr(&self) -> *mut Object {
-        self.0.as_ptr()
-    }
-}
-
-// SAFETY: Quick Look completion blocks are escaping blocks intended for asynchronous use. This
-// wrapper moves its owned copy to a GCD worker and invokes it there exactly once.
-unsafe impl Send for ThumbnailCompletion {}
-
-impl ThumbnailCompletion {
-    fn call(&self, reply: *mut Object, error: *mut Object) {
-        self.0.call((reply, error));
-    }
-}
-
 fn provide_thumbnail(request: *mut Object, completion: &Block<dyn Fn(*mut Object, *mut Object)>) {
     // SAFETY: Quick Look supplies a valid request with a file URL and size constraints.
     let (url, minimum_size, maximum_size, scale): (*mut Object, CGSize, CGSize, f64) = unsafe {
@@ -76,11 +52,9 @@ fn provide_thumbnail(request: *mut Object, completion: &Block<dyn Fn(*mut Object
         )
     };
     // SAFETY: Keep the Quick Look URL alive after this callback returns.
-    let (url, completion) = unsafe {
-        let url = SendableUrl(Retained::retain(url).expect("cannot retain a null URL"));
-        let completion = ThumbnailCompletion(completion.copy());
-        (url, completion)
-    };
+    let url = unsafe { SendableUrl::retain(url) };
+    // SAFETY: Quick Look completion handlers may be called from any thread.
+    let completion = unsafe { SendBlock::copy(completion) };
     dispatch_async(move || {
         // SAFETY: url remains retained throughout the synchronous load.
         let media = unsafe { load_media(url.as_ptr()) };
@@ -91,7 +65,7 @@ fn provide_thumbnail(request: *mut Object, completion: &Block<dyn Fn(*mut Object
                 let error = unsafe {
                     make_error(cfstr!("nl.bplaat.ImageView.Thumbnail").cast(), &description)
                 };
-                completion.call(null_mut(), error);
+                completion.call((null_mut(), error));
                 return;
             }
         };
@@ -145,7 +119,7 @@ fn provide_thumbnail(request: *mut Object, completion: &Block<dyn Fn(*mut Object
                 drawingBlock: &*drawing
             ]
         };
-        completion.call(reply, null_mut());
+        completion.call((reply, null_mut()));
     });
 }
 
