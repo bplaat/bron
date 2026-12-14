@@ -8,8 +8,9 @@
 
 #![allow(unsafe_code)]
 
-use std::marker::PhantomData;
-use std::ptr::{self, NonNull};
+use std::ptr;
+
+use windows_core::raw::ComPtr;
 
 use crate::blocking::{self, Transfer};
 use crate::{
@@ -24,40 +25,40 @@ mod sys {
     pub(super) type HResult = i32;
     pub(super) type Handle = *mut c_void;
 
-    #[repr(C)]
-    pub(super) struct Guid(u32, u16, u16, [u8; 8]);
+    pub(super) use windows_core::GUID as Guid;
+    pub(super) use windows_core::raw::IUnknownVtbl;
 
-    pub(super) const CLSID_MM_DEVICE_ENUMERATOR: Guid = Guid(
+    pub(super) const CLSID_MM_DEVICE_ENUMERATOR: Guid = Guid::from_values(
         0xbcde0395,
         0xe52f,
         0x467c,
         [0x8e, 0x3d, 0xc4, 0x57, 0x92, 0x91, 0x69, 0x2e],
     );
-    pub(super) const IID_IMM_DEVICE_ENUMERATOR: Guid = Guid(
+    pub(super) const IID_IMM_DEVICE_ENUMERATOR: Guid = Guid::from_values(
         0xa95664d2,
         0x9614,
         0x4f35,
         [0xa7, 0x46, 0xde, 0x8d, 0xb6, 0x36, 0x17, 0xe6],
     );
-    pub(super) const IID_IAUDIO_CLIENT: Guid = Guid(
+    pub(super) const IID_IAUDIO_CLIENT: Guid = Guid::from_values(
         0x1cb9ad4c,
         0xdbfa,
         0x4c32,
         [0xb1, 0x78, 0xc2, 0xf5, 0x68, 0xa7, 0x03, 0xb2],
     );
-    pub(super) const IID_IAUDIO_RENDER_CLIENT: Guid = Guid(
+    pub(super) const IID_IAUDIO_RENDER_CLIENT: Guid = Guid::from_values(
         0xf294acfc,
         0x3146,
         0x4483,
         [0xa7, 0xbf, 0xad, 0xdc, 0xa7, 0xc2, 0x60, 0xe2],
     );
-    pub(super) const IID_IAUDIO_CAPTURE_CLIENT: Guid = Guid(
+    pub(super) const IID_IAUDIO_CAPTURE_CLIENT: Guid = Guid::from_values(
         0xc8adbd64,
         0xe71e,
         0x48a0,
         [0xa4, 0xde, 0x18, 0x5c, 0x39, 0x5c, 0xd3, 0x17],
     );
-    pub(super) const KSDATAFORMAT_SUBTYPE_IEEE_FLOAT: Guid = Guid(
+    pub(super) const KSDATAFORMAT_SUBTYPE_IEEE_FLOAT: Guid = Guid::from_values(
         0x00000003,
         0x0000,
         0x0010,
@@ -103,14 +104,6 @@ mod sys {
     }
 
     // The vtables are truncated after the last used method, unused methods are placeholders
-    #[repr(C)]
-    pub(super) struct IUnknownVtbl {
-        pub(super) QueryInterface:
-            unsafe extern "system" fn(*mut c_void, *const Guid, *mut *mut c_void) -> HResult,
-        pub(super) AddRef: unsafe extern "system" fn(*mut c_void) -> u32,
-        pub(super) Release: unsafe extern "system" fn(*mut c_void) -> u32,
-    }
-
     #[repr(C)]
     pub(super) struct IMMDeviceEnumerator {
         pub(super) vtbl: *const IMMDeviceEnumeratorVtbl,
@@ -244,19 +237,17 @@ mod sys {
 const WAIT_MILLISECONDS: u32 = 100;
 
 fn check(result: sys::HResult) -> Result<(), Error> {
-    if result >= 0 {
-        return Ok(());
-    }
+    windows_core::raw::check(result).map_err(error)
+}
+
+fn error(result: sys::HResult) -> Error {
     let kind = match result {
         sys::AUDCLNT_E_DEVICE_IN_USE => ErrorKind::DeviceBusy,
         sys::E_NOTFOUND | sys::AUDCLNT_E_DEVICE_INVALIDATED => ErrorKind::DeviceNotAvailable,
         sys::AUDCLNT_E_UNSUPPORTED_FORMAT => ErrorKind::UnsupportedConfig,
         _ => ErrorKind::BackendError,
     };
-    Err(Error::with_message(
-        kind,
-        format!("WASAPI error {:#010x}", result as u32),
-    ))
+    Error::with_message(kind, format!("WASAPI error {:#010x}", result as u32))
 }
 
 // MARK: COM
@@ -279,65 +270,28 @@ impl Drop for ComGuard {
     }
 }
 
-/// One owned COM reference on the audio thread.
-struct ComPtr<T>(NonNull<T>, PhantomData<std::rc::Rc<()>>);
-
-impl<T> ComPtr<T> {
-    /// The function must return an owned reference to a COM interface.
-    unsafe fn create(create: impl FnOnce(*mut *mut T) -> sys::HResult) -> Result<Self, Error> {
-        let mut object = ptr::null_mut();
-        let result = create(&mut object);
-        let owned = NonNull::new(object).map(|object| Self(object, PhantomData));
-        check(result)?;
-        owned.ok_or_else(|| Error::new(ErrorKind::BackendError))
-    }
-
-    const fn as_ptr(&self) -> *mut T {
-        self.0.as_ptr()
-    }
-
-    fn unknown(&self) -> &sys::IUnknownVtbl {
-        // SAFETY: Every owned COM interface starts with the IUnknown vtable prefix.
-        unsafe { &**self.as_ptr().cast::<*const sys::IUnknownVtbl>() }
-    }
+/// Calls a factory whose out parameter receives an owned reference to T on this thread.
+///
+/// # Safety
+/// Every non-null output must be an owned reference to T.
+unsafe fn create<T>(create: impl FnOnce(*mut *mut T) -> sys::HResult) -> Result<ComPtr<T>, Error> {
+    // SAFETY: The caller guarantees the owned output.
+    unsafe { ComPtr::create(create) }.map_err(error)
 }
 
-impl<T> std::ops::Deref for ComPtr<T> {
-    type Target = T;
-
-    fn deref(&self) -> &T {
-        // SAFETY: The interface remains live for the lifetime of the reference.
-        unsafe { self.0.as_ref() }
-    }
-}
-
-impl<T> Clone for ComPtr<T> {
-    fn clone(&self) -> Self {
-        // SAFETY: This reference keeps the interface alive during AddRef.
-        unsafe { (self.unknown().AddRef)(self.as_ptr().cast()) };
-        Self(self.0, PhantomData)
-    }
-}
-
-impl<T> Drop for ComPtr<T> {
-    fn drop(&mut self) {
-        // SAFETY: The pointer holds one reference to release.
-        unsafe { (self.unknown().Release)(self.as_ptr().cast()) };
-    }
-}
-
-impl ComPtr<sys::IAudioClient> {
-    /// Gets an owned service from this client.
-    ///
-    /// # Safety
-    /// The client must be initialized and iid must identify T.
-    unsafe fn service<T>(&self, iid: &sys::Guid) -> Result<ComPtr<T>, Error> {
-        // SAFETY: The caller supplies the matching interface and the client writes an owned pointer.
-        unsafe {
-            ComPtr::create(|object: *mut *mut T| {
-                ((*self.vtbl).GetService)(self.as_ptr(), iid, object.cast())
-            })
-        }
+/// Gets an owned service from an audio client.
+///
+/// # Safety
+/// The client must be initialized and iid must identify T.
+unsafe fn service<T>(
+    client: &ComPtr<sys::IAudioClient>,
+    iid: &sys::Guid,
+) -> Result<ComPtr<T>, Error> {
+    // SAFETY: The caller supplies the matching interface and the client writes an owned pointer.
+    unsafe {
+        create(|object: *mut *mut T| {
+            ((*client.vtbl).GetService)(client.as_ptr(), iid, object.cast())
+        })
     }
 }
 
@@ -349,7 +303,7 @@ fn audio_client(direction: Direction) -> Result<ComPtr<sys::IAudioClient>, Error
     };
     // SAFETY: the GUIDs are valid and each object is written to its output pointer.
     unsafe {
-        let enumerator = ComPtr::<sys::IMMDeviceEnumerator>::create(|object| {
+        let enumerator = create::<sys::IMMDeviceEnumerator>(|object| {
             sys::CoCreateInstance(
                 &sys::CLSID_MM_DEVICE_ENUMERATOR,
                 ptr::null_mut(),
@@ -358,7 +312,7 @@ fn audio_client(direction: Direction) -> Result<ComPtr<sys::IAudioClient>, Error
                 object.cast(),
             )
         })?;
-        let device = ComPtr::<sys::IMMDevice>::create(|object| {
+        let device = create::<sys::IMMDevice>(|object| {
             ((*enumerator.vtbl).GetDefaultAudioEndpoint)(
                 enumerator.as_ptr(),
                 flow,
@@ -366,7 +320,7 @@ fn audio_client(direction: Direction) -> Result<ComPtr<sys::IAudioClient>, Error
                 object.cast(),
             )
         })?;
-        ComPtr::create(|object: *mut *mut sys::IAudioClient| {
+        create(|object: *mut *mut sys::IAudioClient| {
             ((*device.vtbl).Activate)(
                 device.as_ptr(),
                 &sys::IID_IAUDIO_CLIENT,
@@ -494,11 +448,9 @@ impl Wasapi {
         // SAFETY: The client is initialized and each IID matches the variant's interface.
         let service = unsafe {
             match callback {
-                Callback::Input(data) => client
-                    .service(&sys::IID_IAUDIO_CAPTURE_CLIENT)
+                Callback::Input(data) => service(&client, &sys::IID_IAUDIO_CAPTURE_CLIENT)
                     .map(|capture| Service::Capture(capture, data, Vec::new())),
-                Callback::Output(data) => client
-                    .service(&sys::IID_IAUDIO_RENDER_CLIENT)
+                Callback::Output(data) => service(&client, &sys::IID_IAUDIO_RENDER_CLIENT)
                     .map(|render| Service::Render(render, data)),
             }
         };
