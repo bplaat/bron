@@ -11,7 +11,7 @@ use std::ptr;
 
 use v86::win32::*;
 
-use crate::{Dib, HBITMAP, Report, SRCCOPY, create_window, destroy_window, settle};
+use crate::{HBITMAP, Report, SRCCOPY, create_window, destroy_window, settle};
 
 const WIDTH: i32 = 200;
 const HEIGHT: i32 = 150;
@@ -175,6 +175,28 @@ unsafe extern "system" {
     ) -> BOOL;
 }
 
+/// The pixel at x, y as stored, 32 bpp without its unused byte
+fn pixel(dib: &Dib, x: i32, y: i32) -> u32 {
+    let row = &dib.bytes()[y as usize * dib.pitch..];
+    let x = x as usize;
+    match dib.bpp {
+        8 => u32::from(row[x]),
+        16 => u32::from(u16::from_le_bytes([row[x * 2], row[x * 2 + 1]])),
+        _ => u32::from_le_bytes([row[x * 4], row[x * 4 + 1], row[x * 4 + 2], 0]),
+    }
+}
+
+/// A pseudo random picture, the same for every seed
+fn noise(dib: &mut Dib, seed: u32) {
+    let mut state = seed | 1;
+    for byte in dib.bytes_mut() {
+        state ^= state << 13;
+        state ^= state >> 17;
+        state ^= state << 5;
+        *byte = state as u8;
+    }
+}
+
 /// The sources the cases draw from, the same for both pictures
 struct Sources {
     rgb: Dib,
@@ -188,19 +210,19 @@ struct Sources {
 }
 
 impl Sources {
-    fn new() -> Self {
-        let mut rgb = Dib::new(64, 48, 32, &[]);
-        rgb.noise(1);
+    fn new() -> Option<Self> {
+        let mut rgb = Dib::new(64, 48, 32, &[])?;
+        noise(&mut rgb, 1);
         let palette: Vec<u32> = (0..256).map(|i: u32| (i * 0x010305) & 0xFF_FFFF).collect();
-        let mut indexed = Dib::new(64, 48, 8, &palette);
-        indexed.noise(2);
-        let mut nibbles = Dib::new(64, 48, 4, &palette[..16]);
-        nibbles.noise(3);
-        let mut true_color = Dib::new(64, 48, 24, &[]);
-        true_color.noise(4);
+        let mut indexed = Dib::new(64, 48, 8, &palette)?;
+        noise(&mut indexed, 2);
+        let mut nibbles = Dib::new(64, 48, 4, &palette[..16])?;
+        noise(&mut nibbles, 3);
+        let mut true_color = Dib::new(64, 48, 24, &[])?;
+        noise(&mut true_color, 4);
         // Premultiplied: no channel above its alpha
-        let mut alpha = Dib::new(64, 48, 32, &[]);
-        alpha.noise(5);
+        let mut alpha = Dib::new(64, 48, 32, &[])?;
+        noise(&mut alpha, 5);
         for pixel in alpha.bytes_mut().chunks_mut(4) {
             let a = pixel[3];
             for channel in &mut pixel[..3] {
@@ -215,8 +237,7 @@ impl Sources {
         unsafe {
             let mono = CreateBitmap(64, 48, 1, 1, mono_bits.as_ptr());
             let mono_dc = CreateCompatibleDC(ptr::null_mut());
-            SelectObject(mono_dc, mono);
-            Self {
+            let sources = Self {
                 rgb,
                 indexed,
                 nibbles,
@@ -225,7 +246,15 @@ impl Sources {
                 mono,
                 mono_dc,
                 pattern: CreateBitmap(8, 8, 1, 1, pattern_bits.as_ptr()),
+            };
+            if mono.is_null()
+                || mono_dc.is_null()
+                || sources.pattern.is_null()
+                || SelectObject(mono_dc, mono).is_null()
+            {
+                return None;
             }
+            Some(sources)
         }
     }
 }
@@ -547,7 +576,7 @@ const CASES: &[(&str, Case)] = &[
     }),
     // SAFETY: GDI calls on the DC and the test's sources
     ("transparent copies", |dc, sources| unsafe {
-        let key = sources.rgb.pixel(3, 3);
+        let key = pixel(&sources.rgb, 3, 3);
         TransparentBlt(dc, 0, 0, 64, 48, sources.rgb.dc, 0, 0, 64, 48, key);
         TransparentBlt(
             dc,
@@ -602,7 +631,7 @@ fn compare(expected: &Dib, actual: &Dib, tolerance: u32) -> Result<(), String> {
     let mut first = None;
     for y in 0..HEIGHT {
         for x in 0..WIDTH {
-            let (a, b) = (expected.pixel(x, y), actual.pixel(x, y));
+            let (a, b) = (pixel(expected, x, y), pixel(actual, x, y));
             let channels = if expected.bpp == 16 {
                 [
                     (a >> 11, b >> 11),
@@ -630,15 +659,24 @@ fn compare(expected: &Dib, actual: &Dib, tolerance: u32) -> Result<(), String> {
     }
 }
 
+fn setup(bpp: u32) -> Option<(Sources, Dib, Dib, Dib)> {
+    let comparison_bpp = if bpp == 8 { 32 } else { bpp as u16 };
+    let picture = || Dib::new(WIDTH, HEIGHT, comparison_bpp, &[]);
+    let mut base = picture()?;
+    noise(&mut base, 9);
+    Some((Sources::new()?, base, picture()?, picture()?))
+}
+
 pub fn run(report: &mut Report, bpp: u32) {
+    let Some((sources, base, expected, actual)) = setup(bpp) else {
+        report.check(
+            &format!("{bpp} bpp GDI setup"),
+            Err("could not create test bitmaps".into()),
+        );
+        return;
+    };
     let hwnd = create_window(WIDTH, HEIGHT);
     settle();
-    let sources = Sources::new();
-    let comparison_bpp = if bpp == 8 { 32 } else { bpp as u16 };
-    let mut base = Dib::new(WIDTH, HEIGHT, comparison_bpp, &[]);
-    base.noise(9);
-    let expected = Dib::new(WIDTH, HEIGHT, comparison_bpp, &[]);
-    let actual = Dib::new(WIDTH, HEIGHT, comparison_bpp, &[]);
     // SAFETY: The window, DCs and bitmaps belong to this test and are released below
     unsafe {
         let screen = GetDC(hwnd);

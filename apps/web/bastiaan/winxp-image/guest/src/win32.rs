@@ -500,6 +500,118 @@ unsafe extern "system" {
     ) -> u32;
 }
 
+/// A top-down DIB section selected into its own memory DC
+pub struct Dib {
+    pub dc: HDC,
+    bitmap: HANDLE,
+    bits: *mut u8,
+    len: usize,
+    pub bpp: u16,
+    pub pitch: usize,
+}
+
+#[repr(C)]
+struct BitmapInfo {
+    header: BITMAPINFOHEADER,
+    colors: [u32; 256],
+}
+
+impl Dib {
+    /// `colors` is the color table of indexed formats
+    pub fn new(width: i32, height: i32, bpp: u16, colors: &[u32]) -> Option<Self> {
+        let entries = match bpp {
+            4 | 8 => 1 << bpp,
+            16 | 24 | 32 => 0,
+            _ => return None,
+        };
+        if width <= 0 || height <= 0 || colors.len() != entries {
+            return None;
+        }
+        let pitch = (width as usize).checked_mul(usize::from(bpp))?.div_ceil(32) * 4;
+        let len = pitch.checked_mul(height as usize)?;
+        if len > isize::MAX as usize {
+            return None;
+        }
+        let mut info = BitmapInfo {
+            header: BITMAPINFOHEADER {
+                biSize: size_of::<BITMAPINFOHEADER>() as u32,
+                biWidth: width,
+                biHeight: -height,
+                biPlanes: 1,
+                biBitCount: bpp,
+                biCompression: if bpp == 16 { BI_BITFIELDS } else { BI_RGB },
+                biClrUsed: colors.len() as u32,
+                ..BITMAPINFOHEADER::default()
+            },
+            colors: [0; 256],
+        };
+        if bpp == 16 {
+            info.colors[..3].copy_from_slice(&[0xF800, 0x07E0, 0x001F]);
+            info.header.biClrUsed = 0;
+        } else {
+            info.colors[..colors.len()].copy_from_slice(colors);
+        }
+        let mut bits = ptr::null_mut();
+        // SAFETY: The info holds the header and its color table, the DC is a new memory DC
+        unsafe {
+            let bitmap = CreateDIBSection(
+                ptr::null_mut(),
+                &raw const info.header,
+                DIB_RGB_COLORS,
+                &mut bits,
+                ptr::null_mut(),
+                0,
+            );
+            if bitmap.is_null() {
+                return None;
+            }
+            let dc = CreateCompatibleDC(ptr::null_mut());
+            if dc.is_null() {
+                DeleteObject(bitmap);
+                return None;
+            }
+            let dib = Self {
+                dc,
+                bitmap,
+                bits: bits.cast(),
+                len,
+                bpp,
+                pitch,
+            };
+            if bits.is_null() || SelectObject(dc, bitmap).is_null() {
+                return None;
+            }
+            Some(dib)
+        }
+    }
+
+    pub fn bytes(&self) -> &[u8] {
+        // SAFETY: The section holds pitch * height bytes, GdiFlush before reading finishes drawing
+        unsafe {
+            GdiFlush();
+            core::slice::from_raw_parts(self.bits, self.len)
+        }
+    }
+
+    pub fn bytes_mut(&mut self) -> &mut [u8] {
+        // SAFETY: Like bytes
+        unsafe {
+            GdiFlush();
+            core::slice::from_raw_parts_mut(self.bits, self.len)
+        }
+    }
+}
+
+impl Drop for Dib {
+    fn drop(&mut self) {
+        // SAFETY: The DC and section belong to this DIB
+        unsafe {
+            DeleteDC(self.dc);
+            DeleteObject(self.bitmap);
+        }
+    }
+}
+
 /// UTF-16 strings, each NUL terminated, with the NUL that ends a REG_MULTI_SZ
 pub fn wide_multi(texts: &[&str]) -> Vec<u16> {
     texts.iter().flat_map(wide).chain([0]).collect()

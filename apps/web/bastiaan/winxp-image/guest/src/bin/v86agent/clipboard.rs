@@ -177,6 +177,7 @@ fn image_from_dib(dib: &[u8]) -> Option<Vec<u8>> {
     let info = unsafe { dib.as_ptr().cast::<BITMAPINFOHEADER>().read_unaligned() };
     let (width, height) = (info.biWidth, info.biHeight.unsigned_abs() as i32);
     if (info.biSize as usize) < size_of::<BITMAPINFOHEADER>()
+        || info.biPlanes != 1
         || width <= 0
         || height <= 0
         || width as u64 * height as u64 * 4 > u64::from(V86_CLIP_MAX - 8)
@@ -194,44 +195,27 @@ fn image_from_dib(dib: &[u8]) -> Option<Vec<u8>> {
     } else {
         0
     };
-    let offset = info.biSize as usize + colors * 4 + masks;
-    let pixels_size =
-        (width as usize * usize::from(info.biBitCount)).div_ceil(32) * 4 * height as usize;
-    match info.biCompression {
-        BI_RGB | BI_BITFIELDS if offset <= dib.len() && pixels_size <= dib.len() - offset => {}
-        BI_RLE8 | BI_RLE4 if offset <= dib.len() => {}
+    let offset = (info.biSize as usize)
+        .checked_add(colors.checked_mul(4)?)?
+        .checked_add(masks)?;
+    let pixels_size = match (info.biCompression, info.biBitCount) {
+        (BI_RGB, 1 | 4 | 8 | 16 | 24 | 32) | (BI_BITFIELDS, 16 | 32) => (width as usize)
+            .checked_mul(usize::from(info.biBitCount))?
+            .div_ceil(32)
+            .checked_mul(4 * height as usize)?,
+        (BI_RLE8, 8) | (BI_RLE4, 4) if info.biHeight > 0 => info.biSizeImage as usize,
         _ => return None,
+    };
+    let pixels = dib.get(offset..)?;
+    if pixels_size == 0 || pixels_size > pixels.len() {
+        return None;
     }
 
-    let out = BITMAPINFOHEADER {
-        biSize: size_of::<BITMAPINFOHEADER>() as u32,
-        biWidth: width,
-        biHeight: -height,
-        biPlanes: 1,
-        biBitCount: 32,
-        biCompression: BI_RGB,
-        ..Default::default()
-    };
-    let count = width as usize * height as usize;
-    // SAFETY: The DIB section holds count pixels, the source DIB was checked above, the GDI
-    // objects are released after
-    unsafe {
-        let mut pixels = ptr::null_mut();
-        let section = CreateDIBSection(
-            ptr::null_mut(),
-            &out,
-            DIB_RGB_COLORS,
-            &mut pixels,
-            ptr::null_mut(),
-            0,
-        );
-        if section.is_null() {
-            return None;
-        }
-        let dc = CreateCompatibleDC(ptr::null_mut());
-        let old = SelectObject(dc, section);
-        let drawn = SetDIBitsToDevice(
-            dc,
+    let section = Dib::new(width, height, 32, &[])?;
+    // SAFETY: The source layout was checked above and the destination has a selected bitmap
+    let drawn = unsafe {
+        SetDIBitsToDevice(
+            section.dc,
             0,
             0,
             width as u32,
@@ -240,25 +224,23 @@ fn image_from_dib(dib: &[u8]) -> Option<Vec<u8>> {
             0,
             0,
             height as u32,
-            dib.as_ptr().add(offset).cast(),
+            pixels.as_ptr().cast(),
             dib.as_ptr().cast(),
             DIB_RGB_COLORS,
-        ) > 0;
-        let mut image = Vec::new();
-        let image = (drawn && image.try_reserve_exact(8 + count * 4).is_ok()).then(|| {
-            GdiFlush();
-            image.extend_from_slice(&(width as u32).to_le_bytes());
-            image.extend_from_slice(&(height as u32).to_le_bytes());
-            for pixel in slice::from_raw_parts(pixels.cast::<u32>(), count) {
-                image.extend_from_slice(&(pixel & 0xFFFFFF).to_le_bytes());
-            }
-            image
-        });
-        SelectObject(dc, old);
-        DeleteDC(dc);
-        DeleteObject(section);
-        image
+        )
+    };
+    if drawn != height {
+        return None;
     }
+    let pixels = section.bytes();
+    let mut image = Vec::new();
+    image.try_reserve_exact(8 + pixels.len()).ok()?;
+    image.extend_from_slice(&(width as u32).to_le_bytes());
+    image.extend_from_slice(&(height as u32).to_le_bytes());
+    for pixel in pixels.as_chunks::<4>().0 {
+        image.extend_from_slice(&[pixel[0], pixel[1], pixel[2], 0]);
+    }
+    Some(image)
 }
 
 /// Puts an image on the open clipboard as a bottom-up CF_DIB, the layout old apps expect
@@ -396,5 +378,34 @@ impl Clipboard {
         }
         // SAFETY: The clipboard is open
         unsafe { CloseClipboard() };
+    }
+}
+
+// MARK: Tests
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn converts_bottom_up_pixels_and_rejects_truncated_input() {
+        let mut dib = [0u8; 48];
+        dib[..4].copy_from_slice(&40u32.to_le_bytes());
+        dib[4..8].copy_from_slice(&1i32.to_le_bytes());
+        dib[8..12].copy_from_slice(&2i32.to_le_bytes());
+        dib[12..14].copy_from_slice(&1u16.to_le_bytes());
+        dib[14..16].copy_from_slice(&32u16.to_le_bytes());
+        dib[40..].copy_from_slice(&[1, 2, 3, 255, 4, 5, 6, 255]);
+        assert_eq!(
+            image_from_dib(&dib),
+            Some(vec![1, 0, 0, 0, 2, 0, 0, 0, 4, 5, 6, 0, 1, 2, 3, 0])
+        );
+        assert!(image_from_dib(&dib[..47]).is_none());
+        dib[14..16].copy_from_slice(&8u16.to_le_bytes());
+        dib[16..20].copy_from_slice(&BI_RLE8.to_le_bytes());
+        dib[20..24].copy_from_slice(&5u32.to_le_bytes());
+        dib[32..36].copy_from_slice(&1u32.to_le_bytes());
+        assert!(image_from_dib(&dib).is_none());
+        dib[32..36].copy_from_slice(&u32::MAX.to_le_bytes());
+        assert!(image_from_dib(&dib).is_none());
     }
 }
