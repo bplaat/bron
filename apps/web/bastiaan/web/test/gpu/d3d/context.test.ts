@@ -444,6 +444,31 @@ describe('Direct3D context', () => {
         assert.deepEqual(filters(RUNTIME_DX8, 3, 1, 0), ['linear', 'linear', 'none']);
     });
 
+    test('draws through the vertices one after another copy each vertex once', () => {
+        // Like DrawPrimitiveUP through the runtime's vertex buffer: each triangle follows the one before
+        const { context, batches } = setup();
+        const commands = new Commands();
+        for (let i = 0; i < 100; i++) commands.op(OP.TRIANGLELIST, 1).u16(i * 3);
+        const vertices = new Uint8Array(300 * 32);
+        context.execute(commands.data, 0, FVF.TLVERTEX, (offset, length) => vertices.slice(offset, offset + length));
+        assert.equal(batches.length, 1);
+        assert.equal(batches[0].vertices.length, 300 * 8);
+    });
+
+    test('a batch renders before a draw once it holds millions of words', () => {
+        // Four draws of 120000 vertices of 8 words that overlap without one covering another
+        const { context, batches, items } = setup();
+        const commands = new Commands();
+        for (let i = 0; i < 4; i++) commands.op(OP.TRIANGLELIST, 40000).u16(i * 3000);
+        const vertices = new Uint8Array(130000 * 32);
+        context.execute(commands.data, 0, FVF.TLVERTEX, (offset, length) => vertices.slice(offset, offset + length));
+        assert.deepEqual(
+            batches.map((batch) => batch.vertices.length),
+            [3 * 120000 * 8, 120000 * 8],
+        );
+        assert.equal(items().length, 4);
+    });
+
     test('a saved session keeps the runtime, older sessions are DirectX 7', () => {
         const { surfaces, backend, context } = setup({ runtime: RUNTIME_DX8 });
         assert.equal(Context.from(context.snapshot(), backend, surfaces).runtime, RUNTIME_DX8);

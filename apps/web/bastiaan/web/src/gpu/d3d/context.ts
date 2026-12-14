@@ -75,6 +75,9 @@ const D3DCLEAR = { TARGET: 1, ZBUFFER: 2, STENCIL: 4 };
 const DDRAWIPAL_ALPHA = 0x2000;
 // A start vertex plus a 16 bit index
 const MAX_VERTICES = 0x20000;
+// The vertex or index words after which a batch renders before its next draw. A frame of thousands of draws stays far
+// below what the backends hold: WebGL2's data textures can be as small as 2048 rows of 2048 words.
+const BATCH_WORDS = 1 << 21;
 // The interface versions of the Direct3D runtimes a context is created by
 export const RUNTIME_DX7 = 3;
 export const RUNTIME_DX8 = 4;
@@ -294,12 +297,13 @@ export class Context {
         return handle & 1 ? (this.declarations.get(handle) ?? null) : fvfInput(handle, true);
     }
 
-    // The vertices `from` to `to` of a source, read once per call and range
+    // The vertices `from` to `to` of a source, read once per call and range. Only the range itself: the runtime's
+    // draws of user memory vertices follow each other through its vertex buffer, merging their ranges would copy all
+    // vertices before a draw again for each draw.
     private vertices(source: Source, from: number, to: number) {
         const key = `${source.handle}:${source.stride}`;
         const cached = this.loaded.get(key);
         if (cached && cached.from <= from && cached.to >= to) return cached.firstWord;
-        if (cached) [from, to] = [Math.min(from, cached.from), Math.max(to, cached.to)];
         const stride = source.stride;
         let data;
         if (source.handle === null) {
@@ -346,6 +350,7 @@ export class Context {
     private legacyPrimitives(kind: Kind, indices: Uint32Array, immediate: Uint8Array | null) {
         const input = this.legacy;
         if (!input) return;
+        this.makeRoom();
         let firstWords;
         if (immediate) {
             const at = this.vertexWords.reserve(immediate.length >> 2);
@@ -364,6 +369,7 @@ export class Context {
     private draw(type: number, start: number, count: number, bytes: boolean, edges?: number) {
         const input = this.vertexInput();
         if (!input) return;
+        this.makeRoom();
         const strides = this.strides(input);
         const first = bytes ? Math.floor(start / (strides[0] || 1)) : start;
         this.scratch.reset();
@@ -380,6 +386,7 @@ export class Context {
         const input = this.vertexInput();
         const buffer = this.indices && this.surface(this.indices.handle);
         if (!input || !buffer || !this.indices) return;
+        this.makeRoom();
         const stride = this.indices.stride === 4 ? 4 : 2;
         const vertices = [count, count * 2, count + 1, count * 3, count + 2, count + 2][type - 1] ?? 0;
         const data = this.surfaces.readRange(buffer, bytes ? start : start * stride, vertices * stride);
@@ -394,6 +401,11 @@ export class Context {
         const indices = this.scratch.view().slice();
         const firstWords = kind && this.streamWords(input, this.streams, strides, indices);
         if (kind && firstWords) this.primitives(kind, indices, input, firstWords, strides);
+    }
+
+    // Renders a full batch before a draw adds to it
+    private makeRoom() {
+        if (this.vertexWords.length > BATCH_WORDS || this.indexWords.length > BATCH_WORDS) this.flush();
     }
 
     private pass() {
