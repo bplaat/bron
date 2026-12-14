@@ -26,20 +26,16 @@ fn main() {
         push_unique(&mut search_dirs, path);
     }
 
-    for name in ["secret-1", "glib-2.0"] {
-        let library = find_library(&search_dirs, name).unwrap_or_else(|| {
-            panic!(
-                "could not find the {name} runtime library; searched: {}. Set KEYRING_LIB_DIR to its library directory",
-                display_paths(&search_dirs)
-            )
-        });
-        if name == "secret-1" {
-            require_symbol(
-                &library,
-                b"secret_password_store_binary_sync",
-                "keyring requires libsecret-1 0.19 or newer",
-            );
-        }
-        link_library(&library);
-    }
+    let library = find_library(&search_dirs, "secret-1").unwrap_or_else(|| {
+        panic!(
+            "could not find the secret-1 runtime library; searched: {}. Set KEYRING_LIB_DIR to its library directory",
+            display_paths(&search_dirs)
+        )
+    });
+    require_symbol(
+        &library,
+        b"secret_password_store_binary_sync",
+        "keyring requires libsecret-1 0.19 or newer",
+    );
+    link_library(&library);
 }

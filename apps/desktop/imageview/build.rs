@@ -8,14 +8,22 @@
 
 fn main() {
     println!("cargo:rerun-if-env-changed=CARGO_BUNDLE");
+    let target_os = std::env::var("CARGO_CFG_TARGET_OS").expect("CARGO_CFG_TARGET_OS not set");
+    let target_vendor =
+        std::env::var("CARGO_CFG_TARGET_VENDOR").expect("CARGO_CFG_TARGET_VENDOR not set");
 
-    if std::env::var("CARGO_CFG_TARGET_OS").expect("CARGO_CFG_TARGET_OS not set") == "macos"
-        && std::env::var_os("CARGO_BUNDLE").is_none()
-    {
+    if target_os == "macos" && std::env::var_os("CARGO_BUNDLE").is_none() {
         build_utils::macos::embed_info_plist("meta/macos/Info.plist");
     }
 
-    if std::env::var("CARGO_CFG_TARGET_OS").expect("CARGO_CFG_TARGET_OS not set") == "windows" {
+    if target_vendor != "apple" && target_os != "windows" {
+        build_utils::link_libraries(
+            &build_utils::search_dirs(),
+            &["gtk-3", "gdk-3", "cairo", "gobject-2.0", "glib-2.0"],
+        );
+    }
+
+    if target_os == "windows" {
         build_utils::windows::compile_application(
             "ImageView",
             "ImageView",

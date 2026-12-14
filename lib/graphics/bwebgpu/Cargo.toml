@@ -116,3 +116,6 @@ glib-ffi = { path = "../../sys/glib-ffi", optional = true }
 
 [target.'cfg(any(target_os = "macos", target_os = "ios"))'.dependencies]
 objc2 = "0.6"
+
+[build-dependencies]
+build-utils = { path = "../../build/build-utils" }

@@ -105,6 +105,7 @@ pub(super) struct CGAffineTransform {
     pub(super) ty: f64,
 }
 
+#[link(name = "CoreGraphics", kind = "framework")]
 unsafe extern "C" {
     static kCGColorSpaceSRGB: CFStringRef;
     fn CGColorSpaceCreateWithName(name: CFStringRef) -> *mut c_void;

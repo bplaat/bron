@@ -18,9 +18,10 @@ fn main() {
         && !matches!(target.as_str(), "windows" | "android")
         && !family.split(',').any(|family| family == "wasm")
     {
-        link_libraries(
-            &search_dirs(),
-            &["cairo", "pango-1.0", "pangocairo-1.0", "gobject-2.0"],
-        );
+        let search_dirs = search_dirs();
+        link_libraries(&search_dirs, &["cairo", "pango-1.0", "pangocairo-1.0"]);
+        if env::var_os("CARGO_FEATURE_WINDOW").is_some() {
+            link_libraries(&search_dirs, &["gtk-3"]);
+        }
     }
 }

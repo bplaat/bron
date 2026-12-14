@@ -115,6 +115,10 @@ fn main() {
     }
     if target_vendor != "apple" && !matches!(target_os.as_str(), "windows" | "android") {
         let search_dirs = search_dirs();
+        link_libraries(
+            &search_dirs,
+            &["gtk-3", "gdk-3", "gio-2.0", "gobject-2.0", "glib-2.0"],
+        );
         cfg_if_symbol(
             &search_dirs,
             "gtk-3",

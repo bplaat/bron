@@ -39,7 +39,8 @@ choice as `--primary`, `--fallback` or `--warp`, for example
 
 The GL backend uses EGL natively and WebGL2 in the browser, with its
 declarations in [`headers.rs`](src/platforms/gl/headers.rs). Linux window
-builds with `fallback` link libEGL and libwayland-egl.
+builds link GTK 3, GDK, GObject and Cairo for the Vulkan surface, and with
+`fallback` also libEGL and libwayland-egl.
 
 ## Getting Started
 
