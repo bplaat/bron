@@ -91,6 +91,7 @@ simple-useragent = { path = "lib/net/simple-useragent" }
 simple_logger = { path = "lib/sys/simple_logger" }
 small-http = { path = "lib/net/small-http" }
 small-router = { path = "lib/net/small-router" }
+tempfile = { path = "lib/sys/tempfile" }
 terminal_size = { path = "lib/sys/terminal_size" }
 threadpool = { path = "lib/sys/threadpool" }
 trybuild = { path = "lib/test/trybuild" }

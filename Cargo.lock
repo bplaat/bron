@@ -1677,6 +1677,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "tempfile"
+version = "3.27.0+patch"
+dependencies = [
+ "getrandom 0.4.4+patch",
+]
+
+[[package]]
 name = "terminal_size"
 version = "0.4.4+patch"
 
