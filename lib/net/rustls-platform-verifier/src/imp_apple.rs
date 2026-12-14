@@ -7,10 +7,9 @@
 //! Certificate verification with Security.framework trust evaluation
 
 use std::ffi::c_void;
-use std::ptr::NonNull;
 use std::sync::Arc;
 
-use objc2_core_foundation::{CFRetained, CFString};
+use objc2_core_foundation::{CFRetained, CFString, CFType};
 use rustls::crypto::CryptoProvider;
 use rustls::pki_types::{CertificateDer, ServerName, UnixTime};
 use rustls::{CertificateError, Error};
@@ -18,7 +17,7 @@ use rustls::{CertificateError, Error};
 use crate::utils::{invalid_certificate, server_name_str};
 
 // MARK: FFI
-type CFTypeRef = *const c_void;
+type CFObject = CFRetained<CFType>;
 type OSStatus = i32;
 
 /// Seconds between the Unix epoch and the Core Foundation epoch (2001-01-01).
@@ -35,86 +34,63 @@ const ERR_SEC_NOT_TRUSTED: isize = -67843;
 #[link(name = "CoreFoundation", kind = "framework")]
 unsafe extern "C" {
     static kCFTypeArrayCallBacks: [usize; 5];
-    fn CFRelease(cf: CFTypeRef);
-    fn CFDataCreate(allocator: CFTypeRef, bytes: *const u8, length: isize) -> CFTypeRef;
+    fn CFDataCreate(allocator: *const c_void, bytes: *const u8, length: isize) -> Option<CFObject>;
     fn CFArrayCreate(
-        allocator: CFTypeRef,
-        values: *const CFTypeRef,
+        allocator: *const c_void,
+        values: *const CFObject,
         num_values: isize,
         callbacks: *const c_void,
-    ) -> CFTypeRef;
-    fn CFDateCreate(allocator: CFTypeRef, at: f64) -> CFTypeRef;
-    fn CFErrorGetCode(error: CFTypeRef) -> isize;
-    fn CFErrorCopyDescription(error: CFTypeRef) -> Option<NonNull<CFString>>;
+    ) -> Option<CFObject>;
+    fn CFDateCreate(allocator: *const c_void, at: f64) -> Option<CFObject>;
+    fn CFErrorGetCode(error: &CFType) -> isize;
+    fn CFErrorCopyDescription(error: &CFType) -> Option<CFRetained<CFString>>;
 }
 
 #[link(name = "Security", kind = "framework")]
 unsafe extern "C" {
-    fn SecCertificateCreateWithData(allocator: CFTypeRef, data: CFTypeRef) -> CFTypeRef;
-    fn SecPolicyCreateSSL(server: u8, hostname: &CFString) -> CFTypeRef;
+    fn SecCertificateCreateWithData(allocator: *const c_void, data: &CFType) -> Option<CFObject>;
+    fn SecPolicyCreateSSL(server: u8, hostname: &CFString) -> Option<CFObject>;
     fn SecTrustCreateWithCertificates(
-        certificates: CFTypeRef,
-        policies: CFTypeRef,
-        trust: *mut CFTypeRef,
+        certificates: &CFType,
+        policies: &CFType,
+        trust: *mut Option<CFObject>,
     ) -> OSStatus;
-    fn SecTrustSetVerifyDate(trust: CFTypeRef, date: CFTypeRef) -> OSStatus;
-    fn SecTrustSetOCSPResponse(trust: CFTypeRef, response: CFTypeRef) -> OSStatus;
-    fn SecTrustSetAnchorCertificates(trust: CFTypeRef, anchors: CFTypeRef) -> OSStatus;
-    fn SecTrustSetAnchorCertificatesOnly(trust: CFTypeRef, only: u8) -> OSStatus;
-    fn SecTrustEvaluateWithError(trust: CFTypeRef, error: *mut CFTypeRef) -> bool;
+    fn SecTrustSetVerifyDate(trust: &CFType, date: &CFType) -> OSStatus;
+    fn SecTrustSetOCSPResponse(trust: &CFType, response: &CFType) -> OSStatus;
+    fn SecTrustSetAnchorCertificates(trust: &CFType, anchors: &CFType) -> OSStatus;
+    fn SecTrustSetAnchorCertificatesOnly(trust: &CFType, only: u8) -> OSStatus;
+    fn SecTrustEvaluateWithError(trust: &CFType, error: *mut Option<CFObject>) -> bool;
 }
 
 // MARK: Core Foundation helpers
-/// An owned Core Foundation object, released on drop.
-struct Cf(CFTypeRef);
-
-impl Cf {
-    fn new(object: CFTypeRef, what: &str) -> Result<Self, Error> {
-        if object.is_null() {
-            Err(Error::General(format!("failed to create {what}")))
-        } else {
-            Ok(Self(object))
-        }
-    }
-
-    fn data(bytes: &[u8]) -> Result<Self, Error> {
-        // SAFETY: bytes is valid for bytes.len() bytes; CFDataCreate copies them.
-        Self::new(
-            unsafe { CFDataCreate(std::ptr::null(), bytes.as_ptr(), bytes.len() as isize) },
-            "CFData",
-        )
-    }
-
-    fn array(items: &[Self]) -> Result<Self, Error> {
-        let values = items.iter().map(|item| item.0).collect::<Vec<_>>();
-        // SAFETY: values holds items.len() valid CF objects; the CFType callbacks retain them.
-        Self::new(
-            unsafe {
-                CFArrayCreate(
-                    std::ptr::null(),
-                    values.as_ptr(),
-                    values.len() as isize,
-                    (&raw const kCFTypeArrayCallBacks).cast(),
-                )
-            },
-            "CFArray",
-        )
-    }
-
-    fn certificate(der: &[u8]) -> Result<Self, Error> {
-        let data = Self::data(der)?;
-        // SAFETY: data is a valid CFData; a null result means the DER is not a certificate.
-        let certificate = unsafe { SecCertificateCreateWithData(std::ptr::null(), data.0) };
-        Self::new(certificate, "SecCertificate")
-            .map_err(|_| Error::InvalidCertificate(CertificateError::BadEncoding))
-    }
+fn created(object: Option<CFObject>, what: &str) -> Result<CFObject, Error> {
+    object.ok_or_else(|| Error::General(format!("failed to create {what}")))
 }
 
-impl Drop for Cf {
-    fn drop(&mut self) {
-        // SAFETY: self.0 is a non-null CF object owned by this wrapper.
-        unsafe { CFRelease(self.0) };
-    }
+fn cf_data(bytes: &[u8]) -> Result<CFObject, Error> {
+    // SAFETY: CFDataCreate copies the bytes and returns an owned reference.
+    let data = unsafe { CFDataCreate(std::ptr::null(), bytes.as_ptr(), bytes.len() as isize) };
+    created(data, "CFData")
+}
+
+fn cf_array(items: &[CFObject]) -> Result<CFObject, Error> {
+    // SAFETY: CFRetained is transparent over a pointer. The array retains every item.
+    let array = unsafe {
+        CFArrayCreate(
+            std::ptr::null(),
+            items.as_ptr(),
+            items.len() as isize,
+            (&raw const kCFTypeArrayCallBacks).cast(),
+        )
+    };
+    created(array, "CFArray")
+}
+
+fn certificate(der: &[u8]) -> Result<CFObject, Error> {
+    let data = cf_data(der)?;
+    // SAFETY: data is a valid CFData; a null result means the DER is not a certificate.
+    unsafe { SecCertificateCreateWithData(std::ptr::null(), &data) }
+        .ok_or(Error::InvalidCertificate(CertificateError::BadEncoding))
 }
 
 fn check(status: OSStatus, what: &str) -> Result<(), Error> {
@@ -126,9 +102,9 @@ fn check(status: OSStatus, what: &str) -> Result<(), Error> {
 }
 
 /// Map a failed trust evaluation to a rustls certificate error.
-fn trust_error(error: &Cf) -> Error {
+fn trust_error(error: &CFType) -> Error {
     // SAFETY: error is a valid CFError.
-    let code = unsafe { CFErrorGetCode(error.0) };
+    let code = unsafe { CFErrorGetCode(error) };
     match code {
         ERR_SEC_HOST_NAME_MISMATCH => Error::InvalidCertificate(CertificateError::NotValidForName),
         ERR_SEC_INVALID_EXTENDED_KEY_USAGE => {
@@ -144,9 +120,7 @@ fn trust_error(error: &Cf) -> Error {
         }
         _ => {
             // SAFETY: error is a valid CFError; the Copy function transfers one reference.
-            let description = unsafe {
-                CFErrorCopyDescription(error.0).map(|string| CFRetained::from_raw(string))
-            };
+            let description = unsafe { CFErrorCopyDescription(error) };
             let description = description.map_or_else(
                 || "certificate verification failed".to_string(),
                 |description| description.to_string(),
@@ -168,7 +142,7 @@ impl Verifier {
         _crypto_provider: &Arc<CryptoProvider>,
     ) -> Result<Self, Error> {
         for root in &extra_roots {
-            Cf::certificate(root)?;
+            certificate(root)?;
         }
         Ok(Self { extra_roots })
     }
@@ -184,32 +158,31 @@ impl Verifier {
         // The end-entity certificate must come first.
         let certificates = std::iter::once(end_entity)
             .chain(intermediates)
-            .map(|cert| Cf::certificate(cert))
+            .map(|cert| certificate(cert))
             .collect::<Result<Vec<_>, _>>()?;
-        let certificates = Cf::array(&certificates)?;
+        let certificates = cf_array(&certificates)?;
         let hostname = CFString::from_str(&server_name_str(server_name));
         // SAFETY: SecPolicyCreateSSL has no preconditions; the policy checks the server's name.
-        let policy = Cf::new(unsafe { SecPolicyCreateSSL(1, &hostname) }, "SecPolicy")?;
+        let policy = created(unsafe { SecPolicyCreateSSL(1, &hostname) }, "SecPolicy")?;
 
-        let mut trust = std::ptr::null();
+        let mut trust = None;
         // SAFETY: certificates and policy are valid CF objects; trust is a valid output location.
-        let status =
-            unsafe { SecTrustCreateWithCertificates(certificates.0, policy.0, &mut trust) };
+        let status = unsafe { SecTrustCreateWithCertificates(&certificates, &policy, &mut trust) };
         check(status, "SecTrustCreateWithCertificates")?;
-        let trust = Cf::new(trust, "SecTrust")?;
+        let trust = created(trust, "SecTrust")?;
 
         // Evaluate at the time rustls provides.
         let at = now.as_secs() as f64 - CF_ABSOLUTE_TIME_UNIX_OFFSET;
         // SAFETY: CFDateCreate has no preconditions.
-        let date = Cf::new(unsafe { CFDateCreate(std::ptr::null(), at) }, "CFDate")?;
+        let date = created(unsafe { CFDateCreate(std::ptr::null(), at) }, "CFDate")?;
         // SAFETY: trust and date are valid CF objects.
-        let status = unsafe { SecTrustSetVerifyDate(trust.0, date.0) };
+        let status = unsafe { SecTrustSetVerifyDate(&trust, &date) };
         check(status, "SecTrustSetVerifyDate")?;
 
         if !ocsp_response.is_empty() {
-            let response = Cf::data(ocsp_response)?;
+            let response = cf_data(ocsp_response)?;
             // SAFETY: trust and response are valid CF objects.
-            let status = unsafe { SecTrustSetOCSPResponse(trust.0, response.0) };
+            let status = unsafe { SecTrustSetOCSPResponse(&trust, &response) };
             check(status, "SecTrustSetOCSPResponse")?;
         }
 
@@ -217,31 +190,31 @@ impl Verifier {
             let roots = self
                 .extra_roots
                 .iter()
-                .map(|root| Cf::certificate(root))
+                .map(|root| certificate(root))
                 .collect::<Result<Vec<_>, _>>()?;
-            let roots = Cf::array(&roots)?;
+            let roots = cf_array(&roots)?;
             // Setting anchors disables the system anchors unless they are re-enabled afterwards.
             // SAFETY: trust and roots are valid CF objects.
             unsafe {
                 check(
-                    SecTrustSetAnchorCertificates(trust.0, roots.0),
+                    SecTrustSetAnchorCertificates(&trust, &roots),
                     "SecTrustSetAnchorCertificates",
                 )?;
                 check(
-                    SecTrustSetAnchorCertificatesOnly(trust.0, 0),
+                    SecTrustSetAnchorCertificatesOnly(&trust, 0),
                     "SecTrustSetAnchorCertificatesOnly",
                 )?;
             }
         }
 
-        let mut error = std::ptr::null();
+        let mut error = None;
         // SAFETY: trust is a valid SecTrust; error is a valid output location.
-        if unsafe { SecTrustEvaluateWithError(trust.0, &mut error) } {
+        if unsafe { SecTrustEvaluateWithError(&trust, &mut error) } {
             return Ok(());
         }
-        Err(match Cf::new(error, "CFError") {
-            Ok(error) => trust_error(&error),
-            Err(_) => invalid_certificate("certificate verification failed".to_string()),
+        Err(match error {
+            Some(error) => trust_error(&error),
+            None => invalid_certificate("certificate verification failed".to_string()),
         })
     }
 }
