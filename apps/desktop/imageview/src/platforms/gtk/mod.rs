@@ -50,18 +50,18 @@ struct State {
     // The GTK window, which minimizes, and the overlay of the scrolled window and the loading
     // spinner, which it embeds.
     window: *mut c_void,
-    overlay: *mut c_void,
+    overlay: OwnedObject<c_void>,
     toolbar: Toolbar,
     integrated_toolbar: bool,
-    scrolled_window: *mut c_void,
+    scrolled_window: OwnedObject<c_void>,
     // The horizontal and vertical adjustments of the scrolled window, which a destroyed
     // scrolled window no longer returns.
-    adjustments: [*mut c_void; 2],
+    adjustments: [OwnedObject<c_void>; 2],
     // The spinner shown until the media is decoded or an edit is applied, or null.
     spinner: Cell<*mut c_void>,
-    area: *mut c_void,
+    area: OwnedObject<c_void>,
     cache: RefCell<Option<Cache>>,
-    gesture: *mut c_void,
+    gesture: OwnedObject<c_void>,
     // Whether the adjustments are being set from the viewport.
     updating: Cell<bool>,
     // The scale of the current pinch so far and the timer of the next animation frame, which
@@ -112,18 +112,19 @@ impl MediaView {
         // SAFETY: The created widgets are owned by this view until it drops them, the window
         // keeps the overlay it embeds alive while the attachment is open.
         let state = unsafe {
-            let overlay = g_object_ref_sink(gtk_overlay_new());
+            let overlay = OwnedObject::from_floating(gtk_overlay_new()).expect("overlay");
             let scrolled_window =
-                g_object_ref_sink(gtk_scrolled_window_new(null_mut(), null_mut()));
-            gtk_container_add(overlay, scrolled_window);
+                OwnedObject::from_floating(gtk_scrolled_window_new(null_mut(), null_mut()))
+                    .expect("scrolled window");
+            gtk_container_add(overlay.as_ptr(), scrolled_window.as_ptr());
             let spinner = if loading {
-                add_spinner(overlay)
+                add_spinner(overlay.as_ptr())
             } else {
                 null_mut()
             };
-            let area = g_object_ref(gtk_drawing_area_new());
+            let area = OwnedObject::from_floating(gtk_drawing_area_new()).expect("drawing area");
             gtk_widget_add_events(
-                area,
+                area.as_ptr(),
                 GDK_BUTTON_PRESS_MASK
                     | GDK_BUTTON_RELEASE_MASK
                     | GDK_BUTTON1_MOTION_MASK
@@ -131,8 +132,8 @@ impl MediaView {
                     | GDK_SMOOTH_SCROLL_MASK
                     | GDK_TOUCHPAD_GESTURE_MASK,
             );
-            gtk_widget_set_can_focus(area, 1);
-            gtk_container_add(scrolled_window, area);
+            gtk_widget_set_can_focus(area.as_ptr(), 1);
+            gtk_container_add(scrolled_window.as_ptr(), area.as_ptr());
             Rc::new(State {
                 viewport: RefCell::new(Viewport::new(
                     media,
@@ -143,15 +144,22 @@ impl MediaView {
                 overlay,
                 toolbar,
                 integrated_toolbar,
-                scrolled_window,
                 adjustments: [
-                    g_object_ref(gtk_scrolled_window_get_hadjustment(scrolled_window)),
-                    g_object_ref(gtk_scrolled_window_get_vadjustment(scrolled_window)),
+                    OwnedObject::retain(gtk_scrolled_window_get_hadjustment(
+                        scrolled_window.as_ptr(),
+                    ))
+                    .expect("horizontal adjustment"),
+                    OwnedObject::retain(gtk_scrolled_window_get_vadjustment(
+                        scrolled_window.as_ptr(),
+                    ))
+                    .expect("vertical adjustment"),
                 ],
                 spinner: Cell::new(spinner),
+                scrolled_window,
+                gesture: OwnedObject::from_raw(gtk_gesture_zoom_new(area.as_ptr()))
+                    .expect("zoom gesture"),
                 area,
                 cache: RefCell::new(None),
-                gesture: gtk_gesture_zoom_new(area),
                 updating: Cell::new(false),
                 pinch: Cell::new(1.0),
                 timer: Cell::new(0),
@@ -164,7 +172,7 @@ impl MediaView {
         unsafe {
             let body = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 0);
             gtk_box_pack_start(body, sidebar.widget(), 0, 0, 0);
-            gtk_box_pack_start(body, state.overlay, 1, 1, 0);
+            gtk_box_pack_start(body, state.overlay.as_ptr(), 1, 1, 0);
             gtk_box_pack_start(body, inspector.widget(), 0, 0, 0);
             let content = if integrated_toolbar {
                 body
@@ -188,7 +196,7 @@ impl MediaView {
             let height = size.height.round() as i32 + toolbar_height;
             gtk_window_set_default_size(native_window, width, height);
             gtk_window_resize(native_window, width, height);
-            gtk_widget_grab_focus(state.area);
+            gtk_widget_grab_focus(state.area.as_ptr());
         }
         state.update(Viewport::zoom_to_fit);
         state.start_animation();
@@ -320,14 +328,14 @@ impl Drop for MediaView {
         // SAFETY: This view owns a reference to each object and the attachment keeps the window
         // alive, the handlers using the state are disconnected before it is freed.
         unsafe {
-            let [horizontal, vertical] = state.adjustments;
+            let [horizontal, vertical] = &state.adjustments;
             for object in [
                 state.window,
-                state.area,
-                state.gesture,
-                state.scrolled_window,
-                horizontal,
-                vertical,
+                state.area.as_ptr(),
+                state.gesture.as_ptr(),
+                state.scrolled_window.as_ptr(),
+                horizontal.as_ptr(),
+                vertical.as_ptr(),
             ] {
                 g_signal_handlers_disconnect_matched(
                     object,
@@ -339,12 +347,6 @@ impl Drop for MediaView {
                     data,
                 );
             }
-            g_object_unref(state.gesture);
-            g_object_unref(state.area);
-            g_object_unref(horizontal);
-            g_object_unref(vertical);
-            g_object_unref(state.scrolled_window);
-            g_object_unref(state.overlay);
         }
     }
 }
@@ -352,32 +354,37 @@ impl Drop for MediaView {
 impl State {
     fn connect(&self) {
         let data = from_ref(self).cast::<c_void>();
+        let area = self.area.as_ptr();
         let signals: [(*mut c_void, &CStr, *const c_void); 14] = [
             (
                 self.window,
                 c"window-state-event",
                 window_state as *const c_void,
             ),
-            (self.area, c"map", shown as *const c_void),
-            (self.area, c"unmap", shown as *const c_void),
-            (self.area, c"draw", draw as *const c_void),
-            (self.area, c"scroll-event", scroll as *const c_void),
-            (self.area, c"key-press-event", key_press as *const c_void),
+            (area, c"map", shown as *const c_void),
+            (area, c"unmap", shown as *const c_void),
+            (area, c"draw", draw as *const c_void),
+            (area, c"scroll-event", scroll as *const c_void),
+            (area, c"key-press-event", key_press as *const c_void),
+            (area, c"button-press-event", button_press as *const c_void),
             (
-                self.area,
-                c"button-press-event",
-                button_press as *const c_void,
-            ),
-            (
-                self.area,
+                area,
                 c"button-release-event",
                 button_release as *const c_void,
             ),
-            (self.area, c"motion-notify-event", motion as *const c_void),
-            (self.gesture, c"begin", pinch_begin as *const c_void),
-            (self.gesture, c"scale-changed", pinch as *const c_void),
+            (area, c"motion-notify-event", motion as *const c_void),
             (
-                self.scrolled_window,
+                self.gesture.as_ptr(),
+                c"begin",
+                pinch_begin as *const c_void,
+            ),
+            (
+                self.gesture.as_ptr(),
+                c"scale-changed",
+                pinch as *const c_void,
+            ),
+            (
+                self.scrolled_window.as_ptr(),
                 c"size-allocate",
                 resized as *const c_void,
             ),
@@ -401,8 +408,8 @@ impl State {
 
     const fn adjustment(&self, axis: Axis) -> *mut c_void {
         match axis {
-            Axis::Horizontal => self.adjustments[0],
-            Axis::Vertical => self.adjustments[1],
+            Axis::Horizontal => self.adjustments[0].as_ptr(),
+            Axis::Vertical => self.adjustments[1].as_ptr(),
         }
     }
 
@@ -437,7 +444,7 @@ impl State {
 
     fn redraw(&self) {
         // SAFETY: The drawing area is alive while the state is.
-        unsafe { gtk_widget_queue_draw(self.area) };
+        unsafe { gtk_widget_queue_draw(self.area.as_ptr()) };
     }
 
     // Changes the viewport, then sizes the drawing area to the magnified media and scrolls the
@@ -458,7 +465,7 @@ impl State {
             // The scrolled window grows the drawing area to at least the visible area. Rounding
             // ignores the sub-pixel overflow of fitted media like its scroll bars do.
             let length = |length: f64| length.round().min(f64::from(i32::MAX / 2)) as i32;
-            gtk_widget_set_size_request(self.area, length(content.0), length(content.1));
+            gtk_widget_set_size_request(self.area.as_ptr(), length(content.0), length(content.1));
             for (axis, bar) in Axis::BOTH.into_iter().zip(bars) {
                 let adjustment = self.adjustment(axis);
                 gtk_adjustment_configure(
@@ -502,7 +509,7 @@ impl State {
     fn is_shown(&self) -> bool {
         // SAFETY: The drawing area and window are alive, a mapped widget has a realized window.
         unsafe {
-            gtk_widget_get_mapped(self.area) != 0
+            gtk_widget_get_mapped(self.area.as_ptr()) != 0
                 && gdk_window_get_state(gtk_widget_get_window(self.window))
                     & (GDK_WINDOW_STATE_WITHDRAWN | GDK_WINDOW_STATE_ICONIFIED)
                     == 0
@@ -521,7 +528,7 @@ impl State {
             null()
         };
         // SAFETY: The drawing area is alive while the state is.
-        unsafe { set_cursor(self.area, name) };
+        unsafe { set_cursor(self.area.as_ptr(), name) };
     }
 
     fn stop_animation(&self) {
@@ -873,34 +880,41 @@ mod layout_tests {
             count.set(count.get() + 1);
         }
         let _event_loop = EventLoop::new();
-        let mut window = WindowBuilder::new().build();
-        let view = MediaView::new(&window, None, Theme::Light);
-        let state = Rc::downgrade(&view.state);
-        let count = Rc::new(Cell::new(0));
-        let objects = [
-            view.state.overlay,
-            view.state.scrolled_window,
-            view.state.area,
-            view.state.gesture,
-            view.state.adjustments[0],
-            view.state.adjustments[1],
-        ];
-        for object in objects {
-            // SAFETY: The view retains these objects and every notification owns its counter.
-            unsafe { g_object_weak_ref(object, finalized, Rc::into_raw(count.clone()).cast()) };
+        for close_first in [false, true] {
+            let mut window = WindowBuilder::new().build();
+            let view = MediaView::new(&window, None, Theme::Light);
+            let state = Rc::downgrade(&view.state);
+            let count = Rc::new(Cell::new(0));
+            let objects = [
+                view.state.overlay.as_ptr(),
+                view.state.scrolled_window.as_ptr(),
+                view.state.area.as_ptr(),
+                view.state.gesture.as_ptr(),
+                view.state.adjustments[0].as_ptr(),
+                view.state.adjustments[1].as_ptr(),
+            ];
+            for object in objects {
+                // SAFETY: The view retains these objects and every notification owns its counter.
+                unsafe { g_object_weak_ref(object, finalized, Rc::into_raw(count.clone()).cast()) };
+            }
+            if close_first {
+                window.close();
+                drop(view);
+            } else {
+                drop(view);
+                window.close();
+            }
+            drop(window);
+            for _ in 0..32 {
+                // SAFETY: GTK remains initialized while deferred destruction is processed.
+                unsafe { gtk_main_iteration_do(0) };
+            }
+            assert!(
+                state.upgrade().is_none(),
+                "callbacks retained the view state"
+            );
+            assert_eq!(count.get(), objects.len(), "native objects were retained");
         }
-        drop(view);
-        window.close();
-        drop(window);
-        for _ in 0..32 {
-            // SAFETY: GTK remains initialized while deferred destruction is processed.
-            unsafe { gtk_main_iteration_do(0) };
-        }
-        assert!(
-            state.upgrade().is_none(),
-            "callbacks retained the view state"
-        );
-        assert_eq!(count.get(), objects.len(), "native objects were retained");
     }
 
     #[test]
@@ -921,11 +935,11 @@ mod layout_tests {
         // SAFETY: The view retains these live widgets.
         unsafe {
             assert_eq!(
-                gtk_widget_get_allocated_width(view.state.scrolled_window),
+                gtk_widget_get_allocated_width(view.state.scrolled_window.as_ptr()),
                 640
             );
             assert_eq!(
-                gtk_widget_get_allocated_height(view.state.scrolled_window),
+                gtk_widget_get_allocated_height(view.state.scrolled_window.as_ptr()),
                 480
             );
             if !view.state.integrated_toolbar {

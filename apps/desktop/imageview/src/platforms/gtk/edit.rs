@@ -50,7 +50,11 @@ impl MediaView {
             self.state.mark(|viewport| viewport.set_cropping(true));
             self.state.show_cursor();
         }
-        let anchor = self.state.toolbar.button(action).unwrap_or(self.state.area);
+        let anchor = self
+            .state
+            .toolbar
+            .button(action)
+            .unwrap_or(self.state.area.as_ptr());
         // SAFETY: The anchor is a live widget of the window of this view.
         self.popover =
             Some(unsafe { Popover::new(anchor, window, tool, controls, values, defaults) });
@@ -69,7 +73,7 @@ impl MediaView {
             self.state.mark(|viewport| viewport.set_cropping(false));
             self.state.show_cursor();
             // SAFETY: The drawing area is alive while this view is.
-            unsafe { gtk_widget_grab_focus(self.state.area) };
+            unsafe { gtk_widget_grab_focus(self.state.area.as_ptr()) };
         }
     }
 
@@ -160,7 +164,7 @@ impl MediaView {
 
     /// The longest side of the view in device pixels, which previews do not need to exceed.
     pub(crate) fn longest_pixels(&self) -> u32 {
-        let area = self.state.scrolled_window;
+        let area = self.state.scrolled_window.as_ptr();
         // SAFETY: The scrolled window is alive while this view is.
         unsafe {
             let longest = gtk_widget_get_allocated_width(area)
@@ -178,7 +182,7 @@ impl MediaView {
             // SAFETY: The overlay is alive while this view is.
             self.state
                 .spinner
-                .set(unsafe { add_spinner(self.state.overlay) });
+                .set(unsafe { add_spinner(self.state.overlay.as_ptr()) });
         }
     }
 }
