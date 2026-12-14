@@ -6,9 +6,9 @@
 
 //! Shared DXGI formats and COM ownership for Direct3D 11 and 12.
 use std::ffi::c_void;
-use std::ptr::{self, NonNull};
 
 use headers::*;
+use windows_core::raw::ComPtr;
 
 use crate::*;
 
@@ -18,56 +18,18 @@ pub(super) mod d3d11;
 pub(super) mod d3d12;
 mod headers;
 
+fn error(result: i32) -> Error {
+    Error(format!("Direct3D error 0x{:08x}", result as u32))
+}
+
 fn check(result: i32) -> Result<()> {
-    if result >= 0 {
-        Ok(())
-    } else {
-        Err(Error(format!("Direct3D error 0x{:08x}", result as u32)))
-    }
+    windows_core::raw::check(result).map_err(error)
 }
 
-/// One owned COM reference.
-struct ComPtr<T>(NonNull<T>);
-
-impl<T> ComPtr<T> {
-    /// The out parameter must receive an owned reference to T.
-    unsafe fn create(create: impl FnOnce(*mut *mut c_void) -> HRESULT) -> Result<Self> {
-        let mut value = ptr::null_mut();
-        let result = create(&mut value);
-        let owned = unsafe { Self::from_raw(value.cast()) };
-        check(result)?;
-        owned.ok_or_else(|| Error("COM returned null".into()))
-    }
-
-    /// Takes over an owned reference to a live COM interface.
-    unsafe fn from_raw(pointer: *mut T) -> Option<Self> {
-        NonNull::new(pointer).map(Self)
-    }
-
-    const fn as_ptr(&self) -> *mut T {
-        self.0.as_ptr()
-    }
-
-    const fn as_raw(&self) -> *mut c_void {
-        self.as_ptr().cast()
-    }
-
-    fn unknown(&self) -> &IUnknownVtbl {
-        unsafe { &**self.as_ptr().cast::<*const IUnknownVtbl>() }
-    }
-}
-
-impl<T> Clone for ComPtr<T> {
-    fn clone(&self) -> Self {
-        unsafe { (self.unknown().AddRef)(self.as_raw()) };
-        Self(self.0)
-    }
-}
-
-impl<T> Drop for ComPtr<T> {
-    fn drop(&mut self) {
-        unsafe { (self.unknown().Release)(self.as_raw()) };
-    }
+/// Calls a factory whose untyped out parameter receives an owned reference to T.
+unsafe fn create<T>(create: impl FnOnce(*mut *mut c_void) -> HRESULT) -> Result<ComPtr<T>> {
+    // SAFETY: The caller guarantees that the out parameter receives an owned T reference.
+    unsafe { ComPtr::create(|out: *mut *mut T| create(out.cast())) }.map_err(error)
 }
 
 const fn format(value: TextureFormat) -> i32 {

@@ -81,7 +81,7 @@ impl Context {
                     SwapEffect: 4,
                     ..Default::default()
                 };
-                let swap = ComPtr::<IDXGISwapChain1>::create(|out| {
+                let swap = create::<IDXGISwapChain1>(|out| {
                     Factory4_CreateSwapChainForHwnd(
                         self.factory.as_ptr(),
                         self.queue.as_raw(),
@@ -98,7 +98,7 @@ impl Context {
                     2,
                 ))?;
                 *current = Some(Swapchain {
-                    object: swap.query_swap_chain3()?,
+                    object: swap.query::<IDXGISwapChain3>().map_err(error)?,
                     buffers: Vec::new(),
                     format: config.format,
                     width: config.width,
@@ -107,7 +107,7 @@ impl Context {
             }
             let swap = current.as_mut().expect("swap chain configured");
             for index in 0..3 {
-                swap.buffers.push(ComPtr::create(|out| {
+                swap.buffers.push(create(|out| {
                     SwapChain_GetBuffer(swap.object.as_ptr().cast(), index, &ID3D12Resource, out)
                 })?);
             }

@@ -253,6 +253,7 @@ dependencies = [
  "objc2",
  "wasm-bindgen",
  "web-sys",
+ "windows-core",
 ]
 
 [[package]]

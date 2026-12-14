@@ -75,7 +75,7 @@ impl Context {
     fn create(warp: bool) -> Result<Rc<Self>> {
         unsafe {
             let mut context = ptr::null_mut();
-            let device = ComPtr::<*const DeviceTable>::create(|out| {
+            let device = create::<*const DeviceTable>(|out| {
                 D3D11CreateDevice(
                     ptr::null_mut(),
                     if warp { 5 } else { 1 }, // D3D_DRIVER_TYPE_WARP or _HARDWARE
@@ -100,7 +100,7 @@ impl Context {
                 misc: 0,
                 stride: 0,
             };
-            let offsets = Object::create(|out| {
+            let offsets = create::<c_void>(|out| {
                 ((**device.as_ptr()).CreateBuffer)(device.as_raw(), &desc, ptr::null(), out)
             })?;
             Ok(Rc::new(Self {
@@ -129,14 +129,14 @@ impl Context {
             stride: 0,
         };
         unsafe {
-            let object = Object::create(|out| {
+            let object = create::<c_void>(|out| {
                 (self.api().CreateBuffer)(self.device.as_raw(), &desc, ptr::null(), out)
             })?;
             // R32_TYPELESS, BUFFEREX, RAW for Naga's ByteAddressBuffer.
             let srv = [39u32, 11, 0, size / 4, 1, 0];
             let view = storage
                 .then(|| {
-                    Object::create(|out| {
+                    create::<c_void>(|out| {
                         (self.api().CreateShaderResourceView)(
                             self.device.as_raw(),
                             object.as_raw(),
@@ -156,7 +156,7 @@ impl Context {
 
     fn texture_object(&self, desc: &TextureDesc) -> Result<Object> {
         unsafe {
-            Object::create(|out| {
+            create::<c_void>(|out| {
                 (self.api().CreateTexture2D)(self.device.as_raw(), desc, ptr::null(), out)
             })
         }
@@ -190,7 +190,7 @@ impl Context {
         })?;
         let api = self.api();
         let create = |f: unsafe extern "system" fn(Raw, Raw, *const c_void, Out) -> i32| unsafe {
-            Object::create(|out| f(self.device.as_raw(), object.as_raw(), ptr::null(), out))
+            create::<c_void>(|out| f(self.device.as_raw(), object.as_raw(), ptr::null(), out))
         };
         let view = sampled
             .then(|| create(api.CreateShaderResourceView))
@@ -215,7 +215,7 @@ impl Context {
     pub(in crate::platform) fn sampler(&self, desc: &SamplerDescriptor<'_>) -> Result<Sampler> {
         let native = sampler_desc(desc);
         unsafe {
-            Object::create(|out| {
+            create::<c_void>(|out| {
                 (self.api().CreateSamplerState)(
                     self.device.as_raw(),
                     ptr::from_ref(&native).cast(),
@@ -278,15 +278,15 @@ impl Context {
         let d = self.device.as_raw();
         unsafe {
             Ok(Pipeline {
-                vertex: Object::create(|out| {
+                vertex: create::<c_void>(|out| {
                     (api.CreateVertexShader)(d, vs.as_ptr().cast(), vs.len(), ptr::null_mut(), out)
                 })?,
-                fragment: Object::create(|out| {
+                fragment: create::<c_void>(|out| {
                     (api.CreatePixelShader)(d, ps.as_ptr().cast(), ps.len(), ptr::null_mut(), out)
                 })?,
                 input: (!layout.is_empty())
                     .then(|| {
-                        Object::create(|out| {
+                        create::<c_void>(|out| {
                             (api.CreateInputLayout)(
                                 d,
                                 layout.as_ptr(),
@@ -298,13 +298,13 @@ impl Context {
                         })
                     })
                     .transpose()?,
-                raster: Object::create(|out| {
+                raster: create::<c_void>(|out| {
                     (api.CreateRasterizerState)(d, ptr::from_ref(&raster).cast(), out)
                 })?,
-                depth: Object::create(|out| {
+                depth: create::<c_void>(|out| {
                     (api.CreateDepthStencilState)(d, ptr::from_ref(&depth).cast(), out)
                 })?,
-                blend: Object::create(|out| {
+                blend: create::<c_void>(|out| {
                     (api.CreateBlendState)(d, ptr::from_ref(&blend).cast(), out)
                 })?,
             })

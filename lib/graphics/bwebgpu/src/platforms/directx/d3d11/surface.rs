@@ -63,7 +63,7 @@ impl Context {
                     data3: 0x4dba,
                     data4: [0xa8, 0x29, 0x25, 0x3c, 0x83, 0xd1, 0xb3, 0x87],
                 };
-                let factory = ComPtr::<IDXGIFactory>::create(|out| CreateDXGIFactory1(&iid, out))?;
+                let factory = create::<IDXGIFactory>(|out| CreateDXGIFactory1(&iid, out))?;
                 let desc = DXGI_SWAP_CHAIN_DESC {
                     width: config.width,
                     height: config.height,
@@ -83,7 +83,7 @@ impl Context {
                     effect: if cfg!(target_vendor = "win7") { 0 } else { 4 },
                     flags: 0,
                 };
-                let swap = ComPtr::create(|out| {
+                let swap = create(|out| {
                     Factory_CreateSwapChain(factory.as_ptr(), self.device.as_raw(), &desc, out)
                 })?;
                 *current = Some((swap, config.format));
@@ -105,10 +105,10 @@ impl Context {
             data4: [0x9a, 0xb4, 0x48, 0x95, 0x35, 0xd3, 0x4f, 0x9c],
         };
         unsafe {
-            let object = Object::create(|out| SwapChain_GetBuffer(swap.as_ptr(), 0, &iid, out))
+            let object = create::<c_void>(|out| SwapChain_GetBuffer(swap.as_ptr(), 0, &iid, out))
                 .map_err(|_| CurrentSurfaceTexture::Lost)?;
             let desc = [format(*color), 4, 0, 0, 0];
-            let target = Object::create(|out| {
+            let target = create::<c_void>(|out| {
                 (self.api().CreateRenderTargetView)(
                     self.device.as_raw(),
                     object.as_raw(),

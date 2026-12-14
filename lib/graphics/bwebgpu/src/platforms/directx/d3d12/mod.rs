@@ -54,19 +54,6 @@ impl InitError {
     }
 }
 
-#[cfg(feature = "window")]
-impl ComPtr<IDXGISwapChain1> {
-    fn query_swap_chain3(&self) -> Result<ComPtr<IDXGISwapChain3>> {
-        let mut pointer = ptr::null_mut();
-        // SAFETY: The source is live, the IID identifies IDXGISwapChain3, and pointer is writable.
-        check(unsafe {
-            (self.unknown().QueryInterface)(self.as_raw(), &IDXGISwapChain3, &mut pointer)
-        })?;
-        // SAFETY: A successful query transfers one IDXGISwapChain3 reference.
-        unsafe { ComPtr::from_raw(pointer.cast()) }.ok_or_else(|| Error("COM returned null".into()))
-    }
-}
-
 struct Event(HANDLE);
 
 impl Drop for Event {
@@ -116,7 +103,7 @@ impl Heap {
                 Flags: i32::from(visible),
                 ..Default::default()
             };
-            let object = ComPtr::create(|out| {
+            let object = create::<ID3D12DescriptorHeap>(|out| {
                 Device_CreateDescriptorHeap(device.as_ptr(), &desc, &ID3D12DescriptorHeap, out)
             })?;
             let mut cpu = D3D12_CPU_DESCRIPTOR_HANDLE::default();
@@ -241,10 +228,10 @@ impl Context {
 
     fn with_driver(warp: bool) -> std::result::Result<Rc<Self>, InitError> {
         unsafe {
-            let factory = ComPtr::create(|out| CreateDXGIFactory2(0, &IDXGIFactory4, out))
+            let factory = create::<IDXGIFactory4>(|out| CreateDXGIFactory2(0, &IDXGIFactory4, out))
                 .map_err(InitError::fatal)?;
             let device = if warp {
-                let adapter = ComPtr::<IDXGIAdapter>::create(|out| {
+                let adapter = create::<IDXGIAdapter>(|out| {
                     Factory4_EnumWarpAdapter(factory.as_ptr(), &IDXGIAdapter, out)
                 })
                 .map_err(InitError::fatal)?;
@@ -254,12 +241,11 @@ impl Context {
             };
             (|| -> Result<Rc<Self>> {
                 let desc = D3D12_COMMAND_QUEUE_DESC::default();
-                let queue = ComPtr::create(|out| {
+                let queue = create(|out| {
                     Device_CreateCommandQueue(device.as_ptr(), &desc, &ID3D12CommandQueue, out)
                 })?;
-                let fence = ComPtr::create(|out| {
-                    Device_CreateFence(device.as_ptr(), 0, 0, &ID3D12Fence, out)
-                })?;
+                let fence =
+                    create(|out| Device_CreateFence(device.as_ptr(), 0, 0, &ID3D12Fence, out))?;
                 let event = CreateEventW(ptr::null(), 0, 0, ptr::null());
                 if event.is_null() {
                     return Err(Error("CreateEventW failed".into()));
@@ -324,7 +310,7 @@ impl Context {
             let mut raw_adapter = ptr::null_mut();
             let status =
                 unsafe { Factory_EnumAdapters1(factory.as_ptr(), index, &mut raw_adapter) };
-            let adapter = unsafe { ComPtr::from_raw(raw_adapter.cast()) };
+            let adapter = unsafe { ComPtr::<IDXGIAdapter1>::from_raw(raw_adapter.cast()) };
             if status as u32 == 0x887a0002 {
                 // DXGI_ERROR_NOT_FOUND: enumeration is finished.
                 break;
@@ -435,12 +421,12 @@ impl Context {
             };
             let mut errors = ptr::null_mut();
             let blob =
-                ComPtr::create(|out| D3D12SerializeRootSignature(&desc, 1, out, &mut errors));
+                create::<ID3DBlob>(|out| D3D12SerializeRootSignature(&desc, 1, out, &mut errors));
             if !errors.is_null() {
                 drop(ComPtr::<ID3DBlob>::from_raw(errors.cast()));
             }
             let blob = blob?;
-            ComPtr::create(|out| {
+            create(|out| {
                 Device_CreateRootSignature(
                     device.as_ptr(),
                     0,
@@ -455,10 +441,10 @@ impl Context {
 
     fn frame(&self) -> Result<Frame> {
         unsafe {
-            let allocator = ComPtr::create(|out| {
+            let allocator = create::<ID3D12CommandAllocator>(|out| {
                 Device_CreateCommandAllocator(self.device.as_ptr(), 0, &ID3D12CommandAllocator, out)
             })?;
-            let list = ComPtr::create(|out| {
+            let list = create::<ID3D12GraphicsCommandList>(|out| {
                 Device_CreateCommandList(
                     self.device.as_ptr(),
                     0,
@@ -550,7 +536,7 @@ impl Context {
             ..Default::default()
         };
         unsafe {
-            ComPtr::create(|out| {
+            create(|out| {
                 Device_CreateCommittedResource(
                     device.as_ptr(),
                     &heap,
@@ -733,7 +719,7 @@ impl Context {
                 ..Default::default()
             };
             Ok(Pipeline {
-                object: ComPtr::create(|out| {
+                object: create(|out| {
                     Device_CreateGraphicsPipelineState(
                         self.device.as_ptr(),
                         &native,
@@ -1159,7 +1145,7 @@ impl Context {
                 VisibleNodeMask: 1,
                 ..Default::default()
             };
-            let readback = ComPtr::create(|out| {
+            let readback = create::<ID3D12Resource>(|out| {
                 Device_CreateCommittedResource(
                     self.device.as_ptr(),
                     &heap,

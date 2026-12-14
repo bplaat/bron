@@ -15,19 +15,14 @@
 
 use std::ffi::c_void;
 
+pub(super) use windows_core::GUID;
+use windows_core::raw::ComInterface;
+pub(super) use windows_core::raw::IUnknownVtbl;
+
 pub(super) type BOOL = i32;
 pub(super) type HANDLE = *mut c_void;
 pub(super) type HWND = HANDLE;
 pub(super) type HRESULT = i32;
-
-#[repr(C)]
-#[derive(PartialEq, Eq)]
-pub(super) struct GUID {
-    pub(super) data1: u32,
-    pub(super) data2: u16,
-    pub(super) data3: u16,
-    pub(super) data4: [u8; 8],
-}
 
 #[repr(C)]
 #[derive(Default, Clone)]
@@ -36,14 +31,6 @@ pub(super) struct RECT {
     pub(super) top: i32,
     pub(super) right: i32,
     pub(super) bottom: i32,
-}
-
-#[repr(C)]
-pub(super) struct IUnknownVtbl {
-    pub(super) QueryInterface:
-        unsafe extern "system" fn(*mut c_void, *const GUID, *mut *mut c_void) -> HRESULT,
-    pub(super) AddRef: unsafe extern "system" fn(*mut c_void) -> u32,
-    pub(super) Release: unsafe extern "system" fn(*mut c_void) -> u32,
 }
 
 #[repr(C)]
@@ -316,6 +303,11 @@ pub(super) const IDXGISwapChain3: GUID = GUID {
     data3: 19120,
     data4: [178, 54, 125, 160, 23, 14, 218, 177],
 };
+
+// SAFETY: IDXGISwapChain3 has an IUnknown-compatible vtable and this IID.
+unsafe impl ComInterface for IDXGISwapChain3 {
+    const IID: GUID = IDXGISwapChain3;
+}
 
 pub(super) unsafe fn Factory4_CreateSwapChainForHwnd(
     a0: *mut IDXGIFactory4,
