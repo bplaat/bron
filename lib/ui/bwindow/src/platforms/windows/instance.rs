@@ -169,7 +169,7 @@ impl Channel {
             check(unsafe { ResetEvent(request) })?;
             check(unsafe { ResetEvent(response) })?;
             data.version = VERSION;
-            data.pid = unsafe { GetCurrentProcessId() };
+            data.pid = std::process::id();
             data.request = 0;
             data.response = 0;
             data.accepted = 0;

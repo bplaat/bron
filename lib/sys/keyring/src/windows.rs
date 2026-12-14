@@ -8,6 +8,7 @@
 #![allow(non_snake_case)]
 
 use std::ffi::c_void;
+use std::io;
 use std::ptr::{null_mut, slice_from_raw_parts};
 
 use windows_strings::wide;
@@ -17,7 +18,7 @@ use crate::{Error, Result, platform_failure};
 
 const CRED_TYPE_GENERIC: u32 = 1;
 const CRED_PERSIST_LOCAL_MACHINE: u32 = 2;
-const ERROR_NOT_FOUND: u32 = 1168;
+const ERROR_NOT_FOUND: i32 = 1168;
 
 #[repr(C)]
 struct FileTime {
@@ -74,11 +75,6 @@ unsafe extern "system" {
     fn CredFree(buffer: *mut c_void);
 }
 
-#[link(name = "kernel32")]
-unsafe extern "system" {
-    fn GetLastError() -> u32;
-}
-
 pub(crate) fn set_secret(service: &str, account: &str, secret: &[u8]) -> Result<()> {
     let mut target = wide(&format!("{service}/{account}"));
     let mut username = wide(account);
@@ -114,13 +110,7 @@ pub(crate) fn get_secret(service: &str, account: &str) -> Result<Vec<u8>> {
     let mut credential = null_mut();
     // SAFETY: target is NUL-terminated and credential points to writable pointer storage.
     if unsafe { CredReadW(target.as_ptr(), CRED_TYPE_GENERIC, 0, &mut credential) } == 0 {
-        // SAFETY: GetLastError is called immediately after the failed Win32 operation.
-        return match unsafe { GetLastError() } {
-            ERROR_NOT_FOUND => Err(Error::NoEntry),
-            code => Err(platform_failure(format!(
-                "failed to load Windows credential (error {code})"
-            ))),
-        };
+        return Err(last_error("load"));
     }
     let credential = OwnedCredential(credential);
     // Empty credentials may use a null blob pointer, which cannot be passed to Rust slice APIs.
@@ -144,19 +134,15 @@ pub(crate) fn delete_credential(service: &str, account: &str) -> Result<()> {
     if unsafe { CredDeleteW(target.as_ptr(), CRED_TYPE_GENERIC, 0) } != 0 {
         return Ok(());
     }
-    // SAFETY: GetLastError is called immediately after the failed Win32 operation.
-    match unsafe { GetLastError() } {
-        ERROR_NOT_FOUND => Err(Error::NoEntry),
-        code => Err(platform_failure(format!(
-            "failed to delete Windows credential (error {code})"
-        ))),
-    }
+    Err(last_error("delete"))
 }
 
+// Called right after the failed Win32 operation, before anything can change the last error
 fn last_error(operation: &str) -> Error {
-    // SAFETY: GetLastError is called immediately after the failed Win32 operation.
-    let code = unsafe { GetLastError() };
-    platform_failure(format!(
-        "failed to {operation} Windows credential (error {code})"
-    ))
+    let error = io::Error::last_os_error();
+    if error.raw_os_error() == Some(ERROR_NOT_FOUND) {
+        Error::NoEntry
+    } else {
+        platform_failure(format!("failed to {operation} Windows credential: {error}"))
+    }
 }

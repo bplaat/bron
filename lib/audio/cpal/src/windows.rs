@@ -8,6 +8,7 @@
 
 #![allow(unsafe_code)]
 
+use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
 use std::ptr;
 
 use windows_core::raw::ComPtr;
@@ -230,7 +231,6 @@ mod sys {
             name: *const u16,
         ) -> Handle;
         pub(super) fn WaitForSingleObject(handle: Handle, milliseconds: u32) -> u32;
-        pub(super) fn CloseHandle(handle: Handle) -> i32;
     }
 }
 
@@ -378,7 +378,7 @@ enum Service {
 struct Wasapi {
     service: Service,
     client: ComPtr<sys::IAudioClient>,
-    event: sys::Handle,
+    event: OwnedHandle,
     buffer_frames: u32,
     channels: usize,
     /// Dropped last, after all COM objects are released
@@ -416,8 +416,8 @@ impl Wasapi {
         // SAFETY: The owned interface keeps its vtable live.
         let client_vtable = unsafe { &*client.vtbl };
         let mut buffer_frames = 0;
-        // SAFETY: the client is live and all pointers are valid for the calls, the event outlives
-        // the client because it is closed on drop after stopping the client.
+        // SAFETY: the client is live and all pointers are valid for the calls, CreateEventW
+        // returns an owned handle, which outlives the client because it is dropped after it.
         let event = unsafe {
             check((client_vtable.Initialize)(
                 client.as_ptr(),
@@ -438,10 +438,11 @@ impl Wasapi {
             if event.is_null() {
                 return Err(Error::new(ErrorKind::BackendError));
             }
-            if let Err(err) = check((client_vtable.SetEventHandle)(client.as_ptr(), event)) {
-                sys::CloseHandle(event);
-                return Err(err);
-            }
+            let event = OwnedHandle::from_raw_handle(event);
+            check((client_vtable.SetEventHandle)(
+                client.as_ptr(),
+                event.as_raw_handle(),
+            ))?;
             event
         };
 
@@ -454,14 +455,7 @@ impl Wasapi {
                     .map(|render| Service::Render(render, data)),
             }
         };
-        let service = match service {
-            Ok(service) => service,
-            Err(err) => {
-                // SAFETY: the event was created above and the client is not started.
-                unsafe { sys::CloseHandle(event) };
-                return Err(err);
-            }
-        };
+        let service = service?;
         Ok(Self {
             service,
             client,
@@ -556,11 +550,8 @@ impl Wasapi {
 
 impl Drop for Wasapi {
     fn drop(&mut self) {
-        // SAFETY: the client is stopped before its event is closed.
-        unsafe {
-            ((*self.client.vtbl).Stop)(self.client.as_ptr());
-            sys::CloseHandle(self.event);
-        }
+        // SAFETY: the client is live, its event closes after it is released.
+        unsafe { ((*self.client.vtbl).Stop)(self.client.as_ptr()) };
     }
 }
 
@@ -583,7 +574,8 @@ impl Transfer for Wasapi {
 
     fn transfer(&mut self) -> Result<(), Error> {
         // SAFETY: the event is open, a timeout lets the stream thread see state changes.
-        if unsafe { sys::WaitForSingleObject(self.event, WAIT_MILLISECONDS) } != sys::WAIT_OBJECT_0
+        if unsafe { sys::WaitForSingleObject(self.event.as_raw_handle(), WAIT_MILLISECONDS) }
+            != sys::WAIT_OBJECT_0
         {
             return Ok(());
         }

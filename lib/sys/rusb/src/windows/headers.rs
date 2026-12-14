@@ -40,12 +40,8 @@ pub(super) const ERROR_IO_PENDING: Dword = 997;
 pub(super) const ERROR_DEVICE_NOT_CONNECTED: Dword = 1167;
 pub(super) const ERROR_SEM_TIMEOUT: Dword = 121;
 pub(super) const ERROR_TIMEOUT: Dword = 1460;
-pub(super) const GENERIC_READ: Dword = 0x8000_0000;
-pub(super) const GENERIC_WRITE: Dword = 0x4000_0000;
 pub(super) const FILE_SHARE_READ: Dword = 0x0000_0001;
 pub(super) const FILE_SHARE_WRITE: Dword = 0x0000_0002;
-pub(super) const OPEN_EXISTING: Dword = 3;
-pub(super) const FILE_ATTRIBUTE_NORMAL: Dword = 0x0000_0080;
 pub(super) const FILE_FLAG_OVERLAPPED: Dword = 0x4000_0000;
 pub(super) const WAIT_OBJECT_0: Dword = 0;
 pub(super) const WAIT_TIMEOUT: Dword = 258;
@@ -158,16 +154,6 @@ unsafe extern "system" {
 
 #[link(name = "kernel32")]
 unsafe extern "system" {
-    pub(super) fn CreateFileW(
-        file_name: *const u16,
-        desired_access: Dword,
-        share_mode: Dword,
-        security_attributes: *mut c_void,
-        creation_disposition: Dword,
-        flags_and_attributes: Dword,
-        template_file: HandleValue,
-    ) -> HandleValue;
-    pub(super) fn CloseHandle(object: HandleValue) -> Bool;
     pub(super) fn CreateEventW(
         event_attributes: *mut c_void,
         manual_reset: Bool,

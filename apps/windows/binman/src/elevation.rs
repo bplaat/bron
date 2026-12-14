@@ -8,6 +8,7 @@
 
 use std::ffi::c_void;
 use std::io;
+use std::os::windows::io::{AsRawHandle, FromRawHandle, HandleOrNull, OwnedHandle};
 use std::ptr::null;
 
 use windows_strings::{w, wide};
@@ -21,6 +22,8 @@ pub(crate) fn is_process_elevated() -> bool {
     if unsafe { OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut token) } == 0 {
         return false;
     }
+    // SAFETY: OpenProcessToken returned a token handle that nothing else owns.
+    let token = unsafe { OwnedHandle::from_raw_handle(token) };
 
     let mut elevation = TokenElevation {
         token_is_elevated: 0,
@@ -30,15 +33,13 @@ pub(crate) fn is_process_elevated() -> bool {
     // with the exact size passed to GetTokenInformation.
     let success = unsafe {
         GetTokenInformation(
-            token,
+            token.as_raw_handle(),
             TOKEN_ELEVATION_CLASS,
             (&raw mut elevation).cast(),
             size_of::<TokenElevation>() as u32,
             &mut returned,
         )
     } != 0;
-    // SAFETY: `token` is an owned handle returned by OpenProcessToken and is closed once.
-    _ = unsafe { CloseHandle(token) };
     success && elevation.token_is_elevated != 0
 }
 
@@ -53,14 +54,12 @@ pub(crate) fn wait_for_parent_if_requested() {
                 return;
             };
 
-            // SAFETY: OpenProcess returns either a valid owned handle or null. Waiting with
-            // SYNCHRONIZE access is valid, and the handle is closed exactly once afterward.
-            let parent = unsafe { OpenProcess(SYNCHRONIZE, 0, process_id) };
-            if !parent.is_null() {
+            // SAFETY: OpenProcess returns either a valid owned handle or null.
+            let parent =
+                unsafe { HandleOrNull::from_raw_handle(OpenProcess(SYNCHRONIZE, 0, process_id)) };
+            if let Ok(parent) = OwnedHandle::try_from(parent) {
                 // SAFETY: `parent` is a valid process handle opened with SYNCHRONIZE access.
-                _ = unsafe { WaitForSingleObject(parent, INFINITE) };
-                // SAFETY: `parent` is an owned handle and is closed exactly once.
-                _ = unsafe { CloseHandle(parent) };
+                _ = unsafe { WaitForSingleObject(parent.as_raw_handle(), INFINITE) };
             }
             return;
         }
@@ -71,13 +70,12 @@ pub(crate) fn restart() -> io::Result<()> {
     let executable = std::env::current_exe()?;
     let operation = w!("runas");
     let executable = wide(&executable);
-    // SAFETY: GetCurrentProcessId has no preconditions.
-    let parameters = format!("--elevated-from {}", unsafe { GetCurrentProcessId() });
+    let parameters = format!("--elevated-from {}", std::process::id());
     let parameters = wide(&parameters);
 
     let mut info = ShellExecuteInfoW {
         size: size_of::<ShellExecuteInfoW>() as u32,
-        mask: SEE_MASK_NOCLOSEPROCESS,
+        mask: 0,
         hwnd: null::<c_void>().cast_mut(),
         verb: operation.as_ptr(),
         file: executable.as_ptr(),
@@ -98,15 +96,7 @@ pub(crate) fn restart() -> io::Result<()> {
     if unsafe { ShellExecuteExW(&raw mut info) } == 0 {
         return Err(io::Error::last_os_error());
     }
-    if info.process.is_null() {
-        return Err(io::Error::other(
-            "Windows did not return an elevated process handle",
-        ));
-    }
-
     // The elevated child waits for this process to exit before initializing its WebView2
-    // environment, so release the launch handle and let the caller close the window now.
-    // SAFETY: `process` is an owned process handle returned by ShellExecuteExW.
-    _ = unsafe { CloseHandle(info.process) };
+    // environment, so the caller can close the window now.
     Ok(())
 }

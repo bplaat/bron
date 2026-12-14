@@ -9,8 +9,12 @@
 #![allow(unsafe_code)]
 
 use std::collections::HashSet;
-use std::ffi::c_void;
+use std::ffi::{OsString, c_void};
+use std::fs::OpenOptions;
 use std::mem::{size_of, zeroed};
+use std::os::windows::ffi::OsStringExt;
+use std::os::windows::fs::OpenOptionsExt;
+use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
 use std::ptr::{self, NonNull};
 use std::sync::{Arc, LazyLock, Mutex, mpsc};
 use std::time::Duration;
@@ -136,26 +140,22 @@ impl Device {
     }
 
     pub(crate) fn open(&self) -> Result<Handle, Error> {
-        // SAFETY: path is null-terminated and all other arguments follow CreateFileW's contract.
-        let file = unsafe {
-            CreateFileW(
-                self.path.as_ptr(),
-                GENERIC_READ | GENERIC_WRITE,
-                FILE_SHARE_READ | FILE_SHARE_WRITE,
-                ptr::null_mut(),
-                OPEN_EXISTING,
-                FILE_ATTRIBUTE_NORMAL | FILE_FLAG_OVERLAPPED,
-                ptr::null_mut(),
-            )
-        };
-        if file == INVALID_HANDLE_VALUE {
-            // SAFETY: GetLastError describes CreateFileW's failure.
-            return Err(map_win32_error(unsafe { GetLastError() }));
-        }
-        let file = FileHandle(file);
+        // The path is null-terminated for the SetupAPI and WinUSB calls
+        let path = OsString::from_wide(&self.path[..self.path.len() - 1]);
+        let file = OwnedHandle::from(
+            OpenOptions::new()
+                .read(true)
+                .write(true)
+                .share_mode(FILE_SHARE_READ | FILE_SHARE_WRITE)
+                .custom_flags(FILE_FLAG_OVERLAPPED)
+                .open(path)
+                .map_err(
+                    |error| map_win32_error(error.raw_os_error().unwrap_or_default() as u32),
+                )?,
+        );
         let mut winusb = ptr::null_mut();
         // SAFETY: file is a live WinUSB device handle and output storage is valid.
-        if unsafe { WinUsb_Initialize(file.0, &mut winusb) } == 0 {
+        if unsafe { WinUsb_Initialize(file.as_raw_handle(), &mut winusb) } == 0 {
             // SAFETY: GetLastError describes WinUsb_Initialize's failure.
             return Err(map_win32_error(unsafe { GetLastError() }));
         }
@@ -167,17 +167,8 @@ impl Device {
     }
 }
 
-struct FileHandle(HandleValue);
-
-impl Drop for FileHandle {
-    fn drop(&mut self) {
-        // SAFETY: this is the one close for the CreateFileW handle.
-        unsafe { CloseHandle(self.0) };
-    }
-}
-
 struct NativeHandle {
-    file: FileHandle,
+    file: OwnedHandle,
     winusb: NonNull<c_void>,
     associated: Mutex<Vec<(u8, NonNull<c_void>)>>,
 }
@@ -259,7 +250,9 @@ impl Handle {
             return Err(map_win32_error(error));
         }
         // SAFETY: the owned event remains live and timeout conversion is bounded.
-        match unsafe { WaitForSingleObject(transfer.event.0, timeout_millis(timeout)) } {
+        match unsafe {
+            WaitForSingleObject(transfer.event.as_raw_handle(), timeout_millis(timeout))
+        } {
             WAIT_OBJECT_0 => transfer.result(),
             WAIT_TIMEOUT => {
                 transfer.cancel_and_reap();
@@ -279,7 +272,7 @@ struct PendingTransfer {
     native: Arc<NativeHandle>,
     buffer: Vec<u8>,
     overlapped: Box<Overlapped>,
-    event: EventHandle,
+    event: OwnedHandle,
 }
 
 // SAFETY: every field is exclusively owned by the transfer. Windows permits the contained native
@@ -290,10 +283,15 @@ impl PendingTransfer {
     fn new(native: Arc<NativeHandle>, buffer: Vec<u8>) -> Result<Self, Error> {
         // SAFETY: default security, unnamed event, initially nonsignaled.
         let event = unsafe { CreateEventW(ptr::null_mut(), 0, 0, ptr::null()) };
-        let event = EventHandle::new(event)?;
+        if event.is_null() {
+            // SAFETY: GetLastError describes CreateEventW's failure.
+            return Err(map_win32_error(unsafe { GetLastError() }));
+        }
+        // SAFETY: CreateEventW returned a valid handle that nothing else owns.
+        let event = unsafe { OwnedHandle::from_raw_handle(event) };
         // SAFETY: an all-zero OVERLAPPED is valid before its event field is assigned.
         let mut overlapped: Box<Overlapped> = Box::new(unsafe { zeroed() });
-        overlapped.event = event.0;
+        overlapped.event = event.as_raw_handle();
         Ok(Self {
             native,
             buffer,
@@ -304,7 +302,7 @@ impl PendingTransfer {
 
     fn cancel_and_reap(mut self) {
         // SAFETY: this targets the exact live operation owned by this value.
-        unsafe { CancelIoEx(self.native.file.0, self.overlapped.as_mut()) };
+        unsafe { CancelIoEx(self.native.file.as_raw_handle(), self.overlapped.as_mut()) };
         let transfer = match TRANSFER_REAPER.as_ref() {
             Some(reaper) => match reaper.send(self) {
                 Ok(()) => return,
@@ -319,7 +317,7 @@ impl PendingTransfer {
 
     fn drain(mut self) {
         // SAFETY: the reaper owns all operation storage until the event is signaled.
-        if unsafe { WaitForSingleObject(self.event.0, INFINITE) } != WAIT_OBJECT_0 {
+        if unsafe { WaitForSingleObject(self.event.as_raw_handle(), INFINITE) } != WAIT_OBJECT_0 {
             // Windows may still own pointers into this value. Preserve them if the valid event
             // unexpectedly cannot be waited on.
             std::mem::forget(self);
@@ -360,26 +358,6 @@ impl Drop for NativeHandle {
         });
         // SAFETY: this is the one free for the primary interface, before the file closes.
         unsafe { WinUsb_Free(self.winusb.as_ptr()) };
-    }
-}
-
-struct EventHandle(HandleValue);
-
-impl EventHandle {
-    fn new(raw: HandleValue) -> Result<Self, Error> {
-        if raw.is_null() {
-            // SAFETY: GetLastError describes CreateEventW's failure.
-            Err(map_win32_error(unsafe { GetLastError() }))
-        } else {
-            Ok(Self(raw))
-        }
-    }
-}
-
-impl Drop for EventHandle {
-    fn drop(&mut self) {
-        // SAFETY: this is the one close for the event handle.
-        unsafe { CloseHandle(self.0) };
     }
 }
 

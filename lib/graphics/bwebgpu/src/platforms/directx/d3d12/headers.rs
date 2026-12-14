@@ -1406,5 +1406,4 @@ unsafe extern "system" {
         name: *const u16,
     ) -> HANDLE;
     pub(super) fn WaitForSingleObject(event: HANDLE, timeout: u32) -> u32;
-    pub(super) fn CloseHandle(event: HANDLE) -> BOOL;
 }

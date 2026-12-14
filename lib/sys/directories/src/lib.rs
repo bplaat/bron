@@ -17,6 +17,8 @@ compile_error!("Unsupported platform");
 #[cfg(windows)]
 #[allow(unsafe_code)]
 pub(crate) mod windows {
+    use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
+
     use super::*;
 
     #[repr(C)]
@@ -216,7 +218,6 @@ pub(crate) mod windows {
         fn GetCurrentProcess() -> *mut std::ffi::c_void;
         #[cfg(not(any(target_vendor = "winxp", target_vendor = "win7")))]
         fn GetCurrentPackageFamilyName(length: *mut u32, name: *mut u16) -> i32;
-        fn CloseHandle(handle: *mut std::ffi::c_void) -> i32;
         fn GetModuleHandleA(name: *const i8) -> *mut std::ffi::c_void;
         fn GetProcAddress(
             module: *mut std::ffi::c_void,
@@ -245,20 +246,20 @@ pub(crate) mod windows {
         if unsafe { OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut token) } == 0 {
             return false;
         }
+        // SAFETY: OpenProcessToken returned a token handle that nothing else owns.
+        let token = unsafe { OwnedHandle::from_raw_handle(token) };
         let mut is_app_container = 0u32;
         let mut length = 0;
         // SAFETY: token is a valid token handle and is_app_container is a writable u32 buffer.
         let success = unsafe {
             GetTokenInformation(
-                token,
+                token.as_raw_handle(),
                 TOKEN_IS_APP_CONTAINER,
                 (&raw mut is_app_container).cast(),
                 size_of::<u32>() as u32,
                 &mut length,
             )
         } != 0;
-        // SAFETY: token is an owned handle returned by OpenProcessToken and is closed once.
-        unsafe { CloseHandle(token) };
         success && is_app_container != 0
     }
 

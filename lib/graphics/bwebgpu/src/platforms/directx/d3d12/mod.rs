@@ -8,6 +8,7 @@
 
 use std::cell::{Cell, RefCell};
 use std::ffi::c_void;
+use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
 use std::ptr;
 use std::rc::Rc;
 
@@ -50,16 +51,6 @@ impl InitError {
             Self::unavailable(error)
         } else {
             Self::fatal(error)
-        }
-    }
-}
-
-struct Event(HANDLE);
-
-impl Drop for Event {
-    fn drop(&mut self) {
-        unsafe {
-            CloseHandle(self.0);
         }
     }
 }
@@ -205,7 +196,7 @@ pub(crate) struct Context {
     #[cfg(feature = "window")]
     factory: ComPtr<IDXGIFactory4>,
     fence: ComPtr<ID3D12Fence>,
-    event: Event,
+    event: OwnedHandle,
     root: ComPtr<ID3D12RootSignature>,
     textures: Rc<Descriptors>,
     samplers: Rc<Descriptors>,
@@ -250,7 +241,7 @@ impl Context {
                 if event.is_null() {
                     return Err(Error("CreateEventW failed".into()));
                 }
-                let event = Event(event);
+                let event = OwnedHandle::from_raw_handle(event);
                 let root = Self::root_signature(&device)
                     .map_err(|error| Error(format!("D3D12 root signature: {error}")))?;
                 let textures = Descriptors::new(&device, 0, 4096)?;
@@ -478,9 +469,9 @@ impl Context {
                 check(Fence_SetEventOnCompletion(
                     self.fence.as_ptr(),
                     value,
-                    self.event.0,
+                    self.event.as_raw_handle(),
                 ))?;
-                if WaitForSingleObject(self.event.0, u32::MAX) != 0 {
+                if WaitForSingleObject(self.event.as_raw_handle(), u32::MAX) != 0 {
                     return Err(Error("GPU fence wait failed".into()));
                 }
             }

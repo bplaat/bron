@@ -65,7 +65,6 @@ unsafe extern "system" {
         all: i32,
         milliseconds: u32,
     ) -> u32;
-    pub(crate) fn GetCurrentProcessId() -> u32;
     pub(crate) fn OpenProcess(access: u32, inherit: i32, pid: u32) -> HANDLE;
     pub(crate) fn CreateFileMappingW(
         file: HANDLE,

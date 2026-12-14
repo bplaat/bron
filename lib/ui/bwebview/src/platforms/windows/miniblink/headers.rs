@@ -13,7 +13,7 @@ use std::sync::OnceLock;
 
 use windows_strings::wide;
 
-use super::super::headers::{GetLastError, GetProcAddress, HMODULE, HWND, LoadLibraryW};
+use super::super::headers::{GetProcAddress, HMODULE, HWND, LoadLibraryW};
 
 pub(super) type View = *mut c_void;
 pub(super) type Frame = *mut c_void;
@@ -60,9 +60,9 @@ fn load_module() -> HMODULE {
     let module = unsafe { LoadLibraryW(wide(&dll).as_ptr()) };
     assert!(
         !module.is_null(),
-        "cannot load {}: Win32 error {}",
+        "cannot load {}: {}",
         dll.display(),
-        unsafe { GetLastError() }
+        std::io::Error::last_os_error()
     );
     module
 }
