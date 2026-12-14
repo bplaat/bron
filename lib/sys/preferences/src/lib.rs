@@ -99,8 +99,8 @@ impl Preferences {
     /// Stores or replaces a value. Non-finite floats are rejected.
     ///
     /// Android commits synchronously; Apple schedules persistence through
-    /// NSUserDefaults; Windows writes one registry value; Linux JSON writes replace
-    /// the file atomically.
+    /// NSUserDefaults; Windows writes one registry value; Linux rewrites the JSON file, which
+    /// reads as empty when it is damaged.
     pub fn set(&self, key: &str, value: impl Into<Value>) -> io::Result<()> {
         let value = value.into();
         if matches!(value, Value::Float(number) if !number.is_finite()) {

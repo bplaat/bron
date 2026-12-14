@@ -4,11 +4,9 @@
  * SPDX-License-Identifier: MIT
  */
 
-use std::fs::{self, OpenOptions};
-use std::io::{self, Write};
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::Mutex;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::{fs, io};
 
 use serde_json::{Map, Value as Json};
 
@@ -16,7 +14,6 @@ use crate::Value;
 
 // Serialize read-modify-write operations across all handles in this process.
 static LOCK: Mutex<()> = Mutex::new(());
-static NEXT_FILE: AtomicU64 = AtomicU64::new(0);
 
 pub(super) struct Store {
     path: PathBuf,
@@ -33,7 +30,9 @@ impl Store {
 
     fn read(&self) -> io::Result<Map<String, Json>> {
         match fs::read(&self.path) {
-            Ok(bytes) => serde_json::from_slice(&bytes).map_err(invalid_data),
+            // A damaged file reads as empty, so the next write replaces it instead of every call
+            // failing until it is deleted
+            Ok(bytes) => Ok(serde_json::from_slice(&bytes).unwrap_or_default()),
             Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(Map::new()),
             Err(error) => Err(error),
         }
@@ -79,24 +78,8 @@ impl Store {
         let mut values = self.read()?;
         change(&mut values);
         let bytes = serde_json::to_vec_pretty(&values).map_err(invalid_data)?;
-        let directory = self.path.parent().expect("preferences file has a parent");
-        create_directory(directory)?;
-        let (temporary, mut file) = loop {
-            let sequence = NEXT_FILE.fetch_add(1, Ordering::Relaxed);
-            let path = directory.join(format!(
-                ".preferences-{}-{sequence}.tmp",
-                std::process::id()
-            ));
-            match OpenOptions::new().write(true).create_new(true).open(&path) {
-                Ok(file) => break (Temporary(path), file),
-                Err(error) if error.kind() == io::ErrorKind::AlreadyExists => continue,
-                Err(error) => return Err(error),
-            }
-        };
-        file.write_all(&bytes)?;
-        file.sync_all()?;
-        drop(file);
-        replace(&temporary.0, &self.path)
+        fs::create_dir_all(self.path.parent().expect("preferences file has a parent"))?;
+        fs::write(&self.path, bytes)
     }
 }
 
@@ -121,37 +104,6 @@ fn decode(value: &Json) -> io::Result<Value> {
 
 fn invalid_data(error: impl Into<Box<dyn std::error::Error + Send + Sync>>) -> io::Error {
     io::Error::new(io::ErrorKind::InvalidData, error)
-}
-
-struct Temporary(PathBuf);
-
-impl Drop for Temporary {
-    fn drop(&mut self) {
-        let _ = fs::remove_file(&self.0);
-    }
-}
-
-fn create_directory(directory: &Path) -> io::Result<()> {
-    if directory.is_dir() {
-        return Ok(());
-    }
-    let parent = directory
-        .parent()
-        .filter(|path| !path.as_os_str().is_empty())
-        .unwrap_or_else(|| Path::new("."));
-    create_directory(parent)?;
-    match fs::create_dir(directory) {
-        // Persist each new directory entry, including on the first write.
-        Ok(()) => fs::File::open(parent)?.sync_all(),
-        Err(error) if error.kind() == io::ErrorKind::AlreadyExists && directory.is_dir() => Ok(()),
-        Err(error) => Err(error),
-    }
-}
-
-fn replace(source: &Path, destination: &Path) -> io::Result<()> {
-    fs::rename(source, destination)?;
-    // Persist the rename as well as the temporary file's contents.
-    fs::File::open(destination.parent().expect("preferences file has a parent"))?.sync_all()
 }
 
 // MARK: Tests
@@ -229,14 +181,13 @@ mod tests {
     }
 
     #[test]
-    fn corrupt_file_is_not_overwritten() {
+    fn corrupt_file_reads_as_empty_and_is_replaced() {
         let (test, _directory) = test_store();
-        fs::create_dir_all(test.path.parent().expect("parent")).expect("mkdir");
-        for bytes in [b"broken".as_slice(), b"[]", b"null"] {
+        for bytes in [b"broken".as_slice(), b"", b"[]", b"null"] {
             fs::write(&test.path, bytes).expect("write");
-            assert!(test.get("key").is_err());
-            assert!(test.set("key", Value::Bool(true)).is_err());
-            assert_eq!(fs::read(&test.path).expect("read"), bytes);
+            assert_eq!(test.get("key").expect("get"), None);
+            test.set("key", Value::Bool(true)).expect("set");
+            assert_eq!(test.get("key").expect("get"), Some(Value::Bool(true)));
         }
     }
 
