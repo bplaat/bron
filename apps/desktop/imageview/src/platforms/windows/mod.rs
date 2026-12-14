@@ -372,18 +372,10 @@ impl Drop for MediaView {
         #[cfg(feature = "edit")]
         self.close_tool();
         let state = &self.state;
-        // SAFETY: The window procedure and the subclass forget the state before it is freed,
-        // destroying the content also destroys the island inside it.
+        state.detach();
+        // SAFETY: Clear the view pointer before destroying the child window.
         unsafe {
-            let window = state.window.get();
-            if IsWindow(window) != 0 {
-                RemoveWindowSubclass(window, frame_proc, FRAME_SUBCLASS);
-            }
-            // Closing XAML can synchronously move focus back to the content window.
-            // Release the RefCell borrow before it runs those native callbacks.
-            let island = state.island.borrow_mut().take();
-            drop(island);
-            let content = state.content.get();
+            let content = state.content.replace(null_mut());
             if IsWindow(content) != 0 {
                 SetWindowLong(content, GWLP_USERDATA, 0);
                 DestroyWindow(content);
@@ -499,6 +491,32 @@ struct Surfaces {
 }
 
 impl State {
+    // A native call can dispatch another message that drops the view.
+    unsafe fn retain(pointer: *const Self) -> Rc<Self> {
+        // SAFETY: The caller passes the Rc pointer registered by a live MediaView.
+        unsafe {
+            Rc::increment_strong_count(pointer);
+            Rc::from_raw(pointer)
+        }
+    }
+
+    fn detach(&self) {
+        let window = self.window.replace(null_mut());
+        if window.is_null() {
+            return;
+        }
+        // SAFETY: Remove the subclass before dropping the view or destroying the parent.
+        unsafe { RemoveWindowSubclass(window, frame_proc, FRAME_SUBCLASS) };
+        // Closing XAML can synchronously move focus back to the content window.
+        // If a callback is using the island, its Rc keeps the state alive until it returns.
+        let island = self
+            .island
+            .try_borrow_mut()
+            .ok()
+            .and_then(|mut island| island.take());
+        drop(island);
+    }
+
     fn scale(&self) -> f64 {
         // SAFETY: The content is alive while the state is.
         f64::from(unsafe { GetDpiForWindow(self.content.get()) }.max(96)) / 96.0
@@ -879,16 +897,23 @@ unsafe extern "system" fn content_proc(
     lparam: LPARAM,
 ) -> LRESULT {
     // SAFETY: The user data is the state of the view, which clears it before freeing it.
-    let state = unsafe { (GetWindowLong(hwnd, GWLP_USERDATA) as *const State).as_ref() };
-    if let Some(state) = state {
+    let pointer = unsafe { GetWindowLong(hwnd, GWLP_USERDATA) } as *const State;
+    if !pointer.is_null() {
+        // SAFETY: The non-null pointer belongs to the registered view.
+        let state = unsafe { State::retain(pointer) };
         match message {
+            WM_DESTROY => {
+                // SAFETY: No later message may borrow the view through this child window.
+                unsafe { SetWindowLong(hwnd, GWLP_USERDATA, 0) };
+                state.content.set(null_mut());
+            }
             WM_SIZE => {
                 state.layout((lparam & 0xffff) as i32, ((lparam >> 16) & 0xffff) as i32);
                 return 0;
             }
             // The backdrop shows where the island has not drawn yet, like while it catches up
             // with a resize.
-            WM_ERASEBKGND => return erase_background(state, hwnd, wparam),
+            WM_ERASEBKGND => return erase_background(&state, hwnd, wparam),
             WM_RENDERED => {
                 state.reveal();
                 return 0;
@@ -925,50 +950,37 @@ unsafe extern "system" fn frame_proc(
     data: usize,
 ) -> LRESULT {
     // SAFETY: The data is the state of the view, which removes this subclass before freeing it.
-    let state = unsafe { (data as *const State).as_ref() };
-    // The window is destroyed before the view is dropped, the island closes while the windows
-    // it lives in still exist.
-    if message == WM_DESTROY
-        && let Some(state) = state
-    {
-        let island = state
-            .island
-            .try_borrow_mut()
-            .ok()
-            .and_then(|mut island| island.take());
-        drop(island);
-    }
-    if let Some(state) = state {
-        match message {
-            // The window shows once the island has rendered its first frame, instead of the
-            // empty window behind it.
-            WM_REVEAL if !state.revealed.get() => {
-                state.reveal_held.set(true);
-                return 0;
-            }
-            WM_ERASEBKGND => return erase_background(state, hwnd, wparam),
-            _ => {}
+    let state = unsafe { State::retain(data as *const State) };
+    match message {
+        // The island closes while the windows it lives in still exist.
+        WM_DESTROY => state.detach(),
+        // The window shows once the island has rendered its first frame, instead of the
+        // empty window behind it.
+        WM_REVEAL if !state.revealed.get() => {
+            state.reveal_held.set(true);
+            return 0;
         }
+        WM_ERASEBKGND => return erase_background(&state, hwnd, wparam),
+        _ => {}
     }
     // SAFETY: Messages pass through to the window first.
     let result = unsafe { DefSubclassProc(hwnd, message, wparam, lparam) };
-    // Minimizing, restoring, hiding and showing the window change its position.
-    if message == WM_WINDOWPOSCHANGED
-        && let Some(state) = state
-    {
-        state.update_shown();
+    if state.window.get() != hwnd {
+        return result;
     }
-    // The header bar shows the title, which changes with unsaved changes.
-    if message == WM_SETTEXT
-        && let Some(state) = state
-    {
-        state.update_heading();
-    }
-    if message == WM_ACTIVATE
-        && let Some(island) = state.and_then(|state| state.island.try_borrow().ok())
-        && let Some(island) = island.as_ref()
-    {
-        island.set_active(wparam & 0xffff != WA_INACTIVE);
+    match message {
+        // Minimizing, restoring, hiding and showing the window change its position.
+        WM_WINDOWPOSCHANGED => state.update_shown(),
+        // The header bar shows the title, which changes with unsaved changes.
+        WM_SETTEXT => state.update_heading(),
+        WM_ACTIVATE => {
+            if let Ok(island) = state.island.try_borrow()
+                && let Some(island) = island.as_ref()
+            {
+                island.set_active(wparam & 0xffff != WA_INACTIVE);
+            }
+        }
+        _ => {}
     }
     result
 }
