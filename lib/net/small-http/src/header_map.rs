@@ -4,7 +4,10 @@
  * SPDX-License-Identifier: MIT
  */
 
+use std::io::Write;
 use std::slice::{Iter, IterMut};
+
+use crate::KEEP_ALIVE_TIMEOUT;
 
 /// HeaderMap
 #[derive(Default, Clone)]
@@ -80,6 +83,31 @@ impl HeaderMap {
     /// Get iterator
     pub fn iter(&self) -> Iter<'_, (String, String)> {
         self.0.iter()
+    }
+
+    /// Set the Connection and Keep-Alive headers when no Connection header is set yet
+    pub(crate) fn insert_connection(&mut self, keep_alive: bool) {
+        if self.contains_key("Connection") {
+            return;
+        }
+        if keep_alive {
+            self.insert("Connection".to_string(), "keep-alive".to_string());
+            self.insert(
+                "Keep-Alive".to_string(),
+                format!("timeout={}", KEEP_ALIVE_TIMEOUT.as_secs()),
+            );
+        } else {
+            self.insert("Connection".to_string(), "close".to_string());
+        }
+    }
+
+    /// Write all headers with CR and LF stripped, each followed by eol
+    pub(crate) fn write_to(&self, stream: &mut dyn Write, eol: &str) {
+        for (name, value) in &self.0 {
+            let safe_name = name.replace(['\r', '\n'], "");
+            let safe_value = value.replace(['\r', '\n'], "");
+            _ = write!(stream, "{safe_name}: {safe_value}{eol}");
+        }
     }
 }
 

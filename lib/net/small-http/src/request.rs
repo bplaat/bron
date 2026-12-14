@@ -13,12 +13,12 @@ use std::str::{self, FromStr};
 
 use url::Url;
 
+use crate::MAX_REDIRECTS;
 use crate::client::MaybeHttpsStream;
 use crate::enums::{Method, Status, Version};
 use crate::header_map::HeaderMap;
 use crate::parse::{ParseError, read_body, read_headers, read_line};
 use crate::response::Response;
-use crate::{KEEP_ALIVE_TIMEOUT, MAX_REDIRECTS};
 
 // MARK: Request
 /// HTTP request
@@ -439,18 +439,8 @@ impl Request {
             }
             .to_string(),
         );
-        if self.version == Version::Http1_1 && !self.headers.contains_key("Connection") {
-            if keep_alive {
-                self.headers
-                    .insert("Connection".to_string(), "keep-alive".to_string());
-                self.headers.insert(
-                    "Keep-Alive".to_string(),
-                    format!("timeout={}", KEEP_ALIVE_TIMEOUT.as_secs()),
-                );
-            } else {
-                self.headers
-                    .insert("Connection".to_string(), "close".to_string());
-            }
+        if self.version == Version::Http1_1 {
+            self.headers.insert_connection(keep_alive);
         }
 
         // Write request
@@ -461,11 +451,7 @@ impl Request {
             path.to_string()
         };
         _ = write!(stream, "{} {} HTTP/1.1\r\n", self.method, path);
-        for (name, value) in &self.headers {
-            let safe_name = name.replace(['\r', '\n'], "");
-            let safe_value = value.replace(['\r', '\n'], "");
-            _ = write!(stream, "{safe_name}: {safe_value}\r\n");
-        }
+        self.headers.write_to(stream, "\r\n");
         _ = write!(stream, "\r\n");
         if let Some(body) = &self.body {
             _ = stream.write_all(body);

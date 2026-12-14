@@ -9,7 +9,6 @@ use std::fmt::{self, Display, Formatter};
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::TcpStream;
 
-use crate::KEEP_ALIVE_TIMEOUT;
 use crate::enums::{Status, Version};
 use crate::header_map::HeaderMap;
 use crate::parse::{ParseError, read_body, read_headers, read_line};
@@ -161,11 +160,7 @@ impl Response {
         self.finish_headers(req, keep_alive);
 
         _ = write!(stream, "{} {}\r\n", req.version, self.status);
-        for (name, value) in &self.headers {
-            let safe_name = name.replace(['\r', '\n'], "");
-            let safe_value = value.replace(['\r', '\n'], "");
-            _ = write!(stream, "{safe_name}: {safe_value}\r\n");
-        }
+        self.headers.write_to(stream, "\r\n");
         _ = write!(stream, "\r\n");
         // HEAD responses must not include a message body
         if req.method != crate::enums::Method::Head {
@@ -176,11 +171,7 @@ impl Response {
     #[cfg(feature = "cgi")]
     pub(crate) fn write_to_cgi_stdout(&self, stdout: &mut dyn Write) {
         _ = writeln!(stdout, "Status: {}", self.status);
-        for (name, value) in &self.headers {
-            let safe_name = name.replace(['\r', '\n'], "");
-            let safe_value = value.replace(['\r', '\n'], "");
-            _ = writeln!(stdout, "{safe_name}: {safe_value}");
-        }
+        self.headers.write_to(stdout, "\n");
         _ = writeln!(stdout);
         _ = stdout.write_all(&self.body);
     }
@@ -196,19 +187,8 @@ impl Response {
         self.headers
             .insert("Content-Length".to_string(), self.body.len().to_string());
         if req.version == Version::Http1_1 {
-            if keep_alive && req.headers.get("Connection") != Some("close") {
-                if self.headers.get("Connection").is_none() {
-                    self.headers
-                        .insert("Connection".to_string(), "keep-alive".to_string());
-                    self.headers.insert(
-                        "Keep-Alive".to_string(),
-                        format!("timeout={}", KEEP_ALIVE_TIMEOUT.as_secs()),
-                    );
-                }
-            } else if self.headers.get("Connection").is_none() {
-                self.headers
-                    .insert("Connection".to_string(), "close".to_string());
-            }
+            self.headers
+                .insert_connection(keep_alive && req.headers.get("Connection") != Some("close"));
         }
     }
 }
