@@ -640,12 +640,13 @@ extern "C" fn webview_custom_uri_scheme(
         return;
     }
     // WebKit passes URLs our parser rejects, like app:path, fail those requests
-    let Some(req) = webkit_uri_scheme_request_to_http_request(uri_scheme_request) else {
-        finish_uri_scheme_error(uri_scheme_request, c"Invalid URL");
-        return;
-    };
-    let res = (unsafe { &*custom_protocol }.handler)(&req);
-    webkit_finish_uri_scheme_response(uri_scheme_request, res);
+    match webkit_uri_scheme_request_to_http_request(uri_scheme_request) {
+        Ok(req) => {
+            let res = (unsafe { &*custom_protocol }.handler)(&req);
+            webkit_finish_uri_scheme_response(uri_scheme_request, res);
+        }
+        Err(message) => finish_uri_scheme_error(uri_scheme_request, message),
+    }
 }
 
 #[cfg(feature = "custom_protocol")]
@@ -664,12 +665,12 @@ fn finish_uri_scheme_error(uri_scheme_request: *mut WebKitURISchemeRequest, mess
 #[cfg(feature = "custom_protocol")]
 fn webkit_uri_scheme_request_to_http_request(
     uri_scheme_request: *mut WebKitURISchemeRequest,
-) -> Option<small_http::Request> {
+) -> Result<small_http::Request, &'static CStr> {
     let uri = unsafe { webkit_uri_scheme_request_get_uri(uri_scheme_request) };
     let url = unsafe { CStr::from_ptr(uri) }
         .to_string_lossy()
         .parse()
-        .ok()?;
+        .map_err(|_| c"Invalid URL")?;
 
     cfg_select! {
         webkit2gtk_4_1 => {
@@ -703,40 +704,43 @@ fn webkit_uri_scheme_request_to_http_request(
             };
 
             let body = unsafe { webkit_uri_scheme_request_get_http_body(uri_scheme_request) };
-            if !body.is_null() {
-                let mut body_data = Vec::new();
-                let mut bytes_read = 0;
-                let mut buffer = [0u8; 4096];
-                // read_all fills the buffer unless the stream ends or fails
-                loop {
-                    let succeeded = unsafe {
-                        g_input_stream_read_all(
-                            body,
-                            buffer.as_mut_ptr() as *mut c_void,
-                            buffer.len(),
-                            &mut bytes_read,
-                            null_mut(),
-                            null_mut(),
-                        )
-                    } != 0;
-                    if !succeeded {
-                        break;
-                    }
-                    body_data.extend_from_slice(&buffer[..bytes_read]);
-                    if bytes_read < buffer.len() {
-                        break;
-                    }
-                }
-                req = req.body(body_data);
+            if let Some(body) = unsafe { OwnedObject::from_raw(body) } {
+                req = req.body(read_request_body(body)?);
             }
 
-            Some(req)
+            Ok(req)
         }
         // webkit2gtk-4.0 exposes only the URI, so every request is treated as GET.
-        _ => Some(small_http::Request {
+        _ => Ok(small_http::Request {
             url,
             ..Default::default()
         }),
+    }
+}
+
+#[cfg(all(feature = "custom_protocol", any(webkit2gtk_4_1, test)))]
+fn read_request_body(stream: OwnedObject<GInputStream>) -> Result<Vec<u8>, &'static CStr> {
+    let mut body = Vec::new();
+    let mut buffer = [0; 4096];
+    loop {
+        let mut bytes_read = 0;
+        let succeeded = unsafe {
+            g_input_stream_read_all(
+                stream.as_ptr(),
+                buffer.as_mut_ptr().cast(),
+                buffer.len(),
+                &mut bytes_read,
+                null_mut(),
+                null_mut(),
+            )
+        };
+        if succeeded == 0 {
+            return Err(c"Failed to read request body");
+        }
+        body.extend_from_slice(&buffer[..bytes_read]);
+        if bytes_read < buffer.len() {
+            return Ok(body);
+        }
     }
 }
 
@@ -829,29 +833,22 @@ mod tests {
     use super::*;
 
     #[test]
-    fn response_stream_keeps_body_alive_until_last_reference() {
-        for expected in [Vec::new(), vec![0xAB; 65536]] {
-            let mut body = Vec::with_capacity(expected.len() + 1024);
-            body.extend_from_slice(&expected);
+    fn body_stream_is_released_after_reading() {
+        unsafe extern "C" {
+            fn g_object_add_weak_pointer(object: *mut GObject, location: *mut *mut c_void);
+        }
+
+        for len in [0, 4096, 65537] {
+            let mut body = Vec::with_capacity(len + 1024);
+            body.resize(len, 0xAB);
             let stream = response_body_stream(body);
             drop(stream.clone());
-            unsafe {
-                let mut actual = vec![0; expected.len() + 1];
-                let mut bytes_read = 0;
-                assert_ne!(
-                    g_input_stream_read_all(
-                        stream.as_ptr(),
-                        actual.as_mut_ptr().cast(),
-                        actual.len(),
-                        &mut bytes_read,
-                        null_mut(),
-                        null_mut(),
-                    ),
-                    0
-                );
-                actual.truncate(bytes_read);
-                assert_eq!(actual, expected);
-            }
+            let mut weak = stream.as_ptr().cast::<c_void>();
+            // GLib clears the pointer when the last stream reference is released.
+            unsafe { g_object_add_weak_pointer(stream.as_ptr().cast(), &raw mut weak) };
+            let actual = read_request_body(stream);
+            assert!(weak.is_null());
+            assert_eq!(actual, Ok(vec![0xAB; len]));
         }
     }
 }
