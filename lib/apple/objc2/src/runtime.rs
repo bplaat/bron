@@ -245,50 +245,59 @@ impl AnyObject {
     }
 }
 
+// Apple's objc.h makes BOOL signed char on Intel macOS and Mac Catalyst and on 32-bit iOS, and C
+// _Bool everywhere else
+#[cfg(any(
+    all(
+        any(target_os = "macos", target_abi = "macabi"),
+        not(target_arch = "aarch64")
+    ),
+    all(target_os = "ios", target_pointer_width = "32")
+))]
+mod raw_bool {
+    pub(super) type Raw = i8;
+    pub(super) const YES: Raw = 1;
+    pub(super) const NO: Raw = 0;
+    pub(super) const ENCODING: super::Encoding = super::Encoding::Char;
+}
+#[cfg(not(any(
+    all(
+        any(target_os = "macos", target_abi = "macabi"),
+        not(target_arch = "aarch64")
+    ),
+    all(target_os = "ios", target_pointer_width = "32")
+)))]
+mod raw_bool {
+    pub(super) type Raw = bool;
+    pub(super) const YES: Raw = true;
+    pub(super) const NO: Raw = false;
+    pub(super) const ENCODING: super::Encoding = super::Encoding::Bool;
+}
+
 /// Objective-C boolean type.
 #[repr(transparent)]
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub struct Bool {
-    #[cfg(target_arch = "aarch64")]
-    value: bool,
-    #[cfg(not(target_arch = "aarch64"))]
-    value: i8,
+    value: raw_bool::Raw,
 }
 impl Bool {
     /// `YES`
     pub const YES: Self = Self {
-        #[cfg(target_arch = "aarch64")]
-        value: true,
-        #[cfg(not(target_arch = "aarch64"))]
-        value: 1,
+        value: raw_bool::YES,
     };
     /// `NO`
     pub const NO: Self = Self {
-        #[cfg(target_arch = "aarch64")]
-        value: false,
-        #[cfg(not(target_arch = "aarch64"))]
-        value: 0,
+        value: raw_bool::NO,
     };
 
     /// Convert the Objective-C boolean to a Rust boolean.
     pub const fn as_bool(&self) -> bool {
-        #[cfg(target_arch = "aarch64")]
-        {
-            self.value
-        }
-        #[cfg(not(target_arch = "aarch64"))]
-        {
-            self.value != 0
-        }
+        self.value != raw_bool::NO
     }
 }
-// SAFETY: Apple's Objective-C BOOL is C _Bool on aarch64 and signed char elsewhere.
+// SAFETY: Bool has the representation and encoding of Objective-C BOOL on this target.
 unsafe impl Encode for Bool {
-    const ENCODING: Encoding = if cfg!(target_arch = "aarch64") {
-        Encoding::Bool
-    } else {
-        Encoding::Char
-    };
+    const ENCODING: Encoding = raw_bool::ENCODING;
 }
 
 /// Derives ObjC encodings for supported `extern "C-unwind"` method implementation signatures.
