@@ -6,7 +6,8 @@
 
 //! COM primitives and ownership for hand-written Windows interfaces.
 //!
-//! Implements the base interface, GUIDs, and status types from windows-core.
+//! Implements the base interface, GUIDs, status types and COM apartment helpers
+//! (`init_sta`, `init_mta`) from windows-core.
 //! The `raw` module contains extensions for Bron's hand-written vtables.
 
 #![allow(unsafe_code)]
@@ -17,9 +18,14 @@ use core::marker::PhantomData;
 use core::ops::Deref;
 use core::ptr::{NonNull, null_mut};
 
+#[cfg(windows)]
+pub use apartment::*;
 pub use windows_result::{Error, HRESULT, Result};
 #[cfg(windows)]
 pub use windows_strings::{PCWSTR, w};
+
+#[cfg(windows)]
+mod apartment;
 
 /// A Windows globally unique identifier.
 #[repr(C)]
