@@ -256,8 +256,17 @@ fn cstring(text: &str) -> CString {
     CString::new(text).expect("browser string contains a null character")
 }
 
-unsafe fn state<'a>(param: *mut c_void) -> Option<&'a WebviewData> {
-    let data = unsafe { param.cast::<WebviewData>().as_ref() }?;
+// Holds the webview alive for the callback, which may close it through a handler
+unsafe fn state(param: *mut c_void) -> Option<Rc<WebviewData>> {
+    let param = param.cast_const().cast::<WebviewData>();
+    if param.is_null() {
+        return None;
+    }
+    // SAFETY: param is the Rc pointer of a live webview, the callback gets its own reference.
+    let data = unsafe {
+        Rc::increment_strong_count(param);
+        Rc::from_raw(param)
+    };
     (!data.view.get().is_null() && !data.attachment.is_closed()).then_some(data)
 }
 
