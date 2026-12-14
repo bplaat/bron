@@ -19,6 +19,10 @@ fn main() {
     let target_vendor =
         env::var("CARGO_CFG_TARGET_VENDOR").expect("CARGO_CFG_TARGET_VENDOR not set");
     let target_family = env::var("CARGO_CFG_TARGET_FAMILY").unwrap_or_default();
+    if target_os == "windows" {
+        // Window tests need common controls v6, which the event loop requires.
+        build_utils::windows::compile_manifest("bwindow").expect("Windows manifest");
+    }
     if target_vendor != "apple"
         && !matches!(target_os.as_str(), "windows" | "android")
         && !target_family.split(',').any(|family| family == "wasm")

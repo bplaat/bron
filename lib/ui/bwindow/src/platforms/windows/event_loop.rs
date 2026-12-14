@@ -9,7 +9,7 @@ use std::process::exit;
 use std::ptr::{null, null_mut};
 #[cfg(feature = "progress_bar")]
 use std::sync::atomic::{AtomicU32, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, Once};
 
 use windows_strings::{wide, wide_literal as w};
 
@@ -41,14 +41,28 @@ pub(crate) struct PlatformEventLoop {
     single_instance: Option<SingleInstance>,
     #[cfg(feature = "menu")]
     _accelerators: super::menu::Accelerators,
+    // Release OLE last, after all UI resources.
+    _ole: Ole,
 }
 
 impl PlatformEventLoop {
     pub(crate) fn new(builder: EventLoopBuilder) -> Self {
+        // Configure the process before OLE or the event loop creates a window.
+        static SETUP: Once = Once::new();
+        // SAFETY: The control descriptor is valid for this call.
+        SETUP.call_once(|| unsafe {
+            enable_high_dpi_awareness();
+            let controls = INITCOMMONCONTROLSEX {
+                dwSize: size_of::<INITCOMMONCONTROLSEX>() as u32,
+                dwICC: ICC_STANDARD_CLASSES,
+            };
+            assert!(
+                InitCommonControlsEx(&controls) != FALSE,
+                "InitCommonControlsEx failed"
+            );
+        });
+        let ole = Ole::new();
         unsafe {
-            // Initialize OLE (and COM as a single-threaded apartment).
-            OleInitialize(null_mut());
-
             // Explorer creates the taskbar button asynchronously. Shell APIs must
             // not be used until the window receives this registered message.
             #[cfg(feature = "progress_bar")]
@@ -56,12 +70,6 @@ impl PlatformEventLoop {
                 RegisterWindowMessageW(w!("TaskbarButtonCreated").as_ptr()),
                 Ordering::Relaxed,
             );
-
-            enable_high_dpi_awareness();
-            InitCommonControlsEx(&INITCOMMONCONTROLSEX {
-                dwSize: size_of::<INITCOMMONCONTROLSEX>() as u32,
-                dwICC: ICC_STANDARD_CLASSES,
-            });
 
             let mailbox = Arc::new(Mailbox::new());
             let instance = GetModuleHandleW(null());
@@ -119,6 +127,7 @@ impl PlatformEventLoop {
                 theme: system_theme(),
                 mailbox,
                 message_window,
+                _ole: ole,
                 single_instance,
                 #[cfg(feature = "menu")]
                 _accelerators: super::menu::Accelerators::new(
@@ -242,6 +251,25 @@ impl Drop for PlatformEventLoop {
         self.single_instance.take();
         crate::dispatch::shutdown(&self.mailbox);
         unsafe { DestroyWindow(self.message_window) };
+    }
+}
+
+// MARK: OLE
+/// Keeps OLE and its STA initialized on the UI thread
+struct Ole;
+
+impl Ole {
+    fn new() -> Self {
+        // SAFETY: The reserved argument must be null.
+        let hr = unsafe { OleInitialize(null_mut()) };
+        assert!(hr >= 0, "OleInitialize failed ({hr:#010x})");
+        Self
+    }
+}
+
+impl Drop for Ole {
+    fn drop(&mut self) {
+        // SAFETY: Balances the successful initialization, including S_FALSE, on the UI thread.
         unsafe { OleUninitialize() };
     }
 }
