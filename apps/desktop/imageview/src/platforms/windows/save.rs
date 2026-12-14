@@ -380,8 +380,6 @@ mod tests {
 
     #[link(name = "ole32")]
     unsafe extern "system" {
-        fn CoInitializeEx(reserved: *mut c_void, flags: u32) -> HRESULT;
-        fn CoUninitialize();
         fn CoCreateInstance(
             class: *const GUID,
             outer: *mut c_void,
@@ -391,19 +389,9 @@ mod tests {
         ) -> HRESULT;
     }
 
-    struct Apartment;
-    impl Drop for Apartment {
-        fn drop(&mut self) {
-            // SAFETY: The test initialized this thread's COM apartment successfully.
-            unsafe { CoUninitialize() };
-        }
-    }
-
     #[test]
     fn jpeg_quality_tracks_the_native_file_type_and_keeps_its_value() {
-        // SAFETY: This test owns its STA and all COM references drop before the apartment.
-        check(unsafe { CoInitializeEx(null_mut(), 2) }).expect("COM apartment");
-        let _apartment = Apartment;
+        let _apartment = windows_core::init_sta().expect("COM apartment");
         let class = GUID::from_u128(0xc0b4e2f3_ba21_4773_8dba_335ec946eb8b);
         let iid = GUID::from_u128(0x84bccd23_5fde_4cdb_aea4_af64b83d78ab);
         // SAFETY: CLSID_FileSaveDialog implements IFileSaveDialog.
