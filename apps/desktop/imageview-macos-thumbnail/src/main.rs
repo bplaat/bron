@@ -18,7 +18,7 @@ use imageview_core::MediaRenderer;
 use imageview_core::macos::{
     SendBlock, SendableUrl, dispatch_async, draw_bottom_up, extension_main, load_media, make_error,
 };
-use objc2::runtime::AnyObject as Object;
+use objc2::runtime::{AnyObject as Object, Bool};
 use objc2::{class, define_class, msg_send};
 use objc2_core_foundation::{CGPoint, CGSize, cfstr};
 
@@ -80,7 +80,7 @@ fn provide_thumbnail(request: *mut Object, completion: &Block<dyn Fn(*mut Object
             y: (drawing_size.height - fitted_size.height) / 2.0,
         };
         let media = Mutex::new(media);
-        let drawing = RcBlock::new(move |context: *mut c_void| -> bool {
+        let drawing = RcBlock::new(move |context: *mut c_void| -> Bool {
             std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
                 let media = media.lock().unwrap_or_else(|error| error.into_inner());
                 let renderer = MediaRenderer::new(media.clone());
@@ -107,9 +107,9 @@ fn provide_thumbnail(request: *mut Object, completion: &Block<dyn Fn(*mut Object
                         );
                     });
                 }
-                true
+                Bool::YES
             }))
-            .unwrap_or(false)
+            .unwrap_or(Bool::NO)
         });
 
         // SAFETY: QLThumbnailReply copies the drawing block for deferred rendering.
