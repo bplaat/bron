@@ -7,14 +7,21 @@
 //! The world database, a SQLite file named after the world that every platform reads and
 //! writes with these statements, so worlds move between them. It stores the seed, every
 //! chunk that was loaded as [`ChunkData::encode_blocks`], the players as [`Player::encode`]
-//! and the blocks whose fluid still flows.
+//! and the blocks whose fluid still flows. [`Connection`] is the minimal SQLite connection
+//! the computers and the consoles open it with.
 //!
 //! [`ChunkData::encode_blocks`]: crate::world::ChunkData::encode_blocks
 //! [`Player::encode`]: crate::protocol::Player::encode
 
-use std::ffi::CStr;
+#![allow(unsafe_code)]
 
-use crate::protocol::valid_char;
+use std::ffi::{CStr, c_int};
+use std::ptr;
+
+use libsqlite3_sys as sql;
+pub use libsqlite3_sys::SQLITE_OPEN_CREATE;
+
+use crate::protocol::{MAX_BLOB_SIZE, valid_char};
 
 /// The longest world name in characters.
 pub const MAX_NAME_LENGTH: usize = 32;
@@ -78,11 +85,209 @@ pub fn validate_name(name: &str) -> Result<&str, String> {
     }
 }
 
+// MARK: SQLite
+/// A SQLite connection, statements borrow it.
+pub struct Connection {
+    raw: *mut sql::sqlite3,
+    error_prefix: &'static str,
+}
+
+impl Connection {
+    /// Opens the database at the path read-write without a mutex, with extra open flags
+    /// like [`SQLITE_OPEN_CREATE`]. Error messages start with the error prefix.
+    pub fn open(path: &CStr, flags: c_int, error_prefix: &'static str) -> Result<Self, String> {
+        let mut raw = ptr::null_mut();
+        // SAFETY: The path is a C string, SQLite writes the connection to raw.
+        let code = unsafe {
+            sql::sqlite3_open_v2(
+                path.as_ptr(),
+                &mut raw,
+                sql::SQLITE_OPEN_READWRITE | sql::SQLITE_OPEN_NOMUTEX | flags,
+                ptr::null(),
+            )
+        };
+        if raw.is_null() {
+            return Err(format!(
+                "{error_prefix}SQLite could not allocate a connection"
+            ));
+        }
+        let db = Self { raw, error_prefix };
+        db.check(code)?;
+        Ok(db)
+    }
+
+    /// The raw connection, for the SQLite calls this wrapper has no method for.
+    pub const fn as_ptr(&self) -> *mut sql::sqlite3 {
+        self.raw
+    }
+
+    /// The last error of the connection.
+    pub fn error(&self) -> String {
+        // SAFETY: The connection is open, SQLite returns a C string it owns until the next call.
+        let message = unsafe { CStr::from_ptr(sql::sqlite3_errmsg(self.raw)) };
+        format!("{}{}", self.error_prefix, message.to_string_lossy())
+    }
+
+    /// The last error of the connection when the result code isn't `SQLITE_OK`.
+    pub fn check(&self, code: c_int) -> Result<(), String> {
+        if code == sql::SQLITE_OK {
+            Ok(())
+        } else {
+            Err(self.error())
+        }
+    }
+
+    /// Runs the statements of the query.
+    pub fn exec(&self, query: &CStr) -> Result<(), String> {
+        // SAFETY: The connection is open and the query is a C string.
+        self.check(unsafe {
+            sql::sqlite3_exec(
+                self.raw,
+                query.as_ptr(),
+                None,
+                ptr::null_mut(),
+                ptr::null_mut(),
+            )
+        })
+    }
+
+    /// Runs the writes in one transaction, which is rolled back when they fail.
+    pub fn transaction<T>(&self, writes: impl FnOnce() -> Result<T, String>) -> Result<T, String> {
+        self.exec(c"BEGIN IMMEDIATE")?;
+        let result = writes().and_then(|value| self.exec(c"COMMIT").map(|()| value));
+        if result.is_err() {
+            let _ = self.exec(c"ROLLBACK");
+        }
+        result
+    }
+
+    /// Prepares the first statement of the query.
+    pub fn prepare(&self, query: &CStr) -> Result<Statement<'_>, String> {
+        let mut raw = ptr::null_mut();
+        // SAFETY: The connection is open and the query is a C string, SQLite writes the
+        // statement to raw, which stays null when it fails.
+        self.check(unsafe {
+            sql::sqlite3_prepare_v2(self.raw, query.as_ptr(), -1, &mut raw, ptr::null_mut())
+        })?;
+        // SQLite succeeds without a statement for empty or comment-only SQL.
+        if raw.is_null() {
+            return Err(format!("{}Empty SQLite statement", self.error_prefix));
+        }
+        Ok(Statement { raw, db: self })
+    }
+}
+
+impl Drop for Connection {
+    fn drop(&mut self) {
+        // SAFETY: The statements borrow the connection, so they are finalized already.
+        unsafe {
+            sql::sqlite3_close(self.raw);
+        }
+    }
+}
+
+/// A prepared statement of a [`Connection`].
+pub struct Statement<'a> {
+    raw: *mut sql::sqlite3_stmt,
+    db: &'a Connection,
+}
+
+impl Statement<'_> {
+    /// The raw statement, for the SQLite calls this wrapper has no method for.
+    pub const fn as_ptr(&self) -> *mut sql::sqlite3_stmt {
+        self.raw
+    }
+
+    /// Binds an integer parameter, counted from 1.
+    pub fn bind_int(&mut self, index: c_int, value: i64) -> Result<(), String> {
+        // SAFETY: The statement is prepared and exclusively borrowed.
+        self.db
+            .check(unsafe { sql::sqlite3_bind_int64(self.raw, index, value) })
+    }
+
+    /// Binds a blob parameter, counted from 1, SQLite copies the data.
+    pub fn bind_blob(&mut self, index: c_int, data: &[u8]) -> Result<(), String> {
+        let length = c_int::try_from(data.len()).map_err(|e| e.to_string())?;
+        // SAFETY: The statement is prepared and SQLite copies the data with SQLITE_TRANSIENT.
+        self.db.check(unsafe {
+            sql::sqlite3_bind_blob(
+                self.raw,
+                index,
+                data.as_ptr().cast(),
+                length,
+                sql::SQLITE_TRANSIENT(),
+            )
+        })
+    }
+
+    /// Steps to the next row, `false` when there is none.
+    pub fn row(&mut self) -> Result<bool, String> {
+        // SAFETY: The statement is prepared and exclusively borrowed while it steps.
+        match unsafe { sql::sqlite3_step(self.raw) } {
+            sql::SQLITE_ROW => Ok(true),
+            sql::SQLITE_DONE => Ok(false),
+            _ => Err(self.db.error()),
+        }
+    }
+
+    /// Runs a statement without rows and makes it ready to run again with new bindings.
+    pub fn done(&mut self) -> Result<(), String> {
+        let row = self.row();
+        // SAFETY: The statement is prepared and exclusively borrowed.
+        unsafe { sql::sqlite3_reset(self.raw) };
+        if row? {
+            Err("Unexpected SQLite row".into())
+        } else {
+            Ok(())
+        }
+    }
+
+    /// The integer of a column of the current row.
+    pub fn integer(&self, column: c_int) -> i64 {
+        // SAFETY: The statement is prepared, SQLite returns 0 when it isn't on a row.
+        unsafe { sql::sqlite3_column_int64(self.raw, column) }
+    }
+
+    /// The saved blob of a column of the current row, valid until the statement steps again.
+    pub fn blob(&mut self, column: c_int) -> Result<&[u8], String> {
+        // SAFETY: The statement is live. Request the blob before measuring its byte length.
+        let (data, size) = unsafe {
+            (
+                sql::sqlite3_column_blob(self.raw, column),
+                sql::sqlite3_column_bytes(self.raw, column),
+            )
+        };
+        if data.is_null() || !(1..=MAX_BLOB_SIZE as c_int).contains(&size) {
+            return Err("Invalid saved data".into());
+        }
+        // SAFETY: The exclusive borrow prevents stepping or converting the column again.
+        Ok(unsafe { std::slice::from_raw_parts(data.cast(), size as usize) })
+    }
+}
+
+impl Drop for Statement<'_> {
+    fn drop(&mut self) {
+        // SAFETY: The statement is owned and finalized exactly once.
+        unsafe {
+            sql::sqlite3_finalize(self.raw);
+        }
+    }
+}
+
 // MARK: Tests
 #[cfg(test)]
 mod tests {
-
     use super::*;
+
+    #[test]
+    fn prepare_requires_a_statement() {
+        let db = Connection::open(c":memory:", SQLITE_OPEN_CREATE, "").unwrap();
+        assert!(db.prepare(c"").is_err());
+        assert!(db.prepare(c"-- comment").is_err());
+        let mut statement = db.prepare(c"SELECT x'00ff'").unwrap();
+        assert!(statement.row().unwrap());
+        assert_eq!(statement.blob(0).unwrap(), &[0, 255]);
+    }
 
     #[test]
     fn names_are_trimmed_and_safe_file_names() {

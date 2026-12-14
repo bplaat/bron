@@ -17,18 +17,17 @@
 use std::collections::BTreeMap;
 use std::ffi::{CStr, CString, c_int};
 use std::marker::PhantomData;
-use std::ptr;
 use std::sync::Arc;
-
-use libsqlite3_sys as sql;
 
 use super::files;
 use super::local::Saved;
 use super::platform::Platform;
 use super::settings::Settings;
 use super::sync::Mutex;
-use crate::database::{self as schema, APPLICATION_ID, VERSION, validate_name};
-use crate::protocol::{MAX_BLOB_SIZE, Player};
+use crate::database::{
+    self as schema, APPLICATION_ID, Connection, SQLITE_OPEN_CREATE, VERSION, validate_name,
+};
+use crate::protocol::Player;
 use crate::world::{ChunkData, Coord};
 
 const DIRECTORIES: [&str; 3] = ["/data", "/data/plaatcraft", ROOT];
@@ -119,11 +118,11 @@ impl<P: Platform> Storage<P> {
     pub(super) fn create(&self, name: &str, seed: u64) -> Result<String, String> {
         let name = self.available(name)?;
         let _sqlite = self.sqlite.lock();
-        let db = Database::open(&c_path(&Self::path(name, "")), sql::SQLITE_OPEN_CREATE)?;
+        let db = open(&c_path(&Self::path(name, "")), SQLITE_OPEN_CREATE)?;
         db.transaction(|| {
             db.exec(schema::SCHEMA)?;
-            let statement = db.prepare(schema::SET_SEED)?;
-            statement.bind_integer(1, seed as i64)?;
+            let mut statement = db.prepare(schema::SET_SEED)?;
+            statement.bind_int(1, seed as i64)?;
             statement.done()
         })?;
         Ok(name.into())
@@ -132,32 +131,32 @@ impl<P: Platform> Storage<P> {
     /// Opens a world for the stream's worker and reads what the game needs of it.
     pub(super) fn open(&self, name: &str) -> Result<Opened, String> {
         let mut sqlite = self.sqlite.lock();
-        let db = Database::open(&c_path(&Self::path(name, "")), 0)
+        let db = open(&c_path(&Self::path(name, "")), 0)
             .map_err(|_| "Could not open this world, play it on a computer first")?;
         let opened = Self::read(&db)?;
         *sqlite = Some(WorldDatabase(db));
         Ok(opened)
     }
 
-    fn read(db: &Database) -> Result<Opened, String> {
-        let statement = db.prepare(schema::IDENTITY)?;
+    fn read(db: &Connection) -> Result<Opened, String> {
+        let mut statement = db.prepare(schema::IDENTITY)?;
         if !statement.row()?
             || [statement.integer(0), statement.integer(1)] != [APPLICATION_ID, VERSION]
         {
             return Err("Unsupported world, it was left intact".into());
         }
-        let statement = db.prepare(schema::SEED)?;
+        let mut statement = db.prepare(schema::SEED)?;
         if !statement.row()? {
             return Err("The world has no seed".into());
         }
         let seed = statement.integer(0) as u64;
-        let statement = db.prepare(schema::PLAYER)?;
+        let mut statement = db.prepare(schema::PLAYER)?;
         let player = if statement.row()? {
             Player::decode(statement.blob(0)?)?
         } else {
             Player::default()
         };
-        let statement = db.prepare(schema::FLUIDS)?;
+        let mut statement = db.prepare(schema::FLUIDS)?;
         let mut fluids = Vec::new();
         while statement.row()? {
             fluids.push([
@@ -185,8 +184,8 @@ impl<P: Platform> Storage<P> {
     pub(super) fn guest(&self, name: &str) -> Result<Option<Player>, String> {
         let sqlite = self.sqlite.lock();
         let db = &sqlite.as_ref().ok_or("No world is open")?.0;
-        let statement = db.prepare(schema::GUEST)?;
-        statement.bind(1, name.as_bytes())?;
+        let mut statement = db.prepare(schema::GUEST)?;
+        statement.bind_blob(1, name.as_bytes())?;
         if statement.row()? {
             Player::decode(statement.blob(0)?).map(Some)
         } else {
@@ -219,8 +218,8 @@ impl<P: Platform> Storage<P> {
             return None;
         }
         let _sqlite = self.sqlite.lock();
-        let db = Database::open(SETTINGS, 0).ok()?;
-        let statement = db.prepare(c"SELECT data FROM settings WHERE id=1").ok()?;
+        let db = open(SETTINGS, 0).ok()?;
+        let mut statement = db.prepare(c"SELECT data FROM settings WHERE id=1").ok()?;
         if !statement.row().ok()? {
             return None;
         }
@@ -232,23 +231,26 @@ impl<P: Platform> Storage<P> {
             return Err("Insert a FAT32 SD card to save the settings".into());
         }
         let _sqlite = self.sqlite.lock();
-        let db = Database::open(SETTINGS, sql::SQLITE_OPEN_CREATE)?;
+        let db = open(SETTINGS, SQLITE_OPEN_CREATE)?;
         db.exec(c"CREATE TABLE IF NOT EXISTS settings(id INTEGER PRIMARY KEY CHECK(id=1), data BLOB NOT NULL)")?;
-        let statement = db.prepare(c"INSERT OR REPLACE INTO settings(id,data) VALUES(1,?1)")?;
-        statement.bind(1, &settings.encode())?;
+        let mut statement = db.prepare(c"INSERT OR REPLACE INTO settings(id,data) VALUES(1,?1)")?;
+        statement.bind_blob(1, &settings.encode())?;
         statement.done()
     }
 }
 
 /// The open world, which the stream's worker reads and saves chunks with.
-pub(super) struct WorldDatabase(Database);
+pub(super) struct WorldDatabase(Connection);
+
+// SAFETY: The connection is only used under the lock of `Sqlite`.
+unsafe impl Send for WorldDatabase {}
 
 impl WorldDatabase {
     /// The stored blocks of a chunk, `None` while it was never loaded.
     pub(super) fn chunk(&self, (x, z): Coord) -> Result<Option<ChunkData>, String> {
-        let statement = self.0.prepare(schema::CHUNK)?;
-        statement.bind_integer(1, x)?;
-        statement.bind_integer(2, z)?;
+        let mut statement = self.0.prepare(schema::CHUNK)?;
+        statement.bind_int(1, x)?;
+        statement.bind_int(2, z)?;
         if statement.row()? {
             ChunkData::decode_blocks(statement.blob(0)?).map(Some)
         } else {
@@ -264,32 +266,32 @@ impl WorldDatabase {
     ) -> Result<(), String> {
         let db = &self.0;
         db.transaction(|| {
-            let statement = db.prepare(schema::SAVE_CHUNK)?;
+            let mut statement = db.prepare(schema::SAVE_CHUNK)?;
             for (&(x, z), data) in chunks {
-                statement.bind_integer(1, x)?;
-                statement.bind_integer(2, z)?;
-                statement.bind(3, data)?;
+                statement.bind_int(1, x)?;
+                statement.bind_int(2, z)?;
+                statement.bind_blob(3, data)?;
                 statement.done()?;
             }
             let Some(saved) = saved else {
                 return Ok(());
             };
-            let statement = db.prepare(schema::SAVE_PLAYER)?;
+            let mut statement = db.prepare(schema::SAVE_PLAYER)?;
             let player = saved.player.encode();
-            statement.bind(1, &player)?;
+            statement.bind_blob(1, &player)?;
             statement.done()?;
-            let statement = db.prepare(schema::SAVE_GUEST)?;
+            let mut statement = db.prepare(schema::SAVE_GUEST)?;
             for (name, player) in &saved.guests {
                 let player = player.encode();
-                statement.bind(1, name.as_bytes())?;
-                statement.bind(2, &player)?;
+                statement.bind_blob(1, name.as_bytes())?;
+                statement.bind_blob(2, &player)?;
                 statement.done()?;
             }
             db.exec(schema::CLEAR_FLUIDS)?;
-            let statement = db.prepare(schema::ADD_FLUID)?;
+            let mut statement = db.prepare(schema::ADD_FLUID)?;
             for position in &saved.fluids {
                 for (index, &value) in (1..).zip(position) {
-                    statement.bind_integer(index, value)?;
+                    statement.bind_int(index, value)?;
                 }
                 statement.done()?;
             }
@@ -298,160 +300,11 @@ impl WorldDatabase {
     }
 }
 
-struct Database(*mut sql::sqlite3);
-
-// SAFETY: The connection is only used under the lock of `Sqlite`.
-unsafe impl Send for Database {}
-
-impl Database {
-    fn open(path: &CStr, flags: c_int) -> Result<Self, String> {
-        let mut raw = ptr::null_mut();
-        // SAFETY: The path is a C string, SQLite writes the connection to raw.
-        let result = unsafe {
-            sql::sqlite3_open_v2(
-                path.as_ptr(),
-                &mut raw,
-                sql::SQLITE_OPEN_READWRITE | sql::SQLITE_OPEN_NOMUTEX | flags,
-                ptr::null(),
-            )
-        };
-        if raw.is_null() {
-            return Err("Could not allocate the database".into());
-        }
-        let db = Self(raw);
-        if result != sql::SQLITE_OK {
-            return Err(db.error());
-        }
-        // An interrupted save is rolled back when the database is opened again
-        db.exec(c"PRAGMA journal_mode=DELETE; PRAGMA synchronous=FULL; PRAGMA cache_size=-512")?;
-        Ok(db)
-    }
-
-    fn error(&self) -> String {
-        // SAFETY: The connection is open, SQLite returns a C string it owns.
-        let message = unsafe { CStr::from_ptr(sql::sqlite3_errmsg(self.0)) };
-        format!("SD card: {}", message.to_string_lossy())
-    }
-
-    fn check(&self, result: c_int) -> Result<(), String> {
-        if result == sql::SQLITE_OK {
-            Ok(())
-        } else {
-            Err(self.error())
-        }
-    }
-
-    fn exec(&self, query: &CStr) -> Result<(), String> {
-        // SAFETY: The connection is open and the query is a C string.
-        self.check(unsafe {
-            sql::sqlite3_exec(
-                self.0,
-                query.as_ptr(),
-                None,
-                ptr::null_mut(),
-                ptr::null_mut(),
-            )
-        })
-    }
-
-    // Runs the writes in one transaction, which is rolled back when they fail.
-    fn transaction(&self, writes: impl FnOnce() -> Result<(), String>) -> Result<(), String> {
-        self.exec(c"BEGIN IMMEDIATE")?;
-        let result = writes().and_then(|()| self.exec(c"COMMIT"));
-        if result.is_err() {
-            let _ = self.exec(c"ROLLBACK");
-        }
-        result
-    }
-
-    fn prepare(&self, query: &CStr) -> Result<Statement<'_>, String> {
-        let mut raw = ptr::null_mut();
-        // SAFETY: The connection is open and the query is a C string, SQLite writes the
-        // statement to raw.
-        let result = unsafe {
-            sql::sqlite3_prepare_v2(self.0, query.as_ptr(), -1, &mut raw, ptr::null_mut())
-        };
-        let statement = Statement(raw, self);
-        self.check(result)?;
-        Ok(statement)
-    }
-}
-
-impl Drop for Database {
-    fn drop(&mut self) {
-        // SAFETY: The statements borrow the connection, so they are finalized already.
-        unsafe {
-            sql::sqlite3_close(self.0);
-        }
-    }
-}
-
-struct Statement<'a>(*mut sql::sqlite3_stmt, &'a Database);
-
-impl Statement<'_> {
-    // Steps to the next row, `false` when there is none.
-    fn row(&self) -> Result<bool, String> {
-        // SAFETY: The statement was prepared, null ones only after a failed prepare.
-        match unsafe { sql::sqlite3_step(self.0) } {
-            sql::SQLITE_ROW => Ok(true),
-            sql::SQLITE_DONE => Ok(false),
-            _ => Err(self.1.error()),
-        }
-    }
-
-    // Runs the statement and makes it ready to run again with new bindings.
-    fn done(&self) -> Result<(), String> {
-        let row = self.row();
-        // SAFETY: The statement was prepared.
-        unsafe { sql::sqlite3_reset(self.0) };
-        match row? {
-            false => Ok(()),
-            true => Err("Unexpected SQLite row".into()),
-        }
-    }
-
-    fn integer(&self, column: c_int) -> i64 {
-        // SAFETY: The statement was prepared and stepped to a row.
-        unsafe { sql::sqlite3_column_int64(self.0, column) }
-    }
-
-    // The blob of a column of the current row, valid until the statement steps again.
-    fn blob(&self, column: c_int) -> Result<&[u8], String> {
-        // SAFETY: The statement was prepared and stepped to a row.
-        let size = unsafe { sql::sqlite3_column_bytes(self.0, column) };
-        // SAFETY: The statement was prepared and stepped to a row.
-        let data = unsafe { sql::sqlite3_column_blob(self.0, column) };
-        if data.is_null() || !(1..=MAX_BLOB_SIZE as c_int).contains(&size) {
-            return Err("Invalid saved data".into());
-        }
-        // SAFETY: SQLite keeps the blob of the size until the statement steps again, the slice
-        // borrows the statement.
-        Ok(unsafe { std::slice::from_raw_parts(data.cast(), size as usize) })
-    }
-
-    // SQLite borrows the data until the statement steps.
-    fn bind(&self, index: c_int, data: &[u8]) -> Result<(), String> {
-        let length = data.len() as c_int;
-        // SAFETY: The statement was prepared and the data outlives its next step.
-        self.1.check(unsafe {
-            sql::sqlite3_bind_blob(self.0, index, data.as_ptr().cast(), length, None)
-        })
-    }
-
-    fn bind_integer(&self, index: c_int, value: i64) -> Result<(), String> {
-        self.1
-            // SAFETY: The statement was prepared.
-            .check(unsafe { sql::sqlite3_bind_int64(self.0, index, value) })
-    }
-}
-
-impl Drop for Statement<'_> {
-    fn drop(&mut self) {
-        // SAFETY: Finalizing accepts null statements and the statement isn't used after.
-        unsafe {
-            sql::sqlite3_finalize(self.0);
-        }
-    }
+// An interrupted save is rolled back when the database is opened again
+fn open(path: &CStr, flags: c_int) -> Result<Connection, String> {
+    let db = Connection::open(path, flags, "SD card: ")?;
+    db.exec(c"PRAGMA journal_mode=DELETE; PRAGMA synchronous=FULL; PRAGMA cache_size=-512")?;
+    Ok(db)
 }
 
 fn c_path(path: &str) -> CString {
