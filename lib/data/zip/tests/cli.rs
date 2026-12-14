@@ -7,9 +7,8 @@
 //! Command-line behavior for the unzip binary.
 
 use std::fs;
-use std::path::PathBuf;
 use std::process::Command;
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::UNIX_EPOCH;
 
 #[test]
 fn lists_and_extracts_without_overwriting() {
@@ -95,6 +94,7 @@ fn extract_fixture(bytes: &[u8], root: &std::path::Path) -> std::process::Output
 #[test]
 fn restores_unix_modes_timestamps_and_safe_symlinks() {
     use std::os::unix::fs::PermissionsExt;
+    use std::path::PathBuf;
 
     let dir = tempfile::tempdir().expect("create test directory");
     let root = dir.path();
@@ -272,6 +272,8 @@ fn interprets_dos_timestamps_in_the_local_timezone() {
 #[cfg(unix)]
 #[test]
 fn restores_dos_timestamps_across_daylight_saving_transitions() {
+    use std::time::SystemTime;
+
     for (month, day, expected) in [(3u16, 29u16, None), (10, 25, Some(1_603_585_800))] {
         let dir = tempfile::tempdir().expect("create test directory");
         let root = dir.path();
