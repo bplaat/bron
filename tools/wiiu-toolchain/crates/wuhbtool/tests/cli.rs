@@ -17,7 +17,8 @@ const FIXTURES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures");
 #[test]
 fn writes_wuhb_with_wuhbtool_arguments() {
     let fixtures = Path::new(FIXTURES);
-    let output = std::env::temp_dir().join(format!("wuhbtool-cli-{}.wuhb", std::process::id()));
+    let directory = tempfile::tempdir().expect("create output directory");
+    let output = directory.path().join("output.wuhb");
     let status = Command::new(env!("CARGO_BIN_EXE_wuhbtool"))
         .arg(fixtures.join("program.rpx"))
         .arg(&output)
@@ -38,7 +39,6 @@ fn writes_wuhb_with_wuhbtool_arguments() {
     })
     .expect("build bundle");
     assert!(fs::read(&output).expect("read output") == expected.data);
-    fs::remove_file(&output).expect("remove output");
 }
 
 #[test]

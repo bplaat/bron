@@ -153,38 +153,15 @@ mod tests {
         );
     }
 
-    struct Scratch(PathBuf);
-
-    impl Scratch {
-        fn new() -> Self {
-            let unique = SystemTime::now()
-                .duration_since(UNIX_EPOCH)
-                .expect("System clock")
-                .as_nanos();
-            let path = std::env::temp_dir().join(format!(
-                "cargo-bundle-assets-{}-{unique}",
-                std::process::id()
-            ));
-            fs::create_dir_all(&path).expect("Create scratch directory");
-            Self(path)
-        }
-    }
-
-    impl Drop for Scratch {
-        fn drop(&mut self) {
-            let _ = fs::remove_dir_all(&self.0);
-        }
-    }
-
     #[test]
     fn packages_shared_apk_entries_once_and_copies_resources() {
         use std::io::{Read, Seek};
 
-        let scratch = Scratch::new();
+        let scratch = tempfile::tempdir().expect("Create scratch directory");
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/assets");
-        let binary = scratch.0.join("executable");
+        let binary = scratch.path().join("executable");
         fs::write(&binary, record(&root, "nested/example.txt")).expect("Write metadata");
-        let resources = scratch.0.join("Resources");
+        let resources = scratch.path().join("Resources");
         copy(&binary, &resources);
         assert_eq!(
             fs::read(resources.join("0123456789abcdef/nested/example.txt"))
@@ -192,7 +169,7 @@ mod tests {
             b"bundle fixture\n"
         );
 
-        let apk_path = scratch.0.join("example.apk");
+        let apk_path = scratch.path().join("example.apk");
         let mut empty_zip = [0u8; 22];
         empty_zip[..4].copy_from_slice(b"PK\x05\x06");
         fs::write(&apk_path, empty_zip).expect("Create APK");
@@ -217,9 +194,9 @@ mod tests {
 
     #[test]
     fn rejects_different_payloads_under_the_same_collection_name() {
-        let scratch = Scratch::new();
-        let first = scratch.0.join("first");
-        let second = scratch.0.join("second");
+        let scratch = tempfile::tempdir().expect("Create scratch directory");
+        let first = scratch.path().join("first");
+        let second = scratch.path().join("second");
         fs::create_dir_all(&first).expect("First root");
         fs::create_dir_all(&second).expect("Second root");
         fs::write(first.join("file"), b"first").expect("First asset");

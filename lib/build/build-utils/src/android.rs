@@ -382,7 +382,8 @@ mod tests {
 
     #[test]
     fn finds_the_newest_versions_and_decimal_platforms() {
-        let sdk = env::temp_dir().join(format!("build-utils-sdk-{}", std::process::id()));
+        let dir = tempfile::tempdir().unwrap();
+        let sdk = dir.path().to_path_buf();
         for dir in [
             "build-tools/9.0.0",
             "build-tools/36.0.0",
@@ -432,6 +433,5 @@ mod tests {
             specific.command_line_tools_bin().unwrap(),
             sdk.join("cmdline-tools/latest/bin")
         );
-        fs::remove_dir_all(sdk).unwrap();
     }
 }

@@ -169,40 +169,21 @@ pub fn find_library_group(
 #[cfg(test)]
 mod tests {
     use std::fs;
-    use std::path::PathBuf;
-    use std::sync::atomic::{AtomicUsize, Ordering};
 
     use super::{find_library, find_library_group, library_has_symbol};
 
-    struct Fixture(PathBuf);
-
-    impl Fixture {
-        fn new() -> Self {
-            static NEXT: AtomicUsize = AtomicUsize::new(0);
-            let path = std::env::temp_dir().join(format!(
-                "bron-build-utils-{}-{}",
-                std::process::id(),
-                NEXT.fetch_add(1, Ordering::Relaxed)
-            ));
-            fs::create_dir(&path).expect("create fixture directory");
-            Self(path)
-        }
-    }
-
-    impl Drop for Fixture {
-        fn drop(&mut self) {
-            fs::remove_dir_all(&self.0).expect("remove fixture directory");
-        }
-    }
-
     #[test]
     fn discovers_runtime_libraries_in_search_order_and_checks_symbols() {
-        let fixture = Fixture::new();
-        let first = fixture.0.join("first");
-        let second = fixture.0.join("second");
+        let fixture = tempfile::tempdir().expect("create fixture directory");
+        let first = fixture.path().join("first");
+        let second = fixture.path().join("second");
         fs::create_dir(&first).expect("create first search directory");
         fs::create_dir(&second).expect("create second search directory");
-        let directories = [fixture.0.join("missing"), first.clone(), second.clone()];
+        let directories = [
+            fixture.path().join("missing"),
+            first.clone(),
+            second.clone(),
+        ];
         fs::write(first.join("libexample.something"), []).expect("write unrelated file");
         fs::create_dir(first.join("libexample.so.9")).expect("create misleading directory");
         assert_eq!(find_library(&directories, "example"), None);
@@ -225,9 +206,9 @@ mod tests {
 
     #[test]
     fn library_groups_require_matching_directories_and_suffixes() {
-        let fixture = Fixture::new();
-        let first = fixture.0.join("first");
-        let second = fixture.0.join("second");
+        let fixture = tempfile::tempdir().expect("create fixture directory");
+        let first = fixture.path().join("first");
+        let second = fixture.path().join("second");
         fs::create_dir(&first).expect("create first search directory");
         fs::create_dir(&second).expect("create second search directory");
         let directories = [first.clone(), second.clone()];

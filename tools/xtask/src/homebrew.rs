@@ -312,11 +312,9 @@ mod tests {
 
     #[test]
     fn discovers_wii_examples_with_homebrew_metadata() -> Result<()> {
-        let root = env::temp_dir().join(format!("xtask-wii-discovery-{}", std::process::id()));
-        if root.exists() {
-            fs::remove_dir_all(&root)?;
-        }
-        git_repository(&root, "target/\n")?;
+        let temp = tempfile::tempdir()?;
+        let root = temp.path();
+        git_repository(root, "target/\n")?;
         for directory in [
             "examples/wii/new-example/c/meta",
             "examples/wii/new-example/rust/meta",
@@ -343,8 +341,7 @@ mod tests {
         fs::create_dir_all(root.join("examples/wii/no-metadata/c"))?;
         fs::create_dir_all(root.join("unrelated/meta"))?;
         fs::write(root.join("unrelated/meta/meta.xml"), "")?;
-        let programs = discover_programs(&root, Console::Wii)?;
-        fs::remove_dir_all(&root)?;
+        let programs = discover_programs(root, Console::Wii)?;
         assert_eq!(
             programs
                 .iter()
@@ -368,11 +365,9 @@ mod tests {
 
     #[test]
     fn discovers_wii_u_programs_by_their_menu_metadata() -> Result<()> {
-        let root = env::temp_dir().join(format!("xtask-wiiu-discovery-{}", std::process::id()));
-        if root.exists() {
-            fs::remove_dir_all(&root)?;
-        }
-        git_repository(&root, "")?;
+        let temp = tempfile::tempdir()?;
+        let root = temp.path();
+        git_repository(root, "")?;
         for (directory, meta, manifest) in [
             ("examples/wiiu/cube/c", "meta", "Makefile"),
             ("examples/wiiu/cube/rust", "meta", "Cargo.toml"),
@@ -384,8 +379,7 @@ mod tests {
             fs::write(directory.join(meta).join("meta.ini"), "")?;
             fs::write(directory.join(manifest), "")?;
         }
-        let programs = discover_programs(&root, Console::WiiU)?;
-        fs::remove_dir_all(&root)?;
+        let programs = discover_programs(root, Console::WiiU)?;
         assert_eq!(
             programs
                 .iter()

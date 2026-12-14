@@ -162,18 +162,9 @@ pub(crate) fn add_dex(source: &str, dex: &str, destination: &str) -> io::Result<
 mod tests {
     use std::io::{BufRead, BufReader};
     use std::net::TcpListener;
-    use std::path::PathBuf;
     use std::time::Instant;
 
     use super::*;
-
-    fn scratch(name: &str) -> PathBuf {
-        let path =
-            std::env::temp_dir().join(format!("bob-artifacts-{name}-{}", std::process::id()));
-        _ = fs::remove_dir_all(&path);
-        fs::create_dir_all(&path).unwrap();
-        path
-    }
 
     fn jar() -> Vec<u8> {
         let mut bytes = b"PK\x05\x06".to_vec();
@@ -236,7 +227,8 @@ mod tests {
 
     #[test]
     fn retries_truncated_responses_and_invalid_jars_before_caching() {
-        let directory = scratch("retry");
+        let temp = tempfile::tempdir().unwrap();
+        let directory = temp.path();
         let destination = directory.join("artifact.jar");
         fs::write(&destination, b"corrupt cache").unwrap();
         let bytes = jar();
@@ -254,7 +246,6 @@ mod tests {
         assert_eq!(server.join().unwrap().len(), 3);
         assert_eq!(fs::read(&destination).unwrap(), bytes);
         assert!(!directory.join("artifact.jar.part").exists());
-        fs::remove_dir_all(directory).unwrap();
     }
 
     #[test]
@@ -272,7 +263,8 @@ mod tests {
 
     #[test]
     fn missing_artifacts_are_not_retried_or_cached() {
-        let directory = scratch("missing");
+        let temp = tempfile::tempdir().unwrap();
+        let directory = temp.path();
         let destination = directory.join("artifact.jar");
         let (url, server) = server(vec![response("404 Not Found", b"missing")]);
         assert!(
@@ -286,12 +278,12 @@ mod tests {
         assert_eq!(server.join().unwrap().len(), 1);
         assert!(!destination.exists());
         assert!(!directory.join("artifact.jar.part").exists());
-        fs::remove_dir_all(directory).unwrap();
     }
 
     #[test]
     fn concurrent_downloads_reuse_the_locked_cache() {
-        let directory = scratch("concurrent");
+        let temp = tempfile::tempdir().unwrap();
+        let directory = temp.path();
         let (url, server) = server(vec![response("200 OK", &jar())]);
         thread::scope(|scope| {
             let handles = (0..2)
@@ -311,12 +303,12 @@ mod tests {
             }
         });
         assert_eq!(server.join().unwrap().len(), 1);
-        fs::remove_dir_all(directory).unwrap();
     }
 
     #[test]
     fn extracts_only_classes_outside_meta_inf_and_preserves_apk_entries() {
-        let directory = scratch("archives");
+        let temp = tempfile::tempdir().unwrap();
+        let directory = temp.path();
         let mut bytes = Cursor::new(jar());
         zip::append_file(&mut bytes, "META-INF/versions/9/Test.class", b"excluded").unwrap();
         zip::append_file(&mut bytes, "resource.txt", b"resource").unwrap();
@@ -345,7 +337,6 @@ mod tests {
         let mut data = Vec::new();
         archive.by_index(3).unwrap().read_to_end(&mut data).unwrap();
         assert_eq!(data, b"dex");
-        fs::remove_dir_all(directory).unwrap();
     }
 
     #[test]
@@ -375,7 +366,8 @@ mod tests {
 
     #[test]
     fn rejects_bad_entry_crcs_and_absolute_extraction_paths() {
-        let directory = scratch("unsafe");
+        let temp = tempfile::tempdir().unwrap();
+        let directory = temp.path();
         let bytes = jar();
         let mut corrupt = bytes.clone();
         let offset = corrupt
@@ -403,6 +395,5 @@ mod tests {
             .is_err()
         );
         assert!(!directory.join("classes").exists());
-        fs::remove_dir_all(directory).unwrap();
     }
 }

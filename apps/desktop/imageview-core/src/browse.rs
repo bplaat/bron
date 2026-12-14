@@ -155,8 +155,8 @@ mod tests {
 
     #[test]
     fn neighbours_skip_other_files_and_wrap_around() {
-        let folder = std::env::temp_dir().join(format!("imageview-core-{}", std::process::id()));
-        std::fs::create_dir_all(&folder).unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        let folder = dir.path();
         for name in ["b10.png", "b2.png", "notes.txt", ".hidden.png", "a.svg"] {
             std::fs::write(folder.join(name), b"").unwrap();
         }
@@ -174,6 +174,5 @@ mod tests {
         assert_eq!(next("a.svg", -1).as_deref(), Some("b10.png"));
         // The open file is part of its folder whatever it holds.
         assert_eq!(next("notes.txt", 1).as_deref(), Some("a.svg"));
-        std::fs::remove_dir_all(folder).unwrap();
     }
 }

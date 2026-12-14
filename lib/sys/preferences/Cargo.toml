@@ -29,3 +29,4 @@ windows-strings = "0.5.1"
 [target.'cfg(not(windows))'.dev-dependencies]
 directories = { path = "../directories" }
 serde_json = "1.0"
+tempfile = "3.27"

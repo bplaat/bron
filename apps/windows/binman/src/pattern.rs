@@ -120,8 +120,8 @@ mod tests {
 
     #[test]
     fn expands_existing_paths() {
-        let root = std::env::temp_dir().join(format!("binman-pattern-{}", std::process::id()));
-        _ = fs::remove_dir_all(&root);
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
         for dir in [
             "User Data/Default/Cache",
             "User Data/Profile 1/Cache",
@@ -131,7 +131,7 @@ mod tests {
         }
         fs::write(root.join("User Data/Local State"), "").unwrap();
 
-        let paths = expand(&root, "User Data/*/Cache").unwrap();
+        let paths = expand(root, "User Data/*/Cache").unwrap();
         assert_eq!(
             paths,
             [
@@ -139,7 +139,6 @@ mod tests {
                 root.join("User Data/Profile 1/Cache")
             ]
         );
-        assert!(expand(&root, "Missing/*/Cache").unwrap().is_empty());
-        _ = fs::remove_dir_all(&root);
+        assert!(expand(root, "Missing/*/Cache").unwrap().is_empty());
     }
 }

@@ -512,14 +512,15 @@ mod tests {
 
     #[test]
     fn bundle_output_uses_configured_name_when_old_bundle_exists() -> Result<()> {
-        let root = std::env::temp_dir().join(format!("xtask-bundle-output-{}", std::process::id()));
+        let temp = tempfile::tempdir()?;
+        let root = temp.path();
         let directory = root.join("target/bundle/bastiaan-app");
         let expected = directory.join("Bastiaan.app");
         fs::create_dir_all(directory.join("bastiaan-app.app"))?;
         fs::create_dir_all(&expected)?;
 
         let xtask = Xtask {
-            root,
+            root: root.to_path_buf(),
             os: Os::Macos,
         };
         let app = InstallableApp {
@@ -531,9 +532,7 @@ mod tests {
             ios: false,
             android: false,
         };
-        let output = xtask.bundle_output(&app, "", "app");
-        fs::remove_dir_all(&xtask.root)?;
-        assert_eq!(output?, expected);
+        assert_eq!(xtask.bundle_output(&app, "", "app")?, expected);
         Ok(())
     }
 }

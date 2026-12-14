@@ -177,12 +177,6 @@ pub(crate) mod tests {
 
     use super::*;
 
-    fn scratch(name: &str) -> PathBuf {
-        let path = env::temp_dir().join(format!("xtask-{name}-{}", std::process::id()));
-        let _ = fs::remove_dir_all(&path);
-        path
-    }
-
     pub(crate) fn git_repository(root: &Path, gitignore: &str) -> Result<()> {
         fs::create_dir_all(root)?;
         capture(Command::new("git").args(["init", "-q"]).arg(root))?;
@@ -212,7 +206,7 @@ pub(crate) mod tests {
 
     #[test]
     fn relative_slash_returns_unrelated_path_unchanged() {
-        let base = scratch("relslash");
+        let base = env::temp_dir();
         let outside = base.join("outside").join("x.rs");
         assert_eq!(
             relative_slash(&base.join("root"), &outside),
@@ -222,9 +216,10 @@ pub(crate) mod tests {
 
     #[test]
     fn source_files_skips_git_ignored_and_vendored_files() -> Result<()> {
-        let root = scratch("collect-src");
+        let temp = tempfile::tempdir()?;
+        let root = temp.path();
         fs::create_dir_all(root.join("src"))?;
-        git_repository(&root, "target/\nnode_modules/\n")?;
+        git_repository(root, "target/\nnode_modules/\n")?;
         fs::create_dir_all(root.join("target/debug"))?;
         fs::create_dir_all(root.join("node_modules/pkg"))?;
         fs::write(root.join("src/main.rs"), "")?;
@@ -238,9 +233,9 @@ pub(crate) mod tests {
         fs::write(root.join("src/vendor.c"), "")?;
         fs::write(root.join("src/vendor.h"), "")?;
 
-        let relative = source_files(&root)?
+        let relative = source_files(root)?
             .iter()
-            .map(|file| relative_slash(&root, file))
+            .map(|file| relative_slash(root, file))
             .collect::<BTreeSet<_>>();
 
         assert!(relative.contains("src/main.rs"));
@@ -254,13 +249,13 @@ pub(crate) mod tests {
         assert!(!relative.contains("src/vendor.c"));
         assert!(!relative.contains("src/vendor.h"));
 
-        fs::remove_dir_all(&root)?;
         Ok(())
     }
 
     #[test]
     fn collect_paths_matches_predicate_and_stops_descending() -> Result<()> {
-        let root = scratch("collect-paths");
+        let temp = tempfile::tempdir()?;
+        let root = temp.path();
         fs::create_dir_all(root.join("keep/inner"))?;
         fs::create_dir_all(root.join("src"))?;
         fs::write(root.join("keep/inner/deep.txt"), "")?;
@@ -268,7 +263,7 @@ pub(crate) mod tests {
         fs::write(root.join("src/main.rs"), "")?;
 
         let mut paths = Vec::new();
-        collect_paths(&root, &mut paths, &|path, is_dir| {
+        collect_paths(root, &mut paths, &|path, is_dir| {
             let name = path
                 .file_name()
                 .and_then(|name| name.to_str())
@@ -281,7 +276,7 @@ pub(crate) mod tests {
         })?;
         let relative = paths
             .iter()
-            .map(|path| relative_slash(&root, path))
+            .map(|path| relative_slash(root, path))
             .collect::<BTreeSet<_>>();
 
         assert!(relative.contains("keep"));
@@ -290,7 +285,6 @@ pub(crate) mod tests {
         assert!(!relative.iter().any(|path| path.starts_with("keep/")));
         assert!(!relative.contains("src/main.rs"));
 
-        fs::remove_dir_all(&root)?;
         Ok(())
     }
 
@@ -299,7 +293,8 @@ pub(crate) mod tests {
     fn collect_paths_does_not_follow_directory_symlinks() -> Result<()> {
         use std::os::unix::fs::symlink;
 
-        let base = scratch("symlink-walkers");
+        let temp = tempfile::tempdir()?;
+        let base = temp.path();
         let root = base.join("root");
         let outside = base.join("outside");
         fs::create_dir_all(&root)?;
@@ -320,13 +315,13 @@ pub(crate) mod tests {
         assert!(generated.is_empty());
         assert!(outside.join("target/external.db").exists());
 
-        fs::remove_dir_all(&base)?;
         Ok(())
     }
 
     #[test]
     fn copy_directory_recreates_tree() -> Result<()> {
-        let base = scratch("copy-dir");
+        let temp = tempfile::tempdir()?;
+        let base = temp.path();
         let source = base.join("src");
         let destination = base.join("dst");
         fs::create_dir_all(source.join("nested"))?;
@@ -341,13 +336,13 @@ pub(crate) mod tests {
             "beta"
         );
 
-        fs::remove_dir_all(&base)?;
         Ok(())
     }
 
     #[test]
     fn remove_path_deletes_files_and_directories() -> Result<()> {
-        let base = scratch("remove-path");
+        let temp = tempfile::tempdir()?;
+        let base = temp.path();
         fs::create_dir_all(base.join("dir"))?;
         fs::write(base.join("dir/file.txt"), "")?;
         fs::write(base.join("loose.txt"), "")?;
@@ -360,13 +355,13 @@ pub(crate) mod tests {
         // Missing paths are a no-op rather than an error.
         remove_path_if_exists(&base.join("missing"))?;
 
-        fs::remove_dir_all(&base)?;
         Ok(())
     }
 
     #[test]
     fn directory_cleanup_preserves_running_executable_path() -> Result<()> {
-        let root = env::temp_dir().join(format!("xtask-clean-test-{}", std::process::id()));
+        let temp = tempfile::tempdir()?;
+        let root = temp.path();
         let executable = root.join("debug/xtask.exe");
         fs::create_dir_all(
             executable
@@ -378,12 +373,11 @@ pub(crate) mod tests {
         fs::write(root.join("debug/unrelated.pdb"), "generated")?;
         fs::write(root.join("release/app.exe"), "generated")?;
 
-        assert_eq!(remove_directory_except(&root, &executable)?, 18);
+        assert_eq!(remove_directory_except(root, &executable)?, 18);
 
         assert!(executable.exists());
         assert!(!root.join("debug/unrelated.pdb").exists());
         assert!(!root.join("release").exists());
-        fs::remove_dir_all(root)?;
         Ok(())
     }
 }

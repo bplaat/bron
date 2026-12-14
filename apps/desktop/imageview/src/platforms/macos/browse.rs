@@ -54,13 +54,10 @@ pub(crate) unsafe fn file_url(path: &Path) -> *mut Object {
 mod tests {
     use super::*;
 
-    fn folder_with(name: &str, files: &[&str]) -> PathBuf {
-        let folder =
-            std::env::temp_dir().join(format!("imageview-browse-{name}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&folder);
-        std::fs::create_dir_all(&folder).expect("create test folder");
+    fn folder_with(files: &[&str]) -> tempfile::TempDir {
+        let folder = tempfile::tempdir().expect("create test folder");
         for file in files {
-            std::fs::write(folder.join(file), b"").expect("create test file");
+            std::fs::write(folder.path().join(file), b"").expect("create test file");
         }
         folder
     }
@@ -76,46 +73,41 @@ mod tests {
 
     #[test]
     fn a_folder_is_browsed_the_way_finder_sorts_it() {
-        let folder = folder_with(
-            "sorted",
-            &[
-                "10.png",
-                "2.png",
-                "notes.txt",
-                ".hidden.png",
-                "photo.jpeg",
-                "photo.jfif",
-            ],
-        );
+        let folder = folder_with(&[
+            "10.png",
+            "2.png",
+            "notes.txt",
+            ".hidden.png",
+            "photo.jpeg",
+            "photo.jfif",
+        ]);
         // Numbers sort naturally; hidden and unreadable files are skipped.
         assert_eq!(
-            next_name(&folder.join("2.png"), 1).as_deref(),
+            next_name(&folder.path().join("2.png"), 1).as_deref(),
             Some("10.png")
         );
         assert_eq!(
-            next_name(&folder.join("10.png"), 1).as_deref(),
+            next_name(&folder.path().join("10.png"), 1).as_deref(),
             Some("photo.jfif")
         );
         assert_eq!(
-            next_name(&folder.join("photo.jfif"), 1).as_deref(),
+            next_name(&folder.path().join("photo.jfif"), 1).as_deref(),
             Some("photo.jpeg")
         );
         assert_eq!(
-            next_name(&folder.join("photo.jpeg"), 1).as_deref(),
+            next_name(&folder.path().join("photo.jpeg"), 1).as_deref(),
             Some("2.png")
         );
-        let _ = std::fs::remove_dir_all(&folder);
     }
 
     #[test]
     fn the_open_file_is_part_of_its_folder_whatever_it_holds() {
-        let folder = folder_with("unknown", &["drawing.unknown", "photo.png"]);
+        let folder = folder_with(&["drawing.unknown", "photo.png"]);
         assert_eq!(
-            next_name(&folder.join("drawing.unknown"), 1).as_deref(),
+            next_name(&folder.path().join("drawing.unknown"), 1).as_deref(),
             Some("photo.png")
         );
         // An unopened file of an unreadable type is skipped.
-        assert_eq!(next_name(&folder.join("photo.png"), 1), None);
-        let _ = std::fs::remove_dir_all(&folder);
+        assert_eq!(next_name(&folder.path().join("photo.png"), 1), None);
     }
 }

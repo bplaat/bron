@@ -210,7 +210,6 @@ mod tests {
     use std::collections::HashSet;
     use std::fs;
     use std::path::Path;
-    use std::time::{SystemTime, UNIX_EPOCH};
 
     use super::filesystem::{is_within, scan_roots};
     use super::system::{parse_reclaimable_packages, parse_service_state, system_executable};
@@ -334,11 +333,8 @@ mod tests {
 
     #[test]
     fn scanning_is_read_only_and_cleaning_keeps_the_root() {
-        let unique = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .expect("clock should be after epoch")
-            .as_nanos();
-        let root = std::env::temp_dir().join(format!("binman-test-{unique}"));
+        let dir = tempfile::tempdir().expect("fixture directory should be created");
+        let root = dir.path().to_path_buf();
         let nested = root.join("nested");
         fs::create_dir_all(&nested).expect("fixture directory should be created");
         fs::write(nested.join("cache.bin"), b"cache").expect("fixture file should be created");
@@ -363,6 +359,5 @@ mod tests {
                 .is_none()
         );
         assert_eq!(clean_result.cleaned_files, 1);
-        fs::remove_dir(&root).expect("empty fixture root should be removable");
     }
 }

@@ -167,19 +167,13 @@ mod tests {
 
     struct TestWorlds {
         worlds: Worlds,
-        directory: PathBuf,
+        directory: tempfile::TempDir,
     }
     impl TestWorlds {
-        fn new(test: &str) -> Self {
-            let directory = std::env::temp_dir()
-                .join(format!("plaatcraft-worlds-{test}-{}", std::process::id()));
-            let worlds = Worlds::with_directory(directory.join("worlds")).unwrap();
+        fn new() -> Self {
+            let directory = tempfile::tempdir().unwrap();
+            let worlds = Worlds::with_directory(directory.path().join("worlds")).unwrap();
             Self { worlds, directory }
-        }
-    }
-    impl Drop for TestWorlds {
-        fn drop(&mut self) {
-            fs::remove_dir_all(&self.directory).unwrap();
         }
     }
 
@@ -191,7 +185,7 @@ mod tests {
 
     #[test]
     fn worlds_are_created_renamed_and_deleted_as_single_files() {
-        let test = TestWorlds::new("files");
+        let test = TestWorlds::new();
         let worlds = &test.worlds;
         assert!(worlds.list().is_empty());
         assert_eq!(worlds.unused_name(), "New World");
@@ -213,7 +207,9 @@ mod tests {
         worlds.delete("New World").unwrap();
         assert_eq!(names(worlds), ["Desert Island"]);
         assert_eq!(
-            fs::read_dir(test.directory.join("worlds")).unwrap().count(),
+            fs::read_dir(test.directory.path().join("worlds"))
+                .unwrap()
+                .count(),
             1
         );
     }

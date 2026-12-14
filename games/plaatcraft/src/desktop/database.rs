@@ -376,7 +376,6 @@ impl Drop for Database {
 #[cfg(test)]
 pub(crate) mod tests {
     use std::path::PathBuf;
-    use std::sync::atomic::{AtomicU64, Ordering};
 
     use plaatcraft::camera::Camera;
 
@@ -384,24 +383,18 @@ pub(crate) mod tests {
     use crate::desktop::inventory::Hotbar;
 
     pub(crate) struct TestWorld {
-        directory: PathBuf,
+        _directory: tempfile::TempDir,
         pub(crate) path: PathBuf,
     }
     impl TestWorld {
         pub(crate) fn new() -> Self {
-            static NEXT: AtomicU64 = AtomicU64::new(0);
-            let id = NEXT.fetch_add(1, Ordering::Relaxed);
-            let directory = std::env::temp_dir()
-                .join(format!("plaatcraft-world-test-{}-{id}", std::process::id()));
-            std::fs::create_dir(&directory).unwrap();
-            let path = directory.join("World.db");
+            let directory = tempfile::tempdir().unwrap();
+            let path = directory.path().join("World.db");
             Database::create(&path, world::WORLD_SEED).unwrap();
-            Self { directory, path }
-        }
-    }
-    impl Drop for TestWorld {
-        fn drop(&mut self) {
-            std::fs::remove_dir_all(&self.directory).unwrap();
+            Self {
+                _directory: directory,
+                path,
+            }
         }
     }
 

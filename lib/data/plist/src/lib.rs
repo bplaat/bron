@@ -1002,39 +1002,31 @@ mod tests {
     // -- macOS plutil validation (optional, requires plutil) --
 
     #[cfg(target_os = "macos")]
+    fn temp_plist(bytes: &[u8]) -> tempfile::NamedTempFile {
+        use std::io::Write;
+        let mut file = tempfile::NamedTempFile::with_suffix(".plist").expect("create temp plist");
+        file.write_all(bytes).expect("write temp plist");
+        file
+    }
+
+    #[cfg(target_os = "macos")]
     fn plutil_lint(bytes: &[u8]) -> bool {
-        use std::process::Command;
-        use std::sync::atomic::{AtomicU32, Ordering};
-        static COUNTER: AtomicU32 = AtomicU32::new(0);
-        let n = COUNTER.fetch_add(1, Ordering::Relaxed);
-        let path =
-            std::env::temp_dir().join(format!("plist_test_{}_{}.plist", std::process::id(), n));
-        std::fs::write(&path, bytes).expect("write temp plist");
-        let ok = Command::new("plutil")
+        let file = temp_plist(bytes);
+        std::process::Command::new("plutil")
             .arg("-lint")
-            .arg(&path)
+            .arg(file.path())
             .status()
-            .map(|s| s.success())
-            .unwrap_or(false);
-        std::fs::remove_file(&path).ok();
-        ok
+            .is_ok_and(|s| s.success())
     }
 
     #[cfg(target_os = "macos")]
     fn plutil_roundtrip(bytes: &[u8]) -> Value {
-        use std::process::Command;
-        use std::sync::atomic::{AtomicU32, Ordering};
-        static COUNTER: AtomicU32 = AtomicU32::new(0);
-        let n = COUNTER.fetch_add(1, Ordering::Relaxed);
-        let path =
-            std::env::temp_dir().join(format!("plist_rt_{}_{}.plist", std::process::id(), n));
-        std::fs::write(&path, bytes).expect("write temp plist");
-        let output = Command::new("plutil")
+        let file = temp_plist(bytes);
+        let output = std::process::Command::new("plutil")
             .args(["-convert", "xml1", "-o", "-"])
-            .arg(&path)
+            .arg(file.path())
             .output()
             .expect("plutil");
-        std::fs::remove_file(&path).ok();
         assert!(output.status.success(), "plutil conversion failed");
         let xml = std::str::from_utf8(&output.stdout).expect("utf8");
         parse(xml).expect("parse xml")

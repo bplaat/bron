@@ -26,6 +26,7 @@ objc2-core-foundation = "0.3.2"
 
 [dev-dependencies]
 criterion = "0.8"
+tempfile = "3.27"
 
 [[bench]]
 name = "edit"

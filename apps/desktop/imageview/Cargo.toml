@@ -160,3 +160,6 @@ windows-strings = "0.5.1"
 
 [build-dependencies]
 build-utils = { path = "../../../lib/build/build-utils" }
+
+[dev-dependencies]
+tempfile = "3.27"

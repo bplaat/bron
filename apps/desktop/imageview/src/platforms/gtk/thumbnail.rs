@@ -137,16 +137,14 @@ mod tests {
 
     #[test]
     fn images_render_into_png_thumbnails() {
-        let output =
-            std::env::temp_dir().join(format!("imageview-thumbnail-{}.png", std::process::id()));
+        let output = tempfile::NamedTempFile::with_suffix(".png").expect("thumbnail file");
         run(Arguments {
             size: 64,
             input: PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/examples/tiger.svg")),
-            output: output.clone(),
+            output: output.path().to_path_buf(),
         })
         .expect("thumbnail");
-        let png = std::fs::read(&output).expect("written thumbnail");
-        std::fs::remove_file(output).expect("remove thumbnail");
+        let png = std::fs::read(output.path()).expect("written thumbnail");
         let thumbnail = image::decode(&png).expect("valid PNG");
         assert_eq!((thumbnail.width(), thumbnail.height()), (64, 64));
         let text = |key: &str| {

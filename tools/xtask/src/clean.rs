@@ -176,7 +176,8 @@ mod tests {
 
     #[test]
     fn clean_removes_build_outputs_and_preserves_inputs() -> Result<()> {
-        let root = env::temp_dir().join(format!("xtask-clean-outputs-{}", std::process::id()));
+        let temp = tempfile::tempdir()?;
+        let root = temp.path();
         let generated = [
             "apps/web/bastiaan/winxp-image/guest/target/i686-winxp-windows-gnu/release/v86agent.exe",
             "apps/web/bastiaan/winxp-image/guest/target/i686-winxp-windows-driver/release/v86vid.sys",
@@ -225,7 +226,7 @@ mod tests {
             fs::write(path, "fixture")?;
         }
         let xtask = Xtask {
-            root: root.clone(),
+            root: root.to_path_buf(),
             os: Os::detect()?,
         };
         assert_eq!(xtask.clean_generated_files()?, 7 * generated.len() as u64);
@@ -237,7 +238,6 @@ mod tests {
         }
         // Cleaning an already clean tree must also succeed.
         assert_eq!(xtask.clean_generated_files()?, 0);
-        fs::remove_dir_all(root)?;
         Ok(())
     }
 }

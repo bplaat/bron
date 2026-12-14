@@ -373,23 +373,19 @@ pub(super) fn is_reparse(metadata: &fs::Metadata) -> bool {
 // MARK: Tests
 #[cfg(test)]
 mod tests {
-    use std::time::{SystemTime, UNIX_EPOCH};
+    use std::io::Write;
 
     use super::*;
 
     #[test]
     fn age_filtered_cleanup_removes_only_old_files() {
-        let unique = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .expect("clock should be after epoch")
-            .as_nanos();
-        let root = std::env::temp_dir().join(format!("binman-age-test-{unique}"));
+        let dir = tempfile::tempdir().expect("fixture directory should be created");
+        let root = dir.path().to_path_buf();
         let recent_file = root.join("recent.tmp");
         let old_file = root.join("old.tmp");
         let mixed_directory = root.join("mixed");
         let mixed_old_file = mixed_directory.join("old.tmp");
         let mixed_recent_file = mixed_directory.join("recent.tmp");
-        fs::create_dir(&root).expect("fixture directory should be created");
         fs::create_dir(&mixed_directory).expect("nested fixture directory should be created");
         for file in [&recent_file, &old_file, &mixed_old_file, &mixed_recent_file] {
             fs::write(file, b"temporary").expect("fixture file should be created");
@@ -421,43 +417,33 @@ mod tests {
         assert!(!mixed_old_file.exists());
         assert!(mixed_recent_file.exists());
         assert!(root.exists());
-        fs::remove_dir_all(root).expect("fixture directory should be removable");
     }
 
     #[test]
     fn verified_delete_refuses_paths_outside_the_root() {
-        let unique = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .expect("clock should be after epoch")
-            .as_nanos();
-        let root = std::env::temp_dir().join(format!("binman-root-test-{unique}"));
-        let outside = std::env::temp_dir().join(format!("binman-outside-test-{unique}.tmp"));
-        fs::create_dir(&root).expect("fixture directory should be created");
-        fs::write(&outside, b"keep").expect("fixture file should be created");
+        let root = tempfile::tempdir().expect("fixture directory should be created");
+        let mut outside = tempfile::NamedTempFile::new().expect("fixture file should be created");
+        outside
+            .write_all(b"keep")
+            .expect("fixture file should be written");
 
-        let base = fs::canonicalize(&root).expect("fixture directory should resolve");
-        assert!(delete_verified(&outside, &base).is_err());
-        assert!(outside.exists());
-
-        fs::remove_file(outside).expect("fixture file should be removable");
-        fs::remove_dir(root).expect("fixture directory should be removable");
+        let base = fs::canonicalize(root.path()).expect("fixture directory should resolve");
+        assert!(delete_verified(outside.path(), &base).is_err());
+        assert!(outside.path().exists());
     }
 
     #[test]
     fn age_filtered_scan_supports_file_roots() {
-        let unique = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .expect("clock should be after epoch")
-            .as_nanos();
-        let file = std::env::temp_dir().join(format!("binman-age-file-test-{unique}.tmp"));
-        fs::write(&file, b"temporary").expect("fixture file should be created");
+        let mut fixture = tempfile::NamedTempFile::new().expect("fixture file should be created");
+        fixture
+            .write_all(b"temporary")
+            .expect("fixture file should be written");
         let old_time = SystemTime::now() - Duration::from_secs(8 * 24 * 60 * 60);
-        fs::File::options()
-            .write(true)
-            .open(&file)
-            .expect("fixture file should open")
-            .set_times(fs::FileTimes::new().set_modified(old_time))
+        fixture
+            .as_file()
+            .set_modified(old_time)
             .expect("fixture modification time should be set");
+        let file = fixture.path().to_path_buf();
 
         let mut result = CleanupResult::default();
         scan_old_roots(
@@ -471,6 +457,5 @@ mod tests {
         assert_eq!(result.files, 1);
         assert_eq!(result.bytes, 9);
         assert!(result.errors.is_empty());
-        fs::remove_file(file).expect("fixture file should be removable");
     }
 }

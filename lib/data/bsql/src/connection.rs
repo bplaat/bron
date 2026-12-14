@@ -912,7 +912,6 @@ macro_rules! execute_args {
 // MARK: Tests
 #[cfg(all(test, feature = "sqlite"))]
 mod tests {
-    use std::sync::atomic::AtomicU64;
     use std::sync::mpsc;
     use std::time::Duration;
 
@@ -927,9 +926,9 @@ mod tests {
 
     #[test]
     fn zero_connection_pool_is_rejected() {
-        let path = std::env::temp_dir().join(format!("bsql-zero-pool-{}.db", std::process::id()));
+        let dir = tempfile::tempdir().expect("create temp dir");
         let error = Connection::open_sqlite(
-            path,
+            dir.path().join("zero-pool.db"),
             crate::sqlite::SqliteMode::ReadWrite,
             PoolOptions { max_connections: 0 },
         )
@@ -980,8 +979,8 @@ mod tests {
 
     #[test]
     fn sqlite_single_connection_uses_one_read_write_handle() -> Result<(), Box<dyn Error>> {
-        let path =
-            std::env::temp_dir().join(format!("bsql-single-connection-{}.db", std::process::id()));
+        let dir = tempfile::tempdir()?;
+        let path = dir.path().join("single-connection.db");
         let database = Connection::open_sqlite(
             &path,
             crate::sqlite::SqliteMode::ReadWrite,
@@ -994,9 +993,6 @@ mod tests {
         let state = database.sqlite_pool()?.state.lock().expect("pool lock");
         assert!(state.writer.is_some());
         assert_eq!(state.reader_total, 0);
-        drop(state);
-        drop(database);
-        std::fs::remove_file(path)?;
         Ok(())
     }
 
@@ -1136,10 +1132,8 @@ mod tests {
 
     #[test]
     fn read_only_pool_can_execute_read_only_scripts() -> Result<(), Box<dyn Error>> {
-        static NEXT_DATABASE: AtomicU64 = AtomicU64::new(0);
-        let id = NEXT_DATABASE.fetch_add(1, Ordering::Relaxed);
-        let path =
-            std::env::temp_dir().join(format!("bsql-read-only-{}-{id}.db", std::process::id()));
+        let dir = tempfile::tempdir()?;
+        let path = dir.path().join("read-only.db");
         {
             let database = Connection::open_sqlite(
                 &path,
@@ -1156,7 +1150,6 @@ mod tests {
             )?;
             database.execute_script("SELECT * FROM items")?;
         }
-        std::fs::remove_file(path)?;
         Ok(())
     }
 
@@ -1181,8 +1174,8 @@ mod tests {
 
     #[test]
     fn sqlite_transactions_serialize_writers() -> Result<(), Box<dyn Error>> {
-        let id = std::process::id();
-        let path = std::env::temp_dir().join(format!("bsql-pool-{id}.db"));
+        let dir = tempfile::tempdir()?;
+        let path = dir.path().join("pool.db");
         let database = Connection::open_sqlite(
             &path,
             crate::sqlite::SqliteMode::ReadWrite,
@@ -1238,10 +1231,6 @@ mod tests {
             database.query_some::<i64>("SELECT value FROM items", ())?,
             2
         );
-        drop(database);
-        std::fs::remove_file(&path)?;
-        let _ = std::fs::remove_file(path.with_extension("db-shm"));
-        let _ = std::fs::remove_file(path.with_extension("db-wal"));
         Ok(())
     }
 }

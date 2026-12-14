@@ -585,8 +585,8 @@ mod tests {
 
     #[test]
     fn names_compiled_resources_like_aapt2_in_any_directory() {
-        let directory = env::temp_dir().join(format!("bob-res-test-{}/values", std::process::id()));
-        let res_dir = directory.join("res");
+        let directory = tempfile::tempdir().expect("create test directory");
+        let res_dir = directory.path().join("values/res");
         fs::create_dir_all(res_dir.join("layout")).expect("create layout directory");
         fs::create_dir_all(res_dir.join("values-night")).expect("create values directory");
         fs::write(res_dir.join("layout/main.xml"), []).expect("create layout");
@@ -605,7 +605,5 @@ mod tests {
                 "out/values/values-night_colors.arsc.flat"
             ]
         );
-        fs::remove_dir_all(directory.parent().expect("test directory"))
-            .expect("remove temporary resources");
     }
 }

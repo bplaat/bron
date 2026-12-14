@@ -589,9 +589,8 @@ mod tests {
     fn copying_a_rebuilt_executable_replaces_its_inode() {
         use std::os::unix::fs::{MetadataExt, PermissionsExt};
 
-        let directory = env::temp_dir().join(format!("bob-copy-test-{}", std::process::id()));
-        _ = fs::remove_dir_all(&directory);
-        fs::create_dir_all(&directory).unwrap();
+        let temp = tempfile::tempdir().unwrap();
+        let directory = temp.path();
         let source = directory.join("source");
         let destination = directory.join("destination");
         let previous = directory.join("previous");
@@ -611,14 +610,12 @@ mod tests {
         assert_eq!(metadata.permissions().mode() & 0o777, 0o755);
         assert_eq!(fs::read(&destination).unwrap(), b"second build");
         assert_eq!(fs::read(&previous).unwrap(), b"first build");
-        fs::remove_dir_all(directory).unwrap();
     }
 
     #[test]
     fn download_reuses_existing_file_while_holding_lock() {
-        let directory = env::temp_dir().join(format!("bob-download-test-{}", std::process::id()));
-        _ = fs::remove_dir_all(&directory);
-        fs::create_dir_all(&directory).expect("create test directory");
+        let temp = tempfile::tempdir().expect("create test directory");
+        let directory = temp.path();
         let destination = directory.join("dependency.jar");
         let lock_file = directory.join("download.lock");
         let mut jar = b"PK\x05\x06".to_vec();
@@ -634,6 +631,5 @@ mod tests {
 
         assert_eq!(fs::read(destination).expect("read existing download"), jar);
         assert!(lock_file.exists());
-        fs::remove_dir_all(directory).expect("remove test directory");
     }
 }

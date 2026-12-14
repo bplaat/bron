@@ -44,22 +44,13 @@ pub(super) fn mapping(layout: &Path, files: &[String]) -> io::Result<String> {
 // MARK: Tests
 #[cfg(test)]
 mod tests {
-    use std::time::{SystemTime, UNIX_EPOCH};
-
     use super::*;
 
-    struct Scratch(PathBuf);
+    struct Scratch(tempfile::TempDir);
 
     impl Scratch {
         fn new() -> Self {
-            let unique = SystemTime::now()
-                .duration_since(UNIX_EPOCH)
-                .expect("Clock")
-                .as_nanos();
-            let directory =
-                std::env::temp_dir().join(format!("msix-assets-{}-{unique}", std::process::id()));
-            fs::create_dir_all(&directory).expect("Scratch directory");
-            Self(directory)
+            Self(tempfile::tempdir().expect("Scratch directory"))
         }
 
         fn binary(&self, name: &str, source: &Path, files: &[&str]) -> PathBuf {
@@ -68,28 +59,22 @@ mod tests {
             let mut record = b"\0cargo-bundle-assets:v1\0".to_vec();
             record.extend_from_slice(&(data.len() as u32).to_le_bytes());
             record.extend(data);
-            let binary = self.0.join(name);
+            let binary = self.0.path().join(name);
             fs::write(&binary, record).expect("Executable metadata");
             binary
-        }
-    }
-
-    impl Drop for Scratch {
-        fn drop(&mut self) {
-            let _ = fs::remove_dir_all(&self.0);
         }
     }
 
     #[test]
     fn stages_one_shared_copy_and_maps_folded_runtime_paths() {
         let scratch = Scratch::new();
-        let source = scratch.0.join("source with spaces");
+        let source = scratch.0.path().join("source with spaces");
         fs::create_dir_all(source.join("nested")).expect("Source directory");
         fs::write(source.join("nested/texture.bin"), b"shared texture").expect("Shared texture");
         fs::write(source.join("extra.bin"), b"additional asset").expect("Additional asset");
         let first = scratch.binary("x64.exe", &source, &["nested/texture.bin"]);
         let second = scratch.binary("arm64.exe", &source, &["nested/texture.bin", "extra.bin"]);
-        let layout = scratch.0.join("shared");
+        let layout = scratch.0.path().join("shared");
         let files = stage(&[first, second], &layout).expect("Stage architectures");
         assert_eq!(files.len(), 2);
         assert_eq!(
@@ -126,14 +111,14 @@ mod tests {
     #[test]
     fn omits_empty_packages_and_rejects_cross_architecture_conflicts() {
         let scratch = Scratch::new();
-        let empty = scratch.0.join("empty.exe");
+        let empty = scratch.0.path().join("empty.exe");
         fs::write(&empty, b"no asset declarations").expect("Empty executable");
-        let layout = scratch.0.join("shared");
+        let layout = scratch.0.path().join("shared");
         assert!(stage(&[empty], &layout).expect("Empty assets").is_empty());
         assert!(!layout.exists());
 
-        let first = scratch.0.join("first");
-        let second = scratch.0.join("second");
+        let first = scratch.0.path().join("first");
+        let second = scratch.0.path().join("second");
         fs::create_dir_all(&first).expect("First root");
         fs::create_dir_all(&second).expect("Second root");
         fs::write(first.join("texture.bin"), b"one").expect("First payload");

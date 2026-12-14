@@ -424,9 +424,8 @@ mod tests {
                 .iter()
                 .all(|entry| entry.path == Path::new(FIXTURES).join("texture.png"))
         );
-        let directory = std::env::temp_dir().join(format!("gtxconv-config-{}", std::process::id()));
-        fs::create_dir_all(&directory).expect("create test directory");
-        let config = directory.join("textures.toml");
+        let directory = tempfile::tempdir().expect("create test directory");
+        let config = directory.path().join("textures.toml");
         for invalid in [
             "[[textures]]\npath = \"a.png\"\nformat = \"bc3\"\n",
             "[[textures]]\nfile = \"a.png\"\n",
@@ -434,7 +433,6 @@ mod tests {
             fs::write(&config, invalid).expect("write config");
             assert!(read_config(&config).is_err(), "{invalid}");
         }
-        fs::remove_dir_all(&directory).expect("remove test directory");
     }
 
     #[test]
@@ -498,9 +496,8 @@ mod tests {
 
     #[test]
     fn rejects_mipmaps_of_odd_sizes() {
-        let directory = std::env::temp_dir().join(format!("gtxconv-test-{}", std::process::id()));
-        fs::create_dir_all(&directory).expect("create test directory");
-        let image = directory.join("odd.qoi");
+        let directory = tempfile::tempdir().expect("create test directory");
+        let image = directory.path().join("odd.qoi");
         // A 3x2 QOI image of one color
         let mut qoi = b"qoif\0\0\0\x03\0\0\0\x02\x04\0".to_vec();
         qoi.extend([0xfe, 10, 20, 30, 0xc0 | 4]);
@@ -508,6 +505,5 @@ mod tests {
         fs::write(&image, qoi).expect("write image");
         assert!(Texture::load(&image, Format::Bc1, false).is_ok());
         assert!(Texture::load(&image, Format::Bc1, true).is_err());
-        fs::remove_dir_all(&directory).expect("remove test directory");
     }
 }

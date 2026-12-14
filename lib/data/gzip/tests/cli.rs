@@ -8,16 +8,11 @@
 
 use std::fs;
 use std::process::Command;
-use std::time::{SystemTime, UNIX_EPOCH};
 
 #[test]
 fn compresses_and_decompresses_a_file() {
-    let nonce = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .expect("clock after epoch")
-        .as_nanos();
-    let directory = std::env::temp_dir().join(format!("gzip-test-{}-{nonce}", std::process::id()));
-    fs::create_dir(&directory).expect("create test directory");
+    let dir = tempfile::tempdir().expect("create test directory");
+    let directory = dir.path();
     let source = directory.join("notes.txt");
     let compressed = directory.join("notes.txt.gz");
     fs::write(&source, b"hello world").expect("write input");
@@ -60,5 +55,4 @@ fn compresses_and_decompresses_a_file() {
     );
     assert_eq!(fs::read(&source).expect("read output"), b"hello world");
     assert!(!compressed.exists());
-    fs::remove_dir_all(&directory).expect("remove test directory");
 }

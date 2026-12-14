@@ -79,16 +79,11 @@ fn resolve_destination(path: &Path) -> io::Result<std::path::PathBuf> {
 mod test {
     use super::*;
 
-    fn temp(suffix: &str) -> std::path::PathBuf {
-        std::env::temp_dir().join(format!("copy_dir_{suffix}"))
-    }
-
     #[test]
     fn test_copy_flat_dir() {
-        let src = temp("flat_src");
-        let dst = temp("flat_dst");
-        let _ = fs::remove_dir_all(&src);
-        let _ = fs::remove_dir_all(&dst);
+        let dir = tempfile::tempdir().unwrap();
+        let src = dir.path().join("src");
+        let dst = dir.path().join("dst");
 
         fs::create_dir(&src).unwrap();
         fs::write(src.join("a.txt"), "hello").unwrap();
@@ -99,17 +94,13 @@ mod test {
         assert_eq!(fs::read_to_string(dst.join("a.txt")).unwrap(), "hello");
         assert_eq!(fs::read_to_string(dst.join("b.txt")).unwrap(), "world");
         assert!(!dst.join("c.txt").exists());
-
-        let _ = fs::remove_dir_all(&src);
-        let _ = fs::remove_dir_all(&dst);
     }
 
     #[test]
     fn test_copy_nested_dir() {
-        let src = temp("nested_src");
-        let dst = temp("nested_dst");
-        let _ = fs::remove_dir_all(&src);
-        let _ = fs::remove_dir_all(&dst);
+        let dir = tempfile::tempdir().unwrap();
+        let src = dir.path().join("src");
+        let dst = dir.path().join("dst");
 
         fs::create_dir_all(src.join("sub")).unwrap();
         fs::write(src.join("root.txt"), "root").unwrap();
@@ -122,17 +113,13 @@ mod test {
             fs::read_to_string(dst.join("sub").join("child.txt")).unwrap(),
             "child"
         );
-
-        let _ = fs::remove_dir_all(&src);
-        let _ = fs::remove_dir_all(&dst);
     }
 
     #[test]
     fn test_copy_overwrites_existing_destination() {
-        let src = temp("overwrite_src");
-        let dst = temp("overwrite_dst");
-        let _ = fs::remove_dir_all(&src);
-        let _ = fs::remove_dir_all(&dst);
+        let dir = tempfile::tempdir().unwrap();
+        let src = dir.path().join("src");
+        let dst = dir.path().join("dst");
 
         // Pre-populate destination with a file that should be gone after copy
         fs::create_dir(&dst).unwrap();
@@ -145,15 +132,12 @@ mod test {
 
         assert!(!dst.join("old.txt").exists()); // wiped by copy_dir
         assert_eq!(fs::read_to_string(dst.join("new.txt")).unwrap(), "fresh");
-
-        let _ = fs::remove_dir_all(&src);
-        let _ = fs::remove_dir_all(&dst);
     }
 
     #[test]
     fn test_rejects_destination_inside_source() {
-        let src = temp("nested_destination_src");
-        let _ = fs::remove_dir_all(&src);
+        let dir = tempfile::tempdir().unwrap();
+        let src = dir.path().join("src");
         fs::create_dir(&src).unwrap();
         fs::write(src.join("keep.txt"), "keep").unwrap();
 
@@ -162,31 +146,27 @@ mod test {
             io::ErrorKind::InvalidInput
         );
         assert_eq!(fs::read_to_string(src.join("keep.txt")).unwrap(), "keep");
-
-        let _ = fs::remove_dir_all(&src);
     }
 
     #[test]
     fn test_rejects_destination_containing_source() {
-        let parent = temp("parent_destination");
+        let dir = tempfile::tempdir().unwrap();
+        let parent = dir.path();
         let src = parent.join("src");
-        let _ = fs::remove_dir_all(&parent);
         fs::create_dir_all(&src).unwrap();
         fs::write(src.join("keep.txt"), "keep").unwrap();
 
         assert_eq!(
-            copy_dir(&src, &parent).unwrap_err().kind(),
+            copy_dir(&src, parent).unwrap_err().kind(),
             io::ErrorKind::InvalidInput
         );
         assert_eq!(fs::read_to_string(src.join("keep.txt")).unwrap(), "keep");
-
-        let _ = fs::remove_dir_all(&parent);
     }
 
     #[test]
     fn test_rejects_source_as_destination() {
-        let src = temp("same_destination_src");
-        let _ = fs::remove_dir_all(&src);
+        let dir = tempfile::tempdir().unwrap();
+        let src = dir.path().join("src");
         fs::create_dir(&src).unwrap();
         fs::write(src.join("keep.txt"), "keep").unwrap();
 
@@ -195,8 +175,6 @@ mod test {
             io::ErrorKind::InvalidInput
         );
         assert_eq!(fs::read_to_string(src.join("keep.txt")).unwrap(), "keep");
-
-        let _ = fs::remove_dir_all(&src);
     }
 
     #[cfg(unix)]
@@ -204,12 +182,10 @@ mod test {
     fn test_rejects_source_symlinks() {
         use std::os::unix::fs::symlink;
 
-        let src = temp("symlink_src");
-        let dst = temp("symlink_dst");
-        let outside = temp("symlink_outside");
-        let _ = fs::remove_dir_all(&src);
-        let _ = fs::remove_dir_all(&dst);
-        let _ = fs::remove_file(&outside);
+        let dir = tempfile::tempdir().unwrap();
+        let src = dir.path().join("src");
+        let dst = dir.path().join("dst");
+        let outside = dir.path().join("outside");
         fs::create_dir(&src).unwrap();
         fs::write(&outside, "secret").unwrap();
         symlink(&outside, src.join("secret.txt")).unwrap();
@@ -219,9 +195,5 @@ mod test {
             io::ErrorKind::InvalidInput
         );
         assert!(!dst.join("secret.txt").exists());
-
-        let _ = fs::remove_dir_all(&src);
-        let _ = fs::remove_dir_all(&dst);
-        let _ = fs::remove_file(&outside);
     }
 }

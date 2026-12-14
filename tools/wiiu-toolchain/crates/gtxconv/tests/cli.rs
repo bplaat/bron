@@ -14,7 +14,8 @@ const FIXTURES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures");
 
 #[test]
 fn writes_gtx() {
-    let output = std::env::temp_dir().join(format!("gtxconv-cli-{}.gtx", std::process::id()));
+    let directory = tempfile::tempdir().expect("create output directory");
+    let output = directory.path().join("output.gtx");
     let config = Path::new(FIXTURES).join("textures.toml");
     assert!(
         Command::new(env!("CARGO_BIN_EXE_gtxconv"))
@@ -28,7 +29,6 @@ fn writes_gtx() {
     );
     let expected = gtxconv::convert_config(&config).expect("convert config");
     assert!(fs::read(&output).expect("read output") == expected);
-    fs::remove_file(&output).expect("remove output");
 }
 
 #[test]

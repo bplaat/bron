@@ -12,3 +12,6 @@ workspace = true
 [dependencies]
 gzip = { path = "../../../../lib/data/gzip" }
 image = { path = "../../../../lib/graphics/image" }
+
+[dev-dependencies]
+tempfile = "3.27"

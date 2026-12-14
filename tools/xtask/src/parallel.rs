@@ -402,21 +402,20 @@ fn write_timings(path: &Path, timings: &BTreeMap<String, Duration>) -> Result<()
 // MARK: Tests
 #[cfg(test)]
 mod tests {
-    use std::env;
-
     use super::*;
 
     #[cfg(unix)]
     #[test]
     fn run_parallel_logs_each_job_and_reports_failures() -> Result<()> {
-        let log_dir = env::temp_dir().join(format!("xtask-run-parallel-{}", std::process::id()));
+        let temp = tempfile::tempdir()?;
+        let log_dir = temp.path();
         let mut echo = Command::new("echo");
         echo.arg("hello");
         let jobs = vec![
             Job::new("ok", [echo, Command::new("true")]),
             Job::new("fails", [Command::new("false"), Command::new("true")]),
         ];
-        let error = run_parallel(jobs, &log_dir).err().context("a job failed")?;
+        let error = run_parallel(jobs, log_dir).err().context("a job failed")?;
         assert_eq!(error.to_string(), "jobs failed: fails");
         let ok = fs::read_to_string(log_dir.join("ok.log"))?;
         assert!(ok.contains("$ echo hello\nhello\n") && ok.contains("$ true\n"));
@@ -424,7 +423,6 @@ mod tests {
         assert!(fails.contains("$ false\n") && !fails.contains("$ true"));
         let timings = read_timings(&log_dir.join("timings.txt"));
         assert!(timings.contains_key("ok") && !timings.contains_key("fails"));
-        fs::remove_dir_all(log_dir)?;
         Ok(())
     }
 
@@ -447,20 +445,18 @@ mod tests {
 
     #[test]
     fn last_line_strips_colors_and_carriage_returns() -> Result<()> {
-        let log = env::temp_dir().join(format!("xtask-last-line-{}.log", std::process::id()));
-        fs::write(&log, "first\n\x1b[32mPASS\x1b[0m [ 1.0s] test\r\n\n")?;
-        assert_eq!(last_line(&log), "PASS [ 1.0s] test");
-        fs::remove_file(log)?;
+        let mut log = tempfile::NamedTempFile::new()?;
+        log.write_all(b"first\n\x1b[32mPASS\x1b[0m [ 1.0s] test\r\n\n")?;
+        assert_eq!(last_line(log.path()), "PASS [ 1.0s] test");
         Ok(())
     }
 
     #[test]
     fn timings_round_trip() -> Result<()> {
-        let path = env::temp_dir().join(format!("xtask-timings-{}.txt", std::process::id()));
+        let file = tempfile::NamedTempFile::new()?;
         let timings = BTreeMap::from([("check-rust".to_owned(), Duration::from_secs(300))]);
-        write_timings(&path, &timings)?;
-        assert_eq!(read_timings(&path), timings);
-        fs::remove_file(path)?;
+        write_timings(file.path(), &timings)?;
+        assert_eq!(read_timings(file.path()), timings);
         Ok(())
     }
 }

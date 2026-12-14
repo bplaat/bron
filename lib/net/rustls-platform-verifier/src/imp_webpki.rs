@@ -124,20 +124,17 @@ mod system {
 
     #[cfg(test)]
     mod tests {
+        use std::io::Write;
+
         use super::*;
 
         #[test]
         fn read_pem_skips_surrounding_text() {
-            let path = std::env::temp_dir().join(format!(
-                "rustls-platform-verifier-{}.pem",
-                std::process::id()
-            ));
+            let mut file = tempfile::NamedTempFile::with_suffix(".pem").expect("create test file");
             let ca = include_str!("../tests/certs/ca.crt");
             // Some distributions store each root as PEM followed by its text dump.
-            std::fs::write(&path, format!("{ca}Certificate:\n    Data: ...\n{ca}"))
-                .expect("write test file");
-            let certs = read_pem(&path);
-            std::fs::remove_file(&path).expect("remove test file");
+            write!(file, "{ca}Certificate:\n    Data: ...\n{ca}").expect("write test file");
+            let certs = read_pem(file.path());
             assert_eq!(certs.len(), 2);
         }
     }

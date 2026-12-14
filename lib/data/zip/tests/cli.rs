@@ -9,28 +9,12 @@
 use std::fs;
 use std::path::PathBuf;
 use std::process::Command;
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
-
-static NEXT_DIRECTORY: AtomicU64 = AtomicU64::new(0);
-
-fn temp_directory() -> PathBuf {
-    let unique = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .expect("clock")
-        .as_nanos();
-    let sequence = NEXT_DIRECTORY.fetch_add(1, Ordering::Relaxed);
-    let path = std::env::temp_dir().join(format!(
-        "unzip-test-{}-{unique}-{sequence}",
-        std::process::id()
-    ));
-    fs::create_dir(&path).expect("create test directory");
-    path
-}
 
 #[test]
 fn lists_and_extracts_without_overwriting() {
-    let root = temp_directory();
+    let dir = tempfile::tempdir().expect("create test directory");
+    let root = dir.path();
     let archive = root.join("nested.zip");
     fs::write(&archive, include_bytes!("fixtures/nested.zip")).expect("write archive");
     let list = Command::new(env!("CARGO_BIN_EXE_unzip"))
@@ -56,12 +40,12 @@ fn lists_and_extracts_without_overwriting() {
         b"hello world"
     );
     assert!(!extract().status.success());
-    fs::remove_dir_all(root).expect("remove test directory");
 }
 
 #[test]
 fn rejects_absolute_archive_paths() {
-    let root = temp_directory();
+    let dir = tempfile::tempdir().expect("create test directory");
+    let root = dir.path();
     let archive = root.join("absolute.zip");
     fs::write(&archive, include_bytes!("fixtures/absolute.zip")).expect("write archive");
     let output = Command::new(env!("CARGO_BIN_EXE_unzip"))
@@ -71,7 +55,6 @@ fn rejects_absolute_archive_paths() {
         .output()
         .expect("extract archive");
     assert!(!output.status.success());
-    fs::remove_dir_all(root).expect("remove test directory");
 }
 
 #[cfg(unix)]
@@ -79,12 +62,13 @@ fn rejects_absolute_archive_paths() {
 fn rejects_symlinked_directory() {
     use std::os::unix::fs::symlink;
 
-    let root = temp_directory();
+    let dir = tempfile::tempdir().expect("create test directory");
+    let root = dir.path();
     let archive = root.join("nested.zip");
     fs::write(&archive, include_bytes!("fixtures/nested.zip")).expect("write archive");
     let destination = root.join("out");
     fs::create_dir(&destination).expect("create destination");
-    symlink(&root, destination.join("folder")).expect("create symlink");
+    symlink(root, destination.join("folder")).expect("create symlink");
     let output = Command::new(env!("CARGO_BIN_EXE_unzip"))
         .arg(&archive)
         .arg("-d")
@@ -93,7 +77,6 @@ fn rejects_symlinked_directory() {
         .expect("extract archive");
     assert!(!output.status.success());
     assert!(!root.join("hello.txt").exists());
-    fs::remove_dir_all(root).expect("remove test directory");
 }
 
 fn extract_fixture(bytes: &[u8], root: &std::path::Path) -> std::process::Output {
@@ -113,8 +96,9 @@ fn extract_fixture(bytes: &[u8], root: &std::path::Path) -> std::process::Output
 fn restores_unix_modes_timestamps_and_safe_symlinks() {
     use std::os::unix::fs::PermissionsExt;
 
-    let root = temp_directory();
-    let output = extract_fixture(include_bytes!("fixtures/unix.zip"), &root);
+    let dir = tempfile::tempdir().expect("create test directory");
+    let root = dir.path();
+    let output = extract_fixture(include_bytes!("fixtures/unix.zip"), root);
     assert!(
         output.status.success(),
         "{}",
@@ -165,7 +149,6 @@ fn restores_unix_modes_timestamps_and_safe_symlinks() {
         1700000003
     );
     fs::set_permissions(out.join("bin"), fs::Permissions::from_mode(0o700)).unwrap();
-    fs::remove_dir_all(root).unwrap();
 }
 
 #[test]
@@ -191,8 +174,9 @@ fn restores_dos_local_and_ntfs_timestamps() {
             123456700,
         ),
     ] {
-        let root = temp_directory();
-        let output = extract_fixture(bytes, &root);
+        let dir = tempfile::tempdir().expect("create test directory");
+        let root = dir.path();
+        let output = extract_fixture(bytes, root);
         assert!(
             output.status.success(),
             "{}",
@@ -207,7 +191,6 @@ fn restores_dos_local_and_ntfs_timestamps() {
         assert_eq!(time.as_secs(), seconds);
         // Some filesystems round subsecond timestamps.
         assert!(time.subsec_nanos().abs_diff(nanos) < 1_000_000);
-        fs::remove_dir_all(root).unwrap();
     }
 }
 
@@ -219,11 +202,11 @@ fn rejects_escaping_links_cycles_and_special_files() {
         include_bytes!("fixtures/cycle-links.zip").as_slice(),
         include_bytes!("fixtures/special.zip").as_slice(),
     ] {
-        let root = temp_directory();
-        let output = extract_fixture(bytes, &root);
+        let dir = tempfile::tempdir().expect("create test directory");
+        let root = dir.path();
+        let output = extract_fixture(bytes, root);
         assert!(!output.status.success());
         assert!(fs::read_dir(root.join("out")).unwrap().next().is_none());
-        fs::remove_dir_all(root).unwrap();
     }
 }
 
@@ -232,19 +215,20 @@ fn rejects_escaping_links_cycles_and_special_files() {
 fn rejects_targets_through_existing_escaping_symlinks() {
     use std::os::unix::fs::symlink;
 
-    let root = temp_directory();
+    let dir = tempfile::tempdir().expect("create test directory");
+    let root = dir.path();
     fs::create_dir(root.join("out")).unwrap();
-    symlink(&root, root.join("out/outside")).unwrap();
-    let output = extract_fixture(include_bytes!("fixtures/existing-link-target.zip"), &root);
+    symlink(root, root.join("out/outside")).unwrap();
+    let output = extract_fixture(include_bytes!("fixtures/existing-link-target.zip"), root);
     assert!(!output.status.success());
     assert!(!root.join("out/link").exists());
-    fs::remove_dir_all(root).unwrap();
 }
 
 #[test]
 fn extracts_streamed_archives_with_data_descriptors() {
-    let root = temp_directory();
-    let output = extract_fixture(include_bytes!("fixtures/descriptor.zip"), &root);
+    let dir = tempfile::tempdir().expect("create test directory");
+    let root = dir.path();
+    let output = extract_fixture(include_bytes!("fixtures/descriptor.zip"), root);
     assert!(
         output.status.success(),
         "{}",
@@ -254,13 +238,13 @@ fn extracts_streamed_archives_with_data_descriptors() {
         fs::read(root.join("out/streamed.txt")).unwrap(),
         b"streamed data".repeat(100)
     );
-    fs::remove_dir_all(root).unwrap();
 }
 
 #[cfg(unix)]
 #[test]
 fn interprets_dos_timestamps_in_the_local_timezone() {
-    let root = temp_directory();
+    let dir = tempfile::tempdir().expect("create test directory");
+    let root = dir.path();
     let archive = root.join("dos.zip");
     fs::write(&archive, include_bytes!("fixtures/dos.zip")).unwrap();
     let output = Command::new(env!("CARGO_BIN_EXE_unzip"))
@@ -283,14 +267,14 @@ fn interprets_dos_timestamps_in_the_local_timezone() {
         time.duration_since(UNIX_EPOCH).unwrap().as_secs(),
         1582972496
     );
-    fs::remove_dir_all(root).unwrap();
 }
 
 #[cfg(unix)]
 #[test]
 fn restores_dos_timestamps_across_daylight_saving_transitions() {
     for (month, day, expected) in [(3u16, 29u16, None), (10, 25, Some(1_603_585_800))] {
-        let root = temp_directory();
+        let dir = tempfile::tempdir().expect("create test directory");
+        let root = dir.path();
         let archive = root.join("dos.zip");
         let mut bytes = *include_bytes!("fixtures/dos.zip");
         let time = ((2u16 << 11) | (30 << 5)).to_le_bytes();
@@ -327,6 +311,5 @@ fn restores_dos_timestamps_across_daylight_saving_transitions() {
         } else {
             assert!(modified >= before_extraction);
         }
-        fs::remove_dir_all(root).unwrap();
     }
 }

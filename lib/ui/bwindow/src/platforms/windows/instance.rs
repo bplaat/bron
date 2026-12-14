@@ -416,15 +416,11 @@ mod tests {
     const CHILD: &str = "BWINDOW_INSTANCE_TEST";
     const ENTRY: &str = "platforms::windows::instance::tests::instance_child";
 
-    fn directory() -> PathBuf {
-        let unique = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .expect("clock")
-            .as_nanos();
-        let path =
-            std::env::temp_dir().join(format!("bwindow-instance-{}-{unique}", std::process::id()));
-        std::fs::create_dir(&path).expect("test directory");
-        path
+    fn directory() -> tempfile::TempDir {
+        tempfile::Builder::new()
+            .prefix("bwindow-instance-")
+            .tempdir()
+            .expect("test directory")
     }
 
     fn child(root: &std::path::Path, role: &str) -> Child {
@@ -522,23 +518,25 @@ mod tests {
 
     #[test]
     fn concurrent_launches_are_acknowledged_before_the_ui_loop_starts() {
-        let root = directory();
-        let receiver = child(&root, "receiver");
+        let temporary = directory();
+        let root = temporary.path();
+        let receiver = child(root, "receiver");
         wait_file(&root.join("ready"));
-        let senders: Vec<_> = (0..4).map(|_| child(&root, "sender")).collect();
+        let senders: Vec<_> = (0..4).map(|_| child(root, "sender")).collect();
         for sender in senders {
             success(sender);
         }
         // All launchers have exited successfully while the owner still has no window.
         std::fs::write(root.join("run"), []).expect("start UI");
         success(receiver);
-        std::fs::remove_dir_all(root).expect("remove test data");
+        temporary.close().expect("remove test data");
     }
 
     #[test]
     fn a_crashed_owner_can_be_replaced_even_when_its_mutex_still_exists() {
-        let root = directory();
-        let mut receiver = child(&root, "receiver");
+        let temporary = directory();
+        let root = temporary.path();
+        let mut receiver = child(root, "receiver");
         wait_file(&root.join("ready"));
         let app_id = AppId {
             qualifier: "test".into(),
@@ -550,17 +548,18 @@ mod tests {
         receiver.kill().expect("terminate test owner");
         let _ = receiver.wait().expect("reap test owner");
         std::fs::remove_file(root.join("ready")).expect("remove old readiness");
-        let replacement = child(&root, "receiver");
+        let replacement = child(root, "receiver");
         wait_file(&root.join("ready"));
-        success(child(&root, "sender"));
+        success(child(root, "sender"));
         std::fs::write(root.join("run"), []).expect("start UI");
         success(replacement);
-        std::fs::remove_dir_all(root).expect("remove test data");
+        temporary.close().expect("remove test data");
     }
 
     #[test]
     fn a_completed_focus_request_is_not_queued_again() {
-        let root = directory();
+        let temporary = directory();
+        let root = temporary.path();
         let key = root.file_name().expect("name").to_str().expect("ASCII");
         let mut channel = Channel::open(key).expect("channel");
         channel.initialize().expect("initialize");
@@ -588,12 +587,13 @@ mod tests {
                 Ok(())
             })
             .expect("new request acknowledged");
-        std::fs::remove_dir(root).expect("remove test data");
+        temporary.close().expect("remove test data");
     }
 
     #[test]
     fn an_unresponsive_owner_times_out_instead_of_reporting_success() {
-        let root = directory();
+        let temporary = directory();
+        let root = temporary.path();
         let mut channel = Channel::open(root.file_name().expect("name").to_str().expect("ASCII"))
             .expect("channel");
         channel.initialize().expect("initialize");
@@ -601,25 +601,27 @@ mod tests {
             .redirect(Instant::now() + Duration::from_millis(50))
             .expect_err("must time out without listener");
         assert_eq!(error.kind(), io::ErrorKind::TimedOut);
-        std::fs::remove_dir(root).expect("remove test data");
+        temporary.close().expect("remove test data");
     }
 
     #[test]
     fn disabled_single_instance_mode_allows_independent_processes() {
-        let root = directory();
-        let first = child(&root, "independent");
+        let temporary = directory();
+        let root = temporary.path();
+        let first = child(root, "independent");
         wait_file(&root.join(format!("ready-{}", first.id())));
-        let second = child(&root, "independent");
+        let second = child(root, "independent");
         wait_file(&root.join(format!("ready-{}", second.id())));
         std::fs::write(root.join("run"), []).expect("release both processes");
         success(first);
         success(second);
-        std::fs::remove_dir_all(root).expect("remove test data");
+        temporary.close().expect("remove test data");
     }
 
     #[test]
     fn a_late_acknowledgment_cannot_complete_a_different_launch() {
-        let root = directory();
+        let temporary = directory();
+        let root = temporary.path();
         let key = root
             .file_name()
             .expect("name")
@@ -673,6 +675,6 @@ mod tests {
                 .expect("redirection")
         );
         worker.join().expect("sender thread");
-        std::fs::remove_dir(root).expect("remove test data");
+        temporary.close().expect("remove test data");
     }
 }

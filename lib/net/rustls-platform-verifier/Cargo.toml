@@ -26,3 +26,4 @@ windows-strings = "0.5.1"
 [dev-dependencies]
 rustls = { version = "0.23.48", default-features = false, features = ["std", "tls12"] }
 rustls-graviola = "0.4"
+tempfile = "3.27"

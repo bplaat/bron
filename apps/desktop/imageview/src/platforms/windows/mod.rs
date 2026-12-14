@@ -1264,14 +1264,8 @@ mod tests {
         );
 
         // Save starts its worker without losing the requested continuation or blocking XAML.
-        let unique = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap()
-            .as_nanos();
-        let path = std::env::temp_dir().join(format!(
-            "imageview-alert-{}-{unique}.png",
-            std::process::id()
-        ));
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("alert.png");
         app.open_window(
             path.clone(),
             None,
@@ -1291,7 +1285,6 @@ mod tests {
             layout_frames();
         }
         let saved = std::fs::read(&path).expect("Save must write the edited image");
-        std::fs::remove_file(&path).unwrap();
         assert_eq!(
             imageview_core::decode_media(&saved).unwrap().size(),
             (1.0, 2.0)

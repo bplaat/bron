@@ -159,29 +159,18 @@ fn replace(source: &Path, destination: &Path) -> io::Result<()> {
 mod tests {
     use super::*;
 
-    struct TestStore(Store);
-
-    impl TestStore {
-        fn new() -> Self {
-            let sequence = NEXT_FILE.fetch_add(1, Ordering::Relaxed);
-            let directory =
-                std::env::temp_dir().join(format!("preferences-{}-{sequence}", std::process::id()));
-            Self(Store {
-                path: directory.join("preferences.json"),
-            })
-        }
-    }
-
-    impl Drop for TestStore {
-        fn drop(&mut self) {
-            let _ = fs::remove_dir_all(self.0.path.parent().expect("parent"));
-        }
+    fn test_store() -> (Store, tempfile::TempDir) {
+        let directory = tempfile::tempdir().expect("test directory");
+        let store = Store {
+            path: directory.path().join("preferences.json"),
+        };
+        (store, directory)
     }
 
     #[test]
     fn round_trip_and_reopen() {
-        let test = TestStore::new();
-        assert_eq!(test.0.get("missing").expect("get"), None);
+        let (test, _directory) = test_store();
+        assert_eq!(test.get("missing").expect("get"), None);
         for value in [
             Value::Bool(true),
             Value::Integer(i64::MIN),
@@ -193,35 +182,34 @@ mod tests {
             Value::String("caf\u{e9}\0\u{1f980}".into()),
             Value::String(String::new()),
         ] {
-            test.0.set("key", value.clone()).expect("set");
+            test.set("key", value.clone()).expect("set");
             let reopened = Store {
-                path: test.0.path.clone(),
+                path: test.path.clone(),
             };
             assert_eq!(reopened.get("key").expect("get"), Some(value));
         }
-        test.0.remove("key").expect("remove");
-        test.0.remove("missing").expect("remove missing");
-        assert_eq!(test.0.get("key").expect("get"), None);
+        test.remove("key").expect("remove");
+        test.remove("missing").expect("remove missing");
+        assert_eq!(test.get("key").expect("get"), None);
     }
 
     #[test]
     fn preserves_changes_from_other_handles() {
-        let test = TestStore::new();
+        let (test, _directory) = test_store();
         let other = Store {
-            path: test.0.path.clone(),
+            path: test.path.clone(),
         };
-        test.0.set("first", Value::Bool(true)).expect("set");
+        test.set("first", Value::Bool(true)).expect("set");
         other.set("second", Value::Integer(42)).expect("set");
-        assert_eq!(test.0.get("second").expect("get"), Some(Value::Integer(42)));
+        assert_eq!(test.get("second").expect("get"), Some(Value::Integer(42)));
         assert_eq!(other.get("first").expect("get"), Some(Value::Bool(true)));
     }
 
     #[test]
     fn creates_nested_directories_and_replaces_existing_preferences() {
-        let test = TestStore::new();
+        let (test, _directory) = test_store();
         let store = Store {
             path: test
-                .0
                 .path
                 .parent()
                 .expect("parent")
@@ -242,23 +230,23 @@ mod tests {
 
     #[test]
     fn corrupt_file_is_not_overwritten() {
-        let test = TestStore::new();
-        fs::create_dir_all(test.0.path.parent().expect("parent")).expect("mkdir");
+        let (test, _directory) = test_store();
+        fs::create_dir_all(test.path.parent().expect("parent")).expect("mkdir");
         for bytes in [b"broken".as_slice(), b"[]", b"null"] {
-            fs::write(&test.0.path, bytes).expect("write");
-            assert!(test.0.get("key").is_err());
-            assert!(test.0.set("key", Value::Bool(true)).is_err());
-            assert_eq!(fs::read(&test.0.path).expect("read"), bytes);
+            fs::write(&test.path, bytes).expect("write");
+            assert!(test.get("key").is_err());
+            assert!(test.set("key", Value::Bool(true)).is_err());
+            assert_eq!(fs::read(&test.path).expect("read"), bytes);
         }
     }
 
     #[test]
     fn rejects_non_finite_floats() {
-        let test = TestStore::new();
+        let (test, _directory) = test_store();
         for number in [f32::NAN, f32::INFINITY, f32::NEG_INFINITY] {
-            assert!(test.0.set("key", Value::Float(number)).is_err());
+            assert!(test.set("key", Value::Float(number)).is_err());
         }
-        assert!(!test.0.path.exists());
+        assert!(!test.path.exists());
     }
 
     #[test]

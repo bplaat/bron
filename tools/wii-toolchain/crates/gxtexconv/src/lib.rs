@@ -459,9 +459,8 @@ mod tests {
 
     #[test]
     fn rejects_unaligned_cmpr_size() {
-        let directory = std::env::temp_dir().join(format!("gxtexconv-test-{}", std::process::id()));
-        fs::create_dir_all(&directory).expect("create test directory");
-        let image = directory.join("small.qoi");
+        let directory = tempfile::tempdir().expect("create test directory");
+        let image = directory.path().join("small.qoi");
         // A 4x4 QOI image of one color, CMPR needs a multiple of 8
         let mut qoi = b"qoif\0\0\0\x04\0\0\0\x04\x04\0".to_vec();
         qoi.extend([0xfe, 10, 20, 30, 0xc0 | 14]);
@@ -469,7 +468,6 @@ mod tests {
         fs::write(&image, qoi).expect("write image");
         assert!(Texture::load(&image, Format::Rgba8).is_ok());
         assert!(Texture::load(&image, Format::Cmpr).is_err());
-        fs::remove_dir_all(&directory).expect("remove test directory");
     }
 
     #[test]
@@ -503,14 +501,13 @@ mod tests {
 
     #[test]
     fn script_lods_match_devkitpro() {
-        let directory = std::env::temp_dir().join(format!("gxtexconv-lod-{}", std::process::id()));
-        fs::create_dir_all(&directory).expect("create test directory");
+        let directory = tempfile::tempdir().expect("create test directory");
         fs::copy(
             Path::new(FIXTURES).join("texture.png"),
-            directory.join("texture.png"),
+            directory.path().join("texture.png"),
         )
         .expect("copy texture");
-        let script = directory.join("textures.scf");
+        let script = directory.path().join("textures.scf");
         let convert = |options: &str| {
             fs::write(
                 &script,
@@ -555,6 +552,5 @@ mod tests {
         ] {
             assert!(convert(options).is_err(), "{options}");
         }
-        fs::remove_dir_all(&directory).expect("remove test directory");
     }
 }

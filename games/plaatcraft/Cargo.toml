@@ -70,6 +70,7 @@ image = { path = "../../lib/graphics/image", default-features = false, features 
 [dev-dependencies]
 criterion = "0.8"
 image = { path = "../../lib/graphics/image", default-features = false, features = ["png"] }
+tempfile = "3.27"
 
 [[bench]]
 name = "world"

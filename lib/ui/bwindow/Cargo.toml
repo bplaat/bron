@@ -62,3 +62,6 @@ web-sys = { version = "0.3.107", features = [
 
 [build-dependencies]
 build-utils = { path = "../../build/build-utils" }
+
+[target.'cfg(windows)'.dev-dependencies]
+tempfile = "3.27"

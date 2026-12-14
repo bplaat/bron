@@ -37,6 +37,7 @@ uuid = { version = "1.29", optional = true }
 anyhow = "1.0"
 jiff = { version = "1.1", default-features = false, features = ["std"] }
 libfuzzer-sys = "0.4"
+tempfile = "3.27"
 uuid = { version = "1.29", features = ["v7"] }
 
 [[example]]

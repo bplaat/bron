@@ -7,18 +7,10 @@
 #![allow(missing_docs)]
 
 use std::hint::black_box;
-use std::path::PathBuf;
+use std::io::Write;
 
 use criterion::{Criterion, Throughput, criterion_group, criterion_main};
 use image::{Bitmap, Compression, EncodeOptions};
-
-struct Fixture(PathBuf);
-
-impl Drop for Fixture {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_file(&self.0);
-    }
-}
 
 fn textures(c: &mut Criterion) {
     let mut group = c.benchmark_group("texture_conversion");
@@ -39,12 +31,8 @@ fn textures(c: &mut Criterion) {
             },
         )
         .expect("BMP fixture");
-        let path = std::env::temp_dir().join(format!(
-            "bron-gx-texture-bench-{}-{size}.bmp",
-            std::process::id()
-        ));
-        let fixture = Fixture(path);
-        std::fs::write(&fixture.0, bytes).expect("write fixture");
+        let mut fixture = tempfile::NamedTempFile::with_suffix(".bmp").expect("create fixture");
+        fixture.write_all(&bytes).expect("write fixture");
         group.throughput(Throughput::Elements(u64::from(size) * u64::from(size)));
         for format in [
             gxtexconv::Format::Rgba8,
@@ -54,7 +42,7 @@ fn textures(c: &mut Criterion) {
             group.bench_function(&format!("gx_{format:?}_mipmaps/{size}"), |b| {
                 b.iter(|| {
                     black_box(
-                        gxtexconv::Texture::load_mipmapped(black_box(&fixture.0), format)
+                        gxtexconv::Texture::load_mipmapped(black_box(fixture.path()), format)
                             .expect("GX texture"),
                     )
                 });
