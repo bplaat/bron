@@ -251,7 +251,9 @@ impl HString {
         assert_eq!(text.last(), Some(&0));
         let mut string = null_mut();
         // SAFETY: The string is copied, an empty one is the null string.
-        unsafe { WindowsCreateString(text.as_ptr(), (text.len() - 1) as u32, &mut string) };
+        let result =
+            unsafe { WindowsCreateString(text.as_ptr(), (text.len() - 1) as u32, &mut string) };
+        assert!(result >= 0, "cannot create a WinRT string: {result:#010x}");
         Self(string)
     }
 
