@@ -124,6 +124,8 @@ impl PlatformWebview {
                 install_file_drop_targets(hwnd, data.attachment.event_sender(), &data.drop_targets);
             }
         }
+        // MiniBlink has no background color and renders a transparent child window black,
+        // so the page paints its own background instead of following the window.
         let weak = Rc::downgrade(data);
         data.attachment.on_scale_factor_changed(move |scale| {
             if let Some(data) = weak.upgrade()

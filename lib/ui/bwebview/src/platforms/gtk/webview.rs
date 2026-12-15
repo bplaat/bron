@@ -21,7 +21,6 @@ pub(super) struct WebviewData {
     trusted_url: TrustedUrl,
     handler: RefCell<Option<crate::EventHandler>>,
     manager: Cell<*mut WebKitUserContentManager>,
-    pub(super) window: *mut GtkWindow,
     #[cfg(feature = "file_drop")]
     pub(super) file_drop: RefCell<FileDropState>,
     pub(super) webview: Cell<*mut WebKitWebView>,
@@ -89,17 +88,11 @@ unsafe fn install_edit_actions(view: *mut WebKitWebView) {
 
 impl PlatformWebview {
     pub(crate) fn new(attachment: bwindow::WindowAttachment) -> Self {
-        let Some(bwindow::NativeWindowHandle::Gtk(window)) =
-            (unsafe { attachment.window_handle() })
-        else {
-            panic!("invalid native window handle");
-        };
         PlatformWebview(Rc::new(WebviewData {
             closed: Cell::new(false),
             trusted_url: TrustedUrl::default(),
             handler: RefCell::new(None),
             manager: Cell::new(null_mut()),
-            window: window.cast(),
             #[cfg(feature = "file_drop")]
             file_drop: RefCell::new(FileDropState::default()),
             webview: Cell::new(null_mut()),
@@ -119,7 +112,6 @@ impl PlatformWebview {
             }
         });
         let is_wayland = unsafe { gdk_display_is_wayland(gdk_display_get_default()) };
-        let window = data.window;
 
         // Create webview web context
         let web_context = unsafe { webkit_web_context_get_default() };
@@ -185,7 +177,6 @@ impl PlatformWebview {
                 user_content_manager,
                 null::<c_void>(),
             ) as *mut WebKitWebView;
-            gtk_container_add(window as *mut GtkWidget, webview as *mut GtkWidget);
             #[cfg(feature = "custom_protocol")]
             for custom_protocol in builder.custom_protocols {
                 extern "C" fn custom_protocol_destroy(data: *mut c_void) {
@@ -273,10 +264,12 @@ impl PlatformWebview {
         unsafe { install_edit_actions(webview) };
         unsafe { g_object_ref(webview.cast()) };
 
-        // Show the native window but keep partial WebKit paints hidden
+        // The window fills itself with the webview, which stays hidden until the page loaded
+        // so partial WebKit paints never show.
         unsafe {
-            gtk_widget_show_all(data.window as *mut GtkWidget);
-            gtk_widget_hide(data.webview.get() as *mut GtkWidget);
+            data.attachment
+                .set_native_view(bwindow::NativeViewHandle::Gtk(webview.cast()));
+            gtk_widget_hide(webview as *mut GtkWidget);
         }
     }
 }
