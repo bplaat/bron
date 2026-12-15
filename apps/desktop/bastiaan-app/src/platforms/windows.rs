@@ -31,7 +31,6 @@ type WPARAM = usize;
 type LPARAM = isize;
 type LRESULT = isize;
 
-const REPAINT_TIMER: usize = 1;
 const WS_CHILD: u32 = 0x4000_0000;
 const WS_VISIBLE: u32 = 0x1000_0000;
 const WS_CLIPSIBLINGS: u32 = 0x0400_0000;
@@ -43,7 +42,6 @@ const WM_ERASEBKGND: u32 = 0x0014;
 const WM_SETCURSOR: u32 = 0x0020;
 const WM_NCDESTROY: u32 = 0x0082;
 const WM_KEYDOWN: u32 = 0x0100;
-const WM_TIMER: u32 = 0x0113;
 const WM_VSCROLL: u32 = 0x0115;
 const WM_MOUSEMOVE: u32 = 0x0200;
 const WM_LBUTTONDOWN: u32 = 0x0201;
@@ -166,8 +164,6 @@ unsafe extern "system" {
     fn ValidateRect(hwnd: HWND, rect: *const RECT) -> i32;
     fn SetScrollInfo(hwnd: HWND, bar: i32, info: *const SCROLLINFO, redraw: i32) -> i32;
     fn GetScrollInfo(hwnd: HWND, bar: i32, info: *mut SCROLLINFO) -> i32;
-    fn SetTimer(hwnd: HWND, id: usize, elapse: u32, function: *const c_void) -> usize;
-    fn KillTimer(hwnd: HWND, id: usize) -> i32;
     fn TrackMouseEvent(event: *mut TRACKMOUSEEVENT) -> i32;
     fn SetFocus(hwnd: HWND) -> HWND;
     fn SetCapture(hwnd: HWND) -> HWND;
@@ -419,7 +415,7 @@ impl State {
         true
     }
 
-    // Paints through the window's RedrawRequested, or later when the event loop is busy.
+    // Paints through the window's RedrawRequested, or at the next frame when the loop is busy.
     fn paint(&self) {
         let hwnd = self.hwnd.get();
         // SAFETY: Validate this paint before application code can invalidate the next frame.
@@ -428,8 +424,7 @@ impl State {
         let finish = || self.painting.set(previous);
         if !self.attachment.event_sender().redraw(finish) {
             finish();
-            // SAFETY: No application callback ran, so the window is still alive.
-            unsafe { SetTimer(hwnd, REPAINT_TIMER, 16, null()) };
+            self.attachment.request_animation_frame();
         }
     }
 
@@ -476,11 +471,6 @@ unsafe extern "system" fn window_proc(
     match message {
         WM_PAINT => state.paint(),
         WM_ERASEBKGND => return 1,
-        WM_TIMER if wparam == REPAINT_TIMER => {
-            // SAFETY: The window is alive and owns its timer.
-            unsafe { KillTimer(hwnd, REPAINT_TIMER) };
-            state.redraw();
-        }
         WM_SIZE => {
             state.update_scroll_bar();
             state.redraw();

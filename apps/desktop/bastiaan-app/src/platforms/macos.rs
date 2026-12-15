@@ -140,8 +140,7 @@ define_class!(
             Bool::YES
         }
 
-        // Draws through the window's RedrawRequested, or again later when the event loop is
-        // busy.
+        // Draws through the window's RedrawRequested, or at the next frame when the loop is busy.
         #[unsafe(method(drawRect:))]
         fn _draw_rect(&self, _: Rect) {
             // SAFETY: AppKit has a current graphics context while a view draws.
@@ -153,14 +152,7 @@ define_class!(
             let finish = || self.ivars().context.set(previous);
             if !self.ivars().sender.redraw(finish) {
                 finish();
-                // SAFETY: The view is alive and implements `redraw`.
-                unsafe {
-                    let _: () = msg_send![self,
-                        performSelector: sel!(redraw),
-                        withObject: null_mut::<Object>(),
-                        afterDelay: 1.0 / 60.0
-                    ];
-                }
+                self.ivars().sender.request_animation_frame();
             }
         }
 
