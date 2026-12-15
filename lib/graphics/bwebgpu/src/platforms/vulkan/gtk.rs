@@ -10,6 +10,7 @@ use std::cell::{Cell, RefCell};
 use std::ffi::{c_ulong, c_void};
 use std::ptr;
 use std::rc::Rc;
+use std::sync::OnceLock;
 
 use super::surface::{SurfaceOwner, Swapchain};
 use super::*;
@@ -29,6 +30,41 @@ pub(crate) enum PlatformWindow {
         display: *mut c_void,
         surface: *mut c_void,
     },
+}
+
+const WL_SURFACE_COMMIT: u32 = 6;
+const WL_SURFACE_SET_BUFFER_SCALE: u32 = 8;
+
+type GetVersion = unsafe extern "C" fn(*mut c_void) -> u32;
+type Marshal = unsafe extern "C" fn(*mut c_void, u32, ...);
+
+struct Wayland {
+    get_version: GetVersion,
+    marshal: Marshal,
+}
+
+/// libwayland-client is GDK's, so its functions are looked up in the process.
+fn wayland() -> Option<&'static Wayland> {
+    static WAYLAND: OnceLock<Option<Wayland>> = OnceLock::new();
+    WAYLAND
+        .get_or_init(|| unsafe {
+            let process = dlopen(ptr::null(), 2);
+            let get_version = dlsym(process, c"wl_proxy_get_version".as_ptr());
+            let marshal = dlsym(process, c"wl_proxy_marshal".as_ptr());
+            dlclose(process);
+            (!get_version.is_null() && !marshal.is_null()).then(|| Wayland {
+                get_version: std::mem::transmute::<*mut c_void, GetVersion>(get_version),
+                marshal: std::mem::transmute::<*mut c_void, Marshal>(marshal),
+            })
+        })
+        .as_ref()
+}
+
+/// Apply the pending state of a Wayland surface.
+pub(super) fn commit_surface(surface: *mut c_void) {
+    if let Some(wayland) = wayland() {
+        unsafe { (wayland.marshal)(surface, WL_SURFACE_COMMIT) };
+    }
 }
 
 pub(super) fn platform_window(handle: bwindow::NativeWindowHandle) -> Result<PlatformWindow> {
@@ -246,6 +282,9 @@ impl Window {
                 PlatformWindow::Wayland { surface, .. } => Some(surface),
                 PlatformWindow::Xlib { .. } => None,
             };
+            if let Some(surface) = wl_surface {
+                content.share_frames(gtk_widget_get_window(parent), surface);
+            }
             let wayland = wl_surface.is_some();
             let redraw = Rc::new(Repaint {
                 sender,
@@ -316,22 +355,13 @@ impl Window {
         } else {
             1
         };
-        // libwayland-client is GDK's, so its functions are looked up in the process.
-        type GetVersion = unsafe extern "C" fn(*mut c_void) -> u32;
-        type Marshal = unsafe extern "C" fn(*mut c_void, u32, ...);
+        let Some(wayland) = wayland() else {
+            return;
+        };
         unsafe {
-            let process = dlopen(ptr::null(), 2);
-            let get_version = dlsym(process, c"wl_proxy_get_version".as_ptr());
-            let marshal = dlsym(process, c"wl_proxy_marshal".as_ptr());
-            dlclose(process);
-            if get_version.is_null() || marshal.is_null() {
-                return;
-            }
-            let get_version = std::mem::transmute::<*mut c_void, GetVersion>(get_version);
-            let marshal = std::mem::transmute::<*mut c_void, Marshal>(marshal);
             // wl_surface.set_buffer_scale exists since version 3.
-            if get_version(surface) >= 3 {
-                marshal(surface, 8, scale);
+            if (wayland.get_version)(surface) >= 3 {
+                (wayland.marshal)(surface, WL_SURFACE_SET_BUFFER_SCALE, scale);
             }
         }
     }

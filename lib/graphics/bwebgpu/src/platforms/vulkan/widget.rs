@@ -16,6 +16,8 @@ use super::headers::*;
 pub(super) struct Widget {
     pub(super) handle: OwnedObject<c_void>,
     pub(super) lost: Cell<bool>,
+    // The toplevel window whose frame callbacks the Wayland surface also delivers.
+    frames: Cell<Option<(*mut c_void, *mut c_void)>>,
 }
 
 impl Widget {
@@ -24,6 +26,7 @@ impl Widget {
             let widget = Rc::new(Self {
                 handle: OwnedObject::retain(area).expect("live content area"),
                 lost: Cell::new(false),
+                frames: Cell::new(None),
             });
             let data = Rc::as_ptr(&widget).cast();
             g_signal_connect_data(
@@ -53,10 +56,47 @@ impl Widget {
             widget
         }
     }
+
+    /// GTK draws and lays out the toplevel only after the compositor sends its frame
+    /// callback, which a compositor that skips hidden surfaces never sends while this
+    /// opaque subsurface covers the whole window. Let the subsurface deliver it as well.
+    pub(super) fn share_frames(&self, window: *mut c_void, surface: *mut c_void) {
+        unsafe {
+            gdk_wayland_window_add_frame_callback_surface(window, surface);
+            g_signal_connect_data(
+                gdk_window_get_frame_clock(window),
+                c"after-paint".as_ptr(),
+                commit_frames as *const c_void,
+                ptr::from_ref(self).cast(),
+                ptr::null(),
+                G_CONNECT_AFTER,
+            );
+        }
+        self.frames.set(Some((window, surface)));
+    }
+
+    /// GDK destroys the surface when it hides the window, so stop sharing before that.
+    fn unshare_frames(&self) {
+        if let Some((window, surface)) = self.frames.take() {
+            unsafe {
+                gdk_wayland_window_remove_frame_callback_surface(window, surface);
+                g_signal_handlers_disconnect_matched(
+                    gdk_window_get_frame_clock(window),
+                    G_SIGNAL_MATCH_DATA,
+                    0,
+                    0,
+                    ptr::null_mut(),
+                    ptr::null_mut(),
+                    ptr::from_ref(self) as *mut c_void,
+                );
+            }
+        }
+    }
 }
 
 impl Drop for Widget {
     fn drop(&mut self) {
+        self.unshare_frames();
         unsafe {
             g_signal_handlers_disconnect_matched(
                 self.handle.as_ptr(),
@@ -112,7 +152,17 @@ extern "C" fn realize(widget: *mut c_void, _: *const Widget) {
 extern "C" fn unmap(_: *mut c_void, pointer: *const Widget) {
     // GDK destroys the wl_surface when hiding a Wayland window. A later map
     // creates a new handle; the existing Vulkan surface cannot be reused.
-    unsafe { &*pointer }.lost.set(true);
+    let widget = unsafe { &*pointer };
+    widget.unshare_frames();
+    widget.lost.set(true);
+}
+
+extern "C" fn commit_frames(_: *mut c_void, pointer: *const Widget) {
+    // GDK asks the subsurface for a frame callback when it commits the window, commit
+    // it so the request does not wait for the next present.
+    if let Some((_, surface)) = unsafe { &*pointer }.frames.get() {
+        super::gtk::commit_surface(surface);
+    }
 }
 
 // MARK: Tests

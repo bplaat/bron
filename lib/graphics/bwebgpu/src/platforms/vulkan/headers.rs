@@ -1884,6 +1884,15 @@ unsafe extern "C" {
     pub(super) fn gdk_x11_window_get_xid(window: *mut c_void) -> c_ulong;
     pub(super) fn gdk_wayland_display_get_wl_display(display: *mut c_void) -> *mut c_void;
     pub(super) fn gdk_wayland_window_get_wl_surface(window: *mut c_void) -> *mut c_void;
+    pub(super) fn gdk_wayland_window_add_frame_callback_surface(
+        window: *mut c_void,
+        surface: *mut c_void,
+    );
+    pub(super) fn gdk_wayland_window_remove_frame_callback_surface(
+        window: *mut c_void,
+        surface: *mut c_void,
+    );
+    pub(super) fn gdk_window_get_frame_clock(window: *mut c_void) -> *mut c_void;
 }
 
 pub(super) type GetProc = unsafe extern "system" fn(Instance, *const c_char) -> *const c_void;
