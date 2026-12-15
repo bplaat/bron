@@ -265,7 +265,6 @@ impl crate::WindowInterface for PlatformWindow {
     }
 
     fn set_background_color(&mut self, color: u32) {
-        self.host.set_background(color);
         set_system_bar_appearance(color, self.system_bar_icons);
         if !self.host.draws_content() {
             paint_background(&self.host);

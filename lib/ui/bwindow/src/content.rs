@@ -84,6 +84,7 @@ pub enum CursorIcon {
     Progress,
 }
 
+type BackgroundHandler = Rc<dyn Fn(u32)>;
 type ResizeHandler = Rc<dyn Fn(u32, u32)>;
 type ScaleHandler = Rc<dyn Fn(f32)>;
 type CloseHandler = Box<dyn FnOnce()>;
@@ -105,6 +106,7 @@ pub(crate) struct ContentHost {
     ready_handler: RefCell<Option<CloseHandler>>,
     closed: Cell<bool>,
     background: Cell<Option<u32>>,
+    background_handler: RefCell<Option<BackgroundHandler>>,
     theme: Cell<Option<crate::Theme>>,
     allow_file_drop: bool,
     // The physical size of the canvas, which the page lays out.
@@ -140,6 +142,7 @@ impl ContentHost {
             ready_handler: RefCell::new(None),
             closed: Cell::new(false),
             background: Cell::new(background),
+            background_handler: RefCell::new(None),
             theme: Cell::new(None),
             allow_file_drop,
             #[cfg(target_family = "wasm")]
@@ -251,7 +254,12 @@ impl ContentHost {
     }
 
     pub(crate) fn set_background(&self, color: u32) {
-        self.background.set(Some(color));
+        if self.background.replace(Some(color)) != Some(color) {
+            let handler = self.background_handler.borrow().clone();
+            if let Some(handler) = handler {
+                handler(color);
+            }
+        }
     }
 
     /// The configured background color.
@@ -347,6 +355,8 @@ impl ContentHost {
             drop(paint);
         }
         self.animation_frame_pending.set(false);
+        let background = self.background_handler.borrow_mut().take();
+        drop(background);
         let resize = self.resize.borrow_mut().take();
         drop(resize);
         let scale = self.scale.borrow_mut().take();
@@ -579,6 +589,21 @@ impl WindowAttachment {
         } else {
             let previous = self.0.ready_handler.borrow_mut().replace(Box::new(handler));
             drop(previous);
+        }
+    }
+
+    /// Receive the configured RGB background, if any, and subsequent changes.
+    pub fn on_background_color(&self, handler: impl Fn(u32) + 'static) {
+        assert!(!self.is_closed(), "window is closed");
+        let handler: BackgroundHandler = Rc::new(handler);
+        let previous = self
+            .0
+            .background_handler
+            .borrow_mut()
+            .replace(handler.clone());
+        drop(previous);
+        if let Some(color) = self.background_color() {
+            handler(color);
         }
     }
 
@@ -867,6 +892,26 @@ mod tests {
                 drop(attachment);
             }
             host.ready();
+        }
+    }
+
+    #[test]
+    fn background_follows_window_until_detached() {
+        for initial in [None, Some(0x123456)] {
+            let host = ContentHost::new(WindowId::new(), initial, false);
+            let attachment = host.attach().expect("attachment");
+            let colors = Rc::new(RefCell::new(Vec::new()));
+            let output = colors.clone();
+            attachment.on_background_color(move |color| output.borrow_mut().push(color));
+            assert_eq!(colors.borrow().as_slice(), initial.as_slice());
+            host.set_background(0);
+            host.set_background(0);
+            drop(attachment);
+            host.set_background(0xffffff);
+            assert_eq!(
+                *colors.borrow(),
+                initial.into_iter().chain([0]).collect::<Vec<_>>()
+            );
         }
     }
 
