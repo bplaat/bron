@@ -377,7 +377,7 @@ impl View {
     /// Creates a view that shows the media zoomed to fit `frame`, or nothing while it loads.
     pub(super) fn new(frame: CGRect, media: Option<Media>) -> Retained<Self> {
         // SAFETY: All objects are valid AppKit instances, the view retains the layers and the
-        // scroll view above them as its subviews and observes its clip view until `stop`.
+        // scroll view above them and observes its clip view until `stop`.
         unsafe {
             let document: Allocated<Document> = msg_send![Document::class(), alloc];
             let document: Retained<Object> = msg_send![document, initWithFrame: frame];
@@ -410,7 +410,10 @@ impl View {
                 })),
                 initWithFrame: frame
             ];
-            let _: () = msg_send![&*view, addSubview: view.ivars().layers.host()];
+            let _: () = msg_send![&*view, setWantsLayer: Bool::YES];
+            let backing: *mut Object = msg_send![&*view, layer];
+            let _: () =
+                msg_send![backing, insertSublayer: &*view.ivars().layers.root, atIndex: 0u32];
             let _: () = msg_send![&*view, addSubview: &*view.ivars().scroll_view];
             register_dragged_types(Retained::as_ptr(&view) as *mut Object);
             let center: *mut Object = msg_send![class!(NSNotificationCenter), defaultCenter];

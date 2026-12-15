@@ -14,12 +14,12 @@ use std::ptr::{NonNull, null, null_mut};
 use std::sync::Arc;
 
 use bcanvas::{CanvasRenderingContext2d, NativeContext, OffscreenCanvas};
-use imageview_core::macos::{NS_VIEW_HEIGHT_SIZABLE, NS_VIEW_WIDTH_SIZABLE};
+use imageview_core::macos::{CA_LAYER_HEIGHT_SIZABLE, CA_LAYER_WIDTH_SIZABLE};
 use imageview_core::{CheckerTiles, Media, Raster};
-use objc2::rc::{Allocated, Retained};
+use objc2::rc::Retained;
 use objc2::runtime::{AnyObject as Object, Bool};
-use objc2::{class, define_class, msg_send};
-use objc2_core_foundation::{CGPoint, CGRect, CGSize};
+use objc2::{class, msg_send};
+use objc2_core_foundation::{CGRect, CGSize};
 
 use super::headers::*;
 use super::view::rect;
@@ -29,23 +29,9 @@ use crate::viewport::Viewport;
 // only drawn where it is visible.
 const MAX_BITMAP: f64 = 8192.0;
 
-define_class!(
-    // Hosts the layers, leaving all events to the view below it.
-    #[unsafe(super(NSView))]
-    #[name = "ImageViewLayerHost"]
-    struct Host;
-
-    impl Host {
-        #[unsafe(method(hitTest:))]
-        const fn _hit_test(&self, _: CGPoint) -> *mut Object {
-            null_mut()
-        }
-    }
-);
-
-/// A view hosting the layers that show the viewport.
+/// The viewport layers, drawn underneath the native scroll view.
 pub(super) struct Layers {
-    host: Retained<Object>,
+    pub(super) root: Retained<Object>,
     checkerboard: Retained<Object>,
     media: Retained<Object>,
     // The crop rectangle or selection.
@@ -73,13 +59,15 @@ struct Drawing {
 }
 
 impl Layers {
-    /// Creates the host view and its layers, with a top left origin.
+    /// Creates the layers with a top left origin.
     pub(super) fn new(frame: CGRect) -> Self {
-        // SAFETY: All objects are valid instances, the host view retains its root layer, which
-        // retains its sublayers.
+        // SAFETY: The root retains the layers and its frame follows the viewport.
         unsafe {
             let root: Retained<Object> = msg_send![class!(CALayer), new];
-            let _: () = msg_send![&*root, setGeometryFlipped: Bool::YES];
+            let _: () = msg_send![&*root, setFrame: frame];
+            let _: () = msg_send![&*root,
+                setAutoresizingMask: CA_LAYER_WIDTH_SIZABLE | CA_LAYER_HEIGHT_SIZABLE
+            ];
             let sublayer = || -> Retained<Object> {
                 let layer: Retained<Object> = msg_send![class!(CALayer), new];
                 let _: () = msg_send![&*root, addSublayer: &*layer];
@@ -90,16 +78,8 @@ impl Layers {
             let marks = sublayer();
             let _: () = msg_send![&*checkerboard, setMagnificationFilter: kCAFilterNearest];
             let _: () = msg_send![&*media, setMinificationFilter: kCAFilterTrilinear];
-            let host: Allocated<Host> = msg_send![Host::class(), alloc];
-            let host: Retained<Object> = msg_send![host, initWithFrame: frame];
-            let _: () = msg_send![&*host,
-                setAutoresizingMask: NS_VIEW_WIDTH_SIZABLE | NS_VIEW_HEIGHT_SIZABLE
-            ];
-            // Setting the layer before wanting one makes the view host it.
-            let _: () = msg_send![&*host, setLayer: &*root];
-            let _: () = msg_send![&*host, setWantsLayer: Bool::YES];
             Self {
-                host,
+                root,
                 checkerboard,
                 media,
                 #[cfg(feature = "edit")]
@@ -107,11 +87,6 @@ impl Layers {
                 state: RefCell::default(),
             }
         }
-    }
-
-    /// The view hosting the layers.
-    pub(super) fn host(&self) -> &Object {
-        &self.host
     }
 
     /// Shows the viewport in an area of a size at a display scale. A vector is drawn again
@@ -442,8 +417,7 @@ mod tests {
                 CG_BITMAP_PREMULTIPLIED_BGRA,
             );
             CGColorSpaceRelease(space);
-            let root: *mut Object = msg_send![layers.host(), layer];
-            let _: () = msg_send![root, renderInContext: context];
+            let _: () = msg_send![&*layers.root, renderInContext: context];
             let pixels =
                 std::slice::from_raw_parts(CGBitmapContextGetData(context), width * height * 4)
                     .to_vec();

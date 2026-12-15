@@ -21,7 +21,10 @@ use objc2::{Message, class, msg_send};
 use objc2_core_foundation::{CGRect, CGSize, cfstr};
 
 use self::headers::*;
-pub use self::headers::{NS_VIEW_HEIGHT_SIZABLE, NS_VIEW_WIDTH_SIZABLE, ns_string};
+pub use self::headers::{
+    CA_LAYER_HEIGHT_SIZABLE, CA_LAYER_WIDTH_SIZABLE, NS_VIEW_HEIGHT_SIZABLE, NS_VIEW_WIDTH_SIZABLE,
+    ns_string,
+};
 pub use self::media_view::create_media_view;
 use crate::{Media, decode_media};
 

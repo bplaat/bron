@@ -19,6 +19,10 @@ pub(crate) const QOS_CLASS_USER_INITIATED: isize = 0x19;
 pub const NS_VIEW_WIDTH_SIZABLE: u64 = 2;
 /// The autoresizing mask bit that keeps a view as tall as its superview.
 pub const NS_VIEW_HEIGHT_SIZABLE: u64 = 16;
+/// The autoresizing mask bit that keeps a layer as wide as its superlayer.
+pub const CA_LAYER_WIDTH_SIZABLE: u32 = 2;
+/// The autoresizing mask bit that keeps a layer as tall as its superlayer.
+pub const CA_LAYER_HEIGHT_SIZABLE: u32 = 16;
 
 #[link(name = "Cocoa", kind = "framework")]
 unsafe extern "C" {}
