@@ -13,13 +13,9 @@ use std::ptr::null_mut;
 use std::rc::Rc;
 
 use bcanvas::{CanvasRenderingContext2d, NativeContext};
-use bwindow::{
-    LogicalPoint, Modifiers, MouseButton, MouseEvent, NativeViewHandle, Window, WindowAttachment,
-    WindowEvent, WindowEventSender,
-};
+use bwindow::{NativeViewHandle, Window, WindowAttachment, WindowEvent, WindowEventSender};
 use glib_ffi::{
-    G_SIGNAL_MATCH_DATA, OwnedObject, g_object_ref, g_object_unref, g_signal_connect_data,
-    g_signal_handlers_disconnect_matched,
+    G_SIGNAL_MATCH_DATA, OwnedObject, g_signal_connect_data, g_signal_handlers_disconnect_matched,
 };
 
 use super::LINE;
@@ -57,12 +53,10 @@ unsafe extern "C" {
     fn gtk_adjustment_get_value(adjustment: *mut c_void) -> f64;
     fn gtk_adjustment_set_value(adjustment: *mut c_void, value: f64);
     fn gtk_adjustment_get_page_size(adjustment: *mut c_void) -> f64;
-    fn gdk_event_get_coords(event: *const c_void, x: *mut f64, y: *mut f64) -> i32;
     fn gdk_event_get_keyval(event: *const c_void, keyval: *mut u32) -> i32;
     fn gdk_window_get_display(window: *mut c_void) -> *mut c_void;
     fn gdk_window_set_cursor(window: *mut c_void, cursor: *mut c_void);
     fn gdk_cursor_new_from_name(display: *mut c_void, name: *const c_char) -> *mut c_void;
-    fn g_idle_add(function: extern "C" fn(*mut c_void) -> i32, data: *mut c_void) -> u32;
     fn cairo_save(cr: *mut c_void);
     fn cairo_restore(cr: *mut c_void);
     fn cairo_translate(cr: *mut c_void, x: f64, y: f64);
@@ -230,10 +224,10 @@ impl State {
         let area = self.area.as_ptr();
         let signals: [(*mut c_void, &CStr, *const c_void); 6] = [
             (area, c"draw", draw as *const c_void),
-            (area, c"motion-notify-event", motion as *const c_void),
-            (area, c"button-press-event", button as *const c_void),
-            (area, c"button-release-event", button as *const c_void),
-            (area, c"leave-notify-event", leave as *const c_void),
+            (area, c"motion-notify-event", pointer as *const c_void),
+            (area, c"button-press-event", pointer as *const c_void),
+            (area, c"button-release-event", pointer as *const c_void),
+            (area, c"leave-notify-event", pointer as *const c_void),
             (area, c"key-press-event", key_press as *const c_void),
         ];
         for (object, signal, handler) in signals {
@@ -268,17 +262,9 @@ impl State {
         // SAFETY: The drawing area is alive while the state is.
         unsafe { gtk_widget_queue_draw(self.area.as_ptr()) };
     }
-
-    // A point of the drawing area in the visible area.
-    fn position(&self, event: *const c_void) -> LogicalPoint {
-        let (mut x, mut y) = (0.0, 0.0);
-        // SAFETY: GTK passes a live pointer event.
-        unsafe { gdk_event_get_coords(event, &mut x, &mut y) };
-        LogicalPoint::new(x as f32, (y - self.scroll()) as f32)
-    }
 }
 
-// Draws through the window's RedrawRequested, or again when the event loop is idle.
+// Draws through the window's RedrawRequested, or at the next frame when the loop is busy.
 extern "C" fn draw(_: *mut c_void, cr: *mut c_void, pointer: *const State) -> i32 {
     // SAFETY: The view disconnects the signal before releasing its Rc. A redraw can drop it.
     let state = unsafe {
@@ -289,57 +275,33 @@ extern "C" fn draw(_: *mut c_void, cr: *mut c_void, pointer: *const State) -> i3
     let finish = || state.context.set(previous);
     if !state.sender.redraw(finish) {
         finish();
-        // SAFETY: The idle callback holds a reference to the drawing area.
-        unsafe { g_idle_add(redraw_later, g_object_ref(state.area.as_ptr())) };
+        state.sender.request_animation_frame();
     }
     1
-}
-
-extern "C" fn redraw_later(area: *mut c_void) -> i32 {
-    // SAFETY: The callback owns a reference to the drawing area.
-    unsafe {
-        gtk_widget_queue_draw(area);
-        g_object_unref(area);
-    }
-    0
 }
 
 extern "C" fn scrolled(_: *mut c_void, state: &State) {
     state.redraw();
 }
 
-extern "C" fn motion(_: *mut c_void, event: *const c_void, state: &State) -> i32 {
-    state.sender.send(WindowEvent::MouseMove {
-        position: state.position(event),
-        movement: LogicalPoint::new(0.0, 0.0),
-        modifiers: Modifiers::NONE,
-    });
-    0
-}
-
-// The event type is the first field of every GDK event: 4 is a press, 7 a release.
-extern "C" fn button(area: *mut c_void, event: *const c_void, state: &State) -> i32 {
-    let mouse_event = MouseEvent {
-        button: MouseButton::Left,
-        position: state.position(event),
-        modifiers: Modifiers::NONE,
+// Pointer input in the coordinates of the visible area, a press focuses the drawing area.
+extern "C" fn pointer(area: *mut c_void, event: *const c_void, state: &State) -> i32 {
+    // SAFETY: GTK passes a live event on the UI thread.
+    let Some(mut event) = (unsafe { bwindow::ffi::gtk_translate_event(event) }) else {
+        return 0;
     };
-    // SAFETY: GTK passes a live button event, which starts with its type.
-    let pressed = unsafe { *event.cast::<i32>() } == 4;
-    if pressed {
-        // SAFETY: The drawing area is alive.
-        unsafe { gtk_widget_grab_focus(area) };
+    let scroll = state.scroll() as f32;
+    match &mut event {
+        WindowEvent::MouseMove { position, .. } => position.y -= scroll,
+        WindowEvent::MouseDown(mouse) => {
+            mouse.position.y -= scroll;
+            // SAFETY: The drawing area is alive.
+            unsafe { gtk_widget_grab_focus(area) };
+        }
+        WindowEvent::MouseUp(mouse) => mouse.position.y -= scroll,
+        _ => {}
     }
-    state.sender.send(if pressed {
-        WindowEvent::MouseDown(mouse_event)
-    } else {
-        WindowEvent::MouseUp(mouse_event)
-    });
-    0
-}
-
-extern "C" fn leave(_: *mut c_void, _: *const c_void, state: &State) -> i32 {
-    state.sender.send(WindowEvent::MouseLeave);
+    state.sender.send(event);
     0
 }
 
