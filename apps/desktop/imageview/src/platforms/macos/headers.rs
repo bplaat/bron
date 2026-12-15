@@ -38,8 +38,10 @@ pub(crate) const NS_TEXT_ALIGNMENT_CENTER: isize = if cfg!(target_arch = "x86_64
 #[cfg(feature = "edit")]
 pub(crate) const NS_TEXT_ALIGNMENT_RIGHT: isize = if cfg!(target_arch = "x86_64") { 1 } else { 2 };
 pub(crate) const NS_USER_INTERFACE_LAYOUT_ORIENTATION_VERTICAL: isize = 1;
-// Flexible margins on all sides, which keep a view in the middle of its superview.
-pub(crate) const NS_VIEW_CENTERED: u64 = 1 | 4 | 8 | 32;
+pub(crate) const NS_VIEW_MIN_X_MARGIN: u64 = 1;
+pub(crate) const NS_VIEW_MAX_X_MARGIN: u64 = 4;
+pub(crate) const NS_VIEW_MIN_Y_MARGIN: u64 = 8;
+pub(crate) const NS_VIEW_MAX_Y_MARGIN: u64 = 32;
 pub(crate) const NS_WINDOW_COLLECTION_BEHAVIOR_FULL_SCREEN_PRIMARY: u64 = 1 << 7;
 pub(crate) const NS_WINDOW_OCCLUSION_STATE_VISIBLE: u64 = 1 << 1;
 pub(crate) const NS_WINDOW_STYLE_MASK_FULL_SIZE_CONTENT_VIEW: u64 = 1 << 15;
@@ -61,8 +63,9 @@ unsafe extern "C" {
     pub(crate) static kCAFilterTrilinear: *mut Object;
 }
 
-// Premultiplied alpha first in little endian 32-bit pixels, which is BGRA in memory.
-pub(crate) const CG_BITMAP_PREMULTIPLIED_BGRA: u32 = 2 | (2 << 12);
+// Premultiplied alpha first in little endian 32-bit pixels is BGRA in memory.
+pub(crate) const CG_IMAGE_ALPHA_PREMULTIPLIED_FIRST: u32 = 2;
+pub(crate) const CG_BITMAP_BYTE_ORDER_32_LITTLE: u32 = 2 << 12;
 
 #[link(name = "CoreGraphics", kind = "framework")]
 unsafe extern "C" {

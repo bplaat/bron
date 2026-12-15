@@ -23,8 +23,11 @@ use objc2::{Encode, Encoding, class, define_class, msg_send, sel};
 
 use super::LINE;
 
-// The tracking area reports moves and exits in the visible rect while the window is key.
-const TRACKING_OPTIONS: u64 = (1 << 0) | (1 << 1) | (1 << 5) | (1 << 9) | (1 << 10);
+const NS_TRACKING_MOUSE_ENTERED_AND_EXITED: u64 = 1 << 0;
+const NS_TRACKING_MOUSE_MOVED: u64 = 1 << 1;
+const NS_TRACKING_ACTIVE_IN_KEY_WINDOW: u64 = 1 << 5;
+const NS_TRACKING_IN_VISIBLE_RECT: u64 = 1 << 9;
+const NS_TRACKING_ENABLED_DURING_MOUSE_DRAG: u64 = 1 << 10;
 const NS_VIEW_WIDTH_SIZABLE: u64 = 2;
 const NS_VIEW_HEIGHT_SIZABLE: u64 = 16;
 const NS_SCROLL_ELASTICITY_NONE: i64 = 1;
@@ -371,7 +374,12 @@ impl ScrollView {
             let tracking: Allocated<Object> = msg_send![class!(NSTrackingArea), alloc];
             let tracking: Retained<Object> = msg_send![tracking,
                 initWithRect: frame,
-                options: TRACKING_OPTIONS,
+                // Moves and exits in the visible rect while the window is key.
+                options: NS_TRACKING_MOUSE_ENTERED_AND_EXITED
+                    | NS_TRACKING_MOUSE_MOVED
+                    | NS_TRACKING_ACTIVE_IN_KEY_WINDOW
+                    | NS_TRACKING_IN_VISIBLE_RECT
+                    | NS_TRACKING_ENABLED_DURING_MOUSE_DRAG,
                 owner: &*view,
                 userInfo: null_mut::<Object>()
             ];

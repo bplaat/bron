@@ -535,7 +535,13 @@ fn add_spinner(view: &View) -> Retained<Object> {
             SIZE
         )];
         let _: () = msg_send![&*spinner, setStyle: NS_PROGRESS_INDICATOR_STYLE_SPINNING];
-        let _: () = msg_send![&*spinner, setAutoresizingMask: NS_VIEW_CENTERED];
+        // Flexible margins on all sides keep the spinner in the middle.
+        let _: () = msg_send![&*spinner,
+            setAutoresizingMask: NS_VIEW_MIN_X_MARGIN
+                | NS_VIEW_MAX_X_MARGIN
+                | NS_VIEW_MIN_Y_MARGIN
+                | NS_VIEW_MAX_Y_MARGIN
+        ];
         let _: () = msg_send![view, addSubview: &*spinner];
         let _: () = msg_send![&*spinner, startAnimation: null_mut::<Object>()];
         spinner

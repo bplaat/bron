@@ -25,8 +25,10 @@ const REG_SZ: u32 = 1;
 const REG_BINARY: u32 = 3;
 const REG_DWORD: u32 = 4;
 const REG_QWORD: u32 = 11;
-// The value types the store writes, never expanded, like the open key fallback
-const RRF_RT_PREFERENCES: u32 = 0x0002 | 0x0008 | 0x0010 | 0x0040;
+const RRF_RT_REG_SZ: u32 = 0x0002;
+const RRF_RT_REG_BINARY: u32 = 0x0008;
+const RRF_RT_REG_DWORD: u32 = 0x0010;
+const RRF_RT_REG_QWORD: u32 = 0x0040;
 const RRF_NOEXPAND: u32 = 0x1000_0000;
 const ERROR_SUCCESS: i32 = 0;
 const ERROR_FILE_NOT_FOUND: i32 = 2;
@@ -145,7 +147,12 @@ impl Store {
                     HKEY_CURRENT_USER,
                     self.sub_key.as_ptr(),
                     name.as_ptr(),
-                    RRF_RT_PREFERENCES | RRF_NOEXPAND,
+                    // The value types the store writes, never expanded, like the open key fallback
+                    RRF_RT_REG_SZ
+                        | RRF_RT_REG_BINARY
+                        | RRF_RT_REG_DWORD
+                        | RRF_RT_REG_QWORD
+                        | RRF_NOEXPAND,
                     kind,
                     data.cast(),
                     size,

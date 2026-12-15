@@ -42,8 +42,11 @@ const WM_MOUSEHWHEEL: u32 = 0x020e;
 const WM_MOUSELEAVE: u32 = 0x02a3;
 const HTCLIENT: u16 = 1;
 const TME_LEAVE: u32 = 2;
-// The mouse button flags of a button message, any held button keeps the capture.
-const MK_BUTTONS: usize = 0x0001 | 0x0002 | 0x0010 | 0x0020 | 0x0040;
+const MK_LBUTTON: usize = 0x0001;
+const MK_RBUTTON: usize = 0x0002;
+const MK_MBUTTON: usize = 0x0010;
+const MK_XBUTTON1: usize = 0x0020;
+const MK_XBUTTON2: usize = 0x0040;
 const IDC_ARROW: *const w_char = 32512usize as *const w_char;
 const IDC_HAND: *const w_char = 32649usize as *const w_char;
 const IDC_APPSTARTING: *const w_char = 32650usize as *const w_char;
@@ -252,10 +255,13 @@ impl Interaction {
                     message,
                     WM_LBUTTONDOWN | WM_RBUTTONDOWN | WM_MBUTTONDOWN | WM_XBUTTONDOWN
                 );
-                // Keep receiving pointer input while a button is held outside the window.
+                // Keep receiving pointer input while any button is held outside the window.
+                let held = wparam
+                    & (MK_LBUTTON | MK_RBUTTON | MK_MBUTTON | MK_XBUTTON1 | MK_XBUTTON2)
+                    != 0;
                 if pressed {
                     unsafe { SetCapture(hwnd) };
-                } else if wparam & MK_BUTTONS == 0 && !locked {
+                } else if !held && !locked {
                     unsafe { ReleaseCapture() };
                 }
                 let event = MouseEvent {

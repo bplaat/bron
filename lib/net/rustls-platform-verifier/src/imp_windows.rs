@@ -112,10 +112,10 @@ const CERT_SET_PROPERTY_IGNORE_PERSIST_ERROR_FLAG: u32 = 0x8000_0000;
 const USAGE_MATCH_TYPE_AND: u32 = 0;
 const SZ_OID_PKIX_KP_SERVER_AUTH: &[u8] = b"1.3.6.1.5.5.7.3.1\0";
 const AUTHTYPE_SERVER: u32 = 2;
-// Check revocation of the end certificate, share one network timeout, cache the end certificate.
-const CHAIN_FLAGS: u32 = 0x1000_0000 | 0x0800_0000 | 0x0000_0001;
-// CERT_CHAIN_POLICY_IGNORE_ALL_REV_UNKNOWN_FLAGS: revocation is soft-fail, like browsers.
-const POLICY_FLAGS: u32 = 0x0000_0f00;
+const CERT_CHAIN_CACHE_END_CERT: u32 = 0x0000_0001;
+const CERT_CHAIN_REVOCATION_ACCUMULATIVE_TIMEOUT: u32 = 0x0800_0000;
+const CERT_CHAIN_REVOCATION_CHECK_END_CERT: u32 = 0x1000_0000;
+const CERT_CHAIN_POLICY_IGNORE_ALL_REV_UNKNOWN_FLAGS: u32 = 0x0000_0f00;
 const CERT_TRUST_IS_UNTRUSTED_ROOT: u32 = 0x0000_0020;
 const CERT_TRUST_IS_PARTIAL_CHAIN: u32 = 0x0001_0000;
 #[cfg(not(target_vendor = "win7"))]
@@ -301,7 +301,11 @@ impl Chain {
                 &time,
                 store.0,
                 &para,
-                CHAIN_FLAGS,
+                // Check revocation of the end certificate, share one network timeout, cache the
+                // end certificate.
+                CERT_CHAIN_REVOCATION_CHECK_END_CERT
+                    | CERT_CHAIN_REVOCATION_ACCUMULATIVE_TIMEOUT
+                    | CERT_CHAIN_CACHE_END_CERT,
                 std::ptr::null_mut(),
                 &mut chain,
             )
@@ -328,7 +332,8 @@ impl Chain {
         };
         let para = CertChainPolicyPara {
             cb_size: size_of::<CertChainPolicyPara>() as u32,
-            dw_flags: POLICY_FLAGS,
+            // Revocation is soft-fail, like browsers.
+            dw_flags: CERT_CHAIN_POLICY_IGNORE_ALL_REV_UNKNOWN_FLAGS,
             pv_extra_policy_para: (&raw const extra).cast(),
         };
         let mut status = CertChainPolicyStatus {

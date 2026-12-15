@@ -190,8 +190,8 @@ pub(super) const K_CG_GRADIENT_DRAWS_BEFORE_START: u32 = 1;
 pub(super) const K_CG_GRADIENT_DRAWS_AFTER_END: u32 = 2;
 pub(super) const K_CG_INTERPOLATION_NONE: i32 = 1;
 pub(super) const K_CG_INTERPOLATION_HIGH: i32 = 3;
-// Premultiplied alpha first in little endian 32-bit pixels, which is BGRA in memory.
-pub(super) const K_CG_IMAGE_PREMULTIPLIED_BGRA: u32 = 2 | (2 << 12);
+pub(super) const K_CG_IMAGE_ALPHA_PREMULTIPLIED_FIRST: u32 = 2;
+pub(super) const K_CG_BITMAP_BYTE_ORDER_32_LITTLE: u32 = 2 << 12;
 
 /// Returns the shared sRGB color space. Pixels and colors in it are matched to the display,
 /// unlike the device RGB space.

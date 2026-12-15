@@ -531,7 +531,8 @@ impl PlatformImage {
                 32,
                 width as usize * 4,
                 space,
-                K_CG_IMAGE_PREMULTIPLIED_BGRA,
+                // Premultiplied alpha first in little endian 32-bit pixels is BGRA in memory.
+                K_CG_IMAGE_ALPHA_PREMULTIPLIED_FIRST | K_CG_BITMAP_BYTE_ORDER_32_LITTLE,
                 provider,
                 null(),
                 true,

@@ -303,7 +303,7 @@ impl Image {
                 32,
                 width as usize * 4,
                 space,
-                CG_BITMAP_PREMULTIPLIED_BGRA,
+                CG_IMAGE_ALPHA_PREMULTIPLIED_FIRST | CG_BITMAP_BYTE_ORDER_32_LITTLE,
                 provider,
                 null(),
                 true,
@@ -335,7 +335,7 @@ impl Image {
                 8,
                 0,
                 space,
-                CG_BITMAP_PREMULTIPLIED_BGRA,
+                CG_IMAGE_ALPHA_PREMULTIPLIED_FIRST | CG_BITMAP_BYTE_ORDER_32_LITTLE,
             );
             CGColorSpaceRelease(space);
             if context.is_null() {
@@ -414,7 +414,7 @@ mod tests {
                 8,
                 width * 4,
                 space,
-                CG_BITMAP_PREMULTIPLIED_BGRA,
+                CG_IMAGE_ALPHA_PREMULTIPLIED_FIRST | CG_BITMAP_BYTE_ORDER_32_LITTLE,
             );
             CGColorSpaceRelease(space);
             let _: () = msg_send![&*layers.root, renderInContext: context];

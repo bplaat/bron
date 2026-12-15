@@ -25,9 +25,6 @@ use crate::{
     WindowEvent, WindowEventSender,
 };
 
-// Mouse exits and cursor updates in the visible content of the key window, including drags.
-const TRACKING_OPTIONS: u64 = (1 << 0) | (1 << 2) | (1 << 5) | (1 << 9) | (1 << 10);
-
 pub(super) struct ContentWindowIvars {
     drag_titlebar: bool,
     sender: WindowEventSender,
@@ -156,7 +153,12 @@ impl ContentWindow {
             let _: () = msg_send![&*window, setAcceptsMouseMovedEvents:Bool::YES];
             let tracking: Allocated<Object> = msg_send![class!(NSTrackingArea), alloc];
             let tracking: Retained<Object> = msg_send![tracking,
-                initWithRect:frame, options:TRACKING_OPTIONS,
+                // Mouse exits and cursor updates in the visible content of the key window,
+                // including drags.
+                initWithRect:frame,
+                options:NS_TRACKING_MOUSE_ENTERED_AND_EXITED | NS_TRACKING_CURSOR_UPDATE
+                    | NS_TRACKING_ACTIVE_IN_KEY_WINDOW | NS_TRACKING_IN_VISIBLE_RECT
+                    | NS_TRACKING_ENABLED_DURING_MOUSE_DRAG,
                 owner:&*window, userInfo:null_mut::<Object>()];
             let _: () = msg_send![view, addTrackingArea:&*tracking];
             window
