@@ -35,7 +35,7 @@ unsafe fn retained(value: *mut AnyObject) -> Result<Object> {
 }
 
 // Fill `layer` with `view`, without implicit animations.
-#[cfg(feature = "window")]
+#[cfg(all(feature = "window", target_os = "ios"))]
 unsafe fn layout_layer(view: &AnyObject, layer: &AnyObject) {
     unsafe {
         let bounds: Rect = msg_send![view, bounds];

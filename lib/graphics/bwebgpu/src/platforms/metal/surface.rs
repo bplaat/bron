@@ -51,11 +51,20 @@ impl Surface {
             let _: () = msg_send![&*layer, setMaximumDrawableCount: 3usize];
             let _: () = msg_send![&*layer, setAllowsNextDrawableTimeout: Bool::YES];
             let _: () = msg_send![&*layer, setContentsScale: f64::from(attachment.scale_factor())];
+            let bounds: Rect = msg_send![&*view, bounds];
+            let _: () = msg_send![&*layer, setFrame: bounds];
             let backing: *mut AnyObject = msg_send![&*view, layer];
             let _: () = msg_send![backing, insertSublayer: &*layer, atIndex: 0u32];
-            layout_layer(&view, &layer);
-            let (resize_view, resize_layer) = (view.clone(), layer.clone());
-            attachment.on_resize(move |_, _| layout_layer(&resize_view, &resize_layer));
+            // AppKit resizes the layer with the content view, UIKit layers need the resize.
+            #[cfg(target_os = "macos")]
+            let _: () = msg_send![&*layer,
+                setAutoresizingMask: CA_LAYER_WIDTH_SIZABLE | CA_LAYER_HEIGHT_SIZABLE
+            ];
+            #[cfg(target_os = "ios")]
+            {
+                let (resize_view, resize_layer) = (view.clone(), layer.clone());
+                attachment.on_resize(move |_, _| layout_layer(&resize_view, &resize_layer));
+            }
             let scale_layer = layer.clone();
             attachment.on_scale_factor_changed(move |scale| {
                 let _: () = msg_send![&*scale_layer, setContentsScale: f64::from(scale)];
@@ -66,17 +75,8 @@ impl Surface {
 
     pub(crate) fn size(&self) -> (u32, u32) {
         unsafe {
+            // The attachment keeps the layer's contents scale at the display scale.
             let bounds: Rect = msg_send![&*self.view, bounds];
-            #[cfg(target_os = "macos")]
-            let scale: f64 = {
-                let window: *mut AnyObject = msg_send![&*self.view, window];
-                if window.is_null() {
-                    1.0
-                } else {
-                    msg_send![window, backingScaleFactor]
-                }
-            };
-            #[cfg(target_os = "ios")]
             let scale: f64 = msg_send![&*self.layer, contentsScale];
             (
                 (bounds.size.width * scale).round().max(0.0) as u32,

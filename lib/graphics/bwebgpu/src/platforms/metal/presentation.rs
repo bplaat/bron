@@ -31,8 +31,6 @@ impl Context {
             CGColorSpaceRelease(space);
             #[cfg(target_os = "macos")]
             let _: () = msg_send![&*surface.layer, setDisplaySyncEnabled: Bool::YES];
-            // The attachment supplies the layer's display scale, including live changes.
-            layout_layer(&surface.view, &surface.layer);
             let _: () = msg_send![&*surface.layer, setDrawableSize: Size { width: config.width as f64, height: config.height as f64 }];
         }
         Ok(())

@@ -65,3 +65,8 @@ structure!(MOrigin, "?", x: usize, y: usize, z: usize);
 structure!(Viewport, "?", x: f64, y: f64, width: f64, height: f64, near: f64, far: f64);
 structure!(Scissor, "?", x: usize, y: usize, width: usize, height: usize);
 structure!(Clear, "?", r: f64, g: f64, b: f64, a: f64);
+
+#[cfg(all(feature = "window", target_os = "macos"))]
+pub(super) const CA_LAYER_WIDTH_SIZABLE: u32 = 2;
+#[cfg(all(feature = "window", target_os = "macos"))]
+pub(super) const CA_LAYER_HEIGHT_SIZABLE: u32 = 16;
