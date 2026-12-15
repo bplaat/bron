@@ -98,11 +98,25 @@ export function replay(capture: Capture, backend: Backend) {
     const memory = host.surfaces.memory;
     host.surfaces.memory = (address, length, vram) => {
         const at = reads.findIndex((read) => read.address === address && read.length === length && read.vram === vram);
+        if (at >= 0) {
+            const [read] = reads.splice(at, 1);
+            return read.data === null ? null : fromBase64(read.data);
+        }
+        // A command's memory does not change while it runs: a recorded read around the range holds it too
+        const around = reads.find(
+            (read) =>
+                read.vram === vram &&
+                read.data !== null &&
+                read.address <= address &&
+                address + length <= read.address + read.length,
+        );
+        if (around) {
+            const offset = address - around.address;
+            return fromBase64(around.data!).subarray(offset, offset + length);
+        }
         // Surfaces from before the recording upload from the replay's VRAM, which its readbacks fill
-        if (at < 0 && vram) return memory(address, length, vram);
-        if (at < 0) throw new Error(`${capture.name}: a read of ${length} bytes at ${address} that was not recorded`);
-        const [read] = reads.splice(at, 1);
-        return read.data === null ? null : fromBase64(read.data);
+        if (vram) return memory(address, length, vram);
+        throw new Error(`${capture.name}: a read of ${length} bytes at ${address} that was not recorded`);
     };
     for (const command of capture.commands) {
         reads = [...command.reads];
