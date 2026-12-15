@@ -20,7 +20,7 @@ $(BINARY): $(wildcard src/* src/assets/*) Info.plist target/default.metallib
 		--target=arm64-apple-ios15-simulator \
 		-isysroot "$(SDK)" \
 		-framework Foundation -framework UIKit -framework CoreGraphics -framework ImageIO \
-		-framework Metal -framework MetalKit -framework QuartzCore \
+		-framework Metal -framework QuartzCore \
 		src/main.m -o "$(BINARY)"
 	plutil -convert binary1 -o "$(APP)/Info.plist" Info.plist
 
