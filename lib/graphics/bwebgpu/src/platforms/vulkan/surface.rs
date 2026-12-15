@@ -126,11 +126,15 @@ impl Context {
                     TextureFormat::Bgra8Unorm,
                 ]);
             }
-            Ok(formats
+            let mut formats: Vec<_> = formats
                 .iter()
                 .filter(|f| f.color_space == 0)
                 .filter_map(|f| from_format(f.format))
-                .collect())
+                .collect();
+            // sRGB formats first, so the preferred format encodes for the display like the
+            // other backends.
+            formats.sort_by_key(|format| !format.is_srgb());
+            Ok(formats)
         }
     }
 
