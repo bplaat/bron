@@ -1,3 +1,4 @@
+#include <math.h>
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -50,8 +51,9 @@ extern void objc_autoreleasePoolPop(void* pool);
 #define msg_void ((void (*)(id, SEL))objc_msgSend)
 #define msg_void_id ((void (*)(id, SEL, id))objc_msgSend)
 #define msg_void_bool ((void (*)(id, SEL, BOOL))objc_msgSend)
-#define msg_void_rect_id ((void (*)(id, SEL, NSRect, id))objc_msgSend)
 #define msg_void_size ((void (*)(id, SEL, NSSize))objc_msgSend)
+#define msg_void_uint ((void (*)(id, SEL, NSUInteger))objc_msgSend)
+#define msg_void_point ((void (*)(id, SEL, NSPoint))objc_msgSend)
 #define msg_void_rect_bool ((void (*)(id, SEL, NSRect, BOOL))objc_msgSend)
 #define msg_bool_integer ((BOOL (*)(id, SEL, NSInteger))objc_msgSend)
 #define msg_bool_id ((BOOL (*)(id, SEL, id))objc_msgSend)
@@ -61,8 +63,6 @@ extern void objc_autoreleasePoolPop(void* pool);
 #define msg_cls_id ((id (*)(Class, SEL, id))objc_msgSend)
 #define msg_cls_double ((id (*)(Class, SEL, double))objc_msgSend)
 #define msg_cls_double_double_double_double ((id (*)(Class, SEL, double, double, double, double))objc_msgSend)
-#define msg_cls_id_id_uint ((id (*)(Class, SEL, id, id, NSUInteger))objc_msgSend)
-#define msg_id_ret_size ((NSSize (*)(id, SEL, id))objc_msgSend)
 #define msg_super_void ((void (*)(struct objc_super*, SEL))objc_msgSendSuper)
 
 #ifdef __arm64__
@@ -82,6 +82,11 @@ typedef const void* CFStringRef;
 #define CFSTR(c_string) ((CFStringRef)__builtin___CFStringMakeConstantString("" c_string ""))
 
 // MARK: Cocoa headers
+typedef struct NSPoint {
+    double x;
+    double y;
+} NSPoint;
+
 typedef struct NSSize {
     double width;
     double height;
@@ -103,31 +108,13 @@ typedef struct NSRect {
 
 #define NSBackingStoreBuffered 2
 
+#define NSViewMinXMargin 1
+#define NSViewMaxXMargin 4
+#define NSViewMinYMargin 8
+#define NSViewMaxYMargin 32
+
 extern id NSApp;
 extern id NSAppearanceNameDarkAqua;
-extern id NSFontAttributeName;
-extern id NSForegroundColorAttributeName;
-
-// MARK: CanvasView
-void canvas_view_draw_rect(id self, SEL cmd, NSRect dirtyRect) {
-    (void)cmd;
-    (void)dirtyRect;
-
-    id text = (id)CFSTR("Hello macOS!");
-
-    id keys[] = {NSFontAttributeName, NSForegroundColorAttributeName};
-    id values[] = {
-        msg_cls_double(cls("NSFont"), sel("systemFontOfSize:"), 48),
-        msg_id0(cls("NSColor"), sel("whiteColor")),
-    };
-    id attributes = msg_cls_id_id_uint(cls("NSDictionary"), sel("dictionaryWithObjects:forKeys:count:"), values, keys,
-                                       sizeof(keys) / sizeof(id));
-
-    NSSize size = msg_id_ret_size(text, sel("sizeWithAttributes:"), attributes);
-    NSRect frame = msg_ret_rect(self, sel("frame"));
-    NSRect rect = {(frame.width - size.width) / 2, (frame.height - size.height) / 2, size.width, size.height};
-    msg_void_rect_id(text, sel("drawInRect:withAttributes:"), rect, attributes);
-}
 
 // MARK: AppDelegate
 void app_delegate_did_finish_loading(id self, SEL cmd, id notification) {
@@ -194,10 +181,19 @@ void app_delegate_did_finish_loading(id self, SEL cmd, id notification) {
                                                     0x44 / 255.0, 0x5e / 255.0, 1));
     (void)msg_bool_id(window, sel("setFrameAutosaveName:"), (id)CFSTR("window"));
 
-    // Create canvas
-    id canvas_view = msg_cls(cls("CanvasView"), sel("new"));
-    msg_void_id(window, sel("setContentView:"), canvas_view);
-    msg_void(canvas_view, sel("release"));
+    // Show a label centered in the content view
+    id content = msg_id0(window, sel("contentView"));
+    id label = msg_cls_id(cls("NSTextField"), sel("labelWithString:"), (id)CFSTR("Hello macOS!"));
+    msg_void_id(label, sel("setFont:"), msg_cls_double(cls("NSFont"), sel("systemFontOfSize:"), 48));
+    msg_void_id(label, sel("setTextColor:"), msg_id0(cls("NSColor"), sel("whiteColor")));
+    msg_void(label, sel("sizeToFit"));
+    NSRect bounds = msg_ret_rect(content, sel("bounds"));
+    NSRect frame = msg_ret_rect(label, sel("frame"));
+    msg_void_point(label, sel("setFrameOrigin:"),
+                   (NSPoint){round((bounds.width - frame.width) / 2), round((bounds.height - frame.height) / 2)});
+    msg_void_uint(label, sel("setAutoresizingMask:"),
+                  NSViewMinXMargin | NSViewMaxXMargin | NSViewMinYMargin | NSViewMaxYMargin);
+    msg_void_id(content, sel("addSubview:"), label);
 
     // Show window
     (void)msg_bool_integer(NSApp, sel("setActivationPolicy:"), NSApplicationActivationPolicyRegular);
@@ -234,10 +230,6 @@ int main(void) {
     void* pool = objc_autoreleasePoolPush();
 
     // Register classes
-    Class CanvasView = objc_allocateClassPair(cls("NSView"), "CanvasView", 0);
-    class_addMethod(CanvasView, sel("drawRect:"), (IMP)canvas_view_draw_rect, "v@:{NSRect={CGPoint=dd}{CGSize=dd}}");
-    objc_registerClassPair(CanvasView);
-
     Class AppDelegate = objc_allocateClassPair(cls("NSObject"), "AppDelegate", 0);
     class_addIvar(AppDelegate, "_window", sizeof(id), (uint8_t)__builtin_ctzll(_Alignof(id)), "@");
     class_addMethod(AppDelegate, sel("applicationDidFinishLaunching:"), (IMP)app_delegate_did_finish_loading, "v@:@");

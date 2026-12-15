@@ -1,23 +1,5 @@
 import Cocoa
 
-// MARK: CanvasView
-class CanvasView: NSView {
-    override func draw(_ dirtyRect: NSRect) {
-        let text = "Hello macOS!"
-        let attributes: [NSAttributedString.Key: Any] = [
-            .font: NSFont.systemFont(ofSize: 48),
-            .foregroundColor: NSColor.white,
-        ]
-        let size = text.size(withAttributes: attributes)
-        let rect = NSRect(
-            x: (self.frame.width - size.width) / 2,
-            y: (self.frame.height - size.height) / 2,
-            width: size.width,
-            height: size.height)
-        text.draw(in: rect, withAttributes: attributes)
-    }
-}
-
 // MARK: AppDelegate
 class AppDelegate: NSObject, NSApplicationDelegate {
     private var window: NSWindow?
@@ -55,8 +37,18 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         window.backgroundColor = NSColor(red: 0x05 / 255.0, green: 0x44 / 255.0, blue: 0x5e / 255.0, alpha: 1)
         window.setFrameUsingName("window")
 
-        // Create canvas
-        window.contentView = CanvasView()
+        // Show a label centered in the content view
+        let content = window.contentView!
+        let label = NSTextField(labelWithString: "Hello macOS!")
+        label.font = NSFont.systemFont(ofSize: 48)
+        label.textColor = .white
+        label.sizeToFit()
+        label.setFrameOrigin(
+            NSPoint(
+                x: round(content.bounds.midX - label.frame.width / 2),
+                y: round(content.bounds.midY - label.frame.height / 2)))
+        label.autoresizingMask = [.minXMargin, .maxXMargin, .minYMargin, .maxYMargin]
+        content.addSubview(label)
         self.window = window
 
         // Show window

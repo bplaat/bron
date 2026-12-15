@@ -13,53 +13,13 @@ use objc2::{class, define_class, msg_send, sel};
 use objc2_core_foundation::{CGPoint, CGRect, CGSize, cfstr};
 
 use crate::headers::{
-    NS_APPLICATION_ACTIVATION_POLICY_REGULAR, NS_BACKING_STORE_BUFFERED,
+    NS_APPLICATION_ACTIVATION_POLICY_REGULAR, NS_BACKING_STORE_BUFFERED, NS_VIEW_MAX_X_MARGIN,
+    NS_VIEW_MAX_Y_MARGIN, NS_VIEW_MIN_X_MARGIN, NS_VIEW_MIN_Y_MARGIN,
     NS_WINDOW_STYLE_MASK_CLOSABLE, NS_WINDOW_STYLE_MASK_MINIATURIZABLE,
     NS_WINDOW_STYLE_MASK_RESIZABLE, NS_WINDOW_STYLE_MASK_TITLED, NSApp, NSAppearanceNameDarkAqua,
-    NSFontAttributeName, NSForegroundColorAttributeName,
 };
 
 mod headers;
-
-// MARK: CanvasView
-define_class!(
-    #[unsafe(super(NSView))]
-    #[name = "CanvasView"]
-    struct CanvasView;
-
-    impl CanvasView {
-        #[unsafe(method(drawRect:))]
-        fn _draw_rect(&self, dirty_rect: CGRect) { self.draw_rect(dirty_rect); }
-    }
-);
-
-impl CanvasView {
-    fn draw_rect(&self, _dirty_rect: CGRect) {
-        unsafe {
-            let text = cfstr!("Hello macOS!");
-
-            let font: Retained<Object> = msg_send![class!(NSFont), systemFontOfSize:48.0];
-            let color: Retained<Object> = msg_send![class!(NSColor), whiteColor];
-            let keys: [*const Object; 2] = [NSFontAttributeName, NSForegroundColorAttributeName];
-            let values: [*const Object; 2] = [&*font, &*color];
-            let attributes: Retained<Object> = msg_send![class!(NSDictionary),
-                dictionaryWithObjects:values.as_ptr().cast::<std::ffi::c_void>(),
-                forKeys:keys.as_ptr().cast::<std::ffi::c_void>(),
-                count:keys.len()];
-
-            let size: CGSize = msg_send![text, sizeWithAttributes:&*attributes];
-            let frame: CGRect = msg_send![self, frame];
-            let rect = CGRect::new(
-                CGPoint::new(
-                    (frame.size.width - size.width) / 2.0,
-                    (frame.size.height - size.height) / 2.0,
-                ),
-                size,
-            );
-            let _: () = msg_send![text, drawInRect:rect, withAttributes:&*attributes];
-        }
-    }
-}
 
 // MARK: AppDelegate
 #[derive(Default)]
@@ -148,9 +108,24 @@ impl AppDelegate {
             let _: () = msg_send![&window, setBackgroundColor:&*background_color];
             let _: Bool = msg_send![&window, setFrameAutosaveName:cfstr!("window")];
 
-            // Create canvas
-            let canvas_view: Retained<CanvasView> = msg_send![class!(CanvasView), new];
-            let _: () = msg_send![&window, setContentView:&*canvas_view];
+            // Show a label centered in the content view
+            let content: Retained<Object> = msg_send![&window, contentView];
+            let label: Retained<Object> =
+                msg_send![class!(NSTextField), labelWithString:cfstr!("Hello macOS!")];
+            let font: Retained<Object> = msg_send![class!(NSFont), systemFontOfSize:48.0];
+            let _: () = msg_send![&label, setFont:&*font];
+            let color: Retained<Object> = msg_send![class!(NSColor), whiteColor];
+            let _: () = msg_send![&label, setTextColor:&*color];
+            let _: () = msg_send![&label, sizeToFit];
+            let bounds: CGRect = msg_send![&content, bounds];
+            let frame: CGRect = msg_send![&label, frame];
+            let origin = CGPoint::new(
+                ((bounds.size.width - frame.size.width) / 2.0).round(),
+                ((bounds.size.height - frame.size.height) / 2.0).round(),
+            );
+            let _: () = msg_send![&label, setFrameOrigin:origin];
+            let _: () = msg_send![&label, setAutoresizingMask:NS_VIEW_MIN_X_MARGIN | NS_VIEW_MAX_X_MARGIN | NS_VIEW_MIN_Y_MARGIN | NS_VIEW_MAX_Y_MARGIN];
+            let _: () = msg_send![&content, addSubview:&*label];
 
             if self.ivars().window.set(window).is_err() {
                 eprintln!("Application delegate was already initialized");
@@ -177,7 +152,6 @@ impl AppDelegate {
 // MARK: Main
 fn main() {
     // Register classes
-    let _ = CanvasView::class();
     let _ = AppDelegate::class();
 
     // Start application
