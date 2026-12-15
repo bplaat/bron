@@ -1,23 +1,5 @@
 #import <Cocoa/Cocoa.h>
 
-// MARK: CanvasView
-@interface CanvasView : NSView
-@end
-
-@implementation CanvasView
-
-- (void)drawRect:(NSRect)dirtyRect {
-    NSString* text = @"Hello macOS!";
-    NSDictionary* attributes =
-        @{NSFontAttributeName : [NSFont systemFontOfSize:48], NSForegroundColorAttributeName : [NSColor whiteColor]};
-    NSSize size = [text sizeWithAttributes:attributes];
-    NSRect rect = NSMakeRect((self.frame.size.width - size.width) / 2, (self.frame.size.height - size.height) / 2,
-                             size.width, size.height);
-    [text drawInRect:rect withAttributes:attributes];
-}
-
-@end
-
 // MARK: AppDelegate
 @interface AppDelegate : NSObject <NSApplicationDelegate>
 @property(nonatomic, strong) NSWindow* window;
@@ -66,8 +48,16 @@
     window.backgroundColor = [NSColor colorWithRed:(0x05 / 255.0) green:(0x44 / 255.0) blue:(0x5e / 255.0) alpha:1];
     window.frameAutosaveName = @"window";
 
-    // Create canvas
-    window.contentView = [CanvasView new];
+    // Show a label centered in the content view
+    NSView* content = window.contentView;
+    NSTextField* label = [NSTextField labelWithString:@"Hello macOS!"];
+    label.font = [NSFont systemFontOfSize:48];
+    label.textColor = NSColor.whiteColor;
+    [label sizeToFit];
+    label.frameOrigin = NSMakePoint(round(NSMidX(content.bounds) - NSWidth(label.frame) / 2),
+                                    round(NSMidY(content.bounds) - NSHeight(label.frame) / 2));
+    label.autoresizingMask = NSViewMinXMargin | NSViewMaxXMargin | NSViewMinYMargin | NSViewMaxYMargin;
+    [content addSubview:label];
     self.window = window;
 
     // Show window
