@@ -1,6 +1,6 @@
 #import <Cocoa/Cocoa.h>
 #import <ImageIO/ImageIO.h>
-#import <MetalKit/MetalKit.h>
+#import <Metal/Metal.h>
 #import <QuartzCore/QuartzCore.h>
 
 #import "shader_types.h"
@@ -13,8 +13,6 @@
 static const unsigned char embeddedMetallib[] = {
 #embed "default.metallib"
 };
-
-enum { EscapeKeyCode = 53 };
 
 // The display may drop to this rate to save power when it needs to.
 static const float MinimumFramesPerSecond = 30.0f;
@@ -173,82 +171,16 @@ static id<MTLTexture> load_materials(id<MTLDevice> device, id<MTLCommandQueue> c
     return materials;
 }
 
-// MTKView owns the layer, the drawable, the depth buffer, and the frame clock.
-@interface VoxelView : MTKView
-@end
-
-@implementation VoxelView
-
-- (BOOL)acceptsFirstResponder {
-    return YES;
-}
-
-- (void)keyDown:(NSEvent*)event {
-    if (event.keyCode == EscapeKeyCode) {
-        [NSApp terminate:nil];
-        return;
-    }
-    [super keyDown:event];
-}
-
-@end
-
-@interface StatsView : NSView
-@property(nonatomic) double framesPerSecond;
-@property(nonatomic) NSUInteger faceCount;
-@end
-
-@implementation StatsView
-
-- (BOOL)isFlipped {
-    return YES;
-}
-
-- (BOOL)isOpaque {
-    return NO;
-}
-
-- (NSView*)hitTest:(NSPoint)point {
-    (void)point;
-    return nil;
-}
-
-- (void)setFramesPerSecond:(double)framesPerSecond {
-    _framesPerSecond = framesPerSecond;
-    [self setNeedsDisplay:YES];
-}
-
-- (void)drawRect:(NSRect)dirtyRect {
-    (void)dirtyRect;
-    NSShadow* shadow = [NSShadow new];
-    shadow.shadowColor = [NSColor colorWithWhite:0 alpha:0.6];
-    shadow.shadowBlurRadius = 3;
-    NSDictionary<NSAttributedStringKey, id>* attributes = @{
-        NSFontAttributeName : [NSFont monospacedDigitSystemFontOfSize:NSFont.smallSystemFontSize
-                                                               weight:NSFontWeightMedium],
-        NSForegroundColorAttributeName : NSColor.whiteColor,
-        NSShadowAttributeName : shadow,
-    };
-    NSArray<NSString*>* lines = @[
-        [NSString stringWithFormat:@"%.0f FPS", self.framesPerSecond],
-        [NSString stringWithFormat:@"%lu faces", (unsigned long)self.faceCount],
-    ];
-    CGFloat y = 8;
-    for (NSString* line in lines) {
-        NSSize size = [line sizeWithAttributes:attributes];
-        [line drawAtPoint:NSMakePoint(NSWidth(self.bounds) - size.width - 10, y) withAttributes:attributes];
-        y += size.height + 2;
-    }
-}
-
-@end
-
-@interface Renderer : NSObject <MTKViewDelegate>
-- (nullable instancetype)initWithView:(MTKView*)view statsView:(StatsView*)statsView;
+@interface Renderer : NSObject
+- (nullable instancetype)initWithLayer:(CAMetalLayer*)layer stats:(CATextLayer*)stats;
+- (void)draw;
 - (BOOL)loadWorld;
 @end
 
 @implementation Renderer {
+    CAMetalLayer* _metal;
+    CATextLayer* _stats;
+    id<MTLTexture> _depth;
     id<MTLCommandQueue> _commandQueue;
     id<MTLRenderPipelineState> _skyPipelineState;
     id<MTLRenderPipelineState> _opaquePipelineState;
@@ -261,7 +193,6 @@ static id<MTLTexture> load_materials(id<MTLDevice> device, id<MTLCommandQueue> c
     id<MTLBuffer> _instanceBuffer;
     id<MTLTexture> _materials;
     id<MTLSamplerState> _sampler;
-    __weak StatsView* _statsView;
     NSUInteger _opaqueCount;
     NSUInteger _translucentCount;
     CFTimeInterval _animationTime;
@@ -270,14 +201,15 @@ static id<MTLTexture> load_materials(id<MTLDevice> device, id<MTLCommandQueue> c
     NSUInteger _fpsFrameCount;
 }
 
-- (nullable instancetype)initWithView:(MTKView*)view statsView:(StatsView*)statsView {
+- (nullable instancetype)initWithLayer:(CAMetalLayer*)layer stats:(CATextLayer*)stats {
     self = [super init];
     if (self == nil) {
         return nil;
     }
+    _metal = layer;
+    _stats = stats;
+    id<MTLDevice> device = layer.device;
 
-    _statsView = statsView;
-    id<MTLDevice> device = view.device;
     _commandQueue = [device newCommandQueue];
     if (_commandQueue == nil) {
         NSLog(@"Could not create Metal command queue");
@@ -297,16 +229,16 @@ static id<MTLTexture> load_materials(id<MTLDevice> device, id<MTLCommandQueue> c
     skyDescriptor.label = @"Sky";
     skyDescriptor.vertexFunction = [library newFunctionWithName:@"sky_vertex"];
     skyDescriptor.fragmentFunction = [library newFunctionWithName:@"sky_fragment"];
-    skyDescriptor.colorAttachments[0].pixelFormat = view.colorPixelFormat;
-    skyDescriptor.depthAttachmentPixelFormat = view.depthStencilPixelFormat;
+    skyDescriptor.colorAttachments[0].pixelFormat = _metal.pixelFormat;
+    skyDescriptor.depthAttachmentPixelFormat = MTLPixelFormatDepth32Float;
     _skyPipelineState = [device newRenderPipelineStateWithDescriptor:skyDescriptor error:&error];
 
     MTLRenderPipelineDescriptor* voxelDescriptor = [MTLRenderPipelineDescriptor new];
     voxelDescriptor.label = @"Opaque voxels";
     voxelDescriptor.vertexFunction = [library newFunctionWithName:@"voxel_vertex"];
     voxelDescriptor.fragmentFunction = [library newFunctionWithName:@"voxel_fragment"];
-    voxelDescriptor.colorAttachments[0].pixelFormat = view.colorPixelFormat;
-    voxelDescriptor.depthAttachmentPixelFormat = view.depthStencilPixelFormat;
+    voxelDescriptor.colorAttachments[0].pixelFormat = _metal.pixelFormat;
+    voxelDescriptor.depthAttachmentPixelFormat = MTLPixelFormatDepth32Float;
     _opaquePipelineState = [device newRenderPipelineStateWithDescriptor:voxelDescriptor error:&error];
 
     // The water surface reuses the voxel shaders but blends over the terrain.
@@ -348,7 +280,11 @@ static id<MTLTexture> load_materials(id<MTLDevice> device, id<MTLCommandQueue> c
     return self;
 }
 
-// The slow part, done while the view already shows the sky.
+- (void)updateStats:(double)fps {
+    _stats.string =
+        [NSString stringWithFormat:@"%.0f FPS\n%lu faces", fps, (unsigned long)(_opaqueCount + _translucentCount)];
+}
+
 - (BOOL)loadWorld {
     id<MTLDevice> device = _commandQueue.device;
     WorldInstances world = world_build((uint32_t)clock_gettime_nsec_np(CLOCK_REALTIME));
@@ -366,27 +302,47 @@ static id<MTLTexture> load_materials(id<MTLDevice> device, id<MTLCommandQueue> c
         NSLog(@"Could not create the Metal instance buffer");
         return NO;
     }
-    _statsView.faceCount = _opaqueCount + _translucentCount;
+    [self updateStats:0];
     NSLog(@"Visible faces: %lu opaque, %lu water", (unsigned long)_opaqueCount, (unsigned long)_translucentCount);
 
     _materials = load_materials(device, _commandQueue);
     return _materials != nil;
 }
 
-- (void)mtkView:(MTKView*)view drawableSizeWillChange:(CGSize)size {
-    (void)view;
-    (void)size;
-    // The projection is rebuilt from the drawable size on every frame.
-}
-
-- (void)drawInMTKView:(MTKView*)view {
+- (void)draw {
     @autoreleasepool {
-        MTLRenderPassDescriptor* renderPass = view.currentRenderPassDescriptor;
-        id<CAMetalDrawable> drawable = view.currentDrawable;
-        CGSize size = view.drawableSize;
-        if (renderPass == nil || drawable == nil || size.width == 0 || size.height == 0) {
+        CGSize size = _metal.bounds.size;
+        if (size.width <= 0 || size.height <= 0) {
             return;
         }
+        CGFloat scale = _metal.contentsScale;
+        _metal.drawableSize = CGSizeMake(round(size.width * scale), round(size.height * scale));
+        id<CAMetalDrawable> drawable = [_metal nextDrawable];
+        if (drawable == nil) {
+            return;
+        }
+        id<MTLTexture> color = drawable.texture;
+        if (_depth.width != color.width || _depth.height != color.height) {
+            MTLTextureDescriptor* descriptor =
+                [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatDepth32Float
+                                                                   width:color.width
+                                                                  height:color.height
+                                                               mipmapped:NO];
+            descriptor.storageMode = MTLStorageModePrivate;
+            descriptor.usage = MTLTextureUsageRenderTarget;
+            _depth = [_metal.device newTextureWithDescriptor:descriptor];
+            if (_depth == nil) {
+                return;
+            }
+        }
+        MTLRenderPassDescriptor* renderPass = [MTLRenderPassDescriptor renderPassDescriptor];
+        renderPass.colorAttachments[0].texture = color;
+        renderPass.colorAttachments[0].loadAction = MTLLoadActionDontCare;
+        renderPass.colorAttachments[0].storeAction = MTLStoreActionStore;
+        renderPass.depthAttachment.texture = _depth;
+        renderPass.depthAttachment.loadAction = MTLLoadActionClear;
+        renderPass.depthAttachment.storeAction = MTLStoreActionDontCare;
+        renderPass.depthAttachment.clearDepth = 1.0;
 
         CFTimeInterval timestamp = CACurrentMediaTime();
         CFTimeInterval frameTime = timestamp - _lastFrameTime;
@@ -401,13 +357,13 @@ static id<MTLTexture> load_materials(id<MTLDevice> device, id<MTLCommandQueue> c
         }
         CFTimeInterval fpsInterval = timestamp - _fpsSampleTime;
         if (fpsInterval >= 1.0) {
-            _statsView.framesPerSecond = (double)_fpsFrameCount / fpsInterval;
+            [self updateStats:(double)_fpsFrameCount / fpsInterval];
             _fpsFrameCount = 0;
             _fpsSampleTime = timestamp;
         }
 
         // Orbit the whole diorama around its vertical center.
-        float aspectRatio = (float)(size.width / size.height);
+        float aspectRatio = (float)color.width / (float)color.height;
         BlocksCamera camera = blocks_camera(_animationTime, aspectRatio);
         vector_float3 target = {camera.target[0], camera.target[1], camera.target[2]};
         vector_float3 eye = {camera.eye[0], camera.eye[1], camera.eye[2]};
@@ -479,11 +435,11 @@ static id<MTLTexture> load_materials(id<MTLDevice> device, id<MTLCommandQueue> c
 
 @interface AppDelegate : NSObject <NSApplicationDelegate, NSWindowDelegate>
 @property(nonatomic, strong) NSWindow* window;
-@property(nonatomic, strong) MTKView* metalView;
-@property(nonatomic, strong) StatsView* statsView;
+@property(nonatomic, strong) CAMetalLayer* renderLayer;
+@property(nonatomic, strong) CATextLayer* stats;
 @property(nonatomic, strong) Renderer* renderer;
 @property(nonatomic, strong) id displayLink;
-- (void)updateRendererPausedState;
+- (void)updatePausedState;
 @end
 
 @implementation AppDelegate
@@ -498,6 +454,14 @@ static id<MTLTexture> load_materials(id<MTLDevice> device, id<MTLCommandQueue> c
     NSMenu* appMenu = [NSMenu new];
     appMenuItem.submenu = appMenu;
     [appMenu addItem:[[NSMenuItem alloc] initWithTitle:@"Quit Blocks" action:@selector(terminate:) keyEquivalent:@"q"]];
+    // Escape quits as well, through a hidden menu item instead of a window subclass.
+    NSMenuItem* escapeItem = [[NSMenuItem alloc] initWithTitle:@"Quit Blocks"
+                                                        action:@selector(terminate:)
+                                                 keyEquivalent:@"\e"];
+    escapeItem.keyEquivalentModifierMask = 0;
+    escapeItem.hidden = YES;
+    escapeItem.allowsKeyEquivalentWhenHidden = YES;
+    [appMenu addItem:escapeItem];
 
     NSRect frame = NSMakeRect(0, 0, 1024, 768);
     self.window = [[NSWindow alloc] initWithContentRect:frame
@@ -506,7 +470,7 @@ static id<MTLTexture> load_materials(id<MTLDevice> device, id<MTLCommandQueue> c
                                                 backing:NSBackingStoreBuffered
                                                   defer:NO];
     self.window.releasedWhenClosed = NO;
-    self.window.title = @"Blocks";
+    self.window.title = @"Blocks Metal";
     self.window.appearance = [NSAppearance appearanceNamed:NSAppearanceNameDarkAqua];
     self.window.delegate = self;
     CGFloat windowX = (NSWidth(self.window.screen.frame) - NSWidth(self.window.frame)) / 2;
@@ -536,46 +500,60 @@ static id<MTLTexture> load_materials(id<MTLDevice> device, id<MTLCommandQueue> c
     }
     NSLog(@"Metal version: %@, device: %@", metalVersion, device.name);
 
-    NSView* contentView = [[NSView alloc] initWithFrame:self.window.contentView.bounds];
-    contentView.wantsLayer = YES;
-    self.metalView = [[VoxelView alloc] initWithFrame:contentView.bounds device:device];
-    self.metalView.colorPixelFormat = MTLPixelFormatBGRA8Unorm_sRGB;
-    self.metalView.depthStencilPixelFormat = MTLPixelFormatDepth32Float;
-    self.metalView.clearColor = MTLClearColorMake(skyColor.x, skyColor.y, skyColor.z, 1.0);
-    self.metalView.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
-    [contentView addSubview:self.metalView];
+    NSView* content = self.window.contentView;
+    content.wantsLayer = YES;
+    self.renderLayer = [CAMetalLayer layer];
+    self.renderLayer.device = device;
+    self.renderLayer.pixelFormat = MTLPixelFormatBGRA8Unorm_sRGB;
+    self.renderLayer.opaque = YES;
+    self.renderLayer.colorspace = NSColorSpace.sRGBColorSpace.CGColorSpace;
+    self.renderLayer.frame = content.bounds;
+    self.renderLayer.contentsScale = self.window.backingScaleFactor;
+    self.renderLayer.autoresizingMask = kCALayerWidthSizable | kCALayerHeightSizable;
+    [content.layer addSublayer:self.renderLayer];
 
-    self.statsView = [[StatsView alloc]
-        initWithFrame:NSMakeRect(NSWidth(contentView.bounds) - 140, NSHeight(contentView.bounds) - 46, 140, 46)];
-    self.statsView.autoresizingMask = NSViewMinXMargin | NSViewMinYMargin;
-    [contentView addSubview:self.statsView];
-    self.window.contentView = contentView;
+    NSFont* font = [NSFont monospacedDigitSystemFontOfSize:13 weight:NSFontWeightMedium];
+    self.stats = [CATextLayer layer];
+    self.stats.font = (__bridge CFTypeRef)font;
+    self.stats.fontSize = font.pointSize;
+    self.stats.foregroundColor = NSColor.whiteColor.CGColor;
+    self.stats.shadowColor = NSColor.blackColor.CGColor;
+    self.stats.shadowOpacity = 0.65f;
+    self.stats.shadowRadius = 3;
+    self.stats.shadowOffset = CGSizeZero;
+    self.stats.alignmentMode = kCAAlignmentRight;
+    self.stats.actions = @{@"contents" : NSNull.null, @"string" : NSNull.null};
+    self.stats.frame = CGRectMake(NSWidth(content.bounds) - 142, NSHeight(content.bounds) - 44, 130, 36);
+    self.stats.contentsScale = self.window.backingScaleFactor;
+    self.stats.autoresizingMask = kCALayerMinXMargin | kCALayerMinYMargin;
+    [content.layer addSublayer:self.stats];
 
-    self.renderer = [[Renderer alloc] initWithView:self.metalView statsView:self.statsView];
+    self.renderer = [[Renderer alloc] initWithLayer:self.renderLayer stats:self.stats];
     if (self.renderer == nil) {
         [NSApp terminate:nil];
         return;
     }
-    self.metalView.delegate = self.renderer;
-    // MTKView's own timer settles for 60 Hz on a variable refresh rate display,
-    // so a display link asks the screen for its full rate instead.
     if (@available(macOS 14.0, *)) {
-        self.metalView.paused = YES;
-        self.metalView.enableSetNeedsDisplay = NO;
-        CADisplayLink* displayLink = [self.metalView displayLinkWithTarget:self.metalView selector:@selector(draw)];
-        self.displayLink = displayLink;
-        [displayLink addToRunLoop:NSRunLoop.mainRunLoop forMode:NSRunLoopCommonModes];
+        CADisplayLink* link = [content displayLinkWithTarget:self selector:@selector(drawFrame:)];
+        self.displayLink = link;
+        [link addToRunLoop:NSRunLoop.mainRunLoop forMode:NSRunLoopCommonModes];
+    } else {
+        self.displayLink = [NSTimer timerWithTimeInterval:1.0 / 60.0
+                                                   target:self
+                                                 selector:@selector(drawFrame:)
+                                                 userInfo:nil
+                                                  repeats:YES];
+        [NSRunLoop.mainRunLoop addTimer:self.displayLink forMode:NSRunLoopCommonModes];
     }
     [self updateFrameRate];
 
     [NSApp setActivationPolicy:NSApplicationActivationPolicyRegular];
     [NSApp activateIgnoringOtherApps:YES];
     [self.window makeKeyAndOrderFront:nil];
-    [self.window makeFirstResponder:self.metalView];
-    [self updateRendererPausedState];
+    [self updatePausedState];
 
     // Show the sky first and load the world once that frame is on screen.
-    [self.metalView draw];
+    [self.renderer draw];
     [self performSelector:@selector(loadWorld) withObject:nil afterDelay:0];
 }
 
@@ -586,12 +564,22 @@ static id<MTLTexture> load_materials(id<MTLDevice> device, id<MTLCommandQueue> c
     }
 }
 
+- (void)drawFrame:(id)sender {
+    (void)sender;
+    [self.renderer draw];
+}
+
+- (void)windowDidChangeBackingProperties:(NSNotification*)notification {
+    (void)notification;
+    self.renderLayer.contentsScale = self.window.backingScaleFactor;
+    self.stats.contentsScale = self.window.backingScaleFactor;
+}
+
 - (void)updateFrameRate {
     NSInteger maximum = 60;
     if (@available(macOS 12.0, *)) {
         maximum = MAX(self.window.screen.maximumFramesPerSecond, maximum);
     }
-    self.metalView.preferredFramesPerSecond = maximum;
     if (@available(macOS 14.0, *)) {
         CADisplayLink* displayLink = self.displayLink;
         displayLink.preferredFrameRateRange =
@@ -606,35 +594,23 @@ static id<MTLTexture> load_materials(id<MTLDevice> device, id<MTLCommandQueue> c
 
 - (void)windowDidChangeOcclusionState:(NSNotification*)notification {
     (void)notification;
-    [self updateRendererPausedState];
+    [self updatePausedState];
 }
 
-- (void)applicationDidBecomeActive:(NSNotification*)notification {
-    (void)notification;
-    [self updateRendererPausedState];
-}
-
-- (void)applicationDidResignActive:(NSNotification*)notification {
-    (void)notification;
-    [self updateRendererPausedState];
-}
-
-- (void)updateRendererPausedState {
-    BOOL visible = (self.window.occlusionState & NSWindowOcclusionStateVisible) != 0;
-    BOOL paused = !NSApp.active || !visible;
+- (void)updatePausedState {
+    // Keep animating while any part of the window is on screen, also when it is not active.
+    BOOL paused = (self.window.occlusionState & NSWindowOcclusionStateVisible) == 0;
     if (@available(macOS 14.0, *)) {
         ((CADisplayLink*)self.displayLink).paused = paused;
     } else {
-        self.metalView.paused = paused;
+        NSTimer* timer = self.displayLink;
+        timer.fireDate = paused ? NSDate.distantFuture : NSDate.date;
     }
 }
 
 - (void)applicationWillTerminate:(NSNotification*)notification {
     (void)notification;
-    if (@available(macOS 14.0, *)) {
-        [(CADisplayLink*)self.displayLink invalidate];
-    }
-    self.metalView.paused = YES;
+    [self.displayLink invalidate];
 }
 
 - (BOOL)applicationShouldTerminateAfterLastWindowClosed:(NSApplication*)sender {
