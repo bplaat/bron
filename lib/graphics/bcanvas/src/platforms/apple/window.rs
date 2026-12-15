@@ -112,9 +112,7 @@ impl LayerDelegate {
         unsafe {
             let bounds: CGRect = msg_send![&*state.layer, bounds];
             let scale: f64 = msg_send![&*state.layer, contentsScale];
-            // Canvases draw top-down, like UIKit layer contexts. On macOS the layer of the
-            // flipped content view shows its contents flipped already, otherwise flip the
-            // bottom-left origin context.
+            // Match UIKit's top-down coordinates on an unflipped AppKit layer.
             #[cfg(target_os = "macos")]
             let flipped: Bool = msg_send![&*state.layer, contentsAreFlipped];
             #[cfg(target_os = "macos")]

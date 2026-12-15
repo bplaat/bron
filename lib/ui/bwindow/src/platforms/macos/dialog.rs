@@ -52,7 +52,7 @@ impl crate::MessageDialogInterface for PlatformMessageDialog {
 
             let parent = dialog
                 .parent
-                .map(|window| window.0.window.as_ptr())
+                .map(|window| window.0.window.as_ptr().cast::<Object>())
                 .unwrap_or_else(|| msg_send![NSApp, keyWindow]);
             let response: i64 = if parent.is_null() {
                 msg_send![&alert, runModal]
@@ -169,7 +169,7 @@ unsafe fn run_panel_modal(
 ) -> i64 {
     unsafe {
         let parent = parent
-            .map(|window| window.0.window.as_ptr())
+            .map(|window| window.0.window.as_ptr().cast::<Object>())
             .unwrap_or_else(|| msg_send![NSApp, keyWindow]);
         if !parent.is_null() {
             // Show as a sheet attached to the active window

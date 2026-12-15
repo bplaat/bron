@@ -8,7 +8,7 @@ use std::ptr::null_mut;
 
 use objc2::msg_send;
 use objc2::runtime::{AnyObject as Object, Bool};
-use objc2_core_foundation::{CFRetained, CFString, CGPoint};
+use objc2_core_foundation::{CFRetained, CFString, CGPoint, CGRect};
 
 use super::headers::*;
 use crate::{
@@ -34,7 +34,7 @@ pub(super) const fn macos_modifiers(flags: u64) -> Modifiers {
     Modifiers(bits)
 }
 
-/// Translate a native pointer event in a flipped content view.
+/// Translate a native pointer event in the window content view.
 ///
 /// # Safety
 /// Both pointers must refer to live AppKit objects of the stated types on the main thread.
@@ -47,7 +47,8 @@ pub(super) unsafe fn macos_pointer_event(
     let point: CGPoint =
         unsafe { msg_send![view, convertPoint:point, fromView:null_mut::<Object>()] };
     let flags: u64 = unsafe { msg_send![event, modifierFlags] };
-    let position = LogicalPoint::new(point.x as f32, point.y as f32);
+    let bounds: CGRect = unsafe { msg_send![view, bounds] };
+    let position = LogicalPoint::new(point.x as f32, (bounds.size.height - point.y) as f32);
     let modifiers = macos_modifiers(flags);
     if let Some(state) = state {
         let number: i64 = unsafe { msg_send![event, buttonNumber] };

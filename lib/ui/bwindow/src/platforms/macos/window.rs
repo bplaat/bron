@@ -11,7 +11,7 @@ use objc2::runtime::{AnyObject as Object, Bool};
 use objc2::{class, define_class, msg_send, sel};
 use objc2_core_foundation::{CFRetained, CFString, CGPoint, CGRect, CGSize, cfstr};
 
-use super::content::ContentView;
+use super::content::ContentWindow;
 use super::event_loop::{
     allow_termination_if_last_window, cocoa_top, has_launched, send_event, top_left,
 };
@@ -22,32 +22,6 @@ use crate::{
     CloseRequest, CursorIcon, LogicalPoint, LogicalSize, MacosTitlebarStyle, PointerLockError,
     Theme, WindowBuilder, WindowEvent,
 };
-
-define_class!(
-    #[unsafe(super(NSView))]
-    pub(super) struct DraggableView;
-
-    impl DraggableView {
-        #[unsafe(method(acceptsFirstMouse:))]
-        const fn _accepts_first_mouse(&self, _: *mut Object) -> Bool { Bool::YES }
-
-        #[unsafe(method(mouseDown:))]
-        fn _mouse_down(&self, event: *mut Object) {
-            let this = self as *const DraggableView as *mut Object;
-            let window: *mut Object = unsafe { msg_send![this, window] };
-            if window.is_null() || event.is_null() {
-                return;
-            }
-
-            let click_count: isize = unsafe { msg_send![event, clickCount] };
-            if click_count == 2 {
-                perform_titlebar_double_click(window);
-            } else {
-                let _: () = unsafe { msg_send![window, performWindowDragWithEvent:event] };
-            }
-        }
-    }
-);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum TitlebarDoubleClickAction {
@@ -81,7 +55,7 @@ fn titlebar_double_click_action() -> TitlebarDoubleClickAction {
     TitlebarDoubleClickAction::from_preference(string_value(action).as_deref())
 }
 
-fn perform_titlebar_double_click(window: *mut Object) {
+pub(super) fn perform_titlebar_double_click(window: *mut Object) {
     let style_mask: u64 = unsafe { msg_send![window, styleMask] };
     match titlebar_double_click_action() {
         TitlebarDoubleClickAction::Zoom if style_mask & NS_WINDOW_STYLE_MASK_RESIZABLE != 0 => {
@@ -213,7 +187,7 @@ impl WindowDelegate {
             ),
             move || {
                 if !request.default_prevented() && !host.is_closed() {
-                    allow_termination_if_last_window(window.as_ptr());
+                    allow_termination_if_last_window(window.as_ptr().cast());
                     let _: () = unsafe { msg_send![&window, close] };
                 }
             },
@@ -252,9 +226,7 @@ impl WindowDelegate {
         ));
     }
 
-    fn window_will_enter_fullscreen(&self, notification: *mut Object) {
-        let window: *mut Object = unsafe { msg_send![notification, object] };
-        set_drag_view_hidden(window, true);
+    fn window_will_enter_fullscreen(&self, _: *mut Object) {
         send_event(crate::Event::Window(
             self.ivars().host.id(),
             WindowEvent::MacosFullscreenChange(true),
@@ -269,66 +241,22 @@ impl WindowDelegate {
     }
 
     fn window_did_exit_fullscreen(&self, notification: *mut Object) {
-        let window: *mut Object = unsafe { msg_send![notification, object] };
-        set_drag_view_hidden(window, false);
         self.layout_window_buttons(notification);
     }
 
-    fn window_did_fail_to_enter_fullscreen(&self, notification: *mut Object) {
-        let window: *mut Object = unsafe { msg_send![notification, object] };
-        set_drag_view_hidden(window, false);
+    fn window_did_fail_to_enter_fullscreen(&self, _: *mut Object) {
         send_event(crate::Event::Window(
             self.ivars().host.id(),
             WindowEvent::MacosFullscreenChange(false),
         ));
     }
 
-    fn window_did_fail_to_exit_fullscreen(&self, notification: *mut Object) {
-        let window: *mut Object = unsafe { msg_send![notification, object] };
-        set_drag_view_hidden(window, true);
+    fn window_did_fail_to_exit_fullscreen(&self, _: *mut Object) {
         send_event(crate::Event::Window(
             self.ivars().host.id(),
             WindowEvent::MacosFullscreenChange(true),
         ));
     }
-}
-
-fn set_drag_view_hidden(window: *mut Object, hidden: bool) {
-    let has_transparent_titlebar: Bool = unsafe { msg_send![window, titlebarAppearsTransparent] };
-    if has_transparent_titlebar == Bool::NO {
-        return;
-    }
-    let content_view: *mut Object = unsafe { msg_send![window, contentView] };
-    let subviews: *mut Object = unsafe { msg_send![content_view, subviews] };
-    let drag_view: *mut Object = unsafe { msg_send![subviews, lastObject] };
-    if drag_view.is_null() {
-        return;
-    }
-    let class = DraggableView::class().cast::<objc2::runtime::AnyClass>();
-    let is_drag_view: Bool = unsafe { msg_send![drag_view, isKindOfClass:class] };
-    if is_drag_view == Bool::NO {
-        return;
-    }
-    let hidden = if hidden { Bool::YES } else { Bool::NO };
-    let _: () = unsafe { msg_send![drag_view, setHidden:hidden] };
-}
-
-// Add a titlebar drag view at the top of the flipped content view, above all content.
-fn add_drag_view(window: *mut Object, content_view: *mut Object) {
-    let drag_view: Retained<Object> = unsafe { msg_send![DraggableView::class(), new] };
-    let bounds: CGRect = unsafe { msg_send![content_view, bounds] };
-    let content_layout_rect: CGRect = unsafe { msg_send![window, contentLayoutRect] };
-    let titlebar_height = bounds.size.height - content_layout_rect.size.height;
-    let _: () = unsafe {
-        msg_send![&drag_view, setFrame:CGRect::new(
-            bounds.origin,
-            CGSize::new(bounds.size.width, titlebar_height),
-        )]
-    };
-    let _: () = unsafe {
-        msg_send![&drag_view, setAutoresizingMask:NS_VIEW_WIDTH_SIZABLE | NS_VIEW_MAX_Y_MARGIN]
-    };
-    let _: () = unsafe { msg_send![content_view, addSubview:drag_view.as_ptr()] };
 }
 
 fn window_buttons(window: *mut Object) -> Option<[*mut Object; 3]> {
@@ -387,8 +315,7 @@ fn layout_window_buttons(window: *mut Object, position: CGPoint) {
 
 pub(super) struct PlatformWindowData {
     pub(super) window_id: crate::WindowId,
-    pub(super) window: Retained<Object>,
-    content_view: Retained<ContentView>,
+    pub(super) window: Retained<ContentWindow>,
     _delegate: Retained<Object>,
     pub(super) background_color: Option<u32>,
     traffic_light_position: Option<CGPoint>,
@@ -481,9 +408,14 @@ impl PlatformWindow {
         };
 
         let window = unsafe {
-            let window: Allocated<Object> = msg_send![class!(NSWindow), alloc];
-            let window: Retained<Object> = msg_send![window, initWithContentRect:CGRect::new(CGPoint::new(0.0, 0.0), content_size),
-                styleMask:window_style_mask, backing:NS_BACKING_STORE_BUFFERED, defer:Bool::NO];
+            let window = ContentWindow::new(
+                CGRect::new(CGPoint::new(0.0, 0.0), content_size),
+                window_style_mask,
+                host.event_sender(),
+                !builder.should_fullscreen
+                    && has_custom_titlebar
+                    && traffic_light_position.is_none(),
+            );
             let _: () = msg_send![&window, setReleasedWhenClosed:Bool::NO];
             let _: () = msg_send![&window, setFrameOrigin:origin];
             let _: () = msg_send![&window, setTitle:&*CFString::from_str(&builder.title)];
@@ -522,39 +454,21 @@ impl PlatformWindow {
             let _: () = msg_send![&window, setDelegate:window_delegate.as_ptr()];
             #[cfg(feature = "file_drop")]
             if builder.allow_file_drop {
-                register_dragged_types(window.as_ptr());
+                register_dragged_types(window.as_ptr().cast());
             }
             window
         };
 
-        // The shared content view renderers draw into, it receives the interaction.
-        let content_view = unsafe {
-            let initial: *mut Object = msg_send![&window, contentView];
-            let frame: CGRect = msg_send![initial, frame];
-            let content_view = ContentView::new(
-                CGRect::new(CGPoint::new(0.0, 0.0), frame.size),
-                host.event_sender(),
-            );
-            let _: () = msg_send![&window, setContentView:&*content_view];
-            let _: Bool = msg_send![&window, makeFirstResponder:&*content_view];
-            let _: () = msg_send![&window, setAcceptsMouseMovedEvents:Bool::YES];
-            let scale: f64 = msg_send![&window, backingScaleFactor];
-            host.scale_factor_changed(scale as f32);
-            content_view
-        };
-
-        if !builder.should_fullscreen && has_custom_titlebar {
-            // With custom positioned window buttons the content draws the titlebar and starts window drags
-            if let Some(position) = traffic_light_position {
-                layout_window_buttons(window.as_ptr(), position);
-            } else {
-                add_drag_view(window.as_ptr(), content_view.as_ptr().cast());
-            }
+        if !builder.should_fullscreen
+            && let Some(position) = traffic_light_position
+        {
+            layout_window_buttons(window.as_ptr().cast(), position);
         }
+        let scale: f64 = unsafe { msg_send![&window, backingScaleFactor] };
+        host.scale_factor_changed(scale as f32);
+        let content: *mut Object = unsafe { msg_send![&window, contentView] };
         host.set_handle(crate::NativeWindowHandle::AppKit(window.as_ptr().cast()));
-        host.set_content(crate::NativeContentHandle::AppKit(
-            content_view.as_ptr().cast(),
-        ));
+        host.set_content(crate::NativeContentHandle::AppKit(content.cast()));
         unsafe {
             let _: () = msg_send![&window, addObserver:window_delegate.as_ptr(), forKeyPath:cfstr!("effectiveAppearance"), options:5usize, context:null_mut::<std::ffi::c_void>()];
             // Screens added, removed or rearranged, or a changed menu bar or Dock
@@ -570,7 +484,6 @@ impl PlatformWindow {
         PlatformWindow(Box::new(PlatformWindowData {
             window_id: builder.window_id,
             window,
-            content_view,
             _delegate: window_delegate,
             background_color: builder.background_color,
             traffic_light_position,
@@ -593,7 +506,7 @@ impl Drop for PlatformWindow {
 
 impl crate::WindowInterface for PlatformWindow {
     fn close(&mut self) {
-        allow_termination_if_last_window(self.0.window.as_ptr());
+        allow_termination_if_last_window(self.0.window.as_ptr().cast());
         let _: () = unsafe { msg_send![&self.0.window, close] };
     }
 
@@ -601,7 +514,7 @@ impl crate::WindowInterface for PlatformWindow {
         let _: () =
             unsafe { msg_send![&self.0.window, setTitle:&*CFString::from_str(title.as_ref())] };
         if let Some(position) = self.0.traffic_light_position {
-            layout_window_buttons(self.0.window.as_ptr(), position);
+            layout_window_buttons(self.0.window.as_ptr().cast(), position);
         }
     }
 
@@ -679,7 +592,7 @@ impl crate::WindowInterface for PlatformWindow {
     }
 
     fn set_cursor(&mut self, cursor: CursorIcon) {
-        self.0.content_view.set_cursor(cursor);
+        self.0.window.set_cursor(cursor);
     }
 
     fn request_pointer_lock(&mut self) -> Result<(), PointerLockError> {
@@ -699,11 +612,9 @@ impl crate::WindowInterface for PlatformWindow {
 
     fn macos_titlebar_size(&self) -> LogicalSize {
         let window_frame: CGRect = unsafe { msg_send![&self.0.window, frame] };
-        if let Some(titlebar_height) = self
-            .0
-            .traffic_light_position
-            .and_then(|position| traffic_light_titlebar_height(self.0.window.as_ptr(), position))
-        {
+        if let Some(titlebar_height) = self.0.traffic_light_position.and_then(|position| {
+            traffic_light_titlebar_height(self.0.window.as_ptr().cast(), position)
+        }) {
             return LogicalSize::new(window_frame.size.width as f32, titlebar_height as f32);
         }
         let content_layout_rect: CGRect = unsafe { msg_send![&self.0.window, contentLayoutRect] };
@@ -731,7 +642,7 @@ impl crate::WindowInterface for PlatformWindow {
     }
 
     fn macos_perform_titlebar_double_click(&mut self) {
-        perform_titlebar_double_click(self.0.window.as_ptr());
+        perform_titlebar_double_click(self.0.window.as_ptr().cast());
     }
 }
 
