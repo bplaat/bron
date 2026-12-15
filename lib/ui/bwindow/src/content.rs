@@ -118,6 +118,10 @@ pub(crate) struct ContentHost {
     redraw: RefCell<Option<Rc<dyn Fn()>>>,
     #[cfg(windows)]
     paint: RefCell<Option<Rc<dyn Fn()>>>,
+    #[cfg(windows)]
+    focus: RefCell<Option<Rc<dyn Fn()>>>,
+    #[cfg(windows)]
+    moved: RefCell<Option<Rc<dyn Fn()>>>,
     frames: RefCell<Option<crate::platforms::FrameSource>>,
     animation_frame_pending: Cell<bool>,
     pointer_locked: Cell<bool>,
@@ -153,6 +157,10 @@ impl ContentHost {
             redraw: RefCell::new(None),
             #[cfg(windows)]
             paint: RefCell::new(None),
+            #[cfg(windows)]
+            focus: RefCell::new(None),
+            #[cfg(windows)]
+            moved: RefCell::new(None),
             frames: RefCell::new(None),
             animation_frame_pending: Cell::new(false),
             pointer_locked: Cell::new(false),
@@ -343,6 +351,22 @@ impl ContentHost {
         self.paint.borrow().is_some()
     }
 
+    /// Pass keyboard focus to content without a native view, returns false when none takes it.
+    #[cfg(windows)]
+    pub(crate) fn focus(&self) -> bool {
+        let handler = self.focus.borrow().clone();
+        handler.map(|handler| handler()).is_some()
+    }
+
+    /// Tell content that the window moved on the screen.
+    #[cfg(windows)]
+    pub(crate) fn moved(&self) {
+        let handler = self.moved.borrow().clone();
+        if let Some(handler) = handler {
+            handler();
+        }
+    }
+
     // Take the hooks out before dropping them, their destructors can register hooks again.
     fn disconnect(&self) -> Option<CloseHandler> {
         let ready = self.ready_handler.borrow_mut().take();
@@ -353,6 +377,10 @@ impl ContentHost {
         {
             let paint = self.paint.borrow_mut().take();
             drop(paint);
+            let focus = self.focus.borrow_mut().take();
+            drop(focus);
+            let moved = self.moved.borrow_mut().take();
+            drop(moved);
         }
         self.animation_frame_pending.set(false);
         let background = self.background_handler.borrow_mut().take();
@@ -644,6 +672,23 @@ impl WindowAttachment {
     pub fn windows_on_paint(&self, handler: impl Fn() + 'static) {
         assert!(!self.is_closed(), "window is closed");
         let previous = self.0.paint.borrow_mut().replace(Rc::new(handler));
+        drop(previous);
+    }
+
+    /// Register the focus handler of content that is no native view, like a windowed
+    /// WebView2, it runs when the window gets keyboard focus.
+    #[cfg(windows)]
+    pub fn windows_on_focus(&self, handler: impl Fn() + 'static) {
+        assert!(!self.is_closed(), "window is closed");
+        let previous = self.0.focus.borrow_mut().replace(Rc::new(handler));
+        drop(previous);
+    }
+
+    /// Register a callback for moves of the window on the screen.
+    #[cfg(windows)]
+    pub fn windows_on_move(&self, handler: impl Fn() + 'static) {
+        assert!(!self.is_closed(), "window is closed");
+        let previous = self.0.moved.borrow_mut().replace(Rc::new(handler));
         drop(previous);
     }
 

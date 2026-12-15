@@ -578,11 +578,13 @@ unsafe extern "system" fn window_proc(
             data.progress_bar.borrow_mut().button_created(hwnd);
             0
         }
-        // Keyboard input goes to the native view filling the window.
+        // Keyboard input goes to the native view filling the window, or to content that
+        // takes focus itself.
         WM_SETFOCUS if let Some(view) = data.host.native_view() => {
             unsafe { SetFocus(view) };
             0
         }
+        WM_SETFOCUS if data.host.focus() => 0,
         WM_CREATE => {
             WINDOW_COUNT.with(|count| count.set(count.get() + 1));
             send_event(crate::Event::Window(data.host.id(), WindowEvent::Create));
@@ -610,6 +612,7 @@ unsafe extern "system" fn window_proc(
         // The message has the client area origin, the event reports the window origin like
         // position() and set_position()
         WM_MOVE => {
+            data.host.moved();
             let mut rect = RECT::default();
             unsafe { GetWindowRect(hwnd, &mut rect) };
             send_event(crate::Event::Window(
