@@ -1,5 +1,6 @@
 #import <Cocoa/Cocoa.h>
-#import <MetalKit/MetalKit.h>
+#import <Metal/Metal.h>
+#import <QuartzCore/QuartzCore.h>
 
 #import "shader_types.h"
 
@@ -13,8 +14,8 @@ static const Vertex vertices[] = {
     {.position = {0.7f, -0.6f}, .color = {0.1f, 0.3f, 1.0f, 1.0f}},
 };
 
-@interface Renderer : NSObject <MTKViewDelegate>
-- (nullable instancetype)initWithView:(MTKView*)view;
+@interface Renderer : NSObject <CALayerDelegate>
+- (nullable instancetype)initWithLayer:(CAMetalLayer*)layer;
 @end
 
 @implementation Renderer {
@@ -22,13 +23,13 @@ static const Vertex vertices[] = {
     id<MTLRenderPipelineState> _pipelineState;
 }
 
-- (nullable instancetype)initWithView:(MTKView*)view {
+- (nullable instancetype)initWithLayer:(CAMetalLayer*)layer {
     self = [super init];
     if (self == nil) {
         return nil;
     }
 
-    id<MTLDevice> device = view.device;
+    id<MTLDevice> device = layer.device;
     NSError* error = nil;
     dispatch_data_t libraryData =
         dispatch_data_create(embeddedMetallib, sizeof(embeddedMetallib), dispatch_get_main_queue(), ^{});
@@ -41,7 +42,7 @@ static const Vertex vertices[] = {
     MTLRenderPipelineDescriptor* pipelineDescriptor = [MTLRenderPipelineDescriptor new];
     pipelineDescriptor.vertexFunction = [library newFunctionWithName:@"vertex_main"];
     pipelineDescriptor.fragmentFunction = [library newFunctionWithName:@"fragment_main"];
-    pipelineDescriptor.colorAttachments[0].pixelFormat = view.colorPixelFormat;
+    pipelineDescriptor.colorAttachments[0].pixelFormat = layer.pixelFormat;
 
     _pipelineState = [device newRenderPipelineStateWithDescriptor:pipelineDescriptor error:&error];
     if (_pipelineState == nil) {
@@ -53,18 +54,34 @@ static const Vertex vertices[] = {
     return self;
 }
 
-- (void)mtkView:(MTKView*)view drawableSizeWillChange:(CGSize)size {
-    (void)view;
-    (void)size;
+- (void)displayLayer:(CALayer*)layer {
+    [self drawLayer:layer retry:YES];
 }
 
-- (void)drawInMTKView:(MTKView*)view {
+- (void)retryLayer:(CALayer*)layer {
+    [self drawLayer:layer retry:NO];
+}
+
+- (void)drawLayer:(CALayer*)layer retry:(BOOL)retry {
+    if (CGRectIsEmpty(layer.bounds) || layer.superlayer == nil) {
+        return;
+    }
     @autoreleasepool {
-        MTLRenderPassDescriptor* renderPass = view.currentRenderPassDescriptor;
-        id<CAMetalDrawable> drawable = view.currentDrawable;
-        if (renderPass == nil || drawable == nil) {
+        CAMetalLayer* metal = (CAMetalLayer*)layer;
+        CGFloat scale = layer.contentsScale;
+        metal.drawableSize = CGSizeMake(layer.bounds.size.width * scale, layer.bounds.size.height * scale);
+        id<CAMetalDrawable> drawable = [metal nextDrawable];
+        if (drawable == nil) {
+            if (retry) {
+                [self performSelector:@selector(retryLayer:) withObject:layer afterDelay:0.1];
+            }
             return;
         }
+        MTLRenderPassDescriptor* renderPass = [MTLRenderPassDescriptor renderPassDescriptor];
+        renderPass.colorAttachments[0].texture = drawable.texture;
+        renderPass.colorAttachments[0].loadAction = MTLLoadActionClear;
+        renderPass.colorAttachments[0].clearColor = MTLClearColorMake(0.015, 0.02, 0.04, 1.0);
+        renderPass.colorAttachments[0].storeAction = MTLStoreActionStore;
 
         id<MTLCommandBuffer> commandBuffer = [_commandQueue commandBuffer];
         commandBuffer.label = @"Rainbow Triangle";
@@ -83,8 +100,9 @@ static const Vertex vertices[] = {
 
 @end
 
-@interface AppDelegate : NSObject <NSApplicationDelegate>
+@interface AppDelegate : NSObject <NSApplicationDelegate, NSWindowDelegate>
 @property(nonatomic, strong) NSWindow* window;
+@property(nonatomic, strong) CALayer* renderLayer;
 @property(nonatomic, strong) Renderer* renderer;
 @end
 
@@ -141,23 +159,37 @@ static const Vertex vertices[] = {
     }
     NSLog(@"Metal version: %@, device: %@", metalVersion, device.name);
 
-    MTKView* metalView = [[MTKView alloc] initWithFrame:self.window.contentView.bounds device:device];
-    metalView.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
-    metalView.colorPixelFormat = MTLPixelFormatBGRA8Unorm;
-    metalView.clearColor = MTLClearColorMake(0.015, 0.02, 0.04, 1.0);
-    metalView.preferredFramesPerSecond = 60;
-
-    self.renderer = [[Renderer alloc] initWithView:metalView];
+    NSView* content = self.window.contentView;
+    content.wantsLayer = YES;
+    CAMetalLayer* layer = [CAMetalLayer layer];
+    layer.device = device;
+    layer.pixelFormat = MTLPixelFormatBGRA8Unorm;
+    layer.frame = content.bounds;
+    layer.contentsScale = self.window.backingScaleFactor;
+    layer.opaque = YES;
+    layer.colorspace = NSColorSpace.sRGBColorSpace.CGColorSpace;
+    layer.autoresizingMask = kCALayerWidthSizable | kCALayerHeightSizable;
+    layer.needsDisplayOnBoundsChange = YES;
+    self.renderer = [[Renderer alloc] initWithLayer:layer];
     if (self.renderer == nil) {
         [NSApp terminate:nil];
         return;
     }
-    metalView.delegate = self.renderer;
-    self.window.contentView = metalView;
+    layer.delegate = self.renderer;
+    [content.layer addSublayer:layer];
+    self.renderLayer = layer;
+    self.window.delegate = self;
+    [layer setNeedsDisplay];
 
     [NSApp setActivationPolicy:NSApplicationActivationPolicyRegular];
     [NSApp activateIgnoringOtherApps:YES];
     [self.window makeKeyAndOrderFront:nil];
+}
+
+- (void)windowDidChangeBackingProperties:(NSNotification*)notification {
+    (void)notification;
+    self.renderLayer.contentsScale = self.window.backingScaleFactor;
+    [self.renderLayer setNeedsDisplay];
 }
 
 - (BOOL)applicationShouldTerminateAfterLastWindowClosed:(NSApplication*)sender {

@@ -49,11 +49,13 @@ extern void objc_autoreleasePoolPop(void* pool);
 
 #define cls objc_getClass
 #define sel sel_registerName
+#define msg_void_rect ((void (*)(id, SEL, NSRect))objc_msgSend)
+#define msg_void_double ((void (*)(id, SEL, double))objc_msgSend)
+#define msg_ret_double ((double (*)(id, SEL))objc_msgSend)
 #define msg_id0 ((id (*)(id, SEL))objc_msgSend)
 #define msg_void ((void (*)(id, SEL))objc_msgSend)
 #define msg_void_id ((void (*)(id, SEL, id))objc_msgSend)
 #define msg_void_bool ((void (*)(id, SEL, BOOL))objc_msgSend)
-#define msg_void_integer ((void (*)(id, SEL, NSInteger))objc_msgSend)
 #define msg_void_uint ((void (*)(id, SEL, NSUInteger))objc_msgSend)
 #define msg_void_size ((void (*)(id, SEL, NSSize))objc_msgSend)
 #define msg_void_rect_bool ((void (*)(id, SEL, NSRect, BOOL))objc_msgSend)
@@ -65,7 +67,6 @@ extern void objc_autoreleasePoolPop(void* pool);
 #define msg_id_id ((id (*)(id, SEL, id))objc_msgSend)
 #define msg_id_uint ((id (*)(id, SEL, NSUInteger))objc_msgSend)
 #define msg_id_id_id_ptr ((id (*)(id, SEL, id, id*))objc_msgSend)
-#define msg_id_rect_id ((id (*)(id, SEL, NSRect, id))objc_msgSend)
 #define msg_id_rect_uint_uint_bool ((id (*)(id, SEL, NSRect, NSUInteger, NSUInteger, BOOL))objc_msgSend)
 #define msg_cls ((id (*)(Class, SEL))objc_msgSend)
 #define msg_cls_id ((id (*)(Class, SEL, id))objc_msgSend)
@@ -125,9 +126,11 @@ typedef struct MTLClearColor {
 #define NSWindowStyleMaskMiniaturizable 4
 #define NSWindowStyleMaskResizable 8
 #define NSBackingStoreBuffered 2
-#define NSViewWidthSizable 2
-#define NSViewHeightSizable 16
+#define kCALayerWidthSizable 2
+#define kCALayerHeightSizable 16
 
+#define MTLLoadActionClear 2
+#define MTLStoreActionStore 1
 #define MTLPixelFormatBGRA8Unorm 80
 #define MTLPrimitiveTypeTriangle 3
 #define MTLGPUFamilyMetal3 5001
@@ -157,10 +160,10 @@ extern id NSAppearanceNameDarkAqua;
 extern id MTLCreateSystemDefaultDevice(void);
 
 // MARK: Renderer
-bool renderer_configure(id self, id view) {
-    id device = msg_id0(view, sel("device"));
+bool renderer_configure(id self, id layer) {
+    id device = msg_id0(layer, sel("device"));
     if (device == NULL) {
-        print_error("Metal view has no device", NULL);
+        print_error("Metal layer has no device", NULL);
         return false;
     }
 
@@ -198,7 +201,7 @@ bool renderer_configure(id self, id view) {
 
     id color_attachments = msg_id0(pipeline_descriptor, sel("colorAttachments"));
     id color_attachment = msg_id_uint(color_attachments, sel("objectAtIndexedSubscript:"), 0);
-    msg_void_uint(color_attachment, sel("setPixelFormat:"), msg_ret_uint(view, sel("colorPixelFormat")));
+    msg_void_uint(color_attachment, sel("setPixelFormat:"), msg_ret_uint(layer, sel("pixelFormat")));
 
     error = NULL;
     pipeline_state =
@@ -245,23 +248,30 @@ cleanup:
     return success;
 }
 
-void renderer_drawable_size_will_change(id self, SEL cmd, id view, NSSize size) {
-    (void)self;
-    (void)cmd;
-    (void)view;
-    (void)size;
-}
-
-void renderer_draw(id self, SEL cmd, id view) {
-    (void)cmd;
+void renderer_draw(id self, SEL cmd, id layer) {
+    NSRect bounds = msg_ret_rect(layer, sel("bounds"));
+    if (bounds.width <= 0 || bounds.height <= 0 || msg_id0(layer, sel("superlayer")) == NULL) {
+        return;
+    }
     void* pool = objc_autoreleasePoolPush();
-
-    id render_pass = msg_id0(view, sel("currentRenderPassDescriptor"));
-    id drawable = msg_id0(view, sel("currentDrawable"));
-    if (render_pass == NULL || drawable == NULL) {
+    double scale = msg_ret_double(layer, sel("contentsScale"));
+    msg_void_size(layer, sel("setDrawableSize:"), (NSSize){bounds.width * scale, bounds.height * scale});
+    id drawable = msg_id0(layer, sel("nextDrawable"));
+    if (drawable == NULL) {
+        if (cmd == sel("displayLayer:")) {
+            ((void (*)(id, SEL, SEL, id, double))objc_msgSend)(self, sel("performSelector:withObject:afterDelay:"),
+                                                               sel("retryLayer:"), layer, 0.1);
+        }
         objc_autoreleasePoolPop(pool);
         return;
     }
+    id render_pass = msg_cls(cls("MTLRenderPassDescriptor"), sel("renderPassDescriptor"));
+    id colors = msg_id0(render_pass, sel("colorAttachments"));
+    id attachment = msg_id_uint(colors, sel("objectAtIndexedSubscript:"), 0);
+    msg_void_id(attachment, sel("setTexture:"), msg_id0(drawable, sel("texture")));
+    msg_void_uint(attachment, sel("setLoadAction:"), MTLLoadActionClear);
+    msg_void_clear_color(attachment, sel("setClearColor:"), (MTLClearColor){0.015, 0.02, 0.04, 1.0});
+    msg_void_uint(attachment, sel("setStoreAction:"), MTLStoreActionStore);
 
     id command_queue = NULL;
     id pipeline_state = NULL;
@@ -361,29 +371,45 @@ void app_delegate_did_finish_launching(id self, SEL cmd, id notification) {
     fprintf(stderr, "Metal version: %s, device: %s\n", metal_version, msg_ret_cstr(device_name, sel("UTF8String")));
 
     id content_view = msg_id0(window, sel("contentView"));
-    NSRect bounds = msg_ret_rect(content_view, sel("bounds"));
-    id metal_view = msg_id_rect_id(msg_cls(cls("MTKView"), sel("alloc")), sel("initWithFrame:device:"), bounds, device);
+    msg_void_bool(content_view, sel("setWantsLayer:"), YES);
+    id layer = msg_cls(cls("CAMetalLayer"), sel("layer"));
+    msg_void_id(layer, sel("setDevice:"), device);
     msg_void(device, sel("release"));
-    msg_void_uint(metal_view, sel("setAutoresizingMask:"), NSViewWidthSizable | NSViewHeightSizable);
-    msg_void_uint(metal_view, sel("setColorPixelFormat:"), MTLPixelFormatBGRA8Unorm);
-    msg_void_clear_color(metal_view, sel("setClearColor:"), (MTLClearColor){0.015, 0.02, 0.04, 1.0});
-    msg_void_integer(metal_view, sel("setPreferredFramesPerSecond:"), 60);
+    msg_void_uint(layer, sel("setPixelFormat:"), MTLPixelFormatBGRA8Unorm);
+    msg_void_rect(layer, sel("setFrame:"), msg_ret_rect(content_view, sel("bounds")));
+    msg_void_double(layer, sel("setContentsScale:"), msg_ret_double(window, sel("backingScaleFactor")));
+    msg_void_bool(layer, sel("setOpaque:"), YES);
+    msg_void_id(layer, sel("setColorspace:"),
+                msg_id0(msg_cls(cls("NSColorSpace"), sel("sRGBColorSpace")), sel("CGColorSpace")));
+    msg_void_uint(layer, sel("setAutoresizingMask:"), kCALayerWidthSizable | kCALayerHeightSizable);
+    msg_void_bool(layer, sel("setNeedsDisplayOnBoundsChange:"), YES);
 
     id renderer = msg_cls(cls("Renderer"), sel("new"));
-    if (!renderer_configure(renderer, metal_view)) {
+    if (!renderer_configure(renderer, layer)) {
         msg_void(renderer, sel("release"));
-        msg_void(metal_view, sel("release"));
         msg_void_id(NSApp, sel("terminate:"), NULL);
         return;
     }
     object_setInstanceVariable(self, "_renderer", renderer);
-    msg_void_id(metal_view, sel("setDelegate:"), renderer);
-    msg_void_id(window, sel("setContentView:"), metal_view);
-    msg_void(metal_view, sel("release"));
+    msg_void_id(layer, sel("setDelegate:"), renderer);
+    msg_void_id(msg_id0(content_view, sel("layer")), sel("addSublayer:"), layer);
+    // The content view's backing layer owns the renderer layer.
+    object_setInstanceVariable(self, "_renderLayer", layer);
+    msg_void_id(window, sel("setDelegate:"), self);
+    msg_void(layer, sel("setNeedsDisplay"));
 
     (void)msg_bool_integer(NSApp, sel("setActivationPolicy:"), NSApplicationActivationPolicyRegular);
     msg_void_bool(NSApp, sel("activateIgnoringOtherApps:"), YES);
     msg_void_id(window, sel("makeKeyAndOrderFront:"), NULL);
+}
+
+void window_did_change_backing_properties(id self, SEL cmd, id notification) {
+    (void)cmd;
+    id layer = NULL;
+    object_getInstanceVariable(self, "_renderLayer", (void**)&layer);
+    id window = msg_id0(notification, sel("object"));
+    msg_void_double(layer, sel("setContentsScale:"), msg_ret_double(window, sel("backingScaleFactor")));
+    msg_void(layer, sel("setNeedsDisplay"));
 }
 
 BOOL app_should_terminate_after_last_window_closed(id self, SEL cmd, id sender) {
@@ -415,15 +441,17 @@ int main(void) {
     Class Renderer = objc_allocateClassPair(cls("NSObject"), "Renderer", 0);
     class_addIvar(Renderer, "_commandQueue", sizeof(id), (uint8_t)__builtin_ctzll(_Alignof(id)), "@");
     class_addIvar(Renderer, "_pipelineState", sizeof(id), (uint8_t)__builtin_ctzll(_Alignof(id)), "@");
-    class_addMethod(Renderer, sel("mtkView:drawableSizeWillChange:"), (IMP)renderer_drawable_size_will_change,
-                    "v@:@{CGSize=dd}");
-    class_addMethod(Renderer, sel("drawInMTKView:"), (IMP)renderer_draw, "v@:@");
+    class_addMethod(Renderer, sel("displayLayer:"), (IMP)renderer_draw, "v@:@");
+    class_addMethod(Renderer, sel("retryLayer:"), (IMP)renderer_draw, "v@:@");
     class_addMethod(Renderer, sel("dealloc"), (IMP)renderer_dealloc, "v@:");
     objc_registerClassPair(Renderer);
 
     Class AppDelegate = objc_allocateClassPair(cls("NSObject"), "AppDelegate", 0);
     class_addIvar(AppDelegate, "_window", sizeof(id), (uint8_t)__builtin_ctzll(_Alignof(id)), "@");
     class_addIvar(AppDelegate, "_renderer", sizeof(id), (uint8_t)__builtin_ctzll(_Alignof(id)), "@");
+    class_addIvar(AppDelegate, "_renderLayer", sizeof(id), (uint8_t)__builtin_ctzll(_Alignof(id)), "@");
+    class_addMethod(AppDelegate, sel("windowDidChangeBackingProperties:"), (IMP)window_did_change_backing_properties,
+                    "v@:@");
     class_addMethod(AppDelegate, sel("applicationDidFinishLaunching:"), (IMP)app_delegate_did_finish_launching, "v@:@");
     class_addMethod(AppDelegate, sel("applicationShouldTerminateAfterLastWindowClosed:"),
                     (IMP)app_should_terminate_after_last_window_closed, OBJC_BOOL_ENCODING "@:@");

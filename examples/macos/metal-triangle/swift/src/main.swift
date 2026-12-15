@@ -1,5 +1,6 @@
 import Cocoa
-import MetalKit
+import Metal
+import QuartzCore
 
 private let vertices = [
     Vertex(position: SIMD2(0.0, 0.75), color: SIMD4(1.0, 0.1, 0.1, 1.0)),
@@ -7,12 +8,12 @@ private let vertices = [
     Vertex(position: SIMD2(0.7, -0.6), color: SIMD4(0.1, 0.3, 1.0, 1.0)),
 ]
 
-private final class Renderer: NSObject, MTKViewDelegate {
+private final class Renderer: NSObject, CALayerDelegate {
     private let commandQueue: MTLCommandQueue
     private let pipelineState: MTLRenderPipelineState
 
-    init?(view: MTKView) {
-        guard let device = view.device,
+    init?(layer: CAMetalLayer) {
+        guard let device = layer.device,
             let commandQueue = device.makeCommandQueue(),
             let libraryURL = Bundle.main.url(forResource: "default", withExtension: "metallib")
         else {
@@ -25,7 +26,7 @@ private final class Renderer: NSObject, MTKViewDelegate {
             let descriptor = MTLRenderPipelineDescriptor()
             descriptor.vertexFunction = library.makeFunction(name: "vertex_main")
             descriptor.fragmentFunction = library.makeFunction(name: "fragment_main")
-            descriptor.colorAttachments[0].pixelFormat = view.colorPixelFormat
+            descriptor.colorAttachments[0].pixelFormat = layer.pixelFormat
 
             self.commandQueue = commandQueue
             pipelineState = try device.makeRenderPipelineState(descriptor: descriptor)
@@ -37,15 +38,29 @@ private final class Renderer: NSObject, MTKViewDelegate {
         super.init()
     }
 
-    func mtkView(_ view: MTKView, drawableSizeWillChange size: CGSize) {
-        _ = view
-        _ = size
+    func display(_ layer: CALayer) {
+        guard let metal = layer as? CAMetalLayer else { return }
+        draw(metal, retry: true)
     }
 
-    func draw(in view: MTKView) {
-        guard let renderPass = view.currentRenderPassDescriptor,
-            let drawable = view.currentDrawable,
-            let commandBuffer = commandQueue.makeCommandBuffer(),
+    private func draw(_ metal: CAMetalLayer, retry: Bool) {
+        guard !metal.bounds.isEmpty, metal.superlayer != nil else { return }
+        let scale = metal.contentsScale
+        metal.drawableSize = CGSize(width: metal.bounds.width * scale, height: metal.bounds.height * scale)
+        guard let drawable = metal.nextDrawable() else {
+            if retry {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in
+                    self?.draw(metal, retry: false)
+                }
+            }
+            return
+        }
+        let renderPass = MTLRenderPassDescriptor()
+        renderPass.colorAttachments[0].texture = drawable.texture
+        renderPass.colorAttachments[0].loadAction = .clear
+        renderPass.colorAttachments[0].clearColor = MTLClearColor(red: 0.015, green: 0.02, blue: 0.04, alpha: 1.0)
+        renderPass.colorAttachments[0].storeAction = .store
+        guard let commandBuffer = commandQueue.makeCommandBuffer(),
             let encoder = commandBuffer.makeRenderCommandEncoder(descriptor: renderPass)
         else {
             return
@@ -69,8 +84,9 @@ private final class Renderer: NSObject, MTKViewDelegate {
     }
 }
 
-private final class AppDelegate: NSObject, NSApplicationDelegate {
+private final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private var window: NSWindow?
+    private var renderLayer: CALayer?
     private var renderer: Renderer?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -117,25 +133,39 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         NSLog("Metal version: \(metalVersion), device: \(device.name)")
 
-        let metalView = MTKView(frame: window.contentView!.bounds, device: device)
-        metalView.autoresizingMask = [.width, .height]
-        metalView.colorPixelFormat = .bgra8Unorm
-        metalView.clearColor = MTLClearColor(red: 0.015, green: 0.02, blue: 0.04, alpha: 1.0)
-        metalView.preferredFramesPerSecond = 60
-
-        guard let renderer = Renderer(view: metalView) else {
+        let content = window.contentView!
+        content.wantsLayer = true
+        let layer = CAMetalLayer()
+        layer.device = device
+        layer.pixelFormat = .bgra8Unorm
+        layer.frame = content.bounds
+        layer.contentsScale = window.backingScaleFactor
+        layer.isOpaque = true
+        layer.colorspace = NSColorSpace.sRGB.cgColorSpace
+        layer.autoresizingMask = [.layerWidthSizable, .layerHeightSizable]
+        layer.needsDisplayOnBoundsChange = true
+        guard let renderer = Renderer(layer: layer) else {
             NSApp.terminate(nil)
             return
         }
-        metalView.delegate = renderer
-        window.contentView = metalView
+        layer.delegate = renderer
+        content.layer!.addSublayer(layer)
+        layer.setNeedsDisplay()
 
         self.window = window
+        renderLayer = layer
+        window.delegate = self
         self.renderer = renderer
 
         NSApp.setActivationPolicy(.regular)
         NSApp.activate(ignoringOtherApps: true)
         window.makeKeyAndOrderFront(nil)
+    }
+
+    func windowDidChangeBackingProperties(_ notification: Notification) {
+        guard let window, let renderLayer else { return }
+        renderLayer.contentsScale = window.backingScaleFactor
+        renderLayer.setNeedsDisplay()
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {

@@ -15,10 +15,10 @@ use objc2::{class, define_class, msg_send, sel};
 use objc2_core_foundation::{CFRetained, CFString, CGPoint, CGRect, CGSize, cfstr};
 
 use crate::headers::{
-    MTL_PIXEL_FORMAT_BGRA8_UNORM, MTL_PRIMITIVE_TYPE_TRIANGLE, MTLClearColor,
-    MTLCreateSystemDefaultDevice, NS_APPLICATION_ACTIVATION_POLICY_REGULAR,
-    NS_BACKING_STORE_BUFFERED, NS_VIEW_HEIGHT_SIZABLE, NS_VIEW_WIDTH_SIZABLE,
-    NS_WINDOW_STYLE_MASK_CLOSABLE, NS_WINDOW_STYLE_MASK_MINIATURIZABLE,
+    CA_LAYER_HEIGHT_SIZABLE, CA_LAYER_WIDTH_SIZABLE, CGColorSpaceRef, MTL_LOAD_ACTION_CLEAR,
+    MTL_PIXEL_FORMAT_BGRA8_UNORM, MTL_PRIMITIVE_TYPE_TRIANGLE, MTL_STORE_ACTION_STORE,
+    MTLClearColor, MTLCreateSystemDefaultDevice, NS_APPLICATION_ACTIVATION_POLICY_REGULAR,
+    NS_BACKING_STORE_BUFFERED, NS_WINDOW_STYLE_MASK_CLOSABLE, NS_WINDOW_STYLE_MASK_MINIATURIZABLE,
     NS_WINDOW_STYLE_MASK_RESIZABLE, NS_WINDOW_STYLE_MASK_TITLED, NSApp, NSAppearanceNameDarkAqua,
     dispatch_data_create,
 };
@@ -74,22 +74,20 @@ define_class!(
             unsafe { msg_send![super(this.set_ivars(RendererIvars::default())), init] }
         }
 
-        #[unsafe(method(mtkView:drawableSizeWillChange:))]
-        fn _drawable_size_will_change(&self, view: &Object, size: CGSize) {
-            self.drawable_size_will_change(view, size);
-        }
+        #[unsafe(method(displayLayer:))]
+        fn _draw(&self, layer: &Object) { self.draw(layer, true); }
 
-        #[unsafe(method(drawInMTKView:))]
-        fn _draw(&self, view: &Object) { self.draw(view); }
+        #[unsafe(method(retryLayer:))]
+        fn _retry_layer(&self, layer: &Object) { self.draw(layer, false); }
     }
 );
 
 impl Renderer {
-    fn configure(&self, view: &Object) -> bool {
+    fn configure(&self, layer: &Object) -> bool {
         unsafe {
-            let device: Option<Retained<Object>> = msg_send![view, device];
+            let device: Option<Retained<Object>> = msg_send![layer, device];
             let Some(device) = device else {
-                eprintln!("Metal view has no device");
+                eprintln!("Metal layer has no device");
                 return false;
             };
             let library_data = Retained::from_raw(dispatch_data_create(
@@ -126,7 +124,7 @@ impl Renderer {
             let color_attachments: Retained<Object> = msg_send![&descriptor, colorAttachments];
             let color_attachment: Retained<Object> =
                 msg_send![&color_attachments, objectAtIndexedSubscript:0usize];
-            let pixel_format: usize = msg_send![view, colorPixelFormat];
+            let pixel_format: usize = msg_send![layer, pixelFormat];
             let _: () = msg_send![&color_attachment, setPixelFormat:pixel_format];
 
             let mut pipeline_error: *mut Object = null_mut();
@@ -156,16 +154,34 @@ impl Renderer {
         }
     }
 
-    fn drawable_size_will_change(&self, _view: &Object, _size: CGSize) {}
-
-    fn draw(&self, view: &Object) {
+    fn draw(&self, layer: &Object, retry: bool) {
         unsafe {
-            let render_pass: Option<Retained<Object>> =
-                msg_send![view, currentRenderPassDescriptor];
-            let drawable: Option<Retained<Object>> = msg_send![view, currentDrawable];
-            let (Some(render_pass), Some(drawable)) = (render_pass, drawable) else {
+            let bounds: CGRect = msg_send![layer, bounds];
+            let parent: *mut Object = msg_send![layer, superlayer];
+            if parent.is_null() || bounds.size.width <= 0.0 || bounds.size.height <= 0.0 {
+                return;
+            }
+            let scale: f64 = msg_send![layer, contentsScale];
+            let size = CGSize::new(bounds.size.width * scale, bounds.size.height * scale);
+            let _: () = msg_send![layer, setDrawableSize:size];
+            let drawable: Option<Retained<Object>> = msg_send![layer, nextDrawable];
+            let Some(drawable) = drawable else {
+                if retry {
+                    let _: () = msg_send![self, performSelector:sel!(retryLayer:),
+                        withObject:layer, afterDelay:0.1f64];
+                }
                 return;
             };
+            let render_pass: Retained<Object> =
+                msg_send![class!(MTLRenderPassDescriptor), renderPassDescriptor];
+            let colors: Retained<Object> = msg_send![&render_pass, colorAttachments];
+            let attachment: Retained<Object> = msg_send![&colors, objectAtIndexedSubscript:0usize];
+            let texture: Retained<Object> = msg_send![&drawable, texture];
+            let _: () = msg_send![&attachment, setTexture:&*texture];
+            let _: () = msg_send![&attachment, setLoadAction:MTL_LOAD_ACTION_CLEAR];
+            let _: () =
+                msg_send![&attachment, setClearColor:MTLClearColor::new(0.015, 0.02, 0.04, 1.0)];
+            let _: () = msg_send![&attachment, setStoreAction:MTL_STORE_ACTION_STORE];
 
             let Some(state) = self.ivars().state.get() else {
                 return;
@@ -207,6 +223,7 @@ struct AppDelegateIvars {
 
 struct AppState {
     window: Retained<Object>,
+    layer: Retained<Object>,
     _renderer: Retained<Renderer>,
 }
 
@@ -225,6 +242,17 @@ define_class!(
         #[unsafe(method(applicationDidFinishLaunching:))]
         fn _did_finish_launching(&self, notification: &Object) {
             self.did_finish_launching(notification);
+        }
+
+        #[unsafe(method(windowDidChangeBackingProperties:))]
+        fn _backing_changed(&self, _: &Object) {
+            if let Some(state) = self.ivars().state.get() {
+                unsafe {
+                    let scale: f64 = msg_send![&state.window, backingScaleFactor];
+                    let _: () = msg_send![&state.layer, setContentsScale:scale];
+                    let _: () = msg_send![&state.layer, setNeedsDisplay];
+                }
+            }
         }
 
         #[unsafe(method(applicationShouldTerminateAfterLastWindowClosed:))]
@@ -302,26 +330,33 @@ impl AppDelegate {
                 return;
             };
             let bounds: CGRect = msg_send![&content_view, bounds];
-            let metal_view: Allocated<Object> = msg_send![class!(MTKView), alloc];
-            let metal_view: Retained<Object> =
-                msg_send![metal_view, initWithFrame:bounds, device:&*device];
-            let _: () = msg_send![&metal_view,
-                setAutoresizingMask:NS_VIEW_WIDTH_SIZABLE | NS_VIEW_HEIGHT_SIZABLE];
-            let _: () = msg_send![&metal_view, setColorPixelFormat:MTL_PIXEL_FORMAT_BGRA8_UNORM];
-            let _: () = msg_send![&metal_view,
-                setClearColor:MTLClearColor::new(0.015, 0.02, 0.04, 1.0)];
-            let _: () = msg_send![&metal_view, setPreferredFramesPerSecond:60isize];
+            let _: () = msg_send![&content_view, setWantsLayer:Bool::YES];
+            let root: Retained<Object> = msg_send![&content_view, layer];
+            let scale: f64 = msg_send![&window, backingScaleFactor];
+            let layer: Retained<Object> = msg_send![class!(CAMetalLayer), layer];
+            let _: () = msg_send![&layer, setDevice:&*device];
+            let _: () = msg_send![&layer, setPixelFormat:MTL_PIXEL_FORMAT_BGRA8_UNORM];
+            let _: () = msg_send![&layer, setFrame:bounds];
+            let _: () = msg_send![&layer, setContentsScale:scale];
+            let _: () = msg_send![&layer, setOpaque:Bool::YES];
+            let srgb: *mut Object = msg_send![class!(NSColorSpace), sRGBColorSpace];
+            let colorspace: CGColorSpaceRef = msg_send![srgb, CGColorSpace];
+            let _: () = msg_send![&layer, setColorspace:colorspace];
+            let _: () = msg_send![&layer, setAutoresizingMask:CA_LAYER_WIDTH_SIZABLE | CA_LAYER_HEIGHT_SIZABLE];
+            let _: () = msg_send![&layer, setNeedsDisplayOnBoundsChange:Bool::YES];
 
             let renderer: Retained<Renderer> = msg_send![class!(Renderer), new];
-            if !renderer.configure(&metal_view) {
+            if !renderer.configure(&layer) {
                 let _: () = msg_send![NSApp, terminate:null::<Object>()];
                 return;
             }
-            let _: () = msg_send![&metal_view, setDelegate:&*renderer];
-            let _: () = msg_send![&window, setContentView:&*metal_view];
+            let _: () = msg_send![&layer, setDelegate:&*renderer];
+            let _: () = msg_send![&root, addSublayer:&*layer];
+            let _: () = msg_send![&layer, setNeedsDisplay];
 
             let state = AppState {
                 window,
+                layer,
                 _renderer: renderer,
             };
             if self.ivars().state.set(state).is_err() {
@@ -334,6 +369,7 @@ impl AppDelegate {
                 msg_send![NSApp, setActivationPolicy:NS_APPLICATION_ACTIVATION_POLICY_REGULAR];
             let _: () = msg_send![NSApp, activateIgnoringOtherApps:Bool::YES];
             let state = self.ivars().state.get().unwrap();
+            let _: () = msg_send![&state.window, setDelegate:self];
             let _: () = msg_send![&state.window, makeKeyAndOrderFront:null::<Object>()];
         }
     }
