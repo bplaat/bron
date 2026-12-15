@@ -25,7 +25,7 @@ pub use self::headers::{
     CA_LAYER_HEIGHT_SIZABLE, CA_LAYER_WIDTH_SIZABLE, NS_VIEW_HEIGHT_SIZABLE, NS_VIEW_WIDTH_SIZABLE,
     ns_string,
 };
-pub use self::media_view::create_media_view;
+pub use self::media_view::{MediaView, create_media_view};
 use crate::{Media, decode_media};
 
 mod headers;

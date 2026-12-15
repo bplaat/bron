@@ -13,7 +13,7 @@ use std::ptr::null_mut;
 
 use bwindow::WindowId;
 use imageview_core::Media;
-use imageview_core::macos::{NS_VIEW_WIDTH_SIZABLE, create_media_view, ns_string};
+use imageview_core::macos::{MediaView, NS_VIEW_WIDTH_SIZABLE, ns_string};
 use objc2::rc::{Allocated, Retained};
 use objc2::runtime::{AnyObject as Object, Bool};
 use objc2::{class, define_class, msg_send, sel};
@@ -27,9 +27,6 @@ const NS_TABLE_VIEW_STYLE_SOURCE_LIST: i64 = 3;
 const NS_TABLE_VIEW_UNIFORM_COLUMN_AUTORESIZING_STYLE: u64 = 1;
 const NS_VISUAL_EFFECT_BLENDING_MODE_WITHIN_WINDOW: i64 = 1;
 const NS_VISUAL_EFFECT_MATERIAL_TITLEBAR: i64 = 3;
-// Flexible left and right margins, which keep a view in the middle of a row.
-const NS_VIEW_CENTERED_HORIZONTALLY: u64 = 1 | 4;
-
 // The width of the sidebar and the size of its rows.
 const MINIMUM_WIDTH: f64 = 140.0;
 const WIDTH: f64 = 180.0;
@@ -458,28 +455,20 @@ fn page_view(index: usize, media: &Media, width: f64) -> Retained<Object> {
     ];
     // SAFETY: All views are valid AppKit instances, the row retains its subviews.
     unsafe {
-        let row: Allocated<Object> = msg_send![class!(NSView), alloc];
-        let row: Retained<Object> =
-            msg_send![row, initWithFrame: rect(0.0, 0.0, width, ROW_HEIGHT)];
-        // Rows are not flipped, so the thumbnail is placed from the top down.
-        let mut y = ROW_HEIGHT - PADDING - THUMBNAIL_SIZE;
-        let thumbnail = create_media_view(
-            rect(
-                (width - THUMBNAIL_SIZE) / 2.0,
-                y,
-                THUMBNAIL_SIZE,
-                THUMBNAIL_SIZE,
-            ),
-            media.clone(),
-        );
-        let _: () = msg_send![&*thumbnail, setAutoresizingMask: NS_VIEW_CENTERED_HORIZONTALLY];
-        let _: () = msg_send![&*row, addSubview: &*thumbnail];
-        y -= 4.0;
+        let row = MediaView::new(rect(0.0, 0.0, width, ROW_HEIGHT), Some(media.clone()));
+        row.set_thumbnail_frame(rect(
+            (width - THUMBNAIL_SIZE) / 2.0,
+            PADDING,
+            THUMBNAIL_SIZE,
+            THUMBNAIL_SIZE,
+        ));
+        let mut y = PADDING + THUMBNAIL_SIZE + 4.0;
         for (text, secondary) in labels {
-            y -= LABEL_HEIGHT;
+            let top = y;
+            y += LABEL_HEIGHT;
             let label: *mut Object =
                 msg_send![class!(NSTextField), labelWithString: ns_string(&text)];
-            let _: () = msg_send![label, setFrame: rect(0.0, y, width, LABEL_HEIGHT)];
+            let _: () = msg_send![label, setFrame: rect(0.0, top, width, LABEL_HEIGHT)];
             let _: () = msg_send![label, setAlignment: NS_TEXT_ALIGNMENT_CENTER];
             let _: () = msg_send![label, setAutoresizingMask: NS_VIEW_WIDTH_SIZABLE];
             if secondary {
@@ -491,6 +480,6 @@ fn page_view(index: usize, media: &Media, width: f64) -> Retained<Object> {
             }
             let _: () = msg_send![&*row, addSubview: label];
         }
-        row
+        Retained::into_any(row)
     }
 }

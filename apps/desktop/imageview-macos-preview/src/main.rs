@@ -12,14 +12,14 @@ use std::ptr::null_mut;
 
 use block2::Block;
 use imageview_core::macos::{
-    NS_VIEW_HEIGHT_SIZABLE, NS_VIEW_WIDTH_SIZABLE, SendBlock, SendableUrl, create_media_view,
-    dispatch_async, dispatch_async_main, extension_main, load_media, make_error,
+    MediaView, SendBlock, SendableUrl, dispatch_async, dispatch_async_main, extension_main,
+    load_media, make_error,
 };
 use imageview_core::preferred_content_size;
 use objc2::ffi::class_addProtocol;
-use objc2::rc::{Allocated, Retained};
+use objc2::rc::Retained;
 use objc2::runtime::{AnyClass, AnyObject as Object, AnyProtocol};
-use objc2::{class, define_class, msg_send};
+use objc2::{define_class, msg_send};
 use objc2_core_foundation::{CGPoint, CGRect, CGSize, cfstr};
 
 mod headers;
@@ -62,13 +62,10 @@ impl PreviewViewController {
     fn load_view(&self) {
         // SAFETY: The controller owns the placeholder view after setView:.
         unsafe {
-            let view: Allocated<Object> = msg_send![class!(NSView), alloc];
-            let view: Retained<Object> = msg_send![view,
-                initWithFrame: CGRect {
-                    origin: CGPoint { x: 0.0, y: 0.0 },
-                    size: CGSize { width: 640.0, height: 480.0 },
-                }
-            ];
+            let view = MediaView::new(
+                CGRect::new(CGPoint::new(0.0, 0.0), CGSize::new(640.0, 480.0)),
+                None,
+            );
             let this = self as *const Self as *mut Object;
             let _: () = msg_send![this, setView: view.as_ptr()];
         }
@@ -83,9 +80,8 @@ impl PreviewViewController {
             // so a failed replacement cannot leave stale media visible, and remember the file so
             // a slower earlier load cannot replace it.
             let _: () = msg_send![this, setRepresentedObject: url];
-            let root: *mut Object = msg_send![this, view];
-            let empty: *mut Object = msg_send![class!(NSArray), array];
-            let _: () = msg_send![root, setSubviews: empty];
+            let root: Retained<MediaView> = msg_send![this, view];
+            root.set_media(None);
             let this = MainQueueObject(
                 Retained::retain(this).expect("cannot retain a null preview controller"),
             );
@@ -109,15 +105,8 @@ impl PreviewViewController {
                             let (width, height) = media.size();
                             let (width, height) = preferred_content_size(width, height);
                             let size = CGSize { width, height };
-                            let root: *mut Object = msg_send![this, view];
-                            let bounds: CGRect = msg_send![root, bounds];
-                            let view = create_media_view(bounds, media);
-                            let _: () = msg_send![&*view,
-                                setAutoresizingMask: NS_VIEW_WIDTH_SIZABLE | NS_VIEW_HEIGHT_SIZABLE
-                            ];
-                            let subviews: *mut Object =
-                                msg_send![class!(NSArray), arrayWithObject: view.as_ptr()];
-                            let _: () = msg_send![root, setSubviews: subviews];
+                            let root: Retained<MediaView> = msg_send![this, view];
+                            root.set_media(Some(media));
                             let _: () = msg_send![this, setPreferredContentSize: size];
                             completion.call((null_mut(),));
                         }
