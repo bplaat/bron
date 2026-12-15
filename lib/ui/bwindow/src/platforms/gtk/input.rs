@@ -29,6 +29,15 @@ pub(super) const fn gtk_modifiers(state: u32) -> Modifiers {
     Modifiers(bits)
 }
 
+/// Translate a pointer, scroll or key event of a native view, in the coordinates of the
+/// widget the event is for. Key repeats are not detected.
+///
+/// # Safety
+/// `event` must be a live GdkEvent on the GTK UI thread.
+pub unsafe fn gtk_translate_event(event: *const c_void) -> Option<WindowEvent> {
+    unsafe { gtk_input_event(event, false) }
+}
+
 /// Translate pointer, scroll, and key events from GDK.
 /// GDK hardware codes outside the standard XKB/evdev range stay unidentified.
 ///

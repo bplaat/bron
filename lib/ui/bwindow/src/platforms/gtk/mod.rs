@@ -29,7 +29,7 @@ mod event_loop;
 pub(crate) mod file_drop;
 mod frame;
 pub(crate) mod headers;
-mod input;
+pub(crate) mod input;
 mod menu;
 mod pointer_lock;
 #[cfg(feature = "progress_bar")]
