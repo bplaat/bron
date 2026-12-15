@@ -1,5 +1,6 @@
 import Cocoa
 import OpenGL.GL3
+import QuartzCore
 
 private struct Vertex {
     let positionX: GLfloat
@@ -98,19 +99,28 @@ private func createProgram(vertexSource: String, fragmentSource: String) -> GLui
     return 0
 }
 
-private final class RendererView: NSOpenGLView {
+private final class RenderLayer: CAOpenGLLayer {
     private var program: GLuint = 0
     private var vertexArray: GLuint = 0
     private var vertexBuffer: GLuint = 0
 
-    override func prepareOpenGL() {
-        super.prepareOpenGL()
-        openGLContext?.makeCurrentContext()
+    override func copyCGLPixelFormat(forDisplayMask mask: UInt32) -> CGLPixelFormatObj {
+        let attributes: [CGLPixelFormatAttribute] = [
+            kCGLPFAOpenGLProfile, CGLPixelFormatAttribute(rawValue: UInt32(NSOpenGLProfileVersion4_1Core)),
+            kCGLPFADisplayMask, CGLPixelFormatAttribute(rawValue: mask),
+            kCGLPFAColorSize, CGLPixelFormatAttribute(rawValue: 24),
+            kCGLPFAAlphaSize, CGLPixelFormatAttribute(rawValue: 8),
+            kCGLPFAAccelerated, CGLPixelFormatAttribute(rawValue: 0),
+        ]
+        var format: CGLPixelFormatObj?
+        var count: GLint = 0
+        CGLChoosePixelFormat(attributes, &format, &count)
+        guard let format else { fatalError("Could not create an OpenGL 4.1 Core pixel format") }
+        return format
+    }
 
+    private func prepareOpenGL() {
         NSLog("OpenGL version: \(openGLString(GLenum(GL_VERSION))), device: \(openGLString(GLenum(GL_RENDERER)))")
-
-        var swapInterval: GLint = 1
-        openGLContext?.setValues(&swapInterval, for: .swapInterval)
 
         guard let vertexSource = loadShader(name: "shader", extension: "vert"),
             let fragmentSource = loadShader(name: "shader", extension: "frag")
@@ -163,40 +173,30 @@ private final class RendererView: NSOpenGLView {
         glClearColor(0.015, 0.02, 0.04, 1.0)
     }
 
-    override func reshape() {
-        super.reshape()
-        openGLContext?.makeCurrentContext()
-        let backingBounds = convertToBacking(bounds)
-        glViewport(0, 0, GLsizei(backingBounds.width), GLsizei(backingBounds.height))
-    }
-
-    override func draw(_ dirtyRect: NSRect) {
-        openGLContext?.makeCurrentContext()
+    override func draw(
+        inCGLContext context: CGLContextObj, pixelFormat: CGLPixelFormatObj,
+        forLayerTime time: CFTimeInterval, displayTime timestamp: UnsafePointer<CVTimeStamp>?
+    ) {
+        CGLSetCurrentContext(context)
+        if program == 0 { prepareOpenGL() }
         glClear(GLbitfield(GL_COLOR_BUFFER_BIT))
         glUseProgram(program)
         glBindVertexArray(vertexArray)
         glDrawArrays(GLenum(GL_TRIANGLES), 0, GLsizei(vertices.count))
         glBindVertexArray(0)
         glUseProgram(0)
-        openGLContext?.flushBuffer()
+        super.draw(inCGLContext: context, pixelFormat: pixelFormat, forLayerTime: time, displayTime: timestamp)
     }
 
-    deinit {
-        openGLContext?.makeCurrentContext()
-        if vertexBuffer != 0 {
-            glDeleteBuffers(1, &vertexBuffer)
-        }
-        if vertexArray != 0 {
-            glDeleteVertexArrays(1, &vertexArray)
-        }
-        if program != 0 {
-            glDeleteProgram(program)
-        }
+    override func releaseCGLContext(_ context: CGLContextObj) {
+        program = 0
+        super.releaseCGLContext(context)
     }
 }
 
-private final class AppDelegate: NSObject, NSApplicationDelegate {
+private final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private var window: NSWindow?
+    private var renderLayer: CALayer?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         let mainMenu = NSMenu()
@@ -229,33 +229,31 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
         window.setFrame(NSMakeRect(windowX, windowY, window.frame.width, window.frame.height), display: true)
         window.minSize = NSSize(width: 480, height: 360)
 
-        var attributes: [NSOpenGLPixelFormatAttribute] = [
-            UInt32(NSOpenGLPFAOpenGLProfile),
-            UInt32(NSOpenGLProfileVersion4_1Core),
-            UInt32(NSOpenGLPFAColorSize),
-            24,
-            UInt32(NSOpenGLPFAAlphaSize),
-            8,
-            UInt32(NSOpenGLPFADoubleBuffer),
-            UInt32(NSOpenGLPFAAccelerated),
-            0,
-        ]
-        guard let pixelFormat = NSOpenGLPixelFormat(attributes: &attributes),
-            let rendererView = RendererView(frame: window.contentView!.bounds, pixelFormat: pixelFormat)
-        else {
-            NSLog("Could not create an OpenGL 4.1 Core renderer view")
-            NSApp.terminate(nil)
-            return
-        }
-        rendererView.wantsBestResolutionOpenGLSurface = true
-        rendererView.autoresizingMask = [.width, .height]
-        window.contentView = rendererView
+        let content = window.contentView!
+        content.wantsLayer = true
+        let layer = RenderLayer()
+        layer.frame = content.bounds
+        layer.contentsScale = window.backingScaleFactor
+        layer.isOpaque = true
+        layer.colorspace = NSColorSpace.sRGB.cgColorSpace
+        layer.autoresizingMask = [.layerWidthSizable, .layerHeightSizable]
+        layer.needsDisplayOnBoundsChange = true
+        content.layer!.addSublayer(layer)
+        layer.setNeedsDisplay()
 
         self.window = window
+        renderLayer = layer
+        window.delegate = self
 
         NSApp.setActivationPolicy(.regular)
         NSApp.activate(ignoringOtherApps: true)
         window.makeKeyAndOrderFront(nil)
+    }
+
+    func windowDidChangeBackingProperties(_ notification: Notification) {
+        guard let window, let renderLayer else { return }
+        renderLayer.contentsScale = window.backingScaleFactor
+        renderLayer.setNeedsDisplay()
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {

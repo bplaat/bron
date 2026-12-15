@@ -1,3 +1,4 @@
+#include <OpenGL/OpenGL.h>
 #include <OpenGL/gl3.h>
 #include <stdbool.h>
 #include <stddef.h>
@@ -48,9 +49,10 @@ extern void objc_autoreleasePoolPop(void* pool);
 
 #define cls objc_getClass
 #define sel sel_registerName
+#define msg_void_rect ((void (*)(id, SEL, NSRect))objc_msgSend)
+#define msg_void_double ((void (*)(id, SEL, double))objc_msgSend)
+#define msg_ret_double ((double (*)(id, SEL))objc_msgSend)
 #define msg_id0 ((id (*)(id, SEL))objc_msgSend)
-#define msg_id_ptr ((id (*)(id, SEL, const uint32_t*))objc_msgSend)
-#define msg_id_rect_id ((id (*)(id, SEL, NSRect, id))objc_msgSend)
 #define msg_id_sel_id ((id (*)(id, SEL, id, SEL, id))objc_msgSend)
 #define msg_void ((void (*)(id, SEL))objc_msgSend)
 #define msg_void_id ((void (*)(id, SEL, id))objc_msgSend)
@@ -58,7 +60,6 @@ extern void objc_autoreleasePoolPop(void* pool);
 #define msg_void_uint ((void (*)(id, SEL, NSUInteger))objc_msgSend)
 #define msg_void_size ((void (*)(id, SEL, NSSize))objc_msgSend)
 #define msg_void_rect_bool ((void (*)(id, SEL, NSRect, BOOL))objc_msgSend)
-#define msg_void_ptr_integer ((void (*)(id, SEL, const int32_t*, NSInteger))objc_msgSend)
 #define msg_bool_integer ((BOOL (*)(id, SEL, NSInteger))objc_msgSend)
 #define msg_cls ((id (*)(Class, SEL))objc_msgSend)
 #define msg_cls_id ((id (*)(Class, SEL, id))objc_msgSend)
@@ -66,19 +67,12 @@ extern void objc_autoreleasePoolPop(void* pool);
 
 #ifdef __arm64__
 #define msg_ret_rect ((NSRect (*)(id, SEL))objc_msgSend)
-#define msg_rect_rect ((NSRect (*)(id, SEL, NSRect))objc_msgSend)
 #else
 #define msg_ret_rect(object, selector)                                               \
     ({                                                                               \
         NSRect result;                                                               \
         ((void (*)(NSRect*, id, SEL))objc_msgSend_stret)(&result, object, selector); \
         result;                                                                      \
-    })
-#define msg_rect_rect(object, selector, rect)                                                      \
-    ({                                                                                             \
-        NSRect result;                                                                             \
-        ((void (*)(NSRect*, id, SEL, NSRect))objc_msgSend_stret)(&result, object, selector, rect); \
-        result;                                                                                    \
     })
 #endif
 
@@ -106,16 +100,9 @@ typedef struct NSRect {
 #define NSWindowStyleMaskMiniaturizable 4
 #define NSWindowStyleMaskResizable 8
 #define NSBackingStoreBuffered 2
-#define NSViewWidthSizable 2
-#define NSViewHeightSizable 16
-
-#define NSOpenGLPFADoubleBuffer 5
-#define NSOpenGLPFAColorSize 8
-#define NSOpenGLPFAAlphaSize 11
-#define NSOpenGLPFAAccelerated 73
-#define NSOpenGLPFAOpenGLProfile 99
+#define kCALayerWidthSizable 2
+#define kCALayerHeightSizable 16
 #define NSOpenGLProfileVersion4_1Core 0x4100
-#define NSOpenGLContextParameterSwapInterval 222
 
 extern id NSApp;
 extern id NSAppearanceNameDarkAqua;
@@ -210,17 +197,25 @@ static RendererState* renderer_state(id self) {
     return state;
 }
 
-void renderer_prepare_opengl(id self, SEL cmd) {
+CGLPixelFormatObj renderer_pixel_format(id self, SEL cmd, uint32_t mask) {
+    (void)self;
     (void)cmd;
-    msg_super_void(&(struct objc_super){self, cls("NSOpenGLView")}, sel("prepareOpenGL"));
+    CGLPixelFormatAttribute attributes[] = {
+        kCGLPFAOpenGLProfile, NSOpenGLProfileVersion4_1Core,
+        kCGLPFADisplayMask,   mask,
+        kCGLPFAColorSize,     24,
+        kCGLPFAAlphaSize,     8,
+        kCGLPFAAccelerated,   0,
+    };
+    CGLPixelFormatObj format = NULL;
+    GLint count = 0;
+    CGLChoosePixelFormat(attributes, &format, &count);
+    return format;
+}
 
-    id context = msg_id0(self, sel("openGLContext"));
-    msg_void(context, sel("makeCurrentContext"));
+static void renderer_prepare_opengl(id self) {
     fprintf(stderr, "OpenGL version: %s, device: %s\n", (const char*)glGetString(GL_VERSION),
             (const char*)glGetString(GL_RENDERER));
-
-    int32_t swap_interval = 1;
-    msg_void_ptr_integer(context, sel("setValues:forParameter:"), &swap_interval, NSOpenGLContextParameterSwapInterval);
 
     RendererState* state = calloc(1, sizeof(RendererState));
     state->program = create_program();
@@ -246,26 +241,15 @@ void renderer_prepare_opengl(id self, SEL cmd) {
     object_setInstanceVariable(self, "_state", state);
 }
 
-void renderer_reshape(id self, SEL cmd) {
-    (void)cmd;
-    msg_super_void(&(struct objc_super){self, cls("NSOpenGLView")}, sel("reshape"));
-
-    id context = msg_id0(self, sel("openGLContext"));
-    msg_void(context, sel("makeCurrentContext"));
-    NSRect bounds = msg_ret_rect(self, sel("bounds"));
-    NSRect backing_bounds = msg_rect_rect(self, sel("convertRectToBacking:"), bounds);
-    glViewport(0, 0, (GLsizei)backing_bounds.width, (GLsizei)backing_bounds.height);
-}
-
-void renderer_draw_rect(id self, SEL cmd, NSRect dirty_rect) {
-    (void)cmd;
-    (void)dirty_rect;
-    id context = msg_id0(self, sel("openGLContext"));
-    msg_void(context, sel("makeCurrentContext"));
-
+void renderer_draw(id self, SEL cmd, CGLContextObj context, CGLPixelFormatObj format, double time,
+                   const void* timestamp) {
+    CGLSetCurrentContext(context);
     RendererState* state = renderer_state(self);
     if (state == NULL) {
-        return;
+        renderer_prepare_opengl(self);
+        state = renderer_state(self);
+        if (state == NULL)
+            return;
     }
     glClear(GL_COLOR_BUFFER_BIT);
     glUseProgram(state->program);
@@ -273,27 +257,16 @@ void renderer_draw_rect(id self, SEL cmd, NSRect dirty_rect) {
     glDrawArrays(GL_TRIANGLES, 0, 3);
     glBindVertexArray(0);
     glUseProgram(0);
-    msg_void(context, sel("flushBuffer"));
+    struct objc_super parent = {self, cls("CAOpenGLLayer")};
+    ((void (*)(struct objc_super*, SEL, CGLContextObj, CGLPixelFormatObj, double, const void*))objc_msgSendSuper)(
+        &parent, cmd, context, format, time, timestamp);
 }
 
-void renderer_dealloc(id self, SEL cmd) {
-    (void)cmd;
-    RendererState* state = renderer_state(self);
-    if (state != NULL) {
-        id context = msg_id0(self, sel("openGLContext"));
-        msg_void(context, sel("makeCurrentContext"));
-        if (state->vertex_buffer != 0) {
-            glDeleteBuffers(1, &state->vertex_buffer);
-        }
-        if (state->vertex_array != 0) {
-            glDeleteVertexArrays(1, &state->vertex_array);
-        }
-        if (state->program != 0) {
-            glDeleteProgram(state->program);
-        }
-        free(state);
-    }
-    msg_super_void(&(struct objc_super){self, cls("NSOpenGLView")}, sel("dealloc"));
+void renderer_release_context(id self, SEL cmd, CGLContextObj context) {
+    free(renderer_state(self));
+    object_setInstanceVariable(self, "_state", NULL);
+    struct objc_super parent = {self, cls("CAOpenGLLayer")};
+    ((void (*)(struct objc_super*, SEL, CGLContextObj))objc_msgSendSuper)(&parent, cmd, context);
 }
 
 // MARK: AppDelegate
@@ -341,42 +314,34 @@ void app_delegate_did_finish_launching(id self, SEL cmd, id notification) {
     }
     msg_void_size(window, sel("setMinSize:"), (NSSize){480, 360});
 
-    uint32_t attributes[] = {
-        NSOpenGLPFAOpenGLProfile,
-        NSOpenGLProfileVersion4_1Core,
-        NSOpenGLPFAColorSize,
-        24,
-        NSOpenGLPFAAlphaSize,
-        8,
-        NSOpenGLPFADoubleBuffer,
-        NSOpenGLPFAAccelerated,
-        0,
-    };
-    id pixel_format =
-        msg_id_ptr(msg_cls(cls("NSOpenGLPixelFormat"), sel("alloc")), sel("initWithAttributes:"), attributes);
-    if (pixel_format == NULL) {
-        fprintf(stderr, "Could not create an OpenGL 4.1 Core pixel format\n");
-        msg_void_id(NSApp, sel("terminate:"), NULL);
-        return;
-    }
-
-    id content_view = msg_id0(window, sel("contentView"));
-    id renderer = msg_id_rect_id(msg_cls(cls("RendererView"), sel("alloc")), sel("initWithFrame:pixelFormat:"),
-                                 msg_ret_rect(content_view, sel("bounds")), pixel_format);
-    msg_void(pixel_format, sel("release"));
-    if (renderer == NULL) {
-        fprintf(stderr, "Could not create the OpenGL renderer view\n");
-        msg_void_id(NSApp, sel("terminate:"), NULL);
-        return;
-    }
-    msg_void_bool(renderer, sel("setWantsBestResolutionOpenGLSurface:"), YES);
-    msg_void_uint(renderer, sel("setAutoresizingMask:"), NSViewWidthSizable | NSViewHeightSizable);
-    msg_void_id(window, sel("setContentView:"), renderer);
-    msg_void(renderer, sel("release"));
+    id content = msg_id0(window, sel("contentView"));
+    msg_void_bool(content, sel("setWantsLayer:"), YES);
+    id layer = msg_cls(cls("RenderLayer"), sel("layer"));
+    msg_void_rect(layer, sel("setFrame:"), msg_ret_rect(content, sel("bounds")));
+    msg_void_double(layer, sel("setContentsScale:"), msg_ret_double(window, sel("backingScaleFactor")));
+    msg_void_bool(layer, sel("setOpaque:"), YES);
+    msg_void_id(layer, sel("setColorspace:"),
+                msg_id0(msg_cls(cls("NSColorSpace"), sel("sRGBColorSpace")), sel("CGColorSpace")));
+    msg_void_uint(layer, sel("setAutoresizingMask:"), kCALayerWidthSizable | kCALayerHeightSizable);
+    msg_void_bool(layer, sel("setNeedsDisplayOnBoundsChange:"), YES);
+    msg_void_id(msg_id0(content, sel("layer")), sel("addSublayer:"), layer);
+    // The content view's backing layer owns the renderer layer.
+    object_setInstanceVariable(self, "_renderLayer", layer);
+    msg_void_id(window, sel("setDelegate:"), self);
+    msg_void(layer, sel("setNeedsDisplay"));
 
     (void)msg_bool_integer(NSApp, sel("setActivationPolicy:"), NSApplicationActivationPolicyRegular);
     msg_void_bool(NSApp, sel("activateIgnoringOtherApps:"), YES);
     msg_void_id(window, sel("makeKeyAndOrderFront:"), NULL);
+}
+
+void window_did_change_backing_properties(id self, SEL cmd, id notification) {
+    (void)cmd;
+    id layer = NULL;
+    object_getInstanceVariable(self, "_renderLayer", (void**)&layer);
+    id window = msg_id0(notification, sel("object"));
+    msg_void_double(layer, sel("setContentsScale:"), msg_ret_double(window, sel("backingScaleFactor")));
+    msg_void(layer, sel("setNeedsDisplay"));
 }
 
 BOOL app_should_terminate_after_last_window_closed(id self, SEL cmd, id sender) {
@@ -400,17 +365,20 @@ void app_delegate_dealloc(id self, SEL cmd) {
 int main(void) {
     void* pool = objc_autoreleasePoolPush();
 
-    Class RendererView = objc_allocateClassPair(cls("NSOpenGLView"), "RendererView", 0);
-    class_addIvar(RendererView, "_state", sizeof(RendererState*), (uint8_t)__builtin_ctzll(_Alignof(RendererState*)),
+    Class RenderLayer = objc_allocateClassPair(cls("CAOpenGLLayer"), "RenderLayer", 0);
+    class_addIvar(RenderLayer, "_state", sizeof(RendererState*), (uint8_t)__builtin_ctzll(_Alignof(RendererState*)),
                   "^v");
-    class_addMethod(RendererView, sel("prepareOpenGL"), (IMP)renderer_prepare_opengl, "v@:");
-    class_addMethod(RendererView, sel("reshape"), (IMP)renderer_reshape, "v@:");
-    class_addMethod(RendererView, sel("drawRect:"), (IMP)renderer_draw_rect, "v@:{NSRect={CGPoint=dd}{CGSize=dd}}");
-    class_addMethod(RendererView, sel("dealloc"), (IMP)renderer_dealloc, "v@:");
-    objc_registerClassPair(RendererView);
+    class_addMethod(RenderLayer, sel("copyCGLPixelFormatForDisplayMask:"), (IMP)renderer_pixel_format, "^v@:I");
+    class_addMethod(RenderLayer, sel("drawInCGLContext:pixelFormat:forLayerTime:displayTime:"), (IMP)renderer_draw,
+                    "v@:^v^vd^v");
+    class_addMethod(RenderLayer, sel("releaseCGLContext:"), (IMP)renderer_release_context, "v@:^v");
+    objc_registerClassPair(RenderLayer);
 
     Class AppDelegate = objc_allocateClassPair(cls("NSObject"), "AppDelegate", 0);
     class_addIvar(AppDelegate, "_window", sizeof(id), (uint8_t)__builtin_ctzll(_Alignof(id)), "@");
+    class_addIvar(AppDelegate, "_renderLayer", sizeof(id), (uint8_t)__builtin_ctzll(_Alignof(id)), "@");
+    class_addMethod(AppDelegate, sel("windowDidChangeBackingProperties:"), (IMP)window_did_change_backing_properties,
+                    "v@:@");
     class_addMethod(AppDelegate, sel("applicationDidFinishLaunching:"), (IMP)app_delegate_did_finish_launching, "v@:@");
     class_addMethod(AppDelegate, sel("applicationShouldTerminateAfterLastWindowClosed:"),
                     (IMP)app_should_terminate_after_last_window_closed, OBJC_BOOL_ENCODING "@:@");

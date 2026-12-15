@@ -30,8 +30,21 @@ pub(crate) const GL_FLOAT: GLenum = 0x1406;
 pub(crate) const GL_COLOR_BUFFER_BIT: GLbitfield = 0x00004000;
 pub(crate) const GL_TRIANGLES: GLenum = 0x0004;
 
+pub(crate) const CGL_PFA_COLOR_SIZE: u32 = 8;
+pub(crate) const CGL_PFA_ALPHA_SIZE: u32 = 11;
+pub(crate) const CGL_PFA_ACCELERATED: u32 = 73;
+pub(crate) const CGL_PFA_DISPLAY_MASK: u32 = 84;
+pub(crate) const CGL_PFA_OPENGL_PROFILE: u32 = 99;
+pub(crate) const CGL_PROFILE_VERSION_4_1_CORE: u32 = 0x4100;
+
 #[link(name = "OpenGL", kind = "framework")]
 unsafe extern "C" {
+    pub(crate) fn CGLChoosePixelFormat(
+        attributes: *const u32,
+        format: *mut *mut c_void,
+        count: *mut GLint,
+    ) -> i32;
+    pub(crate) fn CGLSetCurrentContext(context: *mut c_void) -> i32;
     pub(crate) fn glGetString(name: GLenum) -> *const u8;
     pub(crate) fn glCreateShader(shader_type: GLenum) -> GLuint;
     pub(crate) fn glShaderSource(
@@ -62,7 +75,6 @@ unsafe extern "C" {
     pub(crate) fn glDeleteProgram(program: GLuint);
     pub(crate) fn glGenVertexArrays(count: GLsizei, arrays: *mut GLuint);
     pub(crate) fn glBindVertexArray(array: GLuint);
-    pub(crate) fn glDeleteVertexArrays(count: GLsizei, arrays: *const GLuint);
     pub(crate) fn glGenBuffers(count: GLsizei, buffers: *mut GLuint);
     pub(crate) fn glBindBuffer(target: GLenum, buffer: GLuint);
     pub(crate) fn glBufferData(
@@ -71,7 +83,6 @@ unsafe extern "C" {
         data: *const c_void,
         usage: GLenum,
     );
-    pub(crate) fn glDeleteBuffers(count: GLsizei, buffers: *const GLuint);
     pub(crate) fn glEnableVertexAttribArray(index: GLuint);
     pub(crate) fn glVertexAttribPointer(
         index: GLuint,
@@ -82,7 +93,6 @@ unsafe extern "C" {
         pointer: *const c_void,
     );
     pub(crate) fn glClearColor(red: GLfloat, green: GLfloat, blue: GLfloat, alpha: GLfloat);
-    pub(crate) fn glViewport(x: GLint, y: GLint, width: GLsizei, height: GLsizei);
     pub(crate) fn glClear(mask: GLbitfield);
     pub(crate) fn glUseProgram(program: GLuint);
     pub(crate) fn glDrawArrays(mode: GLenum, first: GLint, count: GLsizei);

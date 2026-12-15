@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: MIT
  */
 
-use std::cell::OnceCell;
+use std::cell::{Cell, OnceCell};
 use std::ffi::{CStr, c_char, c_void};
 use std::mem::{offset_of, size_of, size_of_val};
 use std::ptr::null;
@@ -15,14 +15,7 @@ use objc2::{class, define_class, extern_class, msg_send, sel};
 use objc2_core_foundation::{CGPoint, CGRect, CGSize, cfstr};
 
 use crate::gl::*;
-use crate::headers::{
-    NS_APPLICATION_ACTIVATION_POLICY_REGULAR, NS_BACKING_STORE_BUFFERED,
-    NS_OPENGL_CONTEXT_PARAMETER_SWAP_INTERVAL, NS_OPENGL_PFA_ACCELERATED, NS_OPENGL_PFA_ALPHA_SIZE,
-    NS_OPENGL_PFA_COLOR_SIZE, NS_OPENGL_PFA_DOUBLE_BUFFER, NS_OPENGL_PFA_OPENGL_PROFILE,
-    NS_OPENGL_PROFILE_VERSION_4_1_CORE, NS_VIEW_HEIGHT_SIZABLE, NS_VIEW_WIDTH_SIZABLE,
-    NS_WINDOW_STYLE_MASK_CLOSABLE, NS_WINDOW_STYLE_MASK_MINIATURIZABLE,
-    NS_WINDOW_STYLE_MASK_RESIZABLE, NS_WINDOW_STYLE_MASK_TITLED, NSApp, NSAppearanceNameDarkAqua,
-};
+use crate::headers::*;
 
 mod gl;
 mod headers;
@@ -128,87 +121,69 @@ unsafe fn create_program() -> GLuint {
 
 extern_class!(
     #[unsafe(super(NSObject))]
-    #[name = "NSOpenGLView"]
-    struct NSOpenGLView;
+    #[name = "CAOpenGLLayer"]
+    struct CAOpenGLLayer;
 );
 
 #[derive(Default)]
 struct RendererIvars {
-    state: OnceCell<RendererState>,
-}
-
-struct RendererState {
-    program: GLuint,
-    vertex_array: GLuint,
-    vertex_buffer: GLuint,
-}
-
-impl Drop for RendererState {
-    fn drop(&mut self) {
-        unsafe {
-            glDeleteBuffers(1, &self.vertex_buffer);
-            glDeleteVertexArrays(1, &self.vertex_array);
-            glDeleteProgram(self.program);
-        }
-    }
+    program: Cell<GLuint>,
+    vertex_array: Cell<GLuint>,
 }
 
 define_class!(
-    #[unsafe(super(NSOpenGLView))]
-    #[name = "RendererView"]
+    #[unsafe(super(CAOpenGLLayer))]
+    #[name = "RenderLayer"]
     #[ivars = RendererIvars]
-    struct RendererView;
+    struct RenderLayer;
 
-    impl RendererView {
-        #[unsafe(method_id(initWithFrame:pixelFormat:))]
-        fn _init(
-            this: Allocated<Self>,
-            frame: CGRect,
-            pixel_format: &Object,
-        ) -> Option<Retained<Self>> {
+    impl RenderLayer {
+        #[unsafe(method_id(init))]
+        fn _init(this: Allocated<Self>) -> Option<Retained<Self>> {
+            unsafe { msg_send![super(this.set_ivars(RendererIvars::default())), init] }
+        }
+
+        #[unsafe(method(copyCGLPixelFormatForDisplayMask:))]
+        fn _pixel_format(&self, mask: u32) -> *mut c_void {
+            let attributes = [
+                CGL_PFA_OPENGL_PROFILE, CGL_PROFILE_VERSION_4_1_CORE,
+                CGL_PFA_DISPLAY_MASK, mask,
+                CGL_PFA_COLOR_SIZE, 24, CGL_PFA_ALPHA_SIZE, 8, CGL_PFA_ACCELERATED, 0,
+            ];
+            let mut format = std::ptr::null_mut();
+            let mut count = 0;
+            unsafe { CGLChoosePixelFormat(attributes.as_ptr(), &mut format, &mut count) };
+            format
+        }
+
+        #[unsafe(method(drawInCGLContext:pixelFormat:forLayerTime:displayTime:))]
+        fn _draw(&self, context: *mut c_void, format: *mut c_void, time: f64, timestamp: *const c_void) {
             unsafe {
-                msg_send![
-                    super(this.set_ivars(RendererIvars::default())),
-                    initWithFrame:frame,
-                    pixelFormat:pixel_format
-                ]
+                CGLSetCurrentContext(context);
+                if self.ivars().program.get() == 0 {
+                    self.prepare_opengl();
+                }
+                glClear(GL_COLOR_BUFFER_BIT);
+                glUseProgram(self.ivars().program.get());
+                glBindVertexArray(self.ivars().vertex_array.get());
+                glDrawArrays(GL_TRIANGLES, 0, VERTICES.len() as GLsizei);
+                glBindVertexArray(0);
+                glUseProgram(0);
+                let _: () = msg_send![super(self), drawInCGLContext:context, pixelFormat:format, forLayerTime:time, displayTime:timestamp];
             }
         }
 
-        #[unsafe(method(prepareOpenGL))]
-        fn _prepare_opengl(&self) {
-            unsafe {
-                let _: () = msg_send![super(self), prepareOpenGL];
-            }
-            self.prepare_opengl();
-        }
-
-        #[unsafe(method(reshape))]
-        fn _reshape(&self) {
-            unsafe {
-                let _: () = msg_send![super(self), reshape];
-            }
-            self.reshape();
-        }
-
-        #[unsafe(method(drawRect:))]
-        fn _draw(&self, dirty_rect: CGRect) {
-            self.draw(dirty_rect);
+        #[unsafe(method(releaseCGLContext:))]
+        fn _release_context(&self, context: *mut c_void) {
+            self.ivars().program.set(0);
+            let _: () = unsafe { msg_send![super(self), releaseCGLContext:context] };
         }
     }
 );
 
-impl RendererView {
+impl RenderLayer {
     fn prepare_opengl(&self) {
         unsafe {
-            let context: Option<Retained<Object>> = msg_send![self, openGLContext];
-            let Some(context) = context else {
-                eprintln!("OpenGL view has no context");
-                let _: () = msg_send![NSApp, terminate:null::<Object>()];
-                return;
-            };
-            let _: () = msg_send![&context, makeCurrentContext];
-
             let version = CStr::from_ptr(glGetString(GL_VERSION).cast());
             let renderer = CStr::from_ptr(glGetString(GL_RENDERER).cast());
             eprintln!(
@@ -216,11 +191,6 @@ impl RendererView {
                 version.to_string_lossy(),
                 renderer.to_string_lossy()
             );
-
-            let swap_interval = 1i32;
-            let _: () = msg_send![&context,
-                setValues:(&raw const swap_interval).cast::<c_void>(),
-                forParameter:NS_OPENGL_CONTEXT_PARAMETER_SWAP_INTERVAL];
 
             let program = create_program();
             if program == 0 {
@@ -263,50 +233,8 @@ impl RendererView {
             glBindVertexArray(0);
             glClearColor(0.015, 0.02, 0.04, 1.0);
 
-            let state = RendererState {
-                program,
-                vertex_array,
-                vertex_buffer,
-            };
-            if self.ivars().state.set(state).is_err() {
-                eprintln!("OpenGL renderer was already initialized");
-                let _: () = msg_send![NSApp, terminate:null::<Object>()];
-            }
-        }
-    }
-
-    fn reshape(&self) {
-        unsafe {
-            let context: Option<Retained<Object>> = msg_send![self, openGLContext];
-            let Some(context) = context else { return };
-            let _: () = msg_send![&context, makeCurrentContext];
-            let bounds: CGRect = msg_send![self, bounds];
-            let backing_bounds: CGRect = msg_send![self, convertRectToBacking:bounds];
-            glViewport(
-                0,
-                0,
-                backing_bounds.size.width as GLsizei,
-                backing_bounds.size.height as GLsizei,
-            );
-        }
-    }
-
-    fn draw(&self, _dirty_rect: CGRect) {
-        unsafe {
-            let Some(state) = self.ivars().state.get() else {
-                return;
-            };
-            let context: Option<Retained<Object>> = msg_send![self, openGLContext];
-            let Some(context) = context else { return };
-            let _: () = msg_send![&context, makeCurrentContext];
-
-            glClear(GL_COLOR_BUFFER_BIT);
-            glUseProgram(state.program);
-            glBindVertexArray(state.vertex_array);
-            glDrawArrays(GL_TRIANGLES, 0, VERTICES.len() as GLsizei);
-            glBindVertexArray(0);
-            glUseProgram(0);
-            let _: () = msg_send![&context, flushBuffer];
+            self.ivars().program.set(program);
+            self.ivars().vertex_array.set(vertex_array);
         }
     }
 }
@@ -318,6 +246,7 @@ struct AppDelegateIvars {
 
 struct AppState {
     window: Retained<Object>,
+    layer: Retained<RenderLayer>,
 }
 
 define_class!(
@@ -335,6 +264,17 @@ define_class!(
         #[unsafe(method(applicationDidFinishLaunching:))]
         fn _did_finish_launching(&self, notification: &Object) {
             self.did_finish_launching(notification);
+        }
+
+        #[unsafe(method(windowDidChangeBackingProperties:))]
+        fn _backing_changed(&self, _: &Object) {
+            if let Some(state) = self.ivars().state.get() {
+                unsafe {
+                    let scale: f64 = msg_send![&state.window, backingScaleFactor];
+                    let _: () = msg_send![&state.layer, setContentsScale:scale];
+                    let _: () = msg_send![&state.layer, setNeedsDisplay];
+                }
+            }
         }
 
         #[unsafe(method(applicationShouldTerminateAfterLastWindowClosed:))]
@@ -385,48 +325,24 @@ impl AppDelegate {
             }
             let _: () = msg_send![&window, setMinSize:CGSize::new(480.0, 360.0)];
 
-            let attributes = [
-                NS_OPENGL_PFA_OPENGL_PROFILE,
-                NS_OPENGL_PROFILE_VERSION_4_1_CORE,
-                NS_OPENGL_PFA_COLOR_SIZE,
-                24,
-                NS_OPENGL_PFA_ALPHA_SIZE,
-                8,
-                NS_OPENGL_PFA_DOUBLE_BUFFER,
-                NS_OPENGL_PFA_ACCELERATED,
-                0,
-            ];
-            let pixel_format: Allocated<Object> = msg_send![class!(NSOpenGLPixelFormat), alloc];
-            let pixel_format: Option<Retained<Object>> =
-                msg_send![pixel_format, initWithAttributes:attributes.as_ptr().cast::<c_void>()];
-            let Some(pixel_format) = pixel_format else {
-                eprintln!("Could not create an OpenGL 4.1 Core pixel format");
-                let _: () = msg_send![NSApp, terminate:null::<Object>()];
-                return;
-            };
+            let content: Retained<Object> = msg_send![&window, contentView];
+            let _: () = msg_send![&content, setWantsLayer:Bool::YES];
+            let root: Retained<Object> = msg_send![&content, layer];
+            let bounds: CGRect = msg_send![&content, bounds];
+            let scale: f64 = msg_send![&window, backingScaleFactor];
+            let layer: Retained<RenderLayer> = msg_send![RenderLayer::class(), new];
+            let _: () = msg_send![&layer, setFrame:bounds];
+            let _: () = msg_send![&layer, setContentsScale:scale];
+            let _: () = msg_send![&layer, setOpaque:Bool::YES];
+            let srgb: *mut Object = msg_send![class!(NSColorSpace), sRGBColorSpace];
+            let colorspace: CGColorSpaceRef = msg_send![srgb, CGColorSpace];
+            let _: () = msg_send![&layer, setColorspace:colorspace];
+            let _: () = msg_send![&layer, setAutoresizingMask:CA_LAYER_WIDTH_SIZABLE | CA_LAYER_HEIGHT_SIZABLE];
+            let _: () = msg_send![&layer, setNeedsDisplayOnBoundsChange:Bool::YES];
+            let _: () = msg_send![&root, addSublayer:&*layer];
+            let _: () = msg_send![&layer, setNeedsDisplay];
 
-            let content_view: Option<Retained<Object>> = msg_send![&window, contentView];
-            let Some(content_view) = content_view else {
-                eprintln!("Window has no content view");
-                let _: () = msg_send![NSApp, terminate:null::<Object>()];
-                return;
-            };
-            let bounds: CGRect = msg_send![&content_view, bounds];
-            let renderer: Allocated<RendererView> = msg_send![RendererView::class(), alloc];
-            let renderer: Option<Retained<RendererView>> = msg_send![renderer,
-                initWithFrame:bounds,
-                pixelFormat:&*pixel_format];
-            let Some(renderer) = renderer else {
-                eprintln!("Could not create the OpenGL renderer view");
-                let _: () = msg_send![NSApp, terminate:null::<Object>()];
-                return;
-            };
-            let _: () = msg_send![&renderer, setWantsBestResolutionOpenGLSurface:Bool::YES];
-            let _: () = msg_send![&renderer,
-                setAutoresizingMask:NS_VIEW_WIDTH_SIZABLE | NS_VIEW_HEIGHT_SIZABLE];
-            let _: () = msg_send![&window, setContentView:&*renderer];
-
-            if self.ivars().state.set(AppState { window }).is_err() {
+            if self.ivars().state.set(AppState { window, layer }).is_err() {
                 eprintln!("Application delegate was already initialized");
                 let _: () = msg_send![NSApp, terminate:null::<Object>()];
                 return;
@@ -436,13 +352,13 @@ impl AppDelegate {
                 msg_send![NSApp, setActivationPolicy:NS_APPLICATION_ACTIVATION_POLICY_REGULAR];
             let _: () = msg_send![NSApp, activateIgnoringOtherApps:Bool::YES];
             let state = self.ivars().state.get().unwrap();
+            let _: () = msg_send![&state.window, setDelegate:self];
             let _: () = msg_send![&state.window, makeKeyAndOrderFront:null::<Object>()];
         }
     }
 }
 
 fn main() {
-    let _ = RendererView::class();
     let _ = AppDelegate::class();
 
     autoreleasepool(|_| unsafe {

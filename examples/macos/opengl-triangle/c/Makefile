@@ -12,7 +12,7 @@ $(BINARY): $(wildcard src/* src/assets/*) Info.plist Entitlements.plist
 	mkdir -p "$(APP)/Contents/MacOS"
 	clang -std=c23 -mmacosx-version-min="$(MINIMUM_VERSION)" -Wall -Wextra -Werror \
 		-Wno-cast-function-type-mismatch -Wno-deprecated-declarations \
-		src/main.c -framework Cocoa -framework OpenGL \
+		src/main.c -framework Cocoa -framework QuartzCore -framework OpenGL \
 		-o "$(BINARY)"
 	plutil -convert binary1 -o "$(APP)/Contents/Info.plist" Info.plist
 	codesign --force --sign - --entitlements Entitlements.plist --options runtime "$(APP)"

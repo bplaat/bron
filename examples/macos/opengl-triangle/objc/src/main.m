@@ -1,5 +1,6 @@
 #import <Cocoa/Cocoa.h>
 #import <OpenGL/gl3.h>
+#import <QuartzCore/QuartzCore.h>
 
 typedef struct {
     GLfloat position[2];
@@ -74,49 +75,31 @@ static GLuint createProgram(void) {
     return 0;
 }
 
-@interface RendererView : NSOpenGLView
+@interface RenderLayer : CAOpenGLLayer
 @end
 
-@implementation RendererView {
+@implementation RenderLayer {
     GLuint _program;
     GLuint _vertexArray;
     GLuint _vertexBuffer;
 }
 
-- (instancetype)initWithFrame:(NSRect)frame {
-    NSOpenGLPixelFormatAttribute attributes[] = {
-        NSOpenGLPFAOpenGLProfile,
-        NSOpenGLProfileVersion4_1Core,
-        NSOpenGLPFAColorSize,
-        24,
-        NSOpenGLPFAAlphaSize,
-        8,
-        NSOpenGLPFADoubleBuffer,
-        NSOpenGLPFAAccelerated,
-        0,
+- (CGLPixelFormatObj)copyCGLPixelFormatForDisplayMask:(uint32_t)mask {
+    CGLPixelFormatAttribute attributes[] = {
+        kCGLPFAOpenGLProfile, (CGLPixelFormatAttribute)NSOpenGLProfileVersion4_1Core,
+        kCGLPFADisplayMask,   (CGLPixelFormatAttribute)mask,
+        kCGLPFAColorSize,     24,
+        kCGLPFAAlphaSize,     8,
+        kCGLPFAAccelerated,   0,
     };
-    NSOpenGLPixelFormat* pixelFormat = [[NSOpenGLPixelFormat alloc] initWithAttributes:attributes];
-    if (pixelFormat == nil) {
-        NSLog(@"Could not create an OpenGL 4.1 Core pixel format");
-        return nil;
-    }
-
-    self = [super initWithFrame:frame pixelFormat:pixelFormat];
-    if (self == nil) {
-        return nil;
-    }
-    self.wantsBestResolutionOpenGLSurface = YES;
-    return self;
+    CGLPixelFormatObj format = NULL;
+    GLint count = 0;
+    CGLChoosePixelFormat(attributes, &format, &count);
+    return format;
 }
 
 - (void)prepareOpenGL {
-    [super prepareOpenGL];
-    [self.openGLContext makeCurrentContext];
-
     NSLog(@"OpenGL version: %s, device: %s", glGetString(GL_VERSION), glGetString(GL_RENDERER));
-
-    GLint swapInterval = 1;
-    [self.openGLContext setValues:&swapInterval forParameter:NSOpenGLContextParameterSwapInterval];
 
     _program = createProgram();
     if (_program == 0) {
@@ -141,17 +124,14 @@ static GLuint createProgram(void) {
     glClearColor(0.015f, 0.02f, 0.04f, 1.0f);
 }
 
-- (void)reshape {
-    [super reshape];
-    [self.openGLContext makeCurrentContext];
-    NSRect backingBounds = [self convertRectToBacking:self.bounds];
-    glViewport(0, 0, (GLsizei)NSWidth(backingBounds), (GLsizei)NSHeight(backingBounds));
-}
-
-- (void)drawRect:(NSRect)dirtyRect {
-    (void)dirtyRect;
-    [self.openGLContext makeCurrentContext];
-
+- (void)drawInCGLContext:(CGLContextObj)context
+             pixelFormat:(CGLPixelFormatObj)format
+            forLayerTime:(CFTimeInterval)time
+             displayTime:(const CVTimeStamp*)timestamp {
+    CGLSetCurrentContext(context);
+    if (_program == 0) {
+        [self prepareOpenGL];
+    }
     glClear(GL_COLOR_BUFFER_BIT);
     glUseProgram(_program);
     glBindVertexArray(_vertexArray);
@@ -159,26 +139,19 @@ static GLuint createProgram(void) {
     glBindVertexArray(0);
     glUseProgram(0);
 
-    [self.openGLContext flushBuffer];
+    [super drawInCGLContext:context pixelFormat:format forLayerTime:time displayTime:timestamp];
 }
 
-- (void)dealloc {
-    [self.openGLContext makeCurrentContext];
-    if (_vertexBuffer != 0) {
-        glDeleteBuffers(1, &_vertexBuffer);
-    }
-    if (_vertexArray != 0) {
-        glDeleteVertexArrays(1, &_vertexArray);
-    }
-    if (_program != 0) {
-        glDeleteProgram(_program);
-    }
+- (void)releaseCGLContext:(CGLContextObj)context {
+    _program = 0;
+    [super releaseCGLContext:context];
 }
 
 @end
 
-@interface AppDelegate : NSObject <NSApplicationDelegate>
+@interface AppDelegate : NSObject <NSApplicationDelegate, NSWindowDelegate>
 @property(nonatomic, strong) NSWindow* window;
+@property(nonatomic, strong) CALayer* renderLayer;
 @end
 
 @implementation AppDelegate
@@ -213,17 +186,29 @@ static GLuint createProgram(void) {
                   display:YES];
     self.window.minSize = NSMakeSize(480, 360);
 
-    RendererView* rendererView = [[RendererView alloc] initWithFrame:self.window.contentView.bounds];
-    if (rendererView == nil) {
-        [NSApp terminate:nil];
-        return;
-    }
-    rendererView.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
-    self.window.contentView = rendererView;
+    NSView* content = self.window.contentView;
+    content.wantsLayer = YES;
+    RenderLayer* layer = [RenderLayer layer];
+    layer.frame = content.bounds;
+    layer.contentsScale = self.window.backingScaleFactor;
+    layer.opaque = YES;
+    layer.colorspace = NSColorSpace.sRGBColorSpace.CGColorSpace;
+    layer.autoresizingMask = kCALayerWidthSizable | kCALayerHeightSizable;
+    layer.needsDisplayOnBoundsChange = YES;
+    [content.layer addSublayer:layer];
+    self.renderLayer = layer;
+    self.window.delegate = self;
+    [layer setNeedsDisplay];
 
     [NSApp setActivationPolicy:NSApplicationActivationPolicyRegular];
     [NSApp activateIgnoringOtherApps:YES];
     [self.window makeKeyAndOrderFront:nil];
+}
+
+- (void)windowDidChangeBackingProperties:(NSNotification*)notification {
+    (void)notification;
+    self.renderLayer.contentsScale = self.window.backingScaleFactor;
+    [self.renderLayer setNeedsDisplay];
 }
 
 - (BOOL)applicationShouldTerminateAfterLastWindowClosed:(NSApplication*)sender {
