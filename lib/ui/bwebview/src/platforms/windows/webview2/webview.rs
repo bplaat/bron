@@ -7,7 +7,7 @@
 use std::cell::{Cell, RefCell};
 use std::ffi::c_void;
 use std::ptr::null_mut;
-use std::rc::Rc;
+use std::rc::{Rc, Weak};
 use std::{env, mem};
 
 use windows_core::raw::ComPtr;
@@ -303,6 +303,13 @@ extern "system" fn environment_created(
     }
 }
 
+// The controller of a webview that is still open.
+fn live_controller(weak: &Weak<WebviewData>) -> Option<ComPtr<ICoreWebView2Controller>> {
+    let owner = weak.upgrade()?;
+    let controller = owner.controller.borrow().clone();
+    controller.filter(|_| !owner.closed.get())
+}
+
 extern "system" fn controller_created(
     _this: *mut ICoreWebView2CreateCoreWebView2ControllerCompletedHandler,
     _result: HRESULT,
@@ -348,20 +355,30 @@ extern "system" fn controller_created(
         }
         _self.webview.replace(Some(webview.clone()));
         _self.controller.replace(Some(controller.clone()));
-        // Register resize callback on the window
+        // The window passes its size, keyboard focus and moves on, the controller is no
+        // native view of it.
         let weak = Rc::downgrade(&owner);
         _self.attachment.on_resize(move |w, h| {
-            let Some(owner) = weak.upgrade() else { return };
-            let controller = owner.controller.borrow().clone();
-            let Some(controller) = controller.filter(|_| !owner.closed.get()) else {
-                return;
-            };
-            controller.put_Bounds(RECT {
-                left: 0,
-                top: 0,
-                right: w as i32,
-                bottom: h as i32,
-            });
+            if let Some(controller) = live_controller(&weak) {
+                controller.put_Bounds(RECT {
+                    left: 0,
+                    top: 0,
+                    right: w as i32,
+                    bottom: h as i32,
+                });
+            }
+        });
+        let weak = Rc::downgrade(&owner);
+        _self.attachment.windows_on_focus(move || {
+            if let Some(controller) = live_controller(&weak) {
+                controller.MoveFocus(COREWEBVIEW2_MOVE_FOCUS_REASON_PROGRAMMATIC);
+            }
+        });
+        let weak = Rc::downgrade(&owner);
+        _self.attachment.windows_on_move(move || {
+            if let Some(controller) = live_controller(&weak) {
+                controller.NotifyParentWindowPositionChanged();
+            }
         });
 
         // Keep partial WebView2 paints hidden behind the native backing surface.

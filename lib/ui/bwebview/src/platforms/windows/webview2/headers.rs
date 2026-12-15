@@ -68,6 +68,7 @@ unsafe extern "system" {
 }
 
 pub(crate) const IDYES: i32 = 6;
+pub(crate) const COREWEBVIEW2_MOVE_FOCUS_REASON_PROGRAMMATIC: i32 = 0;
 pub(crate) const MB_OK: u32 = 0x00000000;
 pub(crate) const MB_YESNO: u32 = 0x00000004;
 pub(crate) const MB_ICONERROR: u32 = 0x00000010;
@@ -346,6 +347,14 @@ impl ICoreWebView2Controller {
         unsafe { ((*self.vtbl).put_Bounds)(self as *const _ as *mut _, bounds) }
     }
 
+    pub(crate) unsafe fn MoveFocus(&self, reason: i32) -> HRESULT {
+        unsafe { ((*self.vtbl).MoveFocus)(self as *const _ as *mut _, reason) }
+    }
+
+    pub(crate) unsafe fn NotifyParentWindowPositionChanged(&self) -> HRESULT {
+        unsafe { ((*self.vtbl).NotifyParentWindowPositionChanged)(self as *const _ as *mut _) }
+    }
+
     pub(crate) unsafe fn get_CoreWebView2(&self, webview: *mut *mut ICoreWebView2) -> HRESULT {
         unsafe { ((*self.vtbl).get_CoreWebView2)(self as *const _ as *mut _, webview) }
     }
@@ -360,13 +369,18 @@ pub(crate) struct ICoreWebView2ControllerVtbl {
     _unused_5_5: [*const c_void; 1],
     put_Bounds:
         unsafe extern "system" fn(This: *mut ICoreWebView2Controller, bounds: RECT) -> HRESULT,
-    _unused_7_18: [*const c_void; 12],
+    _unused_7_11: [*const c_void; 5],
+    MoveFocus:
+        unsafe extern "system" fn(This: *mut ICoreWebView2Controller, reason: i32) -> HRESULT,
+    _unused_13_18: [*const c_void; 6],
     pub(super) add_AcceleratorKeyPressed: unsafe extern "system" fn(
         This: *mut ICoreWebView2Controller,
         handler: *mut c_void,
         token: *mut EventRegistrationToken,
     ) -> HRESULT,
-    _unused_20_23: [*const c_void; 4],
+    _unused_20_22: [*const c_void; 3],
+    NotifyParentWindowPositionChanged:
+        unsafe extern "system" fn(This: *mut ICoreWebView2Controller) -> HRESULT,
     Close: unsafe extern "system" fn(This: *mut ICoreWebView2Controller) -> HRESULT,
     get_CoreWebView2: unsafe extern "system" fn(
         This: *mut ICoreWebView2Controller,
