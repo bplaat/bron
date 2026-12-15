@@ -487,13 +487,22 @@ fn set_cloaked(hwnd: HWND, cloaked: bool) {
 
 unsafe fn set_titlebar_theme(hwnd: HWND, theme: Theme) {
     let enabled: BOOL = (theme == Theme::Dark).into();
-    unsafe {
-        dwm_set_window_attribute(
-            hwnd,
-            DWMWA_USE_IMMERSIVE_DARK_MODE,
-            &enabled as *const _ as *const _,
-            size_of::<BOOL>() as u32,
-        );
+    // Windows 10 1809 to 1909 only know the attribute by its older value.
+    for attribute in [
+        DWMWA_USE_IMMERSIVE_DARK_MODE,
+        DWMWA_USE_IMMERSIVE_DARK_MODE_BEFORE_20H1,
+    ] {
+        let result = unsafe {
+            dwm_set_window_attribute(
+                hwnd,
+                attribute,
+                &enabled as *const _ as *const _,
+                size_of::<BOOL>() as u32,
+            )
+        };
+        if result >= 0 {
+            break;
+        }
     }
 }
 

@@ -666,6 +666,7 @@ unsafe extern "system" {
 // MARK: dwmapi.dll
 pub(crate) const DWMWA_CLOAK: u32 = 13;
 pub(crate) const DWMWA_USE_IMMERSIVE_DARK_MODE: u32 = 20;
+pub(crate) const DWMWA_USE_IMMERSIVE_DARK_MODE_BEFORE_20H1: u32 = 19;
 
 // MARK: ole32.dll
 pub(crate) type HRESULT = i32;
