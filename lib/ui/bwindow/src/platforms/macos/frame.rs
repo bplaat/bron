@@ -5,7 +5,8 @@
  */
 
 //! The display frames of a window: a Core Video display link of the window's screen,
-//! which runs while animation frames are requested and stops one frame after.
+//! which runs while animation frames are requested and the window is visible, and stops one
+//! frame after.
 
 use std::cell::Cell;
 use std::ffi::c_void;
@@ -82,6 +83,16 @@ define_class!(
                 let _: () = unsafe { msg_send![class!(CATransaction), flush] };
             }
         }
+
+        // A window that is not visible holds its frame, so animations pause until it shows.
+        #[unsafe(method(occlusionChanged:))]
+        fn _occlusion_changed(&self, _: *mut Object) {
+            if !self.visible() {
+                self.stop();
+            } else if self.ivars().requested.get() {
+                self.start();
+            }
+        }
     }
 );
 
@@ -108,6 +119,23 @@ unsafe extern "C" fn display_link_callback(
 }
 
 impl FrameTarget {
+    fn visible(&self) -> bool {
+        const NS_WINDOW_OCCLUSION_STATE_VISIBLE: usize = 1 << 1;
+        let state: usize = unsafe { msg_send![self.ivars().window, occlusionState] };
+        state & NS_WINDOW_OCCLUSION_STATE_VISIBLE != 0
+    }
+
+    fn start(&self) {
+        let state = self.ivars();
+        if !self.visible() {
+            return;
+        }
+        self.synchronize_display();
+        if !state.running.replace(true) {
+            unsafe { CVDisplayLinkStart(state.display_link) };
+        }
+    }
+
     fn stop(&self) {
         let state = self.ivars();
         if state.running.replace(false) {
@@ -177,23 +205,26 @@ impl FrameSource {
             signal
                 .target
                 .store(target.as_ptr().cast(), Ordering::Release);
+            let center: *mut Object = msg_send![class!(NSNotificationCenter), defaultCenter];
+            let _: () = msg_send![center, addObserver:&*target, selector:sel!(occlusionChanged:),
+                name:cfstr!("NSWindowDidChangeOcclusionStateNotification"), object:window.cast::<Object>()];
             Some(Self(target))
         }
     }
 
     pub(crate) fn request(&self) {
-        let state = self.0.ivars();
-        state.requested.set(true);
-        self.0.synchronize_display();
-        if !state.running.replace(true) {
-            unsafe { CVDisplayLinkStart(state.display_link) };
-        }
+        self.0.ivars().requested.set(true);
+        self.0.start();
     }
 }
 
 impl Drop for FrameSource {
     fn drop(&mut self) {
         let state = self.0.ivars();
+        unsafe {
+            let center: *mut Object = msg_send![class!(NSNotificationCenter), defaultCenter];
+            let _: () = msg_send![center, removeObserver:&*self.0];
+        }
         self.0.stop();
         // Stopping waits for a running callback, no frame is posted to the target after.
         state.signal.target.store(null_mut(), Ordering::Release);
