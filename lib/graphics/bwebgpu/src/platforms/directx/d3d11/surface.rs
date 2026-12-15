@@ -8,7 +8,14 @@ use super::*;
 
 pub(crate) struct Surface {
     window: HWND,
-    swap: RefCell<Option<(ComPtr<IDXGISwapChain>, TextureFormat)>>,
+    swap: RefCell<Option<Swapchain>>,
+}
+
+// A swap chain with the format and size it was configured with.
+struct Swapchain {
+    object: ComPtr<IDXGISwapChain>,
+    format: TextureFormat,
+    size: (u32, u32),
 }
 
 impl Surface {
@@ -46,16 +53,17 @@ impl Context {
         };
         let mut current = s.swap.borrow_mut();
         unsafe {
-            if let Some((swap, format)) = current.as_mut() {
+            if let Some(swap) = current.as_mut() {
                 check(SwapChain_ResizeBuffers(
-                    swap.as_ptr(),
+                    swap.object.as_ptr(),
                     0,
                     config.width,
                     config.height,
                     buffer_format,
                     0,
                 ))?;
-                *format = config.format;
+                swap.format = config.format;
+                swap.size = (config.width, config.height);
             } else {
                 let iid = GUID {
                     data1: 0x770aae78,
@@ -86,7 +94,11 @@ impl Context {
                 let swap = create(|out| {
                     Factory_CreateSwapChain(factory.as_ptr(), self.device.as_raw(), &desc, out)
                 })?;
-                *current = Some((swap, config.format));
+                *current = Some(Swapchain {
+                    object: swap,
+                    format: config.format,
+                    size: (config.width, config.height),
+                });
             }
         }
         Ok(())
@@ -97,7 +109,11 @@ impl Context {
         s: &Surface,
     ) -> std::result::Result<(Texture, bool), CurrentSurfaceTexture> {
         let current = s.swap.borrow();
-        let (swap, color) = current.as_ref().ok_or(CurrentSurfaceTexture::Outdated)?;
+        let swap = current.as_ref().ok_or(CurrentSurfaceTexture::Outdated)?;
+        // The swap chain keeps its size when the window resizes.
+        if swap.size != s.size() {
+            return Err(CurrentSurfaceTexture::Outdated);
+        }
         let iid = GUID {
             data1: 0x6f15aaf2,
             data2: 0xd208,
@@ -105,9 +121,10 @@ impl Context {
             data4: [0x9a, 0xb4, 0x48, 0x95, 0x35, 0xd3, 0x4f, 0x9c],
         };
         unsafe {
-            let object = create::<c_void>(|out| SwapChain_GetBuffer(swap.as_ptr(), 0, &iid, out))
-                .map_err(|_| CurrentSurfaceTexture::Lost)?;
-            let desc = [format(*color), 4, 0, 0, 0];
+            let object =
+                create::<c_void>(|out| SwapChain_GetBuffer(swap.object.as_ptr(), 0, &iid, out))
+                    .map_err(|_| CurrentSurfaceTexture::Lost)?;
+            let desc = [format(swap.format), 4, 0, 0, 0];
             let target = create::<c_void>(|out| {
                 (self.api().CreateRenderTargetView)(
                     self.device.as_raw(),
@@ -131,9 +148,9 @@ impl Context {
 
     pub(crate) fn present(&self, s: &Surface, _: &Texture) -> Result<()> {
         let current = s.swap.borrow();
-        let (swap, _) = current
+        let swap = current
             .as_ref()
             .ok_or_else(|| Error("Missing swap chain".into()))?;
-        check(unsafe { SwapChain_Present(swap.as_ptr(), 1, 0) })
+        check(unsafe { SwapChain_Present(swap.object.as_ptr(), 1, 0) })
     }
 }

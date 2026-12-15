@@ -127,6 +127,10 @@ impl Context {
             .map_err(|_| CurrentSurfaceTexture::Lost)?;
         let swap = surface.swap.borrow();
         let swap = swap.as_ref().ok_or(CurrentSurfaceTexture::Validation)?;
+        // The swap chain keeps its size when the window resizes.
+        if (swap.width, swap.height) != surface.size() {
+            return Err(CurrentSurfaceTexture::Outdated);
+        }
         unsafe {
             let status = SwapChain_Present(swap.object.as_ptr().cast(), 0, 1);
             if status == 0x087a0001 {
