@@ -294,11 +294,11 @@ impl PlatformWebview {
             let _: () = msg_send![&webview, setHidden:Bool::YES];
             let _: () = msg_send![&webview, setNavigationDelegate:webview_delegate.as_ptr()];
             #[cfg(target_os = "macos")]
-            let _: () = msg_send![content_view, addSubview:webview.as_ptr(), positioned:NS_WINDOW_BELOW, relativeTo:null_mut::<Object>()];
+            self.0
+                .attachment
+                .set_native_view(bwindow::NativeViewHandle::AppKit(webview.as_ptr().cast()));
             #[cfg(target_os = "ios")]
             let _: () = msg_send![content_view, insertSubview:webview.as_ptr(), atIndex:0usize];
-            #[cfg(target_os = "macos")]
-            let _: () = msg_send![&webview, setAutoresizingMask: NS_VIEW_WIDTH_SIZABLE | NS_VIEW_HEIGHT_SIZABLE];
             #[cfg(target_os = "ios")]
             let _: () = msg_send![&webview, setAutoresizingMask: UI_VIEW_AUTORESIZING_FLEXIBLE_WIDTH | UI_VIEW_AUTORESIZING_FLEXIBLE_HEIGHT];
             if self.0.background_color.is_some() {
