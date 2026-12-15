@@ -17,7 +17,7 @@ use crate::metadata::{
     packages, platform_excludes, web_apps,
 };
 use crate::parallel::{Job, run_parallel};
-use crate::process::{capture, npm_program, npx_program, run, run_named};
+use crate::process::{capture, npm_program, npx_program, program_exists, run, run_named};
 use crate::utils::{relative_slash, source_files};
 use crate::{Os, Xtask};
 
@@ -124,6 +124,10 @@ impl Xtask {
             )?;
         }
 
+        if !program_exists("swift") {
+            eprintln!("warning: swift not found, skipping the Swift formatting check");
+            return Ok(());
+        }
         println!("Checking Swift formatting...");
         let files = self.source_files(&["swift"])?;
         let mut command = Command::new("swift");
@@ -142,6 +146,10 @@ impl Xtask {
     }
 
     pub(crate) fn check_docker(&self) -> Result<()> {
+        if !program_exists("hadolint") {
+            eprintln!("warning: hadolint not found, skipping the Dockerfile check");
+            return Ok(());
+        }
         println!("Checking Dockerfiles...");
         let mut files = self.source_files(&[])?;
         files.retain(|file| {
@@ -423,13 +431,18 @@ impl Xtask {
     pub(crate) fn check_others(&self) -> Result<()> {
         self.ensure_npm_deps()?;
         let npm = npm_program(self.os);
-        let web = vec![
+        let mut web = vec![
             command(npm, ["run", "build", "--workspace", "bastiaan"]),
             command(npm, ["test", "--workspace", "bastiaan"]),
             command("sh", ["examples/windows/build.sh"]),
             command("sh", ["examples/macos/build.sh"]),
-            command("bash", ["tools/nds-toolchain/build.sh", "test"]),
         ];
+        // The console and Windows XP toolchains build with Unix shell scripts, so Windows only
+        // builds the website and the examples
+        if self.os == Os::Windows {
+            return run_parallel(vec![Job::new("web", web)], &self.log_dir("check-others"));
+        }
+        web.push(command("bash", ["tools/nds-toolchain/build.sh", "test"]));
 
         let mut winxp = vec![winxp_cargo(
             "cargo",

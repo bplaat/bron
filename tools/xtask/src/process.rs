@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: MIT
  */
 
-use std::process::{Command, Output};
+use std::process::{Command, Output, Stdio};
 use std::time::Instant;
 
 use anyhow::{Context, Result, bail};
@@ -44,6 +44,16 @@ pub(crate) fn capture(command: &mut Command) -> Result<Output> {
     Ok(output)
 }
 
+// Whether a program can be started, for checks with tools that some platforms lack
+pub(crate) fn program_exists(program: &str) -> bool {
+    Command::new(program)
+        .arg("--version")
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()
+        .is_ok()
+}
+
 pub(crate) fn display_command(command: &Command) -> String {
     std::iter::once(command.get_program())
         .chain(command.get_args())
@@ -79,6 +89,12 @@ mod tests {
         let mut command = Command::new("cargo");
         command.args(["build", "--release"]);
         assert_eq!(display_command(&command), "cargo build --release");
+    }
+
+    #[test]
+    fn program_exists_finds_only_startable_programs() {
+        assert!(program_exists("cargo"));
+        assert!(!program_exists("xtask-program-that-does-not-exist"));
     }
 
     #[cfg(unix)]
