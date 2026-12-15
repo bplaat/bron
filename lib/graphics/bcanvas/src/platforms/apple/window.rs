@@ -71,17 +71,18 @@ impl LayerDelegate {
         }
     }
 
-    // Fill the layer with the content view and match its display scale.
-    fn layout(&self, scale: f32) {
+    // Fill the content view. The delegate turns off implicit animations.
+    fn fill_view(&self) {
         let state = self.ivars();
         unsafe {
             let bounds: CGRect = msg_send![&*state.view, bounds];
-            let _: () = msg_send![class!(CATransaction), begin];
-            let _: () = msg_send![class!(CATransaction), setDisableActions:Bool::YES];
             let _: () = msg_send![&*state.layer, setFrame:bounds];
-            let _: () = msg_send![&*state.layer, setContentsScale:f64::from(scale)];
-            let _: () = msg_send![class!(CATransaction), commit];
         }
+    }
+
+    // A new contents scale does not redraw the layer by itself.
+    fn set_scale(&self, scale: f32) {
+        let _: () = unsafe { msg_send![&*self.ivars().layer, setContentsScale:f64::from(scale)] };
         self.request_redraw();
     }
 
@@ -176,15 +177,20 @@ impl PlatformCanvas {
             let _: () = msg_send![&*layer, setDelegate:&*delegate];
             let backing: *mut Object = msg_send![&*view, layer];
             let _: () = msg_send![backing, insertSublayer:&*layer, atIndex:0u32];
-            delegate.layout(attachment.scale_factor());
+            delegate.fill_view();
+            delegate.set_scale(attachment.scale_factor());
 
-            let resize = delegate.clone();
-            attachment.on_resize(move |_, _| {
-                let scale: f64 = msg_send![&*resize.ivars().layer, contentsScale];
-                resize.layout(scale as f32);
-            });
+            // AppKit resizes the layer with the content view, UIKit layers need the resize.
+            #[cfg(target_os = "macos")]
+            let _: () = msg_send![&*layer,
+                setAutoresizingMask:K_CA_LAYER_WIDTH_SIZABLE | K_CA_LAYER_HEIGHT_SIZABLE];
+            #[cfg(target_os = "ios")]
+            {
+                let resize = delegate.clone();
+                attachment.on_resize(move |_, _| resize.fill_view());
+            }
             let scale = delegate.clone();
-            attachment.on_scale_factor_changed(move |factor| scale.layout(factor));
+            attachment.on_scale_factor_changed(move |factor| scale.set_scale(factor));
             let redraw = delegate.clone();
             attachment.on_redraw(move || redraw.request_redraw());
             let close = delegate.clone();

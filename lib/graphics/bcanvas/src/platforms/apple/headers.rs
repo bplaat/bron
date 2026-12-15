@@ -273,3 +273,8 @@ unsafe extern "C" {
     pub(super) fn CTLineDraw(line: CFTypeRef, context: CGContextRef);
     pub(super) fn CTLineGetBoundsWithOptions(line: CFTypeRef, options: usize) -> CGRect;
 }
+
+#[cfg(all(feature = "window", target_os = "macos"))]
+pub(super) const K_CA_LAYER_WIDTH_SIZABLE: u32 = 2;
+#[cfg(all(feature = "window", target_os = "macos"))]
+pub(super) const K_CA_LAYER_HEIGHT_SIZABLE: u32 = 16;
