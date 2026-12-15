@@ -25,6 +25,8 @@ pub(super) struct WindowData {
     pub(super) window: *mut GtkWindow,
     content: Content,
     pub(super) background_color: Option<u32>,
+    // The content size last reported, in physical pixels.
+    content_size: std::cell::Cell<(u32, u32)>,
     // The geometry to remember when the window is not maximized or fullscreen.
     #[cfg(feature = "remember_window_state")]
     restored: Option<std::cell::Cell<Option<GdkRectangle>>>,
@@ -44,6 +46,21 @@ extern "C" fn window_on_style_updated(_: *mut GtkWidget, data: &WindowData) {
 }
 
 impl WindowData {
+    // Report a changed content size to the content in physical pixels, returns the logical
+    // size when it changed. The size leaves out the client-side shadow and titlebar.
+    fn resize_content(&self) -> Option<LogicalSize> {
+        let mut width = 0;
+        let mut height = 0;
+        unsafe { gtk_window_get_size(self.window, &mut width, &mut height) };
+        let scale = unsafe { gtk_widget_get_scale_factor(self.window.cast()) };
+        let size = ((width * scale) as u32, (height * scale) as u32);
+        if self.content_size.replace(size) == size {
+            return None;
+        }
+        self.host.resize(size.0, size.1);
+        Some(LogicalSize::new(width as f32, height as f32))
+    }
+
     fn disconnect_handlers(&self, instance: *mut c_void) {
         unsafe {
             g_signal_handlers_disconnect_matched(
@@ -93,6 +110,7 @@ impl PlatformWindow {
             window: null_mut(),
             content: Content::new(host.event_sender()),
             background_color: builder.background_color,
+            content_size: std::cell::Cell::new((0, 0)),
             #[cfg(feature = "remember_window_state")]
             restored: builder
                 .remember_window_state
@@ -398,22 +416,17 @@ extern "C" fn window_on_resize(
     _allocation: *mut c_void,
     _self: &mut WindowData,
 ) {
-    let mut width = 0;
-    let mut height = 0;
-    unsafe { gtk_window_get_size(_self.window, &mut width, &mut height) };
-    let scale = unsafe { gtk_widget_get_scale_factor(_self.window.cast()) };
     #[cfg(feature = "remember_window_state")]
     _self.track_restored();
-    let host = _self.host.clone();
-    let id = _self.window_id;
-    host.resize((width * scale) as u32, (height * scale) as u32);
-    if host.is_closed() {
-        return;
+    // Every layout pass allocates the window, most keep its size.
+    if let Some(size) = _self.resize_content()
+        && !_self.host.is_closed()
+    {
+        send_event(crate::Event::Window(
+            _self.window_id,
+            WindowEvent::Resize(size),
+        ));
     }
-    send_event(crate::Event::Window(
-        id,
-        WindowEvent::Resize(LogicalSize::new(width as f32, height as f32)),
-    ));
 }
 
 extern "C" fn window_on_close(
@@ -453,10 +466,8 @@ extern "C" fn window_on_scale_changed(window: *mut GtkWidget, _: *mut c_void, da
         return;
     }
     let scale = unsafe { gtk_widget_get_scale_factor(window) };
-    let width = unsafe { gtk_widget_get_allocated_width(window) };
-    let height = unsafe { gtk_widget_get_allocated_height(window) };
     host.scale_factor_changed(scale as f32);
-    host.resize((width * scale) as u32, (height * scale) as u32);
+    data.resize_content();
     if !host.is_closed() {
         send_event(crate::Event::Window(
             host.id(),
