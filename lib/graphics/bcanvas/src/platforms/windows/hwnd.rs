@@ -50,16 +50,19 @@ unsafe fn window_dpi(hwnd: HWND) -> u32 {
     dpi.max(1) as u32
 }
 
-/// The client area of a window in physical pixels and its scale factor.
-pub(crate) fn client_size(hwnd: HWND) -> (u32, u32, f32) {
+/// The client area of a window in physical pixels.
+pub(crate) fn client_size(hwnd: HWND) -> (u32, u32) {
     let mut rect = RECT::default();
     let _ = unsafe { GetClientRect(hwnd, &mut rect) };
-    let dpi = unsafe { window_dpi(hwnd) }.max(96) as f32;
     (
         (rect.right - rect.left).max(0) as u32,
         (rect.bottom - rect.top).max(0) as u32,
-        dpi / 96.0,
     )
+}
+
+/// The scale factor of a window.
+pub(crate) fn window_scale(hwnd: HWND) -> f32 {
+    unsafe { window_dpi(hwnd) }.max(96) as f32 / 96.0
 }
 
 /// The drawing surface of the client area of a window, of the process backend.
@@ -135,10 +138,11 @@ impl PlatformHwndCanvas {
         draw: impl for<'frame> FnOnce(&mut CanvasRenderingContext2d<'frame>),
     ) {
         let _ = unsafe { ValidateRect(self.hwnd, null()) };
-        let (width, height, scale) = client_size(self.hwnd);
+        let (width, height) = client_size(self.hwnd);
         if width == 0 || height == 0 {
             return;
         }
+        let scale = window_scale(self.hwnd);
         let Some(platform) = self.target.begin(self.hwnd, width, height, scale) else {
             // A target that failed to resize is recreated by the next paint.
             self.target.lose();

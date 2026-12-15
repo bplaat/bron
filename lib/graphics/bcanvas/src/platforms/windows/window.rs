@@ -18,6 +18,8 @@ use crate::platforms::windows::hwnd::{WindowTarget, client_size};
 // paint pass of its WM_PAINT. The window delivers the interaction.
 struct CanvasData {
     hwnd: Cell<Option<HWND>>,
+    // The window reports its scale factor changes.
+    scale: Cell<f32>,
     sender: WindowEventSender,
     target: RefCell<WindowTarget>,
     frame: RefCell<Option<CanvasRenderingContext2d<'static>>>,
@@ -58,11 +60,12 @@ impl CanvasData {
             self.request_redraw();
             return;
         }
-        let (width, height, scale) = client_size(hwnd);
+        let (width, height) = client_size(hwnd);
         if width == 0 || height == 0 {
             self.painting.set(false);
             return;
         }
+        let scale = self.scale.get();
         let platform = self.target.borrow_mut().begin(hwnd, width, height, scale);
         let Some(platform) = platform else {
             self.painting.set(false);
@@ -104,6 +107,7 @@ impl PlatformCanvas {
         };
         let data = Rc::new(CanvasData {
             hwnd: Cell::new(Some(hwnd)),
+            scale: Cell::new(attachment.scale_factor()),
             sender: attachment.event_sender(),
             target: RefCell::new(WindowTarget::new()),
             frame: RefCell::new(None),
@@ -118,6 +122,13 @@ impl PlatformCanvas {
         let resize = Rc::downgrade(&data);
         attachment.on_resize(move |_, _| {
             if let Some(data) = resize.upgrade() {
+                data.request_redraw();
+            }
+        });
+        let scale = Rc::downgrade(&data);
+        attachment.on_scale_factor_changed(move |scale_factor| {
+            if let Some(data) = scale.upgrade() {
+                data.scale.set(scale_factor);
                 data.request_redraw();
             }
         });
