@@ -373,6 +373,7 @@ pub(crate) const WM_CREATE: u32 = 0x0001;
 pub(crate) const WM_DESTROY: u32 = 0x0002;
 pub(crate) const WM_MOVE: u32 = 0x0003;
 pub(crate) const WM_SIZE: u32 = 0x0005;
+pub(crate) const SIZE_MINIMIZED: WPARAM = 1;
 pub(crate) const WM_SETFOCUS: u32 = 0x0007;
 pub(crate) const WM_PAINT: u32 = 0x000f;
 pub(crate) const WM_CLOSE: u32 = 0x0010;

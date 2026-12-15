@@ -538,8 +538,11 @@ unsafe extern "system" fn window_proc(
             set_cloaked(hwnd, false);
             0
         }
+        // A minimized window holds its frame, so animations pause until it is restored.
         super::frame::WM_ANIMATION_FRAME => {
-            data.host.animation_frame();
+            if unsafe { IsIconic(hwnd) } == FALSE {
+                data.host.animation_frame();
+            }
             0
         }
         WM_PAINT => {
@@ -618,6 +621,8 @@ unsafe extern "system" fn window_proc(
             ));
             0
         }
+        // Minimizing keeps the content size, nothing is visible to draw.
+        WM_SIZE if w_param == SIZE_MINIMIZED => 0,
         WM_SIZE => {
             let width = (l_param as u16) as i32;
             let height = ((l_param >> 16) as u16) as i32;
@@ -636,12 +641,24 @@ unsafe extern "system" fn window_proc(
                     physical_to_logical(height, dpi),
                 )),
             ));
+            // Deliver the frame held while the window was minimized.
+            host.animation_frame();
             0
         }
         WM_DPICHANGED => {
             data.dpi.set((w_param >> 16) as u32);
             let host = &data.host;
             let scale = data.dpi.get() as f32 / USER_DEFAULT_SCREEN_DPI as f32;
+            // The new scale goes out before the resize, so content never sees the new size
+            // with the old scale.
+            host.scale_factor_changed(scale);
+            if host.is_closed() {
+                return 0;
+            }
+            send_event(crate::Event::Window(
+                host.id(),
+                WindowEvent::ScaleFactorChanged(scale),
+            ));
             let window_rect = unsafe { &*(l_param as *const RECT) };
             unsafe {
                 SetWindowPos(
@@ -654,14 +671,7 @@ unsafe extern "system" fn window_proc(
                     SWP_NOZORDER | SWP_NOACTIVATE,
                 )
             };
-            host.scale_factor_changed(scale);
-            if !host.is_closed() {
-                send_event(crate::Event::Window(
-                    host.id(),
-                    WindowEvent::ScaleFactorChanged(scale),
-                ));
-                host.request_redraw();
-            }
+            host.request_redraw();
             0
         }
         WM_GETMINMAXINFO => {
