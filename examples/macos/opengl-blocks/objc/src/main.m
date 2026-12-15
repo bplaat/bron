@@ -9,8 +9,6 @@
 
 #include <time.h>
 
-enum { EscapeKeyCode = 53 };
-
 static const vector_float3 skyColor = {0.18f, 0.33f, 0.62f};
 // Both voxel passes draw this quad once for each exposed face.
 static const GLushort quadIndices[] = {0, 1, 2, 2, 3, 0};
@@ -173,63 +171,11 @@ static GLuint load_materials(void) {
     return 0;
 }
 
-@interface StatsView : NSView
-@property(nonatomic) double framesPerSecond;
-@property(nonatomic) NSUInteger faceCount;
+@interface RenderLayer : CAOpenGLLayer
+@property(nonatomic, weak) CATextLayer* stats;
 @end
 
-@implementation StatsView
-
-- (BOOL)isFlipped {
-    return YES;
-}
-
-- (BOOL)isOpaque {
-    return NO;
-}
-
-- (NSView*)hitTest:(NSPoint)point {
-    (void)point;
-    return nil;
-}
-
-- (void)setFramesPerSecond:(double)framesPerSecond {
-    _framesPerSecond = framesPerSecond;
-    [self setNeedsDisplay:YES];
-}
-
-- (void)drawRect:(NSRect)dirtyRect {
-    (void)dirtyRect;
-    NSShadow* shadow = [NSShadow new];
-    shadow.shadowColor = [NSColor colorWithWhite:0 alpha:0.6];
-    shadow.shadowBlurRadius = 3;
-    NSDictionary<NSAttributedStringKey, id>* attributes = @{
-        NSFontAttributeName : [NSFont monospacedDigitSystemFontOfSize:NSFont.smallSystemFontSize
-                                                               weight:NSFontWeightMedium],
-        NSForegroundColorAttributeName : NSColor.whiteColor,
-        NSShadowAttributeName : shadow,
-    };
-    NSArray<NSString*>* lines = @[
-        [NSString stringWithFormat:@"%.0f FPS", self.framesPerSecond],
-        [NSString stringWithFormat:@"%lu faces", (unsigned long)self.faceCount],
-    ];
-    CGFloat y = 8;
-    for (NSString* line in lines) {
-        NSSize size = [line sizeWithAttributes:attributes];
-        [line drawAtPoint:NSMakePoint(NSWidth(self.bounds) - size.width - 10, y) withAttributes:attributes];
-        y += size.height + 2;
-    }
-}
-
-@end
-
-@interface VoxelView : NSOpenGLView
-@property(nonatomic, weak) StatsView* statsView;
-- (void)renderFrame;
-- (BOOL)loadWorld;
-@end
-
-@implementation VoxelView {
+@implementation RenderLayer {
     GLuint _skyProgram;
     GLuint _voxelProgram;
     GLuint _skyArray;
@@ -248,50 +194,23 @@ static GLuint load_materials(void) {
     NSUInteger _fpsFrameCount;
 }
 
-- (instancetype)initWithFrame:(NSRect)frame {
-    NSOpenGLPixelFormatAttribute attributes[] = {
-        NSOpenGLPFAOpenGLProfile,
-        NSOpenGLProfileVersion4_1Core,
-        NSOpenGLPFAColorSize,
-        24,
-        NSOpenGLPFAAlphaSize,
-        8,
-        NSOpenGLPFADepthSize,
-        24,
-        NSOpenGLPFADoubleBuffer,
-        NSOpenGLPFAAccelerated,
-        0,
+- (CGLPixelFormatObj)copyCGLPixelFormatForDisplayMask:(uint32_t)mask {
+    CGLPixelFormatAttribute attributes[] = {
+        kCGLPFAOpenGLProfile, (CGLPixelFormatAttribute)NSOpenGLProfileVersion4_1Core,
+        kCGLPFADisplayMask,   (CGLPixelFormatAttribute)mask,
+        kCGLPFAColorSize,     24,
+        kCGLPFAAlphaSize,     8,
+        kCGLPFADepthSize,     24,
+        kCGLPFAAccelerated,   0,
     };
-    NSOpenGLPixelFormat* format = [[NSOpenGLPixelFormat alloc] initWithAttributes:attributes];
-    if (format == nil) {
-        NSLog(@"Could not create an OpenGL 4.1 Core pixel format");
-        return nil;
-    }
-    self = [super initWithFrame:frame pixelFormat:format];
-    if (self != nil) {
-        self.wantsBestResolutionOpenGLSurface = YES;
-    }
-    return self;
-}
-
-- (BOOL)acceptsFirstResponder {
-    return YES;
-}
-- (void)keyDown:(NSEvent*)event {
-    if (event.keyCode == EscapeKeyCode) {
-        [NSApp terminate:nil];
-    } else {
-        [super keyDown:event];
-    }
+    CGLPixelFormatObj format = NULL;
+    GLint count = 0;
+    CGLChoosePixelFormat(attributes, &format, &count);
+    return format;
 }
 
 - (void)prepareOpenGL {
-    [super prepareOpenGL];
-    [self.openGLContext makeCurrentContext];
     NSLog(@"OpenGL version: %s, device: %s", glGetString(GL_VERSION), glGetString(GL_RENDERER));
-    GLint swapInterval = 1;
-    [self.openGLContext setValues:&swapInterval forParameter:NSOpenGLContextParameterSwapInterval];
-
     _skyProgram = create_program(skyVertexSource, skyFragmentSource);
     _voxelProgram = create_program(voxelVertexSource, voxelFragmentSource);
     if (_skyProgram == 0 || _voxelProgram == 0) {
@@ -320,15 +239,17 @@ static GLuint load_materials(void) {
     glUseProgram(_skyProgram);
     glUniform3f(glGetUniformLocation(_skyProgram, "skyColor"), skyColor.x, skyColor.y, skyColor.z);
     glUseProgram(0);
-    glEnable(GL_FRAMEBUFFER_SRGB);
     glEnable(GL_CULL_FACE);
     glEnable(GL_DEPTH_TEST);
     glDepthFunc(GL_LESS);
 }
 
-// The slow part, done while the view already shows the sky.
+- (void)updateStats:(double)fps {
+    self.stats.string =
+        [NSString stringWithFormat:@"%.0f FPS\n%lu faces", fps, (unsigned long)(_opaqueCount + _translucentCount)];
+}
+
 - (BOOL)loadWorld {
-    [self.openGLContext makeCurrentContext];
     // Generate the world once and keep only its exposed faces on the GPU.
     WorldInstances world = world_build((uint32_t)clock_gettime_nsec_np(CLOCK_REALTIME));
     if (world.instances == NULL) {
@@ -348,7 +269,7 @@ static GLuint load_materials(void) {
     glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, _indexBuffer);
     [self configureInstanceAttributesAtOffset:world.opaqueCount * sizeof(VoxelInstance)];
     glBindVertexArray(0);
-    self.statsView.faceCount = world.opaqueCount + world.translucentCount;
+    [self updateStats:0];
     NSLog(@"Visible faces: %lu opaque, %lu water", (unsigned long)world.opaqueCount,
           (unsigned long)world.translucentCount);
 
@@ -369,31 +290,27 @@ static GLuint load_materials(void) {
     glVertexAttribDivisor(1, 1);
 }
 
-- (void)reshape {
-    [super reshape];
-    [self.openGLContext makeCurrentContext];
-    NSRect bounds = [self convertRectToBacking:self.bounds];
-    glViewport(0, 0, (GLsizei)NSWidth(bounds), (GLsizei)NSHeight(bounds));
-}
-
-- (void)renderFrame {
-    [self setNeedsDisplay:YES];
-}
-
-- (void)drawRect:(NSRect)dirtyRect {
-    (void)dirtyRect;
+- (void)drawInCGLContext:(CGLContextObj)context
+             pixelFormat:(CGLPixelFormatObj)format
+            forLayerTime:(CFTimeInterval)time
+             displayTime:(const CVTimeStamp*)timestampInfo {
+    CGLSetCurrentContext(context);
+    // Show the sky on the first frame, then upload the world in the layer's context.
     if (_voxelProgram == 0) {
+        [self prepareOpenGL];
+    } else if (_materials == 0 && ![self loadWorld]) {
+        [NSApp terminate:nil];
         return;
     }
-    [self.openGLContext makeCurrentContext];
-    NSRect bounds = [self convertRectToBacking:self.bounds];
-    if (NSWidth(bounds) <= 0 || NSHeight(bounds) <= 0) {
+    GLint viewport[4];
+    glGetIntegerv(GL_VIEWPORT, viewport);
+    if (viewport[2] == 0 || viewport[3] == 0) {
         return;
     }
     CFTimeInterval timestamp = CACurrentMediaTime();
     CFTimeInterval frameTime = timestamp - _lastFrameTime;
     _lastFrameTime = timestamp;
-    // Ignore long gaps while the window is hidden or the app is inactive.
+    // Ignore long gaps while the window is hidden.
     if (frameTime > 0 && frameTime < 0.25) {
         _animationTime += frameTime;
         _fpsFrameCount++;
@@ -403,13 +320,13 @@ static GLuint load_materials(void) {
     }
     CFTimeInterval fpsInterval = timestamp - _fpsSampleTime;
     if (fpsInterval >= 1.0) {
-        self.statsView.framesPerSecond = (double)_fpsFrameCount / fpsInterval;
+        [self updateStats:(double)_fpsFrameCount / fpsInterval];
         _fpsFrameCount = 0;
         _fpsSampleTime = timestamp;
     }
 
     // Orbit the camera around the center of the diorama.
-    float aspectRatio = (float)(NSWidth(bounds) / NSHeight(bounds));
+    float aspectRatio = (float)viewport[2] / (float)viewport[3];
     BlocksCamera camera = blocks_camera(_animationTime, aspectRatio);
     vector_float3 target = {camera.target[0], camera.target[1], camera.target[2]};
     vector_float3 eye = {camera.eye[0], camera.eye[1], camera.eye[2]};
@@ -451,34 +368,22 @@ static GLuint load_materials(void) {
         }
     }
     glBindVertexArray(0);
-    [self.openGLContext flushBuffer];
+    [super drawInCGLContext:context pixelFormat:format forLayerTime:time displayTime:timestampInfo];
 }
 
-- (void)dealloc {
-    [self.openGLContext makeCurrentContext];
-    if (_materials != 0)
-        glDeleteTextures(1, &_materials);
-    if (_instanceBuffer != 0)
-        glDeleteBuffers(1, &_instanceBuffer);
-    if (_indexBuffer != 0)
-        glDeleteBuffers(1, &_indexBuffer);
-    if (_waterArray != 0)
-        glDeleteVertexArrays(1, &_waterArray);
-    if (_opaqueArray != 0)
-        glDeleteVertexArrays(1, &_opaqueArray);
-    if (_skyArray != 0)
-        glDeleteVertexArrays(1, &_skyArray);
-    if (_voxelProgram != 0)
-        glDeleteProgram(_voxelProgram);
-    if (_skyProgram != 0)
-        glDeleteProgram(_skyProgram);
+// Core Animation owns the context and its unshared GL resources.
+- (void)releaseCGLContext:(CGLContextObj)context {
+    _voxelProgram = 0;
+    _materials = 0;
+    [super releaseCGLContext:context];
 }
 
 @end
 
 @interface AppDelegate : NSObject <NSApplicationDelegate, NSWindowDelegate>
 @property(nonatomic, strong) NSWindow* window;
-@property(nonatomic, strong) VoxelView* voxelView;
+@property(nonatomic, strong) RenderLayer* renderLayer;
+@property(nonatomic, strong) CATextLayer* stats;
 @property(nonatomic, strong) id displayLink;
 - (void)updatePausedState;
 @end
@@ -494,6 +399,14 @@ static GLuint load_materials(void) {
     NSMenu* appMenu = [NSMenu new];
     appItem.submenu = appMenu;
     [appMenu addItem:[[NSMenuItem alloc] initWithTitle:@"Quit Blocks" action:@selector(terminate:) keyEquivalent:@"q"]];
+    // Escape quits as well, through a hidden menu item instead of a window subclass.
+    NSMenuItem* escapeItem = [[NSMenuItem alloc] initWithTitle:@"Quit Blocks"
+                                                        action:@selector(terminate:)
+                                                 keyEquivalent:@"\e"];
+    escapeItem.keyEquivalentModifierMask = 0;
+    escapeItem.hidden = YES;
+    escapeItem.allowsKeyEquivalentWhenHidden = YES;
+    [appMenu addItem:escapeItem];
 
     self.window = [[NSWindow alloc] initWithContentRect:NSMakeRect(0, 0, 1024, 768)
                                               styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable |
@@ -501,7 +414,7 @@ static GLuint load_materials(void) {
                                                 backing:NSBackingStoreBuffered
                                                   defer:NO];
     self.window.releasedWhenClosed = NO;
-    self.window.title = @"Blocks";
+    self.window.title = @"Blocks OpenGL";
     self.window.appearance = [NSAppearance appearanceNamed:NSAppearanceNameDarkAqua];
     self.window.delegate = self;
     CGFloat windowX = (NSWidth(self.window.screen.frame) - NSWidth(self.window.frame)) / 2;
@@ -510,31 +423,46 @@ static GLuint load_materials(void) {
                   display:YES];
     self.window.minSize = NSMakeSize(480, 360);
 
-    NSView* content = [[NSView alloc] initWithFrame:self.window.contentView.bounds];
+    NSView* content = self.window.contentView;
     content.wantsLayer = YES;
-    self.voxelView = [[VoxelView alloc] initWithFrame:content.bounds];
-    if (self.voxelView == nil) {
-        [NSApp terminate:nil];
-        return;
-    }
-    self.voxelView.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
-    [content addSubview:self.voxelView];
-    StatsView* stats = [[StatsView alloc]
-        initWithFrame:NSMakeRect(NSWidth(content.bounds) - 140, NSHeight(content.bounds) - 46, 140, 46)];
-    stats.autoresizingMask = NSViewMinXMargin | NSViewMinYMargin;
-    [content addSubview:stats];
-    self.voxelView.statsView = stats;
-    self.window.contentView = content;
+    self.renderLayer = [RenderLayer layer];
+    self.renderLayer.opaque = YES;
+    // The layer framebuffer is not sRGB, so it keeps the linear shader output and Core Animation
+    // encodes it for the display.
+    CGColorSpaceRef linear = CGColorSpaceCreateWithName(kCGColorSpaceLinearSRGB);
+    self.renderLayer.colorspace = linear;
+    CGColorSpaceRelease(linear);
+    self.renderLayer.frame = content.bounds;
+    self.renderLayer.contentsScale = self.window.backingScaleFactor;
+    self.renderLayer.autoresizingMask = kCALayerWidthSizable | kCALayerHeightSizable;
+    [content.layer addSublayer:self.renderLayer];
+
+    NSFont* font = [NSFont monospacedDigitSystemFontOfSize:13 weight:NSFontWeightMedium];
+    self.stats = [CATextLayer layer];
+    self.stats.font = (__bridge CFTypeRef)font;
+    self.stats.fontSize = font.pointSize;
+    self.stats.foregroundColor = NSColor.whiteColor.CGColor;
+    self.stats.shadowColor = NSColor.blackColor.CGColor;
+    self.stats.shadowOpacity = 0.65f;
+    self.stats.shadowRadius = 3;
+    self.stats.shadowOffset = CGSizeZero;
+    self.stats.alignmentMode = kCAAlignmentRight;
+    self.stats.actions = @{@"contents" : NSNull.null, @"string" : NSNull.null};
+    self.stats.frame = CGRectMake(NSWidth(content.bounds) - 142, NSHeight(content.bounds) - 44, 130, 36);
+    self.stats.contentsScale = self.window.backingScaleFactor;
+    self.stats.autoresizingMask = kCALayerMinXMargin | kCALayerMinYMargin;
+    [content.layer addSublayer:self.stats];
+    self.renderLayer.stats = self.stats;
 
     // The display link follows the screen refresh rate; older macOS uses a timer.
     if (@available(macOS 14.0, *)) {
-        CADisplayLink* link = [self.voxelView displayLinkWithTarget:self.voxelView selector:@selector(renderFrame)];
+        CADisplayLink* link = [content displayLinkWithTarget:self selector:@selector(drawFrame:)];
         self.displayLink = link;
         [link addToRunLoop:NSRunLoop.mainRunLoop forMode:NSRunLoopCommonModes];
     } else {
         self.displayLink = [NSTimer timerWithTimeInterval:1.0 / 60.0
-                                                   target:self.voxelView
-                                                 selector:@selector(renderFrame)
+                                                   target:self
+                                                 selector:@selector(drawFrame:)
                                                  userInfo:nil
                                                   repeats:YES];
         [NSRunLoop.mainRunLoop addTimer:self.displayLink forMode:NSRunLoopCommonModes];
@@ -542,19 +470,20 @@ static GLuint load_materials(void) {
     [NSApp setActivationPolicy:NSApplicationActivationPolicyRegular];
     [NSApp activateIgnoringOtherApps:YES];
     [self.window makeKeyAndOrderFront:nil];
-    [self.window makeFirstResponder:self.voxelView];
     [self updatePausedState];
 
-    // Show the sky first and load the world once that frame is on screen.
-    [self.voxelView display];
-    [self performSelector:@selector(loadWorld) withObject:nil afterDelay:0];
+    [self.renderLayer setNeedsDisplay];
 }
 
-// AppKit has no public busy cursor, the system shows its own when this takes long.
-- (void)loadWorld {
-    if (![self.voxelView loadWorld]) {
-        [NSApp terminate:nil];
-    }
+- (void)drawFrame:(id)sender {
+    (void)sender;
+    [self.renderLayer setNeedsDisplay];
+}
+
+- (void)windowDidChangeBackingProperties:(NSNotification*)notification {
+    (void)notification;
+    self.renderLayer.contentsScale = self.window.backingScaleFactor;
+    self.stats.contentsScale = self.window.backingScaleFactor;
 }
 
 - (void)windowDidChangeOcclusionState:(NSNotification*)notification {
@@ -562,18 +491,9 @@ static GLuint load_materials(void) {
     [self updatePausedState];
 }
 
-- (void)applicationDidBecomeActive:(NSNotification*)notification {
-    (void)notification;
-    [self updatePausedState];
-}
-
-- (void)applicationDidResignActive:(NSNotification*)notification {
-    (void)notification;
-    [self updatePausedState];
-}
-
 - (void)updatePausedState {
-    BOOL paused = !NSApp.active || (self.window.occlusionState & NSWindowOcclusionStateVisible) == 0;
+    // Keep animating while any part of the window is on screen, also when it is not active.
+    BOOL paused = (self.window.occlusionState & NSWindowOcclusionStateVisible) == 0;
     if (@available(macOS 14.0, *)) {
         ((CADisplayLink*)self.displayLink).paused = paused;
     } else {
