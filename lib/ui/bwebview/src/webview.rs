@@ -216,7 +216,6 @@ pub(crate) trait WebviewInterface {
     fn load_html(&mut self, html: impl AsRef<str>);
     fn evaluate_script(&mut self, script: impl AsRef<str>);
     fn add_user_script(&mut self, script: impl AsRef<str>, injection_time: InjectionTime);
-    fn set_background_color(&mut self, color: u32);
 }
 
 // MARK: Webview
@@ -249,11 +248,6 @@ impl Webview {
     /// Add user script, a script that runs on every page load at injection time
     pub fn add_user_script(&mut self, script: impl AsRef<str>, injection_time: InjectionTime) {
         self.platform.add_user_script(script, injection_time)
-    }
-
-    /// Set webview background color
-    pub fn set_background_color(&mut self, color: u32) {
-        self.platform.set_background_color(color)
     }
 
     /// Send IPC message

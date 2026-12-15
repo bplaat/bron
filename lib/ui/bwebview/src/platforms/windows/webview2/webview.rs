@@ -28,7 +28,6 @@ pub(super) struct WebviewData {
     closed: Cell<bool>,
     trusted_url: TrustedUrl,
     pub(super) hwnd: HWND,
-    pub(super) background_color: Cell<Option<u32>>,
     pub(super) should_load_url: Option<String>,
     pub(super) should_load_html: Option<String>,
     #[cfg(feature = "custom_protocol")]
@@ -44,6 +43,15 @@ pub(crate) struct PlatformWebview {
     pub(super) webview_data: Rc<WebviewData>,
 }
 
+// In dark mode WebView2 paints its dark scheme background over an opaque default color, so a
+// page without a background stays transparent and shows the color the window paints.
+const TRANSPARENT: COREWEBVIEW2_COLOR = COREWEBVIEW2_COLOR {
+    A: 0,
+    R: 0,
+    G: 0,
+    B: 0,
+};
+
 impl PlatformWebview {
     pub(crate) fn new(attachment: bwindow::WindowAttachment) -> Self {
         let Some(bwindow::NativeWindowHandle::Win32(window)) =
@@ -56,7 +64,6 @@ impl PlatformWebview {
             trusted_url: TrustedUrl::default(),
             handler: None,
             hwnd: window,
-            background_color: Cell::new(attachment.background_color()),
             should_load_url: None,
             should_load_html: None,
             #[cfg(feature = "custom_protocol")]
@@ -197,23 +204,6 @@ impl crate::WebviewInterface for PlatformWebview {
         }
     }
 
-    fn set_background_color(&mut self, color: u32) {
-        self.webview_data.background_color.set(Some(color));
-        unsafe {
-            let controller = self.webview_data.controller.borrow().clone();
-            if let Some(controller) = controller
-                && let Ok(controller2) = controller.query::<ICoreWebView2Controller2>()
-            {
-                controller2.put_DefaultBackgroundColor(COREWEBVIEW2_COLOR {
-                    A: 0,
-                    R: ((color >> 16) & 0xFF) as u8,
-                    G: ((color >> 8) & 0xFF) as u8,
-                    B: (color & 0xFF) as u8,
-                });
-            }
-        }
-    }
-
     fn load_html(&mut self, html: impl AsRef<str>) {
         unsafe {
             let webview = self.webview_data.webview.borrow().clone();
@@ -286,19 +276,13 @@ extern "system" fn environment_created(
             owner.clone(),
         );
         let mut controller_creation_started = false;
-        if _self.background_color.get().is_some()
+        if _self.attachment.background_color().is_some()
             && let Ok(environment10) = environment.query::<ICoreWebView2Environment10>()
             && let Ok(options) =
                 ComPtr::create(|out| environment10.CreateCoreWebView2ControllerOptions(out))
             && let Ok(options3) = options.query::<ICoreWebView2ControllerOptions3>()
-            && options3.put_DefaultBackgroundColor(COREWEBVIEW2_COLOR {
-                A: 0,
-                R: 0,
-                G: 0,
-                B: 0,
-            }) == S_OK
+            && options3.put_DefaultBackgroundColor(TRANSPARENT) == S_OK
         {
-            // Start transparent without a process-global environment variable.
             controller_creation_started = environment10.CreateCoreWebView2ControllerWithOptions(
                 _self.hwnd,
                 options.as_ptr(),
@@ -402,15 +386,9 @@ extern "system" fn controller_created(
             );
         }
 
-        // Set transparent background if needed
-        if _self.background_color.get().is_some()
-            && let Ok(controller2) = controller.query::<ICoreWebView2Controller2>()
-        {
-            controller2.put_DefaultBackgroundColor(COREWEBVIEW2_COLOR {
-                A: 0,
-                R: 0,
-                G: 0,
-                B: 0,
+        if let Ok(controller2) = controller.query::<ICoreWebView2Controller2>() {
+            _self.attachment.on_background_color(move |_| {
+                controller2.put_DefaultBackgroundColor(TRANSPARENT);
             });
         }
 

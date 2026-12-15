@@ -32,6 +32,13 @@ event_loop.run(move |event| {
 });
 ```
 
+## Background color
+
+Set the initial color with `WindowBuilder::background_color`. Use
+`Window::set_background_color` for later changes, replacing the former
+`Webview::set_background_color` call. Pages that paint their own background
+continue to control that color through CSS. See the [background example](examples/bwebview-background.rs).
+
 ## Linux
 
 The Linux backend requires the GTK 3 and WebKitGTK runtime libraries. Development

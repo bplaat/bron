@@ -159,8 +159,6 @@ impl PlatformWebview {
                 .insert(id, Protocols::new(builder.custom_protocols.into()));
         }
 
-        // Transparent means no background color, others are opaque.
-        let background = self.attachment.background_color().map_or(0, opaque);
         let java = ndk_context::with_env(|env| {
             let activity = unsafe { JObject::from_raw(env, activity.cast()) };
             let class = bwebview_class(env, &activity)?;
@@ -172,11 +170,10 @@ impl PlatformWebview {
             }
             let object = env.new_object(
                 class,
-                jni_sig!("(Landroid/app/Activity;JILjava/lang/String;[Ljava/lang/String;Z)V"),
+                jni_sig!("(Landroid/app/Activity;JLjava/lang/String;[Ljava/lang/String;Z)V"),
                 &[
                     (&activity).into(),
                     JValue::Long(id as jlong),
-                    JValue::Int(background),
                     (&user_agent).into(),
                     (&schemes).into(),
                     JValue::Bool(cfg!(debug_assertions)),
@@ -186,6 +183,19 @@ impl PlatformWebview {
         })
         .expect("Failed to initialize the Android WebView");
         self.java = Some(java.clone());
+        let target = java.clone();
+        self.attachment.on_background_color(move |color| {
+            ndk_context::with_env(|env| {
+                env.call_method(
+                    target.as_obj(),
+                    jni_str!("setBackgroundColor"),
+                    jni_sig!("(I)V"),
+                    &[JValue::Int(opaque(color))],
+                )?
+                .v()
+            })
+            .expect("Android WebView background update failed");
+        });
 
         crate::WebviewInterface::add_user_script(
             self,
@@ -262,18 +272,6 @@ impl crate::WebviewInterface for PlatformWebview {
                     (&script).into(),
                     JValue::Bool(injection_time == InjectionTime::DocumentStart),
                 ],
-            )?
-            .v()
-        });
-    }
-
-    fn set_background_color(&mut self, color: u32) {
-        self.call(|env, java| {
-            env.call_method(
-                java,
-                jni_str!("setBackgroundColor"),
-                jni_sig!("(I)V"),
-                &[JValue::Int(opaque(color))],
             )?
             .v()
         });

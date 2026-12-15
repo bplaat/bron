@@ -245,11 +245,6 @@ impl crate::WebviewInterface for PlatformWebview {
             .borrow_mut()
             .push((script.as_ref().to_string(), injection_time));
     }
-
-    fn set_background_color(&mut self, _color: u32) {
-        // A transparent MiniBlink child window renders black, Windows only layers child
-        // windows since Windows 8, so the page paints its own background.
-    }
 }
 
 fn cstring(text: &str) -> CString {

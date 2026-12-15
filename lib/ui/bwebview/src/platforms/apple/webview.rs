@@ -176,7 +176,6 @@ pub(super) struct WebviewData {
     closed: Rc<Cell<bool>>,
     trusted_url: TrustedUrl,
     pub(super) window: Retained<Object>,
-    pub(super) background_color: Option<u32>,
     pub(super) webview: Option<Retained<Object>>,
     delegate: Option<Retained<Object>>,
     #[cfg(feature = "custom_protocol")]
@@ -204,7 +203,6 @@ impl PlatformWebview {
             closed: Rc::new(Cell::new(false)),
             trusted_url: TrustedUrl::default(),
             window: unsafe { Retained::retain(window.cast()) }.expect("window has been destroyed"),
-            background_color: attachment.background_color(),
             webview: None,
             delegate: None,
             attachment,
@@ -301,9 +299,10 @@ impl PlatformWebview {
             let _: () = msg_send![content_view, insertSubview:webview.as_ptr(), atIndex:0usize];
             #[cfg(target_os = "ios")]
             let _: () = msg_send![&webview, setAutoresizingMask: UI_VIEW_AUTORESIZING_FLEXIBLE_WIDTH | UI_VIEW_AUTORESIZING_FLEXIBLE_HEIGHT];
-            if self.0.background_color.is_some() {
-                set_transparent_background(&webview);
-            }
+            let content = webview.clone();
+            self.0.attachment.on_background_color(move |color| {
+                set_background_color(&content, color);
+            });
             // The device model is iPhone or iPad on iOS
             #[cfg(target_os = "ios")]
             let device = {
@@ -454,33 +453,44 @@ impl crate::WebviewInterface for PlatformWebview {
             let _: () = msg_send![user_content_controller, addUserScript:user_script.as_ptr()];
         }
     }
-
-    fn set_background_color(&mut self, color: u32) {
-        if self.0.closed.get() {
-            return;
-        }
-        self.0.background_color = Some(color);
-        if let Some(webview) = &self.0.webview {
-            set_transparent_background(webview);
-        }
-    }
 }
 
-/// Let the window background color show through the webview
-fn set_transparent_background(webview: &Object) {
+fn set_background_color(webview: &Object, color: u32) {
+    let [_, r, g, b] = color.to_be_bytes();
+    #[cfg(target_os = "macos")]
+    let class = class!(NSColor);
+    #[cfg(target_os = "ios")]
+    let class = class!(UIColor);
     unsafe {
+        let color: *mut Object = msg_send![class, colorWithRed:f64::from(r) / 255.0,
+            green:f64::from(g) / 255.0, blue:f64::from(b) / 255.0, alpha:1.0];
+        // Pages without a background show the webview filled with the window color instead
+        // of WebKit's white. On macOS only a KVC key, missing on some versions, stops WebKit
+        // from drawing white.
         #[cfg(target_os = "macos")]
         {
-            let value: *mut Object = msg_send![class!(NSNumber), numberWithBool:Bool::NO];
-            let _: () = msg_send![webview, setValue:value, forKey:cfstr!("drawsBackground")];
+            let supported: Bool =
+                msg_send![webview, respondsToSelector:objc2::sel!(_setDrawsBackground:)];
+            if supported.as_bool() {
+                let value: *mut Object = msg_send![class!(NSNumber), numberWithBool:Bool::NO];
+                let _: () = msg_send![webview, setValue:value, forKey:cfstr!("drawsBackground")];
+            }
+            let _: () = msg_send![webview, setWantsLayer:Bool::YES];
+            let layer: *mut Object = msg_send![webview, layer];
+            let cg_color: *mut c_void = msg_send![color, CGColor];
+            let _: () = msg_send![layer, setBackgroundColor:cg_color];
         }
         #[cfg(target_os = "ios")]
         {
-            let clear: *mut Object = msg_send![class!(UIColor), clearColor];
             let _: () = msg_send![webview, setOpaque:Bool::NO];
-            let _: () = msg_send![webview, setBackgroundColor:clear];
+            let _: () = msg_send![webview, setBackgroundColor:color];
             let scroll_view: *mut Object = msg_send![webview, scrollView];
-            let _: () = msg_send![scroll_view, setBackgroundColor:clear];
+            let _: () = msg_send![scroll_view, setBackgroundColor:color];
+        }
+        let supported: Bool =
+            msg_send![webview, respondsToSelector:objc2::sel!(setUnderPageBackgroundColor:)];
+        if supported.as_bool() {
+            let _: () = msg_send![webview, setUnderPageBackgroundColor:color];
         }
     }
 }

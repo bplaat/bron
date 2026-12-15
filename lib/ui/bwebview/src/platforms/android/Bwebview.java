@@ -61,9 +61,7 @@ public final class Bwebview {
     private boolean shown;
     private WebView webView;
 
-    /** A transparent backgroundColor keeps the WebView default background. */
-    public Bwebview(
-        Activity activity, long id, int backgroundColor, String userAgent, String[] schemes, boolean debuggable) {
+    public Bwebview(Activity activity, long id, String userAgent, String[] schemes, boolean debuggable) {
         this.id = id;
         this.schemes = Arrays.asList(schemes);
         handler.post(() -> {
@@ -72,12 +70,12 @@ public final class Bwebview {
             if (debuggable) {
                 WebView.setWebContentsDebuggingEnabled(true);
             }
-            create(activity, backgroundColor, userAgent);
+            create(activity, userAgent);
         });
     }
 
     @SuppressWarnings("deprecation")
-    private void create(Activity activity, int backgroundColor, String userAgent) {
+    private void create(Activity activity, String userAgent) {
         this.activity = activity;
         // The WebView reports prefers-color-scheme from its theme, a day night theme follows the
         // system or app night mode also when the activity uses the default light theme.
@@ -95,9 +93,6 @@ public final class Bwebview {
             settings.setAlgorithmicDarkeningAllowed(false);
         } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             settings.setForceDark(WebSettings.FORCE_DARK_OFF);
-        }
-        if (backgroundColor != 0) {
-            webView.setBackgroundColor(backgroundColor);
         }
         webView.addJavascriptInterface(new Bridge(), "bwebview");
         webView.setWebViewClient(new Client());

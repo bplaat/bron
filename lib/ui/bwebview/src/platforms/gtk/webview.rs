@@ -22,7 +22,6 @@ pub(super) struct WebviewData {
     handler: RefCell<Option<crate::EventHandler>>,
     manager: Cell<*mut WebKitUserContentManager>,
     pub(super) window: *mut GtkWindow,
-    pub(super) background_color: Cell<Option<u32>>,
     #[cfg(feature = "file_drop")]
     pub(super) file_drop: RefCell<FileDropState>,
     pub(super) webview: Cell<*mut WebKitWebView>,
@@ -101,7 +100,6 @@ impl PlatformWebview {
             handler: RefCell::new(None),
             manager: Cell::new(null_mut()),
             window: window.cast(),
-            background_color: Cell::new(attachment.background_color()),
             #[cfg(feature = "file_drop")]
             file_drop: RefCell::new(FileDropState::default()),
             webview: Cell::new(null_mut()),
@@ -204,15 +202,16 @@ impl PlatformWebview {
             if data.attachment.allow_file_drop() {
                 connect_signals(webview, data);
             }
-            if data.background_color.get().is_some() {
+            data.attachment.on_background_color(move |color| {
+                let [_, r, g, b] = color.to_be_bytes();
                 let rgba = GdkRGBA {
-                    red: 0.0,
-                    green: 0.0,
-                    blue: 0.0,
-                    alpha: 0.0,
+                    red: f64::from(r) / 255.0,
+                    green: f64::from(g) / 255.0,
+                    blue: f64::from(b) / 255.0,
+                    alpha: 1.0,
                 };
                 webkit_web_view_set_background_color(webview, &rgba);
-            }
+            });
 
             let useragent = CString::new(format!(
                 "Mozilla/5.0 ({}; {} {}) bwebview/{}",
@@ -383,22 +382,6 @@ impl crate::WebviewInterface for PlatformWebview {
         self.0.trusted_url.set(url.as_ref());
         let url = c_string(url.as_ref());
         unsafe { webkit_web_view_load_uri(self.0.webview.get(), url.as_ptr()) }
-    }
-
-    fn set_background_color(&mut self, color: u32) {
-        if self.0.closed.get() {
-            return;
-        }
-        self.0.background_color.set(Some(color));
-        unsafe {
-            let rgba = GdkRGBA {
-                red: ((color >> 16) & 0xFF) as f64 / 255.0,
-                green: ((color >> 8) & 0xFF) as f64 / 255.0,
-                blue: (color & 0xFF) as f64 / 255.0,
-                alpha: 1.0,
-            };
-            webkit_web_view_set_background_color(self.0.webview.get(), &rgba);
-        }
     }
 
     fn load_html(&mut self, html: impl AsRef<str>) {

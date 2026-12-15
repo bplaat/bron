@@ -84,8 +84,4 @@ impl WebviewInterface for PlatformWebview {
         let script = script.as_ref().to_owned();
         self.call(move |native| native.add_user_script(script, injection_time));
     }
-
-    fn set_background_color(&mut self, color: u32) {
-        self.call(move |native| native.set_background_color(color));
-    }
 }

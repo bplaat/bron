@@ -68,8 +68,4 @@ impl crate::WebviewInterface for PlatformWebview {
     fn add_user_script(&mut self, script: impl AsRef<str>, injection_time: crate::InjectionTime) {
         forward!(self.add_user_script(script, injection_time))
     }
-
-    fn set_background_color(&mut self, color: u32) {
-        forward!(self.set_background_color(color))
-    }
 }
