@@ -109,19 +109,29 @@ The canvas covers the whole window, also under the system bars, so keep content 
 
 ## Offscreen drawing
 
-`OffscreenCanvas` draws without a window into straight-alpha RGBA8 pixels, for
-example to upload with `bwebgpu::Queue::write_texture`:
+`OffscreenCanvas` draws without a window into sRGB pixels. `pixels(format)` returns them in a
+`PixelFormat`, converted once after each drawing:
+
+- `PremultipliedBgra`: the format of `CanvasImage`, which Core Graphics, Direct2D, GDI+ and Cairo
+  draw in.
+- `PremultipliedRgba`: the format Android draws in.
+- `Rgba`: straight alpha, the format of [image](../image) bitmaps and of the web's `ImageData`.
+
+`PixelFormat::NATIVE_PREMULTIPLIED` is the premultiplied format of the platform, which it returns
+without a conversion, or on the web with only premultiplying. Upload it with
+`bwebgpu::Queue::write_texture` into a texture of the same byte order and draw it with
+`BlendState::PREMULTIPLIED_ALPHA_BLENDING`:
 
 ```rust
-use bcanvas::{Color, OffscreenCanvas};
+use bcanvas::{Color, OffscreenCanvas, PixelFormat};
 
 let mut canvas = OffscreenCanvas::new(128, 32);
 canvas.draw(|ctx| {
     ctx.set_fill_style(Color::rgb(255, 255, 255));
     ctx.fill_text("60 FPS", 8.0, 20.0);
 });
-let rgba = canvas.pixels();
-assert_eq!(rgba.len(), 128 * 32 * 4);
+let pixels = canvas.pixels(PixelFormat::NATIVE_PREMULTIPLIED);
+assert_eq!(pixels.len(), 128 * 32 * 4);
 ```
 
 An offscreen canvas can be shared between threads. `draw_canvas(canvas, x, y, width, height)`

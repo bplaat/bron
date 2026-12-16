@@ -11,7 +11,7 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use bcanvas::{Color, OffscreenCanvas};
+use bcanvas::{Color, OffscreenCanvas, PixelFormat};
 use vector::decode_vector;
 
 const TESTS: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests");
@@ -39,7 +39,7 @@ fn render(image: OffscreenCanvas, width: u32, height: u32, white_background: boo
             fitted_height,
         );
     });
-    premultiplied_rgba(canvas.pixels())
+    canvas.pixels(PixelFormat::PremultipliedRgba).to_vec()
 }
 
 #[cfg(feature = "svg")]

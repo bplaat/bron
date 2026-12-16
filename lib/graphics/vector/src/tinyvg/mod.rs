@@ -880,7 +880,10 @@ mod tests {
             let mut vector = crate::decode_vector(&encoded)
                 .unwrap_or_else(|error| panic!("{}: {error}", name.display()));
             assert!(
-                vector.pixels().iter().any(|value| *value != 0),
+                vector
+                    .pixels(bcanvas::PixelFormat::Rgba)
+                    .iter()
+                    .any(|value| *value != 0),
                 "{}",
                 name.display()
             );

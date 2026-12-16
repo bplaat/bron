@@ -6,12 +6,13 @@
 
 use std::rc::Rc;
 
-use jni::sys::jvalue;
-use jni::{JValue, jni_sig, jni_str};
+use jni::sys::{jint, jvalue};
 
-use super::context::{Clear, GlobalObject, Jni, PlatformCanvasContext, Resources, with_env};
-use crate::copy_rgba_premultiplied_to_straight;
+use super::context::{
+    Clear, GlobalObject, Jni, OBJECT, PlatformCanvasContext, Resources, call_void, with_env,
+};
 use crate::path::Transform;
+use crate::{ConvertedPixels, PixelFormat};
 
 /// Draws with an android.graphics.Canvas into its own premultiplied RGBA bitmap.
 pub(crate) struct PlatformOffscreenCanvas {
@@ -19,7 +20,9 @@ pub(crate) struct PlatformOffscreenCanvas {
     canvas: GlobalObject,
     resources: Rc<Resources>,
     storage: Vec<u8>,
-    output: Vec<u8>,
+    // Whether the bitmap drew pixels that `storage` does not have yet.
+    dirty: bool,
+    converted: ConvertedPixels,
 }
 
 // SAFETY: Global JNI references are valid on every thread, which attaches to the VM for each
@@ -28,30 +31,28 @@ pub(crate) struct PlatformOffscreenCanvas {
 unsafe impl Send for PlatformOffscreenCanvas {}
 
 impl PlatformOffscreenCanvas {
+    /// The format of the pixels the canvas draws into. ARGB_8888 bitmaps have premultiplied RGBA
+    /// pixels.
+    pub(crate) const FORMAT: PixelFormat = PixelFormat::PremultipliedRgba;
+
     pub(crate) fn new(width: u32, height: u32, length: usize) -> Self {
         let (bitmap, canvas, resources) = with_env(|env| {
             let jni = Jni::get(env)?;
-            let config_class = env.find_class(jni_str!("android/graphics/Bitmap$Config"))?;
-            let config = env
-                .get_static_field(
-                    &config_class,
-                    jni_str!("ARGB_8888"),
-                    jni_sig!("Landroid/graphics/Bitmap$Config;"),
-                )?
-                .l()?;
-            let class = env.find_class(jni_str!("android/graphics/Bitmap"))?;
-            let bitmap = env
-                .call_static_method(
-                    &class,
-                    jni_str!("createBitmap"),
-                    jni_sig!("(IILandroid/graphics/Bitmap$Config;)Landroid/graphics/Bitmap;"),
+            let bitmap = unsafe {
+                env.call_static_method_unchecked(
+                    &jni.bitmap_class,
+                    jni.create_bitmap,
+                    OBJECT,
                     &[
-                        JValue::Int(width as i32),
-                        JValue::Int(height as i32),
-                        (&config).into(),
+                        jvalue { i: width as jint },
+                        jvalue { i: height as jint },
+                        jvalue {
+                            l: jni.argb_8888.as_raw(),
+                        },
                     ],
-                )?
-                .l()?;
+                )
+            }?
+            .l()?;
             let canvas = unsafe {
                 env.new_object_unchecked(
                     &jni.canvas_class,
@@ -70,11 +71,14 @@ impl PlatformOffscreenCanvas {
             canvas,
             resources,
             storage: vec![0; length],
-            output: vec![0; length],
+            dirty: false,
+            converted: ConvertedPixels::default(),
         }
     }
 
     pub(crate) fn begin_draw(&mut self, scale: f32) -> PlatformCanvasContext {
+        self.dirty = true;
+        self.converted.clear();
         with_env(|env| {
             PlatformCanvasContext::new(
                 env,
@@ -92,20 +96,23 @@ impl PlatformOffscreenCanvas {
     )]
     pub(crate) fn end_draw(&mut self) {}
 
-    pub(crate) fn pixels(&mut self) -> &[u8] {
-        let (storage, bitmap) = (&mut self.storage, &self.bitmap);
-        with_env(|env| {
-            let buffer =
-                unsafe { env.new_direct_byte_buffer(storage.as_mut_ptr(), storage.len()) }?;
-            env.call_method(
-                bitmap,
-                jni_str!("copyPixelsToBuffer"),
-                jni_sig!("(Ljava/nio/Buffer;)V"),
-                &[(&buffer).into()],
-            )?
-            .v()
-        });
-        copy_rgba_premultiplied_to_straight(&self.storage, &mut self.output);
-        &self.output
+    pub(crate) fn pixels(&mut self, format: PixelFormat) -> &[u8] {
+        if std::mem::take(&mut self.dirty) {
+            let (storage, bitmap) = (&mut self.storage, &self.bitmap);
+            with_env(|env| {
+                let jni = Jni::get(env)?;
+                let buffer =
+                    unsafe { env.new_direct_byte_buffer(storage.as_mut_ptr(), storage.len()) }?;
+                unsafe {
+                    call_void(
+                        env,
+                        bitmap,
+                        jni.copy_pixels_to_buffer,
+                        &[jvalue { l: buffer.as_raw() }],
+                    )
+                }
+            });
+        }
+        self.converted.get(&self.storage, Self::FORMAT, format)
     }
 }

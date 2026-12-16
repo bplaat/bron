@@ -9,7 +9,7 @@
 use std::num::NonZeroU64;
 use std::time::Duration;
 
-use bcanvas::{Color, OffscreenCanvas, TextAlign, TextBaseline};
+use bcanvas::{Color, OffscreenCanvas, PixelFormat, TextAlign, TextBaseline};
 use bwindow::{
     CursorIcon, Event, EventLoop, KeyCode, LogicalInsets, LogicalSize, Theme, WindowBuilder,
     WindowEvent,
@@ -29,7 +29,7 @@ struct MaterialAssets;
 struct PipelineOptions {
     cull: bool,
     depth_write: bool,
-    blend: bool,
+    blend: Option<bwebgpu::BlendState>,
     depth_test: bool,
 }
 
@@ -199,7 +199,7 @@ impl Gpu {
             PipelineOptions {
                 cull: false,
                 depth_write: false,
-                blend: false,
+                blend: None,
                 depth_test: false,
             },
         );
@@ -211,7 +211,7 @@ impl Gpu {
             PipelineOptions {
                 cull: true,
                 depth_write: true,
-                blend: false,
+                blend: None,
                 depth_test: true,
             },
         );
@@ -223,7 +223,13 @@ impl Gpu {
             PipelineOptions {
                 cull: true,
                 depth_write: false,
-                blend: true,
+                blend: Some(bwebgpu::BlendState {
+                    alpha: bwebgpu::BlendComponent {
+                        src_factor: bwebgpu::BlendFactor::SrcAlpha,
+                        ..bwebgpu::BlendComponent::OVER
+                    },
+                    ..bwebgpu::BlendState::ALPHA_BLENDING
+                }),
                 depth_test: true,
             },
         );
@@ -258,7 +264,8 @@ impl Gpu {
             PipelineOptions {
                 cull: false,
                 depth_write: false,
-                blend: true,
+                // The overlay canvas has premultiplied pixels.
+                blend: Some(bwebgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING),
                 depth_test: false,
             },
         );
@@ -333,17 +340,7 @@ impl Gpu {
                 compilation_options: Default::default(),
                 targets: &[Some(bwebgpu::ColorTargetState {
                     format,
-                    blend: if options.blend {
-                        Some(bwebgpu::BlendState {
-                            alpha: bwebgpu::BlendComponent {
-                                src_factor: bwebgpu::BlendFactor::SrcAlpha,
-                                ..bwebgpu::BlendComponent::OVER
-                            },
-                            ..bwebgpu::BlendState::ALPHA_BLENDING
-                        })
-                    } else {
-                        None
-                    },
+                    blend: options.blend,
                     write_mask: bwebgpu::ColorWrites::ALL,
                 })],
             }),
@@ -408,7 +405,11 @@ impl Gpu {
             mip_level_count: 1,
             sample_count: 1,
             dimension: bwebgpu::TextureDimension::D2,
-            format: bwebgpu::TextureFormat::Rgba8UnormSrgb,
+            // The format the canvas returns its pixels in with the least work.
+            format: match PixelFormat::NATIVE_PREMULTIPLIED {
+                PixelFormat::PremultipliedRgba => bwebgpu::TextureFormat::Rgba8UnormSrgb,
+                _ => bwebgpu::TextureFormat::Bgra8UnormSrgb,
+            },
             usage: bwebgpu::TextureUsages::TEXTURE_BINDING | bwebgpu::TextureUsages::COPY_DST,
             view_formats: &[],
         });
@@ -582,7 +583,8 @@ impl Gpu {
                 origin: Default::default(),
                 aspect: bwebgpu::TextureAspect::All,
             },
-            self.overlay_canvas.pixels(),
+            self.overlay_canvas
+                .pixels(PixelFormat::NATIVE_PREMULTIPLIED),
             bwebgpu::TexelCopyBufferLayout {
                 offset: 0,
                 bytes_per_row: Some(bytes_per_row),

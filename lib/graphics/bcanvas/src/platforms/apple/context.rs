@@ -970,7 +970,7 @@ mod tests {
             context.set_fill_style(Color::rgb(255, 0, 0));
             context.fill_text("T", 10.0, 30.0);
         });
-        let pixels = canvas.pixels();
+        let pixels = canvas.pixels(crate::PixelFormat::Rgba);
         let ink = |y: usize| (0..40).any(|x| pixels[(y * 40 + x) * 4 + 3] > 128);
         // The crossbar of an upright T sits near the top of its glyph box.
         let top = (0..40).find(|&y| ink(y)).expect("text was drawn");
@@ -1059,7 +1059,7 @@ mod tests {
             context.clear_rect(0.0, 0.0, 5.0, 5.0);
             context.fill();
         });
-        let pixels = canvas.pixels();
+        let pixels = canvas.pixels(crate::PixelFormat::Rgba);
         let pixel = |x: usize, y: usize| &pixels[(y * 80 + x) * 4..][..4];
         assert_eq!(pixel(20, 20), [0, 0, 0, 255]);
         assert_eq!(pixel(65, 65), [0, 0, 0, 255]);
@@ -1077,7 +1077,13 @@ mod tests {
             context.reset_transform();
             context.fill_rect(0.0, 0.0, 1.0, 1.0);
         });
-        let alpha: Vec<u8> = canvas.pixels().iter().skip(3).step_by(4).copied().collect();
+        let alpha: Vec<u8> = canvas
+            .pixels(crate::PixelFormat::Rgba)
+            .iter()
+            .skip(3)
+            .step_by(4)
+            .copied()
+            .collect();
         assert_eq!(alpha, [255, 0, 0, 0, 0, 255, 0, 0]);
     }
 }

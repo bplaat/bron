@@ -691,7 +691,7 @@ impl State {
                     renderer.draw(context, frame, (0.0, 0.0, size.0 as f32, size.1 as f32));
                 });
                 let mut pixels = vec![0; bytes];
-                premultiplied_bgra(&mut pixels, canvas.pixels());
+                premultiplied_bgra(&mut pixels, canvas.pixels(bcanvas::PixelFormat::Rgba));
                 visual.upload(&surface, &pixels).is_ok()
             };
             if !uploaded {
@@ -744,7 +744,7 @@ impl State {
         let Some(bitmap) = Bitmap::new(canvas.width(), canvas.height()) else {
             return;
         };
-        bitmap.write_rgba(canvas.pixels());
+        bitmap.write_rgba(canvas.pixels(bcanvas::PixelFormat::Rgba));
         island.set_checkerboard(
             &bitmap,
             (

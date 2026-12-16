@@ -80,7 +80,7 @@ impl Color {
 mod tests {
     use std::f32::consts::TAU;
 
-    use super::Color;
+    use super::{Color, PixelFormat};
 
     #[test]
     fn saved_state_shares_font_storage_and_preserves_its_value() {
@@ -113,7 +113,7 @@ mod tests {
                 context.set_fill_style(Color::rgb(255, 0, 0));
                 context.fill_rect(0.0, 0.0, 2.0, 2.0);
             });
-            let pixels = canvas.pixels();
+            let pixels = canvas.pixels(PixelFormat::Rgba);
             // The interior spans five native pixels, not two logical pixels.
             assert_eq!(&pixels[4 * 4..5 * 4], &[255, 0, 0, 255]);
             assert_eq!(&pixels[7 * 4..8 * 4], &[0, 0, 0, 0]);
@@ -139,26 +139,54 @@ mod tests {
             context.set_fill_style(Color::rgba(120, 80, 40, 128));
             context.fill_rect(0.0, 0.0, 1.0, 1.0);
         });
-        let pixels = canvas.pixels();
+        let pixels = canvas.pixels(PixelFormat::Rgba);
         assert!((i16::from(pixels[0]) - 120).abs() <= 2);
         assert!((i16::from(pixels[1]) - 80).abs() <= 2);
         assert!((i16::from(pixels[2]) - 40).abs() <= 2);
         assert_eq!(pixels[3], 128);
         assert_eq!(&pixels[4..8], &[0, 0, 0, 0]);
         let previous = pixels.to_vec();
-        assert_eq!(canvas.pixels(), previous);
+        assert_eq!(canvas.pixels(PixelFormat::Rgba), previous);
         canvas.draw(|context| {
             context.clear_rect(0.0, 0.0, 2.0, 1.0);
             context.set_fill_style(Color::rgb(1, 2, 3));
             context.fill_rect(1.0, 0.0, 1.0, 1.0);
         });
-        assert_eq!(canvas.pixels(), &[0, 0, 0, 0, 1, 2, 3, 255]);
+        assert_eq!(
+            canvas.pixels(PixelFormat::Rgba),
+            &[0, 0, 0, 0, 1, 2, 3, 255]
+        );
         #[cfg(feature = "image")]
         {
             let bitmap = canvas.to_bitmap().expect("valid bitmap");
             assert_eq!((bitmap.width(), bitmap.height()), (2, 1));
             assert_eq!(bitmap.data(), &[0, 0, 0, 0, 1, 2, 3, 255]);
         }
+    }
+
+    #[test]
+    fn offscreen_canvas_returns_premultiplied_pixels() {
+        let mut canvas = super::OffscreenCanvas::new(2, 1);
+        canvas.draw(|context| {
+            context.set_fill_style(Color::rgba(200, 100, 50, 128));
+            context.fill_rect(0.0, 0.0, 1.0, 1.0);
+            context.set_fill_style(Color::rgb(1, 2, 3));
+            context.fill_rect(1.0, 0.0, 1.0, 1.0);
+        });
+        let pixels = canvas.pixels(PixelFormat::PremultipliedBgra).to_vec();
+        assert!((i16::from(pixels[0]) - 25).abs() <= 2);
+        assert!((i16::from(pixels[1]) - 50).abs() <= 2);
+        assert!((i16::from(pixels[2]) - 100).abs() <= 2);
+        assert_eq!(pixels[3], 128);
+        assert_eq!(&pixels[4..8], &[3, 2, 1, 255]);
+        // Every format reads the same drawing, in any order.
+        assert_eq!(&canvas.pixels(PixelFormat::Rgba)[4..8], &[1, 2, 3, 255]);
+        assert_eq!(
+            &canvas.pixels(PixelFormat::PremultipliedRgba)[..8],
+            &[pixels[2], pixels[1], pixels[0], 128, 1, 2, 3, 255]
+        );
+        assert_eq!(canvas.pixels(PixelFormat::PremultipliedBgra), pixels);
+        assert!(PixelFormat::NATIVE_PREMULTIPLIED.is_premultiplied());
     }
 
     #[test]
@@ -176,7 +204,7 @@ mod tests {
                 );
                 ctx.fill();
             });
-            let pixels = canvas.pixels();
+            let pixels = canvas.pixels(PixelFormat::Rgba);
             let alpha = |x: usize, y: usize| pixels[(y * 48 + x) * 4 + 3];
             assert_eq!(alpha(24, 24), if width * height < 0.0 { 0 } else { 255 });
             assert_eq!(alpha(4, 4), 255);
@@ -193,7 +221,7 @@ mod tests {
             ctx.fill();
             ctx.fill_rect(32.0, 0.0, 4.0, 4.0);
         });
-        let pixels = canvas.pixels();
+        let pixels = canvas.pixels(PixelFormat::Rgba);
         let alpha = |x: usize, y: usize| pixels[(y * 48 + x) * 4 + 3];
         assert_eq!(alpha(8, 4), 0);
         assert_eq!(alpha(20, 16), 255);
@@ -211,7 +239,10 @@ mod tests {
             ctx.close_path();
             ctx.fill();
         });
-        assert_eq!(canvas.pixels()[(16 * 40 + 18) * 4 + 3], 255);
+        assert_eq!(
+            canvas.pixels(PixelFormat::Rgba)[(16 * 40 + 18) * 4 + 3],
+            255
+        );
     }
 
     #[test]
@@ -242,7 +273,7 @@ mod tests {
                 ctx.fill_text("ignored", invalid, 0.0);
                 ctx.fill_rect(6.0, 2.0, 2.0, 2.0);
             });
-            let pixels = canvas.pixels();
+            let pixels = canvas.pixels(PixelFormat::Rgba);
             for y in 0..4 {
                 for x in 0..8 {
                     assert_eq!(
@@ -260,7 +291,7 @@ mod tests {
 
     fn alpha_at(canvas: &mut super::OffscreenCanvas, x: usize, y: usize) -> u8 {
         let width = canvas.width() as usize;
-        canvas.pixels()[(y * width + x) * 4 + 3]
+        canvas.pixels(PixelFormat::Rgba)[(y * width + x) * 4 + 3]
     }
 
     #[test]
@@ -299,7 +330,7 @@ mod tests {
             ctx.set_fill_style(gradient);
             ctx.fill_rect(0.0, 0.0, 40.0, 1.0);
         });
-        let pixels = canvas.pixels();
+        let pixels = canvas.pixels(PixelFormat::Rgba);
         let pixel = |x: usize| &pixels[x * 4..][..4];
         assert_eq!(pixel(2), [255, 0, 0, 255]);
         assert_eq!(pixel(38), [0, 0, 255, 255]);
@@ -323,7 +354,7 @@ mod tests {
                 ctx.fill_rect(0.0, 0.0, 40.0, 1.0);
             });
             // Just past the start of the second period.
-            let pixel = &canvas.pixels()[10 * 4..][..4];
+            let pixel = &canvas.pixels(PixelFormat::Rgba)[10 * 4..][..4];
             for (actual, expected) in pixel.iter().zip(expected) {
                 assert!(
                     (i16::from(*actual) - expected).abs() <= 40,
@@ -345,7 +376,7 @@ mod tests {
             ctx.set_fill_style(gradient);
             ctx.fill_rect(0.0, 0.0, 1.0, 20.0);
         });
-        let pixels = canvas.pixels();
+        let pixels = canvas.pixels(PixelFormat::Rgba);
         assert!(pixels[0] > 200 && pixels[2] < 55);
         assert!(pixels[19 * 4] < 55 && pixels[19 * 4 + 2] > 200);
     }
@@ -376,7 +407,10 @@ mod tests {
             ctx.set_line_width(4.0);
             ctx.stroke_rect(4.0, 4.0, 12.0, 12.0);
         });
-        assert_eq!(&canvas.pixels()[(4 * 20 + 10) * 4..][..4], [0, 255, 0, 255]);
+        assert_eq!(
+            &canvas.pixels(PixelFormat::Rgba)[(4 * 20 + 10) * 4..][..4],
+            [0, 255, 0, 255]
+        );
         assert_eq!(alpha_at(&mut canvas, 10, 10), 0);
     }
 
@@ -426,7 +460,7 @@ mod tests {
             ctx.end_layer();
             ctx.fill_rect(3.0, 0.0, 1.0, 1.0);
         });
-        let pixels = canvas.pixels();
+        let pixels = canvas.pixels(PixelFormat::Rgba);
         assert_eq!(&pixels[..4], [255, 0, 0, 255]);
         assert!((i16::from(pixels[7]) - 128).abs() <= 1);
         assert_eq!(pixels[11], 0);
@@ -458,7 +492,10 @@ mod tests {
                 assert_eq!(alpha_at(&mut canvas, x, y), if shown { 255 } else { 0 });
             }
         }
-        assert_eq!(&canvas.pixels()[(8 + 4) * 4..][..4], [255, 0, 0, 255]);
+        assert_eq!(
+            &canvas.pixels(PixelFormat::Rgba)[(8 + 4) * 4..][..4],
+            [255, 0, 0, 255]
+        );
     }
 
     #[test]
@@ -523,7 +560,7 @@ mod tests {
             ctx.set_image_smoothing_enabled(false);
             ctx.draw_image(&image, 0.0, 0.0, 4.0, 8.0);
         });
-        let pixels = canvas.pixels();
+        let pixels = canvas.pixels(PixelFormat::Rgba);
         assert_eq!(&pixels[(4 + 1) * 4..][..4], [255, 0, 0, 255]);
         assert_eq!(&pixels[(6 * 4 + 2) * 4..][..4], [0, 0, 255, 255]);
     }
@@ -544,7 +581,7 @@ mod tests {
             });
             assert!(
                 canvas
-                    .pixels()
+                    .pixels(PixelFormat::Rgba)
                     .as_chunks::<4>()
                     .0
                     .iter()
@@ -564,7 +601,7 @@ mod tests {
             ctx.set_font("sans-serif", 24.0);
             ctx.fill_text("WW", 4.0, 24.0);
         });
-        let pixels = canvas.pixels();
+        let pixels = canvas.pixels(PixelFormat::Rgba);
         let ink = pixels
             .as_chunks::<4>()
             .0
@@ -584,7 +621,7 @@ mod tests {
             ctx.set_fill_style(Color::rgb(128, 255, 255));
             ctx.fill_rect(0.0, 0.0, 1.0, 1.0);
         });
-        let pixel = &canvas.pixels()[..4];
+        let pixel = &canvas.pixels(PixelFormat::Rgba)[..4];
         assert!((i16::from(pixel[0]) - 128).abs() <= 2 && (i16::from(pixel[1]) - 128).abs() <= 2);
         assert_eq!(pixel[2], 0);
     }
@@ -603,7 +640,7 @@ mod tests {
             ctx.set_stroke_style(Color::rgb(0, 0, 255));
             draw(ctx);
         });
-        canvas.pixels().to_vec()
+        canvas.pixels(PixelFormat::Rgba).to_vec()
     }
 
     #[test]
@@ -667,7 +704,7 @@ mod tests {
                 [255, 0, 0, 255]
             };
             for x in 0..6 {
-                let pixel = &canvas.pixels()[x * 4..][..4];
+                let pixel = &canvas.pixels(PixelFormat::Rgba)[x * 4..][..4];
                 let expected = match x {
                     2 | 3 => expected,
                     5 => [0, 0, 255, 255],
@@ -695,7 +732,7 @@ mod tests {
             ctx.end_layer();
         });
         assert_eq!(
-            canvas.pixels(),
+            canvas.pixels(PixelFormat::Rgba),
             [0, 255, 0, 255, 0, 255, 255, 255, 0, 0, 255, 255]
         );
     }
@@ -737,8 +774,14 @@ mod tests {
             ctx.end_layer();
         });
         // 6 by 6 pixels: screened yellow on the left, the layer's green on the right.
-        assert_eq!(&canvas.pixels()[6 * 4..][..4], [255, 255, 0, 255]);
-        assert_eq!(&canvas.pixels()[11 * 4..][..4], [0, 255, 0, 255]);
+        assert_eq!(
+            &canvas.pixels(PixelFormat::Rgba)[6 * 4..][..4],
+            [255, 255, 0, 255]
+        );
+        assert_eq!(
+            &canvas.pixels(PixelFormat::Rgba)[11 * 4..][..4],
+            [0, 255, 0, 255]
+        );
     }
 
     #[test]
@@ -764,8 +807,14 @@ mod tests {
             ctx.end_layer();
         });
         // The layer is red on the left, over blue.
-        assert_eq!(&canvas.pixels()[4 * 4..][..4], [255, 0, 0, 255]);
-        assert_eq!(&canvas.pixels()[7 * 4..][..4], [0, 0, 255, 255]);
+        assert_eq!(
+            &canvas.pixels(PixelFormat::Rgba)[4 * 4..][..4],
+            [255, 0, 0, 255]
+        );
+        assert_eq!(
+            &canvas.pixels(PixelFormat::Rgba)[7 * 4..][..4],
+            [0, 0, 255, 255]
+        );
     }
 
     #[test]
@@ -796,7 +845,7 @@ mod tests {
         });
         assert!(
             canvas
-                .pixels()
+                .pixels(PixelFormat::Rgba)
                 .as_chunks::<4>()
                 .0
                 .iter()
@@ -817,7 +866,7 @@ mod tests {
         });
         // 22.5 pixels right of the focal point is at 1.875 periods, around the center it would
         // be at 2.3 periods.
-        let pixel = canvas.pixels().as_chunks::<4>().0[16 * 48 + 34];
+        let pixel = canvas.pixels(PixelFormat::Rgba).as_chunks::<4>().0[16 * 48 + 34];
         assert!(pixel[0] < 96 && pixel[2] > 160, "{pixel:?}");
     }
 
@@ -868,7 +917,7 @@ mod tests {
     fn scene_pixels(draw: impl FnOnce(&mut super::CanvasRenderingContext2d<'_>)) -> Vec<u8> {
         let mut canvas = super::OffscreenCanvas::new(16, 16);
         canvas.draw(draw);
-        canvas.pixels().to_vec()
+        canvas.pixels(PixelFormat::Rgba).to_vec()
     }
 
     #[test]
@@ -886,7 +935,7 @@ mod tests {
             });
             assert_eq!(
                 canvas
-                    .pixels()
+                    .pixels(PixelFormat::Rgba)
                     .iter()
                     .skip(3)
                     .step_by(4)
@@ -927,7 +976,7 @@ mod tests {
             scene_pixels(|ctx| ctx.draw_canvas(&recording, 0.0, 0.0, 16.0, 16.0)),
             expected
         );
-        assert_eq!(recording.pixels(), expected);
+        assert_eq!(recording.pixels(PixelFormat::Rgba), expected);
     }
 
     #[test]
@@ -974,9 +1023,15 @@ mod tests {
         inner.draw(|ctx| ctx.fill_rect(0.0, 0.0, 1.0, 1.0));
         let mut outer = super::OffscreenCanvas::new_recording(4.0, 1.0);
         outer.draw(|ctx| ctx.draw_canvas(&inner, 0.0, 0.0, 1.0, 1.0));
-        assert_eq!(outer.pixels()[3], 255);
+        assert_eq!(outer.pixels(PixelFormat::Rgba)[3], 255);
         outer.draw(|ctx| ctx.draw_canvas(&inner, 2.0, 0.0, 1.0, 1.0));
-        let alpha: Vec<u8> = outer.pixels().iter().skip(3).step_by(4).copied().collect();
+        let alpha: Vec<u8> = outer
+            .pixels(PixelFormat::Rgba)
+            .iter()
+            .skip(3)
+            .step_by(4)
+            .copied()
+            .collect();
         assert_eq!(alpha, [255, 0, 255, 0]);
     }
 
@@ -992,8 +1047,8 @@ mod tests {
         let mut outer = super::OffscreenCanvas::new_recording(2.0, 1.0);
         outer.draw(|ctx| ctx.draw_canvas(&inner, 0.0, 0.0, 2.0, 1.0));
         inner.draw(|ctx| ctx.fill_rect(1.0, 0.0, 1.0, 1.0));
-        assert_eq!(&outer.pixels()[3..8], [255, 0, 0, 0, 0]);
-        assert_eq!(inner.pixels()[7], 255);
+        assert_eq!(&outer.pixels(PixelFormat::Rgba)[3..8], [255, 0, 0, 0, 0]);
+        assert_eq!(inner.pixels(PixelFormat::Rgba)[7], 255);
     }
 
     #[test]
@@ -1001,7 +1056,10 @@ mod tests {
         let mut recording = super::OffscreenCanvas::new_recording(2.0, 1.0);
         recording.draw(|ctx| ctx.translate(1.0, 0.0));
         recording.draw(|ctx| ctx.fill_rect(0.0, 0.0, 1.0, 1.0));
-        assert_eq!(&recording.pixels()[3..8], [255, 0, 0, 0, 0]);
+        assert_eq!(
+            &recording.pixels(PixelFormat::Rgba)[3..8],
+            [255, 0, 0, 0, 0]
+        );
     }
 
     #[test]
@@ -1019,7 +1077,7 @@ mod tests {
             ctx.fill_rect(4.0, 0.0, 1.0, 4.0);
         });
         let pixel = |x: usize| (6 * 16 + x) * 4;
-        let row = target.pixels();
+        let row = target.pixels(PixelFormat::Rgba);
         assert_eq!(row[pixel(2) + 3], 0);
         assert!(row[pixel(6)].abs_diff(188) <= 3);
         assert_eq!(&row[pixel(10)..pixel(11)], [0, 0, 0, 255]);
@@ -1041,16 +1099,16 @@ mod tests {
         let mut recording = super::OffscreenCanvas::new_recording(1e12, 70_000.0);
         recording.draw(|ctx| ctx.fill_rect(0.0, 0.0, 1.0, 1.0));
         assert_eq!((recording.width(), recording.height()), (0, 0));
-        assert!(recording.pixels().is_empty());
+        assert!(recording.pixels(PixelFormat::Rgba).is_empty());
         let mut wide = super::OffscreenCanvas::new_recording(70_000.0, 70_000.0);
-        assert!(wide.pixels().is_empty());
+        assert!(wide.pixels(PixelFormat::Rgba).is_empty());
     }
 
     #[test]
     fn empty_recordings_have_no_pixels() {
         let mut recording = super::OffscreenCanvas::new_recording(0.0, 0.0);
         recording.draw(|ctx| ctx.fill_rect(0.0, 0.0, 1.0, 1.0));
-        assert!(recording.pixels().is_empty());
+        assert!(recording.pixels(PixelFormat::Rgba).is_empty());
         let pixels = scene_pixels(|ctx| ctx.draw_canvas(&recording, 0.0, 0.0, 4.0, 4.0));
         assert!(pixels.iter().all(|value| *value == 0));
     }
@@ -1083,7 +1141,7 @@ mod tests {
         })
         .join()
         .expect("drawing thread");
-        assert_eq!(&canvas.pixels()[..4], [0, 0, 0, 255]);
+        assert_eq!(&canvas.pixels(PixelFormat::Rgba)[..4], [0, 0, 0, 255]);
     }
 
     #[test]
@@ -1223,7 +1281,7 @@ mod tests {
 
     fn rgba_at(canvas: &mut super::OffscreenCanvas, x: usize, y: usize) -> [u8; 4] {
         let width = canvas.width() as usize;
-        canvas.pixels()[(y * width + x) * 4..][..4]
+        canvas.pixels(PixelFormat::Rgba)[(y * width + x) * 4..][..4]
             .try_into()
             .expect("pixel")
     }
@@ -1371,7 +1429,12 @@ mod tests {
             ctx.set_fill_style(super::CanvasGradient::linear(0.0, 0.0, 40.0, 0.0));
             ctx.fill_text("HH", 2.0, 16.0);
         });
-        assert!(canvas.pixels().chunks(4).all(|pixel| pixel[3] == 0));
+        assert!(
+            canvas
+                .pixels(PixelFormat::Rgba)
+                .chunks(4)
+                .all(|pixel| pixel[3] == 0)
+        );
     }
 
     #[test]
@@ -2013,8 +2076,35 @@ impl Canvas {
     }
 }
 
-/// A 2D canvas without a window, which paints tightly packed, straight-alpha sRGB RGBA8
-/// pixels or records its drawing to replay with `draw_canvas`. It can be shared between threads.
+/// The byte order and alpha of the tightly packed sRGB pixels of an `OffscreenCanvas`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PixelFormat {
+    /// RGBA8 with straight alpha, the pixels of an image bitmap.
+    Rgba,
+    /// BGRA8 with premultiplied alpha, the pixels of a `CanvasImage`.
+    PremultipliedBgra,
+    /// RGBA8 with premultiplied alpha.
+    PremultipliedRgba,
+}
+
+impl PixelFormat {
+    /// The premultiplied format this platform draws in, which `OffscreenCanvas::pixels`
+    /// returns with the least work: BGRA on Windows, Linux, macOS and iOS, and RGBA on
+    /// Android and the web.
+    pub const NATIVE_PREMULTIPLIED: Self =
+        if cfg!(any(target_os = "android", target_family = "wasm")) {
+            Self::PremultipliedRgba
+        } else {
+            Self::PremultipliedBgra
+        };
+
+    const fn is_premultiplied(self) -> bool {
+        !matches!(self, Self::Rgba)
+    }
+}
+
+/// A 2D canvas without a window, which paints tightly packed sRGB pixels or records its
+/// drawing to replay with `draw_canvas`. It can be shared between threads.
 pub struct OffscreenCanvas {
     backend: OffscreenBackend,
     width: u32,
@@ -2189,14 +2279,14 @@ impl OffscreenCanvas {
         }
     }
 
-    /// Return tightly packed sRGB pixels in RGBA byte order with straight alpha. A recording
-    /// without pixels returns no pixels.
-    pub fn pixels(&mut self) -> &[u8] {
+    /// Return tightly packed sRGB pixels in `format`. A recording without pixels returns no
+    /// pixels.
+    pub fn pixels(&mut self, format: PixelFormat) -> &[u8] {
         match &mut self.backend {
             OffscreenBackend::Pixels(platform) => platform
                 .get_mut()
                 .unwrap_or_else(PoisonError::into_inner)
-                .pixels(),
+                .pixels(format),
             OffscreenBackend::Recording { ops, raster, .. } => {
                 let raster = raster.get_mut().unwrap_or_else(PoisonError::into_inner);
                 if raster.is_none()
@@ -2213,7 +2303,9 @@ impl OffscreenCanvas {
                     platform.end_draw();
                     *raster = Some(platform);
                 }
-                raster.as_mut().map_or(&[], PlatformOffscreenCanvas::pixels)
+                raster
+                    .as_mut()
+                    .map_or(&[], |platform| platform.pixels(format))
             }
         }
     }
@@ -2221,7 +2313,11 @@ impl OffscreenCanvas {
     /// Copy the current pixels into an image bitmap for encoding or further processing.
     #[cfg(feature = "image")]
     pub fn to_bitmap(&mut self) -> Result<image::Bitmap, image::EncodeError> {
-        image::Bitmap::new(self.width, self.height, self.pixels().to_vec())
+        image::Bitmap::new(
+            self.width,
+            self.height,
+            self.pixels(PixelFormat::Rgba).to_vec(),
+        )
     }
 }
 
@@ -2249,26 +2345,26 @@ pub(crate) fn new_platform(width: u32, height: u32) -> Option<PlatformOffscreenC
 /// Convert straight-alpha sRGB RGBA8 pixels to the premultiplied BGRA8 pixels of a
 /// `CanvasImage`, in one allocation.
 pub fn premultiplied_bgra(rgba: &[u8]) -> Arc<[u8]> {
-    encode_bgra(rgba, |channel| channel)
+    encode_bgra(rgba, PixelFormat::Rgba, |channel| channel)
 }
 
-pub(crate) fn encode_bgra(rgba: &[u8], encode: impl Fn(u8) -> u8) -> Arc<[u8]> {
-    let mut pixels = Arc::<[u8]>::from(rgba);
+/// Encode the straight color channels of pixels in a format as premultiplied BGRA8, in one pass
+/// and allocation.
+pub(crate) fn encode_bgra(
+    pixels: &[u8],
+    format: PixelFormat,
+    encode: impl Fn(u8) -> u8,
+) -> Arc<[u8]> {
+    let mut pixels = Arc::<[u8]>::from(pixels);
     let unique = Arc::get_mut(&mut pixels).expect("new pixels are unique");
     for pixel in unique.as_chunks_mut::<4>().0 {
-        let [red, green, blue, alpha] = *pixel;
+        let [red, green, blue, alpha] = convert_pixel(*pixel, format, PixelFormat::Rgba);
         let [red, green, blue] = [red, green, blue].map(&encode);
-        *pixel = if alpha == 255 {
-            [blue, green, red, alpha]
-        } else {
-            let premultiply = |value: u8| ((u16::from(value) * u16::from(alpha) + 127) / 255) as u8;
-            [
-                premultiply(blue),
-                premultiply(green),
-                premultiply(red),
-                alpha,
-            ]
-        };
+        *pixel = convert_pixel(
+            [red, green, blue, alpha],
+            PixelFormat::Rgba,
+            PixelFormat::PremultipliedBgra,
+        );
     }
     pixels
 }
@@ -2331,32 +2427,64 @@ impl HwndCanvas {
     }
 }
 
-#[cfg(not(any(target_vendor = "apple", target_os = "android")))]
-pub(crate) fn copy_bgra_premultiplied_to_rgba(source: &[u8], output: &mut [u8]) {
-    let (source, source_remainder) = source.as_chunks::<4>();
-    let (output, output_remainder) = output.as_chunks_mut::<4>();
-    debug_assert!(source_remainder.is_empty() && output_remainder.is_empty());
-    for (source, output) in source.iter().zip(output) {
-        let alpha = source[3];
-        output[0] = unpremultiply(source[2], alpha);
-        output[1] = unpremultiply(source[1], alpha);
-        output[2] = unpremultiply(source[0], alpha);
-        output[3] = alpha;
+/// The pixels of an offscreen canvas converted from its native storage, kept until it draws
+/// again.
+#[derive(Default)]
+pub(crate) struct ConvertedPixels {
+    pixels: Vec<u8>,
+    format: Option<PixelFormat>,
+}
+
+impl ConvertedPixels {
+    /// Forget the converted pixels, the canvas drew new ones.
+    pub(crate) const fn clear(&mut self) {
+        self.format = None;
+    }
+
+    /// Return `storage` of the `native` format in `format`, converting only when it differs.
+    pub(crate) fn get<'a>(
+        &'a mut self,
+        storage: &'a [u8],
+        native: PixelFormat,
+        format: PixelFormat,
+    ) -> &'a [u8] {
+        if format == native {
+            return storage;
+        }
+        if self.format != Some(format) {
+            self.pixels.resize(storage.len(), 0);
+            for (pixel, output) in storage
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .zip(self.pixels.as_chunks_mut::<4>().0)
+            {
+                *output = convert_pixel(*pixel, native, format);
+            }
+            self.format = Some(format);
+        }
+        &self.pixels
     }
 }
 
-#[cfg(any(target_vendor = "apple", target_os = "android"))]
-pub(crate) fn copy_rgba_premultiplied_to_straight(source: &[u8], output: &mut [u8]) {
-    let (source, source_remainder) = source.as_chunks::<4>();
-    let (output, output_remainder) = output.as_chunks_mut::<4>();
-    debug_assert!(source_remainder.is_empty() && output_remainder.is_empty());
-    for (source, output) in source.iter().zip(output) {
-        let alpha = source[3];
-        output[0] = unpremultiply(source[0], alpha);
-        output[1] = unpremultiply(source[1], alpha);
-        output[2] = unpremultiply(source[2], alpha);
-        output[3] = alpha;
+fn convert_pixel(pixel: [u8; 4], from: PixelFormat, to: PixelFormat) -> [u8; 4] {
+    let [red, green, blue, alpha] = match (from, pixel) {
+        (PixelFormat::PremultipliedBgra, [blue, green, red, alpha]) => [red, green, blue, alpha],
+        (_, rgba) => rgba,
+    };
+    let [red, green, blue] = match (from.is_premultiplied(), to.is_premultiplied()) {
+        (true, false) => [red, green, blue].map(|value| unpremultiply(value, alpha)),
+        (false, true) => [red, green, blue].map(|value| premultiply(value, alpha)),
+        _ => [red, green, blue],
+    };
+    match to {
+        PixelFormat::PremultipliedBgra => [blue, green, red, alpha],
+        _ => [red, green, blue, alpha],
     }
+}
+
+fn premultiply(component: u8, alpha: u8) -> u8 {
+    ((u16::from(component) * u16::from(alpha) + 127) / 255) as u8
 }
 
 fn unpremultiply(component: u8, alpha: u8) -> u8 {
@@ -3200,18 +3328,18 @@ impl<'a> CanvasRenderingContext2d<'a> {
         }
         match &canvas.backend {
             OffscreenBackend::Pixels(platform) => {
-                let pixels = premultiplied_bgra(
-                    platform
-                        .lock()
-                        .unwrap_or_else(PoisonError::into_inner)
-                        .pixels(),
-                );
                 let size = [canvas.width as f32, canvas.height as f32];
                 let Some((source, dest)) =
                     clip_source([0.0, 0.0, size[0], size[1]], [x, y, width, height], size)
                 else {
                     return;
                 };
+                let pixels = Arc::<[u8]>::from(
+                    platform
+                        .lock()
+                        .unwrap_or_else(PoisonError::into_inner)
+                        .pixels(PixelFormat::PremultipliedBgra),
+                );
                 let image = PlatformImage::new(canvas.width, canvas.height, pixels.clone());
                 self.backend
                     .draw_image(&self.state, &image, &pixels, source, dest);

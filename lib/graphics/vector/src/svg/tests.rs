@@ -7,7 +7,7 @@
 use std::collections::HashSet;
 use std::fs;
 
-use bcanvas::OffscreenCanvas;
+use bcanvas::{OffscreenCanvas, PixelFormat};
 
 use super::path::parse_path;
 use super::xml::XmlDocument;
@@ -28,7 +28,10 @@ fn alpha(image: &mut OffscreenCanvas, x: u32, y: u32) -> u8 {
 }
 
 fn is_blank(image: &mut OffscreenCanvas) -> bool {
-    image.pixels().iter().all(|value| *value == 0)
+    image
+        .pixels(PixelFormat::Rgba)
+        .iter()
+        .all(|value| *value == 0)
 }
 
 fn match_reference(source: &str) -> String {

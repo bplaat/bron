@@ -183,7 +183,8 @@ impl Backend {
                 (encoded * 255.0).round() as u8
             })
         });
-        let pixels = encode_bgra(surface.pixels(), |v| table[usize::from(v)]);
+        let format = PlatformOffscreenCanvas::FORMAT;
+        let pixels = encode_bgra(surface.pixels(format), format, |v| table[usize::from(v)]);
         drop(surface);
         let image = PlatformImage::new(width, height, pixels.clone());
         self.save();

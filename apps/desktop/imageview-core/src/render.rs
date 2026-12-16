@@ -6,7 +6,9 @@
 
 use std::cell::RefCell;
 
-use bcanvas::{CanvasImage, CanvasRenderingContext2d, Color as CanvasColor, OffscreenCanvas};
+use bcanvas::{
+    CanvasImage, CanvasRenderingContext2d, Color as CanvasColor, OffscreenCanvas, PixelFormat,
+};
 
 use crate::Media;
 
@@ -134,7 +136,7 @@ pub fn render_media(media: Media, scale: f64) -> Option<image::Bitmap> {
     canvas.draw(|context| {
         renderer.draw(context, 0, (0.0, 0.0, width as f32, height as f32));
     });
-    image::Bitmap::new(width, height, canvas.pixels().to_vec()).ok()
+    image::Bitmap::new(width, height, canvas.pixels(PixelFormat::Rgba).to_vec()).ok()
 }
 
 // The width and height of a single checkerboard tile.
@@ -300,7 +302,7 @@ mod tests {
             }
             renderer.draw_fitted(context, 0, (0.0, 0.0, width as f32, height as f32));
         });
-        canvas.pixels().to_vec()
+        canvas.pixels(PixelFormat::Rgba).to_vec()
     }
 
     const SIZES: [f32; 6] = [1.0, 23.0, 24.0, 25.0, 48.0, 137.0];
@@ -331,7 +333,7 @@ mod tests {
     fn checkerboard_alternates_tiles_from_the_center() {
         let mut canvas = OffscreenCanvas::new(48, 48);
         canvas.draw(|context| draw_checkerboard(context, 48.0, 48.0, false));
-        let pixels = canvas.pixels();
+        let pixels = canvas.pixels(PixelFormat::Rgba);
         let red = |x: usize, y: usize| pixels[(y * 48 + x) * 4 + 2];
         // The tile right below the center has the alternate color, its neighbors the base one.
         assert_eq!(red(30, 30), 219);
@@ -343,7 +345,7 @@ mod tests {
         clipped.draw(|context| {
             draw_checkerboard_clipped(context, (48.0, 48.0), (24.0, 12.0, 24.0, 24.0), false);
         });
-        let clipped = clipped.pixels();
+        let clipped = clipped.pixels(PixelFormat::Rgba);
         for (x, y) in [(30, 18), (30, 30), (42, 30)] {
             assert_eq!(clipped[(y * 48 + x) * 4 + 2], red(x, y));
         }
@@ -396,7 +398,7 @@ mod tests {
         }));
         let mut canvas = OffscreenCanvas::new(4, 2);
         canvas.draw(|context| renderer.draw_fitted(context, 1, (0.0, 0.0, 4.0, 2.0)));
-        let pixels = canvas.pixels();
+        let pixels = canvas.pixels(PixelFormat::Rgba);
         assert_eq!(pixels[3], 0);
         assert_eq!(&pixels[(4 + 1) * 4..][..4], [0, 0, 255, 255]);
     }

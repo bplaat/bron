@@ -6,13 +6,12 @@
 
 use super::context::{PlatformCanvasContext, Resources};
 use super::headers::*;
-use crate::copy_rgba_premultiplied_to_straight;
+use crate::{ConvertedPixels, PixelFormat};
 
 pub(crate) struct PlatformOffscreenCanvas {
     context: CGContextRef,
     storage: Vec<u8>,
-    output: Vec<u8>,
-    dirty: bool,
+    converted: ConvertedPixels,
     resources: Resources,
 }
 
@@ -22,6 +21,10 @@ pub(crate) struct PlatformOffscreenCanvas {
 unsafe impl Send for PlatformOffscreenCanvas {}
 
 impl PlatformOffscreenCanvas {
+    /// The format of the pixels the canvas draws into. The bitmap context draws premultiplied BGRA
+    /// pixels.
+    pub(crate) const FORMAT: PixelFormat = PixelFormat::PremultipliedBgra;
+
     pub(crate) fn new(width: u32, height: u32, length: usize) -> Self {
         let mut storage = vec![0; length];
         unsafe {
@@ -33,7 +36,8 @@ impl PlatformOffscreenCanvas {
                 8,
                 width as usize * 4,
                 space,
-                (4 << 12) | 1,
+                // Premultiplied alpha first in little endian 32-bit pixels is BGRA in memory.
+                K_CG_IMAGE_ALPHA_PREMULTIPLIED_FIRST | K_CG_BITMAP_BYTE_ORDER_32_LITTLE,
             );
             assert!(!context.is_null(), "Could not create bitmap canvas");
             CGContextTranslateCTM(context, 0.0, f64::from(height));
@@ -41,15 +45,14 @@ impl PlatformOffscreenCanvas {
             Self {
                 context,
                 storage,
-                output: vec![0; length],
-                dirty: false,
+                converted: ConvertedPixels::default(),
                 resources: Resources::default(),
             }
         }
     }
 
     pub(crate) fn begin_draw(&mut self, scale: f32) -> PlatformCanvasContext {
-        self.dirty = true;
+        self.converted.clear();
         unsafe {
             CGContextSaveGState(self.context);
             CGContextScaleCTM(self.context, f64::from(scale), f64::from(scale));
@@ -61,13 +64,9 @@ impl PlatformOffscreenCanvas {
         unsafe { CGContextRestoreGState(self.context) };
     }
 
-    pub(crate) fn pixels(&mut self) -> &[u8] {
-        if self.dirty {
-            self.dirty = false;
-            unsafe { CGContextFlush(self.context) };
-            copy_rgba_premultiplied_to_straight(&self.storage, &mut self.output);
-        }
-        &self.output
+    pub(crate) fn pixels(&mut self, format: PixelFormat) -> &[u8] {
+        unsafe { CGContextFlush(self.context) };
+        self.converted.get(&self.storage, Self::FORMAT, format)
     }
 }
 

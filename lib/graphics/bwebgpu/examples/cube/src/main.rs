@@ -8,7 +8,7 @@
 
 use std::time::Duration;
 
-use bcanvas::{Color, OffscreenCanvas, TextAlign, TextBaseline};
+use bcanvas::{Color, OffscreenCanvas, PixelFormat, TextAlign, TextBaseline};
 use bwindow::{
     Event, EventLoop, KeyCode, LogicalInsets, LogicalSize, Theme, WindowBuilder, WindowEvent,
 };
@@ -211,7 +211,8 @@ impl Gpu {
                 compilation_options: Default::default(),
                 targets: &[Some(bwebgpu::ColorTargetState {
                     format: config.format,
-                    blend: Some(bwebgpu::BlendState::ALPHA_BLENDING),
+                    // The overlay canvas has premultiplied pixels.
+                    blend: Some(bwebgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING),
                     write_mask: bwebgpu::ColorWrites::ALL,
                 })],
             }),
@@ -291,7 +292,11 @@ impl Gpu {
             mip_level_count: 1,
             sample_count: 1,
             dimension: bwebgpu::TextureDimension::D2,
-            format: bwebgpu::TextureFormat::Rgba8UnormSrgb,
+            // The format the canvas returns its pixels in with the least work.
+            format: match PixelFormat::NATIVE_PREMULTIPLIED {
+                PixelFormat::PremultipliedRgba => bwebgpu::TextureFormat::Rgba8UnormSrgb,
+                _ => bwebgpu::TextureFormat::Bgra8UnormSrgb,
+            },
             usage: bwebgpu::TextureUsages::TEXTURE_BINDING | bwebgpu::TextureUsages::COPY_DST,
             view_formats: &[],
         });
@@ -577,7 +582,8 @@ impl Gpu {
                 origin: Default::default(),
                 aspect: bwebgpu::TextureAspect::All,
             },
-            self.overlay_canvas.pixels(),
+            self.overlay_canvas
+                .pixels(PixelFormat::NATIVE_PREMULTIPLIED),
             bwebgpu::TexelCopyBufferLayout {
                 offset: 0,
                 bytes_per_row: Some(bytes_per_row),

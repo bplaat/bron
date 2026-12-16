@@ -81,7 +81,7 @@ impl Layer {
             self.bitmap = Bitmap::new(size.0, size.1);
         }
         let bitmap = self.bitmap.as_ref()?;
-        bitmap.write_rgba(canvas.pixels());
+        bitmap.write_rgba(canvas.pixels(bcanvas::PixelFormat::Rgba));
         Some((bitmap, (f64::from(shown.0), f64::from(shown.1))))
     }
 

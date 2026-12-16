@@ -15,8 +15,8 @@ use super::{context_2d, create_canvas};
 use crate::path::{Command, Path};
 use crate::transform::Transform;
 use crate::{
-    CanvasState, CanvasStyle, FillRule, FontWeight, GradientShape, GradientSpread, TextExtents,
-    copy_bgra_premultiplied_to_rgba, single_line,
+    CanvasState, CanvasStyle, ConvertedPixels, FillRule, FontWeight, GradientShape, GradientSpread,
+    PixelFormat, TextExtents, single_line,
 };
 
 // In the order of the CompositeOperation, LineCap and LineJoin enums
@@ -501,10 +501,10 @@ pub(crate) struct PlatformImage {
 impl PlatformImage {
     /// The premultiplied BGRA pixels become the straight RGBA of `ImageData`.
     pub(crate) fn new(width: u32, height: u32, pixels: Arc<[u8]>) -> Self {
-        let mut rgba = vec![0; pixels.len()];
-        copy_bgra_premultiplied_to_rgba(&pixels, &mut rgba);
+        let mut converted = ConvertedPixels::default();
+        let rgba = converted.get(&pixels, PixelFormat::PremultipliedBgra, PixelFormat::Rgba);
         let canvas = create_canvas(width, height);
-        if let Ok(data) = ImageData::new_with_u8_clamped_array_and_sh(Clamped(&rgba), width, height)
+        if let Ok(data) = ImageData::new_with_u8_clamped_array_and_sh(Clamped(rgba), width, height)
         {
             let _ = context_2d(&canvas).put_image_data(&data, 0, 0);
         }

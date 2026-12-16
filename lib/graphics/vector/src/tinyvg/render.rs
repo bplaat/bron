@@ -733,7 +733,7 @@ mod tests {
                 let mut canvas = OffscreenCanvas::new(size, size);
                 canvas.draw(|ctx| ctx.draw_canvas(&image, 0.0, 0.0, size as f32, size as f32));
                 let coverage: u32 = canvas
-                    .pixels()
+                    .pixels(bcanvas::PixelFormat::Rgba)
                     .chunks_exact(size as usize * 4)
                     .map(|row| u32::from(row[size as usize + 3]))
                     .sum();

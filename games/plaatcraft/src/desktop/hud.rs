@@ -7,7 +7,9 @@
 use std::collections::{HashMap, VecDeque};
 use std::time::{Duration, Instant};
 
-use bcanvas::{CanvasRenderingContext2d, Color, OffscreenCanvas, TextAlign, TextBaseline};
+use bcanvas::{
+    CanvasRenderingContext2d, Color, OffscreenCanvas, PixelFormat, TextAlign, TextBaseline,
+};
 use bwindow::LogicalInsets;
 
 const STATS_WIDTH: u32 = 360;
@@ -74,7 +76,8 @@ impl Hud {
                 compilation_options: Default::default(),
                 targets: &[Some(bwebgpu::ColorTargetState {
                     format,
-                    blend: Some(bwebgpu::BlendState::ALPHA_BLENDING),
+                    // Sprites have the premultiplied pixels of their canvas.
+                    blend: Some(bwebgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING),
                     write_mask: bwebgpu::ColorWrites::ALL,
                 })],
             }),
@@ -112,7 +115,11 @@ impl Hud {
             mip_level_count: 1,
             sample_count: 1,
             dimension: bwebgpu::TextureDimension::D2,
-            format: bwebgpu::TextureFormat::Rgba8UnormSrgb,
+            // The format the canvas returns its pixels in with the least work.
+            format: match PixelFormat::NATIVE_PREMULTIPLIED {
+                PixelFormat::PremultipliedRgba => bwebgpu::TextureFormat::Rgba8UnormSrgb,
+                _ => bwebgpu::TextureFormat::Bgra8UnormSrgb,
+            },
             usage: bwebgpu::TextureUsages::TEXTURE_BINDING | bwebgpu::TextureUsages::COPY_DST,
             view_formats: &[],
         });
@@ -211,7 +218,7 @@ impl Sprite {
                 origin: Default::default(),
                 aspect: bwebgpu::TextureAspect::All,
             },
-            self.canvas.pixels(),
+            self.canvas.pixels(PixelFormat::NATIVE_PREMULTIPLIED),
             bwebgpu::TexelCopyBufferLayout {
                 offset: 0,
                 bytes_per_row: Some(bytes_per_row),

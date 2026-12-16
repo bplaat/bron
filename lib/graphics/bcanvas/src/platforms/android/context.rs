@@ -120,9 +120,11 @@ pub(super) struct Jni {
     // The integer android.graphics.Rect of bitmap source rectangles.
     int_rect_class: Global<JClass<'static>>,
     int_rect_new: JMethodID,
-    bitmap_class: Global<JClass<'static>>,
-    create_bitmap: JStaticMethodID,
-    argb_8888: GlobalObject,
+    pub bitmap_class: Global<JClass<'static>>,
+    pub create_bitmap: JStaticMethodID,
+    pub argb_8888: GlobalObject,
+    pub copy_pixels_to_buffer: JMethodID,
+    copy_pixels_from_buffer: JMethodID,
     #[cfg(feature = "window")]
     pub lock_hardware_canvas: JMethodID,
     #[cfg(feature = "window")]
@@ -382,9 +384,19 @@ impl Jni {
             create_bitmap: env.get_static_method_id(
                 &bitmap,
                 jni_str!("createBitmap"),
-                jni_sig!("([IIILandroid/graphics/Bitmap$Config;)Landroid/graphics/Bitmap;"),
+                jni_sig!("(IILandroid/graphics/Bitmap$Config;)Landroid/graphics/Bitmap;"),
             )?,
             argb_8888,
+            copy_pixels_to_buffer: env.get_method_id(
+                &bitmap,
+                jni_str!("copyPixelsToBuffer"),
+                jni_sig!("(Ljava/nio/Buffer;)V"),
+            )?,
+            copy_pixels_from_buffer: env.get_method_id(
+                &bitmap,
+                jni_str!("copyPixelsFromBuffer"),
+                jni_sig!("(Ljava/nio/Buffer;)V"),
+            )?,
             fill_types: constants(
                 env,
                 jni_str!("android/graphics/Path$FillType"),
@@ -1561,36 +1573,12 @@ impl PlatformImage {
         if let Some(bitmap) = &*self.bitmap.borrow() {
             return Ok(bitmap.clone());
         }
-        // Bitmap colors are straight-alpha ARGB integers.
-        let colors: Vec<jint> = self
-            .pixels
-            .as_chunks::<4>()
-            .0
-            .iter()
-            .map(|&[blue, green, red, alpha]| {
-                let straight = |value: u8| {
-                    if alpha == 0 {
-                        0
-                    } else {
-                        ((u32::from(value) * 255 + u32::from(alpha) / 2) / u32::from(alpha))
-                            .min(255)
-                    }
-                };
-                ((u32::from(alpha) << 24)
-                    | (straight(red) << 16)
-                    | (straight(green) << 8)
-                    | straight(blue)) as jint
-            })
-            .collect();
-        let array = env.new_int_array(colors.len())?;
-        env.set_int_array_region(&array, 0, &colors)?;
         let bitmap = unsafe {
             env.call_static_method_unchecked(
                 &jni.bitmap_class,
                 jni.create_bitmap,
                 OBJECT,
                 &[
-                    jvalue { l: array.as_raw() },
                     jvalue {
                         i: self.width as jint,
                     },
@@ -1604,6 +1592,23 @@ impl PlatformImage {
             )
         }?
         .l()?;
+        // ARGB_8888 bitmaps store premultiplied RGBA bytes, which the buffer copies unchanged.
+        let mut rgba: Vec<u8> = self
+            .pixels
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .flat_map(|&[blue, green, red, alpha]| [red, green, blue, alpha])
+            .collect();
+        let buffer = unsafe { env.new_direct_byte_buffer(rgba.as_mut_ptr(), rgba.len()) }?;
+        unsafe {
+            call_void(
+                env,
+                &bitmap,
+                jni.copy_pixels_from_buffer,
+                &[jvalue { l: buffer.as_raw() }],
+            )
+        }?;
         let bitmap = Rc::new(env.new_global_ref(&bitmap)?);
         *self.bitmap.borrow_mut() = Some(bitmap.clone());
         Ok(bitmap)

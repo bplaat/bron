@@ -4,11 +4,11 @@
  * SPDX-License-Identifier: MIT
  */
 
-use crate::copy_bgra_premultiplied_to_rgba;
 use crate::platforms::windows::dib::Dib;
 #[cfg(any(target_vendor = "winxp", target_vendor = "win7", test))]
 use crate::platforms::windows::gdi;
 use crate::platforms::windows::{Backend, PlatformCanvasContext, backend, direct2d};
+use crate::{ConvertedPixels, PixelFormat};
 
 enum Target {
     Direct2D(direct2d::OffscreenTarget),
@@ -20,8 +20,7 @@ pub(crate) struct PlatformOffscreenCanvas {
     // Dropped before the bitmap it draws into.
     target: Target,
     dib: Dib,
-    output: Vec<u8>,
-    dirty: bool,
+    converted: ConvertedPixels,
 }
 
 // SAFETY: The single-threaded Direct2D factory and its objects may be used from any thread
@@ -31,6 +30,9 @@ pub(crate) struct PlatformOffscreenCanvas {
 unsafe impl Send for PlatformOffscreenCanvas {}
 
 impl PlatformOffscreenCanvas {
+    /// The format of the pixels the canvas draws into. The DIB has premultiplied BGRA pixels.
+    pub(crate) const FORMAT: PixelFormat = PixelFormat::PremultipliedBgra;
+
     pub(crate) fn new(width: u32, height: u32, length: usize) -> Self {
         let dib = Dib::new(width, height).expect("Could not create bitmap storage");
         debug_assert_eq!(dib.len(), length);
@@ -42,8 +44,7 @@ impl PlatformOffscreenCanvas {
         Self {
             target,
             dib,
-            output: vec![0; length],
-            dirty: false,
+            converted: ConvertedPixels::default(),
         }
     }
 
@@ -63,13 +64,10 @@ impl PlatformOffscreenCanvas {
             #[cfg(any(target_vendor = "winxp", target_vendor = "win7", test))]
             Target::Gdi(_) => {}
         }
-        self.dirty = true;
+        self.converted.clear();
     }
 
-    pub(crate) fn pixels(&mut self) -> &[u8] {
-        if std::mem::take(&mut self.dirty) {
-            copy_bgra_premultiplied_to_rgba(self.dib.pixels(), &mut self.output);
-        }
-        &self.output
+    pub(crate) fn pixels(&mut self, format: PixelFormat) -> &[u8] {
+        self.converted.get(self.dib.pixels(), Self::FORMAT, format)
     }
 }

@@ -529,13 +529,15 @@ pub(crate) fn append_arc(
 #[cfg(test)]
 pub(crate) fn pixel(image: &mut OffscreenCanvas, x: u32, y: u32) -> [u8; 4] {
     let offset = ((y * image.width() + x) * 4) as usize;
-    image.pixels()[offset..offset + 4]
+    image.pixels(bcanvas::PixelFormat::Rgba)[offset..offset + 4]
         .try_into()
         .expect("RGBA pixel")
 }
 
 #[cfg(all(test, feature = "svg"))]
 mod svgz_tests {
+    use bcanvas::PixelFormat;
+
     use super::*;
 
     #[test]
@@ -544,7 +546,10 @@ mod svgz_tests {
         let compressed = gzip::compress(svg);
         assert_eq!(vector_format(&compressed), Some(VectorFormat::Svgz));
         let mut image = decode_vector(&compressed).expect("SVGZ");
-        assert_eq!(image.pixels(), decode_vector(svg).expect("SVG").pixels());
+        assert_eq!(
+            image.pixels(PixelFormat::Rgba),
+            decode_vector(svg).expect("SVG").pixels(PixelFormat::Rgba)
+        );
         assert_eq!(pixel(&mut image, 2, 2), [255, 0, 0, 255]);
     }
 

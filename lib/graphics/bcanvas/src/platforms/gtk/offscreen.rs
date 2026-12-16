@@ -8,14 +8,13 @@ use std::ffi::c_void;
 
 use super::context::PlatformCanvasContext;
 use super::headers::*;
-use crate::copy_bgra_premultiplied_to_rgba;
+use crate::{ConvertedPixels, PixelFormat};
 
 pub(crate) struct PlatformOffscreenCanvas {
     surface: *mut c_void,
     context: *mut c_void,
     storage: Vec<u32>,
-    output: Vec<u8>,
-    dirty: bool,
+    converted: ConvertedPixels,
 }
 
 // SAFETY: Cairo image surfaces and their contexts may be used from any thread one at a time,
@@ -23,6 +22,10 @@ pub(crate) struct PlatformOffscreenCanvas {
 unsafe impl Send for PlatformOffscreenCanvas {}
 
 impl PlatformOffscreenCanvas {
+    /// The format of the pixels the canvas draws into. Cairo ARGB32 words are premultiplied BGRA
+    /// bytes in little-endian order.
+    pub(crate) const FORMAT: PixelFormat = PixelFormat::PremultipliedBgra;
+
     pub(crate) fn new(width: u32, height: u32, length: usize) -> Self {
         let mut storage = vec![0; length / 4];
         unsafe {
@@ -48,14 +51,13 @@ impl PlatformOffscreenCanvas {
                 surface,
                 context,
                 storage,
-                output: vec![0; length],
-                dirty: false,
+                converted: ConvertedPixels::default(),
             }
         }
     }
 
     pub(crate) fn begin_draw(&mut self, scale: f32) -> PlatformCanvasContext {
-        self.dirty = true;
+        self.converted.clear();
         unsafe {
             cairo_save(self.context);
             cairo_scale(self.context, f64::from(scale), f64::from(scale));
@@ -67,17 +69,12 @@ impl PlatformOffscreenCanvas {
         unsafe { cairo_restore(self.context) };
     }
 
-    pub(crate) fn pixels(&mut self) -> &[u8] {
-        if !self.dirty {
-            return &self.output;
-        }
+    pub(crate) fn pixels(&mut self, format: PixelFormat) -> &[u8] {
         unsafe { cairo_surface_flush(self.surface) };
-        // ARGB32 pixels are native-endian words, which are BGRA bytes in little-endian order.
-        for (pixel, output) in self.storage.iter().zip(self.output.as_chunks_mut::<4>().0) {
-            copy_bgra_premultiplied_to_rgba(&pixel.to_le_bytes(), output);
-        }
-        self.dirty = false;
-        &self.output
+        let storage = unsafe {
+            std::slice::from_raw_parts(self.storage.as_ptr().cast(), self.storage.len() * 4)
+        };
+        self.converted.get(storage, Self::FORMAT, format)
     }
 }
 
