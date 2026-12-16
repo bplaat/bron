@@ -10,6 +10,7 @@ use std::ffi::OsString;
 use std::os::unix::ffi::{OsStrExt, OsStringExt};
 use std::path::PathBuf;
 
+use bcanvas::PixelFormat;
 use imageview_core::{decode_media, render_thumbnail};
 
 const USAGE: &str = "Usage: imageview --thumbnail -s SIZE INPUT OUTPUT";
@@ -86,7 +87,14 @@ fn run(arguments: Arguments) -> Result<(), String> {
     let bytes = std::fs::read(&arguments.input).map_err(|error| error.to_string())?;
     let media = decode_media(&bytes)?;
     let (width, height) = media.size();
-    let bitmap = render_thumbnail(media, arguments.size).ok_or("Could not render the thumbnail")?;
+    let mut canvas =
+        render_thumbnail(media, arguments.size).ok_or("Could not render the thumbnail")?;
+    let bitmap = image::Bitmap::new(
+        canvas.width(),
+        canvas.height(),
+        canvas.pixels(PixelFormat::Rgba).to_vec(),
+    )
+    .map_err(|error| error.to_string())?;
     let (width, height) = (
         (width.round() as u64).to_string(),
         (height.round() as u64).to_string(),

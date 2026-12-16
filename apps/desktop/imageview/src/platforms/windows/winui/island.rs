@@ -444,11 +444,11 @@ impl Bitmap {
         self.size
     }
 
-    /// Convert canvas pixels directly into the WinUI buffer without a second full-size image.
-    pub(crate) fn write_rgba(&self, pixels: &[u8]) {
+    /// Copy premultiplied BGRA pixels, like those of a canvas, into the WinUI buffer.
+    pub(crate) fn write(&self, pixels: &[u8]) {
         let length = self.size.0 as usize * self.size.1 as usize * 4;
         assert_eq!(pixels.len(), length, "bitmap pixels have the wrong size");
-        self.update(|buffer| premultiplied_bgra(buffer, pixels));
+        self.update(|buffer| buffer.copy_from_slice(pixels));
     }
 
     fn update(&self, write: impl FnOnce(&mut [u8])) {
@@ -472,30 +472,11 @@ impl Bitmap {
     }
 }
 
-/// Converts RGBA pixels, like those of a canvas, into premultiplied BGRA pixels.
-pub(crate) fn premultiplied_bgra(target: &mut [u8], rgba: &[u8]) {
-    for (dest, source) in target
-        .as_chunks_mut::<4>()
-        .0
-        .iter_mut()
-        .zip(rgba.as_chunks::<4>().0)
-    {
-        let [red, green, blue, alpha] = *source;
-        let premultiply = |channel: u8| (u16::from(channel) * u16::from(alpha) / 255) as u8;
-        *dest = [
-            premultiply(blue),
-            premultiply(green),
-            premultiply(red),
-            alpha,
-        ];
-    }
-}
-
 // The icon of the executable as a bitmap of `size` pixels.
 fn app_icon(size: i32) -> Option<Bitmap> {
     let pixels = icon_pixels(1, size)?;
     let bitmap = Bitmap::new(size as u32, size as u32)?;
-    bitmap.write_rgba(&pixels);
+    bitmap.write(&pixels);
     Some(bitmap)
 }
 

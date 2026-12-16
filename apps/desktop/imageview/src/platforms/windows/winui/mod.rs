@@ -20,7 +20,7 @@ use std::ptr::{null, null_mut};
 use std::rc::Rc;
 use std::sync::Once;
 
-use bcanvas::OffscreenCanvas;
+use bcanvas::{OffscreenCanvas, PixelFormat};
 use bwindow::{NativeViewHandle, NativeWindowHandle, Theme, Window, WindowAttachment, WindowId};
 use imageview_core::{
     InfoSection, Media, clamp_magnification, draw_checkerboard, fit_magnification, window_title,
@@ -28,7 +28,7 @@ use imageview_core::{
 use windows_strings::{PCWSTR, w};
 
 use self::composition::Surface;
-use self::island::{Bitmap, HEADER_HEIGHT, Handlers, Island, MIN_WIDTH, premultiplied_bgra};
+use self::island::{Bitmap, HEADER_HEIGHT, Handlers, Island, MIN_WIDTH};
 pub(super) use self::island::{init, shutdown};
 use self::panels::Panels;
 use super::headers::*;
@@ -690,9 +690,9 @@ impl State {
                 canvas.draw(|context| {
                     renderer.draw(context, frame, (0.0, 0.0, size.0 as f32, size.1 as f32));
                 });
-                let mut pixels = vec![0; bytes];
-                premultiplied_bgra(&mut pixels, canvas.pixels(bcanvas::PixelFormat::Rgba));
-                visual.upload(&surface, &pixels).is_ok()
+                visual
+                    .upload(&surface, canvas.pixels(PixelFormat::PremultipliedBgra))
+                    .is_ok()
             };
             if !uploaded {
                 return;
@@ -744,7 +744,7 @@ impl State {
         let Some(bitmap) = Bitmap::new(canvas.width(), canvas.height()) else {
             return;
         };
-        bitmap.write_rgba(canvas.pixels(bcanvas::PixelFormat::Rgba));
+        bitmap.write(canvas.pixels(PixelFormat::PremultipliedBgra));
         island.set_checkerboard(
             &bitmap,
             (

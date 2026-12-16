@@ -12,6 +12,7 @@
 use std::cell::RefCell;
 use std::fmt::Write;
 
+use bcanvas::PixelFormat;
 use bwindow::WindowId;
 use imageview_core::{InfoSection, Media, render_media};
 use windows_strings::wide;
@@ -148,9 +149,9 @@ fn thumbnail(media: &Media) -> Option<(Bitmap, (f64, f64))> {
         return None;
     }
     let scale = THUMBNAIL_SIZE / width.max(height);
-    let pixels = render_media(media.clone(), scale * THUMBNAIL_DENSITY)?;
-    let bitmap = Bitmap::new(pixels.width(), pixels.height())?;
-    bitmap.write_rgba(pixels.data());
+    let mut canvas = render_media(media.clone(), scale * THUMBNAIL_DENSITY)?;
+    let bitmap = Bitmap::new(canvas.width(), canvas.height())?;
+    bitmap.write(canvas.pixels(PixelFormat::PremultipliedBgra));
     Some((bitmap, (width * scale, height * scale)))
 }
 

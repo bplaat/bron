@@ -11,6 +11,7 @@
 use std::ffi::c_void;
 use std::ptr::null_mut;
 
+use bcanvas::PixelFormat;
 use imageview_core::{Media, render_media};
 
 use super::super::icon::icon_pixels;
@@ -49,11 +50,14 @@ impl ImageList {
     /// A thumbnail of media fitted in the square of the list, small images enlarged.
     pub(super) fn add_thumbnail(&mut self, media: &Media) {
         let (width, height) = media.size();
-        let bitmap = (width > 0.0 && height > 0.0)
+        let canvas = (width > 0.0 && height > 0.0)
             .then(|| render_media(media.clone(), f64::from(self.size) / width.max(height)))
             .flatten();
-        match bitmap {
-            Some(bitmap) => self.add(bitmap.data(), (bitmap.width(), bitmap.height()), false),
+        match canvas {
+            Some(mut canvas) => {
+                let size = (canvas.width(), canvas.height());
+                self.add(canvas.pixels(PixelFormat::PremultipliedBgra), size, false);
+            }
             None => self.add(&[], (0, 0), false),
         }
     }
@@ -62,9 +66,9 @@ impl ImageList {
         self.handle
     }
 
-    // Adds an image of RGBA pixels centered in a square, as premultiplied BGRA like the alpha
-    // blending of the list needs.
-    fn add(&mut self, rgba: &[u8], (width, height): (u32, u32), faded: bool) {
+    // Adds an image of premultiplied BGRA pixels, which the alpha blending of the list needs,
+    // centered in a square.
+    fn add(&mut self, bgra: &[u8], (width, height): (u32, u32), faded: bool) {
         let size = self.size;
         let header = BITMAPINFOHEADER {
             biSize: size_of::<BITMAPINFOHEADER>() as u32,
@@ -107,14 +111,18 @@ impl ImageList {
         let (left, top) = ((size - width) / 2, (size - height) / 2);
         for y in 0..height as usize {
             for x in 0..width as usize {
-                let Some(source) = rgba
+                let Some(&source) = bgra
                     .get((y * width as usize + x) * 4..)
-                    .and_then(|pixel| pixel.get(..4))
+                    .and_then(|pixel| pixel.first_chunk::<4>())
                 else {
                     continue;
                 };
                 let offset = ((top as usize + y) * size as usize + left as usize + x) * 4;
-                target[offset..offset + 4].copy_from_slice(&premultiplied_bgra(source, faded));
+                target[offset..offset + 4].copy_from_slice(&if faded {
+                    fade(source)
+                } else {
+                    source
+                });
             }
         }
         // SAFETY: The list copies the bitmap, which is deleted after.
@@ -132,23 +140,18 @@ impl Drop for ImageList {
     }
 }
 
-// A premultiplied BGRA pixel of an RGBA one, or of a lighter gray at half its opacity, like the
-// disabled toolbar icons of Windows.
-fn premultiplied_bgra(rgba: &[u8], faded: bool) -> [u8; 4] {
-    let [red, green, blue, alpha] = [rgba[0], rgba[1], rgba[2], rgba[3]].map(u32::from);
-    let (color, alpha) = if faded {
-        let gray = (red * 77 + green * 150 + blue * 29) >> 8;
-        ([gray + (255 - gray) / 3; 3], alpha / 2)
-    } else {
-        ([blue, green, red], alpha)
-    };
-    let premultiply = |value: u32| ((value * alpha + 127) / 255) as u8;
-    [
-        premultiply(color[0]),
-        premultiply(color[1]),
-        premultiply(color[2]),
-        alpha as u8,
-    ]
+// A premultiplied BGRA pixel as a lighter gray at half its opacity, like the disabled toolbar
+// icons of Windows.
+fn fade([blue, green, red, alpha]: [u8; 4]) -> [u8; 4] {
+    let [blue, green, red, alpha] = [blue, green, red, alpha].map(u32::from);
+    if alpha == 0 {
+        return [0; 4];
+    }
+    // The gray of the straight color, whose weights sum to 256.
+    let gray = (((red * 77 + green * 150 + blue * 29) * 255 / alpha) >> 8).min(255);
+    let alpha = alpha / 2;
+    let light = ((gray + (255 - gray) / 3) * alpha + 127) / 255;
+    [light as u8, light as u8, light as u8, alpha as u8]
 }
 
 // MARK: Tests
@@ -157,12 +160,9 @@ mod tests {
     use super::*;
 
     #[test]
-    fn icons_are_premultiplied_and_fade_to_light_gray() {
-        assert_eq!(
-            premultiplied_bgra(&[255, 0, 0, 128], false),
-            [0, 0, 128, 128]
-        );
-        assert_eq!(premultiplied_bgra(&[0, 0, 0, 255], true), [42, 42, 42, 127]);
-        assert_eq!(premultiplied_bgra(&[9, 9, 9, 0], true), [0, 0, 0, 0]);
+    fn icons_fade_to_light_gray() {
+        assert_eq!(fade([0, 0, 0, 255]), [42, 42, 42, 127]);
+        assert_eq!(fade([255, 255, 255, 255]), [127, 127, 127, 127]);
+        assert_eq!(fade([0, 0, 0, 0]), [0, 0, 0, 0]);
     }
 }

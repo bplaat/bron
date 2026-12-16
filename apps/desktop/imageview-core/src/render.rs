@@ -6,9 +6,7 @@
 
 use std::cell::RefCell;
 
-use bcanvas::{
-    CanvasImage, CanvasRenderingContext2d, Color as CanvasColor, OffscreenCanvas, PixelFormat,
-};
+use bcanvas::{CanvasImage, CanvasRenderingContext2d, Color as CanvasColor, OffscreenCanvas};
 
 use crate::Media;
 
@@ -109,9 +107,9 @@ fn is_pixelated(device_width: f32, width: u32) -> bool {
     device_width >= PIXELATED_SCALE * width as f32
 }
 
-/// Renders media fitted within a square of `size` pixels, without enlarging it, as a bitmap of
-/// straight-alpha RGBA pixels.
-pub fn render_thumbnail(media: Media, size: u32) -> Option<image::Bitmap> {
+/// Renders media fitted within a square of `size` pixels, without enlarging it, into a canvas
+/// to read its pixels from.
+pub fn render_thumbnail(media: Media, size: u32) -> Option<OffscreenCanvas> {
     let (width, height) = media.size();
     if width <= 0.0 || height <= 0.0 || size == 0 {
         return None;
@@ -120,9 +118,9 @@ pub fn render_thumbnail(media: Media, size: u32) -> Option<image::Bitmap> {
     render_media(media, scale)
 }
 
-/// Renders the first frame of media at a scale of its natural size, as a bitmap of
-/// straight-alpha RGBA pixels. Vectors are drawn at that size, so they stay sharp.
-pub fn render_media(media: Media, scale: f64) -> Option<image::Bitmap> {
+/// Renders the first frame of media at a scale of its natural size into a canvas to read its
+/// pixels from. Vectors are drawn at that size, so they stay sharp.
+pub fn render_media(media: Media, scale: f64) -> Option<OffscreenCanvas> {
     let (width, height) = media.size();
     if width <= 0.0 || height <= 0.0 || scale <= 0.0 {
         return None;
@@ -136,7 +134,7 @@ pub fn render_media(media: Media, scale: f64) -> Option<image::Bitmap> {
     canvas.draw(|context| {
         renderer.draw(context, 0, (0.0, 0.0, width as f32, height as f32));
     });
-    image::Bitmap::new(width, height, canvas.pixels(PixelFormat::Rgba).to_vec()).ok()
+    Some(canvas)
 }
 
 // The width and height of a single checkerboard tile.
@@ -261,6 +259,8 @@ const fn tile_is_filled(row: i32, column: i32) -> bool {
 mod tests {
     use std::sync::Arc;
 
+    use bcanvas::PixelFormat;
+
     use super::*;
     use crate::{Frame, LoopCount, Raster, decode_media};
 
@@ -367,9 +367,10 @@ mod tests {
     fn thumbnails_fit_the_size_without_enlarging() {
         let svg = br#"<svg xmlns="http://www.w3.org/2000/svg" width="400" height="200">
             <rect width="400" height="200" fill="red"/></svg>"#;
-        let thumbnail = render_thumbnail(decode_media(svg).expect("SVG"), 100).expect("thumbnail");
+        let mut thumbnail =
+            render_thumbnail(decode_media(svg).expect("SVG"), 100).expect("thumbnail");
         assert_eq!((thumbnail.width(), thumbnail.height()), (100, 50));
-        assert_eq!(&thumbnail.data()[..4], [255, 0, 0, 255]);
+        assert_eq!(&thumbnail.pixels(PixelFormat::Rgba)[..4], [255, 0, 0, 255]);
         let small = render_thumbnail(decode_media(svg).expect("SVG"), 1000).expect("thumbnail");
         assert_eq!((small.width(), small.height()), (400, 200));
     }
@@ -378,9 +379,9 @@ mod tests {
     fn vectors_render_at_any_scale() {
         let svg = br#"<svg xmlns="http://www.w3.org/2000/svg" width="400" height="200">
             <rect width="400" height="200" fill="red"/></svg>"#;
-        let large = render_media(decode_media(svg).expect("SVG"), 1.5).expect("render");
+        let mut large = render_media(decode_media(svg).expect("SVG"), 1.5).expect("render");
         assert_eq!((large.width(), large.height()), (600, 300));
-        assert_eq!(&large.data()[..4], [255, 0, 0, 255]);
+        assert_eq!(&large.pixels(PixelFormat::Rgba)[..4], [255, 0, 0, 255]);
         assert!(render_media(decode_media(svg).expect("SVG"), 0.0).is_none());
     }
 

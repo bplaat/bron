@@ -6,7 +6,7 @@
 
 use std::path::Path;
 
-use bcanvas::premultiplied_bgra;
+use bcanvas::{PixelFormat, premultiplied_bgra};
 use image::{Bitmap, Compression, EncodeOptions, Format, LoopCount, Orientation};
 
 use super::filter::for_rows;
@@ -54,11 +54,11 @@ impl Picture {
 
     /// Draws media at a scale of its natural size, vectors stay sharp at any scale.
     pub fn render(media: &Media, scale: f64) -> Option<Self> {
-        let bitmap = render_media(media.clone(), scale)?;
+        let mut canvas = render_media(media.clone(), scale)?;
         Some(Self::new(
-            bitmap.width(),
-            bitmap.height(),
-            bitmap.data().to_vec(),
+            canvas.width(),
+            canvas.height(),
+            canvas.pixels(PixelFormat::Rgba).to_vec(),
         ))
     }
 

@@ -13,7 +13,7 @@ use std::cell::{Cell, RefCell};
 use std::ptr::null_mut;
 use std::rc::Rc;
 
-use bcanvas::{CanvasRenderingContext2d, OffscreenCanvas};
+use bcanvas::{CanvasRenderingContext2d, OffscreenCanvas, PixelFormat};
 use bwindow::WindowId;
 use imageview_core::Media;
 use imageview_core::edit::{Control, Selection, Shape, Tool};
@@ -81,7 +81,7 @@ impl Layer {
             self.bitmap = Bitmap::new(size.0, size.1);
         }
         let bitmap = self.bitmap.as_ref()?;
-        bitmap.write_rgba(canvas.pixels(bcanvas::PixelFormat::Rgba));
+        bitmap.write(canvas.pixels(PixelFormat::PremultipliedBgra));
         Some((bitmap, (f64::from(shown.0), f64::from(shown.1))))
     }
 

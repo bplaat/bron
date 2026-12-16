@@ -11,8 +11,8 @@ use std::ptr::{null, null_mut};
 
 use super::headers::*;
 
-/// The RGBA pixels of an icon resource at `size` pixels, which Windows scales from the size of
-/// the icon nearest to it.
+/// The premultiplied BGRA pixels of an icon resource at `size` pixels, which Windows scales from
+/// the size of the icon nearest to it.
 pub(crate) fn icon_pixels(id: u16, size: i32) -> Option<Vec<u8>> {
     // SAFETY: The icon and its bitmaps are freed after their pixels are copied.
     unsafe {
@@ -81,9 +81,12 @@ pub(crate) fn icon_pixels(id: u16, size: i32) -> Option<Vec<u8>> {
         DeleteObject(info.hbmColor);
         DeleteObject(info.hbmMask);
         let mut pixels = pixels?;
-        // The bitmap rows are BGRA.
+        // The bitmap rows are BGRA with straight alpha.
         for pixel in pixels.as_chunks_mut::<4>().0 {
-            pixel.swap(0, 2);
+            let alpha = u16::from(pixel[3]);
+            for channel in &mut pixel[..3] {
+                *channel = ((u16::from(*channel) * alpha + 127) / 255) as u8;
+            }
         }
         Some(pixels)
     }

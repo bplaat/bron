@@ -16,6 +16,7 @@ use std::ptr::null_mut;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicU32, Ordering};
 
+use bcanvas::{OffscreenCanvas, PixelFormat};
 use imageview_core::{decode_media, render_thumbnail};
 use windows_core::GUID;
 use windows_core::raw::{ComPtr, IUnknownVtbl};
@@ -170,7 +171,7 @@ unsafe extern "system" fn get_thumbnail(
 }
 
 // Creates a top-down 32-bit bitmap with premultiplied alpha, or over white when it is opaque.
-fn create_bitmap(thumbnail: &image::Bitmap, opaque: bool) -> Option<*mut c_void> {
+fn create_bitmap(thumbnail: &mut OffscreenCanvas, opaque: bool) -> Option<*mut c_void> {
     let (width, height) = (thumbnail.width(), thumbnail.height());
     let info = BITMAPINFOHEADER {
         biSize: size_of::<BITMAPINFOHEADER>() as u32,
@@ -199,23 +200,20 @@ fn create_bitmap(thumbnail: &image::Bitmap, opaque: bool) -> Option<*mut c_void>
     let length = width as usize * height as usize * 4;
     // SAFETY: The DIB has room for every pixel of the thumbnail.
     let output = unsafe { std::slice::from_raw_parts_mut(bits.cast::<u8>(), length) };
-    for (pixel, output) in thumbnail
-        .data()
-        .as_chunks::<4>()
-        .0
-        .iter()
-        .zip(output.as_chunks_mut::<4>().0)
-    {
-        let alpha = u16::from(pixel[3]);
+    let pixels = thumbnail.pixels(PixelFormat::PremultipliedBgra);
+    if opaque {
         // White shows through as much as the pixel is transparent.
-        let white = if opaque { 255 - pixel[3] } else { 0 };
-        let premultiply = |value: u8| ((u16::from(value) * alpha + 127) / 255) as u8 + white;
-        *output = [
-            premultiply(pixel[2]),
-            premultiply(pixel[1]),
-            premultiply(pixel[0]),
-            if opaque { 255 } else { pixel[3] },
-        ];
+        for (&[blue, green, red, alpha], output) in pixels
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .zip(output.as_chunks_mut::<4>().0)
+        {
+            let white = 255 - alpha;
+            *output = [blue + white, green + white, red + white, 255];
+        }
+    } else {
+        output.copy_from_slice(pixels);
     }
     Some(bitmap)
 }
@@ -248,8 +246,8 @@ impl Thumbnail {
             .lock()
             .unwrap_or_else(|error| error.into_inner());
         let (bytes, _) = source.as_ref()?;
-        let thumbnail = render_thumbnail(decode_media(bytes).ok()?, size)?;
-        create_bitmap(&thumbnail, opaque)
+        let mut thumbnail = render_thumbnail(decode_media(bytes).ok()?, size)?;
+        create_bitmap(&mut thumbnail, opaque)
     }
 }
 

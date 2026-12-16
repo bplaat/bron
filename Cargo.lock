@@ -900,7 +900,6 @@ name = "imageview-windows-shell"
 version = "0.1.0"
 dependencies = [
  "bcanvas",
- "image",
  "imageview-core",
  "windows-core",
  "windows-strings",
