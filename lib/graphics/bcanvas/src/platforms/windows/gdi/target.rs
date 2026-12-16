@@ -49,29 +49,7 @@ impl WindowTarget {
 
     /// Copy the back buffer to the window, after the frame context is dropped.
     pub(crate) fn end(&mut self, hwnd: HWND) -> bool {
-        let Some(back) = &self.back else {
-            return true;
-        };
-        unsafe {
-            GdiFlush();
-            let dc = GetDC(hwnd);
-            if dc.is_null() {
-                return false;
-            }
-            let copied = BitBlt(
-                dc,
-                0,
-                0,
-                back.width as i32,
-                back.height as i32,
-                back.dc,
-                0,
-                0,
-                SRCCOPY,
-            );
-            ReleaseDC(hwnd, dc);
-            copied != FALSE
-        }
+        self.back.as_ref().is_none_or(|back| back.present(hwnd))
     }
 
     /// Forget the back buffer, the next frame creates a new one.

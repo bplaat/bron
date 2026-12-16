@@ -11,10 +11,10 @@ use std::sync::Arc;
 
 use windows_strings::{wide, wide_literal as w};
 
-use super::composite::{Plane, Rect, Target, composite};
 use super::gradient;
 use super::headers::*;
 use crate::path::{Command, Path, Transform};
+use crate::platforms::windows::composite::{Plane, Rect, Target, composite};
 use crate::platforms::windows::headers::{
     BITMAPINFOHEADER, DIB_RGB_COLORS, DeleteObject, FALSE, GdiFlush, HANDLE, HDC, SelectObject,
     TRUE,

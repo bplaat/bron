@@ -462,6 +462,7 @@ impl ID2D1RenderTarget {
         rect: *const D2D_RECT_F,
         opacity: f32,
         interpolation: u32,
+        source: *const D2D_RECT_F,
     ) {
         unsafe {
             ((*self.vtbl).DrawBitmap)(
@@ -470,7 +471,7 @@ impl ID2D1RenderTarget {
                 rect,
                 opacity,
                 interpolation,
-                std::ptr::null(),
+                source,
             )
         }
     }
@@ -797,7 +798,13 @@ pub(super) struct ID2D1PathGeometry {
 #[repr(C)]
 struct ID2D1PathGeometryVtbl {
     base: IUnknownVtbl,
-    _unused_3_15: [*const c_void; 13],
+    _unused_3: *const c_void,
+    GetBounds: unsafe extern "system" fn(
+        *mut ID2D1PathGeometry,
+        *const D2D_MATRIX_3X2_F,
+        *mut D2D_RECT_F,
+    ) -> i32,
+    _unused_5_15: [*const c_void; 11],
     Widen: unsafe extern "system" fn(
         *mut ID2D1PathGeometry,
         f32,
@@ -810,6 +817,18 @@ struct ID2D1PathGeometryVtbl {
 }
 
 impl ID2D1PathGeometry {
+    /// The bounds of this geometry, empty when it has no area.
+    pub(super) unsafe fn GetBounds(&self) -> Result<D2D_RECT_F, i32> {
+        let mut bounds = D2D_RECT_F::default();
+        unsafe {
+            check(((*self.vtbl).GetBounds)(
+                self as *const Self as *mut Self,
+                std::ptr::null(),
+                &mut bounds,
+            ))?
+        };
+        Ok(bounds)
+    }
     /// Write the outline of the stroke of this geometry, transformed, into a sink.
     pub(super) unsafe fn Widen(
         &self,

@@ -16,8 +16,12 @@ use windows_core::raw::ComPtr;
 use windows_strings::{w, wide};
 
 use super::headers::*;
+use super::target::bitmap_target;
 use crate::cache::{GradientKey, LruCache};
 use crate::path::{Command, Path, Point, Transform};
+use crate::platforms::windows::composite::{Plane, Rect, Target, composite};
+use crate::platforms::windows::dib::Dib;
+use crate::platforms::windows::headers::GdiFlush;
 use crate::platforms::windows::image::PlatformImage;
 use crate::{
     CanvasState, CanvasStyle, Color, CompositeOperation, FillRule, FontWeight, Gradient,
@@ -58,6 +62,8 @@ pub(super) struct Resources {
     geometries: RefCell<LruCache<(u64, FillRule), ComPtr<ID2D1PathGeometry>>>,
     // Whether DirectWrite draws color fonts like emoji, since Windows 8.1.
     color_fonts: bool,
+    // Whether only Direct2D 1.0 is available, whose missing operations composite in software.
+    pub(super) legacy: bool,
 }
 
 impl Resources {
@@ -94,6 +100,7 @@ impl Resources {
         let write = unsafe { IDWriteFactory::new() }.expect("DirectWrite factory");
         let color_fonts = write.supports(&IID_IDWRITE_FACTORY2);
         Rc::new(Self {
+            legacy: super::legacy(&factory),
             factory,
             write,
             strokes,
@@ -139,7 +146,11 @@ impl<T> Clone for DrawTarget<T> {
 
 enum Clip {
     Rect(D2D_RECT_F),
-    Layer,
+    // A device-space layer with the user-space geometry of a path as its mask.
+    Layer {
+        geometry: ComPtr<ID2D1PathGeometry>,
+        transform: D2D_MATRIX_3X2_F,
+    },
     // A canvas layer, which restores the transform of its start when it ends. Its opacity
     // brush stays alive while the layer is pushed.
     Group {
@@ -148,20 +159,54 @@ enum Clip {
     },
 }
 
+// The target of an offscreen: a bitmap of the device of the target with Direct2D 1.1, or the
+// pixels of a GDI bitmap with Direct2D 1.0.
+enum Native {
+    Bitmap(ComPtr<ID2D1BitmapRenderTarget>),
+    // Dropped before the bitmap it draws into.
+    Pixels {
+        _target: DrawTarget<ID2D1DCRenderTarget>,
+        dib: Dib,
+    },
+}
+
 // A bitmap that drawing goes into before it becomes a mask or is composited.
 struct Offscreen {
     outer: ComPtr<ID2D1RenderTarget>,
-    outer_context: ComPtr<ID2D1DeviceContext>,
+    outer_context: Option<ComPtr<ID2D1DeviceContext>>,
     outer_brush: ComPtr<ID2D1SolidColorBrush>,
     outer_clips: Vec<Clip>,
     outer_origin: [i32; 2],
-    native: ComPtr<ID2D1BitmapRenderTarget>,
+    outer_pixels: *mut u8,
+    native: Native,
     // The top left of the bitmap in device pixels and its size, a mask covers only its clip.
     origin: [i32; 2],
     size: D2D_SIZE_U,
     alpha: f32,
     transform: Transform,
     operation: CompositeOperation,
+    // With Direct2D 1.0, the finished mask of the content of a masked layer.
+    mask: Option<Dib>,
+}
+
+impl Offscreen {
+    // The finished bitmap of Direct2D 1.1.
+    fn bitmap(&self) -> Option<ComPtr<ID2D1Bitmap>> {
+        match &self.native {
+            Native::Bitmap(native) => unsafe { native.GetBitmap() }.ok(),
+            Native::Pixels { .. } => None,
+        }
+    }
+
+    // The device rectangle of the offscreen in pixels of the canvas.
+    const fn rect(&self) -> Rect {
+        [
+            self.origin[0],
+            self.origin[1],
+            self.size.width as i32,
+            self.size.height as i32,
+        ]
+    }
 }
 
 // An open canvas layer: a pushed Direct2D layer, which can be inside a composited offscreen,
@@ -174,8 +219,10 @@ enum Layer {
 
 pub(crate) struct Context {
     target: ComPtr<ID2D1RenderTarget>,
-    // The Direct2D 1.1 interface of the target, which the backend requires.
-    context: ComPtr<ID2D1DeviceContext>,
+    // The Direct2D 1.1 interface of the target, `None` with Direct2D 1.0.
+    context: Option<ComPtr<ID2D1DeviceContext>>,
+    // With Direct2D 1.0, the pixels of the GDI bitmap that the target draws into.
+    pixels: *mut u8,
     // The id of the draw target, whose compatible offscreen targets share its resources.
     target_id: u64,
     brush: ComPtr<ID2D1SolidColorBrush>,
@@ -194,16 +241,19 @@ pub(crate) struct Context {
 
 impl Context {
     /// The native target must dereference to its ID2D1RenderTarget base at the same address.
+    /// With Direct2D 1.0 it draws into the GDI bitmap of `pixels`, which outlives the context.
     pub(super) unsafe fn new<T: Deref<Target = ID2D1RenderTarget>>(
         target: &DrawTarget<T>,
         resources: Rc<Resources>,
+        pixels: *mut u8,
     ) -> Self {
         // SAFETY: The caller guarantees that T has this base interface.
         let native = unsafe { target.native.upcast() };
         unsafe { native.SetTransform(&D2D_MATRIX_3X2_F::identity()) };
         let pixel_scale = unsafe { native.GetDpi() }.0 / 96.0;
         Self {
-            context: device_context(&native),
+            context: device_context(&native, &resources),
+            pixels,
             target: native,
             target_id: target.id,
             brush: target.brush.clone(),
@@ -238,16 +288,12 @@ impl Context {
 
     fn pop_clip(&mut self) -> Option<Clip> {
         let clip = self.clips.pop()?;
-        if matches!(clip, Clip::Rect(_)) {
-            unsafe { self.target.PopAxisAlignedClip() };
-        } else {
-            unsafe { self.target.PopLayer() };
-        }
+        unsafe { pop_clip(&self.target, &clip) };
         Some(clip)
     }
 
     pub(crate) fn begin_layer(&mut self, s: &CanvasState) {
-        self.begin_offscreen(s.alpha, s.composite, false);
+        self.begin_offscreen(s.alpha, s.composite, None);
         self.layers.push(Layer::Composited);
     }
 
@@ -294,22 +340,38 @@ impl Context {
         // Other operations composite the masked layer as a whole.
         let composited = s.composite != CompositeOperation::SourceOver;
         let alpha = if composited {
-            self.begin_offscreen(s.alpha, s.composite, false);
+            self.begin_offscreen(s.alpha, s.composite, None);
             1.0
         } else {
             s.alpha
         };
         // Outside the clip the mask hides nothing that would show, so it only covers the clip.
-        self.begin_offscreen(alpha, CompositeOperation::SourceOver, true);
+        self.begin_offscreen(alpha, CompositeOperation::SourceOver, Some(UNBOUNDED));
         self.layers.push(Layer::Group { composited });
     }
 
     pub(crate) fn end_mask(&mut self) {
-        let (offscreen, bitmap) = self.finish_offscreen();
-        let brush = bitmap.and_then(|bitmap| {
+        let mask = self.finish_offscreen();
+        if self.context.is_none() {
+            // The content draws over the area of the mask, which it composites through.
+            self.transform = mask.transform;
+            self.open_offscreen(
+                mask.alpha,
+                CompositeOperation::SourceOver,
+                mask.origin,
+                mask.size,
+            );
+            if let (Some(content), Native::Pixels { dib, .. }) =
+                (self.offscreens.last_mut(), mask.native)
+            {
+                content.mask = Some(dib);
+            }
+            return;
+        }
+        let brush = mask.bitmap().and_then(|bitmap| {
             unsafe { self.target.CreateBitmapBrush(bitmap.as_ptr(), None) }.ok()
         });
-        self.push_group(&offscreen, brush);
+        self.push_group(&mask, brush);
     }
 
     pub(crate) fn end_layer(&mut self) {
@@ -317,11 +379,15 @@ impl Context {
             return;
         };
         if let Layer::Group { composited } = layer {
-            while let Some(clip) = self.pop_clip() {
-                if let Clip::Group { transform, .. } = clip {
-                    self.transform = transform;
-                    self.apply_transform();
-                    break;
+            if self.context.is_none() {
+                self.end_pixels(None);
+            } else {
+                while let Some(clip) = self.pop_clip() {
+                    if let Clip::Group { transform, .. } = clip {
+                        self.transform = transform;
+                        self.apply_transform();
+                        break;
+                    }
                 }
             }
             if !composited {
@@ -332,21 +398,29 @@ impl Context {
     }
 
     // Redirects drawing into a bitmap like the target, which starts without clips. A bitmap
-    // that is `bounded` only covers the rectangle clips, in whole device pixels.
-    fn begin_offscreen(&mut self, alpha: f32, operation: CompositeOperation, bounded: bool) {
+    // that is `bounded` only covers the rectangle clips and the device rectangle of the
+    // bounds, in whole device pixels.
+    fn begin_offscreen(
+        &mut self,
+        alpha: f32,
+        operation: CompositeOperation,
+        bounded: Option<D2D_RECT_F>,
+    ) {
         let mut size = unsafe { self.target.GetPixelSize() };
         let mut origin = self.origin;
-        if bounded {
+        if let Some(bounds) = bounded {
             let scale = self.pixel_scale;
             let (width, height) = (size.width as f32, size.height as f32);
             let [mut left, mut top, mut right, mut bottom] = [0.0, 0.0, width, height];
-            for clip in &self.clips {
-                if let Clip::Rect(clip) = clip {
-                    left = f32::max(left, clip.left * scale - self.origin[0] as f32);
-                    top = f32::max(top, clip.top * scale - self.origin[1] as f32);
-                    right = f32::min(right, clip.right * scale - self.origin[0] as f32);
-                    bottom = f32::min(bottom, clip.bottom * scale - self.origin[1] as f32);
-                }
+            let clips = self.clips.iter().filter_map(|clip| match clip {
+                Clip::Rect(clip) => Some(clip),
+                _ => None,
+            });
+            for clip in clips.chain([&bounds]) {
+                left = f32::max(left, clip.left * scale - self.origin[0] as f32);
+                top = f32::max(top, clip.top * scale - self.origin[1] as f32);
+                right = f32::min(right, clip.right * scale - self.origin[0] as f32);
+                bottom = f32::min(bottom, clip.bottom * scale - self.origin[1] as f32);
             }
             let (left, top) = (
                 left.floor().clamp(0.0, width),
@@ -359,68 +433,224 @@ impl Context {
                 height: ((bottom - top).max(0.0) as u32).max(1),
             };
         }
-        let native = unsafe { self.target.CreateCompatibleRenderTarget(Some(&size)) }
-            .expect("Direct2D offscreen target");
-        let brush = unsafe { native.CreateSolidColorBrush(&D2D1_COLOR_F::default(), null()) }
-            .expect("Direct2D offscreen brush");
-        unsafe {
-            native.BeginDraw();
-            native.Clear(&D2D1_COLOR_F::default());
-        }
-        // SAFETY: ID2D1BitmapRenderTarget begins with ID2D1RenderTarget.
-        let outer = std::mem::replace(&mut self.target, unsafe { native.upcast() });
-        let outer_context = std::mem::replace(&mut self.context, device_context(&self.target));
+        self.open_offscreen(alpha, operation, origin, size);
+    }
+
+    // Redirects drawing into a transparent bitmap over a device rectangle, in pixels of the
+    // canvas. With Direct2D 1.0 it is a GDI bitmap, whose software target shares the
+    // resources of the target.
+    fn open_offscreen(
+        &mut self,
+        alpha: f32,
+        operation: CompositeOperation,
+        origin: [i32; 2],
+        size: D2D_SIZE_U,
+    ) {
+        let (native, target, brush, pixels) = if self.context.is_some() {
+            let native = unsafe { self.target.CreateCompatibleRenderTarget(Some(&size)) }
+                .expect("Direct2D offscreen target");
+            let brush = unsafe { native.CreateSolidColorBrush(&D2D1_COLOR_F::default(), null()) }
+                .expect("Direct2D offscreen brush");
+            unsafe {
+                native.BeginDraw();
+                native.Clear(&D2D1_COLOR_F::default());
+            }
+            // SAFETY: ID2D1BitmapRenderTarget begins with ID2D1RenderTarget.
+            let target = unsafe { native.upcast() };
+            (Native::Bitmap(native), target, brush, null_mut())
+        } else {
+            let dib = Dib::new(size.width, size.height).expect("Direct2D 1.0 offscreen bitmap");
+            let layer = bitmap_target(&self.resources, &dib).expect("Direct2D 1.0 offscreen");
+            let (dpi, _) = unsafe { self.target.GetDpi() };
+            unsafe {
+                layer.native.SetDpi(dpi, dpi);
+                layer.native.BeginDraw();
+            }
+            // SAFETY: ID2D1DCRenderTarget begins with ID2D1RenderTarget.
+            let target = unsafe { layer.native.upcast() };
+            let (brush, pixels) = (layer.brush.clone(), dib.as_mut_ptr());
+            (
+                Native::Pixels {
+                    _target: layer,
+                    dib,
+                },
+                target,
+                brush,
+                pixels,
+            )
+        };
+        let outer = std::mem::replace(&mut self.target, target);
+        let outer_context = std::mem::replace(
+            &mut self.context,
+            device_context(&self.target, &self.resources),
+        );
         let outer_brush = std::mem::replace(&mut self.brush, brush);
         let outer_clips = std::mem::take(&mut self.clips);
         let outer_origin = std::mem::replace(&mut self.origin, origin);
+        let outer_pixels = std::mem::replace(&mut self.pixels, pixels);
         self.offscreens.push(Offscreen {
             outer,
             outer_context,
             outer_brush,
             outer_clips,
             outer_origin,
+            outer_pixels,
             native,
             origin,
             size,
             alpha,
             transform: self.transform,
             operation,
+            mask: None,
         });
         self.apply_transform();
     }
 
-    // Returns drawing to the target of before the offscreen, with the offscreen bitmap.
-    fn finish_offscreen(&mut self) -> (Offscreen, Option<ComPtr<ID2D1Bitmap>>) {
+    // Returns drawing to the target of before the offscreen, with the finished offscreen.
+    fn finish_offscreen(&mut self) -> Offscreen {
         self.pop_clips(0);
-        let offscreen = self.offscreens.pop().expect("open offscreen");
-        let bitmap = unsafe {
-            let _ = offscreen.native.EndDraw(null_mut(), null_mut());
-            offscreen.native.GetBitmap()
-        };
+        let mut offscreen = self.offscreens.pop().expect("open offscreen");
+        unsafe {
+            let _ = self.target.EndDraw(null_mut(), null_mut());
+        }
         self.target = offscreen.outer.clone();
-        self.context = offscreen.outer_context.clone();
+        self.context = offscreen.outer_context.take();
         self.brush = offscreen.outer_brush.clone();
         self.origin = offscreen.outer_origin;
-        let mut offscreen = offscreen;
+        self.pixels = offscreen.outer_pixels;
         self.clips = std::mem::take(&mut offscreen.outer_clips);
-        (offscreen, bitmap.ok())
+        offscreen
     }
 
     fn end_composited(&mut self) {
-        let (offscreen, bitmap) = self.finish_offscreen();
+        if self.context.is_none() {
+            self.end_pixels(None);
+            return;
+        }
+        let offscreen = self.finish_offscreen();
         // Only masks are smaller than their target, so the bitmap lines up with it.
         debug_assert_eq!(offscreen.origin, self.origin);
-        if let Some(bitmap) = bitmap {
+        if let Some(bitmap) = offscreen.bitmap() {
             self.composite(&bitmap, offscreen.alpha, offscreen.operation);
         }
         self.transform = offscreen.transform;
         self.apply_transform();
     }
 
+    // Composites the finished offscreen of Direct2D 1.0 in software and restores the
+    // transform of its start.
+    fn end_pixels(&mut self, bounds: Option<&ComPtr<ID2D1PathGeometry>>) {
+        let offscreen = self.finish_offscreen();
+        self.transform = offscreen.transform;
+        self.composite_pixels(&offscreen, bounds);
+        self.apply_transform();
+    }
+
+    // Composites an offscreen of Direct2D 1.0 onto the target, through its mask, the clips
+    // and the device-space shape of `bounds`.
+    fn composite_pixels(&self, offscreen: &Offscreen, bounds: Option<&ComPtr<ID2D1PathGeometry>>) {
+        let Native::Pixels { dib: source, .. } = &offscreen.native else {
+            return;
+        };
+        let area = offscreen.rect();
+        let coverage = if bounds.is_some() || !self.clips.is_empty() {
+            let Some(coverage) = self.coverage(area, bounds) else {
+                return;
+            };
+            Some(coverage)
+        } else {
+            None
+        };
+        let size = unsafe { self.target.GetPixelSize() };
+        let rect = [
+            self.origin[0],
+            self.origin[1],
+            size.width as i32,
+            size.height as i32,
+        ];
+        let plane = |dib| Plane {
+            pixels: Dib::pixels(dib),
+            rect: area,
+        };
+        // Direct2D writes the drawing so far into the bitmap when it ends drawing, which
+        // needs every clip popped, and reads the bitmap back when it begins again.
+        unsafe {
+            for clip in self.clips.iter().rev() {
+                pop_clip(&self.target, clip);
+            }
+            let _ = self.target.EndDraw(null_mut(), null_mut());
+            GdiFlush();
+            let length = size.width as usize * size.height as usize * 4;
+            composite(
+                offscreen.operation,
+                Target {
+                    pixels: std::slice::from_raw_parts_mut(self.pixels, length),
+                    rect,
+                },
+                plane(source),
+                offscreen.alpha,
+                offscreen.mask.as_ref().map(plane),
+                coverage.as_ref().map(plane),
+                area,
+            );
+            self.target.BeginDraw();
+            self.target.SetTransform(&self.place([0, 0]));
+            for clip in &self.clips {
+                push_clip(&self.target, clip);
+            }
+        }
+    }
+
+    // The coverage of the clips and the device-space shape of `bounds` over a device
+    // rectangle, drawn with Direct2D 1.0 into a GDI bitmap.
+    fn coverage(&self, area: Rect, bounds: Option<&ComPtr<ID2D1PathGeometry>>) -> Option<Dib> {
+        let dib = Dib::new(area[2] as u32, area[3] as u32)?;
+        let layer = bitmap_target(&self.resources, &dib).ok()?;
+        let scale = self.pixel_scale;
+        // Device space of the canvas onto the bitmap at the top left of the area.
+        let device = D2D_MATRIX_3X2_F {
+            dx: -area[0] as f32 / scale,
+            dy: -area[1] as f32 / scale,
+            ..D2D_MATRIX_3X2_F::identity()
+        };
+        unsafe {
+            let (dpi, _) = self.target.GetDpi();
+            layer.native.SetDpi(dpi, dpi);
+            layer.native.BeginDraw();
+            layer.native.SetTransform(&device);
+            for clip in &self.clips {
+                push_clip(&layer.native, clip);
+            }
+            layer
+                .brush
+                .SetColor(&color_f(Color::rgb(255, 255, 255), 1.0));
+            // SAFETY: ID2D1SolidColorBrush begins with ID2D1Brush.
+            let brush: ComPtr<ID2D1Brush> = layer.brush.upcast();
+            match bounds {
+                Some(bounds) => {
+                    layer
+                        .native
+                        .FillGeometry(bounds.as_ptr(), brush.as_ptr(), null_mut())
+                }
+                None => {
+                    let [x, y, w, h] = area.map(|value| value as f32 / scale);
+                    layer
+                        .native
+                        .FillRectangle(&rect(x, y, w, h), brush.as_ptr());
+                }
+            }
+            for clip in self.clips.iter().rev() {
+                pop_clip(&layer.native, clip);
+            }
+            layer.native.EndDraw(null_mut(), null_mut()).ok()?;
+        }
+        Some(dib)
+    }
+
     // Composites a bitmap of the whole target onto it, through Direct2D 1.1 effects.
     fn composite(&self, bitmap: &ComPtr<ID2D1Bitmap>, alpha: f32, operation: CompositeOperation) {
         unsafe { self.target.SetTransform(&D2D_MATRIX_3X2_F::identity()) };
-        let context = &self.context;
+        let context = self.device();
         let mut image: *mut c_void = bitmap.as_ptr().cast();
         let opacity = (alpha < 1.0)
             .then(|| unsafe { context.CreateEffect(&CLSID_D2D1_OPACITY) }.ok())
@@ -513,6 +743,30 @@ impl Context {
         bounds: impl FnOnce(&Self) -> Option<ComPtr<ID2D1PathGeometry>>,
         draw: impl FnOnce(&Self, &CanvasState),
     ) {
+        if self.context.is_none() {
+            if state.composite == CompositeOperation::SourceOver {
+                draw(self, state);
+                return;
+            }
+            // Direct2D 1.0 only draws source over, so other operations composite a layer of
+            // the drawing in software.
+            let Some(bounds) = bounds(self) else {
+                return;
+            };
+            let Ok(rect) = (unsafe { bounds.GetBounds() }) else {
+                return;
+            };
+            self.begin_offscreen(1.0, state.composite, Some(rect));
+            draw(
+                self,
+                &CanvasState {
+                    composite: CompositeOperation::SourceOver,
+                    ..state.clone()
+                },
+            );
+            self.end_pixels(Some(&bounds));
+            return;
+        }
         let blend = match state.composite {
             CompositeOperation::SourceOver => Some(D2D1_PRIMITIVE_BLEND_SOURCE_OVER),
             CompositeOperation::Copy => Some(D2D1_PRIMITIVE_BLEND_COPY),
@@ -522,12 +776,12 @@ impl Context {
         if let Some(blend) = blend {
             let blended = blend != D2D1_PRIMITIVE_BLEND_SOURCE_OVER;
             if blended {
-                unsafe { self.context.SetPrimitiveBlend(blend) };
+                unsafe { self.device().SetPrimitiveBlend(blend) };
             }
             draw(self, state);
             if blended {
                 unsafe {
-                    self.context
+                    self.device()
                         .SetPrimitiveBlend(D2D1_PRIMITIVE_BLEND_SOURCE_OVER)
                 };
             }
@@ -543,7 +797,7 @@ impl Context {
             let Some(backdrop) = (unsafe { self.snapshot() }) else {
                 return;
             };
-            self.begin_offscreen(1.0, CompositeOperation::SourceOver, false);
+            self.begin_offscreen(1.0, CompositeOperation::SourceOver, None);
             unsafe {
                 self.target.SetTransform(&D2D_MATRIX_3X2_F::identity());
                 self.target.DrawBitmap(
@@ -551,11 +805,12 @@ impl Context {
                     null(),
                     1.0,
                     D2D1_BITMAP_INTERPOLATION_MODE_LINEAR,
+                    null(),
                 );
             }
             self.apply_transform();
         }
-        self.begin_offscreen(1.0, state.composite, false);
+        self.begin_offscreen(1.0, state.composite, None);
         draw(
             self,
             &CanvasState {
@@ -565,8 +820,8 @@ impl Context {
         );
         self.end_composited();
         if bounded {
-            let (offscreen, bitmap) = self.finish_offscreen();
-            let bitmap = bitmap.expect("Direct2D composite bitmap");
+            let offscreen = self.finish_offscreen();
+            let bitmap = offscreen.bitmap().expect("Direct2D composite bitmap");
             // The bounds are in device space, the bitmap starts at the top left of the target.
             let origin = D2D_MATRIX_3X2_F {
                 dx: self.origin[0] as f32 / self.pixel_scale,
@@ -577,10 +832,10 @@ impl Context {
                 .expect("Direct2D composite brush");
             unsafe {
                 self.target.SetTransform(&self.place([0, 0]));
-                self.context.SetPrimitiveBlend(D2D1_PRIMITIVE_BLEND_COPY);
+                self.device().SetPrimitiveBlend(D2D1_PRIMITIVE_BLEND_COPY);
                 self.target
                     .FillGeometry(bounds.as_ptr(), brush.as_ptr(), null_mut());
-                self.context
+                self.device()
                     .SetPrimitiveBlend(D2D1_PRIMITIVE_BLEND_SOURCE_OVER);
             }
             self.transform = offscreen.transform;
@@ -620,14 +875,26 @@ impl Context {
     pub(crate) fn clear_rect(&mut self, x: f32, y: f32, w: f32, h: f32) {
         let rect = rect(x, y, w, h);
         // An axis-aligned clip is the transformed bounding box, so rotated or skewed
-        // rects instead copy a transparent fill through the Direct2D 1.1 interface.
+        // rects instead copy a transparent fill.
         let [a, b, c, d, _, _] = self.transform.0;
         if !((b == 0.0 && c == 0.0) || (a == 0.0 && d == 0.0)) {
+            if self.context.is_none() {
+                let state = CanvasState {
+                    composite: CompositeOperation::Copy,
+                    ..CanvasState::default()
+                };
+                self.draw_with(
+                    &state,
+                    |this| Some(this.rect_geometry(x, y, w, h)),
+                    |_, _| {},
+                );
+                return;
+            }
             let brush = self.color_brush(Color::rgba(0, 0, 0, 0), 1.0);
             unsafe {
-                self.context.SetPrimitiveBlend(D2D1_PRIMITIVE_BLEND_COPY);
+                self.device().SetPrimitiveBlend(D2D1_PRIMITIVE_BLEND_COPY);
                 self.target.FillRectangle(&rect, brush.as_ptr());
-                self.context
+                self.device()
                     .SetPrimitiveBlend(D2D1_PRIMITIVE_BLEND_SOURCE_OVER);
             }
             return;
@@ -808,18 +1075,33 @@ impl Context {
                 else {
                     return;
                 };
+                let smooth = state.image_smoothing;
                 unsafe {
-                    this.context.DrawBitmap(
-                        bitmap.as_ptr(),
-                        &rect,
-                        state.alpha,
-                        if state.image_smoothing {
-                            D2D1_INTERPOLATION_MODE_HIGH_QUALITY_CUBIC
-                        } else {
-                            D2D1_INTERPOLATION_MODE_NEAREST_NEIGHBOR
-                        },
-                        &source,
-                    );
+                    match &this.context {
+                        Some(context) => context.DrawBitmap(
+                            bitmap.as_ptr(),
+                            &rect,
+                            state.alpha,
+                            if smooth {
+                                D2D1_INTERPOLATION_MODE_HIGH_QUALITY_CUBIC
+                            } else {
+                                D2D1_INTERPOLATION_MODE_NEAREST_NEIGHBOR
+                            },
+                            &source,
+                        ),
+                        // Direct2D 1.0 has no cubic interpolation.
+                        None => this.target.DrawBitmap(
+                            bitmap.as_ptr(),
+                            &rect,
+                            state.alpha,
+                            if smooth {
+                                D2D1_BITMAP_INTERPOLATION_MODE_LINEAR
+                            } else {
+                                D2D1_BITMAP_INTERPOLATION_MODE_NEAREST_NEIGHBOR
+                            },
+                            &source,
+                        ),
+                    }
                 }
             },
         );
@@ -827,25 +1109,15 @@ impl Context {
 
     pub(crate) fn clip(&mut self, path: &Path, rule: FillRule) {
         unsafe { self.target.SetTransform(&self.place([0, 0])) };
-        if let Some(rect) = device_rect(path, self.transform) {
-            unsafe {
-                self.target
-                    .PushAxisAlignedClip(&rect, D2D1_ANTIALIAS_MODE_PER_PRIMITIVE)
-            };
-            self.clips.push(Clip::Rect(rect));
-        } else {
-            let geometry = self.user_geometry(path, rule);
-            let params = D2D1_LAYER_PARAMETERS {
-                contentBounds: rect(-1.0e10, -1.0e10, 2.0e10, 2.0e10),
-                geometricMask: geometry.as_ptr(),
-                maskAntialiasMode: D2D1_ANTIALIAS_MODE_PER_PRIMITIVE,
-                maskTransform: matrix(self.transform),
-                opacity: 1.0,
-                ..Default::default()
-            };
-            unsafe { self.target.PushLayer(&params, null_mut()) };
-            self.clips.push(Clip::Layer);
-        }
+        let clip = match device_rect(path, self.transform) {
+            Some(rect) => Clip::Rect(rect),
+            None => Clip::Layer {
+                geometry: self.user_geometry(path, rule),
+                transform: matrix(self.transform),
+            },
+        };
+        unsafe { push_clip(&self.target, &clip) };
+        self.clips.push(clip);
         self.apply_transform();
     }
 
@@ -1173,9 +1445,56 @@ impl Context {
         format
     }
 }
+impl Context {
+    // The Direct2D 1.1 interface, which only drawing without the Direct2D 1.0 fallbacks uses.
+    const fn device(&self) -> &ComPtr<ID2D1DeviceContext> {
+        self.context.as_ref().expect("Direct2D 1.1 device context")
+    }
+}
+
 impl Drop for Context {
     fn drop(&mut self) {
         self.pop_clips(0);
+    }
+}
+
+// A device rectangle around everything that is drawn.
+const UNBOUNDED: D2D_RECT_F = D2D_RECT_F {
+    left: -1.0e10,
+    top: -1.0e10,
+    right: 1.0e10,
+    bottom: 1.0e10,
+};
+
+// Pushes a rectangle or path clip in device space, which the transform of the target maps.
+unsafe fn push_clip(target: &ID2D1RenderTarget, clip: &Clip) {
+    match clip {
+        Clip::Rect(rect) => unsafe {
+            target.PushAxisAlignedClip(rect, D2D1_ANTIALIAS_MODE_PER_PRIMITIVE)
+        },
+        Clip::Layer {
+            geometry,
+            transform,
+        } => {
+            let params = D2D1_LAYER_PARAMETERS {
+                contentBounds: UNBOUNDED,
+                geometricMask: geometry.as_ptr(),
+                maskAntialiasMode: D2D1_ANTIALIAS_MODE_PER_PRIMITIVE,
+                maskTransform: *transform,
+                opacity: 1.0,
+                ..Default::default()
+            };
+            unsafe { target.PushLayer(&params, null_mut()) };
+        }
+        Clip::Group { .. } => unreachable!("canvas layers are not clips"),
+    }
+}
+
+unsafe fn pop_clip(target: &ID2D1RenderTarget, clip: &Clip) {
+    if matches!(clip, Clip::Rect(_)) {
+        unsafe { target.PopAxisAlignedClip() };
+    } else {
+        unsafe { target.PopLayer() };
     }
 }
 fn color_f(color: Color, alpha: f32) -> D2D1_COLOR_F {
@@ -1241,11 +1560,16 @@ impl ImageCache {
     }
 }
 
-// The Direct2D 1.1 interface of a render target, which the backend requires.
-fn device_context(target: &ComPtr<ID2D1RenderTarget>) -> ComPtr<ID2D1DeviceContext> {
-    target
-        .query::<ID2D1DeviceContext>()
-        .expect("Direct2D 1.1 device context")
+// The Direct2D 1.1 interface of a render target, `None` with Direct2D 1.0.
+fn device_context(
+    target: &ComPtr<ID2D1RenderTarget>,
+    resources: &Resources,
+) -> Option<ComPtr<ID2D1DeviceContext>> {
+    (!resources.legacy).then(|| {
+        target
+            .query::<ID2D1DeviceContext>()
+            .expect("Direct2D 1.1 device context")
+    })
 }
 
 const fn matrix(Transform([a, b, c, d, e, f]): Transform) -> D2D_MATRIX_3X2_F {

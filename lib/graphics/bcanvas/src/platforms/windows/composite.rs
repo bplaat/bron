@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: MIT
  */
 
-//! Composite operations in software, which GDI+ lacks apart from source over and copy.
+//! Composite operations in software, which GDI+ and Direct2D 1.0 lack apart from source over.
 //! Pixels are premultiplied BGRA.
 
 use crate::CompositeOperation;

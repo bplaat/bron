@@ -5,8 +5,10 @@
  */
 
 //! Windows drawing with Direct2D 1.1. The normal Windows targets need Windows 10, which has it.
-//! The `winxp` and `win7` targets draw with GDI+ where it is not available. The
-//! tests have GDI+ on every Windows and draw with it when `BCANVAS_TEST_GDI` is set.
+//! The `winxp` and `win7` targets also draw with Direct2D 1.0 on Windows Vista and Windows 7
+//! without the platform update, which composites in software what 1.1 adds, and with GDI+
+//! where Direct2D is not available. The tests draw with GDI+ when `BCANVAS_TEST_GDI` is set and
+//! with Direct2D 1.0 when `BCANVAS_TEST_D2D10` is set.
 
 pub(crate) use self::context::PlatformCanvasContext;
 pub(crate) use self::hwnd::PlatformHwndCanvas;
@@ -15,6 +17,7 @@ pub(crate) use self::offscreen::PlatformOffscreenCanvas;
 #[cfg(feature = "window")]
 pub(crate) use self::window::PlatformCanvas;
 
+mod composite;
 mod context;
 mod dib;
 mod direct2d;

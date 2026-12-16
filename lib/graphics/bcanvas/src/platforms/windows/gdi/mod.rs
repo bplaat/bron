@@ -11,7 +11,6 @@
 pub(crate) use self::context::Context;
 pub(crate) use self::target::{OffscreenTarget, WindowTarget};
 
-mod composite;
 mod context;
 mod gradient;
 mod headers;

@@ -7,18 +7,55 @@
 use std::ptr::null_mut;
 use std::rc::Rc;
 
+use windows_core::raw::ComPtr;
+
 use super::context::{Context, DrawTarget, Resources};
 use super::headers::*;
 use crate::platforms::windows::dib::Dib;
 use crate::platforms::windows::headers::*;
 
-/// A Direct2D render target for the client area of a window, kept sized to it.
+/// A software Direct2D render target bound to the device context of a bitmap, which cannot
+/// lose its device, so drawing never fails.
+pub(super) fn bitmap_target(
+    resources: &Resources,
+    dib: &Dib,
+) -> Result<DrawTarget<ID2D1DCRenderTarget>, i32> {
+    unsafe {
+        let target = resources
+            .factory
+            .CreateDCRenderTarget(&D2D1_RENDER_TARGET_PROPERTIES {
+                target_type: D2D1_RENDER_TARGET_TYPE_SOFTWARE,
+                pixelFormat: D2D1_PIXEL_FORMAT {
+                    format: DXGI_FORMAT_B8G8R8A8_UNORM,
+                    alphaMode: D2D1_ALPHA_MODE_PREMULTIPLIED,
+                },
+                dpiX: 96.0,
+                dpiY: 96.0,
+                ..Default::default()
+            })?;
+        target.BindDC(
+            dib.dc,
+            &RECT {
+                left: 0,
+                top: 0,
+                right: dib.width as i32,
+                bottom: dib.height as i32,
+            },
+        )?;
+        DrawTarget::new(target)
+    }
+}
+
+/// A Direct2D render target for the client area of a window, kept sized to it. Direct2D 1.0
+/// draws into a back buffer instead, which is copied to the window after each frame.
 pub(crate) struct WindowTarget {
     resources: Rc<Resources>,
     target: Option<DrawTarget<ID2D1HwndRenderTarget>>,
+    // Dropped before the bitmap it draws into.
+    back: Option<(DrawTarget<ID2D1DCRenderTarget>, Dib)>,
     size: (u32, u32),
     dpi: u32,
-    drawing: Option<DrawTarget<ID2D1HwndRenderTarget>>,
+    drawing: Option<ComPtr<ID2D1RenderTarget>>,
 }
 
 impl WindowTarget {
@@ -26,10 +63,27 @@ impl WindowTarget {
         Self {
             resources: Resources::new(),
             target: None,
+            back: None,
             size: (0, 0),
             dpi: 0,
             drawing: None,
         }
+    }
+
+    /// The back buffer of Direct2D 1.0 sized to the client area, which keeps the previous
+    /// frame like a swap chain that is not cleared.
+    fn back(&mut self, width: u32, height: u32) -> Option<&(DrawTarget<ID2D1DCRenderTarget>, Dib)> {
+        if self
+            .back
+            .as_ref()
+            .is_none_or(|(_, dib)| (dib.width, dib.height) != (width, height))
+        {
+            self.back = None;
+            let dib = Dib::new(width, height)?;
+            let target = bitmap_target(&self.resources, &dib).ok()?;
+            self.back = Some((target, dib));
+        }
+        self.back.as_ref()
     }
 
     /// The cached render target resized to the client area, or a new one.
@@ -89,25 +143,45 @@ impl WindowTarget {
         height: u32,
         scale: f32,
     ) -> Option<Context> {
-        let target = self.get(hwnd, width, height, scale * 96.0)?;
+        let dpi = scale * 96.0;
+        let resources = self.resources.clone();
+        if resources.legacy {
+            let (target, dib) = self.back(width, height)?;
+            // SAFETY: ID2D1DCRenderTarget begins with ID2D1RenderTarget.
+            let native = unsafe { target.native.upcast() };
+            let context = unsafe {
+                target.native.SetDpi(dpi, dpi);
+                target.native.BeginDraw();
+                // SAFETY: The back buffer outlives the context, which is dropped before `end`.
+                Context::new(target, resources, dib.as_mut_ptr())
+            };
+            self.drawing = Some(native);
+            return Some(context);
+        }
+        let target = self.get(hwnd, width, height, dpi)?;
         unsafe { target.native.BeginDraw() };
         // SAFETY: ID2D1HwndRenderTarget begins with ID2D1RenderTarget.
-        let context = unsafe { Context::new(&target, self.resources.clone()) };
-        self.drawing = Some(target);
+        let context = unsafe { Context::new(&target, resources, null_mut()) };
+        self.drawing = Some(unsafe { target.native.upcast() });
         Some(context)
     }
 
     /// Present the frame after its context is dropped, false when the target was lost.
-    pub(crate) fn end(&mut self, _hwnd: HWND) -> bool {
+    pub(crate) fn end(&mut self, hwnd: HWND) -> bool {
         let Some(target) = self.drawing.take() else {
             return true;
         };
-        unsafe { target.native.EndDraw(null_mut(), null_mut()) }.is_ok()
+        let drawn = unsafe { target.EndDraw(null_mut(), null_mut()) }.is_ok();
+        match &self.back {
+            Some((_, dib)) if self.resources.legacy => drawn && dib.present(hwnd),
+            _ => drawn,
+        }
     }
 
     /// Forget a lost render target, the next frame creates a new one.
     pub(crate) fn lose(&mut self) {
         self.target = None;
+        self.back = None;
         self.drawing = None;
         self.size = (0, 0);
         self.dpi = 0;
@@ -118,41 +192,17 @@ impl WindowTarget {
 pub(crate) struct OffscreenTarget {
     target: DrawTarget<ID2D1DCRenderTarget>,
     resources: Rc<Resources>,
+    pixels: *mut u8,
 }
 
 impl OffscreenTarget {
+    /// The bitmap must outlive the target.
     pub(crate) fn new(dib: &Dib) -> Self {
         let resources = Resources::new();
-        unsafe {
-            // Software rendering cannot lose its device, so drawing never fails.
-            let target = resources
-                .factory
-                .CreateDCRenderTarget(&D2D1_RENDER_TARGET_PROPERTIES {
-                    target_type: D2D1_RENDER_TARGET_TYPE_SOFTWARE,
-                    pixelFormat: D2D1_PIXEL_FORMAT {
-                        format: DXGI_FORMAT_B8G8R8A8_UNORM,
-                        alphaMode: D2D1_ALPHA_MODE_PREMULTIPLIED,
-                    },
-                    dpiX: 96.0,
-                    dpiY: 96.0,
-                    ..Default::default()
-                })
-                .expect("Direct2D bitmap target");
-            target
-                .BindDC(
-                    dib.dc,
-                    &RECT {
-                        left: 0,
-                        top: 0,
-                        right: dib.width as i32,
-                        bottom: dib.height as i32,
-                    },
-                )
-                .expect("Bind Direct2D bitmap target");
-            Self {
-                target: DrawTarget::new(target).expect("Direct2D brush"),
-                resources,
-            }
+        Self {
+            target: bitmap_target(&resources, dib).expect("Direct2D bitmap target"),
+            resources,
+            pixels: dib.as_mut_ptr(),
         }
     }
 
@@ -162,7 +212,7 @@ impl OffscreenTarget {
             self.target.native.BeginDraw();
         }
         // SAFETY: ID2D1DCRenderTarget begins with ID2D1RenderTarget.
-        unsafe { Context::new(&self.target, self.resources.clone()) }
+        unsafe { Context::new(&self.target, self.resources.clone(), self.pixels) }
     }
 
     pub(crate) fn end(&mut self) {

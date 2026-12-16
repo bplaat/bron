@@ -65,9 +65,32 @@ impl Dib {
         self.width as usize * self.height as usize * 4
     }
 
-    #[cfg(any(target_vendor = "winxp", target_vendor = "win7", test))]
     pub(crate) const fn as_mut_ptr(&self) -> *mut u8 {
         self.storage.as_ptr()
+    }
+
+    /// Copy the pixels to the client area of a window, false when GDI cannot.
+    pub(crate) fn present(&self, hwnd: HWND) -> bool {
+        unsafe {
+            GdiFlush();
+            let dc = GetDC(hwnd);
+            if dc.is_null() {
+                return false;
+            }
+            let copied = BitBlt(
+                dc,
+                0,
+                0,
+                self.width as i32,
+                self.height as i32,
+                self.dc,
+                0,
+                0,
+                SRCCOPY,
+            );
+            ReleaseDC(hwnd, dc);
+            copied != FALSE
+        }
     }
 
     /// The pixels, after batched GDI drawing has finished.
