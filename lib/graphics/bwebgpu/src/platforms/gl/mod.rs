@@ -84,6 +84,9 @@ pub(crate) struct Buffer {
 pub(crate) struct Texture {
     data: Rc<Storage>,
     target: u32,
+    // Whether the texture holds BGRA rows and samples them with red and blue swapped.
+    #[cfg(target_os = "android")]
+    swizzled: bool,
 }
 pub(crate) struct Pipeline {
     program: Program,
@@ -207,13 +210,31 @@ impl Context {
             layers,
             desc.mip_level_count as i32,
         )?;
+        let target = if layers > 1 {
+            gl::TEXTURE_2D_ARRAY
+        } else {
+            gl::TEXTURE_2D
+        };
+        // GLES has no BGRA uploads, so an RGBA texture keeps BGRA rows and swaps red and blue
+        // when sampled. Drawing writes RGBA, so render attachments keep RGBA rows.
+        #[cfg(target_os = "android")]
+        let swizzled = matches!(
+            desc.format,
+            TextureFormat::Bgra8Unorm | TextureFormat::Bgra8UnormSrgb
+        ) && !desc.usage.contains(TextureUsages::RENDER_ATTACHMENT);
+        #[cfg(target_os = "android")]
+        if swizzled {
+            let gl = self.driver.current()?;
+            gl.bind_texture(target, Some(&data.id));
+            gl.tex_parameteri(target, gl::TEXTURE_SWIZZLE_R, gl::BLUE as i32);
+            gl.tex_parameteri(target, gl::TEXTURE_SWIZZLE_B, gl::RED as i32);
+            gl.bind_texture(target, None);
+        }
         Ok(Texture {
             data: Rc::new(data),
-            target: if layers > 1 {
-                gl::TEXTURE_2D_ARRAY
-            } else {
-                gl::TEXTURE_2D
-            },
+            target,
+            #[cfg(target_os = "android")]
+            swizzled,
         })
     }
 
@@ -397,19 +418,31 @@ impl Context {
                 mip,
                 origin,
                 size,
-                mut data,
+                data,
             } => {
                 let native = texture.inner.native.fallback();
-                if matches!(
+                let bgra = matches!(
                     texture.inner.format,
                     TextureFormat::Bgra8Unorm | TextureFormat::Bgra8UnormSrgb
-                ) {
-                    for pixel in data.as_chunks_mut::<4>().0 {
-                        pixel.swap(0, 2);
+                );
+                // Desktop GL uploads BGRA rows as they are, GLES into a swizzled texture.
+                // WebGL2 and GLES render attachments only take RGBA rows.
+                #[cfg(not(any(target_family = "wasm", target_os = "android")))]
+                let format = if bgra { gl::BGRA } else { gl::RGBA };
+                #[cfg(any(target_family = "wasm", target_os = "android"))]
+                let (format, data) = {
+                    #[cfg(target_os = "android")]
+                    let bgra = bgra && !native.swizzled;
+                    let mut data = data;
+                    if bgra {
+                        for pixel in data.as_chunks_mut::<4>().0 {
+                            pixel.swap(0, 2);
+                        }
                     }
-                }
+                    (gl::RGBA, data)
+                };
                 gl.bind_texture(native.target, Some(&native.data.id));
-                gl.upload_rgba(native.target, mip as i32, origin, size, &data)?;
+                gl.upload_pixels(native.target, mip as i32, origin, size, format, &data)?;
             }
         }
         Ok(())

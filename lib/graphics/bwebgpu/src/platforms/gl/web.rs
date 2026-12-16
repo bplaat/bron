@@ -193,12 +193,13 @@ impl Context {
         )
         .map_err(|_| Error("WebGL2 storage upload failed".into()))
     }
-    pub(super) fn upload_rgba(
+    pub(super) fn upload_pixels(
         &self,
         target: u32,
         level: i32,
         origin: Origin3d,
         size: Extent3d,
+        format: u32,
         data: &[u8],
     ) -> Result<()> {
         let (x, y, z) = (origin.x as i32, origin.y as i32, origin.z as i32);
@@ -215,7 +216,7 @@ impl Context {
                 y,
                 w,
                 h,
-                gl::RGBA,
+                format,
                 gl::UNSIGNED_BYTE,
                 Some(data),
             )
@@ -229,7 +230,7 @@ impl Context {
                 w,
                 h,
                 layers,
-                gl::RGBA,
+                format,
                 gl::UNSIGNED_BYTE,
                 Some(data),
             )

@@ -34,7 +34,11 @@ const MAJOR_VERSION: u32 = 0x821b;
 const MINOR_VERSION: u32 = 0x821c;
 #[cfg(not(any(target_family = "wasm", target_os = "android")))]
 const NUM_EXTENSIONS: u32 = 0x821d;
+#[cfg(not(any(target_family = "wasm", target_os = "android")))]
+pub(super) const BGRA: u32 = 0x80e1;
 pub(super) const BLEND: u32 = 0x0be2;
+#[cfg(target_os = "android")]
+pub(super) const BLUE: u32 = 0x1905;
 pub(super) const CLAMP_TO_EDGE: u32 = 0x812f;
 pub(super) const COLOR_ATTACHMENT0: u32 = 0x8ce0;
 pub(super) const COLOR_BUFFER_BIT: u32 = 0x4000;
@@ -77,6 +81,8 @@ pub(super) const ONE_MINUS_DST_COLOR: u32 = 0x0307;
 pub(super) const ONE_MINUS_SRC_ALPHA: u32 = 0x0303;
 pub(super) const ONE_MINUS_SRC_COLOR: u32 = 0x0301;
 pub(super) const R32UI: u32 = 0x8236;
+#[cfg(target_os = "android")]
+pub(super) const RED: u32 = 0x1903;
 pub(super) const RED_INTEGER: u32 = 0x8d94;
 pub(super) const REPEAT: u32 = 0x2901;
 pub(super) const RGBA: u32 = 0x1908;
@@ -98,6 +104,10 @@ pub(super) const TEXTURE_MAX_LEVEL: u32 = 0x813d;
 pub(super) const TEXTURE_MAX_LOD: u32 = 0x813b;
 pub(super) const TEXTURE_MIN_FILTER: u32 = 0x2801;
 pub(super) const TEXTURE_MIN_LOD: u32 = 0x813a;
+#[cfg(target_os = "android")]
+pub(super) const TEXTURE_SWIZZLE_B: u32 = 0x8e44;
+#[cfg(target_os = "android")]
+pub(super) const TEXTURE_SWIZZLE_R: u32 = 0x8e42;
 pub(super) const TEXTURE_WRAP_R: u32 = 0x8072;
 pub(super) const TEXTURE_WRAP_S: u32 = 0x2802;
 pub(super) const TEXTURE_WRAP_T: u32 = 0x2803;
@@ -476,12 +486,13 @@ mod ffi {
             Ok(())
         }
 
-        pub(in super::super) fn upload_rgba(
+        pub(in super::super) fn upload_pixels(
             &self,
             target: u32,
             level: i32,
             origin: Origin3d,
             size: Extent3d,
+            format: u32,
             data: &[u8],
         ) -> Result<()> {
             let (x, y, z) = (origin.x as i32, origin.y as i32, origin.z as i32);
@@ -500,7 +511,7 @@ mod ffi {
                         y,
                         w,
                         h,
-                        RGBA,
+                        format,
                         UNSIGNED_BYTE,
                         data.as_ptr(),
                     );
@@ -514,7 +525,7 @@ mod ffi {
                         w,
                         h,
                         layers,
-                        RGBA,
+                        format,
                         UNSIGNED_BYTE,
                         data.as_ptr(),
                     );
