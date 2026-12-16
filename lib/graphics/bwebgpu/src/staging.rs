@@ -46,6 +46,8 @@ pub(crate) struct Staging<C> {
     chunks: Vec<C>,
     used: usize,
     idle: Vec<C>,
+    // The emptied lists of a completed submission, reused by the next one.
+    spare: Option<(Vec<Upload>, Vec<C>)>,
 }
 
 impl<C: Chunk> Staging<C> {
@@ -55,6 +57,7 @@ impl<C: Chunk> Staging<C> {
             chunks: Vec::new(),
             used: 0,
             idle: Vec::new(),
+            spare: None,
         }
     }
 
@@ -135,19 +138,23 @@ impl<C: Chunk> Staging<C> {
     /// Takes the uploads of the next submission and the chunks they read from.
     pub(crate) fn take(&mut self) -> (Vec<Upload>, Vec<C>) {
         self.used = 0;
+        let (uploads, chunks) = self.spare.take().unwrap_or_default();
         (
-            std::mem::take(&mut self.uploads),
-            std::mem::take(&mut self.chunks),
+            std::mem::replace(&mut self.uploads, uploads),
+            std::mem::replace(&mut self.chunks, chunks),
         )
     }
 
-    /// Returns the chunks of a completed submission.
-    pub(crate) fn recycle(&mut self, chunks: impl IntoIterator<Item = C>) {
-        for chunk in chunks {
+    /// Returns the uploads and chunks of a completed submission.
+    pub(crate) fn recycle(&mut self, mut uploads: Vec<Upload>, mut chunks: Vec<C>) {
+        uploads.clear();
+        for chunk in chunks.drain(..) {
             if chunk.size() <= CHUNK_SIZE && self.idle.len() < IDLE_CHUNKS {
                 self.idle.push(chunk);
             }
         }
+        // A frame waited twice returns empty lists the second time.
+        self.spare.get_or_insert((uploads, chunks));
     }
 }
 
@@ -185,10 +192,14 @@ mod tests {
         let (uploads, chunks) = staging.take();
         assert!(uploads.is_empty());
         assert_eq!(chunks.len(), 3);
-        staging.recycle(chunks);
+        staging.recycle(uploads, chunks);
         // Chunks above the default size are freed instead of kept.
         assert_eq!(staging.idle.len(), 2);
         staging.reserve(8, 4, create).unwrap();
         assert_eq!((staging.idle.len(), staging.chunks.len()), (1, 1));
+        // The next submission reuses the lists of the completed one.
+        let capacity = staging.spare.as_ref().unwrap().1.capacity();
+        staging.take();
+        assert_eq!(staging.chunks.capacity(), capacity);
     }
 }

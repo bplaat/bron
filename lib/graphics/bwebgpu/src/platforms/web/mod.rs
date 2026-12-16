@@ -98,6 +98,9 @@ impl Drop for Texture {
     }
 }
 
+/// Draws bind the resources of their group directly.
+pub(crate) struct BindGroup;
+
 pub(crate) struct Sampler(GpuSampler);
 
 pub(crate) struct Pipeline {
@@ -287,6 +290,10 @@ impl Context {
             .create_texture(&native)
             .map_err(|_| Error("Create texture".into()))?;
         Texture::new(texture, format, true)
+    }
+
+    pub(super) const fn bind_group(&self, _: &[(u32, Resource)]) -> Result<BindGroup> {
+        Ok(BindGroup)
     }
 
     pub(super) fn sampler(&self, desc: &SamplerDescriptor<'_>) -> Result<Sampler> {
@@ -506,10 +513,18 @@ impl Context {
         let render = encoder
             .begin_render_pass(&desc)
             .map_err(|_| Error("Begin render pass".into()))?;
+        let mut previous = None;
+        // Bind groups stay set across pipelines, but only pipelines with a layout set them.
+        let mut bound = None;
         for draw in &pass.draws {
+            let changes = draw.changes(previous.replace(draw));
             let pipeline = draw.pipeline.native.primary();
-            render.set_pipeline(&pipeline.pipeline);
-            if let (Some(group), Some(layout)) = (&draw.group, &pipeline.group) {
+            if changes.pipeline {
+                render.set_pipeline(&pipeline.pipeline);
+            }
+            if let (Some(group), Some(layout)) = (&draw.group, &pipeline.group)
+                && bound.replace(Rc::as_ptr(&group.entries)) != Some(Rc::as_ptr(&group.entries))
+            {
                 // Layouts with the same entries are compatible, so the group serves every
                 // pipeline of the submit.
                 let group = groups.entry(Rc::as_ptr(&group.entries)).or_insert_with(|| {
@@ -538,7 +553,7 @@ impl Context {
                 render.set_bind_group(0, Some(group));
             }
 
-            if let Some((buffer, range)) = &draw.vertex {
+            if let Some((buffer, range)) = draw.vertex.as_ref().filter(|_| changes.vertex) {
                 render.set_vertex_buffer_with_f64_and_f64(
                     0,
                     Some(&buffer.inner.native.primary().0),
@@ -546,10 +561,14 @@ impl Context {
                     (range.end - range.start) as f64,
                 );
             }
-            let [x, y, width, height, min_depth, max_depth] = draw.viewport;
-            render.set_viewport(x, y, width, height, min_depth, max_depth);
-            let [x, y, width, height] = draw.scissor;
-            render.set_scissor_rect(x, y, width, height);
+            if changes.viewport {
+                let [x, y, width, height, min_depth, max_depth] = draw.viewport;
+                render.set_viewport(x, y, width, height, min_depth, max_depth);
+            }
+            if changes.scissor {
+                let [x, y, width, height] = draw.scissor;
+                render.set_scissor_rect(x, y, width, height);
+            }
             let instances = draw.instances.len() as u32;
             match &draw.kind {
                 DrawKind::Direct(vertices) => render
@@ -564,15 +583,17 @@ impl Context {
                     base_vertex,
                     binding,
                 } => {
-                    render.set_index_buffer_with_f64_and_f64(
-                        &binding.buffer.inner.native.primary().0,
-                        match binding.format {
-                            IndexFormat::Uint16 => GpuIndexFormat::Uint16,
-                            IndexFormat::Uint32 => GpuIndexFormat::Uint32,
-                        },
-                        binding.range.start as f64,
-                        (binding.range.end - binding.range.start) as f64,
-                    );
+                    if changes.index {
+                        render.set_index_buffer_with_f64_and_f64(
+                            &binding.buffer.inner.native.primary().0,
+                            match binding.format {
+                                IndexFormat::Uint16 => GpuIndexFormat::Uint16,
+                                IndexFormat::Uint32 => GpuIndexFormat::Uint32,
+                            },
+                            binding.range.start as f64,
+                            (binding.range.end - binding.range.start) as f64,
+                        );
+                    }
                     render
                         .draw_indexed_with_instance_count_and_first_index_and_base_vertex_and_first_instance(
                             indices.len() as u32,

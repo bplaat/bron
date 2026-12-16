@@ -154,6 +154,8 @@ struct NativeDevice {
     memory: vk::PhysicalDeviceMemoryProperties,
     pools: RefCell<Vec<Weak<Memory>>>,
     render_passes: RefCell<HashMap<RenderPassKey, u64>>,
+    // Pools that bind groups allocate their sets from, the last one has room most often.
+    descriptor_pools: RefCell<Vec<u64>>,
     // Binding roles are fixed, so every pipeline and bind group shares one layout.
     set_layout: u64,
     pipeline_layout: u64,
@@ -169,6 +171,15 @@ impl Drop for NativeDevice {
                     DestroyRenderPass,
                     self.handle,
                     render,
+                    ptr::null()
+                );
+            }
+            for &pool in self.descriptor_pools.get_mut().iter() {
+                call!(
+                    self.instance,
+                    DestroyDescriptorPool,
+                    self.handle,
+                    pool,
                     ptr::null()
                 );
             }
@@ -224,6 +235,18 @@ impl Memory {
 }
 
 impl NativeDevice {
+    fn destroy_framebuffer(&self, framebuffer: u64) {
+        unsafe {
+            call!(
+                self.instance,
+                DestroyFramebuffer,
+                self.handle,
+                framebuffer,
+                ptr::null()
+            );
+        }
+    }
+
     fn allocate(
         self: &Rc<Self>,
         requirements: vk::MemoryRequirements,
@@ -447,9 +470,93 @@ impl Drop for Buffer {
     }
 }
 
+struct Framebuffer {
+    render: u64,
+    depth: Option<Weak<TextureInner>>,
+    handle: u64,
+}
+
+/// The framebuffers of one color view by render pass and depth texture.
+#[derive(Default)]
+struct Framebuffers(RefCell<Vec<Framebuffer>>);
+
+impl Framebuffers {
+    /// Finds or creates the framebuffer of a pass.
+    ///
+    /// Depth textures are matched by identity, a handle of a freed one can be reused. Passes
+    /// keep their textures until their frame completes, so a freed depth texture's
+    /// framebuffers are idle.
+    fn get(
+        &self,
+        device: &NativeDevice,
+        render: u64,
+        color: &Texture,
+        depth: Option<&TextureView>,
+        size: Extent3d,
+    ) -> Result<u64> {
+        let key = depth.map(|depth| Rc::as_ptr(&depth.texture.inner));
+        let mut entries = self.0.borrow_mut();
+        if let Some(entry) = entries
+            .iter()
+            .find(|entry| entry.render == render && entry.depth.as_ref().map(Weak::as_ptr) == key)
+        {
+            return Ok(entry.handle);
+        }
+        entries.retain(|entry| {
+            let live = entry
+                .depth
+                .as_ref()
+                .is_none_or(|depth| depth.strong_count() > 0);
+            if !live {
+                device.destroy_framebuffer(entry.handle);
+            }
+            live
+        });
+        let views = [
+            color.view,
+            depth.map_or(0, |depth| depth.texture.inner.native.primary().view),
+        ];
+        let info = vk::FramebufferCreateInfo {
+            s_type: 37,
+            render_pass: render,
+            attachment_count: 1 + u32::from(depth.is_some()),
+            p_attachments: views.as_ptr(),
+            width: size.width,
+            height: size.height,
+            layers: 1,
+            ..Default::default()
+        };
+        let mut framebuffer = 0;
+        unsafe {
+            check(call!(
+                device.instance,
+                CreateFramebuffer,
+                device.handle,
+                &info,
+                ptr::null(),
+                &mut framebuffer
+            ))?;
+        }
+        entries.push(Framebuffer {
+            render,
+            depth: depth.map(|depth| Rc::downgrade(&depth.texture.inner)),
+            handle: framebuffer,
+        });
+        Ok(framebuffer)
+    }
+
+    /// Destroys the framebuffers before their color view, once they are idle.
+    fn clear(&self, device: &NativeDevice) {
+        for entry in self.0.borrow_mut().drain(..) {
+            device.destroy_framebuffer(entry.handle);
+        }
+    }
+}
+
 pub(crate) struct Texture {
     image: u64,
     view: u64,
+    framebuffers: Framebuffers,
     memory: Option<Rc<Memory>>,
     #[cfg(feature = "window")]
     swap: Option<Rc<Swapchain>>,
@@ -462,9 +569,22 @@ pub(crate) struct Texture {
     index: usize,
 }
 
+impl Texture {
+    // Swapchain images keep their framebuffers in the swapchain.
+    #[cfg_attr(not(feature = "window"), allow(clippy::missing_const_for_fn))]
+    fn framebuffers(&self) -> &Framebuffers {
+        #[cfg(feature = "window")]
+        if let Some(swap) = &self.swap {
+            return &swap.framebuffers[self.index];
+        }
+        &self.framebuffers
+    }
+}
+
 impl Drop for Texture {
     fn drop(&mut self) {
         if self.memory.is_some() {
+            self.framebuffers.clear(&self.device);
             unsafe {
                 call!(
                     self.device.instance,
@@ -525,20 +645,39 @@ impl Drop for Pipeline {
     }
 }
 
+pub(crate) struct BindGroup {
+    set: u64,
+    pool: u64,
+    device: Rc<NativeDevice>,
+}
+
+impl Drop for BindGroup {
+    fn drop(&mut self) {
+        unsafe {
+            call!(
+                self.device.instance,
+                FreeDescriptorSets,
+                self.device.handle,
+                self.pool,
+                1,
+                &self.set
+            );
+        }
+    }
+}
+
 struct Frame {
     device: Rc<NativeDevice>,
     pool: u64,
     command: vk::CommandBuffer,
     fence: u64,
     available: u64,
-    // Descriptor pools of this frame, the ones before `descriptor` are full.
-    descriptors: Vec<u64>,
-    descriptor: usize,
     busy: bool,
     uploads: Vec<Upload>,
     passes: Vec<Pass>,
     staging: Vec<Buffer>,
-    framebuffers: Vec<u64>,
+    // Buffers written by the copies of a submission, kept for their capacity.
+    written: std::collections::HashSet<u64>,
 }
 
 pub(crate) struct Context {
@@ -681,6 +820,7 @@ impl Context {
                 memory,
                 pools: RefCell::new(Vec::new()),
                 render_passes: RefCell::new(HashMap::new()),
+                descriptor_pools: RefCell::new(Vec::new()),
                 set_layout: 0,
                 pipeline_layout: 0,
             };
@@ -714,13 +854,11 @@ impl Context {
                 command: ptr::null_mut(),
                 fence: 0,
                 available: 0,
-                descriptors: Vec::new(),
-                descriptor: 0,
                 busy: false,
                 uploads: Vec::new(),
                 passes: Vec::new(),
                 staging: Vec::new(),
-                framebuffers: Vec::new(),
+                written: std::collections::HashSet::new(),
             };
             let info = vk::CommandPoolCreateInfo {
                 s_type: 39,
@@ -776,7 +914,108 @@ impl Context {
         }
     }
 
-    fn descriptor_pool(&self) -> Result<u64> {
+    /// Allocates the descriptor set of a bind group and writes its resources once.
+    pub(super) fn bind_group(&self, entries: &[(u32, Resource)]) -> Result<BindGroup> {
+        let d = &self.device;
+        let (pool, set) = self.descriptor_set()?;
+        let infos = entries
+            .iter()
+            .map(|(_, resource)| match resource {
+                Resource::Buffer(b) => (
+                    vk::DescriptorBufferInfo {
+                        buffer: b.inner.native.primary().handle,
+                        offset: 0,
+                        range: b.inner.size,
+                    },
+                    vk::DescriptorImageInfo::default(),
+                ),
+                Resource::Texture(t) => (
+                    vk::DescriptorBufferInfo::default(),
+                    vk::DescriptorImageInfo {
+                        image_view: t.texture.inner.native.primary().view,
+                        image_layout: 5,
+                        ..Default::default()
+                    },
+                ),
+                Resource::Sampler(s) => (
+                    vk::DescriptorBufferInfo::default(),
+                    vk::DescriptorImageInfo {
+                        sampler: s.native.primary().handle,
+                        ..Default::default()
+                    },
+                ),
+            })
+            .collect::<Vec<_>>();
+        let writes = entries
+            .iter()
+            .zip(&infos)
+            .map(
+                |((binding, resource), (buffer, image))| vk::WriteDescriptorSet {
+                    s_type: 35,
+                    dst_set: set,
+                    dst_binding: *binding,
+                    descriptor_count: 1,
+                    descriptor_type: match resource {
+                        // Uniform buffers use binding zero, storage buffers three.
+                        Resource::Buffer(_) if *binding == 0 => 6,
+                        Resource::Buffer(_) => 7,
+                        Resource::Texture(_) => 2,
+                        Resource::Sampler(_) => 0,
+                    },
+                    p_buffer_info: buffer,
+                    p_image_info: image,
+                    ..Default::default()
+                },
+            )
+            .collect::<Vec<_>>();
+        unsafe {
+            call!(
+                d.instance,
+                UpdateDescriptorSets,
+                d.handle,
+                writes.len() as u32,
+                writes.as_ptr(),
+                0,
+                ptr::null()
+            );
+        }
+        Ok(BindGroup {
+            set,
+            pool,
+            device: d.clone(),
+        })
+    }
+
+    /// Allocates a set from the first pool with room, adding a pool when all are full.
+    fn descriptor_set(&self) -> Result<(u64, u64)> {
+        let d = &self.device;
+        let allocate = |pool| {
+            let info = vk::DescriptorSetAllocateInfo {
+                s_type: 34,
+                descriptor_pool: pool,
+                descriptor_set_count: 1,
+                p_set_layouts: &d.set_layout,
+                ..Default::default()
+            };
+            let mut set = 0;
+            match unsafe {
+                call!(
+                    d.instance,
+                    AllocateDescriptorSets,
+                    d.handle,
+                    &info,
+                    &mut set
+                )
+            } {
+                // VK_ERROR_OUT_OF_POOL_MEMORY or VK_ERROR_FRAGMENTED_POOL: the pool is full.
+                -1000069000 | -12 => None,
+                result => Some(check(result).map(|()| (pool, set))),
+            }
+        };
+        let mut pools = d.descriptor_pools.borrow_mut();
+        if let Some(result) = pools.iter().rev().find_map(|&pool| allocate(pool)) {
+            return result;
+        }
         // Each set takes at most one descriptor of every type.
         let sizes = [6, 7, 2, 0].map(|ty| vk::DescriptorPoolSize {
             ty,
@@ -784,6 +1023,8 @@ impl Context {
         });
         let info = vk::DescriptorPoolCreateInfo {
             s_type: 33,
+            // VK_DESCRIPTOR_POOL_CREATE_FREE_DESCRIPTOR_SET_BIT, bind groups free their own set.
+            flags: 1,
             max_sets: 256,
             pool_size_count: sizes.len() as u32,
             p_pool_sizes: sizes.as_ptr(),
@@ -792,15 +1033,16 @@ impl Context {
         let mut pool = 0;
         unsafe {
             check(call!(
-                self.device.instance,
+                d.instance,
                 CreateDescriptorPool,
-                self.device.handle,
+                d.handle,
                 &info,
                 ptr::null(),
                 &mut pool
             ))?;
         }
-        Ok(pool)
+        pools.push(pool);
+        allocate(pool).unwrap_or_else(|| Err(Error("Empty Vulkan descriptor pool is full".into())))
     }
 
     fn wait(&self, frame: &mut Frame, timeout: u64) -> Result<bool> {
@@ -822,23 +1064,12 @@ impl Context {
                 check(result)?;
                 frame.busy = false;
             }
-            for framebuffer in frame.framebuffers.drain(..) {
-                call!(
-                    d.instance,
-                    DestroyFramebuffer,
-                    d.handle,
-                    framebuffer,
-                    ptr::null()
-                );
-            }
             frame.passes.clear();
-            frame.uploads.clear();
-            self.staging.borrow_mut().recycle(frame.staging.drain(..));
+            self.staging.borrow_mut().recycle(
+                std::mem::take(&mut frame.uploads),
+                std::mem::take(&mut frame.staging),
+            );
             check(call!(d.instance, ResetCommandPool, d.handle, frame.pool, 0))?;
-            for &pool in &frame.descriptors[..frame.descriptors.len().min(frame.descriptor + 1)] {
-                check(call!(d.instance, ResetDescriptorPool, d.handle, pool, 0))?;
-            }
-            frame.descriptor = 0;
             Ok(true)
         }
     }
@@ -973,6 +1204,7 @@ impl Context {
             let mut texture = Texture {
                 image,
                 view: 0,
+                framebuffers: Framebuffers::default(),
                 memory: Some(memory),
                 #[cfg(feature = "window")]
                 swap: None,
@@ -1396,7 +1628,7 @@ impl Context {
                 0,
                 ptr::null()
             );
-            let mut written = std::collections::HashSet::new();
+            frame.written.clear();
             for upload in &uploads {
                 let source = staging[upload.chunk].handle;
                 match &upload.target {
@@ -1405,7 +1637,7 @@ impl Context {
                         offset,
                         size,
                     } => {
-                        if !written.insert(buffer.inner.native.primary().handle) {
+                        if !frame.written.insert(buffer.inner.native.primary().handle) {
                             call!(
                                 d.instance,
                                 CmdPipelineBarrier,
@@ -1476,7 +1708,6 @@ impl Context {
                     }
                 }
             }
-            let mut sets = HashMap::new();
             for pass in &passes {
                 call!(
                     d.instance,
@@ -1518,34 +1749,12 @@ impl Context {
                 if let Some(depth) = &pass.depth {
                     self.transition(frame.command, depth.texture.inner.native.primary(), 3);
                 }
-                let views = [
-                    pass.color.texture.inner.native.primary().view,
-                    pass.depth
-                        .as_ref()
-                        .map_or(0, |depth| depth.texture.inner.native.primary().view),
-                ];
-                let attachments = 1 + u32::from(pass.depth.is_some());
                 let size = pass.color.texture.inner.size;
-                let info = vk::FramebufferCreateInfo {
-                    s_type: 37,
-                    render_pass: render,
-                    attachment_count: attachments,
-                    p_attachments: views.as_ptr(),
-                    width: size.width,
-                    height: size.height,
-                    layers: 1,
-                    ..Default::default()
-                };
-                let mut framebuffer = 0;
-                check(call!(
-                    d.instance,
-                    CreateFramebuffer,
-                    d.handle,
-                    &info,
-                    ptr::null(),
-                    &mut framebuffer
-                ))?;
-                frame.framebuffers.push(framebuffer);
+                let color = pass.color.texture.inner.native.primary();
+                let framebuffer =
+                    color
+                        .framebuffers()
+                        .get(d, render, color, pass.depth.as_ref(), size)?;
                 let clear = pass.clear.unwrap_or(Color::BLACK);
                 let clears = [
                     vk::ClearValue {
@@ -1576,92 +1785,26 @@ impl Context {
                             height: size.height,
                         },
                     },
-                    clear_value_count: attachments,
+                    clear_value_count: 1 + u32::from(pass.depth.is_some()),
                     p_clear_values: clears.as_ptr(),
                     ..Default::default()
                 };
                 call!(d.instance, CmdBeginRenderPass, frame.command, &info, 0);
+                // Every pipeline shares one layout, so bound sets stay valid across pipelines.
+                let mut previous = None;
                 for draw in &pass.draws {
-                    let pipeline = draw.pipeline.native.primary();
-                    call!(
-                        d.instance,
-                        CmdBindPipeline,
-                        frame.command,
-                        0,
-                        pipeline.handle
-                    );
-                    if let Some(group) = &draw.group {
-                        let key = Rc::as_ptr(&group.entries);
-                        let set = if let Some(&set) = sets.get(&key) {
-                            set
-                        } else {
-                            let mut set = 0;
-                            loop {
-                                if frame.descriptor == frame.descriptors.len() {
-                                    frame.descriptors.push(self.descriptor_pool()?);
-                                }
-                                let info = vk::DescriptorSetAllocateInfo {
-                                    s_type: 34,
-                                    descriptor_pool: frame.descriptors[frame.descriptor],
-                                    descriptor_set_count: 1,
-                                    p_set_layouts: &d.set_layout,
-                                    ..Default::default()
-                                };
-                                match call!(
-                                    d.instance,
-                                    AllocateDescriptorSets,
-                                    d.handle,
-                                    &info,
-                                    &mut set
-                                ) {
-                                    // VK_ERROR_OUT_OF_POOL_MEMORY: continue in the next pool.
-                                    -1000069000 => frame.descriptor += 1,
-                                    result => break check(result)?,
-                                }
-                            }
-                            for (binding, resource) in group.entries.iter() {
-                                let mut buffer = vk::DescriptorBufferInfo::default();
-                                let mut image = vk::DescriptorImageInfo::default();
-                                let ty = match resource {
-                                    Resource::Buffer(b) => {
-                                        buffer.buffer = b.inner.native.primary().handle;
-                                        buffer.range = b.inner.size;
-                                        // Uniform buffers use binding zero, storage buffers three.
-                                        if *binding == 0 { 6 } else { 7 }
-                                    }
-                                    Resource::Texture(t) => {
-                                        image.image_view = t.texture.inner.native.primary().view;
-                                        image.image_layout = 5;
-                                        2
-                                    }
-                                    Resource::Sampler(s) => {
-                                        image.sampler = s.native.primary().handle;
-                                        0
-                                    }
-                                };
-                                let write = vk::WriteDescriptorSet {
-                                    s_type: 35,
-                                    dst_set: set,
-                                    dst_binding: *binding,
-                                    descriptor_count: 1,
-                                    descriptor_type: ty,
-                                    p_buffer_info: &buffer,
-                                    p_image_info: &image,
-                                    ..Default::default()
-                                };
-                                call!(
-                                    d.instance,
-                                    UpdateDescriptorSets,
-                                    d.handle,
-                                    1,
-                                    &write,
-                                    0,
-                                    ptr::null()
-                                );
-                            }
-                            sets.insert(key, set);
-                            set
-                        };
+                    let changes = draw.changes(previous.replace(draw));
+                    if changes.pipeline {
+                        call!(
+                            d.instance,
+                            CmdBindPipeline,
+                            frame.command,
+                            0,
+                            draw.pipeline.native.primary().handle
+                        );
+                    }
+                    if let Some(group) = draw.group.as_ref().filter(|_| changes.group) {
+                        let set = group.native.primary().set;
                         call!(
                             d.instance,
                             CmdBindDescriptorSets,
@@ -1675,7 +1818,7 @@ impl Context {
                             ptr::null()
                         );
                     }
-                    if let Some((buffer, range)) = &draw.vertex {
+                    if let Some((buffer, range)) = draw.vertex.as_ref().filter(|_| changes.vertex) {
                         call!(
                             d.instance,
                             CmdBindVertexBuffers,
@@ -1686,29 +1829,33 @@ impl Context {
                             &range.start
                         );
                     }
-                    let v = draw.viewport;
-                    // Naga's SPIR-V writer flips clip-space Y to Vulkan's convention.
-                    let viewport = vk::Viewport {
-                        x: v[0],
-                        y: v[1],
-                        width: v[2],
-                        height: v[3],
-                        min_depth: v[4],
-                        max_depth: v[5],
-                    };
-                    call!(d.instance, CmdSetViewport, frame.command, 0, 1, &viewport);
-                    let s = draw.scissor;
-                    let scissor = vk::Rect2D {
-                        offset: vk::Offset2D {
-                            x: s[0] as i32,
-                            y: s[1] as i32,
-                        },
-                        extent: vk::Extent2D {
-                            width: s[2],
-                            height: s[3],
-                        },
-                    };
-                    call!(d.instance, CmdSetScissor, frame.command, 0, 1, &scissor);
+                    if changes.viewport {
+                        let v = draw.viewport;
+                        // Naga's SPIR-V writer flips clip-space Y to Vulkan's convention.
+                        let viewport = vk::Viewport {
+                            x: v[0],
+                            y: v[1],
+                            width: v[2],
+                            height: v[3],
+                            min_depth: v[4],
+                            max_depth: v[5],
+                        };
+                        call!(d.instance, CmdSetViewport, frame.command, 0, 1, &viewport);
+                    }
+                    if changes.scissor {
+                        let s = draw.scissor;
+                        let scissor = vk::Rect2D {
+                            offset: vk::Offset2D {
+                                x: s[0] as i32,
+                                y: s[1] as i32,
+                            },
+                            extent: vk::Extent2D {
+                                width: s[2],
+                                height: s[3],
+                            },
+                        };
+                        call!(d.instance, CmdSetScissor, frame.command, 0, 1, &scissor);
+                    }
                     match &draw.kind {
                         DrawKind::Direct(vertices) => call!(
                             d.instance,
@@ -1724,14 +1871,16 @@ impl Context {
                             base_vertex,
                             binding,
                         } => {
-                            call!(
-                                d.instance,
-                                CmdBindIndexBuffer,
-                                frame.command,
-                                binding.buffer.inner.native.primary().handle,
-                                binding.range.start,
-                                u32::from(binding.format == IndexFormat::Uint32)
-                            );
+                            if changes.index {
+                                call!(
+                                    d.instance,
+                                    CmdBindIndexBuffer,
+                                    frame.command,
+                                    binding.buffer.inner.native.primary().handle,
+                                    binding.range.start,
+                                    u32::from(binding.format == IndexFormat::Uint32)
+                                );
+                            }
                             call!(
                                 d.instance,
                                 CmdDrawIndexed,
@@ -1906,24 +2055,6 @@ impl Drop for Frame {
                     u64::MAX
                 );
             }
-            for framebuffer in self.framebuffers.drain(..) {
-                call!(
-                    d.instance,
-                    DestroyFramebuffer,
-                    d.handle,
-                    framebuffer,
-                    ptr::null()
-                );
-            }
-            for &pool in &self.descriptors {
-                call!(
-                    d.instance,
-                    DestroyDescriptorPool,
-                    d.handle,
-                    pool,
-                    ptr::null()
-                );
-            }
             call!(
                 d.instance,
                 DestroyCommandPool,
@@ -1961,5 +2092,134 @@ impl Drop for ShaderModules<'_> {
                 );
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    #[ignore = "requires a Vulkan driver, run with lavapipe on CPU-only machines"]
+    fn bind_group_sets_and_framebuffers_are_reused() {
+        let instance = crate::Instance::with_backend(BackendPreference::Primary).unwrap();
+        let adapter = instance.request_adapter(&Default::default()).unwrap();
+        let (device, queue) = adapter.request_device(&Default::default()).unwrap();
+        let texture = |format, usage| {
+            device
+                .create_texture(&TextureDescriptor {
+                    label: None,
+                    size: Extent3d {
+                        width: 4,
+                        height: 4,
+                        depth_or_array_layers: 1,
+                    },
+                    mip_level_count: 1,
+                    sample_count: 1,
+                    dimension: TextureDimension::D2,
+                    format,
+                    usage,
+                    view_formats: &[],
+                })
+                .create_view(&Default::default())
+        };
+        let color = texture(TextureFormat::Rgba8Unorm, TextureUsages::RENDER_ATTACHMENT);
+        let depth = || {
+            texture(
+                TextureFormat::Depth32Float,
+                TextureUsages::RENDER_ATTACHMENT,
+            )
+        };
+        let render = |depth: Option<&TextureView>| {
+            let mut encoder = device.create_command_encoder(&Default::default());
+            drop(encoder.begin_render_pass(&RenderPassDescriptor {
+                label: None,
+                color_attachments: &[Some(RenderPassColorAttachment {
+                    view: &color,
+                    depth_slice: None,
+                    resolve_target: None,
+                    ops: Operations {
+                        load: LoadOp::Clear(Color::BLACK),
+                        store: StoreOp::Store,
+                    },
+                })],
+                depth_stencil_attachment: depth.map(|view| RenderPassDepthStencilAttachment {
+                    view,
+                    depth_ops: Some(Operations {
+                        load: LoadOp::Clear(1.),
+                        store: StoreOp::Store,
+                    }),
+                    stencil_ops: None,
+                }),
+            }));
+            queue.submit([encoder.finish()]);
+        };
+        let framebuffers = || {
+            color
+                .texture
+                .inner
+                .native
+                .primary()
+                .framebuffers()
+                .0
+                .borrow()
+                .len()
+        };
+
+        let first = depth();
+        for _ in 0..4 {
+            render(Some(&first));
+        }
+        assert_eq!(framebuffers(), 1);
+        drop(first);
+        let second = depth();
+        // Enough submissions to complete every frame that used the first depth texture.
+        for _ in 0..4 {
+            render(Some(&second));
+        }
+        // A new framebuffer prunes the one of the freed depth texture.
+        render(None);
+        assert_eq!(framebuffers(), 2);
+
+        let layout = device.create_bind_group_layout(&BindGroupLayoutDescriptor {
+            label: None,
+            entries: &[BindGroupLayoutEntry {
+                binding: 2,
+                visibility: ShaderStages::FRAGMENT,
+                ty: BindingType::Sampler(SamplerBindingType::Filtering),
+                count: None,
+            }],
+        });
+        let sampler = device.create_sampler(&SamplerDescriptor::default());
+        let groups = || {
+            (0..300)
+                .map(|_| {
+                    device.create_bind_group(&BindGroupDescriptor {
+                        label: None,
+                        layout: &layout,
+                        entries: &[BindGroupEntry {
+                            binding: 2,
+                            resource: BindingResource::Sampler(&sampler),
+                        }],
+                    })
+                })
+                .collect::<Vec<_>>()
+        };
+        let pools = |groups: &[crate::BindGroup]| {
+            groups[0]
+                .native
+                .primary()
+                .device
+                .descriptor_pools
+                .borrow()
+                .len()
+        };
+        // More sets than one pool is sized for, drivers may still fit them in one.
+        let first = groups();
+        let count = pools(&first);
+        drop(first);
+        // Freed sets are allocated again instead of growing the pools.
+        let second = groups();
+        assert_eq!(pools(&second), count);
     }
 }

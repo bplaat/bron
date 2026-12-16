@@ -64,6 +64,9 @@ object!(Array, VertexArray, delete_vertex_array);
 object!(Framebuffer, Framebuffer, delete_framebuffer);
 object!(Data, Buffer, delete_buffer);
 object!(Sampler, Sampler, delete_sampler);
+
+/// Draws bind the resources of their group directly.
+pub(crate) struct BindGroup;
 object!(Program, Program, delete_program);
 object!(Shader, Shader, delete_shader);
 
@@ -236,6 +239,10 @@ impl Context {
             #[cfg(target_os = "android")]
             swizzled,
         })
+    }
+
+    pub(super) const fn bind_group(&self, _: &[(u32, Resource)]) -> Result<BindGroup> {
+        Ok(BindGroup)
     }
 
     pub(super) fn sampler(&self, desc: &SamplerDescriptor<'_>) -> Result<Sampler> {
@@ -510,20 +517,51 @@ impl Context {
                 gl.clear(gl::DEPTH_BUFFER_BIT);
             }
             gl.enable(gl::SCISSOR_TEST);
-            for draw in pass.draws {
-                self.draw(gl, &draw)?;
+            let mut previous = None;
+            for draw in &pass.draws {
+                let first_instance =
+                    previous.is_none_or(|p: &Draw| p.instances.start != draw.instances.start);
+                let mut changes = draw.changes(previous.replace(draw));
+                // Vertex attributes and the index buffer belong to the vertex array of a pipeline,
+                // and instanced attributes start at the first instance.
+                changes.vertex |= changes.pipeline || first_instance;
+                self.draw(gl, draw, changes)?;
             }
         }
         Ok(())
     }
 
-    fn draw(&self, gl: &gl::Context, draw: &Draw) -> Result<()> {
+    fn draw(&self, gl: &gl::Context, draw: &Draw, changes: Changes) -> Result<()> {
         let pipeline = draw.pipeline.native.fallback();
-        gl.use_program(Some(&pipeline.program.id));
-        gl.bind_vertex_array(Some(&pipeline.vao.id));
+        if changes.pipeline {
+            gl.use_program(Some(&pipeline.program.id));
+            gl.bind_vertex_array(Some(&pipeline.vao.id));
+        }
         if let Some(location) = &pipeline.first_instance {
             gl.uniform1ui(Some(location), draw.instances.start);
         }
+        if changes.pipeline {
+            Self::pipeline_state(gl, pipeline);
+        }
+        if changes.group {
+            Self::bind_resources(gl, draw);
+        }
+        if changes.vertex {
+            Self::vertex(gl, draw, pipeline);
+        }
+        if changes.viewport {
+            let [x, y, w, h, near, far] = draw.viewport;
+            gl.viewport(x as i32, y as i32, w as i32, h as i32);
+            gl.depth_range(near, far);
+        }
+        if changes.scissor {
+            let [x, y, w, h] = draw.scissor;
+            gl.scissor(x as i32, y as i32, w as i32, h as i32);
+        }
+        self.issue(gl, draw)
+    }
+
+    fn pipeline_state(gl: &gl::Context, pipeline: &Pipeline) {
         if pipeline.cull {
             gl.enable(gl::CULL_FACE);
         } else {
@@ -553,6 +591,9 @@ impl Context {
         } else {
             gl.disable(gl::BLEND);
         }
+    }
+
+    fn bind_resources(gl: &gl::Context, draw: &Draw) {
         for (_, resource) in draw.group.iter().flat_map(|group| group.entries.iter()) {
             match resource {
                 Resource::Buffer(buffer) => {
@@ -575,6 +616,9 @@ impl Context {
                 }
             }
         }
+    }
+
+    fn vertex(gl: &gl::Context, draw: &Draw, pipeline: &Pipeline) {
         if let Some(layout) = draw.pipeline.vertex {
             let (buffer, range) = draw.vertex.as_ref().expect("validated vertex buffer");
             gl.bind_buffer(
@@ -622,11 +666,9 @@ impl Context {
                 }
             }
         }
-        let [x, y, w, h, near, far] = draw.viewport;
-        gl.viewport(x as i32, y as i32, w as i32, h as i32);
-        gl.depth_range(near, far);
-        let [x, y, w, h] = draw.scissor;
-        gl.scissor(x as i32, y as i32, w as i32, h as i32);
+    }
+
+    fn issue(&self, gl: &gl::Context, draw: &Draw) -> Result<()> {
         let instances = draw.instances.len() as i32;
         match &draw.kind {
             DrawKind::Direct(range) => gl.draw_arrays_instanced(

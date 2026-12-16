@@ -52,6 +52,7 @@ pub(super) struct Swapchain {
     device: Rc<NativeDevice>,
     images: Vec<u64>,
     views: Vec<u64>,
+    pub(super) framebuffers: Vec<Framebuffers>,
     finished: Vec<u64>,
     size: (u32, u32),
 }
@@ -61,6 +62,9 @@ impl Drop for Swapchain {
         unsafe {
             let d = &self.device;
             call!(d.instance, DeviceWaitIdle, d.handle);
+            for framebuffers in &self.framebuffers {
+                framebuffers.clear(d);
+            }
             for &view in &self.views {
                 call!(d.instance, DestroyImageView, d.handle, view, ptr::null());
             }
@@ -227,6 +231,7 @@ impl Context {
                 device: d.clone(),
                 images: Vec::new(),
                 views: Vec::new(),
+                framebuffers: Vec::new(),
                 finished: Vec::new(),
                 size: (extent.width, extent.height),
             };
@@ -258,6 +263,7 @@ impl Context {
             ))?;
             for &image in &swap.images {
                 swap.views.push(self.view(image, config.format, 1, 1)?);
+                swap.framebuffers.push(Framebuffers::default());
                 let info = vk::SemaphoreCreateInfo {
                     s_type: 9,
                     ..Default::default()
@@ -347,6 +353,7 @@ impl Context {
             Texture {
                 image: swap.images[index as usize],
                 view: swap.views[index as usize],
+                framebuffers: Framebuffers::default(),
                 memory: None,
                 swap: Some(swap),
                 device: self.device.clone(),

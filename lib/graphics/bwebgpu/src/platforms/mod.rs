@@ -59,6 +59,7 @@ macro_rules! resource {
             #[cfg(all(feature = "fallback", not(target_vendor = "win7")))]
             Fallback(fallback::$name),
         }
+        #[allow(dead_code)] // Not every backend reads every resource.
         impl $name {
             #[cfg(all(
                 target_os = "windows",
@@ -95,6 +96,7 @@ resource!(Buffer);
 resource!(Texture);
 resource!(Sampler);
 resource!(Pipeline);
+resource!(BindGroup);
 
 pub(super) enum Context {
     Primary(Rc<primary::Context>),
@@ -230,6 +232,7 @@ impl Context {
     create!(texture,Texture,desc:&TextureDescriptor<'_>);
     create!(sampler,Sampler,desc:&SamplerDescriptor<'_>);
     create!(pipeline,Pipeline,desc:&RenderPipelineDescriptor<'_>);
+    create!(bind_group,BindGroup,entries:&[(u32, Resource)]);
 
     pub(super) fn write_buffer(
         &self,

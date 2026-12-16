@@ -72,6 +72,9 @@ impl std::error::Error for Error {}
 
 type Result<T> = std::result::Result<T, Error>;
 
+/// The WebGPU default `maxUniformBufferBindingSize`, the size every backend can bind.
+const MAX_UNIFORM_BINDING_SIZE: u64 = 64 * 1024;
+
 fn require(value: bool, message: &str) {
     assert!(value, "{message}");
 }
@@ -378,6 +381,8 @@ enum Resource {
 
 #[derive(Clone)]
 pub struct BindGroup {
+    #[allow(dead_code)] // Only Vulkan keeps a native bind group, others bind the entries.
+    native: Rc<platform::BindGroup>,
     owner: Weak<Shared>,
     entries: Rc<Vec<(u32, Resource)>>,
     layout: BindGroupLayout,
@@ -657,6 +662,12 @@ impl Device {
                         binding.buffer.inner.size >= min_binding_size.map_or(1, |n| n.get()),
                         "Buffer binding too small",
                     );
+                    // Groups bind whole buffers.
+                    require(
+                        ty != BufferBindingType::Uniform
+                            || binding.buffer.inner.size <= MAX_UNIFORM_BINDING_SIZE,
+                        "Uniform buffer binding too large",
+                    );
                     Resource::Buffer(binding.buffer.clone())
                 }
                 (
@@ -689,6 +700,12 @@ impl Device {
             entries.push((layout.binding, resource));
         }
         BindGroup {
+            native: Rc::new(
+                self.shared
+                    .native
+                    .bind_group(&entries)
+                    .expect("Create bind group"),
+            ),
             owner: Rc::downgrade(&self.shared),
             entries: Rc::new(entries),
             layout: desc.layout.clone(),
@@ -901,7 +918,12 @@ impl Queue {
         let mut passes = Vec::new();
         for command in commands {
             self.shared.check(&command.owner);
-            passes.extend(command.passes);
+            // A single command buffer hands over its passes as they are.
+            if passes.is_empty() {
+                passes = command.passes;
+            } else {
+                passes.extend(command.passes);
+            }
         }
         self.shared
             .native
@@ -999,6 +1021,70 @@ struct Draw {
     instances: Range<u32>,
     viewport: [f32; 6],
     scissor: [u32; 4],
+}
+
+/// The state a draw changes from the previous draw of its pass, so backends set only that.
+#[allow(dead_code)] // Each backend reads the state it binds.
+#[derive(Clone, Copy)]
+struct Changes {
+    pipeline: bool,
+    group: bool,
+    vertex: bool,
+    index: bool,
+    viewport: bool,
+    scissor: bool,
+}
+
+#[allow(dead_code)] // Each backend reads the state it binds.
+impl Draw {
+    fn changes(&self, previous: Option<&Self>) -> Changes {
+        let Some(previous) = previous else {
+            return Changes {
+                pipeline: true,
+                group: true,
+                vertex: true,
+                index: true,
+                viewport: true,
+                scissor: true,
+            };
+        };
+        let vertex = |draw: &Self| {
+            draw.vertex
+                .as_ref()
+                .map(|(buffer, range)| (Rc::as_ptr(&buffer.inner), range.clone()))
+        };
+        Changes {
+            pipeline: !Rc::ptr_eq(&self.pipeline.native, &previous.pipeline.native),
+            group: !match (&self.group, &previous.group) {
+                (Some(group), Some(other)) => Rc::ptr_eq(&group.entries, &other.entries),
+                (group, other) => group.is_none() && other.is_none(),
+            },
+            vertex: vertex(self) != vertex(previous),
+            index: self.index() != previous.index(),
+            viewport: self.viewport != previous.viewport,
+            scissor: self.scissor != previous.scissor,
+        }
+    }
+
+    fn index(&self) -> Option<(*const BufferInner, Range<u64>, IndexFormat)> {
+        match &self.kind {
+            DrawKind::Indexed { binding, .. } => Some((
+                Rc::as_ptr(&binding.buffer.inner),
+                binding.range.clone(),
+                binding.format,
+            )),
+            DrawKind::Direct(_) => None,
+        }
+    }
+
+    /// The first vertex and instance that shaders add to their indices.
+    const fn offsets(&self) -> [u32; 2] {
+        let first = match &self.kind {
+            DrawKind::Direct(range) => range.start,
+            DrawKind::Indexed { base_vertex, .. } => *base_vertex as u32,
+        };
+        [first, self.instances.start]
+    }
 }
 
 #[derive(Clone)]
@@ -1512,6 +1598,42 @@ mod tests {
         );
         assert!(rows.is_packed());
         assert_eq!(rows.data, &bytes[4..20]);
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    #[should_panic(expected = "Uniform buffer binding too large")]
+    fn oversized_uniform_binding_rejected() {
+        let instance = Instance::default();
+        let adapter = instance.request_adapter(&Default::default()).unwrap();
+        let (device, _) = adapter.request_device(&Default::default()).unwrap();
+        let layout = device.create_bind_group_layout(&BindGroupLayoutDescriptor {
+            label: None,
+            entries: &[BindGroupLayoutEntry {
+                binding: 0,
+                visibility: ShaderStages::FRAGMENT,
+                ty: BindingType::Buffer {
+                    ty: BufferBindingType::Uniform,
+                    has_dynamic_offset: false,
+                    min_binding_size: None,
+                },
+                count: None,
+            }],
+        });
+        let buffer = device.create_buffer(&BufferDescriptor {
+            label: None,
+            size: MAX_UNIFORM_BINDING_SIZE + 4,
+            usage: BufferUsages::UNIFORM,
+            mapped_at_creation: false,
+        });
+        device.create_bind_group(&BindGroupDescriptor {
+            label: None,
+            layout: &layout,
+            entries: &[BindGroupEntry {
+                binding: 0,
+                resource: buffer.as_entire_binding(),
+            }],
+        });
     }
 
     #[test]

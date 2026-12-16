@@ -1761,6 +1761,12 @@ pub type AllocateDescriptorSets = unsafe extern "system" fn(
     p_allocate_info: *const DescriptorSetAllocateInfo,
     p_descriptor_sets: *mut DescriptorSet,
 ) -> i32;
+pub type FreeDescriptorSets = unsafe extern "system" fn(
+    device: Device,
+    descriptor_pool: DescriptorPool,
+    descriptor_set_count: u32,
+    p_descriptor_sets: *const DescriptorSet,
+) -> i32;
 pub type UpdateDescriptorSets = unsafe extern "system" fn(
     device: Device,
     descriptor_write_count: u32,

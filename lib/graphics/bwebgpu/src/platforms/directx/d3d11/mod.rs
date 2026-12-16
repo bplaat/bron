@@ -41,6 +41,9 @@ pub(crate) struct Texture {
     target: Option<Object>,
     mips: u32,
 }
+/// Draws bind the resources of their group directly.
+pub(crate) struct BindGroup;
+
 pub(crate) struct Sampler(Object);
 pub(crate) struct Pipeline {
     vertex: Object,
@@ -210,6 +213,10 @@ impl Context {
             target,
             mips: desc.mip_level_count,
         })
+    }
+
+    pub(in crate::platform) const fn bind_group(&self, _: &[(u32, Resource)]) -> Result<BindGroup> {
+        Ok(BindGroup)
     }
 
     pub(in crate::platform) fn sampler(&self, desc: &SamplerDescriptor<'_>) -> Result<Sampler> {
@@ -417,22 +424,36 @@ impl Context {
                 if let Some(value) = pass.clear_depth {
                     (api.ClearDepthStencilView)(c, depth, 1, value, 0);
                 }
-                for draw in pass.draws {
+                let mut previous = None;
+                let mut vertex = None;
+                let mut offsets = None;
+                for draw in &pass.draws {
+                    let changes = draw.changes(previous.replace(draw));
                     let pipeline = draw.pipeline.native.dx11();
-                    (api.VSSetShader)(c, pipeline.vertex.as_raw(), ptr::null(), 0);
-                    (api.PSSetShader)(c, pipeline.fragment.as_raw(), ptr::null(), 0);
-                    (api.IASetInputLayout)(c, raw(pipeline.input.as_ref()));
-                    (api.RSSetState)(c, pipeline.raster.as_raw());
-                    (api.OMSetBlendState)(c, pipeline.blend.as_raw(), ptr::null(), u32::MAX);
-                    (api.OMSetDepthStencilState)(c, pipeline.depth.as_raw(), 0);
-                    (api.RSSetViewports)(c, 1, draw.viewport.as_ptr());
-                    let [x, y, w, h] = draw.scissor;
-                    (api.RSSetScissorRects)(
-                        c,
-                        1,
-                        [x as i32, y as i32, (x + w) as i32, (y + h) as i32].as_ptr(),
-                    );
-                    for (slot, resource) in draw.group.iter().flat_map(|group| group.entries.iter())
+                    if changes.pipeline {
+                        (api.VSSetShader)(c, pipeline.vertex.as_raw(), ptr::null(), 0);
+                        (api.PSSetShader)(c, pipeline.fragment.as_raw(), ptr::null(), 0);
+                        (api.IASetInputLayout)(c, raw(pipeline.input.as_ref()));
+                        (api.RSSetState)(c, pipeline.raster.as_raw());
+                        (api.OMSetBlendState)(c, pipeline.blend.as_raw(), ptr::null(), u32::MAX);
+                        (api.OMSetDepthStencilState)(c, pipeline.depth.as_raw(), 0);
+                    }
+                    if changes.viewport {
+                        (api.RSSetViewports)(c, 1, draw.viewport.as_ptr());
+                    }
+                    if changes.scissor {
+                        let [x, y, w, h] = draw.scissor;
+                        (api.RSSetScissorRects)(
+                            c,
+                            1,
+                            [x as i32, y as i32, (x + w) as i32, (y + h) as i32].as_ptr(),
+                        );
+                    }
+                    for (slot, resource) in draw
+                        .group
+                        .iter()
+                        .filter(|_| changes.group)
+                        .flat_map(|group| group.entries.iter())
                     {
                         match resource {
                             Resource::Buffer(buffer) => {
@@ -463,29 +484,32 @@ impl Context {
                     if let Some(layout) = draw.pipeline.vertex {
                         let (buffer, range) =
                             draw.vertex.as_ref().expect("validated vertex buffer");
-                        (api.IASetVertexBuffers)(
+                        // The binding takes its stride from the pipeline.
+                        let key = (Rc::as_ptr(&buffer.inner), range.start, layout.stride);
+                        if vertex != Some(key) {
+                            (api.IASetVertexBuffers)(
+                                c,
+                                0,
+                                1,
+                                &buffer.inner.native.dx11().object.as_raw(),
+                                &(layout.stride as u32),
+                                &(range.start as u32),
+                            );
+                            vertex = Some(key);
+                        }
+                    }
+                    if offsets.replace(draw.offsets()) != Some(draw.offsets()) {
+                        let [first, instance] = draw.offsets();
+                        (api.UpdateSubresource)(
                             c,
+                            self.offsets.as_raw(),
                             0,
-                            1,
-                            &buffer.inner.native.dx11().object.as_raw(),
-                            &(layout.stride as u32),
-                            &(range.start as u32),
+                            ptr::null(),
+                            [first, instance, 0, 0].as_ptr().cast(),
+                            0,
+                            0,
                         );
                     }
-                    let first = match &draw.kind {
-                        DrawKind::Direct(range) => range.start,
-                        DrawKind::Indexed { base_vertex, .. } => *base_vertex as u32,
-                    };
-                    let offsets = [first, draw.instances.start, 0, 0];
-                    (api.UpdateSubresource)(
-                        c,
-                        self.offsets.as_raw(),
-                        0,
-                        ptr::null(),
-                        offsets.as_ptr().cast(),
-                        0,
-                        0,
-                    );
                     let count = draw.instances.len() as u32;
                     match &draw.kind {
                         DrawKind::Direct(range) => (api.DrawInstanced)(
@@ -500,17 +524,19 @@ impl Context {
                             base_vertex,
                             binding,
                         } => {
-                            (api.IASetIndexBuffer)(
-                                c,
-                                binding.buffer.inner.native.dx11().object.as_raw(),
-                                // DXGI_FORMAT_R16_UINT or DXGI_FORMAT_R32_UINT
-                                if binding.format == IndexFormat::Uint16 {
-                                    57
-                                } else {
-                                    42
-                                },
-                                binding.range.start as u32,
-                            );
+                            if changes.index {
+                                (api.IASetIndexBuffer)(
+                                    c,
+                                    binding.buffer.inner.native.dx11().object.as_raw(),
+                                    // DXGI_FORMAT_R16_UINT or DXGI_FORMAT_R32_UINT
+                                    if binding.format == IndexFormat::Uint16 {
+                                        57
+                                    } else {
+                                        42
+                                    },
+                                    binding.range.start as u32,
+                                );
+                            }
                             (api.DrawIndexedInstanced)(
                                 c,
                                 indices.len() as u32,

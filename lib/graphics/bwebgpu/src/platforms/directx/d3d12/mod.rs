@@ -70,6 +70,9 @@ pub(crate) struct Texture {
     view: Option<Slot>,
 }
 
+/// Draws bind the resources of their group directly.
+pub(crate) struct BindGroup;
+
 pub(crate) struct Sampler {
     slot: Slot,
 }
@@ -188,6 +191,8 @@ struct Frame {
     uploads: Vec<Upload>,
     passes: Vec<Pass>,
     staging: Vec<StagingBuffer>,
+    // Buffers written by the copies of a submission, kept for their capacity.
+    written: Vec<*mut c_void>,
 }
 
 /// An upload heap buffer, mapped while it exists.
@@ -472,6 +477,7 @@ impl Context {
                 uploads: Vec::new(),
                 passes: Vec::new(),
                 staging: Vec::new(),
+                written: Vec::new(),
             })
         }
     }
@@ -498,9 +504,11 @@ impl Context {
 
     fn wait(&self, frame: &mut Frame) -> Result<()> {
         self.wait_value(frame.fence)?;
-        frame.uploads.clear();
         frame.passes.clear();
-        self.staging.borrow_mut().recycle(frame.staging.drain(..));
+        self.staging.borrow_mut().recycle(
+            std::mem::take(&mut frame.uploads),
+            std::mem::take(&mut frame.staging),
+        );
         Ok(())
     }
 
@@ -689,6 +697,10 @@ impl Context {
         })
     }
 
+    pub(in crate::platform) const fn bind_group(&self, _: &[(u32, Resource)]) -> Result<BindGroup> {
+        Ok(BindGroup)
+    }
+
     pub(in crate::platform) fn sampler(&self, desc: &SamplerDescriptor<'_>) -> Result<Sampler> {
         let slot = self.samplers.allocate()?;
         let native = sampler_desc(desc);
@@ -832,7 +844,7 @@ impl Context {
                 ptr::null_mut(),
             ))?;
             let list = &frame.list;
-            let mut written = Vec::new();
+            frame.written.clear();
             for upload in &uploads {
                 let source = staging[upload.chunk].object.as_raw();
                 match &upload.target {
@@ -850,7 +862,7 @@ impl Context {
                             upload.offset,
                             *size,
                         );
-                        written.push(object);
+                        frame.written.push(object);
                     }
                     Target::Texture {
                         texture,
@@ -901,9 +913,9 @@ impl Context {
                 }
             }
             // Copies promote buffers to COPY_DEST, which reads cannot promote out of.
-            written.sort_unstable();
-            written.dedup();
-            for object in written {
+            frame.written.sort_unstable();
+            frame.written.dedup();
+            for &object in &frame.written {
                 // VERTEX_AND_CONSTANT_BUFFER | INDEX_BUFFER | (NON_)PIXEL_SHADER_RESOURCE
                 Self::barrier(list, object, 1024, 195);
             }
@@ -975,17 +987,36 @@ impl Context {
                     );
                 }
                 GraphicsCommandList_IASetPrimitiveTopology(list.as_ptr(), 4);
+                let mut previous = None;
+                // Setting another root signature drops the root arguments of the previous one.
+                let mut root = None;
+                let mut offsets = None;
+                let mut vertex = None;
                 for draw in &pass.draws {
+                    let mut changes = draw.changes(previous.replace(draw));
                     let pipeline = draw.pipeline.native.primary();
-                    GraphicsCommandList_SetPipelineState(list.as_ptr(), pipeline.object.as_raw());
-                    GraphicsCommandList_SetGraphicsRootSignature(
-                        list.as_ptr(),
-                        pipeline.root.as_raw(),
-                    );
+                    if changes.pipeline {
+                        GraphicsCommandList_SetPipelineState(
+                            list.as_ptr(),
+                            pipeline.object.as_raw(),
+                        );
+                    }
+                    if root != Some(pipeline.root.as_raw()) {
+                        root = Some(pipeline.root.as_raw());
+                        GraphicsCommandList_SetGraphicsRootSignature(
+                            list.as_ptr(),
+                            pipeline.root.as_raw(),
+                        );
+                        changes.group = true;
+                        offsets = None;
+                    }
                     // Tier 2 allows unused SRV and sampler entries to be uninitialized.
                     let (mut texture_slot, mut sampler_slot) = (0, 0);
-                    for (binding, resource) in
-                        draw.group.iter().flat_map(|group| group.entries.iter())
+                    for (binding, resource) in draw
+                        .group
+                        .iter()
+                        .filter(|_| changes.group)
+                        .flat_map(|group| group.entries.iter())
                     {
                         match resource {
                             Resource::Buffer(buffer) => {
@@ -1024,59 +1055,69 @@ impl Context {
                             }
                         }
                     }
-                    GraphicsCommandList_SetGraphicsRootDescriptorTable(
-                        list.as_ptr(),
-                        1,
-                        self.textures.heap.gpu(texture_slot),
-                    );
-                    GraphicsCommandList_SetGraphicsRootDescriptorTable(
-                        list.as_ptr(),
-                        3,
-                        self.samplers.heap.gpu(sampler_slot),
-                    );
+                    if changes.group {
+                        GraphicsCommandList_SetGraphicsRootDescriptorTable(
+                            list.as_ptr(),
+                            1,
+                            self.textures.heap.gpu(texture_slot),
+                        );
+                        GraphicsCommandList_SetGraphicsRootDescriptorTable(
+                            list.as_ptr(),
+                            3,
+                            self.samplers.heap.gpu(sampler_slot),
+                        );
+                    }
                     if let Some(layout) = draw.pipeline.vertex {
                         let (buffer, range) =
                             draw.vertex.as_ref().expect("vertex buffer validated");
-                        let native = buffer.inner.native.primary();
-                        let view = D3D12_VERTEX_BUFFER_VIEW {
-                            BufferLocation: Resource_GetGPUVirtualAddress(native.object.as_ptr())
-                                + range.start,
-                            SizeInBytes: u32::try_from(range.end - range.start)
-                                .expect("Vertex buffer too large"),
-                            StrideInBytes: layout.stride as u32,
-                        };
-                        GraphicsCommandList_IASetVertexBuffers(list.as_ptr(), 0, 1, &view);
+                        // The view takes its stride from the pipeline.
+                        let key = (Rc::as_ptr(&buffer.inner), range.clone(), layout.stride);
+                        if vertex.as_ref() != Some(&key) {
+                            let native = buffer.inner.native.primary();
+                            let view = D3D12_VERTEX_BUFFER_VIEW {
+                                BufferLocation: Resource_GetGPUVirtualAddress(
+                                    native.object.as_ptr(),
+                                ) + range.start,
+                                SizeInBytes: u32::try_from(range.end - range.start)
+                                    .expect("Vertex buffer too large"),
+                                StrideInBytes: layout.stride as u32,
+                            };
+                            GraphicsCommandList_IASetVertexBuffers(list.as_ptr(), 0, 1, &view);
+                            vertex = Some(key);
+                        }
                     }
-                    let v = draw.viewport;
-                    let viewport = D3D12_VIEWPORT {
-                        TopLeftX: v[0],
-                        TopLeftY: v[1],
-                        Width: v[2],
-                        Height: v[3],
-                        MinDepth: v[4],
-                        MaxDepth: v[5],
-                    };
-                    GraphicsCommandList_RSSetViewports(list.as_ptr(), 1, &viewport);
-                    let s = draw.scissor;
-                    let rect = RECT {
-                        left: s[0] as i32,
-                        top: s[1] as i32,
-                        right: (s[0] + s[2]) as i32,
-                        bottom: (s[1] + s[3]) as i32,
-                    };
-                    GraphicsCommandList_RSSetScissorRects(list.as_ptr(), 1, &rect);
-                    let first_vertex = match &draw.kind {
-                        DrawKind::Direct(vertices) => vertices.start,
-                        DrawKind::Indexed { base_vertex, .. } => *base_vertex as u32,
-                    };
-                    let offsets = [first_vertex, draw.instances.start, 0];
-                    GraphicsCommandList_SetGraphicsRoot32BitConstants(
-                        list.as_ptr(),
-                        4,
-                        3,
-                        offsets.as_ptr().cast(),
-                        0,
-                    );
+                    if changes.viewport {
+                        let v = draw.viewport;
+                        let viewport = D3D12_VIEWPORT {
+                            TopLeftX: v[0],
+                            TopLeftY: v[1],
+                            Width: v[2],
+                            Height: v[3],
+                            MinDepth: v[4],
+                            MaxDepth: v[5],
+                        };
+                        GraphicsCommandList_RSSetViewports(list.as_ptr(), 1, &viewport);
+                    }
+                    if changes.scissor {
+                        let s = draw.scissor;
+                        let rect = RECT {
+                            left: s[0] as i32,
+                            top: s[1] as i32,
+                            right: (s[0] + s[2]) as i32,
+                            bottom: (s[1] + s[3]) as i32,
+                        };
+                        GraphicsCommandList_RSSetScissorRects(list.as_ptr(), 1, &rect);
+                    }
+                    if offsets.replace(draw.offsets()) != Some(draw.offsets()) {
+                        let [first_vertex, first_instance] = draw.offsets();
+                        GraphicsCommandList_SetGraphicsRoot32BitConstants(
+                            list.as_ptr(),
+                            4,
+                            3,
+                            [first_vertex, first_instance, 0].as_ptr().cast(),
+                            0,
+                        );
+                    }
                     match &draw.kind {
                         DrawKind::Direct(vertices) => GraphicsCommandList_DrawInstanced(
                             list.as_ptr(),
@@ -1103,7 +1144,9 @@ impl Context {
                                     42
                                 },
                             };
-                            GraphicsCommandList_IASetIndexBuffer(list.as_ptr(), &view);
+                            if changes.index {
+                                GraphicsCommandList_IASetIndexBuffer(list.as_ptr(), &view);
+                            }
                             GraphicsCommandList_DrawIndexedInstanced(
                                 list.as_ptr(),
                                 indices.len() as u32,

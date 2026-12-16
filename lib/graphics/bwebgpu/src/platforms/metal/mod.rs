@@ -77,7 +77,7 @@ pub(super) struct Context {
 struct Frame {
     command: Object,
     presentation: Option<Object>,
-    _uploads: Vec<Upload>,
+    uploads: Vec<Upload>,
     _passes: Vec<Pass>,
     chunks: Vec<StagingBuffer>,
 }
@@ -106,6 +106,9 @@ pub(super) struct Texture {
     #[cfg(feature = "window")]
     drawable: Option<Object>,
 }
+
+/// Draws bind the resources of their group directly.
+pub(super) struct BindGroup;
 
 pub(super) struct Sampler {
     object: Object,
@@ -159,7 +162,9 @@ impl Context {
                     }
                 }
             }
-            self.staging.borrow_mut().recycle(frame.chunks);
+            self.staging
+                .borrow_mut()
+                .recycle(frame.uploads, frame.chunks);
         }
         Ok(())
     }
@@ -242,6 +247,10 @@ impl Context {
                 drawable: None,
             })
         })
+    }
+
+    pub(super) const fn bind_group(&self, _: &[(u32, Resource)]) -> Result<BindGroup> {
+        Ok(BindGroup)
     }
 
     pub(super) fn sampler(&self, desc: &SamplerDescriptor<'_>) -> Result<Sampler> {
@@ -441,16 +450,22 @@ impl Context {
                     msg_send![&*command, renderCommandEncoderWithDescriptor: &*descriptor],
                 )?;
                 let _: () = msg_send![&*render, setFrontFacingWinding: 1usize];
+                let mut previous = None;
                 for draw in &pass.draws {
+                    let changes = draw.changes(previous.replace(draw));
                     let native = &draw.pipeline.native;
-                    let _: () = msg_send![&*render, setRenderPipelineState: &*native.object];
-                    if let Some(depth) = &native.depth {
-                        let _: () = msg_send![&*render, setDepthStencilState: &**depth];
+                    if changes.pipeline {
+                        let _: () = msg_send![&*render, setRenderPipelineState: &*native.object];
+                        if let Some(depth) = &native.depth {
+                            let _: () = msg_send![&*render, setDepthStencilState: &**depth];
+                        }
+                        let _: () = msg_send![&*render, setCullMode: if native.cull { 2usize } else { 0usize }];
                     }
-                    let _: () =
-                        msg_send![&*render, setCullMode: if native.cull { 2usize } else { 0usize }];
-                    for (binding, resource) in
-                        draw.group.iter().flat_map(|group| group.entries.iter())
+                    for (binding, resource) in draw
+                        .group
+                        .iter()
+                        .filter(|_| changes.group)
+                        .flat_map(|group| group.entries.iter())
                     {
                         match resource {
                             Resource::Buffer(buffer) => {
@@ -470,13 +485,17 @@ impl Context {
                             }
                         }
                     }
-                    if let Some((buffer, range)) = &draw.vertex {
+                    if let Some((buffer, range)) = draw.vertex.as_ref().filter(|_| changes.vertex) {
                         let _: () = msg_send![&*render, setVertexBuffer: &*buffer.inner.native.object, offset: range.start as usize, atIndex: 16usize];
                     }
-                    let v = draw.viewport;
-                    let _: () = msg_send![&*render, setViewport: Viewport { x: v[0] as f64, y: v[1] as f64, width: v[2] as f64, height: v[3] as f64, near: v[4] as f64, far: v[5] as f64 }];
-                    let s = draw.scissor;
-                    let _: () = msg_send![&*render, setScissorRect: Scissor { x: s[0] as usize, y: s[1] as usize, width: s[2] as usize, height: s[3] as usize }];
+                    if changes.viewport {
+                        let v = draw.viewport;
+                        let _: () = msg_send![&*render, setViewport: Viewport { x: v[0] as f64, y: v[1] as f64, width: v[2] as f64, height: v[3] as f64, near: v[4] as f64, far: v[5] as f64 }];
+                    }
+                    if changes.scissor {
+                        let s = draw.scissor;
+                        let _: () = msg_send![&*render, setScissorRect: Scissor { x: s[0] as usize, y: s[1] as usize, width: s[2] as usize, height: s[3] as usize }];
+                    }
                     match &draw.kind {
                         DrawKind::Direct(vertices) => {
                             let _: () = msg_send![&*render, drawPrimitives: 3usize, vertexStart: vertices.start as usize, vertexCount: vertices.len(), instanceCount: draw.instances.len(), baseInstance: draw.instances.start as usize];
@@ -498,7 +517,7 @@ impl Context {
             self.frames.borrow_mut()[self.slot.get()] = Some(Frame {
                 command,
                 presentation: None,
-                _uploads: uploads,
+                uploads,
                 _passes: passes,
                 chunks,
             });
