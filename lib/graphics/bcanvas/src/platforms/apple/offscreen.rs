@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: MIT
  */
 
-use super::context::{PlatformCanvasContext, Resources};
+use super::context::{PlatformCanvasContext, PlatformImage, Resources};
 use super::headers::*;
 use crate::{ConvertedPixels, PixelFormat};
 
@@ -62,6 +62,12 @@ impl PlatformOffscreenCanvas {
 
     pub(crate) fn end_draw(&mut self) {
         unsafe { CGContextRestoreGState(self.context) };
+    }
+
+    /// An image of the pixels to draw into another canvas.
+    pub(crate) fn image(&mut self, width: u32, height: u32) -> PlatformImage {
+        unsafe { CGContextFlush(self.context) };
+        PlatformImage::snapshot(width, height, self.context)
     }
 
     pub(crate) fn pixels(&mut self, format: PixelFormat) -> &[u8] {

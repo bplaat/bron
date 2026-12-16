@@ -549,6 +549,19 @@ impl PlatformImage {
     }
 }
 
+impl PlatformImage {
+    /// An image of the pixels of a bitmap context, which Core Graphics copies.
+    pub(super) fn snapshot(width: u32, height: u32, context: CGContextRef) -> Self {
+        let image = unsafe { CGBitmapContextCreateImage(context) };
+        assert!(!image.is_null(), "Could not create image");
+        Self {
+            width,
+            height,
+            image,
+        }
+    }
+}
+
 impl Drop for PlatformImage {
     fn drop(&mut self) {
         unsafe { CGImageRelease(self.image) };

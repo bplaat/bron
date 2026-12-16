@@ -4,10 +4,12 @@
  * SPDX-License-Identifier: MIT
  */
 
+use std::sync::Arc;
+
 use crate::platforms::windows::dib::Dib;
 #[cfg(any(target_vendor = "winxp", target_vendor = "win7", test))]
 use crate::platforms::windows::gdi;
-use crate::platforms::windows::{Backend, PlatformCanvasContext, backend, direct2d};
+use crate::platforms::windows::{Backend, PlatformCanvasContext, PlatformImage, backend, direct2d};
 use crate::{ConvertedPixels, PixelFormat};
 
 enum Target {
@@ -65,6 +67,11 @@ impl PlatformOffscreenCanvas {
             Target::Gdi(_) => {}
         }
         self.converted.clear();
+    }
+
+    /// An image of the pixels to draw into another canvas, a copy of the DIB.
+    pub(crate) fn image(&mut self, width: u32, height: u32) -> PlatformImage {
+        PlatformImage::new(width, height, Arc::from(self.dib.pixels()))
     }
 
     pub(crate) fn pixels(&mut self, format: PixelFormat) -> &[u8] {

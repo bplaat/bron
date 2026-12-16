@@ -125,6 +125,7 @@ pub(super) struct Jni {
     pub argb_8888: GlobalObject,
     pub copy_pixels_to_buffer: JMethodID,
     copy_pixels_from_buffer: JMethodID,
+    pub copy_bitmap: JMethodID,
     #[cfg(feature = "window")]
     pub lock_hardware_canvas: JMethodID,
     #[cfg(feature = "window")]
@@ -396,6 +397,11 @@ impl Jni {
                 &bitmap,
                 jni_str!("copyPixelsFromBuffer"),
                 jni_sig!("(Ljava/nio/Buffer;)V"),
+            )?,
+            copy_bitmap: env.get_method_id(
+                &bitmap,
+                jni_str!("copy"),
+                jni_sig!("(Landroid/graphics/Bitmap$Config;Z)Landroid/graphics/Bitmap;"),
             )?,
             fill_types: constants(
                 env,
@@ -1555,7 +1561,8 @@ unsafe fn font_metrics(env: &mut Env, jni: &Jni, paint: &JObject) -> Result<(f32
 pub(crate) struct PlatformImage {
     pub(crate) width: u32,
     pub(crate) height: u32,
-    pixels: Arc<[u8]>,
+    // The pixels to create the bitmap from, unless it was given.
+    pixels: Option<Arc<[u8]>>,
     bitmap: RefCell<Option<Rc<GlobalObject>>>,
 }
 
@@ -1564,8 +1571,18 @@ impl PlatformImage {
         Self {
             width,
             height,
-            pixels,
+            pixels: Some(pixels),
             bitmap: RefCell::new(None),
+        }
+    }
+
+    /// An image of a bitmap.
+    pub(super) fn of_bitmap(width: u32, height: u32, bitmap: GlobalObject) -> Self {
+        Self {
+            width,
+            height,
+            pixels: None,
+            bitmap: RefCell::new(Some(Rc::new(bitmap))),
         }
     }
 
@@ -1593,8 +1610,11 @@ impl PlatformImage {
         }?
         .l()?;
         // ARGB_8888 bitmaps store premultiplied RGBA bytes, which the buffer copies unchanged.
-        let mut rgba: Vec<u8> = self
+        let pixels = self
             .pixels
+            .as_ref()
+            .expect("an image without a bitmap has pixels");
+        let mut rgba: Vec<u8> = pixels
             .as_chunks::<4>()
             .0
             .iter()

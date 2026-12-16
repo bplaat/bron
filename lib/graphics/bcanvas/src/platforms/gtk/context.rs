@@ -501,7 +501,8 @@ pub(crate) struct PlatformImage {
     pub(crate) width: u32,
     pub(crate) height: u32,
     surface: *mut c_void,
-    _pixels: Arc<[u8]>,
+    // The pixels of the surface, unless the surface owns them.
+    _pixels: Option<Arc<[u8]>>,
 }
 
 impl PlatformImage {
@@ -526,7 +527,17 @@ impl PlatformImage {
             width,
             height,
             surface,
-            _pixels: pixels,
+            _pixels: Some(pixels),
+        }
+    }
+
+    /// An image of a surface, which it draws while its pixels are not changed.
+    pub(super) fn of_surface(width: u32, height: u32, surface: *mut c_void) -> Self {
+        Self {
+            width,
+            height,
+            surface: unsafe { cairo_surface_reference(surface) },
+            _pixels: None,
         }
     }
 }

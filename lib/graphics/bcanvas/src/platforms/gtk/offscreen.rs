@@ -6,7 +6,7 @@
 
 use std::ffi::c_void;
 
-use super::context::PlatformCanvasContext;
+use super::context::{PlatformCanvasContext, PlatformImage};
 use super::headers::*;
 use crate::{ConvertedPixels, PixelFormat};
 
@@ -67,6 +67,12 @@ impl PlatformOffscreenCanvas {
 
     pub(crate) fn end_draw(&mut self) {
         unsafe { cairo_restore(self.context) };
+    }
+
+    /// An image of the pixels to draw into another canvas, which Cairo draws right away.
+    pub(crate) fn image(&mut self, width: u32, height: u32) -> PlatformImage {
+        unsafe { cairo_surface_flush(self.surface) };
+        PlatformImage::of_surface(width, height, self.surface)
     }
 
     pub(crate) fn pixels(&mut self, format: PixelFormat) -> &[u8] {

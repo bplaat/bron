@@ -8,7 +8,7 @@
 
 use web_sys::{ContextAttributes2d, HtmlCanvasElement};
 
-use super::context::PlatformCanvasContext;
+use super::context::{PlatformCanvasContext, PlatformImage};
 use super::{context_2d, create_canvas};
 use crate::{ConvertedPixels, PixelFormat};
 
@@ -53,6 +53,11 @@ impl PlatformOffscreenCanvas {
 
     /// The context ended the drawing when it was dropped.
     pub(crate) const fn end_draw(&mut self) {}
+
+    /// An image of the pixels to draw into another canvas.
+    pub(crate) fn image(&mut self, width: u32, height: u32) -> PlatformImage {
+        PlatformImage::of_canvas(width, height, self.canvas.clone())
+    }
 
     pub(crate) fn pixels(&mut self, format: PixelFormat) -> &[u8] {
         if std::mem::take(&mut self.dirty) {

@@ -9,7 +9,8 @@ use std::rc::Rc;
 use jni::sys::{jint, jvalue};
 
 use super::context::{
-    Clear, GlobalObject, Jni, OBJECT, PlatformCanvasContext, Resources, call_void, with_env,
+    Clear, GlobalObject, Jni, OBJECT, PlatformCanvasContext, PlatformImage, Resources, call_void,
+    with_env,
 };
 use crate::path::Transform;
 use crate::{ConvertedPixels, PixelFormat};
@@ -95,6 +96,30 @@ impl PlatformOffscreenCanvas {
         reason = "keeps the shared offscreen API non-const"
     )]
     pub(crate) fn end_draw(&mut self) {}
+
+    /// An image of the pixels to draw into another canvas. A hardware canvas draws its bitmaps
+    /// when its frame ends, so the image is an immutable copy of the bitmap.
+    pub(crate) fn image(&mut self, width: u32, height: u32) -> PlatformImage {
+        let copy = with_env(|env| {
+            let jni = Jni::get(env)?;
+            let copy = unsafe {
+                env.call_method_unchecked(
+                    &self.bitmap,
+                    jni.copy_bitmap,
+                    OBJECT,
+                    &[
+                        jvalue {
+                            l: jni.argb_8888.as_raw(),
+                        },
+                        jvalue { z: false },
+                    ],
+                )
+            }?
+            .l()?;
+            env.new_global_ref(&copy)
+        });
+        PlatformImage::of_bitmap(width, height, copy)
+    }
 
     pub(crate) fn pixels(&mut self, format: PixelFormat) -> &[u8] {
         if std::mem::take(&mut self.dirty) {

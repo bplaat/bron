@@ -499,6 +499,15 @@ pub(crate) struct PlatformImage {
 }
 
 impl PlatformImage {
+    /// An image of a canvas, which `drawImage` copies when it draws.
+    pub(super) const fn of_canvas(width: u32, height: u32, canvas: HtmlCanvasElement) -> Self {
+        Self {
+            width,
+            height,
+            canvas,
+        }
+    }
+
     /// The premultiplied BGRA pixels become the straight RGBA of `ImageData`.
     pub(crate) fn new(width: u32, height: u32, pixels: Arc<[u8]>) -> Self {
         let mut converted = ConvertedPixels::default();

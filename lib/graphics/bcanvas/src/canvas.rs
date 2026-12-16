@@ -1126,6 +1126,17 @@ mod tests {
         });
         assert_eq!(&pixels[(16 + 1) * 4..][..4], [255, 0, 0, 255]);
         assert_eq!(pixels[(6 * 16 + 2) * 4 + 3], 0);
+        // A recording keeps the pixels it drew, also after the canvas draws again.
+        let mut recording = super::OffscreenCanvas::new_recording(16.0, 16.0);
+        recording.draw(|ctx| {
+            ctx.set_image_smoothing_enabled(false);
+            ctx.draw_canvas(&source, 0.0, 0.0, 4.0, 8.0);
+        });
+        source.draw(|ctx| ctx.clear_rect(0.0, 0.0, 1.0, 2.0));
+        assert_eq!(recording.pixels(PixelFormat::Rgba), pixels);
+        // A canvas draws the pixels the source has when it is drawn.
+        let cleared = scene_pixels(|ctx| ctx.draw_canvas(&source, 0.0, 0.0, 4.0, 8.0));
+        assert!(cleared.iter().all(|&value| value == 0));
     }
 
     #[test]
@@ -3334,15 +3345,22 @@ impl<'a> CanvasRenderingContext2d<'a> {
                 else {
                     return;
                 };
-                let pixels = Arc::<[u8]>::from(
-                    platform
-                        .lock()
-                        .unwrap_or_else(PoisonError::into_inner)
-                        .pixels(PixelFormat::PremultipliedBgra),
-                );
-                let image = PlatformImage::new(canvas.width, canvas.height, pixels.clone());
-                self.backend
-                    .draw_image(&self.state, &image, &pixels, source, dest);
+                let mut platform = platform.lock().unwrap_or_else(PoisonError::into_inner);
+                match &mut self.backend {
+                    // A canvas draws a native image of the pixels, without converting them.
+                    Backend::Platform(target) => {
+                        let image = platform.image(canvas.width, canvas.height);
+                        target.draw_image(&self.state, &image, source, dest);
+                    }
+                    // A recording keeps a copy of the pixels to replay.
+                    Backend::Recording(_) => {
+                        let pixels =
+                            Arc::<[u8]>::from(platform.pixels(PixelFormat::PremultipliedBgra));
+                        let image = PlatformImage::new(canvas.width, canvas.height, pixels.clone());
+                        self.backend
+                            .draw_image(&self.state, &image, &pixels, source, dest);
+                    }
+                }
             }
             OffscreenBackend::Recording {
                 ops, needs_layer, ..

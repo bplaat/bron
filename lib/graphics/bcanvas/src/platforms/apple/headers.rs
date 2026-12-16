@@ -118,6 +118,7 @@ unsafe extern "C" {
         space: *mut c_void,
         bitmap_info: u32,
     ) -> CGContextRef;
+    pub(super) fn CGBitmapContextCreateImage(context: CGContextRef) -> *mut c_void;
     pub(super) fn CGContextRelease(context: CGContextRef);
     pub(super) fn CGContextGetTextMatrix(context: CGContextRef) -> CGAffineTransform;
     pub(super) fn CGContextSetTextMatrix(context: CGContextRef, transform: CGAffineTransform);

@@ -76,6 +76,7 @@ unsafe extern "C" {
     pub(super) fn cairo_surface_status(surface: *mut c_void) -> i32;
     pub(super) fn cairo_surface_flush(surface: *mut c_void);
     pub(super) fn cairo_surface_destroy(surface: *mut c_void);
+    pub(super) fn cairo_surface_reference(surface: *mut c_void) -> *mut c_void;
     pub(super) fn cairo_surface_create_for_rectangle(
         target: *mut c_void,
         x: f64,
