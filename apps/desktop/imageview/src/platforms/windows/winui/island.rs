@@ -16,12 +16,12 @@ use std::ptr::{null, null_mut};
 use std::rc::Rc;
 use std::sync::OnceLock;
 
-use imageview_core::{MAXIMUM_MAGNIFICATION, MINIMUM_MAGNIFICATION};
+use imageview_core::{CheckerTiles, MAXIMUM_MAGNIFICATION, MINIMUM_MAGNIFICATION};
 use windows_strings::{wide, wide_literal as w};
 
 use super::super::icon::icon_pixels;
 use super::Panel;
-use super::composition::{MediaVisual, Surface};
+use super::composition::{Composition, Rect, Surface, Visual};
 #[cfg(feature = "edit")]
 use super::edit;
 #[cfg(feature = "edit")]
@@ -439,11 +439,6 @@ impl Bitmap {
         })
     }
 
-    /// The width and height in pixels.
-    pub(crate) const fn size(&self) -> (u32, u32) {
-        self.size
-    }
-
     /// Copy premultiplied BGRA pixels, like those of a canvas, into the WinUI buffer.
     pub(crate) fn write(&self, pixels: &[u8]) {
         let length = self.size.0 as usize * self.size.1 as usize * 4;
@@ -504,8 +499,12 @@ pub(crate) struct Island {
     pub(super) title_bar: ComPtr,
     scroller: ComPtr,
     media: ComPtr,
-    media_visual: MediaVisual,
+    // The compositor and the visuals of the checkerboard element behind the scroll viewer and
+    // of the media element inside it.
+    composition: Composition,
     checkerboard: ComPtr,
+    checkerboard_visual: Visual,
+    media_visual: Visual,
     spinner: ComPtr,
     // The panels beside the image, their contents and the buttons that open them.
     panels: [PanelElements; 2],
@@ -948,9 +947,14 @@ impl Island {
         let scroller =
             find(w!("Scroller"), &IID_ISCROLL_VIEWER).map_err(failed("window content"))?;
         let media = find(w!("Media"), &IID_IFRAMEWORK_ELEMENT).map_err(failed("window content"))?;
-        let media_visual = MediaVisual::new(&media).map_err(failed("media visual"))?;
         let checkerboard =
-            find(w!("Checkerboard"), &IID_IIMAGE).map_err(failed("window content"))?;
+            find(w!("Checkerboard"), &IID_IFRAMEWORK_ELEMENT).map_err(failed("window content"))?;
+        let composition = Composition::new(&media).map_err(failed("composition"))?;
+        let visual = |element| composition.visual(element).map_err(failed("composition"));
+        let checkerboard_visual = visual(&checkerboard)?;
+        let media_visual = visual(&media)?;
+        // The compositor enlarges each pixel of the checkerboard to a sharp tile.
+        checkerboard_visual.set_pixelated(true);
         let panels = [
             (w!("PagesPanel"), w!("PagesHost"), w!("SidebarButton")),
             (w!("InfoPanel"), w!("InfoHost"), w!("InfoButton")),
@@ -969,7 +973,8 @@ impl Island {
         ];
         let spinner = find(w!("Spinner"), &IID_IUI_ELEMENT).map_err(failed("window content"))?;
         #[cfg(feature = "edit")]
-        let edit = edit::EditElements::find(&root).map_err(failed("window content"))?;
+        let edit =
+            edit::EditElements::find(&root, &composition).map_err(failed("window content"))?;
 
         // The buttons in the title bar take clicks, the rest of it drags the window.
         let non_client = factory(
@@ -1173,8 +1178,10 @@ impl Island {
             title_bar,
             scroller,
             media,
-            media_visual,
+            composition,
             checkerboard,
+            checkerboard_visual,
+            media_visual,
             spinner,
             panels,
             regions,
@@ -1317,16 +1324,30 @@ impl Island {
         };
     }
 
-    /// The visual that shows the media, which makes its surfaces.
-    pub(crate) const fn media_visual(&self) -> &MediaVisual {
+    /// The compositor, which makes the surfaces of the visuals.
+    pub(crate) const fn composition(&self) -> &Composition {
+        &self.composition
+    }
+
+    /// The visual that shows the media.
+    pub(crate) const fn media_visual(&self) -> &Visual {
         &self.media_visual
     }
 
-    /// Shows a surface as the media, stretched to its size in logical pixels.
-    pub(crate) fn set_media(&self, surface: &Surface, size: (f64, f64)) {
-        let size = (size.0 * CONTENT_SCALE, size.1 * CONTENT_SCALE);
-        set_size(&self.media, size);
-        self.media_visual.show(surface, size);
+    /// Shows a surface stretched over a part `(x, y, width, height)` of media of a size, both
+    /// in logical pixels of the media.
+    pub(crate) fn set_media(&self, surface: &Surface, size: (f64, f64), part: Rect) {
+        let scaled = |value: f64| value * CONTENT_SCALE;
+        set_size(&self.media, (scaled(size.0), scaled(size.1)));
+        self.media_visual.show(
+            Some(surface),
+            (
+                scaled(part.0),
+                scaled(part.1),
+                scaled(part.2),
+                scaled(part.3),
+            ),
+        );
     }
 
     /// Replaces the content of a panel.
@@ -1371,10 +1392,20 @@ impl Island {
         set_visible(&self.spinner, spinning);
     }
 
-    /// Shows a bitmap as the checkerboard behind the media, centered at its size in logical
-    /// pixels.
-    pub(crate) fn set_checkerboard(&self, bitmap: &Bitmap, size: (f64, f64)) {
-        set_image(&self.checkerboard, bitmap, size);
+    /// Shows the tiles of a checkerboard centered behind the media, one pixel for each tile that
+    /// the compositor enlarges.
+    pub(crate) fn set_checkerboard(&self, tiles: CheckerTiles) -> Result<()> {
+        let surface = self.composition.surface((tiles.columns, tiles.rows))?;
+        self.composition.upload(&surface, &tiles.pixels())?;
+        let tile = f64::from(CheckerTiles::TILE);
+        let size = (
+            f64::from(tiles.columns) * tile,
+            f64::from(tiles.rows) * tile,
+        );
+        set_size(&self.checkerboard, size);
+        self.checkerboard_visual
+            .show(Some(&surface), (0.0, 0.0, size.0, size.1));
+        Ok(())
     }
 
     /// The magnification of the media.

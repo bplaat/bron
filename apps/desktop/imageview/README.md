@@ -60,8 +60,10 @@ cargo build -p imageview --no-default-features
 - A WinUI 3 window from one XAML island, through handwritten Windows App SDK bindings without
   extra crates: a header bar with the toolbar buttons in the title bar, like a GTK header bar or
   a unified macOS toolbar, with Mica and tall caption buttons, above a ScrollViewer with overlay
-  scroll bars, touch and touchpad pinch zoom and panning by dragging. Vector images are drawn
-  again at the magnification they settle at, so they stay sharp
+  scroll bars, touch and touchpad pinch zoom and panning by dragging. Like the macOS layers, the
+  checkerboard, image and crop rectangle or selection are composition visuals the GPU composes and
+  scales. Vector images are drawn again at the magnification they settle at, so they stay sharp,
+  only their visible part when they are too large
 - File Explorer thumbnails and preview pane from the [shell extension](../imageview-windows-shell),
   registered by the MSIX package
 - Native file icons for each image format, with editable [SVG sources](docs/images/windows/file-types/)

@@ -130,7 +130,7 @@ impl Layers {
                 state.frames.clear();
                 state.first_frame = None;
                 if stale || settled {
-                    state.draw(vector, viewport, size, scale, stale);
+                    state.draw(vector, viewport, scale, stale);
                 }
                 // The drawn part is scaled along until it is drawn again.
                 let magnification = width / f64::from(vector.logical_width());
@@ -227,30 +227,10 @@ impl State {
         &mut self,
         vector: &Arc<OffscreenCanvas>,
         viewport: &Viewport,
-        size: CGSize,
         scale: f64,
         stale: bool,
     ) {
-        let (x, y, width, height) = viewport.media_rect();
-        let magnification = width / f64::from(vector.logical_width());
-        let [left, top, right, bottom] = if width.max(height) * scale <= MAX_BITMAP {
-            [x, y, x + width, y + height]
-        } else {
-            [
-                x.max(0.0),
-                y.max(0.0),
-                (x + width).min(size.width),
-                (y + height).min(size.height),
-            ]
-        };
-        let (part_width, part_height) = (right - left, bottom - top);
-        let part = [
-            (left - x) / magnification,
-            (top - y) / magnification,
-            part_width / magnification,
-            part_height / magnification,
-        ];
-        let resolution = (magnification * scale).min(MAX_BITMAP / part[2].max(part[3]));
+        let (part, resolution) = viewport.vector_part(scale, MAX_BITMAP);
         let drawn = self
             .vector
             .as_ref()
@@ -258,10 +238,13 @@ impl State {
         if !stale && drawn {
             return;
         }
+        let (x, y, width, _) = viewport.media_rect();
+        let magnification = width / f64::from(vector.logical_width());
+        let [left, top, part_width, part_height] = part.map(|value| value * magnification);
         self.vector = Image::draw(
             (part_width, part_height),
             resolution / magnification,
-            |context| viewport.paint_media(context, (left, top)),
+            |context| viewport.paint_media(context, (x + left, y + top)),
         )
         .map(|image| Drawing {
             vector: vector.clone(),

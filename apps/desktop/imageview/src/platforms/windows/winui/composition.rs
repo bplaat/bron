@@ -4,11 +4,13 @@
  * SPDX-License-Identifier: MIT
  */
 
-//! The media on the GPU: a sprite visual inside the media element, which the scroll viewer zooms
-//! and pans on the compositor. Its brush shows a composition surface of premultiplied BGRA
-//! pixels, uploaded once with Direct3D, sampled nearest neighbor for enlarged raster pixels and
-//! linearly otherwise. The interop layouts follow `Microsoft.UI.Composition.Interop.h`
-//! and `d3d11.h`.
+//! The viewport on the GPU, like the Core Animation layers of the macOS view: sprite visuals the
+//! compositor composes and scales, the checkerboard of one pixel for each tile behind the scroll
+//! viewer, the media inside the media element that the scroll viewer zooms and pans, and the crop
+//! rectangle or selection over the visible area. Their brushes show composition surfaces of
+//! premultiplied BGRA pixels uploaded with Direct3D, sampled nearest neighbor for enlarged pixels
+//! and linearly otherwise. The interop layouts follow `Microsoft.UI.Composition.Interop.h` and
+//! `d3d11.h`.
 
 #![allow(non_snake_case, clippy::upper_case_acronyms)]
 
@@ -16,6 +18,7 @@ use std::cell::Cell;
 use std::ffi::c_void;
 use std::ptr::{null, null_mut};
 
+use bcanvas::{CanvasRenderingContext2d, OffscreenCanvas, PixelFormat};
 use windows_strings::wide_literal as w;
 
 use super::headers::newer_imports;
@@ -54,6 +57,17 @@ pub(super) struct Vector2 {
     y: f32,
 }
 
+/// `Windows.Foundation.Numerics.Vector3`
+#[repr(C)]
+pub(super) struct Vector3 {
+    x: f32,
+    y: f32,
+    z: f32,
+}
+
+/// A rectangle `(x, y, width, height)` in logical pixels.
+pub(crate) type Rect = (f64, f64, f64, f64);
+
 #[repr(C)]
 #[derive(Default)]
 pub(super) struct POINT {
@@ -87,34 +101,33 @@ newer_imports! {
     ) -> HRESULT = super::headers::E_NOTIMPL;
 }
 
-/// Pixels of the media on the GPU.
+/// Pixels on the GPU, which visuals show.
 pub(crate) struct Surface {
     surface: ComPtr,
     size: (u32, u32),
 }
 
-/// The visual that shows a surface stretched over the media element.
-pub(crate) struct MediaVisual {
+/// The compositor of the island with a Direct3D device, which makes the visuals and their
+/// surfaces.
+pub(crate) struct Composition {
+    statics: ComPtr,
+    compositor: ComPtr,
     graphics: ComPtr<ICompositionGraphicsDevice>,
     context: ComPtr<ID3D11DeviceContext>,
-    visual: ComPtr<IVisual>,
-    brush: ComPtr<ICompositionSurfaceBrush>,
-    // Whether the brush samples nearest neighbor, once set.
-    pixelated: Cell<Option<bool>>,
 }
 
-impl MediaVisual {
-    /// Puts a visual inside a XAML element, drawn over its content.
+impl Composition {
+    /// Uses the compositor of the island that hosts a XAML element.
     pub(crate) fn new(element: &ComPtr) -> Result<Self> {
-        let element = element.query_iid(&IID_IUI_ELEMENT)?;
         let statics = factory(
             w!("Microsoft.UI.Xaml.Hosting.ElementCompositionPreview"),
             &IID_IELEMENT_COMPOSITION_PREVIEW_STATICS,
         )?;
+        let element = element.query_iid(&IID_IUI_ELEMENT)?;
         let context = d3d11_context()?;
-        // SAFETY: The element and compositor are used on their XAML thread. Each
-        // requested interface uses its IID or the documented return type, and the
-        // owned pointers keep the device, visual, and brush alive through the calls.
+        // SAFETY: The element and compositor are used on their XAML thread. Each requested
+        // interface uses its IID or the documented return type, and the owned pointers keep the
+        // device and compositor alive through the calls.
         unsafe {
             let composition_object = out(|raw| {
                 call!(
@@ -139,9 +152,24 @@ impl MediaVisual {
                     raw.cast()
                 )
             })?;
-            let sprite = out(|raw| call!(compositor, ICompositor::CreateSpriteVisual, raw))?;
+            Ok(Self {
+                statics,
+                compositor,
+                graphics,
+                context,
+            })
+        }
+    }
+
+    /// Puts a visual inside a XAML element, drawn over its content.
+    pub(crate) fn visual(&self, element: &ComPtr) -> Result<Visual> {
+        let element = element.query_iid(&IID_IUI_ELEMENT)?;
+        // SAFETY: The compositor and element are used on their XAML thread. Each requested
+        // interface uses its IID, and the owned pointers keep the visual and brush alive.
+        unsafe {
+            let sprite = out(|raw| call!(self.compositor, ICompositor::CreateSpriteVisual, raw))?;
             let brush = ComPtr::<ICompositionSurfaceBrush>::create(|raw| {
-                call!(compositor, ICompositor::CreateSurfaceBrush, raw.cast())
+                call!(self.compositor, ICompositor::CreateSurfaceBrush, raw.cast())
             })?;
             check(call!(
                 sprite,
@@ -150,14 +178,12 @@ impl MediaVisual {
             ))?;
             let visual = sprite.query::<IVisual>()?;
             check(call!(
-                statics,
+                self.statics,
                 IElementCompositionPreviewStatics::SetElementChildVisual,
                 element.as_raw(),
                 visual.as_raw()
             ))?;
-            Ok(Self {
-                graphics,
-                context,
+            Ok(Visual {
                 visual,
                 brush,
                 pixelated: Cell::new(None),
@@ -188,7 +214,7 @@ impl MediaVisual {
         })
     }
 
-    /// Replaces the pixels of a surface, which are as many as it has.
+    /// Replaces the premultiplied BGRA pixels of a surface, which are as many as it has.
     pub(crate) fn upload(&self, surface: &Surface, pixels: &[u8]) -> Result<()> {
         let (width, height) = surface.size;
         assert_eq!(
@@ -238,20 +264,68 @@ impl MediaVisual {
         }
     }
 
-    /// Shows a surface stretched to a size in logical pixels.
-    pub(crate) fn show(&self, surface: &Surface, (width, height): (f64, f64)) {
+    /// Draws with a canvas of a size in logical pixels at a scale into a surface, which is
+    /// reused when it has the pixel size of the canvas. Returns the size the pixels cover in
+    /// logical pixels: the canvas rounds its pixels up, which the surface shows one to one.
+    pub(crate) fn draw(
+        &self,
+        surface: &mut Option<Surface>,
+        (width, height): (f64, f64),
+        scale: f64,
+        paint: impl FnOnce(&mut CanvasRenderingContext2d<'_>),
+    ) -> Option<(f64, f64)> {
+        let logical = (width.ceil(), height.ceil());
+        if !(logical.0 >= 1.0 && logical.1 >= 1.0) {
+            *surface = None;
+            return None;
+        }
+        let mut canvas =
+            OffscreenCanvas::with_scale_factor(logical.0 as u32, logical.1 as u32, scale as f32);
+        canvas.draw(paint);
+        let size = (canvas.width(), canvas.height());
+        if surface.as_ref().is_none_or(|surface| surface.size != size) {
+            *surface = self.surface(size).ok();
+        }
+        self.upload(
+            surface.as_ref()?,
+            canvas.pixels(PixelFormat::PremultipliedBgra),
+        )
+        .ok()?;
+        Some((f64::from(size.0) / scale, f64::from(size.1) / scale))
+    }
+}
+
+/// A visual that shows a surface stretched over a rectangle of its element.
+pub(crate) struct Visual {
+    visual: ComPtr<IVisual>,
+    brush: ComPtr<ICompositionSurfaceBrush>,
+    // Whether the brush samples nearest neighbor, once set.
+    pixelated: Cell<Option<bool>>,
+}
+
+impl Visual {
+    /// Shows a surface stretched over a rectangle `(x, y, width, height)` in logical pixels of
+    /// the element, or nothing.
+    pub(crate) fn show(&self, surface: Option<&Surface>, (x, y, width, height): Rect) {
+        let offset = Vector3 {
+            x: x as f32,
+            y: y as f32,
+            z: 0.0,
+        };
         let size = Vector2 {
             x: width as f32,
             y: height as f32,
         };
-        // SAFETY: The visual, brush, and brush surface retain their matching interfaces
-        // through the calls on this XAML thread.
+        let surface = surface.map_or(null_mut(), |surface| surface.surface.as_raw());
+        // SAFETY: The visual and brush retain their matching interfaces through the calls on
+        // this XAML thread, the brush accepts null to show nothing.
         unsafe {
             _ = check(call!(
                 self.brush,
                 ICompositionSurfaceBrush::SetSurface,
-                surface.surface.as_raw()
+                surface
             ));
+            call!(self.visual, IVisual::SetOffset, offset);
             call!(self.visual, IVisual::SetSize, size);
         }
     }
@@ -405,7 +479,9 @@ interface! {
 
 interface! {
     IVisual, IVisualVtbl: IInspectableVtbl {
-        _unused_6_35: [*const c_void; 30],
+        _unused_6_20: [*const c_void; 15],
+        SetOffset: unsafe extern "system" fn(*mut IVisual, Vector3) -> HRESULT,
+        _unused_22_35: [*const c_void; 14],
         SetSize: unsafe extern "system" fn(*mut IVisual, Vector2) -> HRESULT,
     }
 }

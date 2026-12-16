@@ -6,9 +6,11 @@
 
 //! The WinUI media view: a WinUI 3 XAML island filling the window, with a header bar in the
 //! title bar and a scroll viewer that zooms and pans the media over a checkerboard, following
-//! the system light or dark theme. Media is shown from GPU surfaces the compositor scales, with
-//! sharp enlarged raster pixels, vector media drawn again at the magnification it settles at so
-//! it stays sharp. Animations pause while the window is minimized or hidden. While editing, the header bar shows the edit
+//! the system light or dark theme. Like the layers of the macOS view, the checkerboard, the media
+//! and the crop rectangle or selection are composition visuals the compositor composes and scales,
+//! with sharp enlarged raster pixels and the checkerboard of one pixel for each tile, vector media
+//! drawn again at the magnification it settles at so it stays sharp, only its visible part when
+//! it is too large. Animations pause while the window is minimized or hidden. While editing, the header bar shows the edit
 //! controls, a card the controls of the open tool, and an overlay the crop rectangle or
 //! selection, which the shared viewport follows the scroll viewer for.
 
@@ -20,15 +22,15 @@ use std::ptr::{null, null_mut};
 use std::rc::Rc;
 use std::sync::Once;
 
-use bcanvas::{OffscreenCanvas, PixelFormat};
 use bwindow::{NativeViewHandle, NativeWindowHandle, Theme, Window, WindowAttachment, WindowId};
 use imageview_core::{
-    InfoSection, Media, clamp_magnification, draw_checkerboard, fit_magnification, window_title,
+    CheckerTiles, InfoSection, Media, MediaRenderer, Raster, clamp_magnification,
+    fit_magnification, window_title,
 };
 use windows_strings::{PCWSTR, w};
 
 use self::composition::Surface;
-use self::island::{Bitmap, HEADER_HEIGHT, Handlers, Island, MIN_WIDTH};
+use self::island::{HEADER_HEIGHT, Handlers, Island, MIN_WIDTH};
 pub(super) use self::island::{init, shutdown};
 use self::panels::Panels;
 use super::headers::*;
@@ -54,13 +56,12 @@ const REVEAL_TIMEOUT_MS: u32 = 1000;
 const WM_REVEAL: u32 = WM_USER + 17;
 // Posted to the content once the island has rendered its first frame.
 const WM_RENDERED: u32 = WM_APP + 1;
-// The longest side of a media surface in pixels, larger media is drawn scaled down.
+// The longest side of a media surface in pixels: larger bitmaps are drawn scaled down, of larger
+// vectors only the visible part is drawn.
 const MAX_SURFACE: f64 = 8192.0;
 // The most bytes of animation frames kept on the GPU, the frames of larger animations share one
 // surface that each frame is uploaded into when it shows.
 const SURFACE_BUDGET: usize = 256 << 20;
-// The checkerboard grows in steps of this many pixels, so resizing rarely draws it again.
-const CHECKERBOARD_STEP: u32 = 512;
 
 /// The smallest window, wide enough for the header bar.
 pub(crate) const MIN_SIZE: (f32, f32) = (MIN_WIDTH as f32, 240.0);
@@ -78,6 +79,7 @@ struct State {
     // Whether the first media is decoded.
     loaded: Cell<bool>,
     surfaces: RefCell<Surfaces>,
+    vector: RefCell<Option<Drawing>>,
     // Whether the surfaces no longer show the media or preview.
     stale: Cell<bool>,
     // Whether the window is shown, not minimized or hidden, which the animation runs for.
@@ -85,8 +87,8 @@ struct State {
     // The crop rectangle or selection over the visible area, and the controls of the open tool.
     #[cfg(feature = "edit")]
     edit: edit::EditState,
-    // The checkerboard bitmap, whether it is dark and its scale.
-    checkerboard: RefCell<Option<(Bitmap, bool, f64)>>,
+    // The tiles the checkerboard shows.
+    checkerboard: Cell<Option<CheckerTiles>>,
     dark: Cell<bool>,
     // Whether the window draws the Mica backdrop itself, behind transparent window surfaces.
     window_backdrop: Cell<bool>,
@@ -121,11 +123,12 @@ impl MediaView {
             viewport: RefCell::new(Viewport::new(media, (1.0, 1.0))),
             loaded: Cell::new(!loading),
             surfaces: RefCell::default(),
+            vector: RefCell::new(None),
             stale: Cell::new(false),
             shown: Cell::new(is_shown(parent)),
             #[cfg(feature = "edit")]
             edit: edit::EditState::default(),
-            checkerboard: RefCell::new(None),
+            checkerboard: Cell::new(None),
             dark: Cell::new(theme == Theme::Dark),
             window_backdrop: Cell::new(set_window_backdrop(parent)),
             revealed: Cell::new(false),
@@ -230,7 +233,7 @@ impl MediaView {
         if zoom_to_fit {
             state.zoom_to_fit();
         } else {
-            state.render(state.zoom_factor());
+            state.render();
         }
         state.start_animation();
         #[cfg(feature = "edit")]
@@ -452,12 +455,22 @@ fn is_shown(window: HWND) -> bool {
     unsafe { IsWindowVisible(window) != 0 && IsIconic(window) == 0 }
 }
 
-// The surfaces of the shown media or preview, all of a size in pixels, with the frame each
+// The surfaces of the shown bitmap or preview, all of a size in pixels, with the frame each
 // shows: every frame drawn so far of an animation within the budget, else one.
 #[derive(Default)]
 struct Surfaces {
     size: (u32, u32),
     frames: Vec<(usize, Surface)>,
+}
+
+// A part of the shown vector drawn into a surface.
+struct Drawing {
+    surface: Surface,
+    // The drawn part in units of the media, the device pixels per unit, and the size in units
+    // of the media its pixels cover.
+    part: [f64; 4],
+    resolution: f64,
+    size: (f64, f64),
 }
 
 impl State {
@@ -541,7 +554,14 @@ impl State {
         if let Some(island) = self.island.borrow().as_ref() {
             island.change_view(Some(offsets.0), Some(offsets.1), Some(magnification));
         }
-        self.render(magnification);
+        // Vector media is drawn for the view the scroll viewer moves to, which keeps the
+        // offsets inside the media.
+        {
+            let mut viewport = self.viewport.borrow_mut();
+            viewport.follow(self.visible(), magnification, offsets);
+            viewport.scroll_to(offsets);
+        }
+        self.render();
     }
 
     // Magnifies by `factor`, keeping the middle of the visible area in place.
@@ -582,10 +602,11 @@ impl State {
         }
     }
 
-    // The scroll viewer settled, vector media is drawn again for its magnification.
+    // The scroll viewer settled, vector media is drawn again for its magnification and the
+    // visible part.
     fn zoomed(&self) {
         if matches!(self.viewport.borrow().media(), Media::Vector(_)) {
-            self.render(self.zoom_factor());
+            self.render();
         }
     }
 
@@ -620,27 +641,8 @@ impl State {
         }
     }
 
-    // The pixel size of the surfaces of media: raster media at its own size, vector media at the
-    // size it is shown, both at most the largest surface.
-    fn surface_size(&self, media: &Media, magnification: f64) -> (u32, u32) {
-        let (width, height) = match media {
-            Media::Raster(raster) => (f64::from(raster.width), f64::from(raster.height)),
-            Media::Vector(_) => {
-                let (width, height) = media.size();
-                let scale = magnification * self.scale();
-                (width * scale, height * scale)
-            }
-        };
-        let shrink = (MAX_SURFACE / width.max(height)).min(1.0);
-        (
-            (width * shrink).round().max(1.0) as u32,
-            (height * shrink).round().max(1.0) as u32,
-        )
-    }
-
-    // Shows the frame of the media, or the preview of an edit, from a surface of the size the
-    // media is shown at, which the frame is uploaded into once.
-    fn render(&self, magnification: f64) {
+    // Shows the frame of the media, or the preview of an edit, for the view the viewport follows.
+    fn render(&self) {
         if !self.loaded.get() {
             return;
         }
@@ -648,66 +650,137 @@ impl State {
         let Some(island) = island.as_ref() else {
             return;
         };
-        let visual = island.media_visual();
         let viewport = self.viewport.borrow();
         let (renderer, frame) = viewport.drawn();
-        let size = self.surface_size(renderer.media(), magnification);
+        let stale = self.stale.replace(false);
+        // A preview shows at the size of the media.
+        let size = viewport.media().size();
+        match renderer.media() {
+            Media::Raster(raster) => {
+                self.vector.take();
+                let surfaces = self.surfaces(island, renderer, raster, frame, stale);
+                if let Some((_, surface)) =
+                    surfaces.frames.iter().find(|(shown, _)| *shown == frame)
+                {
+                    island.set_media(surface, size, (0.0, 0.0, size.0, size.1));
+                }
+            }
+            Media::Vector(_) => {
+                *self.surfaces.borrow_mut() = Surfaces::default();
+                let mut vector = self.vector.borrow_mut();
+                self.draw_vector(&mut vector, island, &viewport, renderer, stale);
+                if let Some(drawing) = vector.as_ref() {
+                    let [x, y, ..] = drawing.part;
+                    island.set_media(
+                        &drawing.surface,
+                        size,
+                        (x, y, drawing.size.0, drawing.size.1),
+                    );
+                }
+            }
+        }
+        drop(viewport);
+        self.update_sampling();
+    }
+
+    // The surfaces of a bitmap with one of a frame: the frame uploaded at its own size once, or
+    // drawn scaled down to the largest surface.
+    fn surfaces(
+        &self,
+        island: &Island,
+        renderer: &MediaRenderer,
+        raster: &Raster,
+        frame: usize,
+        stale: bool,
+    ) -> std::cell::RefMut<'_, Surfaces> {
+        let composition = island.composition();
+        let (width, height) = (f64::from(raster.width), f64::from(raster.height));
+        let shrink = (MAX_SURFACE / width.max(height)).min(1.0);
+        let size = (
+            (width * shrink).round().max(1.0) as u32,
+            (height * shrink).round().max(1.0) as u32,
+        );
         let mut surfaces = self.surfaces.borrow_mut();
-        if self.stale.replace(false) || surfaces.size != size {
+        if stale || surfaces.size != size {
             *surfaces = Surfaces {
                 size,
                 frames: Vec::new(),
             };
         }
-        let raster = match renderer.media() {
-            Media::Raster(raster) if (raster.width, raster.height) == size => Some(raster),
-            _ => None,
-        };
-        let index = if let Some(index) = surfaces
-            .frames
-            .iter()
-            .position(|(shown, _)| *shown == frame)
-        {
-            index
+        if surfaces.frames.iter().any(|(shown, _)| *shown == frame) {
+            return surfaces;
+        }
+        let bytes = size.0 as usize * size.1 as usize * 4;
+        let keep = shrink == 1.0 && raster.frames.len() * bytes <= SURFACE_BUDGET;
+        let mut surface = if keep {
+            None
         } else {
-            let bytes = size.0 as usize * size.1 as usize * 4;
-            let keep = raster.is_some_and(|raster| raster.frames.len() * bytes <= SURFACE_BUDGET);
-            let reused = if keep {
-                None
-            } else {
-                surfaces.frames.pop().map(|(_, surface)| surface)
-            };
-            let Some(surface) = reused.or_else(|| visual.surface(size).ok()) else {
-                return;
-            };
-            let uploaded = if let Some(raster) = raster {
-                raster
-                    .frames
-                    .get(frame)
-                    .is_some_and(|frame| visual.upload(&surface, &frame.pixels).is_ok())
-            } else {
-                let mut canvas = OffscreenCanvas::new(size.0, size.1);
-                canvas.draw(|context| {
-                    renderer.draw(context, frame, (0.0, 0.0, size.0 as f32, size.1 as f32));
-                });
-                visual
-                    .upload(&surface, canvas.pixels(PixelFormat::PremultipliedBgra))
-                    .is_ok()
-            };
-            if !uploaded {
-                return;
-            }
-            surfaces.frames.push((frame, surface));
-            surfaces.frames.len() - 1
+            surfaces.frames.pop().map(|(_, surface)| surface)
         };
-        // A preview shows at the size of the media.
-        island.set_media(&surfaces.frames[index].1, viewport.media().size());
-        drop((surfaces, viewport));
-        self.update_sampling();
+        let uploaded = if shrink == 1.0 {
+            if surface.is_none() {
+                surface = composition.surface(size).ok();
+            }
+            surface
+                .as_ref()
+                .zip(raster.frames.get(frame))
+                .is_some_and(|(surface, frame)| composition.upload(surface, &frame.pixels).is_ok())
+        } else {
+            let pixels = (f64::from(size.0), f64::from(size.1));
+            composition
+                .draw(&mut surface, pixels, 1.0, |context| {
+                    renderer.draw(context, frame, (0.0, 0.0, size.0 as f32, size.1 as f32));
+                })
+                .is_some()
+        };
+        if let Some(surface) = surface.filter(|_| uploaded) {
+            surfaces.frames.push((frame, surface));
+        }
+        surfaces
     }
 
-    // Draws the checkerboard behind the media when the view outgrew it or the theme changed.
-    // It is centered and drawn larger than the view, so its tiles stay in place while resizing.
+    // Draws a vector at the magnification and display scale it is shown at, all of it or the
+    // visible part of one too large for a surface, when it is new or another part is shown.
+    fn draw_vector(
+        &self,
+        vector: &mut Option<Drawing>,
+        island: &Island,
+        viewport: &Viewport,
+        renderer: &MediaRenderer,
+        stale: bool,
+    ) {
+        let (part, resolution) = viewport.vector_part(self.scale(), MAX_SURFACE);
+        let drawn = vector
+            .as_ref()
+            .is_some_and(|drawing| drawing.part == part && drawing.resolution == resolution);
+        if !stale && drawn {
+            return;
+        }
+        let (width, height) = renderer.media().size();
+        let [x, y, part_width, part_height] = part;
+        let mut surface = vector.take().map(|drawing| drawing.surface);
+        let size = island.composition().draw(
+            &mut surface,
+            (part_width, part_height),
+            resolution,
+            |context| {
+                renderer.draw(
+                    context,
+                    0,
+                    (-x as f32, -y as f32, width as f32, height as f32),
+                );
+            },
+        );
+        *vector = surface.zip(size).map(|(surface, size)| Drawing {
+            surface,
+            part,
+            resolution,
+            size,
+        });
+    }
+
+    // Shows the checkerboard behind the media for the size of the content and the theme. It
+    // covers the panels too, so its tiles stay in place while they open and close.
     fn update_checkerboard(&self) {
         let island = self.island.borrow();
         let Some(island) = island.as_ref() else {
@@ -717,42 +790,17 @@ impl State {
         // SAFETY: The content is alive while the state is.
         unsafe { GetClientRect(self.content.get(), &mut rect) };
         let scale = self.scale();
-        let step =
-            |pixels: i32| (pixels.max(1) as u32).div_ceil(CHECKERBOARD_STEP) * CHECKERBOARD_STEP;
-        let needed = (step(rect.right), step(rect.bottom));
-        let dark = self.dark.get();
-        let mut checkerboard = self.checkerboard.borrow_mut();
-        if checkerboard
-            .as_ref()
-            .is_some_and(|(bitmap, drawn_dark, drawn_scale)| {
-                *drawn_dark == dark
-                    && *drawn_scale == scale
-                    && bitmap.size().0 >= needed.0
-                    && bitmap.size().1 >= needed.1
-            })
-        {
+        let tiles = CheckerTiles::new(
+            (f64::from(rect.right) / scale) as f32,
+            (f64::from(rect.bottom) / scale) as f32,
+            self.dark.get(),
+        );
+        if tiles.columns == 0 || tiles.rows == 0 || self.checkerboard.get() == Some(tiles) {
             return;
         }
-        let logical = (
-            (f64::from(needed.0) / scale).ceil() as u32,
-            (f64::from(needed.1) / scale).ceil() as u32,
-        );
-        let mut canvas = OffscreenCanvas::with_scale_factor(logical.0, logical.1, scale as f32);
-        canvas.draw(|context| {
-            draw_checkerboard(context, logical.0 as f32, logical.1 as f32, dark);
-        });
-        let Some(bitmap) = Bitmap::new(canvas.width(), canvas.height()) else {
-            return;
-        };
-        bitmap.write(canvas.pixels(PixelFormat::PremultipliedBgra));
-        island.set_checkerboard(
-            &bitmap,
-            (
-                f64::from(canvas.width()) / scale,
-                f64::from(canvas.height()) / scale,
-            ),
-        );
-        *checkerboard = Some((bitmap, dark, scale));
+        if island.set_checkerboard(tiles).is_ok() {
+            self.checkerboard.set(Some(tiles));
+        }
     }
 
     // Shows the current animation frame and schedules the next one, while the window is shown.
@@ -767,7 +815,7 @@ impl State {
         }
         let (changed, next) = self.viewport.borrow_mut().advance_frame();
         if changed {
-            self.render(self.zoom_factor());
+            self.render();
         }
         // SAFETY: The content is alive and owns its timer.
         unsafe {
@@ -855,8 +903,8 @@ impl State {
             island.move_and_resize(width, height, self.scale());
         }
         self.update_checkerboard();
-        self.zoomed();
         self.draw_view();
+        self.zoomed();
     }
 }
 

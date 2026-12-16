@@ -13,12 +13,12 @@ use std::cell::{Cell, RefCell};
 use std::ptr::null_mut;
 use std::rc::Rc;
 
-use bcanvas::{CanvasRenderingContext2d, OffscreenCanvas, PixelFormat};
 use bwindow::WindowId;
 use imageview_core::Media;
 use imageview_core::edit::{Control, Selection, Shape, Tool};
 use windows_strings::wide_literal as w;
 
+use super::composition::{Composition, Surface, Visual};
 use super::island::*;
 use super::tool::ToolPanel;
 use super::winrt::*;
@@ -29,67 +29,10 @@ use crate::viewport::Viewport;
 /// The edit state of a view.
 #[derive(Default)]
 pub(super) struct EditState {
-    // The crop rectangle or selection over the visible area.
-    overlay: RefCell<Layer>,
+    // The surface of the crop rectangle or selection over the visible area.
+    marks: RefCell<Option<Surface>>,
     // The controls of the open edit tool.
     tool: RefCell<Option<ToolPanel>>,
-}
-
-// A bitmap of the visible area drawn with a canvas, both kept to draw it again.
-#[derive(Default)]
-struct Layer {
-    canvas: Option<OffscreenCanvas>,
-    bitmap: Option<Bitmap>,
-}
-
-impl Layer {
-    // Draws an area of logical pixels at a display scale, returns the bitmap with its size in
-    // logical pixels.
-    fn draw(
-        &mut self,
-        (width, height): (f64, f64),
-        scale: f64,
-        paint: impl FnOnce(&mut CanvasRenderingContext2d<'_>),
-    ) -> Option<(&Bitmap, (f64, f64))> {
-        let logical = (width.ceil().max(1.0) as u32, height.ceil().max(1.0) as u32);
-        let scale = scale as f32;
-        let canvas = match self.canvas.take() {
-            Some(canvas)
-                if canvas.logical_width() == logical.0 as f32
-                    && canvas.logical_height() == logical.1 as f32
-                    && canvas.scale_factor() == scale =>
-            {
-                canvas
-            }
-            _ => OffscreenCanvas::with_scale_factor(logical.0, logical.1, scale),
-        };
-        let canvas = self.canvas.insert(canvas);
-        // The canvas rounds its pixels up, which the bitmap shows one to one: its logical size
-        // would shrink it by a fraction of a pixel, which XAML smooths.
-        let size = (canvas.width(), canvas.height());
-        let shown = (size.0 as f32 / scale, size.1 as f32 / scale);
-        canvas.draw(|context| {
-            // A reused canvas still has what it drew before.
-            context.clear_rect(0.0, 0.0, shown.0, shown.1);
-            paint(context);
-        });
-        if self
-            .bitmap
-            .as_ref()
-            .is_none_or(|bitmap| bitmap.size() != size)
-        {
-            self.bitmap = Bitmap::new(size.0, size.1);
-        }
-        let bitmap = self.bitmap.as_ref()?;
-        bitmap.write(canvas.pixels(PixelFormat::PremultipliedBgra));
-        Some((bitmap, (f64::from(shown.0), f64::from(shown.1))))
-    }
-
-    // Frees the canvas and bitmap, returns whether there was a bitmap to hide.
-    fn clear(&mut self) -> bool {
-        self.canvas = None;
-        self.bitmap.take().is_some()
-    }
 }
 
 impl MediaView {
@@ -185,7 +128,7 @@ impl MediaView {
     pub(crate) fn set_preview(&self, preview: Option<Media>) {
         self.state.viewport.borrow_mut().set_preview(preview);
         self.state.stale.set(true);
-        self.state.render(self.state.zoom_factor());
+        self.state.render();
     }
 
     /// Places the crop rectangle at a position with a size in pixels.
@@ -263,7 +206,7 @@ impl State {
         self.draw_marks();
     }
 
-    // Draws the crop rectangle or selection over the visible area, or hides the overlay.
+    // Draws the crop rectangle or selection over the visible area, or hides it.
     pub(super) fn draw_marks(&self) {
         self.follow();
         let island = self.island.borrow();
@@ -271,13 +214,17 @@ impl State {
             return;
         };
         let viewport = self.viewport.borrow();
-        let mut overlay = self.edit.overlay.borrow_mut();
+        let mut marks = self.edit.marks.borrow_mut();
         if viewport.has_marks() {
-            island.set_overlay(overlay.draw(self.visible(), self.scale(), |context| {
-                viewport.paint_marks(context);
-            }));
-        } else if overlay.clear() {
-            island.set_overlay(None);
+            let size =
+                island
+                    .composition()
+                    .draw(&mut marks, self.visible(), self.scale(), |context| {
+                        viewport.paint_marks(context);
+                    });
+            island.set_marks(size.and_then(|size| Some((marks.as_ref()?, size))));
+        } else if marks.take().is_some() {
+            island.set_marks(None);
         }
     }
 }
@@ -501,7 +448,8 @@ fn elements(root: &ComPtr, names: &[&[u16]]) -> Result<Vec<ComPtr>> {
 
 /// The edit elements of the island.
 pub(super) struct EditElements {
-    overlay: ComPtr,
+    // The visual of the crop rectangle or selection.
+    marks: Visual,
     tool: ComPtr,
     view_items: Vec<ComPtr>,
     edit_items: Vec<ComPtr>,
@@ -514,7 +462,7 @@ pub(super) struct EditElements {
 }
 
 impl EditElements {
-    pub(super) fn find(root: &ComPtr) -> Result<Self> {
+    pub(super) fn find(root: &ComPtr, composition: &Composition) -> Result<Self> {
         let toggles = TOGGLES
             .iter()
             .map(|name| {
@@ -526,7 +474,7 @@ impl EditElements {
             })
             .collect::<Result<Vec<_>>>()?;
         Ok(Self {
-            overlay: find_name(root, w!("Overlay"), &IID_IIMAGE)?,
+            marks: composition.visual(&find_name(root, w!("Overlay"), &IID_IUI_ELEMENT)?)?,
             tool: find_name(root, w!("Tool"), &IID_IBORDER)?,
             view_items: elements(root, &VIEW_ITEMS)?,
             edit_items: elements(root, &EDIT_ITEMS)?,
@@ -687,16 +635,11 @@ impl Island {
         }
     }
 
-    /// Shows a bitmap over the visible area at its size in logical pixels, or nothing.
-    pub(crate) fn set_overlay(&self, overlay: Option<(&Bitmap, (f64, f64))>) {
-        if let Some((bitmap, size)) = overlay {
-            set_image(&self.edit.overlay, bitmap, size);
-        } else {
-            // Hidden image elements otherwise retain their last CPU buffer and GPU texture.
-            // SAFETY: The overlay retains IImage and accepts null to clear its source.
-            unsafe { check(call!(self.edit.overlay, IImage::SetSource, null_mut())) }.ok();
-        }
-        set_visible(&self.edit.overlay, overlay.is_some());
+    /// Shows a surface over the visible area at its size in logical pixels, or nothing.
+    pub(crate) fn set_marks(&self, marks: Option<(&Surface, (f64, f64))>) {
+        let (surface, size) = marks.unzip();
+        let (width, height) = size.unwrap_or_default();
+        self.edit.marks.show(surface, (0.0, 0.0, width, height));
     }
 
     /// Shows the controls of an edit tool, or hides them.

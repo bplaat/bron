@@ -222,7 +222,13 @@
             </ScrollViewer>
         </Border>
         <Grid Grid.Column="1">
-            <Image x:Name="Checkerboard" Stretch="Fill" HorizontalAlignment="Center" VerticalAlignment="Center" />
+            <!-- Sized like the checkerboard, which a composition visual inside it shows. -->
+            <Border
+                x:Name="Checkerboard"
+                IsHitTestVisible="False"
+                HorizontalAlignment="Center"
+                VerticalAlignment="Center"
+            />
             <ScrollViewer
                 x:Name="Scroller"
                 UseLayoutRounding="False"

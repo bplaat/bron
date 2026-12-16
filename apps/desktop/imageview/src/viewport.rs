@@ -281,11 +281,39 @@ impl Viewport {
     }
 
     /// Where the shown media is in the visible area: its position and magnified size.
-    #[cfg(target_os = "macos")]
+    #[cfg(any(target_os = "macos", windows))]
     pub(crate) fn media_rect(&self) -> (f64, f64, f64, f64) {
         let (x, y) = self.origin(self.scroll);
         let (width, height) = self.content();
         (x, y, width, height)
+    }
+
+    /// The part `[x, y, width, height]` of the shown vector, in units of the media, that a
+    /// bitmap of at most `max` device pixels on a side shows at a display scale, with its device
+    /// pixels per unit: all of it at the magnification it is shown at, or only the visible part
+    /// of a vector too large for that bitmap.
+    #[cfg(any(target_os = "macos", windows))]
+    pub(crate) fn vector_part(&self, scale: f64, max: f64) -> ([f64; 4], f64) {
+        let (x, y, width, height) = self.media_rect();
+        let [left, top, right, bottom] = if width.max(height) * scale <= max {
+            [x, y, x + width, y + height]
+        } else {
+            [
+                x.max(0.0),
+                y.max(0.0),
+                (x + width).min(self.visible.0),
+                (y + height).min(self.visible.1),
+            ]
+        };
+        let magnification = self.magnification;
+        let part = [
+            (left - x) / magnification,
+            (top - y) / magnification,
+            (right - left) / magnification,
+            (bottom - top) / magnification,
+        ];
+        let resolution = (magnification * scale).min(max / part[2].max(part[3]));
+        (part, resolution)
     }
 
     /// Draws the shown media into a canvas that starts at a position of the visible area, for a
@@ -436,6 +464,32 @@ mod tests {
         assert_eq!(viewport.offset(Axis::Horizontal), 50.0);
         assert_eq!(viewport.scroll, (0.0, 0.0));
         assert!(!viewport.is_scrollable());
+    }
+
+    #[cfg(any(target_os = "macos", windows))]
+    #[test]
+    fn vectors_too_large_for_a_bitmap_draw_their_visible_part() {
+        let svg = br#"<svg xmlns="http://www.w3.org/2000/svg" width="40" height="30"/>"#;
+        let mut viewport = Viewport::new(Some(decode_media(svg).unwrap()), (400.0, 300.0));
+        // All of the fitted vector, at most as sharp as the bitmap allows.
+        assert_eq!(
+            viewport.vector_part(1.0, 1000.0),
+            ([0.0, 0.0, 40.0, 30.0], 10.0)
+        );
+        assert_eq!(
+            viewport.vector_part(2.0, 500.0),
+            ([0.0, 0.0, 40.0, 30.0], 12.5)
+        );
+        // Enlarged around the middle, only the visible quarter of each side.
+        viewport.zoom_by(4.0, None);
+        assert_eq!(
+            viewport.vector_part(1.0, 2000.0),
+            ([0.0, 0.0, 40.0, 30.0], 40.0)
+        );
+        assert_eq!(
+            viewport.vector_part(1.0, 1000.0),
+            ([15.0, 11.25, 10.0, 7.5], 40.0)
+        );
     }
 
     #[test]

@@ -1,11 +1,7 @@
-<!-- The crop rectangle or selection, drawn over the visible area. -->
-<Image
+<!-- Over the visible area, a composition visual inside it shows the crop rectangle or selection. -->
+<Border
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     x:Name="Overlay"
-    Stretch="Fill"
-    HorizontalAlignment="Left"
-    VerticalAlignment="Top"
     IsHitTestVisible="False"
-    Visibility="Collapsed"
 />
