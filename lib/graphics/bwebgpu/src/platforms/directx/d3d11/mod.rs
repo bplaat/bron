@@ -311,82 +311,87 @@ impl Context {
         }
     }
 
-    pub(in crate::platform) fn submit(
+    /// The immediate context orders the write before later draws, so it runs now.
+    pub(in crate::platform) fn write_buffer(
         &self,
-        uploads: Vec<Upload>,
-        passes: Vec<Pass>,
+        buffer: &crate::Buffer,
+        offset: u64,
+        data: &[u8],
     ) -> Result<()> {
         let api = self.commands();
         let c = self.immediate.as_raw();
+        let native = buffer.inner.native.dx11();
+        let start = offset as usize;
         unsafe {
-            for upload in uploads {
-                match upload {
-                    Upload::Buffer {
-                        buffer,
-                        offset,
-                        data,
-                    } => {
-                        let native = buffer.inner.native.dx11();
-                        let start = offset as usize;
-                        if let Some(uniform) = &native.uniform {
-                            let mut bytes = uniform.borrow_mut();
-                            bytes[start..start + data.len()].copy_from_slice(&data);
-                            (api.UpdateSubresource)(
-                                c,
-                                native.object.as_raw(),
-                                0,
-                                ptr::null(),
-                                bytes.as_ptr().cast(),
-                                0,
-                                0,
-                            );
-                        } else {
-                            let region = [start as u32, 0, 0, (start + data.len()) as u32, 1, 1];
-                            (api.UpdateSubresource)(
-                                c,
-                                native.object.as_raw(),
-                                0,
-                                region.as_ptr(),
-                                data.as_ptr().cast(),
-                                0,
-                                0,
-                            );
-                        }
-                    }
-                    Upload::Texture {
-                        texture,
-                        mip,
-                        origin,
-                        size,
-                        data,
-                    } => {
-                        let native = texture.inner.native.dx11();
-                        let region = [
-                            origin.x,
-                            origin.y,
-                            0,
-                            origin.x + size.width,
-                            origin.y + size.height,
-                            1,
-                        ];
-                        let pitch = size.width * 4;
-                        for (layer, bytes) in data
-                            .chunks_exact((pitch * size.height) as usize)
-                            .enumerate()
-                        {
-                            (api.UpdateSubresource)(
-                                c,
-                                native.object.as_raw(),
-                                mip + (origin.z + layer as u32) * native.mips,
-                                region.as_ptr(),
-                                bytes.as_ptr().cast(),
-                                pitch,
-                                0,
-                            );
-                        }
-                    }
-                }
+            // Constant buffers are only updated whole, from a copy of their contents.
+            if let Some(uniform) = &native.uniform {
+                let mut bytes = uniform.borrow_mut();
+                bytes[start..start + data.len()].copy_from_slice(data);
+                (api.UpdateSubresource)(
+                    c,
+                    native.object.as_raw(),
+                    0,
+                    ptr::null(),
+                    bytes.as_ptr().cast(),
+                    0,
+                    0,
+                );
+            } else {
+                let region = [start as u32, 0, 0, (start + data.len()) as u32, 1, 1];
+                (api.UpdateSubresource)(
+                    c,
+                    native.object.as_raw(),
+                    0,
+                    region.as_ptr(),
+                    data.as_ptr().cast(),
+                    0,
+                    0,
+                );
             }
+        }
+        Ok(())
+    }
+
+    /// Updates read the caller's rows with their own pitch.
+    pub(in crate::platform) fn write_texture(
+        &self,
+        texture: &crate::Texture,
+        mip: u32,
+        origin: Origin3d,
+        rows: &TexelRows<'_>,
+    ) -> Result<()> {
+        let api = self.commands();
+        let c = self.immediate.as_raw();
+        let native = texture.inner.native.dx11();
+        let size = rows.size;
+        let region = [
+            origin.x,
+            origin.y,
+            0,
+            origin.x + size.width,
+            origin.y + size.height,
+            1,
+        ];
+        for layer in 0..size.depth_or_array_layers {
+            unsafe {
+                (api.UpdateSubresource)(
+                    c,
+                    native.object.as_raw(),
+                    mip + (origin.z + layer) * native.mips,
+                    region.as_ptr(),
+                    rows.layer(layer).as_ptr().cast(),
+                    rows.pitch as u32,
+                    0,
+                );
+            }
+        }
+        Ok(())
+    }
+
+    pub(in crate::platform) fn submit(&self, passes: Vec<Pass>) -> Result<()> {
+        let api = self.commands();
+        let c = self.immediate.as_raw();
+        unsafe {
             (api.IASetPrimitiveTopology)(c, 4); // D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST
             (api.VSSetConstantBuffers)(c, 5, 1, &self.offsets.as_raw());
             for pass in passes {

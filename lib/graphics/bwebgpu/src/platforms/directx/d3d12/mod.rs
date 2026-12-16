@@ -18,6 +18,7 @@ pub(crate) use surface::{Factory, Surface};
 
 use super::*;
 use crate::platform::InitError;
+use crate::staging::{Chunk, Staging, Target, Upload};
 
 mod headers;
 
@@ -186,8 +187,23 @@ struct Frame {
     fence: u64,
     uploads: Vec<Upload>,
     passes: Vec<Pass>,
-    staging: Vec<ComPtr<ID3D12Resource>>,
-    staging_capacity: u64,
+    staging: Vec<StagingBuffer>,
+}
+
+/// An upload heap buffer, mapped while it exists.
+struct StagingBuffer {
+    object: ComPtr<ID3D12Resource>,
+    memory: *mut u8,
+    size: usize,
+}
+
+impl Chunk for StagingBuffer {
+    fn size(&self) -> usize {
+        self.size
+    }
+    fn memory(&self) -> *mut u8 {
+        self.memory
+    }
 }
 
 pub(crate) struct Context {
@@ -206,6 +222,7 @@ pub(crate) struct Context {
     frames: RefCell<Vec<Frame>>,
     slot: Cell<usize>,
     serial: Cell<u64>,
+    staging: RefCell<Staging<StagingBuffer>>,
     #[cfg(feature = "window")]
     acquired: Cell<bool>,
 }
@@ -261,6 +278,7 @@ impl Context {
                     frames: RefCell::new(Vec::new()),
                     slot: Cell::new(0),
                     serial: Cell::new(0),
+                    staging: RefCell::new(Staging::new()),
                     #[cfg(feature = "window")]
                     acquired: Cell::new(false),
                 });
@@ -454,7 +472,6 @@ impl Context {
                 uploads: Vec::new(),
                 passes: Vec::new(),
                 staging: Vec::new(),
-                staging_capacity: 0,
             })
         }
     }
@@ -483,6 +500,7 @@ impl Context {
         self.wait_value(frame.fence)?;
         frame.uploads.clear();
         frame.passes.clear();
+        self.staging.borrow_mut().recycle(frame.staging.drain(..));
         Ok(())
     }
 
@@ -546,6 +564,49 @@ impl Context {
         Ok(Buffer {
             object: Self::resource(&self.device, &Self::buffer_desc(size), false)?,
         })
+    }
+
+    fn staging_buffer(&self, size: usize) -> Result<StagingBuffer> {
+        let object = Self::resource(&self.device, &Self::buffer_desc(size as u64), true)?;
+        let mut memory = ptr::null_mut();
+        // Upload heaps stay mapped, the CPU never reads them.
+        check(unsafe { Resource_Map(object.as_ptr(), 0, &D3D12_RANGE::default(), &mut memory) })?;
+        Ok(StagingBuffer {
+            object,
+            memory: memory.cast(),
+            size,
+        })
+    }
+
+    pub(in crate::platform) fn write_buffer(
+        &self,
+        buffer: &crate::Buffer,
+        offset: u64,
+        data: &[u8],
+    ) -> Result<()> {
+        self.staging
+            .borrow_mut()
+            .write_buffer(buffer, offset, data, |size| self.staging_buffer(size))
+    }
+
+    /// Texture copies read rows at a 256-byte pitch and layers at 512-byte offsets.
+    pub(in crate::platform) fn write_texture(
+        &self,
+        texture: &crate::Texture,
+        mip: u32,
+        origin: Origin3d,
+        rows: &TexelRows<'_>,
+    ) -> Result<()> {
+        let pitch = rows.row.next_multiple_of(256);
+        let image = (pitch * rows.size.height as usize).next_multiple_of(512);
+        self.staging.borrow_mut().write_texture(
+            texture,
+            mip,
+            origin,
+            rows,
+            (pitch, image, 512),
+            |size| self.staging_buffer(size),
+        )
     }
 
     pub(in crate::platform) fn texture(&self, desc: &TextureDescriptor<'_>) -> Result<Texture> {
@@ -758,15 +819,12 @@ impl Context {
         }
     }
 
-    pub(in crate::platform) fn submit(
-        &self,
-        uploads: Vec<Upload>,
-        passes: Vec<Pass>,
-    ) -> Result<()> {
+    pub(in crate::platform) fn submit(&self, passes: Vec<Pass>) -> Result<()> {
         unsafe {
             let mut frames = self.frames.borrow_mut();
             let frame = &mut frames[self.slot.get()];
             self.wait(frame)?;
+            let (uploads, staging) = self.staging.borrow_mut().take();
             check(CommandAllocator_Reset(frame.allocator.as_ptr()))?;
             check(GraphicsCommandList_Reset(
                 frame.list.as_ptr(),
@@ -775,118 +833,72 @@ impl Context {
             ))?;
             let list = &frame.list;
             let mut written = Vec::new();
-            let mut staging_data = Vec::new();
-            let mut offsets = Vec::new();
             for upload in &uploads {
-                let offset = staging_data.len().div_ceil(512) * 512;
-                staging_data.resize(offset, 0);
-                offsets.push(offset as u64);
-                match upload {
-                    Upload::Buffer { data, .. } => staging_data.extend_from_slice(data),
-                    Upload::Texture { size, data, .. } => {
-                        let row = size.width as usize * 4;
-                        let pitch = row.div_ceil(256) * 256;
-                        for layer in 0..size.depth_or_array_layers as usize {
-                            let start = staging_data.len().div_ceil(512) * 512;
-                            staging_data.resize(start + pitch * size.height as usize, 0);
-                            for y in 0..size.height as usize {
-                                let src = (layer * size.height as usize + y) * row;
-                                staging_data[start + y * pitch..start + y * pitch + row]
-                                    .copy_from_slice(&data[src..src + row]);
-                            }
-                        }
+                let source = staging[upload.chunk].object.as_raw();
+                match &upload.target {
+                    Target::Buffer {
+                        buffer,
+                        offset,
+                        size,
+                    } => {
+                        let object = buffer.inner.native.primary().object.as_raw();
+                        GraphicsCommandList_CopyBufferRegion(
+                            list.as_ptr(),
+                            object,
+                            *offset,
+                            source,
+                            upload.offset,
+                            *size,
+                        );
+                        written.push(object);
                     }
-                }
-            }
-            if !staging_data.is_empty() {
-                let staging = match frame.staging.pop() {
-                    Some(buffer) if frame.staging_capacity >= staging_data.len() as u64 => buffer,
-                    _ => {
-                        frame.staging_capacity = staging_data.len() as u64;
-                        Self::resource(
-                            &self.device,
-                            &Self::buffer_desc(frame.staging_capacity),
-                            true,
-                        )?
-                    }
-                };
-                let mut mapped = ptr::null_mut();
-                check(Resource_Map(
-                    staging.as_ptr(),
-                    0,
-                    &D3D12_RANGE::default(),
-                    &mut mapped,
-                ))?;
-                ptr::copy_nonoverlapping(staging_data.as_ptr(), mapped.cast(), staging_data.len());
-                Resource_Unmap(staging.as_ptr(), 0, ptr::null());
-                for (upload, &offset) in uploads.iter().zip(&offsets) {
-                    match upload {
-                        Upload::Buffer {
-                            buffer,
-                            offset: destination,
-                            data,
-                        } => {
-                            let object = buffer.inner.native.primary().object.as_raw();
-                            GraphicsCommandList_CopyBufferRegion(
-                                list.as_ptr(),
-                                object,
-                                *destination,
-                                staging.as_raw(),
-                                offset,
-                                data.len() as u64,
-                            );
-                            written.push(object);
-                        }
-                        Upload::Texture {
-                            texture,
-                            mip,
-                            origin,
-                            size,
-                            ..
-                        } => {
-                            let native = texture.inner.native.primary();
-                            Self::transition(list, &native.object, &native.state, 1024);
-                            let pitch = (size.width * 4).div_ceil(256) * 256;
-                            let image =
-                                (u64::from(pitch) * u64::from(size.height)).div_ceil(512) * 512;
-                            for layer in 0..size.depth_or_array_layers {
-                                let source = D3D12_TEXTURE_COPY_LOCATION {
-                                    pResource: staging.as_raw(),
-                                    Type: 1,
-                                    Anonymous: D3D12_TEXTURE_COPY_LOCATION_0 {
-                                        PlacedFootprint: D3D12_PLACED_SUBRESOURCE_FOOTPRINT {
-                                            Offset: offset + u64::from(layer) * image,
-                                            Footprint: D3D12_SUBRESOURCE_FOOTPRINT {
-                                                Format: format(native.format),
-                                                Width: size.width,
-                                                Height: size.height,
-                                                Depth: 1,
-                                                RowPitch: pitch,
-                                            },
+                    Target::Texture {
+                        texture,
+                        mip,
+                        origin,
+                        size,
+                    } => {
+                        let native = texture.inner.native.primary();
+                        Self::transition(list, &native.object, &native.state, 1024);
+                        let pitch = (size.width * 4).next_multiple_of(256);
+                        let image =
+                            (u64::from(pitch) * u64::from(size.height)).next_multiple_of(512);
+                        for layer in 0..size.depth_or_array_layers {
+                            let source = D3D12_TEXTURE_COPY_LOCATION {
+                                pResource: source,
+                                Type: 1,
+                                Anonymous: D3D12_TEXTURE_COPY_LOCATION_0 {
+                                    PlacedFootprint: D3D12_PLACED_SUBRESOURCE_FOOTPRINT {
+                                        Offset: upload.offset + u64::from(layer) * image,
+                                        Footprint: D3D12_SUBRESOURCE_FOOTPRINT {
+                                            Format: format(native.format),
+                                            Width: size.width,
+                                            Height: size.height,
+                                            Depth: 1,
+                                            RowPitch: pitch,
                                         },
                                     },
-                                };
-                                let destination = D3D12_TEXTURE_COPY_LOCATION {
-                                    pResource: native.object.as_raw(),
-                                    Type: 0,
-                                    Anonymous: D3D12_TEXTURE_COPY_LOCATION_0 {
-                                        SubresourceIndex: *mip + (origin.z + layer) * native.mips,
-                                    },
-                                };
-                                GraphicsCommandList_CopyTextureRegion(
-                                    list.as_ptr(),
-                                    &destination,
-                                    origin.x,
-                                    origin.y,
-                                    0,
-                                    &source,
-                                    ptr::null(),
-                                );
-                            }
+                                },
+                            };
+                            let destination = D3D12_TEXTURE_COPY_LOCATION {
+                                pResource: native.object.as_raw(),
+                                Type: 0,
+                                Anonymous: D3D12_TEXTURE_COPY_LOCATION_0 {
+                                    SubresourceIndex: *mip + (origin.z + layer) * native.mips,
+                                },
+                            };
+                            GraphicsCommandList_CopyTextureRegion(
+                                list.as_ptr(),
+                                &destination,
+                                origin.x,
+                                origin.y,
+                                0,
+                                &source,
+                                ptr::null(),
+                            );
                         }
                     }
                 }
-                frame.staging.push(staging);
             }
             // Copies promote buffers to COPY_DEST, which reads cannot promote out of.
             written.sort_unstable();
@@ -896,7 +908,7 @@ impl Context {
                 Self::barrier(list, object, 1024, 195);
             }
             for upload in &uploads {
-                if let Upload::Texture { texture, .. } = upload {
+                if let Target::Texture { texture, .. } = &upload.target {
                     let native = texture.inner.native.primary();
                     Self::transition(list, &native.object, &native.state, 128);
                 }
@@ -1111,6 +1123,7 @@ impl Context {
             CommandQueue_ExecuteCommandLists(self.queue.as_ptr(), 1, &list.as_raw());
             frame.fence = self.signal()?;
             frame.uploads = uploads;
+            frame.staging = staging;
             frame.passes = passes;
             Ok(())
         }

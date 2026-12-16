@@ -407,48 +407,53 @@ impl Context {
         Ok(Pipeline { pipeline, group })
     }
 
-    pub(super) fn submit(&self, uploads: Vec<Upload>, passes: Vec<Pass>) -> Result<()> {
+    /// The queue copies the data, so it is written from the caller's memory.
+    pub(super) fn write_buffer(
+        &self,
+        buffer: &crate::Buffer,
+        offset: u64,
+        data: &[u8],
+    ) -> Result<()> {
+        self.device
+            .queue()
+            .write_buffer_with_f64_and_u8_slice(
+                &buffer.inner.native.primary().0,
+                offset as f64,
+                data,
+            )
+            .map_err(|_| Error("Write buffer".into()))
+    }
+
+    pub(super) fn write_texture(
+        &self,
+        texture: &crate::Texture,
+        mip: u32,
+        origin: Origin3d,
+        rows: &TexelRows<'_>,
+    ) -> Result<()> {
+        let destination = GpuTexelCopyTextureInfo::new(&texture.inner.native.primary().texture);
+        destination.set_mip_level(mip);
+        let start = GpuOrigin3dDict::new();
+        start.set_x(origin.x);
+        start.set_y(origin.y);
+        start.set_z(origin.z);
+        destination.set_origin_gpu_origin_3d_dict(&start);
+        let layout = GpuTexelCopyBufferLayout::new();
+        layout.set_bytes_per_row(rows.pitch as u32);
+        layout.set_rows_per_image(rows.rows_per_image as u32);
+        self.device
+            .queue()
+            .write_texture_with_u8_slice_and_gpu_extent_3d_dict(
+                &destination,
+                rows.data,
+                &layout,
+                &extent(rows.size),
+            )
+            .map_err(|_| Error("Write texture".into()))
+    }
+
+    pub(super) fn submit(&self, passes: Vec<Pass>) -> Result<()> {
         let queue = self.device.queue();
-        for upload in uploads {
-            match upload {
-                Upload::Buffer {
-                    buffer,
-                    offset,
-                    data,
-                } => {
-                    let _ = queue.write_buffer_with_f64_and_u8_slice(
-                        &buffer.inner.native.primary().0,
-                        offset as f64,
-                        &data,
-                    );
-                }
-                Upload::Texture {
-                    texture,
-                    mip,
-                    origin,
-                    size,
-                    data,
-                } => {
-                    let destination =
-                        GpuTexelCopyTextureInfo::new(&texture.inner.native.primary().texture);
-                    destination.set_mip_level(mip);
-                    let start = GpuOrigin3dDict::new();
-                    start.set_x(origin.x);
-                    start.set_y(origin.y);
-                    start.set_z(origin.z);
-                    destination.set_origin_gpu_origin_3d_dict(&start);
-                    let layout = GpuTexelCopyBufferLayout::new();
-                    layout.set_bytes_per_row(size.width * 4);
-                    layout.set_rows_per_image(size.height);
-                    let _ = queue.write_texture_with_u8_slice_and_gpu_extent_3d_dict(
-                        &destination,
-                        &data,
-                        &layout,
-                        &extent(size),
-                    );
-                }
-            }
-        }
         let encoder = self.device.create_command_encoder();
         // Draws share bind groups, so each is created once per submit.
         let mut groups = HashMap::new();

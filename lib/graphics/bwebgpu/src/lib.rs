@@ -34,6 +34,8 @@ mod platform;
 #[cfg(not(any(target_os = "macos", target_os = "ios")))]
 #[path = "platforms/mod.rs"]
 mod platform;
+#[cfg(not(any(target_family = "wasm", target_vendor = "win7")))]
+mod staging;
 #[cfg(feature = "window")]
 mod surface;
 mod types;
@@ -90,7 +92,6 @@ pub struct Adapter {
 
 struct Shared {
     native: Rc<platform::Context>,
-    uploads: RefCell<Vec<Upload>>,
 }
 
 pub struct Device {
@@ -158,10 +159,7 @@ impl Instance {
 impl Adapter {
     fn new(native: Rc<platform::Context>) -> Self {
         Self {
-            shared: Rc::new(Shared {
-                native,
-                uploads: RefCell::new(Vec::new()),
-            }),
+            shared: Rc::new(Shared { native }),
             #[cfg(feature = "window")]
             formats: Vec::new(),
         }
@@ -260,13 +258,13 @@ impl Buffer {
             .try_borrow_mut()
             .expect("Mapped view is still alive");
         require(self.inner.mapped.replace(false), "Buffer is not mapped");
+        let data = std::mem::take(&mut *data);
         if !data.is_empty() {
             let shared = self.inner.owner.upgrade().expect("Device has been dropped");
-            shared.uploads.borrow_mut().push(Upload::Buffer {
-                buffer: self.clone(),
-                offset: 0,
-                data: std::mem::take(&mut *data),
-            });
+            shared
+                .native
+                .write_buffer(self, 0, &data)
+                .expect("Write mapped buffer");
         }
     }
 }
@@ -837,21 +835,6 @@ impl Shared {
     }
 }
 
-enum Upload {
-    Buffer {
-        buffer: Buffer,
-        offset: u64,
-        data: Vec<u8>,
-    },
-    Texture {
-        texture: Texture,
-        mip: u32,
-        origin: Origin3d,
-        size: Extent3d,
-        data: Vec<u8>,
-    },
-}
-
 impl Queue {
     pub fn write_buffer(&self, buffer: &Buffer, offset: u64, data: &[u8]) {
         self.shared.check(&buffer.inner.owner);
@@ -868,11 +851,10 @@ impl Queue {
             "Buffer write out of bounds",
         );
         if !data.is_empty() {
-            self.shared.uploads.borrow_mut().push(Upload::Buffer {
-                buffer: buffer.clone(),
-                offset,
-                data: data.into(),
-            });
+            self.shared
+                .native
+                .write_buffer(buffer, offset, data)
+                .expect("Write buffer");
         }
     }
 
@@ -904,14 +886,15 @@ impl Queue {
                     <= u64::from(texture.size.depth_or_array_layers),
             "Texture write out of bounds",
         );
-        let packed = pack_texture(data, &layout, size);
-        self.shared.uploads.borrow_mut().push(Upload::Texture {
-            texture: dest.texture.clone(),
-            mip: dest.mip_level,
-            origin: dest.origin,
-            size,
-            data: packed,
-        });
+        self.shared
+            .native
+            .write_texture(
+                dest.texture,
+                dest.mip_level,
+                dest.origin,
+                &TexelRows::new(data, &layout, size),
+            )
+            .expect("Write texture");
     }
 
     pub fn submit(&self, commands: impl IntoIterator<Item = CommandBuffer>) {
@@ -920,41 +903,73 @@ impl Queue {
             self.shared.check(&command.owner);
             passes.extend(command.passes);
         }
-        let uploads = std::mem::take(&mut *self.shared.uploads.borrow_mut());
         self.shared
             .native
-            .submit(uploads, passes)
+            .submit(passes)
             .expect("Submit graphics commands");
     }
 }
 
-fn pack_texture(data: &[u8], layout: &TexelCopyBufferLayout, size: Extent3d) -> Vec<u8> {
-    let row = usize::try_from(u64::from(size.width) * 4).expect("Texture row overflow");
-    let pitch = layout.bytes_per_row.map_or(row, |n| n as usize);
-    let rows = layout.rows_per_image.unwrap_or(size.height) as usize;
-    require(
-        pitch >= row && rows >= size.height as usize,
-        "Invalid texture upload stride",
-    );
-    let total = row
-        .checked_mul(size.height as usize)
-        .and_then(|n| n.checked_mul(size.depth_or_array_layers as usize))
-        .expect("Texture upload overflow");
-    let mut packed = Vec::with_capacity(total);
-    let offset = usize::try_from(layout.offset).expect("Texture offset overflow");
-    for layer in 0..size.depth_or_array_layers as usize {
-        for y in 0..size.height as usize {
-            let start = layer
-                .checked_mul(rows)
-                .and_then(|n| n.checked_add(y))
-                .and_then(|n| n.checked_mul(pitch))
-                .and_then(|n| n.checked_add(offset))
-                .expect("Texture offset overflow");
-            let end = start.checked_add(row).expect("Texture offset overflow");
-            packed.extend_from_slice(data.get(start..end).expect("Texture upload data too short"));
+/// The RGBA8 rows of a texture write, read in place from caller memory.
+struct TexelRows<'a> {
+    /// From the first row of the first layer to the end of the last row.
+    data: &'a [u8],
+    row: usize,
+    pitch: usize,
+    rows_per_image: usize,
+    size: Extent3d,
+}
+
+#[allow(dead_code)] // Each backend reads the rows in its own way.
+impl<'a> TexelRows<'a> {
+    fn new(data: &'a [u8], layout: &TexelCopyBufferLayout, size: Extent3d) -> Self {
+        let row = usize::try_from(u64::from(size.width) * 4).expect("Texture row overflow");
+        let pitch = layout.bytes_per_row.map_or(row, |n| n as usize);
+        let rows_per_image = layout.rows_per_image.unwrap_or(size.height) as usize;
+        require(
+            pitch >= row && rows_per_image >= size.height as usize,
+            "Invalid texture upload stride",
+        );
+        let start = usize::try_from(layout.offset).expect("Texture offset overflow");
+        let end = (size.depth_or_array_layers as usize - 1)
+            .checked_mul(rows_per_image)
+            .and_then(|n| n.checked_add(size.height as usize - 1))
+            .and_then(|n| n.checked_mul(pitch))
+            .and_then(|n| n.checked_add(row))
+            .and_then(|n| n.checked_add(start))
+            .expect("Texture offset overflow");
+        Self {
+            data: data.get(start..end).expect("Texture upload data too short"),
+            row,
+            pitch,
+            rows_per_image,
+            size,
         }
     }
-    packed
+
+    /// The rows of a layer, from its first row on.
+    fn layer(&self, layer: u32) -> &'a [u8] {
+        &self.data[layer as usize * self.rows_per_image * self.pitch..]
+    }
+
+    /// Whether the rows follow each other without padding.
+    const fn is_packed(&self) -> bool {
+        self.pitch == self.row
+            && (self.rows_per_image == self.size.height as usize
+                || self.size.depth_or_array_layers == 1)
+    }
+
+    /// Copies the rows into `target` with `pitch` bytes per row and `image` bytes per layer.
+    fn copy_to(&self, target: &mut [u8], pitch: usize, image: usize) {
+        for layer in 0..self.size.depth_or_array_layers {
+            let source = self.layer(layer);
+            let target = &mut target[layer as usize * image..];
+            for y in 0..self.size.height as usize {
+                target[y * pitch..y * pitch + self.row]
+                    .copy_from_slice(&source[y * self.pitch..y * self.pitch + self.row]);
+            }
+        }
+    }
 }
 
 pub struct CommandEncoder {
@@ -1449,7 +1464,7 @@ mod tests {
     #[test]
     fn padded_texture_rows_and_layers() {
         let bytes: Vec<u8> = (0..64).collect();
-        let result = pack_texture(
+        let rows = TexelRows::new(
             &bytes,
             &TexelCopyBufferLayout {
                 offset: 4,
@@ -1462,16 +1477,47 @@ mod tests {
                 depth_or_array_layers: 2,
             },
         );
+        assert!(!rows.is_packed());
+        let mut packed = [0; 16];
+        rows.copy_to(&mut packed, 4, 8);
         assert_eq!(
-            result,
+            packed,
             [4, 5, 6, 7, 12, 13, 14, 15, 28, 29, 30, 31, 36, 37, 38, 39]
         );
+        // Padded targets keep their padding bytes.
+        let mut padded = [0xff; 24];
+        rows.copy_to(&mut padded, 8, 12);
+        assert_eq!(
+            &padded[..12],
+            &[4, 5, 6, 7, 255, 255, 255, 255, 12, 13, 14, 15]
+        );
+        assert_eq!(&padded[12..20], &[28, 29, 30, 31, 255, 255, 255, 255]);
+    }
+
+    #[test]
+    fn packed_texture_rows_are_read_in_place() {
+        let bytes: Vec<u8> = (0..20).collect();
+        let rows = TexelRows::new(
+            &bytes,
+            &TexelCopyBufferLayout {
+                offset: 4,
+                bytes_per_row: Some(8),
+                rows_per_image: None,
+            },
+            Extent3d {
+                width: 2,
+                height: 2,
+                depth_or_array_layers: 1,
+            },
+        );
+        assert!(rows.is_packed());
+        assert_eq!(rows.data, &bytes[4..20]);
     }
 
     #[test]
     #[should_panic(expected = "too short")]
     fn short_texture_data_rejected() {
-        pack_texture(
+        TexelRows::new(
             &[0; 3],
             &TexelCopyBufferLayout {
                 offset: 0,

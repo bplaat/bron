@@ -24,6 +24,7 @@ use surface::Swapchain;
 use super::*;
 use crate::platform::primary::headers as vk;
 use crate::platform::primary::headers::{GetProc, dlclose, dlopen, dlsym};
+use crate::staging::{Chunk, Staging, Target, Upload};
 
 // Defined before the modules so its textual macro scope covers them.
 macro_rules! call {
@@ -420,6 +421,15 @@ pub(crate) struct Buffer {
     mapped: *mut u8,
 }
 
+impl Chunk for Buffer {
+    fn size(&self) -> usize {
+        self.capacity as usize
+    }
+    fn memory(&self) -> *mut u8 {
+        self.mapped
+    }
+}
+
 impl Drop for Buffer {
     fn drop(&mut self) {
         unsafe {
@@ -521,7 +531,9 @@ struct Frame {
     command: vk::CommandBuffer,
     fence: u64,
     available: u64,
-    descriptors: u64,
+    // Descriptor pools of this frame, the ones before `descriptor` are full.
+    descriptors: Vec<u64>,
+    descriptor: usize,
     busy: bool,
     uploads: Vec<Upload>,
     passes: Vec<Pass>,
@@ -533,6 +545,7 @@ pub(crate) struct Context {
     device: Rc<NativeDevice>,
     frames: RefCell<Vec<Frame>>,
     slot: Cell<usize>,
+    staging: RefCell<Staging<Buffer>>,
     #[cfg(feature = "window")]
     acquired: RefCell<Option<(Rc<Swapchain>, usize)>>,
     #[cfg(feature = "window")]
@@ -677,6 +690,7 @@ impl Context {
                 device,
                 frames: RefCell::new(Vec::new()),
                 slot: Cell::new(0),
+                staging: RefCell::new(Staging::new()),
                 #[cfg(feature = "window")]
                 acquired: RefCell::new(None),
                 #[cfg(feature = "window")]
@@ -700,7 +714,8 @@ impl Context {
                 command: ptr::null_mut(),
                 fence: 0,
                 available: 0,
-                descriptors: 0,
+                descriptors: Vec::new(),
+                descriptor: 0,
                 busy: false,
                 uploads: Vec::new(),
                 passes: Vec::new(),
@@ -757,41 +772,35 @@ impl Context {
                 ptr::null(),
                 &mut frame.available
             ))?;
-            let sizes = [
-                vk::DescriptorPoolSize {
-                    ty: 6,
-                    descriptor_count: 256,
-                },
-                vk::DescriptorPoolSize {
-                    ty: 7,
-                    descriptor_count: 256,
-                },
-                vk::DescriptorPoolSize {
-                    ty: 2,
-                    descriptor_count: 256,
-                },
-                vk::DescriptorPoolSize {
-                    ty: 0,
-                    descriptor_count: 256,
-                },
-            ];
-            let info = vk::DescriptorPoolCreateInfo {
-                s_type: 33,
-                max_sets: 256,
-                pool_size_count: sizes.len() as u32,
-                p_pool_sizes: sizes.as_ptr(),
-                ..Default::default()
-            };
-            check(call!(
-                d.instance,
-                CreateDescriptorPool,
-                d.handle,
-                &info,
-                ptr::null(),
-                &mut frame.descriptors
-            ))?;
             Ok(frame)
         }
+    }
+
+    fn descriptor_pool(&self) -> Result<u64> {
+        // Each set takes at most one descriptor of every type.
+        let sizes = [6, 7, 2, 0].map(|ty| vk::DescriptorPoolSize {
+            ty,
+            descriptor_count: 256,
+        });
+        let info = vk::DescriptorPoolCreateInfo {
+            s_type: 33,
+            max_sets: 256,
+            pool_size_count: sizes.len() as u32,
+            p_pool_sizes: sizes.as_ptr(),
+            ..Default::default()
+        };
+        let mut pool = 0;
+        unsafe {
+            check(call!(
+                self.device.instance,
+                CreateDescriptorPool,
+                self.device.handle,
+                &info,
+                ptr::null(),
+                &mut pool
+            ))?;
+        }
+        Ok(pool)
     }
 
     fn wait(&self, frame: &mut Frame, timeout: u64) -> Result<bool> {
@@ -824,20 +833,49 @@ impl Context {
             }
             frame.passes.clear();
             frame.uploads.clear();
+            self.staging.borrow_mut().recycle(frame.staging.drain(..));
             check(call!(d.instance, ResetCommandPool, d.handle, frame.pool, 0))?;
-            check(call!(
-                d.instance,
-                ResetDescriptorPool,
-                d.handle,
-                frame.descriptors,
-                0
-            ))?;
+            for &pool in &frame.descriptors[..frame.descriptors.len().min(frame.descriptor + 1)] {
+                check(call!(d.instance, ResetDescriptorPool, d.handle, pool, 0))?;
+            }
+            frame.descriptor = 0;
             Ok(true)
         }
     }
 
     pub(super) fn buffer(&self, size: u64, _: BufferUsages) -> Result<Buffer> {
         self.device.buffer(size, false)
+    }
+
+    pub(super) fn write_buffer(
+        &self,
+        buffer: &crate::Buffer,
+        offset: u64,
+        data: &[u8],
+    ) -> Result<()> {
+        self.staging
+            .borrow_mut()
+            .write_buffer(buffer, offset, data, |size| {
+                self.device.buffer(size as u64, true)
+            })
+    }
+
+    pub(super) fn write_texture(
+        &self,
+        texture: &crate::Texture,
+        mip: u32,
+        origin: Origin3d,
+        rows: &TexelRows<'_>,
+    ) -> Result<()> {
+        let image = rows.row * rows.size.height as usize;
+        self.staging.borrow_mut().write_texture(
+            texture,
+            mip,
+            origin,
+            rows,
+            (rows.row, image, 4),
+            |size| self.device.buffer(size as u64, true),
+        )
     }
 
     fn view(&self, image: u64, fmt: TextureFormat, mips: u32, layers: u32) -> Result<u64> {
@@ -1324,12 +1362,13 @@ impl Context {
         }
     }
 
-    pub(super) fn submit(&self, uploads: Vec<Upload>, passes: Vec<Pass>) -> Result<()> {
+    pub(super) fn submit(&self, passes: Vec<Pass>) -> Result<()> {
         unsafe {
             let d = &self.device;
             let mut frames = self.frames.borrow_mut();
             let frame = &mut frames[self.slot.get()];
             self.wait(frame, u64::MAX)?;
+            let (uploads, staging) = self.staging.borrow_mut().take();
             let info = vk::CommandBufferBeginInfo {
                 s_type: 42,
                 flags: 1,
@@ -1357,106 +1396,85 @@ impl Context {
                 0,
                 ptr::null()
             );
-            let total: usize = uploads
-                .iter()
-                .map(|u| match u {
-                    Upload::Buffer { data, .. } | Upload::Texture { data, .. } => {
-                        data.len().next_multiple_of(4)
-                    }
-                })
-                .sum();
-            if total > 0 {
-                let staging = match frame.staging.pop() {
-                    Some(buffer) if buffer.capacity >= total as u64 => buffer,
-                    _ => d.buffer(total as u64, true)?,
-                };
-                let mut offset = 0;
-                let mut written = std::collections::HashSet::new();
-                for upload in &uploads {
-                    let data = match upload {
-                        Upload::Buffer { data, .. } | Upload::Texture { data, .. } => data,
-                    };
-                    ptr::copy_nonoverlapping(data.as_ptr(), staging.mapped.add(offset), data.len());
-                    match upload {
-                        Upload::Buffer {
-                            buffer,
-                            offset: destination,
-                            ..
-                        } => {
-                            if !written.insert(buffer.inner.native.primary().handle) {
-                                call!(
-                                    d.instance,
-                                    CmdPipelineBarrier,
-                                    frame.command,
-                                    0x10000,
-                                    0x10000,
-                                    0,
-                                    1,
-                                    &memory,
-                                    0,
-                                    ptr::null(),
-                                    0,
-                                    ptr::null()
-                                );
-                            }
-                            let region = vk::BufferCopy {
-                                src_offset: offset as u64,
-                                dst_offset: *destination,
-                                size: data.len() as u64,
-                            };
+            let mut written = std::collections::HashSet::new();
+            for upload in &uploads {
+                let source = staging[upload.chunk].handle;
+                match &upload.target {
+                    Target::Buffer {
+                        buffer,
+                        offset,
+                        size,
+                    } => {
+                        if !written.insert(buffer.inner.native.primary().handle) {
                             call!(
                                 d.instance,
-                                CmdCopyBuffer,
+                                CmdPipelineBarrier,
                                 frame.command,
-                                staging.handle,
-                                buffer.inner.native.primary().handle,
+                                0x10000,
+                                0x10000,
+                                0,
                                 1,
-                                &region
+                                &memory,
+                                0,
+                                ptr::null(),
+                                0,
+                                ptr::null()
                             );
                         }
-                        Upload::Texture {
-                            texture,
-                            mip,
-                            origin,
-                            size,
-                            ..
-                        } => {
-                            self.transition(frame.command, texture.inner.native.primary(), 7);
-                            let region = vk::BufferImageCopy {
-                                buffer_offset: offset as u64,
-                                image_subresource: vk::ImageSubresourceLayers {
-                                    aspect_mask: 1,
-                                    mip_level: *mip,
-                                    base_array_layer: origin.z,
-                                    layer_count: size.depth_or_array_layers,
-                                },
-                                image_offset: vk::Offset3D {
-                                    x: origin.x as i32,
-                                    y: origin.y as i32,
-                                    z: 0,
-                                },
-                                image_extent: vk::Extent3D {
-                                    width: size.width,
-                                    height: size.height,
-                                    depth: 1,
-                                },
-                                ..Default::default()
-                            };
-                            call!(
-                                d.instance,
-                                CmdCopyBufferToImage,
-                                frame.command,
-                                staging.handle,
-                                texture.inner.native.primary().image,
-                                7,
-                                1,
-                                &region
-                            );
-                        }
+                        let region = vk::BufferCopy {
+                            src_offset: upload.offset,
+                            dst_offset: *offset,
+                            size: *size,
+                        };
+                        call!(
+                            d.instance,
+                            CmdCopyBuffer,
+                            frame.command,
+                            source,
+                            buffer.inner.native.primary().handle,
+                            1,
+                            &region
+                        );
                     }
-                    offset += data.len().next_multiple_of(4);
+                    Target::Texture {
+                        texture,
+                        mip,
+                        origin,
+                        size,
+                    } => {
+                        self.transition(frame.command, texture.inner.native.primary(), 7);
+                        let region = vk::BufferImageCopy {
+                            buffer_offset: upload.offset,
+                            image_subresource: vk::ImageSubresourceLayers {
+                                aspect_mask: 1,
+                                mip_level: *mip,
+                                base_array_layer: origin.z,
+                                layer_count: size.depth_or_array_layers,
+                            },
+                            image_offset: vk::Offset3D {
+                                x: origin.x as i32,
+                                y: origin.y as i32,
+                                z: 0,
+                            },
+                            image_extent: vk::Extent3D {
+                                width: size.width,
+                                height: size.height,
+                                depth: 1,
+                            },
+                            ..Default::default()
+                        };
+                        call!(
+                            d.instance,
+                            CmdCopyBufferToImage,
+                            frame.command,
+                            source,
+                            texture.inner.native.primary().image,
+                            7,
+                            1,
+                            &region
+                        );
+                    }
                 }
-                frame.staging.push(staging);
             }
             let mut sets = HashMap::new();
             for pass in &passes {
@@ -1500,15 +1518,18 @@ impl Context {
                 if let Some(depth) = &pass.depth {
                     self.transition(frame.command, depth.texture.inner.native.primary(), 3);
                 }
-                let mut views = vec![pass.color.texture.inner.native.primary().view];
-                if let Some(depth) = &pass.depth {
-                    views.push(depth.texture.inner.native.primary().view);
-                }
+                let views = [
+                    pass.color.texture.inner.native.primary().view,
+                    pass.depth
+                        .as_ref()
+                        .map_or(0, |depth| depth.texture.inner.native.primary().view),
+                ];
+                let attachments = 1 + u32::from(pass.depth.is_some());
                 let size = pass.color.texture.inner.size;
                 let info = vk::FramebufferCreateInfo {
                     s_type: 37,
                     render_pass: render,
-                    attachment_count: views.len() as u32,
+                    attachment_count: attachments,
                     p_attachments: views.as_ptr(),
                     width: size.width,
                     height: size.height,
@@ -1555,7 +1576,7 @@ impl Context {
                             height: size.height,
                         },
                     },
-                    clear_value_count: views.len() as u32,
+                    clear_value_count: attachments,
                     p_clear_values: clears.as_ptr(),
                     ..Default::default()
                 };
@@ -1574,21 +1595,30 @@ impl Context {
                         let set = if let Some(&set) = sets.get(&key) {
                             set
                         } else {
-                            let info = vk::DescriptorSetAllocateInfo {
-                                s_type: 34,
-                                descriptor_pool: frame.descriptors,
-                                descriptor_set_count: 1,
-                                p_set_layouts: &d.set_layout,
-                                ..Default::default()
-                            };
                             let mut set = 0;
-                            check(call!(
-                                d.instance,
-                                AllocateDescriptorSets,
-                                d.handle,
-                                &info,
-                                &mut set
-                            ))?;
+                            loop {
+                                if frame.descriptor == frame.descriptors.len() {
+                                    frame.descriptors.push(self.descriptor_pool()?);
+                                }
+                                let info = vk::DescriptorSetAllocateInfo {
+                                    s_type: 34,
+                                    descriptor_pool: frame.descriptors[frame.descriptor],
+                                    descriptor_set_count: 1,
+                                    p_set_layouts: &d.set_layout,
+                                    ..Default::default()
+                                };
+                                match call!(
+                                    d.instance,
+                                    AllocateDescriptorSets,
+                                    d.handle,
+                                    &info,
+                                    &mut set
+                                ) {
+                                    // VK_ERROR_OUT_OF_POOL_MEMORY: continue in the next pool.
+                                    -1000069000 => frame.descriptor += 1,
+                                    result => break check(result)?,
+                                }
+                            }
                             for (binding, resource) in group.entries.iter() {
                                 let mut buffer = vk::DescriptorBufferInfo::default();
                                 let mut image = vk::DescriptorImageInfo::default();
@@ -1751,6 +1781,7 @@ impl Context {
             ))?;
             frame.busy = true;
             frame.uploads = uploads;
+            frame.staging = staging;
             frame.passes = passes;
             Ok(())
         }
@@ -1884,13 +1915,15 @@ impl Drop for Frame {
                     ptr::null()
                 );
             }
-            call!(
-                d.instance,
-                DestroyDescriptorPool,
-                d.handle,
-                self.descriptors,
-                ptr::null()
-            );
+            for &pool in &self.descriptors {
+                call!(
+                    d.instance,
+                    DestroyDescriptorPool,
+                    d.handle,
+                    pool,
+                    ptr::null()
+                );
+            }
             call!(
                 d.instance,
                 DestroyCommandPool,

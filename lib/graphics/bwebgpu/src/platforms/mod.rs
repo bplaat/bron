@@ -231,11 +231,36 @@ impl Context {
     create!(sampler,Sampler,desc:&SamplerDescriptor<'_>);
     create!(pipeline,Pipeline,desc:&RenderPipelineDescriptor<'_>);
 
-    pub(super) fn submit(&self, uploads: Vec<Upload>, passes: Vec<Pass>) -> Result<()> {
+    pub(super) fn write_buffer(
+        &self,
+        buffer: &crate::Buffer,
+        offset: u64,
+        data: &[u8],
+    ) -> Result<()> {
         match self {
-            Self::Primary(c) => c.submit(uploads, passes),
+            Self::Primary(c) => c.write_buffer(buffer, offset, data),
             #[cfg(all(feature = "fallback", not(target_vendor = "win7")))]
-            Self::Fallback(c) => c.submit(uploads, passes),
+            Self::Fallback(c) => c.write_buffer(buffer, offset, data),
+        }
+    }
+    pub(super) fn write_texture(
+        &self,
+        texture: &crate::Texture,
+        mip: u32,
+        origin: Origin3d,
+        rows: &TexelRows<'_>,
+    ) -> Result<()> {
+        match self {
+            Self::Primary(c) => c.write_texture(texture, mip, origin, rows),
+            #[cfg(all(feature = "fallback", not(target_vendor = "win7")))]
+            Self::Fallback(c) => c.write_texture(texture, mip, origin, rows),
+        }
+    }
+    pub(super) fn submit(&self, passes: Vec<Pass>) -> Result<()> {
+        match self {
+            Self::Primary(c) => c.submit(passes),
+            #[cfg(all(feature = "fallback", not(target_vendor = "win7")))]
+            Self::Fallback(c) => c.submit(passes),
         }
     }
     #[cfg(feature = "image")]

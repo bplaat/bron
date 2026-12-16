@@ -368,84 +368,96 @@ impl Context {
         })
     }
 
-    fn upload(&self, gl: &gl::Context, upload: Upload) -> Result<()> {
-        match upload {
-            Upload::Buffer {
-                buffer,
-                offset,
-                data,
-            } => {
-                let native = buffer.inner.native.fallback();
-                let usage = buffer.inner.usage;
-                if let Some(storage) = &native.storage {
-                    gl.bind_texture(gl::TEXTURE_2D, Some(&storage.id));
-                    let mut word = offset as i32 / 4;
-                    let mut bytes = &data[..];
-                    while !bytes.is_empty() {
-                        let x = word % STORAGE_ROW_WORDS;
-                        let words = bytes.len() as i32 / 4;
-                        let width = (STORAGE_ROW_WORDS - x).min(words);
-                        let rows = if x == 0 {
-                            (words / STORAGE_ROW_WORDS).max(1)
-                        } else {
-                            1
-                        };
-                        let (chunk, rest) = bytes.split_at((width * rows * 4) as usize);
-                        gl.upload_words(x, word / STORAGE_ROW_WORDS, width, rows, chunk)?;
-                        bytes = rest;
-                        word += width * rows;
-                    }
-                }
-                if usage
-                    .intersects(BufferUsages::VERTEX | BufferUsages::UNIFORM | BufferUsages::INDEX)
-                {
-                    let target = if usage.contains(BufferUsages::INDEX) {
-                        gl::ELEMENT_ARRAY_BUFFER
-                    } else {
-                        gl::ARRAY_BUFFER
-                    };
-                    gl.bind_buffer(target, Some(&native.data.id));
-                    gl.buffer_sub_data_with_i32_and_u8_array(target, offset as i32, &data);
-                    #[cfg(any(target_family = "wasm", target_os = "android"))]
-                    if let Some(indices) = &native.indices {
-                        let start = offset as usize;
-                        indices.borrow_mut()[start..start + data.len()].copy_from_slice(&data);
-                    }
-                }
-            }
-            Upload::Texture {
-                texture,
-                mip,
-                origin,
-                size,
-                data,
-            } => {
-                let native = texture.inner.native.fallback();
-                let bgra = matches!(
-                    texture.inner.format,
-                    TextureFormat::Bgra8Unorm | TextureFormat::Bgra8UnormSrgb
-                );
-                // Desktop GL uploads BGRA rows as they are, GLES into a swizzled texture.
-                // WebGL2 and GLES render attachments only take RGBA rows.
-                #[cfg(not(any(target_family = "wasm", target_os = "android")))]
-                let format = if bgra { gl::BGRA } else { gl::RGBA };
-                #[cfg(any(target_family = "wasm", target_os = "android"))]
-                let (format, data) = {
-                    #[cfg(target_os = "android")]
-                    let bgra = bgra && !native.swizzled;
-                    let mut data = data;
-                    if bgra {
-                        for pixel in data.as_chunks_mut::<4>().0 {
-                            pixel.swap(0, 2);
-                        }
-                    }
-                    (gl::RGBA, data)
+    /// GL orders the write before later draws, so it runs now from the caller's data.
+    pub(super) fn write_buffer(
+        &self,
+        buffer: &crate::Buffer,
+        offset: u64,
+        data: &[u8],
+    ) -> Result<()> {
+        let gl = self.driver.current()?;
+        let native = buffer.inner.native.fallback();
+        let usage = buffer.inner.usage;
+        if let Some(storage) = &native.storage {
+            gl.active_texture(gl::TEXTURE0);
+            gl.bind_texture(gl::TEXTURE_2D, Some(&storage.id));
+            let mut word = offset as i32 / 4;
+            let mut bytes = data;
+            while !bytes.is_empty() {
+                let x = word % STORAGE_ROW_WORDS;
+                let words = bytes.len() as i32 / 4;
+                let width = (STORAGE_ROW_WORDS - x).min(words);
+                let rows = if x == 0 {
+                    (words / STORAGE_ROW_WORDS).max(1)
+                } else {
+                    1
                 };
-                gl.bind_texture(native.target, Some(&native.data.id));
-                gl.upload_pixels(native.target, mip as i32, origin, size, format, &data)?;
+                let (chunk, rest) = bytes.split_at((width * rows * 4) as usize);
+                gl.upload_words(x, word / STORAGE_ROW_WORDS, width, rows, chunk)?;
+                bytes = rest;
+                word += width * rows;
+            }
+        }
+        if usage.intersects(BufferUsages::VERTEX | BufferUsages::UNIFORM | BufferUsages::INDEX) {
+            let target = if usage.contains(BufferUsages::INDEX) {
+                // Index bindings belong to the bound vertex array.
+                gl.bind_vertex_array(None);
+                gl::ELEMENT_ARRAY_BUFFER
+            } else {
+                gl::ARRAY_BUFFER
+            };
+            gl.bind_buffer(target, Some(&native.data.id));
+            gl.buffer_sub_data_with_i32_and_u8_array(target, offset as i32, data);
+            #[cfg(any(target_family = "wasm", target_os = "android"))]
+            if let Some(indices) = &native.indices {
+                let start = offset as usize;
+                indices.borrow_mut()[start..start + data.len()].copy_from_slice(data);
             }
         }
         Ok(())
+    }
+
+    pub(super) fn write_texture(
+        &self,
+        texture: &crate::Texture,
+        mip: u32,
+        origin: Origin3d,
+        rows: &TexelRows<'_>,
+    ) -> Result<()> {
+        let gl = self.driver.current()?;
+        let native = texture.inner.native.fallback();
+        let bgra = matches!(
+            texture.inner.format,
+            TextureFormat::Bgra8Unorm | TextureFormat::Bgra8UnormSrgb
+        );
+        // Desktop GL uploads BGRA rows as they are, GLES into a swizzled texture.
+        // WebGL2 and GLES render attachments only take RGBA rows.
+        #[cfg(not(any(target_family = "wasm", target_os = "android")))]
+        let (format, swap) = (if bgra { gl::BGRA } else { gl::RGBA }, false);
+        #[cfg(target_family = "wasm")]
+        let (format, swap) = (gl::RGBA, bgra);
+        #[cfg(target_os = "android")]
+        let (format, swap) = (gl::RGBA, bgra && !native.swizzled);
+        let size = rows.size;
+        // GL reads packed rows, so only padded or swapped rows are copied.
+        let packed;
+        let data = if rows.is_packed() && !swap {
+            rows.data
+        } else {
+            let image = rows.row * size.height as usize;
+            let mut data = vec![0; image * size.depth_or_array_layers as usize];
+            rows.copy_to(&mut data, rows.row, image);
+            if swap {
+                for pixel in data.as_chunks_mut::<4>().0 {
+                    pixel.swap(0, 2);
+                }
+            }
+            packed = data;
+            &packed
+        };
+        gl.active_texture(gl::TEXTURE0);
+        gl.bind_texture(native.target, Some(&native.data.id));
+        gl.upload_pixels(native.target, mip as i32, origin, size, format, data)
     }
 
     fn attach(&self, gl: &gl::Context, color: &Texture, depth: Option<&Texture>) -> Result<()> {
@@ -470,13 +482,10 @@ impl Context {
         Ok(())
     }
 
-    pub(super) fn submit(&self, uploads: Vec<Upload>, passes: Vec<Pass>) -> Result<()> {
+    pub(super) fn submit(&self, passes: Vec<Pass>) -> Result<()> {
         let gl = self.driver.current()?;
         gl.bind_vertex_array(None);
         gl.active_texture(gl::TEXTURE0);
-        for upload in uploads {
-            self.upload(gl, upload)?;
-        }
         for pass in passes {
             self.attach(
                 gl,

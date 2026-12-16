@@ -20,6 +20,7 @@ pub(crate) use surface::{Factory, Surface};
 
 use super::*;
 use crate::platform::headers::*;
+use crate::staging::{Chunk, Staging, Target, Upload};
 
 mod headers;
 #[cfg(feature = "window")]
@@ -70,7 +71,7 @@ pub(super) struct Context {
     queue: Object,
     frames: RefCell<[Option<Frame>; 2]>,
     slot: Cell<usize>,
-    staging_pool: RefCell<[Vec<Object>; 2]>,
+    staging: RefCell<Staging<StagingBuffer>>,
 }
 
 struct Frame {
@@ -78,7 +79,22 @@ struct Frame {
     presentation: Option<Object>,
     _uploads: Vec<Upload>,
     _passes: Vec<Pass>,
-    _staging: Vec<Object>,
+    chunks: Vec<StagingBuffer>,
+}
+
+struct StagingBuffer {
+    object: Object,
+    memory: *mut u8,
+    size: usize,
+}
+
+impl Chunk for StagingBuffer {
+    fn size(&self) -> usize {
+        self.size
+    }
+    fn memory(&self) -> *mut u8 {
+        self.memory
+    }
 }
 
 pub(super) struct Buffer {
@@ -127,7 +143,7 @@ impl Context {
                 queue,
                 frames: RefCell::new([None, None]),
                 slot: Cell::new(0),
-                staging_pool: RefCell::new([Vec::new(), Vec::new()]),
+                staging: RefCell::new(Staging::new()),
             }))
         }
     }
@@ -142,31 +158,54 @@ impl Context {
                         return Err(error(msg_send![&**command, error]));
                     }
                 }
-                self.staging_pool.borrow_mut()[slot] = frame._staging;
             }
+            self.staging.borrow_mut().recycle(frame.chunks);
         }
         Ok(())
     }
 
-    fn stage(&self, data: &[u8]) -> Result<Object> {
+    fn staging_buffer(&self, size: usize) -> Result<StagingBuffer> {
         unsafe {
-            let source = match self.staging_pool.borrow_mut()[self.slot.get()].pop() {
-                Some(buffer)
-                    if {
-                        let length: usize = msg_send![&*buffer, length];
-                        length >= data.len()
-                    } =>
-                {
-                    buffer
-                }
-                _ => owned(
-                    msg_send![&*self.device, newBufferWithLength: data.len(), options: 0usize],
-                )?,
-            };
-            let contents: *mut c_void = msg_send![&*source, contents];
-            ptr::copy_nonoverlapping(data.as_ptr(), contents.cast(), data.len());
-            Ok(source)
+            // Shared and write-combined, the CPU only writes uploads.
+            let object =
+                owned(msg_send![&*self.device, newBufferWithLength: size, options: 1usize])?;
+            let memory: *mut c_void = msg_send![&*object, contents];
+            Ok(StagingBuffer {
+                object,
+                memory: memory.cast(),
+                size,
+            })
         }
+    }
+
+    pub(super) fn write_buffer(
+        &self,
+        buffer: &crate::Buffer,
+        offset: u64,
+        data: &[u8],
+    ) -> Result<()> {
+        self.staging
+            .borrow_mut()
+            .write_buffer(buffer, offset, data, |size| self.staging_buffer(size))
+    }
+
+    pub(super) fn write_texture(
+        &self,
+        texture: &crate::Texture,
+        mip: u32,
+        origin: Origin3d,
+        rows: &TexelRows<'_>,
+    ) -> Result<()> {
+        // Metal copies tightly packed rows, unlike D3D12's 256-byte pitch.
+        let image = rows.row * rows.size.height as usize;
+        self.staging.borrow_mut().write_texture(
+            texture,
+            mip,
+            origin,
+            rows,
+            (rows.row, image, 4),
+            |size| self.staging_buffer(size),
+        )
     }
 
     pub(super) fn buffer(&self, size: u64, _: BufferUsages) -> Result<Buffer> {
@@ -344,39 +383,35 @@ impl Context {
         })
     }
 
-    pub(super) fn submit(&self, uploads: Vec<Upload>, passes: Vec<Pass>) -> Result<()> {
+    pub(super) fn submit(&self, passes: Vec<Pass>) -> Result<()> {
         self.wait(self.slot.get())?;
+        let (uploads, chunks) = self.staging.borrow_mut().take();
         autoreleasepool(|_| unsafe {
             let command = retained(msg_send![&*self.queue, commandBuffer])?;
-            let mut staging = Vec::new();
             if !uploads.is_empty() {
                 let blit = retained(msg_send![&*command, blitCommandEncoder])?;
                 for upload in &uploads {
-                    match upload {
-                        Upload::Buffer {
+                    let source = &*chunks[upload.chunk].object;
+                    let offset = upload.offset as usize;
+                    match &upload.target {
+                        Target::Buffer {
                             buffer,
-                            offset,
-                            data,
+                            offset: destination,
+                            size,
                         } => {
-                            let source = self.stage(data)?;
-                            let _: () = msg_send![&*blit, copyFromBuffer: &*source, sourceOffset: 0usize, toBuffer: &*buffer.inner.native.object, destinationOffset: *offset as usize, size: data.len()];
-                            staging.push(source);
+                            let _: () = msg_send![&*blit, copyFromBuffer: source, sourceOffset: offset, toBuffer: &*buffer.inner.native.object, destinationOffset: *destination as usize, size: *size as usize];
                         }
-                        Upload::Texture {
+                        Target::Texture {
                             texture,
                             mip,
                             origin,
                             size,
-                            data,
                         } => {
-                            // Metal copies tightly packed rows, unlike D3D12's 256-byte pitch.
                             let row = size.width as usize * 4;
                             let image = row * size.height as usize;
-                            let source = self.stage(data)?;
                             for layer in 0..size.depth_or_array_layers {
-                                let _: () = msg_send![&*blit, copyFromBuffer: &*source, sourceOffset: layer as usize * image, sourceBytesPerRow: row, sourceBytesPerImage: image, sourceSize: MSize { width: size.width as usize, height: size.height as usize, depth: 1 }, toTexture: &*texture.inner.native.object, destinationSlice: (origin.z + layer) as usize, destinationLevel: *mip as usize, destinationOrigin: MOrigin { x: origin.x as usize, y: origin.y as usize, z: 0 }];
+                                let _: () = msg_send![&*blit, copyFromBuffer: source, sourceOffset: offset + layer as usize * image, sourceBytesPerRow: row, sourceBytesPerImage: image, sourceSize: MSize { width: size.width as usize, height: size.height as usize, depth: 1 }, toTexture: &*texture.inner.native.object, destinationSlice: (origin.z + layer) as usize, destinationLevel: *mip as usize, destinationOrigin: MOrigin { x: origin.x as usize, y: origin.y as usize, z: 0 }];
                             }
-                            staging.push(source);
                         }
                     }
                 }
@@ -460,13 +495,12 @@ impl Context {
                 let _: () = msg_send![&*render, endEncoding];
             }
             let _: () = msg_send![&*command, commit];
-            self.staging_pool.borrow_mut()[self.slot.get()].clear();
             self.frames.borrow_mut()[self.slot.get()] = Some(Frame {
                 command,
                 presentation: None,
                 _uploads: uploads,
                 _passes: passes,
-                _staging: staging,
+                chunks,
             });
             Ok(())
         })
@@ -516,7 +550,6 @@ mod tests {
     fn gpu() -> (Device, Queue) {
         let shared = Rc::new(Shared {
             native: Context::new().expect("Metal device required"),
-            uploads: RefCell::new(Vec::new()),
         });
         (
             Device {
