@@ -62,6 +62,7 @@ method names in snake_case, with getter/setter pairs such as `fill_style()` /
 - `Path2D` is a reusable path with the path methods of the context. `fill_path`,
   `stroke_path`, `clip_path` and `is_point_in_path2d` take one where browsers overload
   `fill(path)`, `stroke(path)`, `clip(path)` and `isPointInPath(path, x, y)`.
+- `fill_text_with_max_width(text, x, y, max_width)` is `fillText` with a `maxWidth`.
 - `round_rect(x, y, width, height, radii)` takes one to four corner radii as a slice.
 - `get_transform()` returns `[a, b, c, d, e, f]` instead of a `DOMMatrix`.
 - Text is one left-to-right line, line breaks draw as spaces; baselines approximate browser
@@ -82,8 +83,6 @@ method names in snake_case, with getter/setter pairs such as `fill_style()` /
   pixels, which it shares, and `draw_image_region` draws a source rectangle of it like the
   nine argument `drawImage`. `premultiplied_bgra(rgba)` converts straight-alpha RGBA pixels
   to them.
-- Composite operations of drawing only change the area that is drawn, like Core Graphics,
-  while a layer composites over the whole canvas when it ends.
 - Every backend supports the same features. Direct2D blends layers through Direct2D 1.1
   effects. GDI+ paints gradients and composite operations other than source over in
   software, and its clips are not antialiased. Native gradients and the native paths of a

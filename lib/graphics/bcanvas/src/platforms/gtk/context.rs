@@ -451,7 +451,22 @@ impl PlatformCanvasContext {
         }
         let text = single_line(text);
         unsafe {
+            // Pango keeps the glyph advances of a transform that stretches one axis unscaled,
+            // so the layout follows only its uniform scale, which cairo stretches with the glyphs.
+            let mut matrix = self.initial;
+            cairo_get_matrix(cr, &mut matrix);
+            let scale = (matrix.xx * matrix.yy - matrix.yx * matrix.xy).abs().sqrt();
+            let uniform = CairoMatrix {
+                xx: scale,
+                yx: 0.0,
+                xy: 0.0,
+                yy: scale,
+                x0: 0.0,
+                y0: 0.0,
+            };
+            cairo_set_matrix(cr, &uniform);
             pango_cairo_update_layout(cr, layout);
+            cairo_set_matrix(cr, &matrix);
             pango_layout_set_text(layout, text.as_ptr().cast(), text.len() as i32);
         }
         layout

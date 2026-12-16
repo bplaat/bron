@@ -520,7 +520,8 @@ mod tests {
             .collect();
         assert_eq!(&alpha[..4], [0; 4]);
         assert!(alpha[4..6].iter().all(|alpha| (alpha - 128).abs() <= 1));
-        assert_eq!(&alpha[6..], [255; 2]);
+        // Source in clears the mask outside its drawing, inside the clip.
+        assert_eq!(&alpha[6..], [0; 2]);
     }
 
     #[test]
@@ -612,6 +613,26 @@ mod tests {
     }
 
     #[test]
+    fn text_with_a_max_width_is_squeezed_to_it() {
+        let mut canvas = super::OffscreenCanvas::new(80, 30);
+        let mut width = 0.0;
+        canvas.draw(|ctx| {
+            ctx.set_font("sans-serif", 24.0);
+            width = ctx.measure_text("WWW").width;
+            ctx.set_text_align(super::TextAlign::Center);
+            ctx.fill_text_with_max_width("WWW", 40.0, 24.0, 20.0);
+            ctx.fill_text_with_max_width("WWW", 40.0, 24.0, 0.0);
+            ctx.fill_text_with_max_width("WWW", 40.0, 24.0, f32::NAN);
+        });
+        assert!(width > 40.0);
+        let columns: Vec<usize> = (0..80)
+            .filter(|&x| (0..30).any(|y| alpha_at(&mut canvas, x, y) > 0))
+            .collect();
+        assert!(columns.len() > 10, "{columns:?}");
+        assert!(columns.iter().all(|x| (29..=51).contains(x)), "{columns:?}");
+    }
+
+    #[test]
     fn composite_operations_blend_with_the_content() {
         let mut canvas = super::OffscreenCanvas::new(1, 1);
         canvas.draw(|ctx| {
@@ -644,7 +665,7 @@ mod tests {
     }
 
     #[test]
-    fn composite_operations_only_change_the_drawn_area() {
+    fn composite_operations_change_the_content_outside_the_drawing_like_browsers() {
         let draws: [fn(&mut super::CanvasRenderingContext2d<'_>); 3] = [
             |ctx| ctx.fill_rect(0.0, 0.0, 2.0, 4.0),
             |ctx| {
@@ -659,17 +680,20 @@ mod tests {
             },
         ];
         for draw in draws {
-            for (operation, expected) in [
-                (super::CompositeOperation::SourceIn, [0, 0, 255, 255]),
-                (super::CompositeOperation::DestinationIn, [255, 0, 0, 255]),
-                (super::CompositeOperation::SourceOut, [0, 0, 0, 0]),
-                (super::CompositeOperation::DestinationOut, [0, 0, 0, 0]),
-                (super::CompositeOperation::Copy, [0, 0, 255, 255]),
+            let (red, blue, clear) = ([255, 0, 0, 255], [0, 0, 255, 255], [0; 4]);
+            for (operation, inside, outside) in [
+                (super::CompositeOperation::SourceIn, blue, clear),
+                (super::CompositeOperation::DestinationIn, red, clear),
+                (super::CompositeOperation::SourceOut, clear, clear),
+                (super::CompositeOperation::DestinationOut, clear, red),
+                (super::CompositeOperation::SourceAtop, blue, red),
+                (super::CompositeOperation::DestinationAtop, red, clear),
+                (super::CompositeOperation::Copy, blue, clear),
             ] {
                 let pixels = composite_pixels(operation, draw);
                 let pixel = |x: usize| &pixels[(4 + x) * 4..][..4];
-                assert_eq!(pixel(0), expected, "{operation:?}");
-                assert_eq!(pixel(3), [255, 0, 0, 255], "{operation:?}");
+                assert_eq!(pixel(0), inside, "{operation:?}");
+                assert_eq!(pixel(3), outside, "{operation:?}");
             }
         }
     }
@@ -1771,6 +1795,21 @@ pub enum CompositeOperation {
     Color,
     /// The luminosity of the drawing with the hue and saturation of the content.
     Luminosity,
+}
+
+impl CompositeOperation {
+    // Whether the operation also changes the content outside the drawing, where browsers
+    // composite it with transparency.
+    const fn clears_outside(self) -> bool {
+        matches!(
+            self,
+            Self::SourceIn
+                | Self::SourceOut
+                | Self::DestinationIn
+                | Self::DestinationAtop
+                | Self::Copy
+        )
+    }
 }
 
 /// A premultiplied sRGB BGRA8 bitmap that canvases draw with `draw_image`, which shares its
@@ -3127,14 +3166,14 @@ impl<'a> CanvasRenderingContext2d<'a> {
         if ![x, y, width, height].iter().all(|v| v.is_finite()) {
             return;
         }
-        self.backend.fill_rect(&self.state, x, y, width, height);
+        self.composited(|ctx| ctx.backend.fill_rect(&ctx.state, x, y, width, height));
     }
     /// Stroke a rectangle.
     pub fn stroke_rect(&mut self, x: f32, y: f32, width: f32, height: f32) {
         if ![x, y, width, height].iter().all(|v| v.is_finite()) {
             return;
         }
-        self.backend.stroke_rect(&self.state, x, y, width, height);
+        self.composited(|ctx| ctx.backend.stroke_rect(&ctx.state, x, y, width, height));
     }
     /// Begin a new path.
     pub fn begin_path(&mut self) {
@@ -3170,7 +3209,7 @@ impl<'a> CanvasRenderingContext2d<'a> {
     /// Fill the current path with a fill rule.
     pub fn fill_with(&mut self, rule: FillRule) {
         if self.sync_path() {
-            self.backend.fill(&self.state, &self.path, rule);
+            self.composited(|ctx| ctx.backend.fill(&ctx.state, &ctx.path, rule));
         }
     }
     /// Fill a path in the current transform.
@@ -3180,31 +3219,33 @@ impl<'a> CanvasRenderingContext2d<'a> {
     /// Fill a path in the current transform with a fill rule.
     pub fn fill_path_with(&mut self, path: &Path2D, rule: FillRule) {
         if self.state.transform.inverse().is_some() {
-            self.backend.fill(&self.state, &path.0, rule);
+            self.composited(|ctx| ctx.backend.fill(&ctx.state, &path.0, rule));
         }
     }
     /// Stroke the current path.
     pub fn stroke(&mut self) {
         if self.sync_path() {
-            self.backend.stroke(&self.state, &self.path);
+            self.composited(|ctx| ctx.backend.stroke(&ctx.state, &ctx.path));
         }
     }
     /// Stroke a path in the current transform.
     pub fn stroke_path(&mut self, path: &Path2D) {
         if self.state.transform.inverse().is_some() {
-            self.backend.stroke(&self.state, &path.0);
+            self.composited(|ctx| ctx.backend.stroke(&ctx.state, &path.0));
         }
     }
     /// Stroke a path at the given logical width, with a minimum of one device pixel.
     /// A width of zero draws a hairline even when a recording is scaled.
     pub fn stroke_path_with_pixel_minimum(&mut self, path: &Path2D, width: f32) {
         if width.is_finite() && width >= 0.0 && self.state.transform.inverse().is_some() {
-            let state = CanvasState {
-                line_width: width,
-                ..self.state.clone()
-            };
-            self.backend
-                .pixel_stroke(&state, &path.0, Transform::IDENTITY, self.scale_factor);
+            self.composited(|ctx| {
+                let state = CanvasState {
+                    line_width: width,
+                    ..ctx.state.clone()
+                };
+                ctx.backend
+                    .pixel_stroke(&state, &path.0, Transform::IDENTITY, ctx.scale_factor);
+            });
         }
     }
     /// Clip future drawing to the current path.
@@ -3289,6 +3330,11 @@ impl<'a> CanvasRenderingContext2d<'a> {
         ) else {
             return;
         };
+        self.composited(|ctx| ctx.draw_clipped_image(image, source, dest));
+    }
+    // Draw the source rectangle of an image that lies inside it into a destination.
+    fn draw_clipped_image(&mut self, image: &CanvasImage, source: [f32; 4], dest: [f32; 4]) {
+        let (image_width, image_height) = (image.width() as f32, image.height() as f32);
         if source.iter().all(|value| value.fract() == 0.0) {
             self.backend
                 .draw_image(&self.state, &image.image, &image.pixels, source, dest);
@@ -3337,6 +3383,17 @@ impl<'a> CanvasRenderingContext2d<'a> {
         if ![x, y, width, height].iter().all(|v| v.is_finite()) {
             return;
         }
+        self.composited(|ctx| ctx.draw_canvas_composited(canvas, x, y, width, height));
+    }
+    // Draw an offscreen canvas, in the layer of its composite operation.
+    fn draw_canvas_composited(
+        &mut self,
+        canvas: &OffscreenCanvas,
+        x: f32,
+        y: f32,
+        width: f32,
+        height: f32,
+    ) {
         match &canvas.backend {
             OffscreenBackend::Pixels(platform) => {
                 let size = [canvas.width as f32, canvas.height as f32];
@@ -3392,6 +3449,18 @@ impl<'a> CanvasRenderingContext2d<'a> {
                 }
                 self.restore();
             }
+        }
+    }
+    // Draw in a layer when the composite operation also changes the content outside the
+    // drawing, as the layer composites over the whole clip like browsers do.
+    fn composited(&mut self, draw: impl FnOnce(&mut Self)) {
+        let layer = self.state.composite.clears_outside();
+        if layer {
+            self.begin_layer();
+        }
+        draw(self);
+        if layer {
+            self.end_layer();
         }
     }
     /// Translate the current transform.
@@ -3469,7 +3538,32 @@ impl<'a> CanvasRenderingContext2d<'a> {
         if ![x, y].iter().all(|v| v.is_finite()) {
             return;
         }
-        self.backend.fill_text(&self.state, text.as_ref(), x, y);
+        self.composited(|ctx| ctx.backend.fill_text(&ctx.state, text.as_ref(), x, y));
+    }
+    /// Draw filled text, squeezed horizontally to fit a maximum width, like `fillText` with a
+    /// `maxWidth`. A maximum width that is not positive draws nothing.
+    pub fn fill_text_with_max_width(
+        &mut self,
+        text: impl AsRef<str>,
+        x: f32,
+        y: f32,
+        max_width: f32,
+    ) {
+        let text = text.as_ref();
+        if !finite(&[x, y]) || max_width.is_nan() || max_width <= 0.0 {
+            return;
+        }
+        let width = self.backend.measure_text(&self.state, text).width;
+        if width <= max_width {
+            self.fill_text(text, x, y);
+            return;
+        }
+        // The alignment offset scales with the text, which keeps it aligned at x.
+        self.save();
+        self.translate(x, y);
+        self.scale(max_width / width, 1.0);
+        self.fill_text(text, 0.0, 0.0);
+        self.restore();
     }
     /// Measure text with the current font, alignment and baseline.
     pub fn measure_text(&mut self, text: impl AsRef<str>) -> TextMetrics {
