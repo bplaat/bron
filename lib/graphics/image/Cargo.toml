@@ -11,7 +11,7 @@ workspace = true
 
 [features]
 default = ["std", "bmp", "gif", "icns", "ico", "jpeg", "jpeg2000", "png", "pnm", "qoi", "tga", "tiff", "webp"]
-std = []
+std = ["crc?/std"]
 bmp = []
 gif = []
 icns = ["jpeg2000", "png"]
@@ -26,7 +26,7 @@ tiff = ["jpeg", "dep:deflate"]
 webp = []
 
 [dependencies]
-crc = { version = "3", optional = true }
+crc = { version = "3", default-features = false, optional = true }
 deflate = { path = "../../data/deflate", optional = true }
 
 [dev-dependencies]

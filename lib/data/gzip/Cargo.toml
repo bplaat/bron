@@ -10,7 +10,7 @@ repository.workspace = true
 workspace = true
 
 [dependencies]
-crc = "3"
+crc = { version = "3", default-features = false }
 deflate = { path = "../deflate" }
 
 [dev-dependencies]

@@ -5,8 +5,12 @@
  */
 
 //! A minimal replacement for the [crc](https://crates.io/crates/crc) crate
+//!
+//! Disable default features for `no_std` support. CPU acceleration then uses compile-time
+//! target features instead of runtime detection. The portable implementation handles
+//! every supported polynomial when the relevant CPU instructions are unavailable.
 
-#![no_std]
+#![cfg_attr(not(any(test, feature = "std")), no_std)]
 
 // The bytes of a sparse reduction step, up to the closest of its offsets.
 const SPARSE_CHUNK: usize = 1920;
@@ -15,8 +19,10 @@ const SPARSE_OFFSETS: [usize; 3] = [1927, 2181, SPARSE_REACH];
 const SPARSE_REACH: usize = 4018;
 // The bytes pending for later chunks, a whole number of chunks that holds a chunk and the reach.
 const SPARSE_RING: usize = 4 * SPARSE_CHUNK;
-// The input length where sparse reduction overtakes the tables, which handle its last bytes.
+// The input length where sparse reduction overtakes the software tables.
 const SPARSE_MINIMUM: usize = 12 * 1024;
+#[cfg(target_arch = "aarch64")]
+const ARM_SPARSE_MINIMUM: usize = 2 * 1024 * 1024;
 
 // MARK: Algorithm
 /// CRC algorithm parameters.
@@ -117,8 +123,31 @@ impl Crc<u32> {
         }
     }
 
+    #[allow(unsafe_code)]
     fn update(&self, crc: u32, bytes: &[u8]) -> u32 {
-        if self.algorithm.poly == CRC_32_ISO_HDLC.poly && bytes.len() >= SPARSE_MINIMUM {
+        let poly = self.algorithm.poly;
+        cfg_select! {
+            target_arch = "aarch64" => {
+                if has_crc_acceleration() {
+                    if poly == CRC_32_ISO_HDLC.poly && bytes.len() < ARM_SPARSE_MINIMUM {
+                        // SAFETY: The CPU supports the CRC extension.
+                        return unsafe { update_aarch64_crc::<false>(crc, bytes) };
+                    }
+                    if poly == CRC_32_ISCSI.poly {
+                        // SAFETY: The CPU supports the CRC extension.
+                        return unsafe { update_aarch64_crc::<true>(crc, bytes) };
+                    }
+                }
+            }
+            target_arch = "x86_64" => {
+                if poly == CRC_32_ISCSI.poly && has_crc_acceleration() {
+                    // SAFETY: The CPU supports SSE4.2.
+                    return unsafe { update_x86_crc32c(crc, bytes) };
+                }
+            }
+            _ => {}
+        }
+        if poly == CRC_32_ISO_HDLC.poly && bytes.len() >= SPARSE_MINIMUM {
             return self.update_sparse(crc, bytes);
         }
         self.update_software(crc, bytes)
@@ -178,6 +207,64 @@ impl Crc<u32> {
     }
 }
 
+#[cfg(all(any(target_arch = "x86_64", target_arch = "aarch64"), feature = "std"))]
+fn has_crc_acceleration() -> bool {
+    cfg_select! {
+        target_arch = "x86_64" => std::arch::is_x86_feature_detected!("sse4.2"),
+        target_arch = "aarch64" => std::arch::is_aarch64_feature_detected!("crc"),
+    }
+}
+
+#[cfg(all(
+    any(target_arch = "x86_64", target_arch = "aarch64"),
+    not(feature = "std")
+))]
+const fn has_crc_acceleration() -> bool {
+    cfg_select! {
+        target_arch = "x86_64" => cfg!(target_feature = "sse4.2"),
+        target_arch = "aarch64" => cfg!(target_feature = "crc"),
+    }
+}
+
+#[cfg(target_arch = "x86_64")]
+#[target_feature(enable = "sse4.2")]
+fn update_x86_crc32c(mut crc: u32, bytes: &[u8]) -> u32 {
+    use core::arch::x86_64::{_mm_crc32_u8, _mm_crc32_u64};
+
+    let (words, tail) = bytes.as_chunks::<8>();
+    for &word in words {
+        crc = _mm_crc32_u64(u64::from(crc), u64::from_le_bytes(word)) as u32;
+    }
+    for &byte in tail {
+        crc = _mm_crc32_u8(crc, byte);
+    }
+    crc
+}
+
+#[cfg(target_arch = "aarch64")]
+#[target_feature(enable = "crc")]
+fn update_aarch64_crc<const CASTAGNOLI: bool>(mut crc: u32, bytes: &[u8]) -> u32 {
+    use core::arch::aarch64::{__crc32b, __crc32cb, __crc32cd, __crc32d};
+
+    let (words, tail) = bytes.as_chunks::<8>();
+    for &word in words {
+        let word = u64::from_le_bytes(word);
+        crc = if CASTAGNOLI {
+            __crc32cd(crc, word)
+        } else {
+            __crc32d(crc, word)
+        };
+    }
+    for &byte in tail {
+        crc = if CASTAGNOLI {
+            __crc32cb(crc, byte)
+        } else {
+            __crc32b(crc, byte)
+        };
+    }
+    crc
+}
+
 // XORs a slice onto the start of another, in a loop that has no dependency between bytes.
 fn xor(dest: &mut [u8], source: &[u8]) {
     for (dest, source) in dest.iter_mut().zip(source) {
@@ -207,6 +294,8 @@ impl Digest<'_, u32> {
 // MARK: Tests
 #[cfg(test)]
 mod tests {
+    extern crate alloc;
+
     use super::*;
 
     #[test]
@@ -234,6 +323,20 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn checksum_across_sparse_cutoff() {
+        let check = |cutoff: usize| {
+            let data = alloc::vec![0x5a; cutoff + 1];
+            for length in [cutoff - 1, cutoff, cutoff + 1] {
+                let bytes = &data[..length];
+                assert_eq!(CRC32.update(0, bytes), CRC32.update_software(0, bytes));
+            }
+        };
+        check(SPARSE_MINIMUM);
+        #[cfg(target_arch = "aarch64")]
+        check(ARM_SPARSE_MINIMUM);
     }
 
     #[test]
