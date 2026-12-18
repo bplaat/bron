@@ -129,6 +129,18 @@ impl Crc<u32> {
         cfg_select! {
             target_arch = "aarch64" => {
                 if has_crc_acceleration() {
+                    #[cfg(all(target_feature = "neon", target_endian = "little"))]
+                    if bytes.len() >= 64 && has_pmull() {
+                        // SAFETY: CRC and PMULL are available, and NEON is enabled at compile time.
+                        unsafe {
+                            if poly == CRC_32_ISO_HDLC.poly {
+                                return update_aarch64_pmull::<false>(crc, bytes);
+                            }
+                            if poly == CRC_32_ISCSI.poly {
+                                return update_aarch64_pmull::<true>(crc, bytes);
+                            }
+                        }
+                    }
                     if poly == CRC_32_ISO_HDLC.poly && bytes.len() < ARM_SPARSE_MINIMUM {
                         // SAFETY: The CPU supports the CRC extension.
                         return unsafe { update_aarch64_crc::<false>(crc, bytes) };
@@ -140,9 +152,21 @@ impl Crc<u32> {
                 }
             }
             target_arch = "x86_64" => {
+                // SSE4.2 implements Castagnoli. IEEE CRC-32 uses polynomial folding.
                 if poly == CRC_32_ISCSI.poly && has_crc_acceleration() {
+                    if bytes.len() >= 256 && has_pclmulqdq() {
+                        // SAFETY: The CPU supports both PCLMULQDQ and SSE4.2.
+                        let (last, tail) = unsafe { fold_x86::<true>(crc, bytes) };
+                        // SAFETY: The CPU supports SSE4.2.
+                        return unsafe { update_x86_crc32c(update_x86_crc32c(0, &last), tail) };
+                    }
                     // SAFETY: The CPU supports SSE4.2.
                     return unsafe { update_x86_crc32c(crc, bytes) };
+                }
+                if poly == CRC_32_ISO_HDLC.poly && bytes.len() >= 64 && has_pclmulqdq() {
+                    // SAFETY: The CPU supports PCLMULQDQ.
+                    let (last, tail) = unsafe { fold_x86::<false>(crc, bytes) };
+                    return self.update_software(self.update_software(0, &last), tail);
                 }
             }
             _ => {}
@@ -224,6 +248,142 @@ const fn has_crc_acceleration() -> bool {
         target_arch = "x86_64" => cfg!(target_feature = "sse4.2"),
         target_arch = "aarch64" => cfg!(target_feature = "crc"),
     }
+}
+
+#[cfg(all(target_arch = "x86_64", feature = "std"))]
+fn has_pclmulqdq() -> bool {
+    std::arch::is_x86_feature_detected!("pclmulqdq")
+}
+
+#[cfg(all(target_arch = "x86_64", not(feature = "std")))]
+const fn has_pclmulqdq() -> bool {
+    cfg!(target_feature = "pclmulqdq")
+}
+
+// Fold independent 16-byte lanes forward, then merge them in input order.
+// The low half of each lane travels 64 bits farther than the high half.
+#[cfg(any(
+    target_arch = "x86_64",
+    all(
+        target_arch = "aarch64",
+        target_feature = "neon",
+        target_endian = "little"
+    )
+))]
+#[inline(always)]
+fn fold_blocks<const LANES: usize, const CASTAGNOLI: bool, V: Copy>(
+    crc: u32,
+    bytes: &[u8],
+    load: impl Fn([u8; 16]) -> V,
+    fold: impl Fn(V, V, V) -> V,
+) -> (V, &[u8]) {
+    const fn factors(bits: usize, castagnoli: bool) -> u128 {
+        let poly = if castagnoli {
+            CRC_32_ISCSI.poly
+        } else {
+            CRC_32_ISO_HDLC.poly
+        };
+        let mut value = 1u32;
+        let mut high = 0;
+        let mut i = 0;
+        // A reflected carry-less product requires one extra shift.
+        while i <= bits {
+            value = (value >> 1) ^ (poly.reverse_bits() & (value & 1).wrapping_neg());
+            if i == bits - 64 {
+                high = (value as u128) << 65;
+            }
+            i += 1;
+        }
+        high | ((value as u128) << 1)
+    }
+    let stride = load(const { factors(LANES * 128, CASTAGNOLI).to_le_bytes() });
+    let step = load(const { factors(128, CASTAGNOLI).to_le_bytes() });
+    debug_assert!(bytes.len() >= LANES * 16);
+    let (chunks, tail) = bytes.as_chunks::<16>();
+    let (blocks, rest) = chunks.as_chunks::<LANES>();
+    let mut first = blocks[0];
+    first[0] = (u128::from_le_bytes(first[0]) ^ u128::from(crc)).to_le_bytes();
+    let mut lanes = first.map(&load);
+    for block in &blocks[1..] {
+        for (lane, chunk) in lanes.iter_mut().zip(block) {
+            *lane = fold(*lane, stride, load(*chunk));
+        }
+    }
+    let mut result = lanes[0];
+    for &lane in &lanes[1..] {
+        result = fold(result, step, lane);
+    }
+    for &chunk in rest {
+        result = fold(result, step, load(chunk));
+    }
+    (result, tail)
+}
+
+// Rust's AArch64 AES feature includes polynomial multiplication.
+#[cfg(all(
+    target_arch = "aarch64",
+    target_feature = "neon",
+    target_endian = "little",
+    feature = "std"
+))]
+fn has_pmull() -> bool {
+    std::arch::is_aarch64_feature_detected!("aes")
+}
+
+#[cfg(all(
+    target_arch = "aarch64",
+    target_feature = "neon",
+    target_endian = "little",
+    not(feature = "std")
+))]
+const fn has_pmull() -> bool {
+    cfg!(target_feature = "aes")
+}
+
+#[cfg(all(
+    target_arch = "aarch64",
+    target_feature = "neon",
+    target_endian = "little"
+))]
+#[target_feature(enable = "aes,crc")]
+fn update_aarch64_pmull<const CASTAGNOLI: bool>(crc: u32, bytes: &[u8]) -> u32 {
+    use core::arch::aarch64::*;
+
+    let load = |block: [u8; 16]| vreinterpretq_u64_p128(u128::from_le_bytes(block));
+    let fold = |x, k, next| {
+        let low = vmull_p64(vgetq_lane_u64::<0>(x), vgetq_lane_u64::<0>(k));
+        let high = vmull_high_p64(vreinterpretq_p64_u64(x), vreinterpretq_p64_u64(k));
+        veorq_u64(vreinterpretq_u64_p128(low ^ high), next)
+    };
+    // More lanes hide multiply latency on large inputs but cost more to merge.
+    let (last, tail) = if bytes.len() >= 1024 {
+        fold_blocks::<16, CASTAGNOLI, _>(crc, bytes, load, fold)
+    } else {
+        fold_blocks::<4, CASTAGNOLI, _>(crc, bytes, load, fold)
+    };
+    let last = vreinterpretq_p128_u64(last).to_le_bytes();
+    let crc = update_aarch64_crc::<CASTAGNOLI>(0, &last);
+    update_aarch64_crc::<CASTAGNOLI>(crc, tail)
+}
+
+#[cfg(target_arch = "x86_64")]
+#[target_feature(enable = "pclmulqdq")]
+#[allow(unsafe_code)]
+fn fold_x86<const CASTAGNOLI: bool>(crc: u32, bytes: &[u8]) -> ([u8; 16], &[u8]) {
+    use core::arch::x86_64::*;
+
+    let load = |block: [u8; 16]| {
+        // SAFETY: Both types hold 16 bytes and accept every bit pattern.
+        unsafe { core::mem::transmute::<[u8; 16], __m128i>(block) }
+    };
+    let (last, tail) = fold_blocks::<4, CASTAGNOLI, _>(crc, bytes, load, |x, k, next| {
+        let low = _mm_clmulepi64_si128::<0x00>(x, k);
+        let high = _mm_clmulepi64_si128::<0x11>(x, k);
+        _mm_xor_si128(_mm_xor_si128(low, high), next)
+    });
+    // SAFETY: All bit patterns are valid for both 16-byte representations.
+    let last = unsafe { core::mem::transmute::<__m128i, [u8; 16]>(last) };
+    (last, tail)
 }
 
 #[cfg(target_arch = "x86_64")]
@@ -337,6 +497,39 @@ mod tests {
         check(SPARSE_MINIMUM);
         #[cfg(target_arch = "aarch64")]
         check(ARM_SPARSE_MINIMUM);
+    }
+
+    #[test]
+    fn acceleration_matches_software_for_every_tail() {
+        let data: [u8; 4096] = core::array::from_fn(|i| (i * 13 + i / 7) as u8);
+        let crc32c = Crc::new(&CRC_32_ISCSI);
+        // Reference values from crc 3.4.0, including a non-symmetric initial register.
+        let custom = Crc::new(&Algorithm {
+            init: 0x1234_abcd,
+            xorout: 0x9876_1230,
+            ..CRC_32_ISO_HDLC
+        });
+        assert_eq!(CRC32.checksum(&data[3..3998]), 0x956d_24fa);
+        assert_eq!(crc32c.checksum(&data[3..3998]), 0x43b8_36a6);
+        assert_eq!(custom.checksum(&data[3..3998]), 0x8774_258b);
+        for calculator in [&CRC32, &crc32c] {
+            for length in (63..=320).chain(1023..=1280) {
+                let bytes = &data[3..3 + length];
+                let expected = calculator.update_software(u32::MAX, bytes);
+                assert_eq!(
+                    calculator.update(u32::MAX, bytes),
+                    expected,
+                    "length={length}"
+                );
+                let (head, tail) = bytes.split_at(131.min(length));
+                let partial = calculator.update(u32::MAX, head);
+                assert_eq!(
+                    calculator.update(partial, tail),
+                    expected,
+                    "length={length}"
+                );
+            }
+        }
     }
 
     #[test]
