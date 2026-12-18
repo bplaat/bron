@@ -169,7 +169,7 @@ pub struct State {
     pub cutout: bool,
 }
 
-/// Distance fog, with a linear fallback for fixed-function GPUs.
+/// Distance fog, with an exponential-squared fallback for fixed-function GPUs.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Fog {
     /// Where the fog starts.

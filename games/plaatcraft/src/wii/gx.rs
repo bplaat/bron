@@ -367,7 +367,7 @@ impl Gpu for Gx {
     fn fog(&mut self, fog: Option<Fog>) {
         let (kind, start, end, [near, far], [r, g, b]) = fog
             .map_or((GX_FOG_NONE, 0.0, 1.0, [0.0, 1.0], [0; 3]), |fog| {
-                (GX_FOG_LIN, fog.start, fog.end, fog.planes, fog.color)
+                (GX_FOG_EXP2, fog.start, fog.end, fog.planes, fog.color)
             });
         unsafe { GX_SetFog(kind, start, end, near, far, GXColor { r, g, b, a: 255 }) };
     }
