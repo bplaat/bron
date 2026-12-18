@@ -89,10 +89,23 @@ impl Selection {
             if coverage == 0.0 {
                 continue;
             }
-            for (value, edited) in pixel.iter_mut().zip(edited) {
-                let mixed = f32::from(*value) + (f32::from(*edited) - f32::from(*value)) * coverage;
-                *value = mixed.round() as u8;
+            if coverage == 1.0 {
+                *pixel = *edited;
+                continue;
             }
+            // At a soft edge, weight the linear colors by both coverage and opacity.
+            let original_weight = f32::from(pixel[3]) * (1.0 - coverage);
+            let edited_weight = f32::from(edited[3]) * coverage;
+            let alpha = original_weight + edited_weight;
+            if alpha == 0.0 {
+                continue;
+            }
+            for (value, &edit) in pixel[..3].iter_mut().zip(edited) {
+                let mixed = image::srgb_to_linear(*value) * original_weight
+                    + image::srgb_to_linear(edit) * edited_weight;
+                *value = image::linear_to_srgb(mixed / alpha);
+            }
+            pixel[3] = alpha.round() as u8;
         }
         Picture::new(original.width, original.height, pixels)
     }
@@ -146,6 +159,21 @@ mod tests {
             height,
             [0, 0, 0, 255].repeat((width * height) as usize),
         )
+    }
+
+    #[test]
+    fn soft_edges_mix_linear_colors_by_opacity() {
+        let selection = Selection {
+            shape: Shape::Rectangle,
+            edges: [0.5, 0.0, 1.0, 1.0],
+            inverted: false,
+        };
+        let blend = |edited| selection.blend(&white(1, 1), &edited, 0.0).pixels;
+        assert_eq!(blend(black(1, 1)), [188, 188, 188, 255]);
+        assert_eq!(
+            blend(Picture::new(1, 1, vec![255, 0, 0, 0])),
+            [255, 255, 255, 128]
+        );
     }
 
     #[test]
