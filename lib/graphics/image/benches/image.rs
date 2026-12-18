@@ -389,5 +389,23 @@ fn encode_tga(c: &mut Criterion) {
     let _ = c;
 }
 
-criterion_group!(benches, decode, encode, encode_tga);
+fn mipmap(c: &mut Criterion) {
+    let mut group = c.benchmark_group("mipmap_coverage");
+    for size in [64usize, 256, 1024] {
+        let pixels: Vec<_> = (0..size * size)
+            .flat_map(|i| [0, 0, 0, (i * 73 + i / size) as u8])
+            .collect();
+        group.throughput(Throughput::Elements((size * size) as u64));
+        group.bench_function(&format!("{size}x{size}"), |b| {
+            b.iter(|| {
+                let mut level = pixels.clone();
+                image::mipmap::preserve_coverage(&mut level, black_box(0.6));
+                black_box(level)
+            });
+        });
+    }
+    group.finish();
+}
+
+criterion_group!(benches, decode, encode, encode_tga, mipmap);
 criterion_main!(benches);

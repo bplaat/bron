@@ -29,9 +29,9 @@ pub fn preserve_coverage(pixels: &mut [u8], coverage: f32) {
         .iter()
         .map(|pixel| pixel[3])
         .collect();
-    alphas.sort_unstable_by(|a, b| b.cmp(a));
     let target = (roundf(coverage * alphas.len() as f32) as usize).clamp(1, alphas.len());
-    let threshold = f32::from(alphas[target - 1]);
+    let (_, threshold, _) = alphas.select_nth_unstable_by(target - 1, |a, b| b.cmp(a));
+    let threshold = f32::from(*threshold);
     if threshold == 0.0 {
         return;
     }
@@ -74,6 +74,21 @@ pub fn downsample(pixels: &[u8], width: usize, height: usize) -> Vec<u8> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn coverage_selects_the_requested_rank_with_ties_and_zero_alpha() {
+        let original = [64, 0, 128, 64].map(|a| [1, 2, 3, a]);
+        for (coverage, expected) in [
+            (0.01, [64, 0, 128, 64]),
+            (0.5, [128, 0, 255, 128]),
+            (0.75, [128, 0, 255, 128]),
+            (0.99, [64, 0, 128, 64]),
+        ] {
+            let mut pixels = original;
+            preserve_coverage(pixels.as_flattened_mut(), coverage);
+            assert_eq!(pixels, expected.map(|a| [1, 2, 3, a]));
+        }
+    }
 
     #[test]
     fn filters_in_linear_light_and_keeps_coverage() {
