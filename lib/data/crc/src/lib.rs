@@ -52,6 +52,14 @@ pub const CRC_32_ISO_HDLC: Algorithm<u32> = Algorithm {
     residue: 0xdebb_20e3,
 };
 
+/// CRC-32/ISCSI, also known as CRC-32C or Castagnoli.
+pub const CRC_32_ISCSI: Algorithm<u32> = Algorithm {
+    poly: 0x1edc_6f41,
+    check: 0xe306_9283,
+    residue: 0xb798_b438,
+    ..CRC_32_ISO_HDLC
+};
+
 // MARK: Crc
 /// CRC calculator with precomputed slicing-by-8 tables.
 pub struct Crc<W: 'static> {
@@ -234,12 +242,12 @@ mod tests {
         for (index, byte) in data.iter_mut().enumerate() {
             *byte = (index * 73 + 11) as u8;
         }
-        const CASTAGNOLI: Algorithm<u32> = Algorithm {
-            poly: 0x1edc_6f41,
+        let crc32c = Crc::new(&CRC_32_ISCSI);
+        let other = Crc::new(&Algorithm {
+            poly: 0x741b_8cd7,
             ..CRC_32_ISO_HDLC
-        };
-        let other = Crc::<u32>::new(&CASTAGNOLI);
-        for calculator in [&CRC32, &other] {
+        });
+        for calculator in [&CRC32, &crc32c, &other] {
             for offset in 0..16 {
                 for length in [
                     0, 1, 7, 8, 15, 16, 31, 32, 63, 64, 65, 79, 80, 81, 95, 96, 111, 112, 127, 128,
@@ -264,6 +272,8 @@ mod tests {
         assert_eq!(CRC32.checksum(b"123456789"), 0xcbf4_3926);
         assert_eq!(CRC32.checksum(b"123456789"), CRC_32_ISO_HDLC.check);
         assert_eq!(CRC32.checksum(b""), 0);
+        let crc32c = Crc::new(&CRC_32_ISCSI);
+        assert_eq!(crc32c.checksum(b"123456789"), CRC_32_ISCSI.check);
     }
 
     #[test]
