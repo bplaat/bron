@@ -29,6 +29,13 @@ fn edit(c: &mut Criterion) {
                 b.iter(|| black_box(black_box(&picture).resize(output_width, output_height)));
             });
         }
+        for (name, index, value) in [("Exposure", 0, 0.5), ("Warmth", 8, 37.0), ("Hue", 10, 30.0)] {
+            let mut values = Filter::Adjust.defaults();
+            values[index] = value;
+            group.bench_function(&format!("{name}/{size}"), |b| {
+                b.iter(|| black_box(Filter::Adjust.apply(black_box(&picture), black_box(&values))));
+            });
+        }
         for filter in [
             Filter::Adjust,
             Filter::AutoEnhance,

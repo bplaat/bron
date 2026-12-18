@@ -352,17 +352,15 @@ fn map_pixels(
 // Changes encoded sRGB channels independently, keeping alpha, through a table of the
 // 256 possible samples.
 fn map_channels(picture: &Picture, map: impl Fn(f32) -> f32) -> Picture {
-    apply_table(
-        picture,
-        &array::from_fn(|value| to_byte(map(value as f32 / 255.0))),
-    )
+    let table = array::from_fn(|value| to_byte(map(value as f32 / 255.0)));
+    apply_tables(picture, [&table; 3])
 }
 
-fn apply_table(picture: &Picture, table: &[u8; 256]) -> Picture {
+fn apply_tables(picture: &Picture, tables: [&[u8; 256]; 3]) -> Picture {
     let mut pixels = picture.pixels.clone();
     for_rows(&mut pixels, picture.width as usize * 4, |_, row| {
         for pixel in row.as_chunks_mut::<4>().0 {
-            for value in &mut pixel[..3] {
+            for (value, table) in pixel.iter_mut().zip(tables) {
                 *value = table[usize::from(*value)];
             }
         }
@@ -406,18 +404,28 @@ fn adjust(picture: &Picture, values: &[f32; 11]) -> Picture {
     });
 
     let change_chroma = saturation != 0.0 || vibrance != 0.0 || hue != 0.0;
-    if !change_chroma && vignette == 0.0 && warmth == 0.0 && tint == 0.0 {
-        return apply_table(picture, &tones.map(image::linear_to_srgb));
+    let balance = [
+        1.0 + warmth / 500.0,
+        1.0 - tint / 500.0,
+        1.0 - warmth / 500.0,
+    ];
+    if !change_chroma && vignette == 0.0 {
+        if warmth == 0.0 && tint == 0.0 {
+            return apply_tables(picture, [&tones.map(image::linear_to_srgb); 3]);
+        }
+        // For tiny images, applying the gains directly costs less than filling three tables.
+        if picture.pixels.len() > 256 * 4 {
+            let tables = balance.map(|gain| tones.map(|value| image::linear_to_srgb(value * gain)));
+            return apply_tables(picture, tables.each_ref());
+        }
     }
     let rotation = hue.to_radians().sin_cos();
     let saturation = 1.0 + saturation / 100.0;
     let vibrance = vibrance / 100.0;
-    let (warmth, tint) = (warmth / 500.0, tint / 500.0);
     let vignette = vignette / 100.0;
     let center = (picture.width as f32 / 2.0, picture.height as f32 / 2.0);
     map_pixels(picture, |x, y, rgb| {
-        let [r, g, b] = rgb.map(|value| tones[usize::from(value)]);
-        let mut rgb = [r * (1.0 + warmth), g * (1.0 - tint), b * (1.0 - warmth)];
+        let mut rgb = array::from_fn(|i| tones[usize::from(rgb[i])] * balance[i]);
         if change_chroma {
             rgb = adjust_chroma(rgb, saturation, vibrance, rotation);
         }
@@ -994,6 +1002,27 @@ mod tests {
                     .all(|(a, b)| a.abs_diff(*b) <= 1),
                 "{filter:?}"
             );
+        }
+    }
+
+    #[test]
+    fn white_balance_tables_match_direct_adjustment() {
+        let pixels: Vec<_> = (0..=255u8)
+            .flat_map(|v| [v, 255 - v, v.rotate_left(1), v])
+            .collect();
+        let small = Picture::new(256, 1, pixels.clone());
+        let large = Picture::new(256, 2, pixels.repeat(2));
+        for (warmth, tint) in [(37.0, -27.0), (-100.0, 0.0), (0.0, 100.0)] {
+            let mut values = Filter::Adjust.defaults();
+            values[0] = 0.5;
+            values[8] = warmth;
+            values[9] = tint;
+            let direct = Filter::Adjust.apply(&small, &values);
+            let mapped = Filter::Adjust.apply(&large, &values);
+            assert_eq!(mapped.pixels, direct.pixels.repeat(2));
+            for (index, pixel) in mapped.pixels.as_chunks::<4>().0.iter().enumerate() {
+                assert_eq!(pixel[3], index as u8);
+            }
         }
     }
 
