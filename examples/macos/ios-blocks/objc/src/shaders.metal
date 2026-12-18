@@ -45,11 +45,12 @@ vertex RasterizerData voxel_vertex(const device Vertex* vertices [[buffer(Buffer
     float sun = max(dot(normal, uniforms.sunDirection), 0.0);
     float distance = length(world - uniforms.cameraPosition);
     bool translucent = (instance.face.z & InstanceFlagTranslucent) != 0;
+    float range = saturate((distance - uniforms.fogStart) / (uniforms.fogEnd - uniforms.fogStart));
     return {
         .position = uniforms.viewProjectionMatrix * float4(world, 1.0),
         .texture_coordinate = input.textureCoordinate,
         .shade = (uniforms.ambient + (1.0 - uniforms.ambient) * sun) * occlusion,
-        .fog = saturate((distance - uniforms.fogStart) / (uniforms.fogEnd - uniforms.fogStart)),
+        .fog = 1.0 - exp2(-8.0 * range * range),
         .alpha = translucent ? uniforms.translucentAlpha : 1.0,
         .layer = instance.face.y,
     };

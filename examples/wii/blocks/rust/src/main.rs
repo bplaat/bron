@@ -151,7 +151,7 @@ impl Demo {
             let mut projection = [[0.0; 4]; 4];
             guPerspective(&mut projection, 50.0, aspect, 1.0, 500.0);
             GX_LoadProjectionMtx(&projection, GX_PERSPECTIVE);
-            GX_SetFog(GX_FOG_LIN, 120.0, 300.0, 1.0, 500.0, CLEAR_COLOR);
+            GX_SetFog(GX_FOG_EXP2, 120.0, 300.0, 1.0, 500.0, CLEAR_COLOR);
 
             Some(Self {
                 display,

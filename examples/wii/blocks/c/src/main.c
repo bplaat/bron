@@ -82,7 +82,7 @@ int main(void) {
     Mtx44 projection;
     guPerspective(projection, 50.0f, aspect, 1.0f, 500.0f);
     GX_LoadProjectionMtx(projection, GX_PERSPECTIVE);
-    GX_SetFog(GX_FOG_LIN, 120.0f, 300.0f, 1.0f, 500.0f, CLEAR_COLOR);
+    GX_SetFog(GX_FOG_EXP2, 120.0f, 300.0f, 1.0f, 500.0f, CLEAR_COLOR);
     uint64_t started = gettime();
     while (!power_pressed) {
         WPAD_ScanPads();

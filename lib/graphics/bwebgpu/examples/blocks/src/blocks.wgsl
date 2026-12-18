@@ -60,7 +60,8 @@ struct Out {
         dot(relative, up) * focal, (far * depth - far) / (far - 1.0), depth);
     out.uv = vec2(select(0.0, 1.0, corner == 1u || corner == 2u), select(1.0, 0.0, corner >= 2u));
     out.shade = (0.42 + 0.58 * max(dot(normal, normalize(vec3(0.45, 0.78, 0.30))), 0.0)) * data.position.w / 255.0;
-    out.fog = clamp((length(relative) / camera_scale - 120.0) / 180.0, 0.0, 1.0);
+    let fog_range = clamp((length(relative) / camera_scale - 120.0) / 180.0, 0.0, 1.0);
+    out.fog = 1.0 - exp2(-8.0 * fog_range * fog_range);
     out.layer = data.data.y;
     out.water = data.data.z;
     return out;

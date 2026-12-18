@@ -38,7 +38,8 @@ void main() {
     textureCoordinate = coordinates[corner];
     shade = (ambient + (1.0 - ambient) * max(dot(normals[face.x], sunDirection), 0.0))
         * float(cell.w) / 255.0;
-    fog = clamp((length(world - cameraPosition) - fogStart) / (fogEnd - fogStart), 0.0, 1.0);
+    float fogRange = clamp((length(world - cameraPosition) - fogStart) / (fogEnd - fogStart), 0.0, 1.0);
+    fog = 1.0 - exp2(-8.0 * fogRange * fogRange);
     alpha = (face.z & 1u) != 0u ? translucentAlpha : 1.0;
     layer = face.y;
 }
