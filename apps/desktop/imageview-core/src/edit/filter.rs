@@ -120,9 +120,6 @@ const SHARPEN: &[Parameter] = &[
     parameter("Radius", 0.5, 20.0, 2.0).in_pixels(),
 ];
 
-// Luminance weights of sRGB.
-const LUMA: [f32; 3] = [0.2126, 0.7152, 0.0722];
-
 impl Filter {
     /// The name of the filter in menus and popovers.
     pub const fn title(self) -> &'static str {
@@ -193,7 +190,7 @@ impl Filter {
             }),
             Self::Invert => map_channels(picture, |value| 1.0 - value),
             Self::Threshold => {
-                let level = value(0) / 255.0;
+                let level = image::srgb_to_linear(value(0).round() as u8);
                 map_colors(picture, |[red, green, blue]| {
                     [if luma(red, green, blue) >= level {
                         1.0
@@ -223,17 +220,64 @@ impl Filter {
 }
 
 fn luma(red: f32, green: f32, blue: f32) -> f32 {
-    LUMA[0] * red + LUMA[1] * green + LUMA[2] * blue
+    // Express the sRGB weights relative to green so neutral grays stay exact.
+    green + 0.2126 * (red - green) + 0.0722 * (blue - green)
 }
 
 fn matrix(matrix: &[[f32; 3]; 3], rgb: [f32; 3]) -> [f32; 3] {
     matrix.map(|row| row[0] * rgb[0] + row[1] * rgb[1] + row[2] * rgb[2])
 }
 
-fn multiply(a: &[[f32; 3]; 3], b: &[[f32; 3]; 3]) -> [[f32; 3]; 3] {
-    array::from_fn(|row| {
-        array::from_fn(|column| (0..3).map(|index| a[row][index] * b[index][column]).sum())
-    })
+// Scale chroma and rotate hue in the Oklab a/b plane, equivalent to adjusting
+// OkLCH without converting each pixel to polar coordinates and back.
+fn adjust_chroma(
+    rgb: [f32; 3],
+    saturation: f32,
+    vibrance: f32,
+    (sin, cos): (f32, f32),
+) -> [f32; 3] {
+    let lms = matrix(
+        &[
+            [0.41222146, 0.53633255, 0.051445995],
+            [0.2119035, 0.6806995, 0.10739696],
+            [0.08830246, 0.28171885, 0.6299787],
+        ],
+        rgb,
+    )
+    .map(f32::cbrt);
+    let [lightness, a, b] = matrix(
+        &[
+            [0.21045426, 0.7936178, -0.004072047],
+            [1.9779985, -2.4285922, 0.4505937],
+            [0.025904037, 0.78277177, -0.80867577],
+        ],
+        lms,
+    );
+    // Fade vibrance out at the chroma of saturated sRGB colors.
+    let dullness = (1.0 - (a * a + b * b).sqrt() / 0.3).max(0.0);
+    let scale = saturation * (1.0 + vibrance * dullness);
+    let lab = [
+        lightness,
+        (a * cos - b * sin) * scale,
+        (a * sin + b * cos) * scale,
+    ];
+    let lms = matrix(
+        &[
+            [1.0, 0.39633778, 0.21580376],
+            [1.0, -0.105561346, -0.06385417],
+            [1.0, -0.08948418, -1.2914855],
+        ],
+        lab,
+    )
+    .map(|v| v * v * v);
+    matrix(
+        &[
+            [4.0767417, -3.3077116, 0.23096994],
+            [-1.268438, 2.6097574, -0.34131938],
+            [-0.0041960863, -0.7034186, 1.7076147],
+        ],
+        lms,
+    )
 }
 
 // The number of workers for a size in bytes. Small previews cost less to process directly than
@@ -283,15 +327,12 @@ pub(super) fn for_rows<T: Send>(
     });
 }
 
-// Changes the color of every pixel, in [0, 1] and keeping its alpha.
+// Maps linear RGB colors while keeping alpha.
 fn map_colors(picture: &Picture, map: impl Fn([f32; 3]) -> [f32; 3] + Sync) -> Picture {
-    map_pixels(picture, |_, _, rgb| {
-        map(rgb.map(|value| f32::from(value) / 255.0))
-    })
+    map_pixels(picture, |_, _, rgb| map(rgb.map(image::srgb_to_linear)))
 }
 
-// Changes the color of every pixel from its position and samples to one in [0, 1], keeping its
-// alpha.
+// Map each pixel from sRGB bytes to linear RGB and encode once at the output.
 fn map_pixels(
     picture: &Picture,
     map: impl Fn(usize, usize, [u8; 3]) -> [f32; 3] + Sync,
@@ -301,17 +342,23 @@ fn map_pixels(
         for (x, pixel) in row.as_chunks_mut::<4>().0.iter_mut().enumerate() {
             let rgb = map(x, y, [pixel[0], pixel[1], pixel[2]]);
             for (value, mapped) in pixel.iter_mut().zip(rgb) {
-                *value = to_byte(mapped);
+                *value = image::linear_to_srgb(mapped);
             }
         }
     });
     Picture::new(picture.width, picture.height, pixels)
 }
 
-// Changes every color channel on its own, in [0, 1] and keeping alpha, through a table of the
+// Changes encoded sRGB channels independently, keeping alpha, through a table of the
 // 256 possible samples.
 fn map_channels(picture: &Picture, map: impl Fn(f32) -> f32) -> Picture {
-    let table: [u8; 256] = array::from_fn(|value| to_byte(map(value as f32 / 255.0)));
+    apply_table(
+        picture,
+        &array::from_fn(|value| to_byte(map(value as f32 / 255.0))),
+    )
+}
+
+fn apply_table(picture: &Picture, table: &[u8; 256]) -> Picture {
     let mut pixels = picture.pixels.clone();
     for_rows(&mut pixels, picture.width as usize * 4, |_, row| {
         for pixel in row.as_chunks_mut::<4>().0 {
@@ -323,8 +370,7 @@ fn map_channels(picture: &Picture, map: impl Fn(f32) -> f32) -> Picture {
     Picture::new(picture.width, picture.height, pixels)
 }
 
-// The adjust sliders: the light ones through a table of tones and a vignette, the color ones
-// through a color matrix and a vibrance that saturates dull colors most.
+// Apply the tone curve once per input level, then adjust color and vignette in linear light.
 fn adjust(picture: &Picture, values: &[f32; 11]) -> Picture {
     let [
         exposure,
@@ -339,6 +385,9 @@ fn adjust(picture: &Picture, values: &[f32; 11]) -> Picture {
         tint,
         hue,
     ] = *values;
+    if values.iter().all(|&value| value == 0.0) {
+        return picture.clone();
+    }
     let gain = exposure.exp2();
     let contrast = contrast / 100.0;
     let contrast = if contrast > 0.0 {
@@ -348,75 +397,30 @@ fn adjust(picture: &Picture, values: &[f32; 11]) -> Picture {
     };
     let (highlights, shadows) = (highlights / 100.0, shadows / 100.0);
     let tones: [f32; 256] = array::from_fn(|value| {
-        let light = image::srgb_to_linear(value as u8) * gain;
-        let value = f32::from(image::linear_to_srgb(light)) / 255.0 + brightness / 200.0;
-        let value = ((value - 0.5) * contrast + 0.5).clamp(0.0, 1.0);
+        let value = image::srgb_to_linear(value as u8) * gain + brightness / 200.0;
+        // Pivot contrast around middle gray in linear light.
+        let value = ((value - 0.18) * contrast + 0.18).clamp(0.0, 1.0);
         // Shadows change the dark tones most and highlights the bright ones, the ends stay.
-        value
-            + shadows * 1.5 * value * (1.0 - value).powi(2)
-            + highlights * 1.5 * value.powi(2) * (1.0 - value)
+        let correction = shadows * (1.0 - value) + highlights * value;
+        (value + 1.5 * value * (1.0 - value) * correction).clamp(0.0, 1.0)
     });
 
-    // Saturation and hue rotation around the gray axis, like CSS filters.
+    let change_chroma = saturation != 0.0 || vibrance != 0.0 || hue != 0.0;
+    if !change_chroma && vignette == 0.0 && warmth == 0.0 && tint == 0.0 {
+        return apply_table(picture, &tones.map(image::linear_to_srgb));
+    }
+    let rotation = hue.to_radians().sin_cos();
     let saturation = 1.0 + saturation / 100.0;
-    let saturate = [
-        [
-            LUMA[0] + (1.0 - LUMA[0]) * saturation,
-            LUMA[1] * (1.0 - saturation),
-            LUMA[2] * (1.0 - saturation),
-        ],
-        [
-            LUMA[0] * (1.0 - saturation),
-            LUMA[1] + (1.0 - LUMA[1]) * saturation,
-            LUMA[2] * (1.0 - saturation),
-        ],
-        [
-            LUMA[0] * (1.0 - saturation),
-            LUMA[1] * (1.0 - saturation),
-            LUMA[2] + (1.0 - LUMA[2]) * saturation,
-        ],
-    ];
-    let (sin, cos) = hue.to_radians().sin_cos();
-    let rotate = [
-        [
-            0.213 + cos * 0.787 - sin * 0.213,
-            0.715 - cos * 0.715 - sin * 0.715,
-            0.072 - cos * 0.072 + sin * 0.928,
-        ],
-        [
-            0.213 - cos * 0.213 + sin * 0.143,
-            0.715 + cos * 0.285 + sin * 0.140,
-            0.072 - cos * 0.072 - sin * 0.283,
-        ],
-        [
-            0.213 - cos * 0.213 - sin * 0.787,
-            0.715 - cos * 0.715 + sin * 0.715,
-            0.072 + cos * 0.928 + sin * 0.072,
-        ],
-    ];
-    // Warmer is more red and less blue, a positive tint is more magenta.
-    let (warmth, tint) = (warmth / 500.0, tint / 500.0);
-    let balance = [
-        [1.0 + warmth, 0.0, 0.0],
-        [0.0, 1.0 - tint, 0.0],
-        [0.0, 0.0, 1.0 - warmth],
-    ];
-    let colors = multiply(&balance, &multiply(&rotate, &saturate));
     let vibrance = vibrance / 100.0;
+    let (warmth, tint) = (warmth / 500.0, tint / 500.0);
     let vignette = vignette / 100.0;
     let center = (picture.width as f32 / 2.0, picture.height as f32 / 2.0);
     map_pixels(picture, |x, y, rgb| {
-        let rgb = matrix(&colors, rgb.map(|value| tones[usize::from(value)]));
-        let rgb = if vibrance == 0.0 {
-            rgb
-        } else {
-            let gray = luma(rgb[0], rgb[1], rgb[2]);
-            let dullness = 1.0
-                - (rgb.iter().copied().fold(0.0, f32::max)
-                    - rgb.iter().copied().fold(1.0, f32::min))
-                .clamp(0.0, 1.0);
-            rgb.map(|value| gray + (value - gray) * (1.0 + vibrance * dullness))
-        };
+        let [r, g, b] = rgb.map(|value| tones[usize::from(value)]);
+        let mut rgb = [r * (1.0 + warmth), g * (1.0 - tint), b * (1.0 - warmth)];
+        if change_chroma {
+            rgb = adjust_chroma(rgb, saturation, vibrance, rotation);
+        }
         if vignette == 0.0 {
             return rgb;
         }
@@ -935,10 +939,13 @@ mod tests {
             |value| (value - 0.2) / 0.5,
         ];
         for filter in filters {
-            assert_eq!(
-                map_channels(&picture, filter),
-                map_colors(&picture, |rgb| rgb.map(filter))
-            );
+            let mut expected = picture.clone();
+            for pixel in expected.pixels.as_chunks_mut::<4>().0 {
+                for sample in &mut pixel[..3] {
+                    *sample = to_byte(filter(f32::from(*sample) / 255.0));
+                }
+            }
+            assert_eq!(map_channels(&picture, filter), expected);
         }
     }
 
@@ -991,6 +998,15 @@ mod tests {
     }
 
     #[test]
+    fn threshold_includes_the_selected_gray_level() {
+        for gray in 0..=255 {
+            let picture = Picture::new(1, 1, vec![gray, gray, gray, 255]);
+            let result = Filter::Threshold.apply(&picture, &[f32::from(gray)]);
+            assert_eq!(result.pixels, [255; 4], "gray {gray}");
+        }
+    }
+
+    #[test]
     fn color_filters_change_colors() {
         let picture = Picture::new(1, 1, vec![255, 0, 0, 200]);
         assert_eq!(
@@ -999,7 +1015,7 @@ mod tests {
         );
         assert_eq!(
             Filter::Grayscale.apply(&picture, &[]).pixels,
-            [54, 54, 54, 200]
+            [127, 127, 127, 200]
         );
         assert_eq!(
             Filter::Threshold.apply(&picture, &[128.0]).pixels,
@@ -1015,7 +1031,7 @@ mod tests {
             Filter::Adjust.apply(&picture, &values).pixels
         };
         assert_eq!(adjust(0, 1.0), [255, 0, 0, 200]);
-        assert_eq!(adjust(6, -100.0), [54, 54, 54, 200]);
+        assert_eq!(adjust(6, -100.0), [136, 136, 136, 200]);
         let gray = Picture::new(1, 1, vec![64, 64, 64, 255]);
         let mut values = Filter::Adjust.defaults();
         values[4] = 100.0;
@@ -1084,6 +1100,23 @@ mod tests {
         let picture = Picture::new(3, 1, vec![0, 0, 0, 255, 255, 0, 0, 0, 255, 255, 255, 255]);
         let blurred = Filter::BoxBlur.apply(&picture, &[1.0]);
         assert_eq!(blurred.pixel(1, 0), [188, 188, 188, 170]);
+    }
+
+    #[test]
+    fn hue_rotation_preserves_neutrals_and_is_reversible_in_gamut() {
+        let rotate =
+            |rgb, degrees: f32| adjust_chroma(rgb, 1.0, 0.0, degrees.to_radians().sin_cos());
+        for rgb in [[0.4; 3], [0.5, 0.3, 0.3]] {
+            let rotated = rotate(rgb, 120.0);
+            if rgb[0] == rgb[1] {
+                assert!(rotated.iter().all(|v| (v - 0.4).abs() < 1e-5));
+            } else {
+                assert!(rotated[1] > rotated[0]);
+            }
+            for (actual, expected) in rotate(rotated, -120.0).into_iter().zip(rgb) {
+                assert!((actual - expected).abs() < 1e-5);
+            }
+        }
     }
 
     #[test]
