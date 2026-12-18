@@ -133,6 +133,7 @@ pub const GX_CULL_FRONT: u8 = 1;
 pub const GX_CULL_BACK: u8 = 2;
 pub const GX_FOG_NONE: u8 = 0;
 pub const GX_FOG_LIN: u8 = 2;
+pub const GX_FOG_EXP2: u8 = 5;
 pub const GX_NEVER: u8 = 0;
 pub const GX_LEQUAL: u8 = 3;
 pub const GX_GREATER: u8 = 4;
