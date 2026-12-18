@@ -788,21 +788,28 @@ fn radial_blur(picture: &Picture, amount: f32) -> Picture {
 
 // Adds the difference with a blurred copy, which strengthens edges.
 fn sharpen(picture: &Picture, amount: f32, radius: f32) -> Picture {
-    let blurred = gaussian_blur(picture, radius);
+    let radii = gaussian_radii(radius);
+    if amount == 0.0 || radii == [0; 3] {
+        return picture.clone();
+    }
+    let mut blurred = premultiply(&picture.pixels);
+    blur_both(&mut blurred, picture.width as usize, &radii);
     let mut pixels = picture.pixels.clone();
     let row = picture.width as usize * 4;
     for_rows(&mut pixels, row, |y, line| {
-        let blurred = &blurred.pixels[y * row..][..row];
+        let blurred = &blurred[y * row..][..row];
         for (pixel, blurred) in line
             .as_chunks_mut::<4>()
             .0
             .iter_mut()
             .zip(blurred.as_chunks::<4>().0)
         {
-            for (value, blurred) in pixel[..3].iter_mut().zip(blurred) {
-                let value_f = f32::from(*value);
-                *value = (value_f + (value_f - f32::from(*blurred)) * amount + 0.5)
-                    .clamp(0.0, 255.0) as u8;
+            let alpha = blurred[3];
+            if alpha > 0.0 {
+                for (value, blurred) in pixel[..3].iter_mut().zip(blurred) {
+                    let light = image::srgb_to_linear(*value);
+                    *value = image::linear_to_srgb(light + (light - blurred / alpha) * amount);
+                }
             }
         }
     });
@@ -1057,7 +1064,7 @@ mod tests {
             blocks
                 .pixels
                 .chunks(4)
-                .all(|pixel| pixel == [128, 128, 128, 255])
+                .all(|pixel| pixel == [188, 188, 188, 255])
         );
     }
 
@@ -1070,6 +1077,13 @@ mod tests {
         assert!(turned.pixels.chunks(4).all(|pixel| pixel[3] == 255));
         // The white left half stays on the left.
         assert!(turned.pixel(0, 2)[0] > 200 && turned.pixel(3, 2)[0] < 50);
+    }
+
+    #[test]
+    fn box_blur_averages_linear_light_by_alpha() {
+        let picture = Picture::new(3, 1, vec![0, 0, 0, 255, 255, 0, 0, 0, 255, 255, 255, 255]);
+        let blurred = Filter::BoxBlur.apply(&picture, &[1.0]);
+        assert_eq!(blurred.pixel(1, 0), [188, 188, 188, 170]);
     }
 
     #[test]

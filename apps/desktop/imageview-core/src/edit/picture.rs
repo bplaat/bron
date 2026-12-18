@@ -270,7 +270,7 @@ fn straight_rgba(pixels: &[u8]) -> Vec<u8> {
 // The pixels of a block of the alpha conversions, which fan out over the workers.
 const BLOCK: usize = 4096;
 
-/// Converts straight-alpha RGBA8 pixels to premultiplied RGBA in [0, 1], so blending does
+/// Converts straight-alpha RGBA8 pixels to premultiplied linear RGBA in [0, 1], so blending does
 /// not bleed the colors of transparent pixels.
 pub(crate) fn premultiply(pixels: &[u8]) -> Vec<f32> {
     let source = pixels.as_chunks::<4>().0;
@@ -280,9 +280,9 @@ pub(crate) fn premultiply(pixels: &[u8]) -> Vec<f32> {
         for (pixel, out) in source[block * BLOCK..].iter().zip(line) {
             let alpha = f32::from(pixel[3]) / 255.0;
             *out = [
-                f32::from(pixel[0]) / 255.0 * alpha,
-                f32::from(pixel[1]) / 255.0 * alpha,
-                f32::from(pixel[2]) / 255.0 * alpha,
+                image::srgb_to_linear(pixel[0]) * alpha,
+                image::srgb_to_linear(pixel[1]) * alpha,
+                image::srgb_to_linear(pixel[2]) * alpha,
                 alpha,
             ];
         }
@@ -296,7 +296,7 @@ pub(crate) fn to_byte(value: f32) -> u8 {
     (value * 255.0 + 0.5).clamp(0.0, 255.0) as u8
 }
 
-/// Converts premultiplied RGBA in [0, 1] back to straight-alpha RGBA8 pixels.
+/// Converts premultiplied linear RGBA in [0, 1] back to straight-alpha RGBA8 pixels.
 pub(crate) fn unpremultiply(pixels: &[f32]) -> Vec<u8> {
     let source = pixels.as_chunks::<4>().0;
     let mut output = vec![0; source.len() * 4];
@@ -307,9 +307,9 @@ pub(crate) fn unpremultiply(pixels: &[f32]) -> Vec<u8> {
                 [0; 4]
             } else {
                 [
-                    to_byte(red / alpha),
-                    to_byte(green / alpha),
-                    to_byte(blue / alpha),
+                    image::linear_to_srgb(red / alpha),
+                    image::linear_to_srgb(green / alpha),
+                    image::linear_to_srgb(blue / alpha),
                     to_byte(alpha),
                 ]
             };
@@ -411,9 +411,9 @@ mod tests {
             .flat_map(|pixel| {
                 let alpha = f32::from(pixel[3]) / 255.0;
                 [
-                    f32::from(pixel[0]) / 255.0 * alpha,
-                    f32::from(pixel[1]) / 255.0 * alpha,
-                    f32::from(pixel[2]) / 255.0 * alpha,
+                    image::srgb_to_linear(pixel[0]) * alpha,
+                    image::srgb_to_linear(pixel[1]) * alpha,
+                    image::srgb_to_linear(pixel[2]) * alpha,
                     alpha,
                 ]
             })
@@ -579,7 +579,7 @@ mod tests {
     #[test]
     fn resizing_averages_and_keeps_solid_colors() {
         let shrunk = picture().resize(1, 1);
-        assert_eq!(shrunk.pixel(0, 0), [128, 0, 128, 255]);
+        assert_eq!(shrunk.pixel(0, 0), [188, 0, 188, 255]);
         let solid = Picture::new(1, 1, vec![10, 20, 30, 255]).resize(3, 2);
         assert_eq!((solid.width, solid.height), (3, 2));
         assert!(
