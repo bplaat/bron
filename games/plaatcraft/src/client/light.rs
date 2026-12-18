@@ -61,7 +61,7 @@ fn sky_color(sky: f32) -> [f32; 3] {
 fn color(index: u16, daylight: f32) -> [f32; 4] {
     const TERRAIN_FACES: [f32; 8] = [0.8, 0.8, 1.0, 0.5, 0.65, 0.65, 1.0, 1.0];
     const LIQUID_FACES: [f32; 8] = [0.85, 0.85, 1.0, 0.65, 0.75, 0.75, 1.0, 1.0];
-    let curve = |level: u16| (f32::from(level) / 15.0).powf(1.8);
+    let curve = |level: u16| (f32::from(level) / 15.0).powi(2);
     let tint = index >> 13;
     let occlusion = if tint == TINT_WATER {
         1.0
@@ -94,7 +94,7 @@ fn color(index: u16, daylight: f32) -> [f32; 4] {
     let lit: [f32; 3] = if tint == TINT_LAVA {
         [1.0; 3]
     } else {
-        std::array::from_fn(|i| sky[i].max(block[i]).max(minimum) * faces[face] * color[i])
+        std::array::from_fn(|i| (sky[i] + block[i]).clamp(minimum, 1.0) * faces[face] * color[i])
     };
     let [r, g, b] = lit.map(|value| value * occlusion);
     [r, g, b, f32::from(alpha) / 255.0]
@@ -139,6 +139,14 @@ mod tests {
                 assert_eq!(encoded[3], (linear[3] * 255.0 + 0.5) as u8);
             }
         }
+    }
+
+    #[test]
+    fn sky_and_block_light_add_after_quadratic_falloff() {
+        let face = 3 << 11 | 2 << 8;
+        let [red, _, _, _] = color(face | 6 << 4 | 9, 1.0);
+        assert!((red - (0.4 * 0.4 + 0.85 * 0.6 * 0.6)).abs() < 1e-6);
+        assert_eq!(color(face | 255, 1.0), [1.0; 4]);
     }
 
     #[test]

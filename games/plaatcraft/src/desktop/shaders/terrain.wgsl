@@ -99,9 +99,10 @@ fn vs_terrain(@builtin(vertex_index) index: u32,
     out.uv = uv;
     let light = vec2(f32((packed.y >> 10u) & 15u), f32((packed.y >> 14u) & 15u)) / 15.0;
     let face_light = array(0.8, 0.8, 1.0, 0.5, 0.65, 0.65, 1.0, 1.0)[face];
-    let skylight = vec3(0.85, 0.92, 1.0) * pow(light.x, 1.8) * camera.environment.z;
-    let block_light = vec3(1.0, 0.62, 0.30) * pow(light.y, 1.8);
-    out.illumination = max(vec3(0.018), max(skylight, block_light)) * face_light;
+    let intensity = light * light;
+    let skylight = vec3(0.85, 0.92, 1.0) * intensity.x * camera.environment.z;
+    let block_light = vec3(1.0, 0.62, 0.30) * intensity.y;
+    out.illumination = clamp(skylight + block_light, vec3(0.018), vec3(1.0)) * face_light;
     if (scene.materials[material].flags & EMISSIVE) != 0u { out.illumination = vec3(1.0); }
     out.illumination *= scene.materials[material].tint;
     out.layer = i32(scene.materials[material].layers[face]);

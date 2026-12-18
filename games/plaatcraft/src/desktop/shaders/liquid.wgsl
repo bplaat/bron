@@ -83,9 +83,10 @@ fn vs_liquid(@builtin(vertex_index) index: u32,
     out.uv = uv;
     let light = vec2(f32((packed.y >> 10u) & 15u), f32((packed.y >> 14u) & 15u)) / 15.0;
     let face_light = array(0.85, 0.85, 1.0, 0.65, 0.75, 0.75)[face];
-    out.illumination = max(vec3(0.025), max(
-        vec3(pow(light.x, 1.8) * camera.environment.z),
-        vec3(1.0, 0.62, 0.30) * pow(light.y, 1.8))) * face_light;
+    let intensity = light * light;
+    let skylight = vec3(1.0) * intensity.x * camera.environment.z;
+    let block_light = vec3(1.0, 0.62, 0.30) * intensity.y;
+    out.illumination = clamp(skylight + block_light, vec3(0.025), vec3(1.0)) * face_light;
     return out;
 }
 
