@@ -259,13 +259,33 @@ fn srgb_encode(x: f64) -> f64 {
 
 /// Converts an 8-bit sRGB sample to linear light in [0, 1], for example to average pixels
 /// when resizing or building mipmaps.
+#[inline]
 pub fn srgb_to_linear(value: u8) -> f32 {
     SRGB_TO_LINEAR[usize::from(value)]
 }
 
 /// Converts linear light to the nearest 8-bit sRGB sample, clamping to [0, 1].
+#[inline]
 pub fn linear_to_srgb(value: f32) -> u8 {
-    SRGB_ROUNDING.partition_point(|threshold| *threshold <= value) as u8
+    // At 4096 intervals, each is narrower than the closest two rounding
+    // thresholds (1 / (255 * 12.92)). Only one comparison is needed.
+    static LOWER: [u8; TABLE_STEPS] = {
+        let mut table = [0; TABLE_STEPS];
+        let mut i = 0;
+        let mut sample = 0;
+        while i < TABLE_STEPS {
+            let start = i as f32 / TABLE_STEPS as f32;
+            while sample < 254 && SRGB_ROUNDING[sample] <= start {
+                sample += 1;
+            }
+            table[i] = sample as u8;
+            i += 1;
+        }
+        table
+    };
+    let index = ((value * TABLE_STEPS as f32) as usize).min(TABLE_STEPS - 1);
+    let lower = LOWER[index];
+    lower + u8::from(value >= SRGB_ROUNDING[usize::from(lower)])
 }
 
 /// A function on [0, 1] sampled at evenly spaced points.
@@ -861,6 +881,10 @@ mod tests {
             let linear = i as f32 / 10_000.0;
             let expected = (srgb_encode(f64::from(linear)) * 255.0).round() as u8;
             assert_eq!(linear_to_srgb(linear), expected, "{linear}");
+        }
+        for (i, threshold) in SRGB_ROUNDING.iter().copied().enumerate() {
+            assert_eq!(linear_to_srgb(threshold.next_down()), i as u8);
+            assert_eq!(linear_to_srgb(threshold), i as u8 + 1);
         }
         assert_eq!(linear_to_srgb(-1.0), 0);
         assert_eq!(linear_to_srgb(2.0), 255);
