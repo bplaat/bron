@@ -149,6 +149,32 @@ pub(super) fn decode(data: &[u8], header: &Header) -> Result<Image> {
             _ => color(bytes, header.depth, declared_alpha),
         })
     };
+    // Byte-aligned formats get their own loops that vectorize, the rest convert per pixel.
+    let convert_run = |run: &mut [[u8; 4]], source: &[u8]| -> Result<()> {
+        match (header.image_type & !RLE, bytes_per_pixel) {
+            (GRAYSCALE, 1) => {
+                for (pixel, &gray) in run.iter_mut().zip(source) {
+                    *pixel = [gray, gray, gray, 255];
+                }
+            }
+            (TRUE_COLOR, 3) => {
+                for (pixel, &[b, g, r]) in run.iter_mut().zip(source.as_chunks::<3>().0) {
+                    *pixel = [r, g, b, 255];
+                }
+            }
+            (TRUE_COLOR, 4) => {
+                for (pixel, &[b, g, r, a]) in run.iter_mut().zip(source.as_chunks::<4>().0) {
+                    *pixel = [r, g, b, a];
+                }
+            }
+            _ => {
+                for (pixel, bytes) in run.iter_mut().zip(source.chunks_exact(bytes_per_pixel)) {
+                    *pixel = convert(bytes)?;
+                }
+            }
+        }
+        Ok(())
+    };
 
     let mut pixels = budget.zeroed::<u8>(pixel_len(header.width, header.height)?)?;
     let output = pixels.as_chunks_mut::<4>().0;
@@ -163,18 +189,12 @@ pub(super) fn decode(data: &[u8], header: &Header) -> Result<Image> {
             if packet & 0x80 != 0 {
                 run.fill(convert(r.take(bytes_per_pixel)?)?);
             } else {
-                let source = r.take(count * bytes_per_pixel)?;
-                for (pixel, bytes) in run.iter_mut().zip(source.chunks_exact(bytes_per_pixel)) {
-                    *pixel = convert(bytes)?;
-                }
+                convert_run(run, r.take(count * bytes_per_pixel)?)?;
             }
             written += count;
         }
     } else {
-        let source = r.take(output.len() * bytes_per_pixel)?;
-        for (pixel, bytes) in output.iter_mut().zip(source.chunks_exact(bytes_per_pixel)) {
-            *pixel = convert(bytes)?;
-        }
+        convert_run(output, r.take(output.len() * bytes_per_pixel)?)?;
     }
 
     let row_len = header.width as usize;
