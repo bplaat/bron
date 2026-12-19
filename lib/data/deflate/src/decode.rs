@@ -202,6 +202,11 @@ fn reserve(out: &mut Vec<u8>, additional: usize, limit: usize) -> Result<(), Err
 }
 
 // MARK: Blocks
+// The longest match plus the widest chunk a match copies at once.
+const SLACK: usize = 258 + 16;
+
+// Decodes into a zeroed tail past the output, so literals store without growing the vector and
+// matches copy in fixed-size chunks that compile to plain loads and stores.
 fn inflate_block(
     input: &mut Bits,
     litlen: &Table,
@@ -209,37 +214,70 @@ fn inflate_block(
     out: &mut Vec<u8>,
     limit: usize,
 ) -> Result<(), Error> {
+    let mut pos = out.len();
+    let result = inflate_symbols(input, litlen, dist, out, &mut pos, limit);
+    out.truncate(pos);
+    result
+}
+
+fn inflate_symbols(
+    input: &mut Bits,
+    litlen: &Table,
+    dist: &Table,
+    out: &mut Vec<u8>,
+    pos: &mut usize,
+    limit: usize,
+) -> Result<(), Error> {
     loop {
+        if out.len() - *pos < SLACK {
+            out.truncate(*pos);
+            reserve(out, SLACK.min(limit - *pos), limit)?;
+            // Only the tail may reach past the limit.
+            out.try_reserve(SLACK).map_err(|_| Error::OutOfMemory)?;
+            out.resize(out.capacity(), 0);
+        }
         // One refill covers the longest length code, distance code and their extra bits.
         input.refill()?;
         let value = litlen.decode(input)?;
         match (value >> 12) & 3 {
             KIND_LITERAL => {
-                reserve(out, 1, limit)?;
-                out.push((value >> 16) as u8);
+                if *pos == limit {
+                    return Err(Error::TooLarge);
+                }
+                out[*pos] = (value >> 16) as u8;
+                *pos += 1;
             }
             KIND_END => return Ok(()),
             _ => {
                 let len = (value >> 16) as usize + input.take((value >> 8) & 15) as usize;
                 let value = dist.decode(input)?;
                 let distance = (value >> 16) as usize + input.take((value >> 8) & 15) as usize;
-                if distance > out.len() {
+                if distance > *pos {
                     return Err(Error::InvalidData);
                 }
-                reserve(out, len, limit)?;
-                let start = out.len() - distance;
-                if distance >= len {
-                    out.extend_from_within(start..start + len);
+                if len > limit - *pos {
+                    return Err(Error::TooLarge);
+                }
+                let start = *pos - distance;
+                // A chunk never reaches past what was written before it, chunks may write past
+                // the match into the tail.
+                if distance >= 16 {
+                    for offset in (0..len).step_by(16) {
+                        out.copy_within(start + offset..start + offset + 16, *pos + offset);
+                    }
+                } else if distance >= 8 {
+                    for offset in (0..len).step_by(8) {
+                        out.copy_within(start + offset..start + offset + 8, *pos + offset);
+                    }
                 } else if distance == 1 {
-                    out.resize(out.len() + len, out[start]);
+                    let byte = out[start];
+                    out[*pos..*pos + len].fill(byte);
                 } else {
-                    // Copying everything since `start` doubles the repeated pattern each step.
-                    let end = out.len() + len;
-                    while out.len() < end {
-                        let count = (end - out.len()).min(out.len() - start);
-                        out.extend_from_within(start..start + count);
+                    for offset in 0..len {
+                        out[*pos + offset] = out[start + offset];
                     }
                 }
+                *pos += len;
             }
         }
     }
