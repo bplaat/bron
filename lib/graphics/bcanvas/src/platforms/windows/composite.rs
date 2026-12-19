@@ -32,6 +32,17 @@ impl Plane<'_> {
     }
 }
 
+// Source over in integer math. A transparent source leaves the pixel, and the sum of valid
+// premultiplied pixels saturates like the clamp it needs.
+fn source_over(pixel: &mut [u8; 4], source: [u8; 4]) {
+    let source = if source[3] == 0 { [0; 4] } else { source };
+    let inverse = 255 - u16::from(source[3]);
+    for channel in 0..4 {
+        let kept = (u16::from(pixel[channel]) * inverse + 127) / 255;
+        pixel[channel] = source[channel].saturating_add(kept as u8);
+    }
+}
+
 /// Pixels that a composite changes.
 pub(super) struct Target<'a> {
     pub(super) pixels: &'a mut [u8],
@@ -59,6 +70,31 @@ pub(super) fn composite(
     let y1 = (area[1] + area[3]).min(top + height);
     // Source over at full coverage and alpha only needs integer math.
     let integer = operation == CompositeOperation::SourceOver && alpha == 1.0 && mask.is_none();
+    // Without coverage and with the source covering the area, whole rows blend in a loop that
+    // vectorizes.
+    let [source_left, source_top, source_width, source_height] = source.rect;
+    if integer
+        && coverage.is_none()
+        && x0 < x1
+        && x0 >= source_left
+        && y0 >= source_top
+        && x1 <= source_left + source_width
+        && y1 <= source_top + source_height
+    {
+        let len = (x1 - x0) as usize * 4;
+        for y in y0..y1 {
+            let start = ((y - top) as usize * width as usize + (x0 - left) as usize) * 4;
+            let source_start = ((y - source_top) as usize * source_width as usize
+                + (x0 - source_left) as usize)
+                * 4;
+            let pixels = destination.pixels[start..][..len].as_chunks_mut::<4>().0;
+            let sources = source.pixels[source_start..][..len].as_chunks::<4>().0;
+            for (pixel, &source) in pixels.iter_mut().zip(sources) {
+                source_over(pixel, source);
+            }
+        }
+        return;
+    }
     for y in y0..y1 {
         let row = (y - top) as usize * width as usize;
         for x in x0..x1 {
@@ -70,15 +106,7 @@ pub(super) fn composite(
             let source = source.at(x, y);
             let pixel = &mut destination.pixels[index..index + 4];
             if integer && limit == 255 {
-                if source[3] == 0 {
-                    continue;
-                }
-                let inverse = 255 - u32::from(source[3]);
-                for channel in 0..4 {
-                    let value = u32::from(source[channel])
-                        + (u32::from(pixel[channel]) * inverse + 127) / 255;
-                    pixel[channel] = value.min(255) as u8;
-                }
+                source_over(pixel.as_mut_array().expect("four bytes"), source);
                 continue;
             }
             let scale = mask.map_or(alpha, |mask| alpha * f32::from(mask.at(x, y)[3]) / 255.0);
