@@ -253,10 +253,13 @@ impl<'a> Decoder<'a> {
                 let dest = self.canvas[dest..dest + w * 4].as_chunks_mut::<4>().0;
                 let indices = &indices[source_row * w..(source_row + 1) * w];
                 if let Some(transparent) = control.transparent_index {
+                    // An unconditional store keeps the select vectorizable.
                     for (p, &index) in dest.iter_mut().zip(indices) {
-                        if index != transparent {
-                            *p = palette[index as usize];
-                        }
+                        *p = if index == transparent {
+                            *p
+                        } else {
+                            palette[index as usize]
+                        };
                     }
                 } else {
                     for (p, &index) in dest.iter_mut().zip(indices) {
