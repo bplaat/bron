@@ -137,12 +137,27 @@ impl Picture {
 
     /// Mirrors the picture left to right.
     pub fn flip_horizontal(&self) -> Self {
-        self.remap(self.width, self.height, |x, y| (self.width - 1 - x, y))
+        let mut pixels = vec![0; self.pixels.len()];
+        let row = self.width as usize * 4;
+        for (dest, source) in pixels
+            .chunks_exact_mut(row)
+            .zip(self.pixels.chunks_exact(row))
+        {
+            let source = source.as_chunks::<4>().0.iter().rev();
+            for (dest, source) in dest.as_chunks_mut::<4>().0.iter_mut().zip(source) {
+                *dest = *source;
+            }
+        }
+        Self::new(self.width, self.height, pixels)
     }
 
     /// Mirrors the picture top to bottom.
     pub fn flip_vertical(&self) -> Self {
-        self.remap(self.width, self.height, |x, y| (x, self.height - 1 - y))
+        let mut pixels = Vec::with_capacity(self.pixels.len());
+        for row in self.pixels.rchunks_exact(self.width as usize * 4) {
+            pixels.extend_from_slice(row);
+        }
+        Self::new(self.width, self.height, pixels)
     }
 
     /// Keeps the part inside a rectangle, which is limited to the picture.
@@ -151,7 +166,12 @@ impl Picture {
         let y = y.min(self.height - 1);
         let width = width.clamp(1, self.width - x);
         let height = height.clamp(1, self.height - y);
-        self.remap(width, height, |column, row| (x + column, y + row))
+        let mut pixels = Vec::with_capacity(width as usize * height as usize * 4);
+        let rows = self.pixels.chunks_exact(self.width as usize * 4);
+        for row in rows.skip(y as usize).take(height as usize) {
+            pixels.extend_from_slice(&row[x as usize * 4..(x + width) as usize * 4]);
+        }
+        Self::new(width, height, pixels)
     }
 
     /// Copies another picture over this one at a position, as far as it fits.
