@@ -3,7 +3,7 @@
 PC games ported to the Nintendo DS (and DSi), built with clang and lld on
 devkitPro's calico and libnds, which the [toolchain](../../tools/nds-toolchain) builds from
 source. Like the [SerenityOS ports tree](https://github.com/SerenityOS/serenity/tree/master/Ports),
-every port fetches a pinned upstream source release and applies patch files on
+every port fetches a pinned upstream source commit and applies patch files on
 top, so the upstream code stays untouched in this repository.
 
 ## Ports
@@ -95,6 +95,14 @@ sudo apt install clang lld llvm g++ make git curl unzip meson ninja-build innoex
     ```sh
     games/nds/doom/build.sh
     ```
+
+- The ports fetch their pinned source commit once to
+  `.cache/git/nds-<port>/<repo>/<commit>/` and their shareware or demo archive
+  to `.cache/downloads/nds-<port>/<name>/<sha256>/`, the toolchain its upstream
+  checkouts to `.cache/git/nds-toolchain/<repo>/<commit>/`, including melonDS
+  for the emulator tests. These caches outlive `./build.sh clean` and
+  `cargo xtask clean`, once they hold what a build needs it also runs with
+  `BRON_OFFLINE=1`.
 
 - To change a port, run `./build.sh dev`, edit and commit in the patched source
   tree in `target/`, then `./build.sh export-patches` writes the commits back to

@@ -219,6 +219,7 @@ mod tests {
             "lib/net/maxminddb/fuzz/corpus/lookup/GeoLite2-City-Test.mmdb",
             "target/debug/xtask.exe",
             ".git/objects/example",
+            ".cache/git/nds-doom/doomgeneric/dcb7a8d/target/doom.nds",
         ];
         for file in generated.iter().chain(&preserved) {
             let path = root.join(file);

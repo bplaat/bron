@@ -343,6 +343,7 @@ unsafe extern "system" fn extract(this: *mut c_void, bitmap: *mut *mut c_void) -
     })
 }
 
+// MARK: Tests
 #[cfg(test)]
 mod tests {
     use super::*;

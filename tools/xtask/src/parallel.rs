@@ -17,7 +17,7 @@ use std::{panic, thread};
 
 use anyhow::{Context, Result, bail};
 
-use crate::process::display_command;
+use crate::process::{display_command, offline_env};
 
 const BAR_WIDTH: usize = 20;
 const REDRAW_INTERVAL: Duration = Duration::from_millis(250);
@@ -155,7 +155,7 @@ fn run_job(commands: Vec<Command>, log: &Path, color: bool) -> Result<()> {
                 .env("FORCE_COLOR", "1");
         }
         let start = Instant::now();
-        let status = command
+        let status = offline_env(&mut command)
             .stdout(file.try_clone()?)
             .stderr(file.try_clone()?)
             .status()

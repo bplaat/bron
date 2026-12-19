@@ -19,28 +19,22 @@ cd "$(dirname "$0")"
 
 rust_toolchain='nightly-2026-11-14'
 libogc_url='https://github.com/devkitPro/libogc.git'
-libogc_version='v2.11.0'
-libogc_commit='7a2c05b8d78cf3a5ae2606874ef3e4a117273bf9'
+libogc_commit='7a2c05b8d78cf3a5ae2606874ef3e4a117273bf9' # v2.11.0
 libdvm_url='https://github.com/devkitPro/libdvm.git'
-libdvm_version='v2.1.0'
-libdvm_commit='3006b93714b2cac7e052dbc44903b3ef29d2965a'
+libdvm_commit='3006b93714b2cac7e052dbc44903b3ef29d2965a' # v2.1.0
 fatfs_url='https://github.com/devkitPro/fatfs-mod.git'
-fatfs_version='v0.15.3'
-fatfs_commit='6d3e8f89202223bf70e957357dd31405b17d1f95'
+fatfs_commit='6d3e8f89202223bf70e957357dd31405b17d1f95' # v0.15.3
 picolibc_url='https://github.com/picolibc/picolibc.git'
-picolibc_version='1.8.12'
-picolibc_commit='2ae376c6cdf4fef90ca2388ecf7a07457fa63cff'
+picolibc_commit='2ae376c6cdf4fef90ca2388ecf7a07457fa63cff' # 1.8.12
 tools_url='https://github.com/devkitPro/gamecube-tools.git'
 tools_version='v1.0.7'
 tools_commit='3b7f914df771d4b779d88607ceed2ec9264ff93a'
 llvm_url='https://github.com/llvm/llvm-project.git'
-llvm_version='llvmorg-23.1.3'
-llvm_commit='0d261d1ca552c95a8f007e061c787ac7132fbcbc'
+llvm_commit='0d261d1ca552c95a8f007e061c787ac7132fbcbc' # llvmorg-23.1.3
 # Dolphin for runner/runner.cpp, cloned by the dolphin and test commands, with only the submodules
 # its core needs, all its libraries are built from them. Fetch the pinned commit from master.
 dolphin_url='https://github.com/dolphin-emu/dolphin.git'
 dolphin_commit='2fe162866282fa2806d62f69aa053315d750ab91'
-dolphin_version="$dolphin_commit"
 DOLPHIN_SUBMODULES=(
     Externals/{SFML/SFML,bzip2/bzip2,cpp-ipc/cpp-ipc,cpp-optparse/cpp-optparse,curl/curl,enet/enet}
     Externals/{fmt/fmt,glslang/glslang,hidapi/hidapi-src,imgui/imgui,implot/implot,libspng/libspng}
@@ -52,6 +46,7 @@ TOOLCHAIN_DIR="$PWD"
 ROOT_DIR="$(cd ../.. && pwd)"
 BUILD_DIR="$ROOT_DIR/target/wii-toolchain"
 SRC_DIR="$BUILD_DIR/src"
+CACHE_DIR="$ROOT_DIR/.cache/git/wii-toolchain"
 OBJ_DIR="$BUILD_DIR/build"
 LIB_DIR="$BUILD_DIR/lib"
 BIN_DIR="$BUILD_DIR/bin"
@@ -124,29 +119,37 @@ outdated() {
     [ ! -e "$target" ] || [ -n "$(find "$@" -newer "$target" -print -quit)" ]
 }
 
-# Clones a tag or commit of a repo to dir (unless present) and verifies its commit, when paths are given
-# only those are checked out
+# Fetches a commit of a repo once to the cache, when paths are given only those are checked out and
+# submodules are fetched by setting SUBMODULES to their paths. Copies it to dir (unless present),
+# where its patches are applied. BRON_OFFLINE=1 only uses the cache.
 clone() {
-    local url="$1" version="$2" commit="$3" dir="$4"
-    shift 4
+    local url="$1" commit="$2" dir="$3" repo="${1##*/}"
+    local cache="$CACHE_DIR/${repo%.git}/$commit"
+    shift 3
     [ -d "$dir" ] && return
-    msg "Cloning $url $version"
+    if [ ! -d "$cache" ]; then
+        [ "${BRON_OFFLINE:-}" != 1 ] || die "$url $commit isn't cached and BRON_OFFLINE=1 is set"
+        msg "Fetching $url $commit"
+        rm -rf "$cache.part"
+        git init -q "$cache.part"
+        git -C "$cache.part" remote add origin "$url"
+        if [ $# -gt 0 ]; then
+            git -C "$cache.part" fetch -q --depth 1 --filter=blob:none origin "$commit"
+            git -C "$cache.part" sparse-checkout set --no-cone "$@"
+        else
+            git -C "$cache.part" fetch -q --depth 1 origin "$commit"
+        fi
+        git -C "$cache.part" -c advice.detachedHead=false checkout -q FETCH_HEAD
+        if [ -n "${SUBMODULES:-}" ]; then
+            # Without auto maintenance, which would keep writing to $cache.part in the background
+            # shellcheck disable=SC2086
+            git -C "$cache.part" -c gc.auto=0 -c maintenance.auto=false submodule update -q --init --depth 1 --jobs 8 $SUBMODULES
+        fi
+        mv "$cache.part" "$cache"
+    fi
     rm -rf "$dir.part"
     mkdir -p "$(dirname "$dir")"
-    if [ "$version" = "$commit" ]; then
-        git init -q "$dir.part"
-        git -C "$dir.part" fetch -q --depth 1 "$url" "$commit"
-        git -C "$dir.part" -c advice.detachedHead=false checkout -q FETCH_HEAD
-    elif [ $# -gt 0 ]; then
-        # Annotated release tags make git warn that the tag "is not a commit", which it is
-        git -c advice.detachedHead=false clone -q --depth 1 --branch "$version" --filter=blob:none \
-            --sparse "$url" "$dir.part" 2>&1 | grep -v 'is not a commit' >&2 || true
-        git -C "$dir.part" sparse-checkout set --no-cone "$@"
-    else
-        git -c advice.detachedHead=false clone -q --depth 1 --branch "$version" "$url" "$dir.part" \
-            2>&1 | grep -v 'is not a commit' >&2 || true
-    fi
-    [ "$(git -C "$dir.part" rev-parse HEAD)" = "$commit" ] || die "Unexpected commit for $url $version"
+    cp -a "$cache" "$dir.part"
     mv "$dir.part" "$dir"
 }
 
@@ -154,17 +157,17 @@ clone() {
 fetch() {
     local mode="${1:-all}" pids=() pid failed=0
     if [ "$mode" != dolphin ]; then
-        clone "$libogc_url" "$libogc_version" "$libogc_commit" "$LIBOGC_DIR" &
+        clone "$libogc_url" "$libogc_commit" "$LIBOGC_DIR" &
         pids+=($!)
-        clone "$picolibc_url" "$picolibc_version" "$picolibc_commit" "$PICOLIBC_DIR" &
+        clone "$picolibc_url" "$picolibc_commit" "$PICOLIBC_DIR" &
         pids+=($!)
-        clone "$libdvm_url" "$libdvm_version" "$libdvm_commit" "$LIBDVM_DIR" &
+        clone "$libdvm_url" "$libdvm_commit" "$LIBDVM_DIR" &
         pids+=($!)
-        clone "$fatfs_url" "$fatfs_version" "$fatfs_commit" "$FATFS_DIR" &
+        clone "$fatfs_url" "$fatfs_commit" "$FATFS_DIR" &
         pids+=($!)
-        clone "$tools_url" "$tools_version" "$tools_commit" "$TOOLS_DIR" &
+        clone "$tools_url" "$tools_commit" "$TOOLS_DIR" &
         pids+=($!)
-        clone "$llvm_url" "$llvm_version" "$llvm_commit" "$COMPILER_RT_DIR" /compiler-rt/lib/builtins/ &
+        clone "$llvm_url" "$llvm_commit" "$COMPILER_RT_DIR" /compiler-rt/lib/builtins/ &
         pids+=($!)
     fi
     if [ "$mode" != all ]; then
@@ -177,22 +180,16 @@ fetch() {
     [ "$failed" = 0 ] || die "Failed to clone Wii toolchain dependencies"
 }
 
-# Publishes Dolphin only after its required submodules have finished cloning.
 fetch_dolphin() {
-    if [ ! -d "$DOLPHIN_DIR" ]; then
-        clone "$dolphin_url" "$dolphin_version" "$dolphin_commit" "$DOLPHIN_DIR.clone"
-        msg "Cloning Dolphin's submodules"
-        git -C "$DOLPHIN_DIR.clone" submodule update -q --init --depth 1 --jobs 8 "${DOLPHIN_SUBMODULES[@]}" ||
-            die "Failed to clone Dolphin's submodules"
-        mv "$DOLPHIN_DIR.clone" "$DOLPHIN_DIR"
-    fi
+    SUBMODULES="${DOLPHIN_SUBMODULES[*]}" clone "$dolphin_url" "$dolphin_commit" "$DOLPHIN_DIR"
 }
 
 # The standard library sources must match the compiler that builds them.
 copy_rust() {
     # The cargo wrapper runs this nightly, also when the Rust sources come from a cache
-    rustup toolchain list | grep -q "^$rust_toolchain-" ||
+    if ! rustup component list --toolchain "$rust_toolchain" --installed 2>/dev/null | grep -x rust-src >/dev/null; then
         rustup -q toolchain install --profile minimal -c rust-src "$rust_toolchain"
+    fi
     if [ -d "$RUST_DIR" ]; then
         [ "$(cat "$RUST_DIR/.toolchain")" = "$rust_toolchain" ] ||
             die "Rust nightly changed, export any local Rust patches and remove $RUST_DIR"

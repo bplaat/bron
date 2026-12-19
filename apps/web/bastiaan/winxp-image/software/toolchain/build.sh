@@ -4,6 +4,7 @@
 set -eu
 cd "$(dirname "$0")"
 root=$(cd ../../../../../.. && pwd)
+downloads=$root/.cache/downloads/winxp-dev-toolchain
 headers=$(pwd)/include
 patches=$(pwd)/patches
 guids=$(pwd)/lib
@@ -24,15 +25,23 @@ export LDFLAGS='-static'
 # The linker of bin/cc, which libtool must see as GNU compatible, else it converts paths with cygpath
 export LD="$lld"
 rm -rf Toolchain
-mkdir -p downloads src obj Toolchain/bin Toolchain/include Toolchain/sysroot/include Toolchain/sysroot/lib
+mkdir -p src obj Toolchain/bin Toolchain/include Toolchain/sysroot/include Toolchain/sysroot/lib
 
+# Downloads a file once to the cache as <name>/<sha256>/<file> and sets downloaded to its path,
+# BRON_OFFLINE=1 only uses the cache
 download() {
-    archive=$1 url=$2 checksum=$3
-    if [ ! -f "downloads/$archive" ]; then
-        curl --fail --location --silent --show-error --retry 2 "$url" -o "downloads/$archive.part"
-        mv "downloads/$archive.part" "downloads/$archive"
+    name=$1 file=$2 url=$3 checksum=$4
+    downloaded=$downloads/$name/$checksum/$file
+    if [ ! -f "$downloaded" ]; then
+        if [ "${BRON_OFFLINE:-}" = 1 ]; then
+            echo "$file isn't cached and BRON_OFFLINE=1 is set" >&2
+            exit 1
+        fi
+        mkdir -p "$(dirname "$downloaded")"
+        curl --fail --location --silent --show-error --retry 2 "$url" -o "$downloaded.part"
+        mv "$downloaded.part" "$downloaded"
     fi
-    printf '%s  %s\n' "$checksum" "downloads/$archive" | sha256sum -c - >/dev/null
+    printf '%s  %s\n' "$checksum" "$downloaded" | sha256sum -c - >/dev/null
 }
 
 # Unpacks a source archive to src/<name> with the patches of patches/<name>. When the patches change, it unpacks
@@ -40,7 +49,7 @@ download() {
 source_archive() {
     name=$1 builds=$2
     shift 2
-    download "$@"
+    download "$name" "$@"
     stamp=$(cat "$patches/$name"/*.patch 2>/dev/null | sha256sum | cut -c1-64)
     if [ -d "src/$name" ] && [ "$(cat "src/$name.patches" 2>/dev/null)" != "$stamp" ]; then
         rm -rf "src/$name" obj/"$builds"*
@@ -48,7 +57,7 @@ source_archive() {
     if [ ! -d "src/$name" ]; then
         rm -rf "src/$name.part"
         mkdir -p "src/$name.part"
-        tar -xf "downloads/$1" --strip-components=1 -C "src/$name.part"
+        tar -xf "$downloaded" --strip-components=1 -C "src/$name.part"
         for patch in "$patches/$name"/*.patch; do
             [ ! -f "$patch" ] || patch -s -p1 -d "src/$name.part" < "$patch"
         done
@@ -69,9 +78,10 @@ source_archive binutils binutils binutils-2.42.tar.xz \
 source_archive make make make-4.4.1.tar.gz \
     https://ftp.gnu.org/gnu/make/make-4.4.1.tar.gz \
     dd16fb1d67bfab79a72f5e8390735c49e3e8e70b4945a15ab1f81ddb78658fb3
-download gdiplus-v10.0.0.def \
+download gdiplus gdiplus-v10.0.0.def \
     https://raw.githubusercontent.com/mingw-w64/mingw-w64/v10.0.0/mingw-w64-crt/lib32/gdiplus.def \
     8d01da8b938b5dc4715650fb840c714c672bcf6e2e245897a73949f99536549e
+gdiplus_def=$downloaded
 
 configure() {
     [ -f Makefile ] || "$@"
@@ -121,7 +131,7 @@ for library in advapi32 comctl32 comdlg32 d3d8 d3d9 ddraw msimg32 ole32 oleaut32
         "$root/target/winxp-toolchain/src/mingw-w64/mingw-w64-crt/lib32/$library.def" > "Toolchain/sysroot/lib/$library.def"
 done
 # The installed GDI+ DLL exports undecorated names. TinyCC handles stdcall from the declarations.
-sed 's/@[0-9][0-9]*$//' downloads/gdiplus-v10.0.0.def > Toolchain/sysroot/lib/gdiplus.def
+sed 's/@[0-9][0-9]*$//' "$gdiplus_def" > Toolchain/sysroot/lib/gdiplus.def
 find obj/tcc -maxdepth 1 -name '*.o' \( -name 'runmain.o' -o -name 'bcheck*.o' -o -name 'bt-*.o' \) \
     -exec cp {} Toolchain/sysroot/lib/ \;
 # The interface IDs as libraries, built by TinyCC with the kit's headers, lib<name>.a from <name>*.c

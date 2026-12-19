@@ -63,7 +63,12 @@ pub(crate) fn collect_paths(
     {
         let path = entry?.path();
         let is_dir = is_directory_without_following_symlinks(&path)?;
-        if is_dir && path.file_name().and_then(|name| name.to_str()) == Some(".git") {
+        if is_dir
+            && matches!(
+                path.file_name().and_then(|name| name.to_str()),
+                Some(".git" | ".cache")
+            )
+        {
             continue;
         }
         if matches(&path, is_dir) {

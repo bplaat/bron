@@ -46,7 +46,8 @@ size with `-Os`, like the Rust examples (`opt-level = "s"`).
 ## Integration
 
 Install the host dependencies listed in the [examples README](../../examples/wiiu/README.md#getting-started).
-Downloaded sources, compiled libraries and host tools stay in the repository root's ignored `target/wiiu-toolchain/` folder.
+Upstream checkouts stay in the repository root's `.cache/git/wiiu-toolchain/<repo>/<commit>/` folders.
+Working source trees, compiled libraries and host tools stay under `target/wiiu-toolchain/`.
 
 C projects include `wiiu.mk` from their Makefile, which also assembles `src/shader.vsh` and
 `src/shader.psh` to `target/shader.gsh` and converts the textures of `src/assets/textures.toml` to

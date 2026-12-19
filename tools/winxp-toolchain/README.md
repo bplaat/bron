@@ -11,7 +11,8 @@ wrapper runs it for you:
 - Copies the std sources of nightly Rust (`nightly-2026-11-14`), which match its
   compiler, to `../../target/winxp-toolchain/src/rust-std/` and applies `patches/rust-std/` as commits. Programs build std from them with
   `-Zbuild-std`
-- Clones [mingw-w64](https://github.com/mingw-w64/mingw-w64) v14.0.0 to `../../target/winxp-toolchain/src/` and builds its headers for
+- Caches [mingw-w64](https://github.com/mingw-w64/mingw-w64) v14.0.0 in `../../.cache/git/winxp-toolchain/<repo>/<commit>/`,
+  copies it to `../../target/winxp-toolchain/src/` and builds its headers for
   Windows XP (`_WIN32_WINNT=0x501`), its C runtime on XP's own `msvcrt.dll` and the import
   libraries of the system DLLs to `../../target/winxp-toolchain/sysroot/`. The build skips alternate
   CRT archives such as UCRT and the versioned Visual C++ runtimes

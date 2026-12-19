@@ -12,6 +12,7 @@ use std::path::{Path, PathBuf};
 use js::Context;
 
 const CASES: &str = include_str!("data/test262-cases.txt");
+const REVISION: &str = include_str!("data/test262-revision.txt");
 
 fn read(path: &Path) -> String {
     fs::read_to_string(path)
@@ -72,7 +73,9 @@ fn check(file: &str, source: &str, assert_js: &str, sta_js: &str, compare_array_
 }
 
 fn run(prefix: &str) -> usize {
-    let checkout = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../target/test262");
+    let checkout = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../../../.cache/git/js/test262")
+        .join(REVISION.trim());
     assert!(
         checkout.is_dir(),
         "Test262 checkout is missing. Run `cargo xtask check-rust` from the workspace root."

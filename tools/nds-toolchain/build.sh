@@ -27,13 +27,14 @@ REPOS=(
 )
 
 # melonDS for runner/runner.cpp, cloned by the melonds and test commands. Its free DSi BIOS, which
-# runs DSi mode without dumps, is newer than its last release, so it's a commit of master, a version
-# that is the commit fetches that commit.
+# runs DSi mode without dumps, is newer than its last release.
 MELONDS_REPO='melonds https://github.com/melonDS-emu/melonDS.git 361ffa9501b631d53d7150fe57dec40a8341f664 361ffa9501b631d53d7150fe57dec40a8341f664'
 
 TOOLCHAIN_DIR="$PWD"
-BUILD_DIR="$(cd ../.. && pwd)/target/nds-toolchain"
+ROOT_DIR="$(cd ../.. && pwd)"
+BUILD_DIR="$ROOT_DIR/target/nds-toolchain"
 SRC_DIR="$BUILD_DIR/src"
+CACHE_DIR="$ROOT_DIR/.cache/git/nds-toolchain"
 OBJECTS_DIR="$BUILD_DIR/build"
 LIB_DIR="$BUILD_DIR/lib"
 BIN_DIR="$BUILD_DIR/bin"
@@ -126,28 +127,31 @@ outdated() {
     [ ! -e "$target" ] || [ -n "$(find "$@" -newer "$target" -print -quit)" ]
 }
 
-# Clones a tag of a repo to dir (unless present) and verifies its commit, when paths are given
-# only those are checked out
+# Fetches a commit of a repo once to the cache, when paths are given only those are checked out, and
+# copies it to dir (unless present), where its patches are applied. BRON_OFFLINE=1 only uses the cache.
 clone() {
-    local name="$1" url="$2" version="$3" commit="$4" dir="$SRC_DIR/$1"
+    local url="$2" commit="$4" dir="$SRC_DIR/$1" repo="${2##*/}"
+    local cache="$CACHE_DIR/${repo%.git}/$commit"
     shift 4
     [ -d "$dir" ] && return
-    msg "Cloning $name $version"
-    rm -rf "$dir.part"
-    if [ "$version" = "$commit" ]; then
-        git init -q "$dir.part"
-        git -C "$dir.part" fetch -q --depth 1 "$url" "$commit"
-        git -C "$dir.part" -c advice.detachedHead=false checkout -q FETCH_HEAD
-    elif [ $# -gt 0 ]; then
-        # LLVM's annotated release tags make git warn that the tag "is not a commit", which it is
-        git -c advice.detachedHead=false clone -q --depth 1 --branch "$version" --filter=blob:none \
-            --sparse "$url" "$dir.part" 2>&1 | grep -v 'is not a commit' >&2 || true
-        git -C "$dir.part" sparse-checkout set --no-cone "$@"
-    else
-        git -c advice.detachedHead=false clone -q --depth 1 --branch "$version" "$url" "$dir.part" \
-            2>&1 | grep -v 'is not a commit' >&2 || true
+    if [ ! -d "$cache" ]; then
+        [ "${BRON_OFFLINE:-}" != 1 ] || die "$url $commit isn't cached and BRON_OFFLINE=1 is set"
+        msg "Fetching $url $commit"
+        rm -rf "$cache.part"
+        git init -q "$cache.part"
+        git -C "$cache.part" remote add origin "$url"
+        if [ $# -gt 0 ]; then
+            git -C "$cache.part" fetch -q --depth 1 --filter=blob:none origin "$commit"
+            git -C "$cache.part" sparse-checkout set --no-cone "$@"
+        else
+            git -C "$cache.part" fetch -q --depth 1 origin "$commit"
+        fi
+        git -C "$cache.part" -c advice.detachedHead=false checkout -q FETCH_HEAD
+        mv "$cache.part" "$cache"
     fi
-    [ "$(git -C "$dir.part" rev-parse HEAD)" = "$commit" ] || die "Unexpected commit for $name $version"
+    rm -rf "$dir.part"
+    mkdir -p "$(dirname "$dir")"
+    cp -a "$cache" "$dir.part"
     mv "$dir.part" "$dir"
 }
 

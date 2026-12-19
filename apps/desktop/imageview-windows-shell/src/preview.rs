@@ -536,6 +536,7 @@ fn is_dark() -> bool {
     status == 0 && light == 0
 }
 
+// MARK: Tests
 #[cfg(test)]
 mod tests {
     use super::*;

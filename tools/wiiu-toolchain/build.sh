@@ -20,40 +20,32 @@ cd "$(dirname "$0")"
 
 rust_toolchain='nightly-2026-11-14'
 wut_url='https://github.com/devkitPro/wut.git'
-wut_version='v1.9.1'
-wut_commit='2016e429c16dab366d902455b43f21ccb520e23d'
+wut_commit='2016e429c16dab366d902455b43f21ccb520e23d' # v1.9.1
 tools_url='https://github.com/devkitPro/wut-tools.git'
-tools_version='v1.3.5'
-tools_commit='07bc2575c5dc018d45e1af8800d00f12b67cb385'
+tools_commit='07bc2575c5dc018d45e1af8800d00f12b67cb385' # v1.3.5
 picolibc_url='https://github.com/picolibc/picolibc.git'
-picolibc_version='1.8.12'
-picolibc_commit='2ae376c6cdf4fef90ca2388ecf7a07457fa63cff'
+picolibc_commit='2ae376c6cdf4fef90ca2388ecf7a07457fa63cff' # 1.8.12
 libogc_url='https://github.com/devkitPro/libogc.git'
-libogc_version='v2.11.0'
-libogc_commit='7a2c05b8d78cf3a5ae2606874ef3e4a117273bf9'
+libogc_commit='7a2c05b8d78cf3a5ae2606874ef3e4a117273bf9' # v2.11.0
 llvm_url='https://github.com/llvm/llvm-project.git'
-llvm_version='llvmorg-23.1.3'
-llvm_commit='0d261d1ca552c95a8f007e061c787ac7132fbcbc'
+llvm_commit='0d261d1ca552c95a8f007e061c787ac7132fbcbc' # llvmorg-23.1.3
 # decaf-emu has no releases, its last commit has the latte-assembler we use
 decaf_url='https://github.com/decaf-emu/decaf-emu.git'
-decaf_version='master'
 decaf_commit='e6c528a20a41c34e0f9eb91dd3da40f119db2dee'
 # Cemu, fmt and pugixml for runner/runner.cpp, cloned by the cemu and test commands, only Cemu's
 # interpreter and Cafe OS are built
 cemu_url='https://github.com/cemu-project/Cemu.git'
-cemu_version='main'
 cemu_commit='ac8379ba66e8d149564f003569d9441464e7b228'
 fmt_url='https://github.com/fmtlib/fmt.git'
-fmt_version='12.0.0'
-fmt_commit='e424e3f2e607da02742f73db84873b8084fc714c'
+fmt_commit='e424e3f2e607da02742f73db84873b8084fc714c' # 12.0.0
 pugixml_url='https://github.com/zeux/pugixml.git'
-pugixml_version='v1.15'
-pugixml_commit='ee86beb30e4973f5feffe3ce63bfa4fbadf72f38'
+pugixml_commit='ee86beb30e4973f5feffe3ce63bfa4fbadf72f38' # v1.15
 
 TOOLCHAIN_DIR="$PWD"
 ROOT_DIR="$(cd ../.. && pwd)"
 BUILD_DIR="$ROOT_DIR/target/wiiu-toolchain"
 SRC_DIR="$BUILD_DIR/src"
+CACHE_DIR="$ROOT_DIR/.cache/git/wiiu-toolchain"
 OBJ_DIR="$BUILD_DIR/build"
 LIB_DIR="$BUILD_DIR/lib"
 BIN_DIR="$BUILD_DIR/bin"
@@ -140,28 +132,37 @@ outdated() {
     [ ! -e "$target" ] || [ -n "$(find "$@" -newer "$target" -print -quit)" ]
 }
 
-# Fetches one commit of a repo to dir (unless present), when paths are given only those are
-# checked out. Submodules are fetched by setting SUBMODULES to their paths.
+# Fetches a commit of a repo once to the cache, when paths are given only those are checked out and
+# submodules are fetched by setting SUBMODULES to their paths. Copies it to dir (unless present),
+# where its patches are applied. BRON_OFFLINE=1 only uses the cache.
 clone() {
-    local url="$1" version="$2" commit="$3" dir="$4"
-    shift 4
+    local url="$1" commit="$2" dir="$3" repo="${1##*/}"
+    local cache="$CACHE_DIR/${repo%.git}/$commit"
+    shift 3
     [ -d "$dir" ] && return
-    msg "Cloning $url $version"
+    if [ ! -d "$cache" ]; then
+        [ "${BRON_OFFLINE:-}" != 1 ] || die "$url $commit isn't cached and BRON_OFFLINE=1 is set"
+        msg "Fetching $url $commit"
+        rm -rf "$cache.part"
+        git init -q "$cache.part"
+        git -C "$cache.part" remote add origin "$url"
+        if [ $# -gt 0 ]; then
+            git -C "$cache.part" fetch -q --depth 1 --filter=blob:none origin "$commit"
+            git -C "$cache.part" sparse-checkout set --no-cone "$@"
+        else
+            git -C "$cache.part" fetch -q --depth 1 origin "$commit"
+        fi
+        git -C "$cache.part" -c advice.detachedHead=false checkout -q FETCH_HEAD
+        if [ -n "${SUBMODULES:-}" ]; then
+            # Without auto maintenance, which would keep writing to $cache.part in the background
+            # shellcheck disable=SC2086
+            git -C "$cache.part" -c gc.auto=0 -c maintenance.auto=false submodule update -q --init --depth 1 --jobs 8 $SUBMODULES
+        fi
+        mv "$cache.part" "$cache"
+    fi
     rm -rf "$dir.part"
-    git init -q "$dir.part"
-    git -C "$dir.part" remote add origin "$url"
-    if [ $# -gt 0 ]; then
-        git -C "$dir.part" fetch -q --depth 1 --filter=blob:none origin "$commit"
-        git -C "$dir.part" sparse-checkout set --no-cone "$@"
-    else
-        git -C "$dir.part" fetch -q --depth 1 origin "$commit"
-    fi
-    git -C "$dir.part" -c advice.detachedHead=false checkout -q FETCH_HEAD
-    if [ -n "${SUBMODULES:-}" ]; then
-        # Without auto maintenance, which would keep writing to $dir.part in the background
-        # shellcheck disable=SC2086
-        git -C "$dir.part" -c gc.auto=0 -c maintenance.auto=false submodule update -q --init --depth 1 --jobs 8 $SUBMODULES
-    fi
+    mkdir -p "$(dirname "$dir")"
+    cp -a "$cache" "$dir.part"
     mv "$dir.part" "$dir"
 }
 
@@ -170,28 +171,28 @@ fetch() {
     local mode="${1:-all}" pids=() pid failed=0
     mkdir -p "$SRC_DIR"
     if [ "$mode" != cemu ]; then
-        clone "$wut_url" "$wut_version" "$wut_commit" "$WUT_DIR" &
+        clone "$wut_url" "$wut_commit" "$WUT_DIR" &
         pids+=($!)
-        SUBMODULES='libraries/fmt libraries/excmd' clone "$tools_url" "$tools_version" "$tools_commit" "$TOOLS_DIR" &
+        SUBMODULES='libraries/fmt libraries/excmd' clone "$tools_url" "$tools_commit" "$TOOLS_DIR" &
         pids+=($!)
-        clone "$picolibc_url" "$picolibc_version" "$picolibc_commit" "$PICOLIBC_DIR" &
+        clone "$picolibc_url" "$picolibc_commit" "$PICOLIBC_DIR" &
         pids+=($!)
-        clone "$libogc_url" "$libogc_version" "$libogc_commit" "$LIBOGC_DIR" /gc/gctypes.h /gc/ogc/gu.h \
+        clone "$libogc_url" "$libogc_commit" "$LIBOGC_DIR" /gc/gctypes.h /gc/ogc/gu.h \
             /gc/ogc/machine/ /libogc/gu.c /libogc/gu_psasm.S /libogc/gu_ps_concat44.S &
         pids+=($!)
-        clone "$llvm_url" "$llvm_version" "$llvm_commit" "$COMPILER_RT_DIR" /compiler-rt/lib/builtins/ &
+        clone "$llvm_url" "$llvm_commit" "$COMPILER_RT_DIR" /compiler-rt/lib/builtins/ &
         pids+=($!)
-        SUBMODULES='libraries/cnl libraries/fmt libraries/excmd libraries/cpp-peglib' clone "$decaf_url" "$decaf_version" \
+        SUBMODULES='libraries/cnl libraries/fmt libraries/excmd libraries/cpp-peglib' clone "$decaf_url" \
             "$decaf_commit" "$DECAF_DIR" /tools/latte-assembler/ /src/libgfd/ /src/libgpu/ /src/libcpu/ /src/common/ \
             /src/libdecaf/src/cafe/libraries/gx2/ /libraries/ &
         pids+=($!)
     fi
     if [ "$mode" != all ]; then
-        clone "$cemu_url" "$cemu_version" "$cemu_commit" "$CEMU_DIR" /src/ &
+        clone "$cemu_url" "$cemu_commit" "$CEMU_DIR" /src/ &
         pids+=($!)
-        clone "$fmt_url" "$fmt_version" "$fmt_commit" "$FMT_DIR" /include/ &
+        clone "$fmt_url" "$fmt_commit" "$FMT_DIR" /include/ &
         pids+=($!)
-        clone "$pugixml_url" "$pugixml_version" "$pugixml_commit" "$PUGIXML_DIR" /src/ &
+        clone "$pugixml_url" "$pugixml_commit" "$PUGIXML_DIR" /src/ &
         pids+=($!)
     fi
     for pid in "${pids[@]}"; do
@@ -203,8 +204,9 @@ fetch() {
 # The standard library sources must match the compiler that builds them.
 copy_rust() {
     # The cargo wrapper runs this nightly, also when the Rust sources come from a cache
-    rustup toolchain list | grep -q "^$rust_toolchain-" ||
+    if ! rustup component list --toolchain "$rust_toolchain" --installed 2>/dev/null | grep -x rust-src >/dev/null; then
         rustup -q toolchain install --profile minimal -c rust-src "$rust_toolchain"
+    fi
     if [ -d "$RUST_DIR" ]; then
         [ "$(cat "$RUST_DIR/.toolchain")" = "$rust_toolchain" ] ||
             die "Rust nightly changed, export any local Rust patches and remove $RUST_DIR"
@@ -467,7 +469,7 @@ build_cemu() {
     outdated "$BIN_DIR/cemu-runner" "$TOOLCHAIN_DIR/runner" "$CEMU_DIR"/{.patched,src} "$TOOLCHAIN_DIR/build.sh" || return 0
     [ "$(uname)" = Darwin ] && flags+=(-D_XOPEN_SOURCE)
     build_host cemu-runner -std=c++20 -O2 -w -fno-strict-aliasing -DFMT_HEADER_ONLY -DEMULATOR_VERSION_MAJOR=2 \
-        -DEMULATOR_VERSION_MINOR=6 -DEMULATOR_VERSION_PATCH=0 -DEMULATOR_HASH="$cemu_version" ${flags[@]+"${flags[@]}"} \
+        -DEMULATOR_VERSION_MINOR=6 -DEMULATOR_VERSION_PATCH=0 -DEMULATOR_HASH="$cemu_commit" ${flags[@]+"${flags[@]}"} \
         -DENABLE_OPENGL -I"$CEMU_DIR/src" -I"$CEMU_DIR/src/Cafe" -I"$TOOLCHAIN_DIR/runner/shim" -I"$FMT_DIR/include" \
         -I"$PUGIXML_DIR/src" -include "$CEMU_DIR/src/Common/precompiled.h" -- \
         "${CEMU_SOURCES[@]/#/$CEMU_DIR/src/}" "$CEMU_DIR"/src/Cafe/OS/libs/coreinit/*.cpp \

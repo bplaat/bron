@@ -498,6 +498,7 @@ function Install-Bundle($Path) {{
     }
 }
 
+// MARK: Tests
 #[cfg(test)]
 mod tests {
     use super::*;

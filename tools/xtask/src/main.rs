@@ -14,7 +14,7 @@ use anyhow::{Context, Result, bail};
 use serde_json::Value;
 
 use crate::homebrew::Console;
-use crate::process::{capture, npm_program, run};
+use crate::process::{capture, npm_program, offline, run};
 use crate::utils::source_files;
 
 mod build;
@@ -162,7 +162,12 @@ impl Xtask {
 
     fn ensure_npm_deps(&self) -> Result<()> {
         if !self.root.join("node_modules").is_dir() {
-            run(Command::new(npm_program(self.os)).arg("ci"))?;
+            let mut command = Command::new(npm_program(self.os));
+            command.arg("ci");
+            if offline() {
+                command.arg("--offline");
+            }
+            run(&mut command)?;
         }
         Ok(())
     }

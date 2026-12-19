@@ -99,8 +99,9 @@ for a single expression.
 ## Checking the scripting baseline
 
 `cargo xtask check-rust` clones the Test262 revision pinned in
-[xtask](../../../tools/xtask/src/test262.rs) into `target/test262/`. This
-requires internet access and Git with `git clone --revision` support.
+[tests/data/test262-revision.txt](tests/data/test262-revision.txt) into
+`.cache/git/js/test262/<commit>/`, which `cargo xtask clean` keeps. The first
+clone requires internet access and Git with `git clone --revision` support.
 Once the checkout exists, `cargo test -p js` runs the full suite, including the
 6,132 selected Test262 scripts, host integration, execution limits and
 regression tests.

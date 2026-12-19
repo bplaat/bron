@@ -7,32 +7,36 @@
 use std::fs;
 use std::process::Command;
 
-use anyhow::{Context, Result};
+use anyhow::{Context, Result, bail};
 
 use crate::Xtask;
-use crate::process::run;
-use crate::utils::remove_path_if_exists;
+use crate::process::{offline, run};
 
 const REPOSITORY: &str = "https://github.com/tc39/test262.git";
-const REVISION: &str = "61dc4de40b466df629a796773055b825e7a9e8fe";
+// Pinned next to the selected cases, the js tests read the checkout of the same commit
+const REVISION: &str = include_str!("../../../lib/lang/js/tests/data/test262-revision.txt");
 
 impl Xtask {
+    // Clones the pinned commit once to .cache/git/js/test262/<commit>/, which outlives target/
     pub(crate) fn prepare_test262(&self) -> Result<()> {
-        let target = self.root.join("target");
-        let checkout = target.join("test262");
-        if fs::read_to_string(checkout.join(".git/HEAD")).is_ok_and(|head| head.trim() == REVISION)
-        {
+        let revision = REVISION.trim();
+        let repository = self.root.join(".cache/git/js/test262");
+        let checkout = repository.join(revision);
+        if checkout.is_dir() {
             return Ok(());
         }
+        if offline() {
+            bail!("Test262 {revision} isn't cached and BRON_OFFLINE=1 is set");
+        }
 
-        fs::create_dir_all(&target)?;
-        let staging = tempfile::tempdir_in(&target)?;
+        fs::create_dir_all(&repository)?;
+        let staging = tempfile::tempdir_in(&repository)?;
         run(Command::new("git")
             .args([
                 "clone",
                 "--depth=1",
                 "--revision",
-                REVISION,
+                revision,
                 "--config",
                 "core.autocrlf=false",
                 "--config",
@@ -40,8 +44,7 @@ impl Xtask {
                 REPOSITORY,
             ])
             .arg(staging.path()))?;
-        // Replace the checkout only after cloning succeeds.
-        remove_path_if_exists(&checkout)?;
+        // Publish the checkout only after cloning succeeds
         fs::rename(staging.path(), &checkout)
             .with_context(|| format!("failed to install {}", checkout.display()))
     }

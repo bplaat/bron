@@ -122,6 +122,7 @@ mod system {
             .unwrap_or_default()
     }
 
+    // MARK: Tests
     #[cfg(test)]
     mod tests {
         use std::io::Write;

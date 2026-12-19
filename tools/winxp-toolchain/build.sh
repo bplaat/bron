@@ -16,16 +16,15 @@ cd "$(dirname "$0")"
 # The std sources come from this nightly's rust-src, they must match its compiler
 rust_toolchain='nightly-2026-11-14'
 mingw_url='https://github.com/mingw-w64/mingw-w64.git'
-mingw_version='v14.0.0'
-mingw_commit='9b3dd0125792fe94d16cacdc596dbd42fca1b369'
+mingw_commit='9b3dd0125792fe94d16cacdc596dbd42fca1b369' # v14.0.0
 llvm_url='https://github.com/llvm/llvm-project.git'
-llvm_version='llvmorg-23.1.3'
-llvm_commit='0d261d1ca552c95a8f007e061c787ac7132fbcbc'
+llvm_commit='0d261d1ca552c95a8f007e061c787ac7132fbcbc' # llvmorg-23.1.3
 
 TOOLCHAIN_DIR="$PWD"
 ROOT_DIR="$(cd ../.. && pwd)"
 BUILD_DIR="$ROOT_DIR/target/winxp-toolchain"
 SRC_DIR="$BUILD_DIR/src"
+CACHE_DIR="$ROOT_DIR/.cache/git/winxp-toolchain"
 OBJECTS_DIR="$BUILD_DIR/build"
 RUST_DIR="$SRC_DIR/rust-std"
 MINGW_DIR="$SRC_DIR/mingw-w64"
@@ -51,20 +50,31 @@ outdated() {
     [ ! -e "$target" ] || [ -n "$(find "$@" -newer "$target" -print -quit)" ]
 }
 
-# Clones a tag of a repo to dir (unless present) and verifies its commit, only the given paths
-# are checked out
+# Fetches a commit of a repo once to the cache, when paths are given only those are checked out, and
+# copies it to dir (unless present), where its patches are applied. BRON_OFFLINE=1 only uses the cache.
 clone() {
-    local url="$1" version="$2" commit="$3" dir="$4"
-    shift 4
+    local url="$1" commit="$2" dir="$3" repo="${1##*/}"
+    local cache="$CACHE_DIR/${repo%.git}/$commit"
+    shift 3
     [ -d "$dir" ] && return
-    msg "Cloning $url $version"
+    if [ ! -d "$cache" ]; then
+        [ "${BRON_OFFLINE:-}" != 1 ] || die "$url $commit isn't cached and BRON_OFFLINE=1 is set"
+        msg "Fetching $url $commit"
+        rm -rf "$cache.part"
+        git init -q "$cache.part"
+        git -C "$cache.part" remote add origin "$url"
+        if [ $# -gt 0 ]; then
+            git -C "$cache.part" fetch -q --depth 1 --filter=blob:none origin "$commit"
+            git -C "$cache.part" sparse-checkout set --no-cone "$@"
+        else
+            git -C "$cache.part" fetch -q --depth 1 origin "$commit"
+        fi
+        git -C "$cache.part" -c advice.detachedHead=false checkout -q FETCH_HEAD
+        mv "$cache.part" "$cache"
+    fi
     rm -rf "$dir.part"
-    mkdir -p "$SRC_DIR"
-    # Annotated release tags make git warn that the tag "is not a commit", which it is
-    git -c advice.detachedHead=false clone -q --depth 1 --branch "$version" --filter=blob:none \
-        --sparse "$url" "$dir.part" 2>&1 | grep -v 'is not a commit' >&2 || true
-    git -C "$dir.part" sparse-checkout set --no-cone "$@"
-    [ "$(git -C "$dir.part" rev-parse HEAD)" = "$commit" ] || die "Unexpected commit for $url $version"
+    mkdir -p "$(dirname "$dir")"
+    cp -a "$cache" "$dir.part"
     mv "$dir.part" "$dir"
 }
 
@@ -72,8 +82,10 @@ clone() {
 copy_rust() {
     [ -d "$RUST_DIR" ] && return
     msg "Copying the std sources of Rust $rust_toolchain"
-    rustup -q toolchain install --profile minimal -c rust-src "$rust_toolchain" > /dev/null ||
-        die "Failed to install Rust $rust_toolchain"
+    if ! rustup component list --toolchain "$rust_toolchain" --installed 2>/dev/null | grep -x rust-src >/dev/null; then
+        rustup -q toolchain install --profile minimal -c rust-src "$rust_toolchain" > /dev/null ||
+            die "Failed to install Rust $rust_toolchain"
+    fi
     rm -rf "$RUST_DIR.part"
     mkdir -p "$RUST_DIR.part"
     cp -R "$(rustc "+$rust_toolchain" --print sysroot)/lib/rustlib/src/rust/library" "$RUST_DIR.part/library"
@@ -86,9 +98,9 @@ copy_rust() {
 
 fetch() {
     local pids=() pid failed=0
-    clone "$mingw_url" "$mingw_version" "$mingw_commit" "$MINGW_DIR" /mingw-w64-headers/ /mingw-w64-crt/ &
+    clone "$mingw_url" "$mingw_commit" "$MINGW_DIR" /mingw-w64-headers/ /mingw-w64-crt/ &
     pids+=($!)
-    clone "$llvm_url" "$llvm_version" "$llvm_commit" "$LLVM_DIR" /compiler-rt/lib/builtins/ &
+    clone "$llvm_url" "$llvm_commit" "$LLVM_DIR" /compiler-rt/lib/builtins/ &
     pids+=($!)
     copy_rust &
     pids+=($!)

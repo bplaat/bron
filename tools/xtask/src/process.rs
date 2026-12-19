@@ -4,12 +4,26 @@
  * SPDX-License-Identifier: MIT
  */
 
+use std::env;
 use std::process::{Command, Output, Stdio};
 use std::time::Instant;
 
 use anyhow::{Context, Result, bail};
 
 use crate::Os;
+
+// BRON_OFFLINE=1 builds only from .cache/ and the local Cargo and npm caches
+pub(crate) fn offline() -> bool {
+    env::var_os("BRON_OFFLINE").is_some_and(|value| value == "1")
+}
+
+// Keeps Cargo off the network too, also in the builds that tests and build scripts start
+pub(crate) fn offline_env(command: &mut Command) -> &mut Command {
+    if offline() {
+        command.env("CARGO_NET_OFFLINE", "true");
+    }
+    command
+}
 
 pub(crate) fn run(command: &mut Command) -> Result<()> {
     let label = display_command(command);
@@ -19,7 +33,7 @@ pub(crate) fn run(command: &mut Command) -> Result<()> {
 pub(crate) fn run_named(command: &mut Command, label: &str) -> Result<()> {
     println!("$ {label}");
     let start = Instant::now();
-    let status = command
+    let status = offline_env(command)
         .status()
         .with_context(|| format!("failed to start {label}"))?;
     println!("[{:.1}s] {label}", start.elapsed().as_secs_f64());
@@ -30,7 +44,7 @@ pub(crate) fn run_named(command: &mut Command, label: &str) -> Result<()> {
 }
 
 pub(crate) fn capture(command: &mut Command) -> Result<Output> {
-    let output = command
+    let output = offline_env(command)
         .output()
         .with_context(|| format!("failed to start {}", display_command(command)))?;
     if !output.status.success() {
