@@ -845,6 +845,12 @@ impl Header {
         };
         let wide = transform.filter(|_| self.depth == 16);
         let bpp = (self.channels * self.depth as usize).div_ceil(8);
+        // Interlaced passes expand into a contiguous row first, so expansion always vectorizes.
+        let mut scratch = if passes.len() > 1 {
+            budget.zeroed::<[u8; 4]>(width)?
+        } else {
+            Vec::new()
+        };
         let mut cursor = 0;
         for &(x, y, dx, dy) in passes {
             let w = width.saturating_sub(x).div_ceil(dx);
@@ -869,12 +875,16 @@ impl Header {
                     unfilter(scan, None, bpp, filter)?;
                     scan
                 };
-                let start = (y + row * dy) * width + x;
-                let dest = pixels.as_chunks_mut::<4>().0[start..]
-                    .iter_mut()
-                    .step_by(dx)
-                    .take(w);
-                self.expand(scan, dest, palette, state.transparency, wide)?;
+                let dest = &mut pixels.as_chunks_mut::<4>().0[(y + row * dy) * width + x..];
+                if dx == 1 {
+                    self.expand(scan, &mut dest[..w], palette, state.transparency, wide)?;
+                } else {
+                    let expanded = &mut scratch[..w];
+                    self.expand(scan, expanded, palette, state.transparency, wide)?;
+                    for (pixel, expanded) in dest.iter_mut().step_by(dx).zip(expanded) {
+                        *pixel = *expanded;
+                    }
+                }
                 previous = Some(scan_start);
                 cursor += bytes;
             }
@@ -891,10 +901,10 @@ impl Header {
 
 impl Header {
     // Converts one unfiltered scanline to RGBA8, choosing the sample layout once per row.
-    fn expand<'a>(
+    fn expand(
         &self,
         scan: &[u8],
-        dest: impl Iterator<Item = &'a mut [u8; 4]>,
+        dest: &mut [[u8; 4]],
         palette: &[[u8; 4]],
         transparency: Option<[u16; 3]>,
         transform: Option<&Transform>,
@@ -905,51 +915,64 @@ impl Header {
         };
         match (self.color, self.depth) {
             (ColorType::TruecolorAlpha, 8) => {
-                for (p, s) in dest.zip(scan.as_chunks::<4>().0) {
-                    *p = *s;
-                }
+                dest.copy_from_slice(&scan.as_chunks::<4>().0[..dest.len()])
             }
             (ColorType::TruecolorAlpha, _) => {
-                for (p, s) in dest.zip(scan.as_chunks::<8>().0) {
+                for (p, s) in dest.iter_mut().zip(scan.as_chunks::<8>().0) {
                     let [r, g, b] = color16(array::from_fn(|i| sample16(s, i)));
                     *p = [r, g, b, scale_16_to_8(sample16(s, 3))];
                 }
             }
             (ColorType::Truecolor, 8) => {
                 let key = transparency.map(|t| t.map(|v| v as u8));
-                for (p, s) in dest.zip(scan.as_chunks::<3>().0) {
+                for (p, s) in dest.iter_mut().zip(scan.as_chunks::<3>().0) {
                     *p = [s[0], s[1], s[2], alpha(key == Some(*s))];
                 }
             }
             (ColorType::Truecolor, _) => {
-                for (p, s) in dest.zip(scan.as_chunks::<6>().0) {
+                for (p, s) in dest.iter_mut().zip(scan.as_chunks::<6>().0) {
                     let samples = array::from_fn(|i| sample16(s, i));
                     let [r, g, b] = color16(samples);
                     *p = [r, g, b, alpha(transparency == Some(samples))];
                 }
             }
             (ColorType::GrayscaleAlpha, 8) => {
-                for (p, s) in dest.zip(scan.as_chunks::<2>().0) {
+                for (p, s) in dest.iter_mut().zip(scan.as_chunks::<2>().0) {
                     *p = [s[0], s[0], s[0], s[1]];
                 }
             }
             (ColorType::GrayscaleAlpha, _) => {
-                for (p, s) in dest.zip(scan.as_chunks::<4>().0) {
+                for (p, s) in dest.iter_mut().zip(scan.as_chunks::<4>().0) {
                     let [r, g, b] = color16([sample16(s, 0); 3]);
                     *p = [r, g, b, scale_16_to_8(sample16(s, 1))];
                 }
             }
             (ColorType::Grayscale, 16) => {
-                for (p, s) in dest.zip(scan.as_chunks::<2>().0) {
+                for (p, s) in dest.iter_mut().zip(scan.as_chunks::<2>().0) {
                     let sample = sample16(s, 0);
                     let [r, g, b] = color16([sample; 3]);
                     *p = [r, g, b, alpha(transparency.is_some_and(|t| t[0] == sample))];
                 }
             }
+            (ColorType::Grayscale, 8) => {
+                let key = transparency.map(|t| t[0]);
+                for (p, &s) in dest.iter_mut().zip(scan) {
+                    *p = [s, s, s, alpha(key == Some(u16::from(s)))];
+                }
+            }
+            (ColorType::Indexed, 8) => {
+                // One vectorized range check per row, then plain lookups.
+                if usize::from(scan.iter().copied().max().unwrap_or(0)) >= palette.len() {
+                    return Err(DecodeError::InvalidData);
+                }
+                for (p, &s) in dest.iter_mut().zip(scan) {
+                    *p = palette[usize::from(s)];
+                }
+            }
             (ColorType::Grayscale | ColorType::Indexed, depth) => {
                 let depth = depth as usize;
                 let mask = ((1u16 << depth) - 1) as u8;
-                for (col, p) in dest.enumerate() {
+                for (col, p) in dest.iter_mut().enumerate() {
                     let bit = col * depth;
                     let sample = (scan[bit / 8] >> (8 - depth - bit % 8)) & mask;
                     *p = if self.color == ColorType::Indexed {
