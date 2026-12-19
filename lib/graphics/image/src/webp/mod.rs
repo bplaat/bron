@@ -79,31 +79,44 @@ fn bitmap(data: &[u8], budget: &mut Budget) -> Result<(usize, usize, Vec<Pixel>)
                 *value = p[1];
             }
         }
-        let filter = (flags >> 2) & 3;
-        for y in 0..height {
-            for x in 0..width {
-                let i = y * width + x;
-                let prediction = if filter == 0 {
-                    0
-                } else if y == 0 {
-                    if x == 0 { 0 } else { values[i - 1] }
-                } else if x == 0 {
-                    values[i - width]
-                } else {
-                    match filter {
-                        1 => values[i - 1],
-                        2 => values[i - width],
-                        _ => (i32::from(values[i - 1]) + i32::from(values[i - width])
-                            - i32::from(values[i - width - 1]))
-                        .clamp(0, 255) as u8,
-                    }
-                };
-                values[i] = values[i].wrapping_add(prediction);
-                pixels[i][3] = values[i];
-            }
+        unfilter_alpha(&mut values, width, (flags >> 2) & 3);
+        for (pixel, &alpha) in pixels.iter_mut().zip(&values) {
+            pixel[3] = alpha;
         }
     }
     Ok((width, height, pixels))
+}
+
+// The first row predicts from the left and the first column from above, whatever the
+// filter. Vertical filtering only reads the row above, so it vectorizes.
+fn unfilter_alpha(values: &mut [u8], width: usize, filter: u8) {
+    if filter == 0 {
+        return;
+    }
+    let (first, rest) = values.split_at_mut(width);
+    for x in 1..width {
+        first[x] = first[x].wrapping_add(first[x - 1]);
+    }
+    let mut above: &[u8] = first;
+    for row in rest.chunks_exact_mut(width) {
+        if filter == 2 {
+            for (value, &prediction) in row.iter_mut().zip(above) {
+                *value = value.wrapping_add(prediction);
+            }
+        } else {
+            row[0] = row[0].wrapping_add(above[0]);
+            for x in 1..width {
+                let prediction = if filter == 1 {
+                    row[x - 1]
+                } else {
+                    (i32::from(row[x - 1]) + i32::from(above[x]) - i32::from(above[x - 1]))
+                        .clamp(0, 255) as u8
+                };
+                row[x] = row[x].wrapping_add(prediction);
+            }
+        }
+        above = row;
+    }
 }
 
 pub(super) fn decode(data: &[u8]) -> Result<Image> {
@@ -293,6 +306,33 @@ fn blend(source: Pixel, target: Pixel) -> Pixel {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn alpha_filters_match_per_pixel_prediction() {
+        let (width, height) = (7, 5);
+        let filtered: Vec<u8> = (0..width * height).map(|i| (i * 97 + 13) as u8).collect();
+        for filter in 0..4 {
+            let mut expected = filtered.clone();
+            for y in 0..height {
+                for x in 0..width {
+                    let i = y * width + x;
+                    let prediction = match (filter, x, y) {
+                        (0, _, _) | (_, 0, 0) => 0,
+                        (_, _, 0) => expected[i - 1],
+                        (_, 0, _) | (2, _, _) => expected[i - width],
+                        (1, _, _) => expected[i - 1],
+                        _ => (i32::from(expected[i - 1]) + i32::from(expected[i - width])
+                            - i32::from(expected[i - width - 1]))
+                        .clamp(0, 255) as u8,
+                    };
+                    expected[i] = expected[i].wrapping_add(prediction);
+                }
+            }
+            let mut values = filtered.clone();
+            unfilter_alpha(&mut values, width, filter);
+            assert_eq!(values, expected, "filter={filter}");
+        }
+    }
 
     #[test]
     fn lossy_lossless_and_alpha_match_libwebp() {
