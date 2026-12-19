@@ -1644,15 +1644,20 @@ fn encode_smallest(
 
 // Fully transparent pixels look the same in any color, and uniform ones compress best.
 fn clear_transparent(bitmap: &Bitmap) -> Option<Bitmap> {
-    let hidden = |pixel: &[u8; 4]| pixel[3] == 0 && *pixel != [0; 4];
-    if !bitmap.data.as_chunks::<4>().0.iter().any(hidden) {
+    // Batched checks and an unconditional store let both scans vectorize.
+    let hidden = |pixel: &[u8; 4]| u8::from(pixel[3] == 0 && *pixel != [0; 4]);
+    if bitmap
+        .data
+        .as_chunks::<4>()
+        .0
+        .chunks(256)
+        .all(|block| block.iter().fold(0, |any, pixel| any | hidden(pixel)) == 0)
+    {
         return None;
     }
     let mut data = bitmap.data.clone();
     for pixel in data.as_chunks_mut::<4>().0 {
-        if pixel[3] == 0 {
-            *pixel = [0; 4];
-        }
+        *pixel = if pixel[3] == 0 { [0; 4] } else { *pixel };
     }
     Some(Bitmap { data, ..*bitmap })
 }

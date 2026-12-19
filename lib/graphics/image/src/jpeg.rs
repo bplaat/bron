@@ -1596,7 +1596,7 @@ pub(super) fn encode(
     let width = u16::try_from(bitmap.width).map_err(|_| EncodeError::InvalidDimensions)?;
     let height = u16::try_from(bitmap.height).map_err(|_| EncodeError::InvalidDimensions)?;
     let pixels = bitmap.data.as_chunks::<4>().0;
-    if pixels.iter().any(|pixel| pixel[3] != 255) {
+    if !super::encoder::is_opaque(pixels, 255) {
         return Err(EncodeError::AlphaUnsupported);
     }
     let gray = pixels

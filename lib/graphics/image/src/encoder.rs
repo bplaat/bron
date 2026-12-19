@@ -9,6 +9,16 @@ use core::fmt::{self, Display, Formatter};
 
 use super::{Bitmap, Format, Frame, LoopCount};
 
+// Checks that every alpha has all `bits` set: 255 for fully opaque, 0x80 for at least 128.
+// Reduce alpha in independent batches so LLVM can vectorize the scan while
+// still stopping early on images with transparency.
+#[cfg(any(feature = "bmp", feature = "gif", feature = "jpeg", feature = "tga"))]
+pub(super) fn is_opaque(pixels: &[[u8; 4]], bits: u8) -> bool {
+    pixels
+        .chunks(256)
+        .all(|block| block.iter().fold(bits, |alpha, pixel| alpha & pixel[3]) == bits)
+}
+
 // Open addressing for exact palettes of at most 256 RGBA or RGB colors.
 #[cfg(any(feature = "bmp", feature = "png", feature = "tga"))]
 pub(super) fn palette_slot(lookup: &[u64; 512], key: u32) -> usize {
@@ -251,6 +261,21 @@ pub(super) fn crop_changed(
 ))]
 mod tests {
     use super::*;
+
+    #[cfg(any(feature = "bmp", feature = "gif", feature = "jpeg", feature = "tga"))]
+    #[test]
+    fn opacity_checks_every_alpha_including_the_tail() {
+        let mut pixels = [[0, 1, 2, 255]; 513];
+        assert!(is_opaque(&pixels, 255));
+        for index in [0, 255, 256, 511, 512] {
+            pixels[index][3] = 254;
+            assert!(!is_opaque(&pixels, 255));
+            assert!(is_opaque(&pixels, 0x80));
+            pixels[index][3] = 127;
+            assert!(!is_opaque(&pixels, 0x80));
+            pixels[index][3] = 255;
+        }
+    }
 
     #[cfg(any(
         feature = "bmp",

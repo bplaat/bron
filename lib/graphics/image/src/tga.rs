@@ -190,12 +190,19 @@ pub(super) fn decode(data: &[u8], header: &Header) -> Result<Image> {
             top[y * row_len..(y + 1) * row_len].swap_with_slice(&mut bottom[..row_len]);
         }
     }
+    // Batched alpha reductions vectorize where an early exit per pixel would not.
     let opaque = matches!(attributes, Some(0 | 1))
-        || (attributes.is_none() && !declared_alpha && output.iter().all(|p| p[3] == 0));
-    for pixel in output {
-        if opaque {
+        || (attributes.is_none()
+            && !declared_alpha
+            && output
+                .chunks(256)
+                .all(|block| block.iter().fold(0, |alpha, pixel| alpha | pixel[3]) == 0));
+    if opaque {
+        for pixel in output {
             pixel[3] = 255;
-        } else if attributes == Some(4) && pixel[3] != 0 {
+        }
+    } else if attributes == Some(4) {
+        for pixel in output.iter_mut().filter(|pixel| pixel[3] != 0) {
             let alpha = u32::from(pixel[3]);
             for channel in &mut pixel[..3] {
                 *channel = ((u32::from(*channel) * 255 + alpha / 2) / alpha).min(255) as u8;
@@ -258,8 +265,15 @@ pub(super) fn encode(
         return Err(EncodeError::InvalidDimensions);
     }
     let pixels = bitmap.data.as_chunks::<4>().0;
-    let alpha = force_alpha || pixels.iter().any(|pixel| pixel[3] != 255);
-    let grayscale = compress && !force_alpha && pixels.iter().all(|p| p[0] == p[1] && p[1] == p[2]);
+    let alpha = force_alpha || !super::encoder::is_opaque(pixels, 255);
+    let grayscale = compress
+        && !force_alpha
+        && pixels.chunks(256).all(|block| {
+            block
+                .iter()
+                .fold(0, |diff, p| diff | (p[0] ^ p[1]) | (p[1] ^ p[2]))
+                == 0
+        });
     // Grayscale always beats or ties true color for the same packet boundaries.
     let mut out = if grayscale {
         candidate(

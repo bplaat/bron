@@ -515,7 +515,7 @@ fn encode_frames(
     let opaque: Vec<_> = (0..frames.len())
         .map(|index| {
             let pixels = frames.get(index).bitmap.data.as_chunks::<4>().0;
-            index == 0 || pixels.iter().all(|pixel| pixel[3] >= 128)
+            index == 0 || super::encoder::is_opaque(pixels, 0x80)
         })
         .collect();
     let compress = compression != Compression::None;
@@ -588,7 +588,7 @@ fn gif_palette(
     compression: Compression,
 ) -> (Vec<[u8; 3]>, Vec<Vec<u8>>, Option<u8>) {
     let pixels = &bitmap.data;
-    let transparent = pixels.as_chunks::<4>().0.iter().any(|pixel| pixel[3] < 128);
+    let transparent = !super::encoder::is_opaque(pixels.as_chunks::<4>().0, 0x80);
     let mut colors = Vec::<[u8; 3]>::with_capacity(256);
     let mut lookup = [0u64; 512];
     let mut indices = Vec::with_capacity(pixels.len() / 4);

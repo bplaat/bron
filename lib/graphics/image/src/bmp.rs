@@ -650,7 +650,7 @@ pub(super) fn encode(
 ) -> core::result::Result<Vec<u8>, EncodeError> {
     let width = i32::try_from(bitmap.width).map_err(|_| EncodeError::InvalidDimensions)?;
     let height = i32::try_from(bitmap.height).map_err(|_| EncodeError::InvalidDimensions)?;
-    let opaque = bitmap.data.as_chunks::<4>().0.iter().all(|p| p[3] == 255);
+    let opaque = super::encoder::is_opaque(bitmap.data.as_chunks::<4>().0, 255);
     let mut indexed = None;
     // Palettes and RLE are compression, so no compression writes 24 or 32-bit pixels
     if opaque && compression != Compression::None {
