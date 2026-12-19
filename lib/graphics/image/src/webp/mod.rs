@@ -241,15 +241,14 @@ pub(super) fn decode(data: &[u8]) -> Result<Image> {
         if (fw, fh) != (w, h) {
             return Err(DecodeError::InvalidData);
         }
-        for row in 0..h {
-            for column in 0..w {
-                let p = &mut canvas[(y + row) * width + x + column];
-                let source = frame[row * w + column];
-                *p = if header[15] & 2 != 0 {
-                    source
-                } else {
-                    blend(source, *p)
-                };
+        for (row, source) in frame.chunks_exact(w).enumerate() {
+            let dest = &mut canvas[(y + row) * width + x..][..w];
+            if header[15] & 2 != 0 {
+                dest.copy_from_slice(source);
+            } else {
+                for (p, &source) in dest.iter_mut().zip(source) {
+                    *p = blend(source, *p);
+                }
             }
         }
         let mut output = budget.zeroed::<u8>(len)?;
