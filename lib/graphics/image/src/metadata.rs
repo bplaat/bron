@@ -1198,32 +1198,39 @@ pub(super) fn orient(
             3 => pixel_chunks.reverse(),
             4 => {
                 for y in 0..row_height / 2 {
-                    for x in 0..row_width {
-                        pixel_chunks.swap(y * row_width + x, (row_height - 1 - y) * row_width + x);
-                    }
+                    let (top, bottom) = pixel_chunks.split_at_mut((row_height - 1 - y) * row_width);
+                    top[y * row_width..][..row_width].swap_with_slice(&mut bottom[..row_width]);
                 }
             }
             _ => unreachable!(),
         }
         return Ok((width, height, pixels));
     }
-    let (w, h) = (height, width);
+    // Each output row is a source column, read top to bottom or bottom to top.
     let mut output = budget.zeroed(pixels.len())?;
-    for y in 0..height {
-        for x in 0..width {
-            let (dx, dy) = match orientation {
-                5 => (y, x),
-                6 => (height - 1 - y, x),
-                7 => (height - 1 - y, width - 1 - x),
-                8 => (y, width - 1 - x),
-                _ => unreachable!("orientation was checked"),
-            };
-            let src = (y as usize * width as usize + x as usize) * 4;
-            let dst = (dy as usize * w as usize + dx as usize) * 4;
-            output[dst..dst + 4].copy_from_slice(&pixels[src..src + 4]);
+    let source = pixels.as_chunks::<4>().0;
+    let rows = output
+        .as_chunks_mut::<4>()
+        .0
+        .chunks_exact_mut(height as usize);
+    for (y, row) in rows.enumerate() {
+        let x = match orientation {
+            5 | 6 => y,
+            7 | 8 => width as usize - 1 - y,
+            _ => unreachable!("orientation was checked"),
+        };
+        let column = source[x..].iter().step_by(width as usize);
+        if matches!(orientation, 5 | 8) {
+            for (pixel, source) in row.iter_mut().zip(column) {
+                *pixel = *source;
+            }
+        } else {
+            for (pixel, source) in row.iter_mut().rev().zip(column) {
+                *pixel = *source;
+            }
         }
     }
-    Ok((w, h, output))
+    Ok((height, width, output))
 }
 
 // MARK: Tests
