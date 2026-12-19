@@ -168,6 +168,7 @@ overflow-checks = true
 # Profile release
 [profile.release]
 opt-level = "z"
+codegen-units = 1
 strip = true
 panic = "abort"
 overflow-checks = false
