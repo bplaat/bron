@@ -316,7 +316,7 @@ impl PngState {
                     .as_chunks_mut::<4>()
                     .0
                     .iter_mut()
-                    .zip(source.as_chunks::<4>().0.iter())
+                    .zip(source.as_chunks::<4>().0)
                 {
                     over(dest, source);
                 }
@@ -758,19 +758,23 @@ fn chunk_crc(kind: &[u8], data: &[u8]) -> u32 {
     digest.finalize()
 }
 
-fn over(d: &mut [u8], s: &[u8]) {
+// SIMD has no integer division, but an f64 division of these integers below 2^53 is exact
+// enough: a true quotient that is not whole lies at least 1/alpha from the next integer.
+// A zero alpha zeroes every numerator, so the divisor of one clears the pixel.
+fn over(d: &mut [u8; 4], s: &[u8; 4]) {
     let sa = u32::from(s[3]);
     let da = u32::from(d[3]) * (255 - sa);
     let alpha = sa * 255 + da;
-    if alpha == 0 {
-        d.fill(0);
-        return;
-    }
-    for channel in 0..3 {
-        d[channel] = ((u32::from(s[channel]) * sa * 255 + u32::from(d[channel]) * da + alpha / 2)
-            / alpha) as u8;
-    }
-    d[3] = ((alpha + 127) / 255) as u8;
+    let divisor = f64::from(alpha.max(1));
+    let channel = |k: usize| {
+        (f64::from(u32::from(s[k]) * sa * 255 + u32::from(d[k]) * da + alpha / 2) / divisor) as u8
+    };
+    *d = [
+        channel(0),
+        channel(1),
+        channel(2),
+        ((alpha + 127) / 255) as u8,
+    ];
 }
 
 const ADAM7: [(usize, usize, usize, usize); 7] = [
