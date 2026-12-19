@@ -293,48 +293,58 @@ fn encode(format: Format, pixels: &[u8], width: usize, height: usize) -> Vec<u8>
         &padded
     };
     match format {
-        Format::Rgb5a3 => encode_rgb5a3(pixels, padded_width, padded_height),
-        Format::Rgba8 => encode_rgba8(pixels, padded_width, padded_height),
+        Format::Rgb5a3 => encode_rgb5a3(pixels, padded_width),
+        Format::Rgba8 => encode_rgba8(pixels, padded_width),
         Format::Cmpr => encode_cmpr(pixels, padded_width, padded_height),
     }
 }
 
-/// RGB5A3 stores 4x4 tiles of big endian 16-bit pixels, the top bit selects the opaque mode.
-fn encode_rgb5a3(pixels: &[u8], width: usize, height: usize) -> Vec<u8> {
-    let mut data = Vec::with_capacity(width * height * 2);
-    for tile_y in (0..height).step_by(4) {
-        for tile_x in (0..width).step_by(4) {
-            for y in tile_y..tile_y + 4 {
-                for x in tile_x..tile_x + 4 {
-                    let [r, g, b, a] =
-                        [0, 1, 2, 3].map(|c| u16::from(pixels[(y * width + x) * 4 + c]));
-                    let value = if a >> 5 == 7 {
-                        0x8000 | (r >> 3) << 10 | (g >> 3) << 5 | b >> 3
-                    } else {
-                        (a >> 5) << 12 | (r >> 4) << 8 | (g >> 4) << 4 | b >> 4
-                    };
-                    data.extend(value.to_be_bytes());
+// Gather four contiguous runs of four pixels in GX tile order.
+fn tiles(pixels: &[u8], width: usize) -> impl Iterator<Item = [[u8; 4]; 16]> {
+    pixels
+        .as_chunks::<4>()
+        .0
+        .chunks_exact(width * 4)
+        .flat_map(move |strip| {
+            (0..width).step_by(4).map(move |x| {
+                let mut tile = [[0; 4]; 16];
+                for (dest, row) in tile
+                    .as_chunks_mut::<4>()
+                    .0
+                    .iter_mut()
+                    .zip(strip.chunks_exact(width))
+                {
+                    dest.copy_from_slice(&row[x..x + 4]);
                 }
-            }
-        }
+                tile
+            })
+        })
+}
+
+/// RGB5A3 stores 4x4 tiles of big endian 16-bit pixels, the top bit selects the opaque mode.
+fn encode_rgb5a3(pixels: &[u8], width: usize) -> Vec<u8> {
+    let mut data = Vec::with_capacity(pixels.len() / 2);
+    for tile in tiles(pixels, width) {
+        let words = tile.map(|pixel| {
+            let [r, g, b, a] = pixel.map(u16::from);
+            let value = if a >> 5 == 7 {
+                0x8000 | (r >> 3) << 10 | (g >> 3) << 5 | b >> 3
+            } else {
+                (a >> 5) << 12 | (r >> 4) << 8 | (g >> 4) << 4 | b >> 4
+            };
+            value.to_be_bytes()
+        });
+        data.extend_from_slice(words.as_flattened());
     }
     data
 }
 
 /// RGBA8 stores 4x4 tiles as 16 alpha red pairs and then 16 green blue pairs.
-fn encode_rgba8(pixels: &[u8], width: usize, height: usize) -> Vec<u8> {
-    let mut data = Vec::with_capacity(width * height * 4);
-    for tile_y in (0..height).step_by(4) {
-        for tile_x in (0..width).step_by(4) {
-            for channels in [[3, 0], [1, 2]] {
-                for y in tile_y..tile_y + 4 {
-                    for x in tile_x..tile_x + 4 {
-                        let pixel = &pixels[(y * width + x) * 4..];
-                        data.extend(channels.map(|channel| pixel[channel]));
-                    }
-                }
-            }
-        }
+fn encode_rgba8(pixels: &[u8], width: usize) -> Vec<u8> {
+    let mut data = Vec::with_capacity(pixels.len());
+    for tile in tiles(pixels, width) {
+        data.extend_from_slice(tile.map(|[r, _, _, a]| [a, r]).as_flattened());
+        data.extend_from_slice(tile.map(|[_, g, b, _]| [g, b]).as_flattened());
     }
     data
 }
@@ -475,10 +485,33 @@ mod tests {
         let mut pixels = [0; 16 * 4];
         pixels[..4].copy_from_slice(&[255, 128, 8, 255]);
         pixels[4..8].copy_from_slice(&[255, 128, 16, 100]);
-        let data = encode_rgb5a3(&pixels, 4, 4);
+        pixels[8..12].copy_from_slice(&[0, 0, 0, 223]);
+        pixels[12..16].copy_from_slice(&[0, 0, 0, 224]);
+        let data = encode_rgb5a3(&pixels, 4);
         assert_eq!(data.len(), 32);
         assert_eq!(&data[..4], &[0xfe, 0x01, 0x3f, 0x81]);
-        assert_eq!(&data[4..6], &[0, 0]);
+        assert_eq!(&data[4..8], &[0x60, 0, 0x80, 0]);
+    }
+
+    #[test]
+    fn rgba8_tiles_repeat_edge_pixels_in_both_planes() {
+        let pixels: Vec<_> = (0..30u8)
+            .flat_map(|i| [i, i + 30, i + 60, i + 90])
+            .collect();
+        let data = encode(Format::Rgba8, &pixels, 6, 5);
+        assert_eq!(data.len(), 4 * 64);
+        for (tile, (x, y)) in data
+            .as_chunks::<64>()
+            .0
+            .iter()
+            .zip([(0, 0), (4, 0), (0, 4), (4, 4)])
+        {
+            for i in 0..16 {
+                let index = ((y + i / 4).min(4) * 6 + (x + i % 4).min(5)) as u8;
+                assert_eq!(&tile[i * 2..][..2], &[index + 90, index]);
+                assert_eq!(&tile[32 + i * 2..][..2], &[index + 30, index + 60]);
+            }
+        }
     }
 
     #[test]
