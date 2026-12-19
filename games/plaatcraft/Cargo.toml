@@ -35,6 +35,7 @@ bench = []
 [dependencies]
 deflate = { path = "../../lib/data/deflate" }
 libsqlite3-sys = "0.39"
+plaatcraft-engine = { path = "../plaatcraft-engine" }
 postcard = { version = "1.2", default-features = false, features = ["alloc"] }
 serde = { version = "1.0", default-features = false, features = ["alloc", "derive"] }
 sfxr = { version = "0.1.4", default-features = false }
@@ -68,10 +69,5 @@ gxtexconv = { path = "../../tools/wii-toolchain/crates/gxtexconv" }
 image = { path = "../../lib/graphics/image", default-features = false, features = ["png"] }
 
 [dev-dependencies]
-criterion = "0.8"
 image = { path = "../../lib/graphics/image", default-features = false, features = ["png"] }
 tempfile = "3.27"
-
-[[bench]]
-name = "world"
-harness = false

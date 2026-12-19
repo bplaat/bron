@@ -9,7 +9,7 @@
 use std::hint::black_box;
 
 use criterion::{Criterion, Throughput, criterion_group, criterion_main};
-use plaatcraft::world::{ChunkData, WORLD_SEED};
+use plaatcraft_engine::world::{ChunkData, WORLD_SEED};
 
 fn world(c: &mut Criterion) {
     let mut group = c.benchmark_group("world_chunk");

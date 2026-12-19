@@ -699,8 +699,8 @@ fn roll_in_halves(value: u64, divisor: u32) -> u32 {
     (middle << 16 | value as u32 & 0xffff) % divisor
 }
 
-#[cfg(test)]
-pub(crate) fn ground_height(x: i64, z: i64) -> f64 {
+/// The terrain height of a block column in the default world.
+pub fn ground_height(x: i64, z: i64) -> f64 {
     f64::from(terrain_column(WORLD_SEED, x, z).height)
 }
 

@@ -1222,7 +1222,6 @@ dependencies = [
  "bwebgpu-shader-build",
  "bwindow",
  "cargo-bundle-assets",
- "criterion",
  "deflate",
  "directories",
  "getrandom 0.4.4+patch",
@@ -1231,12 +1230,22 @@ dependencies = [
  "image",
  "libogc-sys",
  "libsqlite3-sys",
+ "plaatcraft-engine",
  "postcard",
  "preferences",
  "serde",
  "sfxr",
  "tempfile",
  "wut-sys",
+]
+
+[[package]]
+name = "plaatcraft-engine"
+version = "0.1.0"
+dependencies = [
+ "criterion",
+ "deflate",
+ "serde",
 ]
 
 [[package]]

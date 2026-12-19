@@ -1,0 +1,21 @@
+[package]
+name = "plaatcraft-engine"
+version = "0.1.0"
+authors.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+deflate = { path = "../../lib/data/deflate" }
+serde = { version = "1.0", default-features = false, features = ["alloc", "derive"] }
+
+[dev-dependencies]
+criterion = "0.8"
+
+[[bench]]
+name = "world"
+harness = false
