@@ -29,7 +29,7 @@ pub mod __private {
 /// Read a declared asset from the package's resource collection.
 #[doc(hidden)]
 pub fn read(collection: &str, name: &str, metadata: &[u8]) -> io::Result<EmbeddedFile> {
-    // Keep the inline metadata reachable through release LTO and linker dead stripping.
+    // Keep the inline metadata reachable through linker dead stripping.
     std::hint::black_box(metadata);
     let relative = format!("{collection}/{name}");
     #[cfg(target_os = "android")]
