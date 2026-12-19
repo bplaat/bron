@@ -11,6 +11,7 @@ use std::array;
 use serde::{Deserialize, Serialize};
 
 use crate::biome::{Biome, Column, Terrain, smooth};
+use crate::lighting::highest_block;
 
 /// The width and depth of a chunk in blocks.
 pub const CHUNK_SIZE: usize = 16;
@@ -881,7 +882,7 @@ impl ChunkData {
                 .as_chunks::<HEIGHT>()
                 .0
                 .iter()
-                .any(|column| column[max_height..].iter().any(|&b| b != 0))
+                .any(|column| highest_block(column).is_some_and(|y| y >= max_height))
         {
             return Err("Invalid chunk height or plants".into());
         }
@@ -1006,10 +1007,7 @@ impl ChunkData {
             .iter_mut()
             .zip(self.blocks.as_chunks::<HEIGHT>().0)
         {
-            *height = column
-                .iter()
-                .rposition(|&b| b != 0)
-                .map_or(1, |y| y as u8 + 1);
+            *height = highest_block(column).map_or(1, |y| y as u8 + 1);
         }
         let plants = self.plants.iter().map(|plant| usize::from(plant[1]) + 1);
         self.max_height = self

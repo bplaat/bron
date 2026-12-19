@@ -8,6 +8,18 @@ use std::collections::VecDeque;
 
 pub(crate) const MAX_LIGHT: u8 = 15;
 
+/// The index of the highest non-air block in a column. Most of a column is air above the
+/// ground, so it skips 16 empty blocks at a time with a compare that vectorizes.
+pub(crate) fn highest_block(column: &[u8]) -> Option<usize> {
+    let (chunks, tail) = column.as_chunks::<16>();
+    if let Some(y) = tail.iter().rposition(|&block| block != 0) {
+        return Some(chunks.len() * 16 + y);
+    }
+    let chunk = chunks.iter().rposition(|chunk| *chunk != [0; 16])?;
+    let y = chunks[chunk].iter().rposition(|&block| block != 0)?;
+    Some(chunk * 16 + y)
+}
+
 // Low nibble: skylight. High nibble: block light. Only direct skylight travels
 // downward without loss through air; all flood-filled light loses at least one level.
 // The sizes are constants, so the neighbor math is shifts and multiplies instead of the
@@ -33,10 +45,7 @@ pub(crate) fn bake<const WIDTH: usize, const HEIGHT: usize>(
         .zip(blocks.as_chunks::<HEIGHT>().0)
         .enumerate()
     {
-        let top = blocks
-            .iter()
-            .rposition(|&block| block != 0)
-            .map_or(0, |y| y + 1);
+        let top = highest_block(blocks).map_or(0, |y| y + 1);
         light[top..].fill(MAX_LIGHT);
         let mut sky = MAX_LIGHT;
         let mut y = top;
