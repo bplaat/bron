@@ -2395,28 +2395,32 @@ pub(crate) fn new_platform(width: u32, height: u32) -> Option<PlatformOffscreenC
 /// Convert straight-alpha sRGB RGBA8 pixels to the premultiplied BGRA8 pixels of a
 /// `CanvasImage`, in one allocation.
 pub fn premultiplied_bgra(rgba: &[u8]) -> Arc<[u8]> {
-    encode_bgra(rgba, PixelFormat::Rgba, |channel| channel)
+    let mut pixels: Arc<[u8]> = std::iter::repeat_n(0, rgba.len()).collect();
+    let unique = Arc::get_mut(&mut pixels).expect("new pixels are unique");
+    convert_pixels(
+        rgba,
+        unique,
+        PixelFormat::Rgba,
+        PixelFormat::PremultipliedBgra,
+    );
+    pixels
 }
 
-/// Encode the straight color channels of pixels in a format as premultiplied BGRA8, in one pass
-/// and allocation.
+/// Encode the straight color channels of pixels in a format as premultiplied BGRA8. The alpha
+/// conversions vectorize in their own passes, only the encoding looks up channel by channel.
 pub(crate) fn encode_bgra(
     pixels: &[u8],
     format: PixelFormat,
     encode: impl Fn(u8) -> u8,
 ) -> Arc<[u8]> {
-    let mut pixels = Arc::<[u8]>::from(pixels);
-    let unique = Arc::get_mut(&mut pixels).expect("new pixels are unique");
-    for pixel in unique.as_chunks_mut::<4>().0 {
-        let [red, green, blue, alpha] = convert_pixel(*pixel, format, PixelFormat::Rgba);
-        let [red, green, blue] = [red, green, blue].map(&encode);
-        *pixel = convert_pixel(
-            [red, green, blue, alpha],
-            PixelFormat::Rgba,
-            PixelFormat::PremultipliedBgra,
-        );
+    let mut straight = vec![0; pixels.len()];
+    convert_pixels(pixels, &mut straight, format, PixelFormat::Rgba);
+    for pixel in straight.as_chunks_mut::<4>().0 {
+        for channel in &mut pixel[..3] {
+            *channel = encode(*channel);
+        }
     }
-    pixels
+    premultiplied_bgra(&straight)
 }
 
 /// A native drawing context owned by the caller, like the one of a native view drawing itself.
@@ -2503,33 +2507,36 @@ impl ConvertedPixels {
         }
         if self.format != Some(format) {
             self.pixels.resize(storage.len(), 0);
-            for (pixel, output) in storage
-                .as_chunks::<4>()
-                .0
-                .iter()
-                .zip(self.pixels.as_chunks_mut::<4>().0)
-            {
-                *output = convert_pixel(*pixel, native, format);
-            }
+            convert_pixels(storage, &mut self.pixels, native, format);
             self.format = Some(format);
         }
         &self.pixels
     }
 }
 
-fn convert_pixel(pixel: [u8; 4], from: PixelFormat, to: PixelFormat) -> [u8; 4] {
-    let [red, green, blue, alpha] = match (from, pixel) {
-        (PixelFormat::PremultipliedBgra, [blue, green, red, alpha]) => [red, green, blue, alpha],
-        (_, rgba) => rgba,
-    };
-    let [red, green, blue] = match (from.is_premultiplied(), to.is_premultiplied()) {
-        (true, false) => [red, green, blue].map(|value| unpremultiply(value, alpha)),
-        (false, true) => [red, green, blue].map(|value| premultiply(value, alpha)),
-        _ => [red, green, blue],
-    };
-    match to {
-        PixelFormat::PremultipliedBgra => [blue, green, red, alpha],
-        _ => [red, green, blue, alpha],
+// Converts pixels between formats with the choices made once, so every loop vectorizes.
+fn convert_pixels(input: &[u8], output: &mut [u8], from: PixelFormat, to: PixelFormat) {
+    let swap = (from == PixelFormat::PremultipliedBgra) != (to == PixelFormat::PremultipliedBgra);
+    match (from.is_premultiplied(), to.is_premultiplied()) {
+        (true, false) => convert_each(input, output, swap, unpremultiply),
+        (false, true) => convert_each(input, output, swap, premultiply),
+        _ => convert_each(input, output, swap, |component, _| component),
+    }
+}
+
+// Writing to a separate output vectorizes where swapping channels in place does not.
+fn convert_each(input: &[u8], output: &mut [u8], swap: bool, channel: impl Fn(u8, u8) -> u8) {
+    let input = input.as_chunks::<4>().0;
+    for (output, &[first, second, third, alpha]) in
+        output.as_chunks_mut::<4>().0.iter_mut().zip(input)
+    {
+        let [first, third] = if swap { [third, first] } else { [first, third] };
+        *output = [
+            channel(first, alpha),
+            channel(second, alpha),
+            channel(third, alpha),
+            alpha,
+        ];
     }
 }
 
@@ -2537,12 +2544,11 @@ fn premultiply(component: u8, alpha: u8) -> u8 {
     ((u16::from(component) * u16::from(alpha) + 127) / 255) as u8
 }
 
+// SIMD has no integer division, but these numerators stay below 2^17, so an f32 division
+// truncates like an integer one. A zero alpha zeroes the numerator, and the cast saturates.
 fn unpremultiply(component: u8, alpha: u8) -> u8 {
-    if alpha == 0 {
-        0
-    } else {
-        ((u16::from(component) * 255 + u16::from(alpha) / 2) / u16::from(alpha)).min(255) as u8
-    }
+    let numerator = u16::from(component) * 255 * u16::from(alpha.min(1)) + u16::from(alpha / 2);
+    (f32::from(numerator) / f32::from(alpha.max(1))) as u8
 }
 
 fn finite(values: &[f32]) -> bool {
