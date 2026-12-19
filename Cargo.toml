@@ -104,22 +104,55 @@ winresource = { path = "lib/build/winresource" }
 zip = { path = "lib/data/zip" }
 
 # Profile dev
+[profile.dev.package.base64]
+opt-level = 3
+
+[profile.dev.package.baudio]
+opt-level = 3
+
+[profile.dev.package.bc1-texture]
+opt-level = 3
+
+[profile.dev.package.bcanvas]
+opt-level = 3
+
+[profile.dev.package.crc]
+opt-level = 3
+
 [profile.dev.package.deflate]
 opt-level = 3
 
-[profile.dev.package.digest]
+[profile.dev.package.gtxconv]
 opt-level = 3
 
-[profile.dev.package.hmac]
+[profile.dev.package.gxtexconv]
 opt-level = 3
 
 [profile.dev.package.image]
 opt-level = 3
 
+[profile.dev.package.imageview-core]
+opt-level = 3
+
 [profile.dev.package.pbkdf2]
 opt-level = 3
 
+[profile.dev.package.plaatcraft-engine]
+opt-level = 3
+
+[profile.dev.package.reversi-engine]
+opt-level = 3
+
+[profile.dev.package.sfxr]
+opt-level = 3
+
+[profile.dev.package.sha1]
+opt-level = 3
+
 [profile.dev.package.sha2]
+opt-level = 3
+
+[profile.dev.package.small-websocket]
 opt-level = 3
 
 # Profile fuzz
