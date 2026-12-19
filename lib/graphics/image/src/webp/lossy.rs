@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: MIT
  */
 
+use alloc::vec;
 use alloc::vec::Vec;
 
 use super::super::{Budget, DecodeError, Result, pixel_len};
@@ -650,26 +651,45 @@ pub(super) fn decode(data: &[u8], budget: &mut Budget) -> Result<(usize, usize, 
             }
         }
     }
+    // Fancy upsampling weighs the nearest chroma samples 9:3:3:1. It is linear, so each row
+    // blends its two chroma rows vertically and then horizontally, in loops that vectorize.
     let mut output = budget.zeroed::<[u8; 4]>(width * height)?;
-    for y in 0..height {
-        for x in 0..width {
-            let sample = |plane: &Plane| {
-                let ix = x.div_ceil(2);
-                let iy = y.div_ceil(2);
-                let (xa, xb) = if x == 0 { (0, 0) } else { (ix - 1, ix) };
-                let (ya, yb) = if y == 0 { (0, 0) } else { (iy - 1, iy) };
-                let wx = if x & 1 == 0 { 3 } else { 1 };
-                let wy = if y & 1 == 0 { 3 } else { 1 };
-                let a = plane.get(xa as isize, ya as isize) * (4 - wx)
-                    + plane.get(xb as isize, ya as isize) * wx;
-                let b = plane.get(xa as isize, yb as isize) * (4 - wx)
-                    + plane.get(xb as isize, yb as isize) * wx;
-                ((a * (4 - wy) + b * wy + 8) >> 4) - 128
-            };
-            let yy = (planes[0].get(x as isize, y as isize) - 16) * 19077;
-            let u = sample(&planes[1]);
-            let v = sample(&planes[2]);
-            output[y * width + x] = [
+    let (chroma_width, chroma_height) = (planes[1].width, planes[1].height);
+    let mut columns = [(); 2].map(|()| vec![0; chroma_width + 1]);
+    let mut upsampled = [(); 2].map(|()| vec![0; chroma_width * 2 + 1]);
+    for (y, row) in output.chunks_exact_mut(width).enumerate() {
+        let (above, below) = (
+            (y.div_ceil(2)).saturating_sub(1),
+            y.div_ceil(2).min(chroma_height - 1),
+        );
+        let weight = if y & 1 == 0 { 3 } else { 1 };
+        for ((plane, column), upsampled) in planes[1..].iter().zip(&mut columns).zip(&mut upsampled)
+        {
+            let above = &plane.pixels[above * chroma_width..][..chroma_width];
+            let below = &plane.pixels[below * chroma_width..][..chroma_width];
+            for (sum, (&a, &b)) in column.iter_mut().zip(above.iter().zip(below)) {
+                *sum = i32::from(a) * (4 - weight) + i32::from(b) * weight;
+            }
+            // Repeat the last column for the right edge.
+            column[chroma_width] = column[chroma_width - 1];
+            upsampled[0] = column[0] * 4;
+            for (pair, sums) in upsampled[1..]
+                .as_chunks_mut::<2>()
+                .0
+                .iter_mut()
+                .zip(column.windows(2))
+            {
+                *pair = [sums[0] * 3 + sums[1], sums[0] + sums[1] * 3];
+            }
+        }
+        let luma = &planes[0].pixels[y * planes[0].width..][..width];
+        for (pixel, ((&luma, &u), &v)) in row
+            .iter_mut()
+            .zip(luma.iter().zip(&upsampled[0]).zip(&upsampled[1]))
+        {
+            let yy = (i32::from(luma) - 16) * 19077;
+            let (u, v) = (((u + 8) >> 4) - 128, ((v + 8) >> 4) - 128);
+            *pixel = [
                 ((yy + 26149 * v + 8192) >> 14).clamp(0, 255) as u8,
                 ((yy - 6419 * u - 13320 * v + 8192) >> 14).clamp(0, 255) as u8,
                 ((yy + 33050 * u + 8192) >> 14).clamp(0, 255) as u8,
