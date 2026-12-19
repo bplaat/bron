@@ -98,8 +98,29 @@ for a single expression.
 
 ## Checking the scripting baseline
 
-`cargo test -p js` runs the host integration, execution limits and regression
-tests.
+`cargo xtask check-rust` clones the Test262 revision pinned in
+[xtask](../../../tools/xtask/src/test262.rs) into `target/test262/`. This
+requires internet access and Git with `git clone --revision` support.
+Once the checkout exists, `cargo test -p js` runs the full suite, including the
+6,132 selected Test262 scripts, host integration, execution limits and
+regression tests.
+
+The [runner](tests/test262.rs) evaluates each script in a fresh context with
+the upstream assertion helpers. It runs non-strict scripts only, including
+537 cases that must fail to parse. Every selected case must pass.
+
+Cases come from the directories of supported syntax and builtins. A case is
+left out when its metadata requires strict mode, modules, async code, an
+unsupported feature or a harness file other than `compareArray.js`. Cases that
+depend on a documented difference are also left out, such as property
+descriptors, regular expressions, symbols, `eval`, primitive wrapper objects,
+array methods on array-like objects, private name brand checks and early
+errors for private names and class field initializers.
+
+The runner reads the scripts and harness directly from the checkout. To extend
+coverage, check the script's harness requirements, add its path relative to the
+upstream `test/` directory to the sorted [case list](tests/data/test262-cases.txt)
+and update the counts in the runner.
 
 ### Optional stress and comparison tests
 
