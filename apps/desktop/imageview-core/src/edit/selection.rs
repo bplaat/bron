@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: MIT
  */
 
+use super::filter::for_rows;
 use super::picture::Picture;
 
 /// The outline of a selection.
@@ -76,37 +77,35 @@ impl Selection {
     /// Mixes an edited picture into the original inside the selection.
     pub fn blend(&self, original: &Picture, edited: &Picture, feather: f64) -> Picture {
         let mut pixels = original.pixels.clone();
-        let width = original.width as usize;
-        for (index, (pixel, edited)) in pixels
-            .as_chunks_mut::<4>()
-            .0
-            .iter_mut()
-            .zip(edited.pixels.as_chunks::<4>().0)
-            .enumerate()
-        {
-            let (x, y) = ((index % width) as f64 + 0.5, (index / width) as f64 + 0.5);
-            let coverage = self.coverage(x, y, feather);
-            if coverage == 0.0 {
-                continue;
+        let row = original.width as usize * 4;
+        // Rows give each pixel its position without a division, and fan out over the workers.
+        for_rows(&mut pixels, row, |y, line| {
+            let edited = edited.pixels[y * row..][..row].as_chunks::<4>().0;
+            let pixels = line.as_chunks_mut::<4>().0.iter_mut().zip(edited);
+            for (x, (pixel, edited)) in pixels.enumerate() {
+                let coverage = self.coverage(x as f64 + 0.5, y as f64 + 0.5, feather);
+                if coverage == 0.0 {
+                    continue;
+                }
+                if coverage == 1.0 {
+                    *pixel = *edited;
+                    continue;
+                }
+                // At a soft edge, weight the linear colors by both coverage and opacity.
+                let original_weight = f32::from(pixel[3]) * (1.0 - coverage);
+                let edited_weight = f32::from(edited[3]) * coverage;
+                let alpha = original_weight + edited_weight;
+                if alpha == 0.0 {
+                    continue;
+                }
+                for (value, &edit) in pixel[..3].iter_mut().zip(edited) {
+                    let mixed = image::srgb_to_linear(*value) * original_weight
+                        + image::srgb_to_linear(edit) * edited_weight;
+                    *value = image::linear_to_srgb(mixed / alpha);
+                }
+                pixel[3] = alpha.round() as u8;
             }
-            if coverage == 1.0 {
-                *pixel = *edited;
-                continue;
-            }
-            // At a soft edge, weight the linear colors by both coverage and opacity.
-            let original_weight = f32::from(pixel[3]) * (1.0 - coverage);
-            let edited_weight = f32::from(edited[3]) * coverage;
-            let alpha = original_weight + edited_weight;
-            if alpha == 0.0 {
-                continue;
-            }
-            for (value, &edit) in pixel[..3].iter_mut().zip(edited) {
-                let mixed = image::srgb_to_linear(*value) * original_weight
-                    + image::srgb_to_linear(edit) * edited_weight;
-                *value = image::linear_to_srgb(mixed / alpha);
-            }
-            pixel[3] = alpha.round() as u8;
-        }
+        });
         Picture::new(original.width, original.height, pixels)
     }
 
@@ -135,11 +134,13 @@ impl Selection {
             (x, y, width, height)
         };
         let mut cut = picture.crop(x, y, width, height);
-        for (index, pixel) in cut.pixels.as_chunks_mut::<4>().0.iter_mut().enumerate() {
-            let column = (index % width as usize) as f64 + f64::from(x) + 0.5;
-            let row = (index / width as usize) as f64 + f64::from(y) + 0.5;
-            pixel[3] = (f32::from(pixel[3]) * self.coverage(column, row, 0.0)).round() as u8;
-        }
+        for_rows(&mut cut.pixels, width as usize * 4, |row, line| {
+            let row = (row as u32 + y) as f64 + 0.5;
+            for (column, pixel) in line.as_chunks_mut::<4>().0.iter_mut().enumerate() {
+                let column = (column as u32 + x) as f64 + 0.5;
+                pixel[3] = (f32::from(pixel[3]) * self.coverage(column, row, 0.0)).round() as u8;
+            }
+        });
         cut
     }
 }
