@@ -148,6 +148,9 @@ opt-level = 3
 [profile.release.package.bc1-texture]
 opt-level = 3
 
+[profile.release.package.bcanvas]
+opt-level = 3
+
 [profile.release.package.crc]
 opt-level = 3
 
@@ -182,4 +185,7 @@ opt-level = 3
 opt-level = 3
 
 [profile.release.package.sha2]
+opt-level = 3
+
+[profile.release.package.small-websocket]
 opt-level = 3
