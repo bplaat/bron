@@ -448,8 +448,28 @@ pub(super) fn decode(data: &[u8]) -> Result<Image> {
                     } else {
                         (row, little)
                     };
-                    for (i, value) in row_samples.iter_mut().enumerate() {
-                        *value = sample(row, i, bits, little);
+                    // Byte and word samples read in loops that vectorize.
+                    match (bits, little) {
+                        (8, _) => {
+                            for (value, &byte) in row_samples.iter_mut().zip(row) {
+                                *value = u64::from(byte);
+                            }
+                        }
+                        (16, true) => {
+                            for (value, &word) in row_samples.iter_mut().zip(row.as_chunks().0) {
+                                *value = u64::from(u16::from_le_bytes(word));
+                            }
+                        }
+                        (16, false) => {
+                            for (value, &word) in row_samples.iter_mut().zip(row.as_chunks().0) {
+                                *value = u64::from(u16::from_be_bytes(word));
+                            }
+                        }
+                        _ => {
+                            for (i, value) in row_samples.iter_mut().enumerate() {
+                                *value = sample(row, i, bits, little);
+                            }
+                        }
                     }
                     if predictor == HORIZONTAL {
                         let mask = u64::MAX >> (64 - bits);
@@ -458,10 +478,11 @@ pub(super) fn decode(data: &[u8]) -> Result<Image> {
                                 row_samples[i].wrapping_add(row_samples[i - channels]) & mask;
                         }
                     }
-                    let row_values = &mut values[y * block_width * samples..];
-                    for (i, value) in row_samples.iter().enumerate() {
-                        row_values[i / channels * samples + plane + i % channels] =
-                            reduce(*value, bits, float);
+                    let row_values = values[y * block_width * samples..].chunks_exact_mut(samples);
+                    for (dest, source) in row_values.zip(row_samples.chunks_exact(channels)) {
+                        for (dest, &value) in dest[plane..plane + channels].iter_mut().zip(source) {
+                            *dest = reduce(value, bits, float);
+                        }
                     }
                 }
             }
