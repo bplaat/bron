@@ -212,22 +212,22 @@ pub(super) fn crop_changed(
     let mut top = current.height as usize;
     let mut right = 0;
     let mut bottom = 0;
-    for (index, (a, b)) in previous
+    // Whole rows compare as a vectorized memcmp, only changed rows are searched per pixel.
+    for (y, (a, b)) in previous
         .data
-        .as_chunks::<4>()
-        .0
-        .iter()
-        .zip(current.data.as_chunks::<4>().0)
+        .chunks_exact(width * 4)
+        .zip(current.data.chunks_exact(width * 4))
         .enumerate()
     {
-        if a != b {
-            let x = index % width;
-            let y = index / width;
-            left = left.min(x);
-            top = top.min(y);
-            right = right.max(x + 1);
-            bottom = bottom.max(y + 1);
+        if a == b {
+            continue;
         }
+        let (a, b) = (a.as_chunks::<4>().0, b.as_chunks::<4>().0);
+        let changed = |(p, q): (&[u8; 4], &[u8; 4])| p != q;
+        left = left.min(a.iter().zip(b).position(changed).unwrap_or(width));
+        right = right.max(a.iter().zip(b).rposition(changed).map_or(0, |x| x + 1));
+        top = top.min(y);
+        bottom = y + 1;
     }
     if left == width {
         (left, top, right, bottom) = (0, 0, 1, 1);
