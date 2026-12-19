@@ -961,10 +961,15 @@ fn parse_optimal(
             } else {
                 (longest + 1, longest + 1)
             };
+            // Pre-sliced ranges drop the chain state and the bounds checks of every length.
             let (mut shortest, mut at) = (f32::INFINITY, 0);
-            for l in (len..head).chain(tail..=longest) {
-                if costs.len[l] + cost[i + l] < shortest {
-                    (shortest, at) = (costs.len[l] + cost[i + l], l);
+            for range in [len..head, tail..longest + 1] {
+                let lengths = &costs.len[range.clone()];
+                let rests = &cost[i + range.start..i + range.end];
+                for (l, (&length, &rest)) in range.zip(lengths.iter().zip(rests)) {
+                    if length + rest < shortest {
+                        (shortest, at) = (length + rest, l);
+                    }
                 }
             }
             let total = shortest + costs.dist[dist_symbol(found.dist as usize)];
