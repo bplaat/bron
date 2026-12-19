@@ -4,1256 +4,1354 @@
  * SPDX-License-Identifier: MIT
  */
 
+use std::collections::HashSet;
 use std::rc::Rc;
 
 use crate::Value;
-use crate::lexer::Token;
+use crate::lexer::{Kind, Location, Token, lex};
 
-#[derive(Debug, Clone, Copy)]
-pub(crate) enum DeclarationType {
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) enum Decl {
     Var,
     Let,
     Const,
 }
 
-#[derive(Debug)]
-pub(crate) enum ObjectProperty {
-    Literal(String),
-    Computed(Box<AstNode>),
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) enum FunctionKind {
+    Ordinary,
+    Arrow,
+    Method,
+    ClassMethod,
+    Constructor,
+}
+
+impl FunctionKind {
+    pub(crate) const fn constructible(self) -> bool {
+        matches!(self, Self::Ordinary | Self::Constructor)
+    }
 }
 
 #[derive(Debug)]
-pub(crate) enum AstNode {
-    Block {
-        label: Option<String>,
-        nodes: Vec<AstNode>,
-    },
-    If {
-        label: Option<String>,
-        condition: Box<AstNode>,
-        then_branch: Box<AstNode>,
-        else_branch: Option<Box<AstNode>>,
-    },
-    Switch {
-        label: Option<String>,
-        expression: Box<AstNode>,
-        cases: Vec<(AstNode, AstNode)>,
-        default: Option<Box<AstNode>>,
-    },
-    While {
-        label: Option<String>,
-        condition: Box<AstNode>,
-        body: Box<AstNode>,
-    },
-    DoWhile {
-        label: Option<String>,
-        body: Box<AstNode>,
-        condition: Box<AstNode>,
-    },
-    For {
-        label: Option<String>,
-        init: Option<Box<AstNode>>,
-        condition: Option<Box<AstNode>>,
-        update: Option<Box<AstNode>>,
-        body: Box<AstNode>,
-    },
-    ForIn {
-        label: Option<String>,
-        variable: String,
-        declaration_type: Option<DeclarationType>,
-        iterable: Box<AstNode>,
-        body: Box<AstNode>,
-    },
-    ForOf {
-        label: Option<String>,
-        variable: String,
-        declaration_type: Option<DeclarationType>,
-        iterable: Box<AstNode>,
-        body: Box<AstNode>,
-    },
-    Continue(Option<String>),
-    Break(Option<String>),
-    Return(Option<Box<AstNode>>),
-    Comma(Vec<AstNode>),
-
-    Value(Value),
-    ArrayLiteral(Vec<AstNode>),
-    ObjectLiteral(Vec<(ObjectProperty, AstNode)>),
-    Variable(String),
-    FunctionCall(Box<AstNode>, Vec<AstNode>),
-
-    Assign(Option<DeclarationType>, Box<AstNode>, Box<AstNode>),
-    AddAssign(Box<AstNode>, Box<AstNode>),
-    SubtractAssign(Box<AstNode>, Box<AstNode>),
-    MultiplyAssign(Box<AstNode>, Box<AstNode>),
-    DivideAssign(Box<AstNode>, Box<AstNode>),
-    RemainderAssign(Box<AstNode>, Box<AstNode>),
-    ExponentiationAssign(Box<AstNode>, Box<AstNode>),
-    BitwiseAndAssign(Box<AstNode>, Box<AstNode>),
-    BitwiseOrAssign(Box<AstNode>, Box<AstNode>),
-    BitwiseXorAssign(Box<AstNode>, Box<AstNode>),
-    LeftShiftAssign(Box<AstNode>, Box<AstNode>),
-    SignedRightShiftAssign(Box<AstNode>, Box<AstNode>),
-    UnsignedRightShiftAssign(Box<AstNode>, Box<AstNode>),
-    LogicalOrAssign(Box<AstNode>, Box<AstNode>),
-    LogicalAndAssign(Box<AstNode>, Box<AstNode>),
-
-    Ternary {
-        condition: Box<AstNode>,
-        then_branch: Box<AstNode>,
-        else_branch: Box<AstNode>,
-    },
-
-    Add(Box<AstNode>, Box<AstNode>),
-    Subtract(Box<AstNode>, Box<AstNode>),
-    Multiply(Box<AstNode>, Box<AstNode>),
-    Divide(Box<AstNode>, Box<AstNode>),
-    Remainder(Box<AstNode>, Box<AstNode>),
-    Exponentiation(Box<AstNode>, Box<AstNode>),
-    BitwiseAnd(Box<AstNode>, Box<AstNode>),
-    BitwiseOr(Box<AstNode>, Box<AstNode>),
-    BitwiseXor(Box<AstNode>, Box<AstNode>),
-    BitwiseNot(Box<AstNode>),
-    LeftShift(Box<AstNode>, Box<AstNode>),
-    SignedRightShift(Box<AstNode>, Box<AstNode>),
-    UnsignedRightShift(Box<AstNode>, Box<AstNode>),
-    Equals(Box<AstNode>, Box<AstNode>),
-    StrictEquals(Box<AstNode>, Box<AstNode>),
-    NotEquals(Box<AstNode>, Box<AstNode>),
-    StrictNotEquals(Box<AstNode>, Box<AstNode>),
-    LessThen(Box<AstNode>, Box<AstNode>),
-    LessThenEquals(Box<AstNode>, Box<AstNode>),
-    GreaterThen(Box<AstNode>, Box<AstNode>),
-    GreaterThenEquals(Box<AstNode>, Box<AstNode>),
-    LogicalAnd(Box<AstNode>, Box<AstNode>),
-    LogicalOr(Box<AstNode>, Box<AstNode>),
-    UnaryMinus(Box<AstNode>),
-    UnaryLogicalNot(Box<AstNode>),
-    UnaryTypeof(Box<AstNode>),
-    UnaryPreIncrement(Box<AstNode>),
-    UnaryPreDecrement(Box<AstNode>),
-    UnaryPostIncrement(Box<AstNode>),
-    UnaryPostDecrement(Box<AstNode>),
-
-    GetProperty(Box<AstNode>, Box<AstNode>),
+pub(crate) struct Function {
+    pub name: String,
+    pub params: Vec<Pattern>,
+    pub rest: Option<Pattern>,
+    pub body: Vec<Stmt>,
+    pub vars: Vec<String>,
+    pub kind: FunctionKind,
+    // Instance fields that a class constructor defines on `this`.
+    pub fields: Vec<(Expr, Option<Expr>)>,
+    pub derived: bool,
 }
 
-pub(crate) struct Parser<'a> {
-    tokens: &'a Vec<Token>,
-    position: usize,
+#[derive(Debug)]
+pub(crate) enum Pattern {
+    // A binding name, or any assignment target in an assignment pattern.
+    Target(Expr),
+    Default(Box<Pattern>, Expr),
+    Array(Vec<Option<Pattern>>, Option<Box<Pattern>>),
+    Object(Vec<(Expr, Pattern)>, Option<Box<Pattern>>),
 }
 
-impl<'a> Parser<'a> {
-    pub(crate) const fn new(tokens: &'a Vec<Token>) -> Self {
-        Parser {
-            tokens,
-            position: 0,
+impl Pattern {
+    pub(crate) fn names(&self, out: &mut Vec<String>) {
+        match self {
+            Self::Target(expr) => {
+                if let Expression::Name(name) = &*expr.kind {
+                    out.push(name.clone());
+                }
+            }
+            Self::Default(pattern, _) => pattern.names(out),
+            Self::Array(items, rest) => {
+                for pattern in items.iter().flatten().chain(rest.as_deref()) {
+                    pattern.names(out);
+                }
+            }
+            Self::Object(props, rest) => {
+                for pattern in props.iter().map(|(_, p)| p).chain(rest.as_deref()) {
+                    pattern.names(out);
+                }
+            }
         }
     }
+}
 
-    pub(crate) fn parse(&mut self) -> Result<AstNode, String> {
-        self.statements()
+#[derive(Debug)]
+pub(crate) enum Prop {
+    Value(Expr, Expr),
+    Spread(Expr),
+    Get(Expr, Rc<Function>),
+    Set(Expr, Rc<Function>),
+    // A shorthand default, only valid once the literal becomes a pattern.
+    Init(Expr, Expr),
+}
+
+#[derive(Debug)]
+pub(crate) struct Class {
+    pub name: String,
+    pub parent: Option<Expr>,
+    pub constructor: Rc<Function>,
+    pub members: Vec<Member>,
+}
+
+#[derive(Debug)]
+pub(crate) struct Member {
+    pub key: Expr,
+    pub is_static: bool,
+    pub kind: MemberKind,
+}
+
+#[derive(Debug)]
+pub(crate) enum MemberKind {
+    Method(Rc<Function>),
+    Get(Rc<Function>),
+    Set(Rc<Function>),
+    // Only static fields; instance fields belong to the constructor.
+    Field(Option<Expr>),
+}
+
+#[derive(Debug)]
+pub(crate) struct Expr {
+    pub at: Location,
+    pub kind: Box<Expression>,
+}
+
+#[derive(Debug)]
+pub(crate) enum Item {
+    Value(Expr),
+    Spread(Expr),
+    Hole,
+}
+
+#[derive(Debug)]
+pub(crate) enum Expression {
+    Literal(Value),
+    Name(String),
+    Array(Vec<Item>),
+    Template(Vec<String>, Vec<Expr>),
+    // The cooked and raw strings passed to a template tag.
+    TemplateObject(Vec<String>, Vec<String>),
+    Object(Vec<Prop>),
+    Function(Rc<Function>),
+    Class(Rc<Class>),
+    Super,
+
+    Group(Expr),
+    Unary(String, Expr),
+    Update(String, Expr, bool),
+    Binary(String, Expr, Expr),
+    Assign(String, Expr, Expr),
+    Destructure(Pattern, Expr),
+    Conditional(Expr, Expr, Expr),
+    Member(Expr, Expr, bool),
+    Call(Expr, Vec<Item>, bool),
+    New(Expr, Vec<Item>),
+}
+
+#[derive(Debug)]
+pub(crate) struct Stmt {
+    pub at: Location,
+    pub label: String,
+    pub kind: Box<Statement>,
+}
+
+#[derive(Debug)]
+pub(crate) enum Statement {
+    Empty,
+    Expr(Expr),
+    Block(Vec<Stmt>),
+    Declare(Decl, Vec<(Pattern, Option<Expr>)>),
+    Function(Rc<Function>),
+    Class(Rc<Class>),
+    If(Expr, Stmt, Option<Stmt>),
+    Switch(Expr, Vec<(Option<Expr>, usize)>, Vec<Stmt>),
+    Loop(Option<Stmt>, Option<Expr>, Option<Expr>, Stmt, bool),
+    Each(Option<Decl>, Pattern, bool, Expr, Stmt),
+    Break(String),
+    Continue(String),
+    Return(Option<Expr>),
+    Throw(Expr),
+    Try(
+        Vec<Stmt>,
+        Option<(Option<Pattern>, Vec<Stmt>)>,
+        Option<Vec<Stmt>>,
+    ),
+}
+
+type Parsed<T> = Result<T, String>;
+
+pub(crate) fn parse(file: &str, text: &str) -> Parsed<(Vec<Stmt>, Vec<String>)> {
+    let tokens = lex(file, text)?;
+    let mut parser = Parser {
+        tokens,
+        pos: 0,
+        depth: 0,
+        functions: 0,
+        vars: Vec::new(),
+    };
+    let mut body = Vec::new();
+    while parser.token().kind != Kind::End {
+        body.push(parser.statement()?);
     }
+    check_declarations(&body, &parser.vars)?;
+    Ok((body, parser.vars))
+}
 
-    fn skip_whitespace(&mut self) {
-        while let Token::Newline = self.tokens[self.position] {
-            self.position += 1;
+// A var nested in a block is hoisted to its function but cannot cross a
+// conflicting lexical declaration. Check this once, even for untaken branches.
+fn check_declarations(body: &[Stmt], vars: &[String]) -> Parsed<()> {
+    let mut lexical = HashSet::new();
+    let mut other: HashSet<&str> = vars.iter().map(String::as_str).collect();
+    for stmt in body {
+        if let Statement::Function(code) = &*stmt.kind {
+            other.insert(&code.name);
         }
     }
-
-    fn peek(&mut self) -> &Token {
-        self.skip_whitespace();
-        &self.tokens[self.position]
+    for stmt in body {
+        let mut names = Vec::new();
+        match &*stmt.kind {
+            Statement::Declare(Decl::Let | Decl::Const, decls) => {
+                for (pattern, _) in decls {
+                    pattern.names(&mut names);
+                }
+            }
+            Statement::Class(class) => names.push(class.name.clone()),
+            _ => {}
+        }
+        for name in names {
+            if other.contains(name.as_str()) || !lexical.insert(name.clone()) {
+                return Err(format!(
+                    "SyntaxError: duplicate binding {name} at {}",
+                    stmt.at
+                ));
+            }
+        }
     }
+    Ok(())
+}
 
-    fn peek_without_whitespace_skip(&mut self) -> &Token {
-        &self.tokens[self.position]
+struct Parser {
+    tokens: Vec<Token>,
+    pos: usize,
+    depth: usize,
+    functions: usize,
+    vars: Vec<String>,
+}
+
+impl Parser {
+    fn token(&self) -> &Token {
+        &self.tokens[self.pos]
     }
-
-    fn next(&mut self) {
-        self.skip_whitespace();
-        self.position += 1;
+    fn at(&self) -> Location {
+        self.token().at.clone()
     }
-
-    fn statement_nodes(&mut self) -> Result<Vec<AstNode>, String> {
+    fn op(&self) -> &str {
+        match self.token().kind {
+            Kind::Word | Kind::Symbol => &self.token().text,
+            _ => "",
+        }
+    }
+    fn newline(&self) -> bool {
+        self.pos > 0 && self.token().at.line > self.tokens[self.pos - 1].at.line
+    }
+    fn error<T>(&self, message: &str) -> Parsed<T> {
+        Err(format!("SyntaxError: {message} at {}", self.at()))
+    }
+    fn next(&mut self) -> String {
+        let text = self.token().text.clone();
+        if self.token().kind != Kind::End {
+            self.pos += 1;
+        }
+        text
+    }
+    fn eat(&mut self, op: &str) -> bool {
+        if self.op() != op {
+            return false;
+        }
+        self.next();
+        true
+    }
+    fn expect(&mut self, op: &str) -> Parsed<()> {
+        if !self.eat(op) {
+            return self.error(&format!("expected '{op}'"));
+        }
+        Ok(())
+    }
+    fn name(&mut self) -> Parsed<String> {
+        if self.token().kind != Kind::Word {
+            return self.error("expected name");
+        }
+        Ok(self.next())
+    }
+    fn reserved(word: &str) -> bool {
+        matches!(
+            word,
+            "this"
+                | "null"
+                | "true"
+                | "false"
+                | "if"
+                | "else"
+                | "while"
+                | "for"
+                | "const"
+                | "let"
+                | "var"
+                | "function"
+                | "class"
+                | "return"
+                | "throw"
+                | "new"
+                | "switch"
+                | "case"
+                | "break"
+                | "continue"
+                | "try"
+                | "catch"
+                | "finally"
+                | "import"
+                | "export"
+                | "super"
+                | "do"
+                | "default"
+                | "in"
+                | "instanceof"
+                | "with"
+                | "extends"
+                | "enum"
+                | "await"
+                | "delete"
+                | "void"
+                | "typeof"
+                | "debugger"
+        )
+    }
+    fn binding(&mut self) -> Parsed<String> {
+        if Self::reserved(self.op()) {
+            return self.error("expected binding name");
+        }
+        self.name()
+    }
+    fn semi(&mut self) -> Parsed<()> {
+        if self.eat(";") || self.newline() || self.op() == "}" || self.token().kind == Kind::End {
+            Ok(())
+        } else {
+            self.error("expected semicolon or newline")
+        }
+    }
+    fn block(&mut self) -> Parsed<Vec<Stmt>> {
+        self.expect("{")?;
+        let start = self.vars.len();
         let mut nodes = Vec::new();
-        loop {
-            match self.peek() {
-                Token::Case | Token::Default | Token::RightBrace | Token::Eof => break,
-                _ => nodes.push(self.statement()?),
-            }
-
-            // Automatic Semicolon Insertion (ASI) rules
-            match self.peek_without_whitespace_skip() {
-                Token::Semicolon | Token::Newline => {
-                    self.next();
-                }
-                Token::RightBrace | Token::Eof => {
-                    // ASI: semicolon inserted before }, EOF
-                    break;
-                }
-                _ => {
-                    // ASI: semicolon inserted at end of line (we assume line breaks here)
-                    continue;
-                }
-            }
+        while !self.eat("}") {
+            nodes.push(self.statement()?);
         }
+        check_declarations(&nodes, &self.vars[start..])?;
         Ok(nodes)
     }
-
-    fn statements(&mut self) -> Result<AstNode, String> {
-        let nodes = self.statement_nodes()?;
-        Ok(AstNode::Block { label: None, nodes })
+    fn condition(&mut self) -> Parsed<Expr> {
+        self.expect("(")?;
+        let expr = self.expr(1)?;
+        self.expect(")")?;
+        Ok(expr)
     }
 
-    fn block(&mut self) -> Result<AstNode, String> {
-        let nodes = if let Token::LeftBrace = self.peek() {
-            self.next();
-            let nodes = self.statement_nodes()?;
-            if let Token::RightBrace = self.peek() {
-                self.next();
-            } else {
-                return Err(String::from("Parser: expected '}' at end of block"));
-            }
-            nodes
-        } else {
-            vec![self.statement()?]
+    fn decl(&mut self) -> Option<Decl> {
+        let kind = match self.op() {
+            "var" => Decl::Var,
+            "let" => Decl::Let,
+            "const" => Decl::Const,
+            _ => return None,
         };
-        Ok(AstNode::Block { label: None, nodes })
+        self.next();
+        Some(kind)
     }
 
-    fn statement(&mut self) -> Result<AstNode, String> {
-        let label = if let Token::Variable(var_name) = self.peek() {
-            let label_name = var_name.clone();
-            let saved_position = self.position;
-            self.next();
-            if let Token::Colon = self.peek() {
-                self.next();
-                Some(label_name)
+    fn declarations(&mut self, kind: Decl, first: Option<Pattern>) -> Parsed<Statement> {
+        let mut decls = Vec::new();
+        let mut first = first;
+        loop {
+            let pattern = match first.take() {
+                Some(pattern) => pattern,
+                None => self.pattern()?,
+            };
+            let value = if self.eat("=") {
+                Some(self.expr(2)?)
+            } else if kind == Decl::Const {
+                return self.error("const requires an initializer");
+            } else if !matches!(pattern, Pattern::Target(_)) {
+                return self.error("destructuring requires an initializer");
             } else {
-                self.position = saved_position;
                 None
+            };
+            if kind == Decl::Var {
+                pattern.names(&mut self.vars);
             }
+            decls.push((pattern, value));
+            if !self.eat(",") {
+                break;
+            }
+        }
+        Ok(Statement::Declare(kind, decls))
+    }
+
+    // A binding name or a nested array or object pattern.
+    fn pattern(&mut self) -> Parsed<Pattern> {
+        let at = self.at();
+        if self.eat("[") {
+            let mut items = Vec::new();
+            let mut rest = None;
+            while !self.eat("]") {
+                if self.eat(",") {
+                    items.push(None);
+                    continue;
+                }
+                if self.eat("...") {
+                    rest = Some(Box::new(self.pattern()?));
+                    self.expect("]")?;
+                    break;
+                }
+                items.push(Some(self.element()?));
+                if !self.eat(",") {
+                    self.expect("]")?;
+                    break;
+                }
+            }
+            return Ok(Pattern::Array(items, rest));
+        }
+        if self.eat("{") {
+            let mut props = Vec::new();
+            let mut rest = None;
+            while !self.eat("}") {
+                if self.eat("...") {
+                    let at = self.at();
+                    rest = Some(Box::new(Pattern::Target(Expr::new(
+                        at,
+                        Expression::Name(self.binding()?),
+                    ))));
+                    self.expect("}")?;
+                    break;
+                }
+                let at = self.at();
+                let (key, name) = self.property_key()?;
+                let value = if self.eat(":") {
+                    self.element()?
+                } else {
+                    let Some(name) = name.filter(|name| !Self::reserved(name)) else {
+                        return self.error("expected ':'");
+                    };
+                    let target = Pattern::Target(Expr::new(at, Expression::Name(name)));
+                    if self.eat("=") {
+                        Pattern::Default(Box::new(target), self.expr(2)?)
+                    } else {
+                        target
+                    }
+                };
+                props.push((key, value));
+                if !self.eat(",") {
+                    self.expect("}")?;
+                    break;
+                }
+            }
+            return Ok(Pattern::Object(props, rest));
+        }
+        Ok(Pattern::Target(Expr::new(
+            at,
+            Expression::Name(self.binding()?),
+        )))
+    }
+
+    fn element(&mut self) -> Parsed<Pattern> {
+        let pattern = self.pattern()?;
+        Ok(if self.eat("=") {
+            Pattern::Default(Box::new(pattern), self.expr(2)?)
+        } else {
+            pattern
+        })
+    }
+
+    fn statement(&mut self) -> Parsed<Stmt> {
+        self.depth += 1;
+        if self.depth > 48 {
+            return self.error("nesting limit");
+        }
+        let at = self.at();
+        let label = if self.token().kind == Kind::Word
+            && self
+                .tokens
+                .get(self.pos + 1)
+                .is_some_and(|t| t.kind == Kind::Symbol && t.text == ":")
+        {
+            let label = self.next();
+            self.next();
+            label
+        } else {
+            String::new()
+        };
+        let kind = self.statement_kind()?;
+        self.depth -= 1;
+        Ok(Stmt {
+            at,
+            label,
+            kind: Box::new(kind),
+        })
+    }
+
+    fn statement_kind(&mut self) -> Parsed<Statement> {
+        use Statement as S;
+        if let Some(kind) = self.decl() {
+            let stmt = self.declarations(kind, None)?;
+            self.semi()?;
+            return Ok(stmt);
+        }
+        let stmt = match self.op() {
+            ";" => {
+                self.next();
+                S::Empty
+            }
+            "{" => S::Block(self.block()?),
+            "function" => {
+                self.next();
+                let name = self.binding()?;
+                S::Function(self.function(name, FunctionKind::Ordinary)?)
+            }
+            "class" => {
+                self.next();
+                let name = self.binding()?;
+                S::Class(self.class(name)?)
+            }
+            "if" => {
+                self.next();
+                let test = self.condition()?;
+                let yes = self.statement()?;
+                let no = if self.eat("else") {
+                    Some(self.statement()?)
+                } else {
+                    None
+                };
+                S::If(test, yes, no)
+            }
+            "switch" => {
+                self.next();
+                let value = self.condition()?;
+                self.expect("{")?;
+                let start = self.vars.len();
+                let mut cases = Vec::new();
+                let mut nodes = Vec::new();
+                let mut default = false;
+                while !self.eat("}") {
+                    let test = if self.eat("case") {
+                        Some(self.expr(1)?)
+                    } else if !default && self.eat("default") {
+                        default = true;
+                        None
+                    } else {
+                        return self.error("expected case or default");
+                    };
+                    self.expect(":")?;
+                    cases.push((test, nodes.len()));
+                    while !matches!(self.op(), "case" | "default" | "}") {
+                        nodes.push(self.statement()?);
+                    }
+                }
+                check_declarations(&nodes, &self.vars[start..])?;
+                S::Switch(value, cases, nodes)
+            }
+            "while" => {
+                self.next();
+                S::Loop(
+                    None,
+                    Some(self.condition()?),
+                    None,
+                    self.statement()?,
+                    false,
+                )
+            }
+            "do" => {
+                self.next();
+                let body = self.statement()?;
+                self.expect("while")?;
+                let test = self.condition()?;
+                self.eat(";");
+                S::Loop(None, Some(test), None, body, true)
+            }
+            "for" => return self.for_loop(),
+            "break" | "continue" => {
+                let op = self.next();
+                let label = if !self.newline() && self.token().kind == Kind::Word {
+                    self.next()
+                } else {
+                    String::new()
+                };
+                self.semi()?;
+                if op == "break" {
+                    S::Break(label)
+                } else {
+                    S::Continue(label)
+                }
+            }
+            "return" => {
+                if self.functions == 0 {
+                    return self.error("return outside function");
+                }
+                self.next();
+                let expr = if self.newline()
+                    || matches!(self.op(), ";" | "}")
+                    || self.token().kind == Kind::End
+                {
+                    None
+                } else {
+                    Some(self.expr(1)?)
+                };
+                self.semi()?;
+                S::Return(expr)
+            }
+            "throw" => {
+                self.next();
+                if self.newline() {
+                    return self.error("newline after throw");
+                }
+                let expr = self.expr(1)?;
+                self.semi()?;
+                S::Throw(expr)
+            }
+            "try" => {
+                self.next();
+                let body = self.block()?;
+                let catch = if self.eat("catch") {
+                    let binding = if self.eat("(") {
+                        let pattern = self.pattern()?;
+                        self.expect(")")?;
+                        Some(pattern)
+                    } else {
+                        None
+                    };
+                    Some((binding, self.block()?))
+                } else {
+                    None
+                };
+                let finally = if self.eat("finally") {
+                    Some(self.block()?)
+                } else {
+                    None
+                };
+                if catch.is_none() && finally.is_none() {
+                    return self.error("expected catch or finally");
+                }
+                S::Try(body, catch, finally)
+            }
+            _ => {
+                let expr = self.expr(1)?;
+                self.semi()?;
+                S::Expr(expr)
+            }
+        };
+        Ok(stmt)
+    }
+
+    fn for_loop(&mut self) -> Parsed<Statement> {
+        self.next();
+        self.expect("(")?;
+        let at = self.at();
+        let init = if let Some(kind) = self.decl() {
+            let pattern = self.pattern()?;
+            if matches!(self.op(), "in" | "of") {
+                return self.each(Some(kind), pattern);
+            }
+            Some(self.declarations(kind, Some(pattern))?)
+        } else if self.op() == ";" {
+            None
+        } else {
+            // A target or pattern before `in` or `of`, otherwise an initializer.
+            let start = self.pos;
+            let target = self.expr(11)?;
+            if matches!(self.op(), "in" | "of") {
+                return self.each(None, target.into_pattern()?);
+            }
+            self.pos = start;
+            Some(Statement::Expr(self.expr(1)?))
+        };
+        let init = init.map(|kind| Stmt {
+            at,
+            label: String::new(),
+            kind: Box::new(kind),
+        });
+        self.expect(";")?;
+        let test = if self.op() == ";" {
+            None
+        } else {
+            Some(self.expr(1)?)
+        };
+        self.expect(";")?;
+        let update = if self.op() == ")" {
+            None
+        } else {
+            Some(self.expr(1)?)
+        };
+        self.expect(")")?;
+        Ok(Statement::Loop(
+            init,
+            test,
+            update,
+            self.statement()?,
+            false,
+        ))
+    }
+
+    fn each(&mut self, decl: Option<Decl>, pattern: Pattern) -> Parsed<Statement> {
+        if decl == Some(Decl::Var) {
+            pattern.names(&mut self.vars);
+        }
+        let of = self.next() == "of";
+        let iterable = self.expr(1)?;
+        self.expect(")")?;
+        Ok(Statement::Each(
+            decl,
+            pattern,
+            of,
+            iterable,
+            self.statement()?,
+        ))
+    }
+
+    fn function(&mut self, name: String, kind: FunctionKind) -> Parsed<Rc<Function>> {
+        self.function_code(name, kind).map(Rc::new)
+    }
+
+    fn function_code(&mut self, name: String, kind: FunctionKind) -> Parsed<Function> {
+        let arrow = kind == FunctionKind::Arrow;
+        let mut params = Vec::new();
+        let mut rest = None;
+        if arrow && self.op() != "(" {
+            let at = self.at();
+            params.push(Pattern::Target(Expr::new(
+                at,
+                Expression::Name(self.binding()?),
+            )));
+        } else {
+            self.expect("(")?;
+            while !self.eat(")") {
+                if self.eat("...") {
+                    rest = Some(self.pattern()?);
+                    self.expect(")")?;
+                    break;
+                }
+                params.push(self.element()?);
+                if !self.eat(",") {
+                    self.expect(")")?;
+                    break;
+                }
+            }
+        }
+        if arrow {
+            self.expect("=>")?;
+        }
+        let mut names = Vec::new();
+        for param in params.iter().chain(rest.iter()) {
+            param.names(&mut names);
+        }
+        let mut seen = HashSet::new();
+        if !names.iter().all(|name| seen.insert(name)) {
+            return self.error("duplicate parameter");
+        }
+        let outer = std::mem::take(&mut self.vars);
+        self.functions += 1;
+        let body = if arrow && self.op() != "{" {
+            vec![Stmt {
+                at: self.at(),
+                label: String::new(),
+                kind: Box::new(Statement::Return(Some(self.expr(2)?))),
+            }]
+        } else {
+            self.block()?
+        };
+        self.functions -= 1;
+        let vars = std::mem::replace(&mut self.vars, outer);
+        Ok(Function {
+            name,
+            params,
+            rest,
+            body,
+            vars,
+            kind,
+            fields: Vec::new(),
+            derived: false,
+        })
+    }
+
+    // Consume a modifier such as `static`, `get` or `set` unless the word is
+    // itself the member name.
+    fn modifier(&mut self, word: &str) -> bool {
+        if self.op() != word {
+            return false;
+        }
+        let Some(next) = self.tokens.get(self.pos + 1) else {
+            return false;
+        };
+        if next.kind == Kind::End
+            || (next.kind == Kind::Symbol
+                && matches!(next.text.as_str(), ":" | "(" | "," | "}" | "=" | ";"))
+        {
+            return false;
+        }
+        self.next();
+        true
+    }
+
+    fn accessor(&mut self) -> Option<bool> {
+        if self.modifier("get") {
+            Some(true)
+        } else if self.modifier("set") {
+            Some(false)
+        } else {
+            None
+        }
+    }
+
+    // Return a property key and, for an identifier, its name.
+    fn property_key(&mut self) -> Parsed<(Expr, Option<String>)> {
+        let at = self.at();
+        if self.eat("[") {
+            let key = self.expr(2)?;
+            self.expect("]")?;
+            return Ok((key, None));
+        }
+        let (name, word) = match self.token().kind {
+            Kind::Word => (self.token().text.clone(), true),
+            Kind::String => (self.token().text.clone(), false),
+            Kind::Number(n) => (Value::from(n).js_string(), false),
+            _ => return self.error("expected property name"),
+        };
+        self.next();
+        Ok((
+            Expr::new(at, Expression::Literal(name.clone().into())),
+            word.then_some(name),
+        ))
+    }
+
+    fn class(&mut self, name: String) -> Parsed<Rc<Class>> {
+        let at = self.at();
+        let parent = if self.eat("extends") {
+            Some(self.expr(17)?)
         } else {
             None
         };
-
-        match self.peek() {
-            Token::LeftBrace => {
-                self.next();
-                let nodes = self.statement_nodes()?;
-                if let Token::RightBrace = self.peek() {
-                    self.next();
-                } else {
-                    return Err(String::from("Parser: expected '}' at end of block"));
-                }
-                Ok(AstNode::Block { label, nodes })
+        self.expect("{")?;
+        let mut constructor = None;
+        let mut members = Vec::new();
+        let mut fields = Vec::new();
+        while !self.eat("}") {
+            if self.eat(";") {
+                continue;
             }
-            Token::If => {
-                self.next();
-                if let Token::LeftParen = self.peek() {
-                    self.next();
-                    let condition = self.comma()?;
-                    if let Token::RightParen = self.peek() {
-                        self.next();
-                        let then_branch = self.block()?;
-                        let else_branch = if let Token::Else = self.peek() {
-                            self.next();
-                            Some(Box::new(self.block()?))
-                        } else {
-                            None
-                        };
-                        Ok(AstNode::If {
-                            label,
-                            condition: Box::new(condition),
-                            then_branch: Box::new(then_branch),
-                            else_branch,
-                        })
-                    } else {
-                        Err(String::from("Parser: expected ')' after if condition"))
-                    }
+            let is_static = self.modifier("static");
+            let accessor = self.accessor();
+            let (key, key_name) = self.property_key()?;
+            let method = key_name.clone().unwrap_or_default();
+            if accessor.is_none() && self.op() != "(" {
+                let value = if self.eat("=") {
+                    Some(self.expr(2)?)
                 } else {
-                    Err(String::from("Parser: expected '(' after 'if'"))
-                }
-            }
-            Token::Switch => {
-                self.next();
-                if let Token::LeftParen = self.peek() {
-                    self.next();
-                    let expression = self.comma()?;
-                    if let Token::RightParen = self.peek() {
-                        self.next();
-                        if let Token::LeftBrace = self.peek() {
-                            self.next();
-                            let mut cases = Vec::new();
-                            let mut default = None;
-                            loop {
-                                match self.peek() {
-                                    Token::Case => {
-                                        self.next();
-                                        let case_expr = self.comma()?;
-                                        if let Token::Colon = self.peek() {
-                                            self.next();
-                                            let case_body = if let Token::LeftBrace = self.peek() {
-                                                self.block()?
-                                            } else {
-                                                self.statements()?
-                                            };
-                                            cases.push((case_expr, case_body));
-                                        } else {
-                                            return Err(String::from(
-                                                "Parser: expected ':' after case expression",
-                                            ));
-                                        }
-                                    }
-                                    Token::Default => {
-                                        self.next();
-                                        if let Token::Colon = self.peek() {
-                                            self.next();
-                                            let default_body = if let Token::LeftBrace = self.peek()
-                                            {
-                                                self.block()?
-                                            } else {
-                                                self.statements()?
-                                            };
-                                            default = Some(Box::new(default_body));
-                                        } else {
-                                            return Err(String::from(
-                                                "Parser: expected ':' after default",
-                                            ));
-                                        }
-                                    }
-                                    Token::RightBrace => {
-                                        self.next();
-                                        break;
-                                    }
-                                    _ => {
-                                        return Err(String::from(
-                                            "Parser: expected 'case', 'default', or '}' in switch statement",
-                                        ));
-                                    }
-                                }
-                            }
-                            Ok(AstNode::Switch {
-                                label,
-                                expression: Box::new(expression),
-                                cases,
-                                default,
-                            })
-                        } else {
-                            Err(String::from("Parser: expected '{' after switch expression"))
-                        }
-                    } else {
-                        Err(String::from("Parser: expected ')' after switch expression"))
-                    }
-                } else {
-                    Err(String::from("Parser: expected '(' after 'switch'"))
-                }
-            }
-            Token::While => {
-                self.next();
-                if let Token::LeftParen = self.peek() {
-                    self.next();
-                    let condition = self.comma()?;
-                    if let Token::RightParen = self.peek() {
-                        self.next();
-                        let body = self.block()?;
-                        Ok(AstNode::While {
-                            label,
-                            condition: Box::new(condition),
-                            body: Box::new(body),
-                        })
-                    } else {
-                        Err(String::from("Parser: expected ')' after while condition"))
-                    }
-                } else {
-                    Err(String::from("Parser: expected '(' after 'while'"))
-                }
-            }
-            Token::Do => {
-                self.next();
-                let body = self.block()?;
-                if let Token::While = self.peek() {
-                    self.next();
-                    if let Token::LeftParen = self.peek() {
-                        self.next();
-                        let condition = self.comma()?;
-                        if let Token::RightParen = self.peek() {
-                            self.next();
-                            Ok(AstNode::DoWhile {
-                                label,
-                                body: Box::new(body),
-                                condition: Box::new(condition),
-                            })
-                        } else {
-                            Err(String::from(
-                                "Parser: expected ')' after do-while condition",
-                            ))
-                        }
-                    } else {
-                        Err(String::from(
-                            "Parser: expected '(' after 'while' in do-while",
-                        ))
-                    }
-                } else {
-                    Err(String::from("Parser: expected 'while' after do block"))
-                }
-            }
-            Token::For => {
-                self.next();
-                if let Token::LeftParen = self.peek() {
-                    self.next();
-
-                    // Check if it's for...in or for...of
-                    // First, look ahead to see if we have a variable declaration or identifier followed by in/of
-                    let checkpoint = self.position;
-                    let mut is_for_in_of = false;
-                    let mut decl_type = None;
-                    let mut var_name = String::new();
-
-                    // Check for var/let/const declaration or identifier
-                    if matches!(self.peek(), Token::Var | Token::Let | Token::Const) {
-                        let dt = match self.peek() {
-                            Token::Var => Some(DeclarationType::Var),
-                            Token::Let => Some(DeclarationType::Let),
-                            Token::Const => Some(DeclarationType::Const),
-                            _ => None,
-                        };
-                        self.next();
-                        if let Token::Variable(name) = self.peek() {
-                            var_name = name.clone();
-                            self.next();
-                            if matches!(self.peek(), Token::In | Token::Of) {
-                                is_for_in_of = true;
-                                decl_type = dt;
-                            }
-                        }
-                    } else if let Token::Variable(name) = self.peek() {
-                        var_name = name.clone();
-                        self.next();
-                        if matches!(self.peek(), Token::In | Token::Of) {
-                            is_for_in_of = true;
-                        }
-                    }
-
-                    // Reset to checkpoint if not for...in/of
-                    if !is_for_in_of {
-                        self.position = checkpoint;
-                    }
-
-                    if is_for_in_of {
-                        // Parse for...in or for...of
-                        let is_of = matches!(self.peek(), Token::Of);
-                        self.next(); // consume 'in' or 'of'
-
-                        let iterable = self.comma()?;
-
-                        if let Token::RightParen = self.peek() {
-                            self.next();
-                            let body = self.block()?;
-
-                            Ok(if is_of {
-                                AstNode::ForOf {
-                                    label,
-                                    variable: var_name,
-                                    declaration_type: decl_type,
-                                    iterable: Box::new(iterable),
-                                    body: Box::new(body),
-                                }
-                            } else {
-                                AstNode::ForIn {
-                                    label,
-                                    variable: var_name,
-                                    declaration_type: decl_type,
-                                    iterable: Box::new(iterable),
-                                    body: Box::new(body),
-                                }
-                            })
-                        } else {
-                            Err(String::from("Parser: expected ')' after for...in/of"))
-                        }
-                    } else {
-                        // Parse traditional for loop
-                        let init = if let Token::Semicolon = self.peek() {
-                            None
-                        } else {
-                            Some(self.comma()?)
-                        };
-                        if let Token::Semicolon = self.peek() {
-                            self.next();
-                            let condition = if let Token::Semicolon = self.peek() {
-                                None
-                            } else {
-                                Some(self.comma()?)
-                            };
-                            if let Token::Semicolon = self.peek() {
-                                self.next();
-                                let update = if let Token::RightParen = self.peek() {
-                                    None
-                                } else {
-                                    Some(self.comma()?)
-                                };
-                                if let Token::RightParen = self.peek() {
-                                    self.next();
-                                    let body = self.block()?;
-
-                                    Ok(AstNode::For {
-                                        label,
-                                        init: init.map(Box::new),
-                                        condition: condition.map(Box::new),
-                                        update: update.map(Box::new),
-                                        body: Box::new(body),
-                                    })
-                                } else {
-                                    Err(String::from("Parser: expected ')' after for loop"))
-                                }
-                            } else {
-                                Err(String::from("Parser: expected ';' after for condition"))
-                            }
-                        } else {
-                            Err(String::from("Parser: expected ';' after for init"))
-                        }
-                    }
-                } else {
-                    Err(String::from("Parser: expected '(' after 'for'"))
-                }
-            }
-            Token::Break => {
-                self.next();
-                if let Token::Variable(var_name) = self.peek() {
-                    let label_name = var_name.clone();
-                    self.next();
-                    Ok(AstNode::Break(Some(label_name)))
-                } else {
-                    Ok(AstNode::Break(None))
-                }
-            }
-            Token::Continue => {
-                self.next();
-                if let Token::Variable(var_name) = self.peek() {
-                    let label_name = var_name.clone();
-                    self.next();
-                    Ok(AstNode::Continue(Some(label_name)))
-                } else {
-                    Ok(AstNode::Continue(None))
-                }
-            }
-            Token::Function => {
-                self.next();
-                let name = if let Token::Variable(var_name) = self.peek() {
-                    let name = var_name.clone();
-                    self.next();
-                    name
-                } else {
-                    return Err(String::from(
-                        "Parser: expected function name after 'function'",
-                    ));
+                    None
                 };
-
-                if let Token::LeftParen = self.peek() {
-                    self.next();
-                    let mut arguments = Vec::new();
-                    if let Token::RightParen = self.peek() {
-                        // No arguments
-                        self.next();
-                    } else {
-                        loop {
-                            if let Token::Variable(arg_name) = self.peek() {
-                                arguments.push(arg_name.clone());
-                                self.next();
-                            } else {
-                                return Err(String::from(
-                                    "Parser: expected argument name in function definition",
-                                ));
-                            }
-
-                            match self.peek() {
-                                Token::Comma => {
-                                    self.next();
-                                }
-                                Token::RightParen => {
-                                    self.next();
-                                    break;
-                                }
-                                _ => {
-                                    return Err(String::from(
-                                        "Parser: expected ',' or ')' in function arguments",
-                                    ));
-                                }
-                            }
-                        }
-                    }
-                    let body = self.block()?;
-                    Ok(AstNode::Assign(
-                        Some(DeclarationType::Var),
-                        Box::new(AstNode::Variable(name)),
-                        Box::new(AstNode::Value(Value::Function(Rc::new((arguments, body))))),
-                    ))
+                self.semi()?;
+                if is_static {
+                    members.push(Member {
+                        key,
+                        is_static,
+                        kind: MemberKind::Field(value),
+                    });
                 } else {
-                    Err(String::from("Parser: expected '(' after function name"))
+                    fields.push((key, value));
                 }
+                continue;
             }
-            Token::Return => {
-                self.next();
-                let expr =
-                    if let Token::Semicolon | Token::Newline | Token::RightBrace | Token::Eof =
-                        self.peek_without_whitespace_skip()
-                    {
-                        None
-                    } else {
-                        Some(Box::new(self.comma()?))
-                    };
-                Ok(AstNode::Return(expr))
-            }
-            _ => self.comma(),
-        }
-    }
-
-    fn comma(&mut self) -> Result<AstNode, String> {
-        let node = self.assign()?;
-        if let Token::Comma = self.peek() {
-            let mut nodes = vec![node];
-            while let Token::Comma = self.peek() {
-                self.next();
-                nodes.push(self.assign()?);
-            }
-            Ok(AstNode::Comma(nodes))
-        } else {
-            Ok(node)
-        }
-    }
-
-    fn assign(&mut self) -> Result<AstNode, String> {
-        let declaration_type = match self.peek() {
-            Token::Var => {
-                self.next();
-                Some(DeclarationType::Var)
-            }
-            Token::Let => {
-                self.next();
-                Some(DeclarationType::Let)
-            }
-            Token::Const => {
-                self.next();
-                Some(DeclarationType::Const)
-            }
-            _ => None,
-        };
-
-        let lhs = self.ternary()?;
-        match self.peek() {
-            Token::Assign => {
-                self.next();
-                Ok(AstNode::Assign(
-                    declaration_type,
-                    Box::new(lhs),
-                    Box::new(self.assign()?),
-                ))
-            }
-            Token::AddAssign => {
-                self.next();
-                Ok(AstNode::AddAssign(Box::new(lhs), Box::new(self.assign()?)))
-            }
-            Token::SubtractAssign => {
-                self.next();
-                Ok(AstNode::SubtractAssign(
-                    Box::new(lhs),
-                    Box::new(self.assign()?),
-                ))
-            }
-            Token::MultiplyAssign => {
-                self.next();
-                Ok(AstNode::MultiplyAssign(
-                    Box::new(lhs),
-                    Box::new(self.assign()?),
-                ))
-            }
-            Token::DivideAssign => {
-                self.next();
-                Ok(AstNode::DivideAssign(
-                    Box::new(lhs),
-                    Box::new(self.assign()?),
-                ))
-            }
-            Token::RemainderAssign => {
-                self.next();
-                Ok(AstNode::RemainderAssign(
-                    Box::new(lhs),
-                    Box::new(self.assign()?),
-                ))
-            }
-            Token::ExponentiationAssign => {
-                self.next();
-                Ok(AstNode::ExponentiationAssign(
-                    Box::new(lhs),
-                    Box::new(self.assign()?),
-                ))
-            }
-            Token::BitwiseAndAssign => {
-                self.next();
-                Ok(AstNode::BitwiseAndAssign(
-                    Box::new(lhs),
-                    Box::new(self.assign()?),
-                ))
-            }
-            Token::BitwiseOrAssign => {
-                self.next();
-                Ok(AstNode::BitwiseOrAssign(
-                    Box::new(lhs),
-                    Box::new(self.assign()?),
-                ))
-            }
-            Token::BitwiseXorAssign => {
-                self.next();
-                Ok(AstNode::BitwiseXorAssign(
-                    Box::new(lhs),
-                    Box::new(self.assign()?),
-                ))
-            }
-            Token::LeftShiftAssign => {
-                self.next();
-                Ok(AstNode::LeftShiftAssign(
-                    Box::new(lhs),
-                    Box::new(self.assign()?),
-                ))
-            }
-            Token::SignedRightShiftAssign => {
-                self.next();
-                Ok(AstNode::SignedRightShiftAssign(
-                    Box::new(lhs),
-                    Box::new(self.assign()?),
-                ))
-            }
-            Token::UnsignedRightShiftAssign => {
-                self.next();
-                Ok(AstNode::UnsignedRightShiftAssign(
-                    Box::new(lhs),
-                    Box::new(self.assign()?),
-                ))
-            }
-            Token::LogicalOrAssign => {
-                self.next();
-                Ok(AstNode::LogicalOrAssign(
-                    Box::new(lhs),
-                    Box::new(self.assign()?),
-                ))
-            }
-            Token::LogicalAndAssign => {
-                self.next();
-                Ok(AstNode::LogicalAndAssign(
-                    Box::new(lhs),
-                    Box::new(self.assign()?),
-                ))
-            }
-            _ => {
-                if declaration_type.is_some() {
-                    return Err(String::from(
-                        "Parser: expected '=' after variable declaration",
-                    ));
+            if !is_static && accessor.is_none() && method == "constructor" {
+                if constructor.is_some() {
+                    return self.error("duplicate constructor");
                 }
-                Ok(lhs)
+                constructor = Some(self.function_code(method, FunctionKind::Constructor)?);
+                continue;
             }
+            let f = self.function(method, FunctionKind::ClassMethod)?;
+            let kind = match accessor {
+                Some(true) => MemberKind::Get(f),
+                Some(false) => MemberKind::Set(f),
+                None => MemberKind::Method(f),
+            };
+            members.push(Member {
+                key,
+                is_static,
+                kind,
+            });
         }
-    }
-
-    fn ternary(&mut self) -> Result<AstNode, String> {
-        let condition = self.logical()?;
-        if let Token::Question = self.peek() {
-            self.next();
-            let if_branch = self.ternary()?;
-            if let Token::Colon = self.peek() {
-                self.next();
-                let else_branch = self.ternary()?;
-                Ok(AstNode::Ternary {
-                    condition: Box::new(condition),
-                    then_branch: Box::new(if_branch),
-                    else_branch: Box::new(else_branch),
-                })
+        let derived = parent.is_some();
+        let mut constructor = constructor.unwrap_or_else(|| {
+            // A derived class forwards its arguments to the parent constructor.
+            let body = if derived {
+                let call = Expression::Call(
+                    Expr::new(at.clone(), Expression::Super),
+                    vec![Item::Spread(Expr::new(
+                        at.clone(),
+                        Expression::Name("arguments".into()),
+                    ))],
+                    false,
+                );
+                vec![Stmt {
+                    at: at.clone(),
+                    label: String::new(),
+                    kind: Box::new(Statement::Expr(Expr::new(at.clone(), call))),
+                }]
             } else {
-                Err(String::from("Parser: expected ':' in ternary expression"))
+                Vec::new()
+            };
+            Function {
+                name: String::new(),
+                params: Vec::new(),
+                rest: None,
+                body,
+                vars: Vec::new(),
+                kind: FunctionKind::Constructor,
+                fields: Vec::new(),
+                derived: false,
             }
-        } else {
-            Ok(condition)
-        }
+        });
+        constructor.name.clone_from(&name);
+        constructor.fields = fields;
+        constructor.derived = derived;
+        Ok(Rc::new(Class {
+            name,
+            parent,
+            constructor: Rc::new(constructor),
+            members,
+        }))
     }
 
-    fn logical(&mut self) -> Result<AstNode, String> {
-        let mut node = self.relational()?;
+    // Parse a template into its cooked and raw strings and substitutions.
+    fn template(&mut self) -> Parsed<(Vec<String>, Vec<String>, Vec<Expr>)> {
+        let mut cooked = Vec::new();
+        let mut raw = Vec::new();
+        let mut values = Vec::new();
         loop {
-            match self.peek() {
-                Token::LogicalAnd => {
-                    self.next();
-                    node = AstNode::LogicalAnd(Box::new(node), Box::new(self.relational()?));
-                }
-                Token::LogicalOr => {
-                    self.next();
-                    node = AstNode::LogicalOr(Box::new(node), Box::new(self.relational()?));
-                }
-                _ => break,
+            let kind = self.token().kind.clone();
+            raw.push(self.token().raw.clone().unwrap_or_default());
+            cooked.push(self.next());
+            match kind {
+                Kind::TemplateString | Kind::TemplateEnd => break,
+                _ => values.push(self.expr(1)?),
+            }
+            if !matches!(self.token().kind, Kind::Template | Kind::TemplateEnd) {
+                return self.error("unfinished template");
             }
         }
-        Ok(node)
+        Ok((cooked, raw, values))
     }
 
-    fn relational(&mut self) -> Result<AstNode, String> {
-        let mut node = self.equality()?;
-        loop {
-            match self.peek() {
-                Token::LessThen => {
-                    self.next();
-                    node = AstNode::LessThen(Box::new(node), Box::new(self.equality()?));
+    fn is_arrow(&self) -> bool {
+        let mut depth = 0;
+        for (i, t) in self.tokens.iter().enumerate().skip(self.pos) {
+            if t.kind == Kind::Symbol {
+                if t.text == "(" {
+                    depth += 1;
                 }
-                Token::LessThenEquals => {
-                    self.next();
-                    node = AstNode::LessThenEquals(Box::new(node), Box::new(self.equality()?));
+                if t.text == ")" {
+                    depth -= 1;
                 }
-                Token::GreaterThen => {
-                    self.next();
-                    node = AstNode::GreaterThen(Box::new(node), Box::new(self.equality()?));
-                }
-                Token::GreaterThenEquals => {
-                    self.next();
-                    node = AstNode::GreaterThenEquals(Box::new(node), Box::new(self.equality()?));
-                }
-                _ => break,
+            }
+            if depth == 0 {
+                return self.tokens.get(i + 1).is_some_and(|next| {
+                    next.kind == Kind::Symbol && next.text == "=>" && t.at.line == next.at.line
+                });
             }
         }
-        Ok(node)
+        false
     }
 
-    fn equality(&mut self) -> Result<AstNode, String> {
-        let mut node = self.shift()?;
-        loop {
-            match self.peek() {
-                Token::Equals => {
-                    self.next();
-                    node = AstNode::Equals(Box::new(node), Box::new(self.shift()?));
-                }
-                Token::StrictEquals => {
-                    self.next();
-                    node = AstNode::StrictEquals(Box::new(node), Box::new(self.shift()?));
-                }
-                Token::NotEquals => {
-                    self.next();
-                    node = AstNode::NotEquals(Box::new(node), Box::new(self.shift()?));
-                }
-                Token::StrictNotEquals => {
-                    self.next();
-                    node = AstNode::StrictNotEquals(Box::new(node), Box::new(self.shift()?));
-                }
-                _ => break,
+    fn list(&mut self, end: &str) -> Parsed<Vec<Item>> {
+        let mut items = Vec::new();
+        while !self.eat(end) {
+            if end == "]" && self.eat(",") {
+                items.push(Item::Hole);
+                continue;
+            }
+            items.push(if self.eat("...") {
+                Item::Spread(self.expr(2)?)
+            } else {
+                Item::Value(self.expr(2)?)
+            });
+            if !self.eat(",") {
+                self.expect(end)?;
+                break;
             }
         }
-        Ok(node)
+        Ok(items)
     }
 
-    fn shift(&mut self) -> Result<AstNode, String> {
-        let mut node = self.bitwise()?;
-        loop {
-            match self.peek() {
-                Token::LeftShift => {
-                    self.next();
-                    node = AstNode::LeftShift(Box::new(node), Box::new(self.bitwise()?));
-                }
-                Token::SignedRightShift => {
-                    self.next();
-                    node = AstNode::SignedRightShift(Box::new(node), Box::new(self.bitwise()?));
-                }
-                Token::UnsignedRightShift => {
-                    self.next();
-                    node = AstNode::UnsignedRightShift(Box::new(node), Box::new(self.bitwise()?));
-                }
-                _ => break,
-            }
-        }
-        Ok(node)
-    }
-
-    fn bitwise(&mut self) -> Result<AstNode, String> {
-        let mut node = self.add()?;
-        loop {
-            match self.peek() {
-                Token::BitwiseAnd => {
-                    self.next();
-                    node = AstNode::BitwiseAnd(Box::new(node), Box::new(self.add()?));
-                }
-                Token::BitwiseOr => {
-                    self.next();
-                    node = AstNode::BitwiseOr(Box::new(node), Box::new(self.add()?));
-                }
-                Token::BitwiseXor => {
-                    self.next();
-                    node = AstNode::BitwiseXor(Box::new(node), Box::new(self.add()?));
-                }
-                _ => break,
-            }
-        }
-        Ok(node)
-    }
-
-    fn add(&mut self) -> Result<AstNode, String> {
-        let mut node = self.mul()?;
-        loop {
-            match self.peek() {
-                Token::Add => {
-                    self.next();
-                    node = AstNode::Add(Box::new(node), Box::new(self.mul()?));
-                }
-                Token::Subtract => {
-                    self.next();
-                    node = AstNode::Subtract(Box::new(node), Box::new(self.mul()?));
-                }
-                _ => break,
-            }
-        }
-        Ok(node)
-    }
-
-    fn mul(&mut self) -> Result<AstNode, String> {
-        let mut node = self.unary()?;
-        loop {
-            match self.peek() {
-                Token::Multiply => {
-                    self.next();
-                    node = AstNode::Multiply(Box::new(node), Box::new(self.unary()?));
-                }
-                Token::Divide => {
-                    self.next();
-                    node = AstNode::Divide(Box::new(node), Box::new(self.unary()?));
-                }
-                Token::Remainder => {
-                    self.next();
-                    node = AstNode::Remainder(Box::new(node), Box::new(self.unary()?));
-                }
-                Token::Exponentiation => {
-                    self.next();
-                    node = AstNode::Exponentiation(Box::new(node), Box::new(self.unary()?));
-                }
-                _ => break,
-            }
-        }
-        Ok(node)
-    }
-
-    fn unary(&mut self) -> Result<AstNode, String> {
-        match self.peek() {
-            Token::Add => {
-                self.next();
-                self.unary()
-            }
-            Token::Subtract => {
-                self.next();
-                Ok(AstNode::UnaryMinus(Box::new(self.unary()?)))
-            }
-            Token::BitwiseNot => {
-                self.next();
-                Ok(AstNode::BitwiseNot(Box::new(self.unary()?)))
-            }
-            Token::LogicalNot => {
-                self.next();
-                Ok(AstNode::UnaryLogicalNot(Box::new(self.unary()?)))
-            }
-            Token::Increment => {
-                self.next();
-                Ok(AstNode::UnaryPreIncrement(Box::new(self.unary()?)))
-            }
-            Token::Decrement => {
-                self.next();
-                Ok(AstNode::UnaryPreDecrement(Box::new(self.unary()?)))
-            }
-            Token::Typeof => {
-                self.next();
-                Ok(AstNode::UnaryTypeof(Box::new(self.unary()?)))
-            }
-            _ => {
-                let node = self.primary();
-                self.postfix(node)
-            }
-        }
-    }
-
-    fn postfix(&mut self, node_result: Result<AstNode, String>) -> Result<AstNode, String> {
-        let mut node = node_result?;
-        loop {
-            match self.peek() {
-                Token::Period => {
-                    self.next();
-                    if let Token::Variable(prop_name) = self.peek() {
-                        let property = AstNode::Value(Value::String(prop_name.clone()));
-                        self.next();
-                        node = AstNode::GetProperty(Box::new(node), Box::new(property));
-                    } else {
-                        return Err(String::from("Parser: expected property name after '.'"));
-                    }
-                }
-                Token::LeftBlock => {
-                    self.next();
-                    let index_expr = self.comma()?;
-                    if let Token::RightBlock = self.peek() {
-                        self.next();
-                        node = AstNode::GetProperty(Box::new(node), Box::new(index_expr));
-                    } else {
-                        return Err(String::from("Parser: expected ']' after property access"));
-                    }
-                }
-                Token::LeftParen => {
-                    self.next();
-                    let mut call_args = Vec::new();
-                    if let Token::RightParen = self.peek() {
-                        // No arguments
-                        self.next();
-                    } else {
-                        loop {
-                            call_args.push(self.ternary()?);
-                            match self.peek() {
-                                Token::Comma => {
-                                    self.next();
-                                }
-                                Token::RightParen => {
-                                    self.next();
-                                    break;
-                                }
-                                _ => {
-                                    return Err(String::from(
-                                        "Parser: expected ',' or ')' in function call",
-                                    ));
-                                }
-                            }
-                        }
-                    }
-                    node = AstNode::FunctionCall(Box::new(node), call_args);
-                }
-                Token::Increment => {
-                    self.next();
-                    return Ok(AstNode::UnaryPostIncrement(Box::new(node)));
-                }
-                Token::Decrement => {
-                    self.next();
-                    return Ok(AstNode::UnaryPostDecrement(Box::new(node)));
-                }
-                _ => return Ok(node),
-            }
-        }
-    }
-
-    fn arrow_function_body(&mut self) -> Result<AstNode, String> {
-        if let Token::LeftBrace = self.peek() {
-            Ok(self.block()?)
-        } else {
-            Ok(AstNode::Return(Some(Box::new(self.ternary()?))))
-        }
-    }
-
-    fn primary(&mut self) -> Result<AstNode, String> {
-        match self.peek() {
-            Token::LeftParen => {
-                self.next();
-                let node = self.comma()?;
-                if let Token::RightParen = self.peek() {
-                    self.next();
+    fn object(&mut self) -> Parsed<Expression> {
+        let mut props = Vec::new();
+        while !self.eat("}") {
+            let at = self.at();
+            if self.eat("...") {
+                props.push(Prop::Spread(self.expr(2)?));
+            } else if let Some(get) = self.accessor() {
+                let (key, name) = self.property_key()?;
+                let f = self.function(name.unwrap_or_default(), FunctionKind::Method)?;
+                props.push(if get {
+                    Prop::Get(key, f)
                 } else {
-                    return Err(String::from("Parser: expected ')' after expression"));
-                }
-
-                // Arrow function
-                if let Token::Arrow = self.peek() {
-                    self.next();
-                    let mut function_args = Vec::new();
-                    if let AstNode::Variable(var_name) = node {
-                        function_args.push(var_name);
-                    } else if let AstNode::Comma(arg_nodes) = node {
-                        for arg_node in arg_nodes {
-                            if let AstNode::Variable(var_name) = arg_node {
-                                function_args.push(var_name);
-                            } else {
-                                return Err(String::from(
-                                    "Parser: expected variable name in arrow function arguments",
-                                ));
-                            }
-                        }
-                    }
-                    let body = self.arrow_function_body()?;
-                    return Ok(AstNode::Value(Value::Function(Rc::new((
-                        function_args,
-                        body,
-                    )))));
-                }
-
-                Ok(node)
-            }
-            Token::Null => {
-                self.next();
-                Ok(AstNode::Value(Value::Null))
-            }
-            Token::Boolean(boolean) => {
-                let node = AstNode::Value(Value::Boolean(*boolean));
-                self.next();
-                Ok(node)
-            }
-            Token::Number(number) => {
-                let node = AstNode::Value(Value::Number(*number));
-                self.next();
-                Ok(node)
-            }
-            Token::String(string) => {
-                let node = AstNode::Value(Value::String(string.clone()));
-                self.next();
-                Ok(node)
-            }
-            Token::LeftBlock => {
-                self.next();
-                let mut nodes = Vec::new();
-                if let Token::RightBlock = self.peek() {
-                    // Empty array
-                    self.next();
+                    Prop::Set(key, f)
+                });
+            } else {
+                let (key, name) = self.property_key()?;
+                if self.eat(":") {
+                    props.push(Prop::Value(key, self.expr(2)?));
+                } else if self.op() == "(" {
+                    let f = self.function(name.unwrap_or_default(), FunctionKind::Method)?;
+                    props.push(Prop::Value(key, Expr::new(at, Expression::Function(f))));
                 } else {
-                    loop {
-                        nodes.push(self.assign()?);
-                        match self.peek() {
-                            Token::Comma => {
-                                self.next();
-                            }
-                            Token::RightBlock => {
-                                self.next();
-                                break;
-                            }
-                            _ => {
-                                return Err(String::from(
-                                    "Parser: expected ',' or ']' in array literal",
-                                ));
-                            }
-                        }
-                    }
+                    let Some(name) =
+                        name.filter(|name| !Self::reserved(name) && !name.starts_with('#'))
+                    else {
+                        return self.error("expected ':'");
+                    };
+                    let value = Expr::new(at, Expression::Name(name));
+                    props.push(if self.eat("=") {
+                        Prop::Init(value, self.expr(2)?)
+                    } else {
+                        Prop::Value(key, value)
+                    });
                 }
-                Ok(AstNode::ArrayLiteral(nodes))
             }
-            Token::LeftBrace => {
-                self.next();
-                let mut properties = Vec::new();
-                if let Token::RightBrace = self.peek() {
-                    // Empty object
-                    self.next();
-                } else {
-                    loop {
-                        // Handle computed property names: [expr]: value
-                        if let Token::LeftBlock = self.peek() {
-                            self.next();
-                            let key_expr = self.assign()?;
-                            if let Token::RightBlock = self.peek() {
-                                self.next();
-                            } else {
-                                return Err(String::from(
-                                    "Parser: expected ']' after computed property name",
-                                ));
-                            }
-                            if let Token::Colon = self.peek() {
-                                self.next();
-                                let property_value = self.assign()?;
-                                let property_key = ObjectProperty::Computed(Box::new(key_expr));
-                                properties.push((property_key, property_value));
-                            } else {
-                                return Err(String::from(
-                                    "Parser: expected ':' after computed property name",
-                                ));
-                            }
-                        } else if let Token::Variable(prop_name) = self.peek() {
-                            let name = prop_name.clone();
-                            self.next();
+            if !self.eat(",") {
+                self.expect("}")?;
+                break;
+            }
+        }
+        Ok(Expression::Object(props))
+    }
 
-                            // Handle method shorthand: methodName() { ... }
-                            if let Token::LeftParen = self.peek() {
-                                self.next();
-                                let mut params = vec![];
-                                if let Token::RightParen = self.peek() {
-                                    self.next();
-                                } else {
-                                    loop {
-                                        if let Token::Variable(param) = self.peek() {
-                                            params.push(param.clone());
-                                            self.next();
-                                        } else {
-                                            return Err(String::from(
-                                                "Parser: expected parameter name in method",
-                                            ));
-                                        }
-                                        match self.peek() {
-                                            Token::Comma => {
-                                                self.next();
-                                            }
-                                            Token::RightParen => {
-                                                self.next();
-                                                break;
-                                            }
-                                            _ => {
-                                                return Err(String::from(
-                                                    "Parser: expected ',' or ')' in method parameters",
-                                                ));
-                                            }
-                                        }
-                                    }
-                                }
-                                let property_value = if let Token::LeftBrace = self.peek() {
-                                    let body = self.block()?;
-                                    AstNode::Value(Value::Function(Rc::new((params, body))))
-                                } else {
-                                    return Err(String::from(
-                                        "Parser: expected '{' for method body",
-                                    ));
-                                };
-                                let property_key = ObjectProperty::Literal(name);
-                                properties.push((property_key, property_value));
-                            } else if let Token::Colon = self.peek() {
-                                self.next();
-                                let property_value = self.assign()?;
-                                let property_key = ObjectProperty::Literal(name);
-                                properties.push((property_key, property_value));
-                            } else {
-                                return Err(String::from(
-                                    "Parser: expected ':' or '(' after property name in object literal",
-                                ));
-                            }
+    fn primary(&mut self) -> Parsed<Expression> {
+        use Expression as E;
+        let at = self.at();
+        match self.token().kind {
+            Kind::Number(n) => {
+                self.next();
+                return Ok(E::Literal(n.into()));
+            }
+            Kind::String => return Ok(E::Literal(self.next().into())),
+            Kind::TemplateString | Kind::TemplateHead => {
+                let (strings, _, values) = self.template()?;
+                return Ok(E::Template(strings, values));
+            }
+            Kind::End | Kind::Template | Kind::TemplateEnd => {
+                return self.error("expected expression");
+            }
+            Kind::Word | Kind::Symbol => {}
+        }
+        if (self.op() == "(" || self.token().kind == Kind::Word) && self.is_arrow() {
+            return Ok(E::Function(
+                self.function(String::new(), FunctionKind::Arrow)?,
+            ));
+        }
+        let word = self.token().kind == Kind::Word;
+        let token = self.next();
+        Ok(match token.as_str() {
+            "true" | "false" => E::Literal((token == "true").into()),
+            "null" => E::Literal(Value::Null),
+            "(" => {
+                let value = self.expr(1)?;
+                self.expect(")")?;
+                E::Group(value)
+            }
+            "[" => E::Array(self.list("]")?),
+            "{" => self.object()?,
+            "function" => {
+                let name = if self.op() == "(" {
+                    String::new()
+                } else {
+                    self.name()?
+                };
+                E::Function(self.function(name, FunctionKind::Ordinary)?)
+            }
+            "new" => {
+                let ctor = self.expr(18)?;
+                let args = if self.eat("(") {
+                    self.list(")")?
+                } else {
+                    Vec::new()
+                };
+                E::New(ctor, args)
+            }
+            "class" => {
+                let name = if matches!(self.op(), "{" | "extends") {
+                    String::new()
+                } else {
+                    self.binding()?
+                };
+                E::Class(self.class(name)?)
+            }
+            "super" if matches!(self.op(), "(" | "." | "[") => E::Super,
+            "!" | "~" | "-" | "+" | "typeof" | "void" | "delete" => E::Unary(token, self.expr(16)?),
+            "++" | "--" => {
+                let target = self.expr(16)?;
+                target.check_target()?;
+                E::Update(token, target, false)
+            }
+            "this" => E::Name(token),
+            _ if word && !Self::reserved(&token) => E::Name(token),
+            _ => return Err(format!("SyntaxError: unexpected '{token}' at {at}")),
+        })
+    }
+
+    fn expr(&mut self, min: u8) -> Parsed<Expr> {
+        use Expression as E;
+        self.depth += 1;
+        if self.depth > 48 {
+            return self.error("expression nesting limit");
+        }
+        let mut lhs = Expr::new(self.at(), self.primary()?);
+        let mut steps = 0;
+        loop {
+            if matches!(self.token().kind, Kind::TemplateHead | Kind::TemplateString) {
+                // A tagged template calls its tag with the strings and values.
+                let at = lhs.at.clone();
+                let (cooked, raw, values) = self.template()?;
+                let strings = Expr::new(at.clone(), E::TemplateObject(cooked, raw));
+                let args = std::iter::once(strings)
+                    .chain(values)
+                    .map(Item::Value)
+                    .collect();
+                lhs = Expr::new(at, E::Call(lhs, args, false));
+                continue;
+            }
+            let prec = match self.op() {
+                "," => 1,
+                "=" | "+=" | "-=" | "*=" | "/=" | "%=" | "**=" | "<<=" | ">>=" | ">>>=" | "&="
+                | "|=" | "^=" | "&&=" | "||=" | "??=" => 2,
+                "?" => 3,
+                "||" | "??" => 4,
+                "&&" => 5,
+                "|" => 6,
+                "^" => 7,
+                "&" => 8,
+                "==" | "!=" | "===" | "!==" => 9,
+                "<" | ">" | "<=" | ">=" | "instanceof" | "in" => 10,
+                "<<" | ">>" | ">>>" => 11,
+                "+" | "-" => 12,
+                "*" | "/" | "%" => 13,
+                "**" => 14,
+                "++" | "--" if !self.newline() => 16,
+                "(" => 17,
+                "." | "[" | "?." => 18,
+                _ => break,
+            };
+            if prec < min {
+                break;
+            }
+            steps += 1;
+            if steps > 96 {
+                return self.error("expression too long");
+            }
+            let at = lhs.at.clone();
+            let op = self.next();
+            let pattern = op == "=" && matches!(*lhs.kind, E::Array(_) | E::Object(_));
+            if matches!(prec, 2 | 16) && !pattern {
+                lhs.check_target()?;
+            }
+            let kind = match prec {
+                2 if pattern => E::Destructure(lhs.into_pattern()?, self.expr(prec)?),
+                2 => E::Assign(op, lhs, self.expr(prec)?),
+                3 => {
+                    let yes = self.expr(2)?;
+                    self.expect(":")?;
+                    E::Conditional(lhs, yes, self.expr(2)?)
+                }
+                16 => E::Update(op, lhs, true),
+                17 => E::Call(lhs, self.list(")")?, false),
+                18 => {
+                    let optional = op == "?.";
+                    if optional && self.eat("(") {
+                        E::Call(lhs, self.list(")")?, true)
+                    } else {
+                        let key = if op == "[" || (optional && self.eat("[")) {
+                            let key = self.expr(1)?;
+                            self.expect("]")?;
+                            key
                         } else {
-                            return Err(String::from(
-                                "Parser: expected property name or computed property in object literal",
+                            Expr::new(self.at(), E::Literal(self.name()?.into()))
+                        };
+                        E::Member(lhs, key, optional)
+                    }
+                }
+                _ => {
+                    if op == "**" && matches!(*lhs.kind, E::Unary(..)) {
+                        return self.error("parenthesize unary expression before '**'");
+                    }
+                    let rhs = self.expr(if prec == 14 { prec } else { prec + 1 })?;
+                    if lhs.mixes_coalescing(&op) || rhs.mixes_coalescing(&op) {
+                        return self.error("parenthesize '??' when mixing with '&&' or '||'");
+                    }
+                    E::Binary(op, lhs, rhs)
+                }
+            };
+            lhs = Expr::new(at, kind);
+        }
+        self.depth -= 1;
+        Ok(lhs)
+    }
+}
+
+impl Expr {
+    // Source-like text for an expression in error messages.
+    pub(crate) fn describe(&self) -> String {
+        match &*self.kind {
+            Expression::Name(name) => name.clone(),
+            Expression::Super => "super".into(),
+            Expression::Group(inner) => inner.describe(),
+            Expression::Literal(Value::String(s)) => format!("{s:?}"),
+            Expression::Literal(value) => value.js_string(),
+            Expression::Member(base, key, optional) => {
+                let dot = if *optional { "?." } else { "." };
+                match &*key.kind {
+                    Expression::Literal(Value::String(name))
+                        if name.chars().next().is_some_and(|c| !c.is_ascii_digit())
+                            && name
+                                .chars()
+                                .all(|c| c.is_alphanumeric() || matches!(c, '_' | '$' | '#')) =>
+                    {
+                        format!("{}{dot}{name}", base.describe())
+                    }
+                    Expression::Literal(Value::String(name)) => {
+                        format!("{}[{name:?}]", base.describe())
+                    }
+                    Expression::Literal(key) => format!("{}[{}]", base.describe(), key.js_string()),
+                    _ => format!("{}[...]", base.describe()),
+                }
+            }
+            Expression::Call(callee, ..) => format!("{}(...)", callee.describe()),
+            _ => "expression".into(),
+        }
+    }
+
+    pub(crate) fn ungrouped(&self) -> &Self {
+        let mut expr = self;
+        while let Expression::Group(inner) = &*expr.kind {
+            expr = inner;
+        }
+        expr
+    }
+
+    fn mixes_coalescing(&self, op: &str) -> bool {
+        let Expression::Binary(inner, _, _) = &*self.kind else {
+            return false;
+        };
+        matches!(
+            (op, inner.as_str()),
+            ("??", "&&" | "||") | ("&&" | "||", "??")
+        )
+    }
+
+    // Reinterpret an array or object literal as an assignment pattern.
+    fn into_pattern(self) -> Parsed<Pattern> {
+        let at = self.at;
+        let invalid = || Err(format!("SyntaxError: invalid destructuring target at {at}"));
+        match *self.kind {
+            Expression::Array(items) => {
+                let count = items.len();
+                let mut elements = Vec::new();
+                let mut rest = None;
+                for (i, item) in items.into_iter().enumerate() {
+                    match item {
+                        Item::Hole => elements.push(None),
+                        Item::Value(expr) => elements.push(Some(expr.into_element()?)),
+                        Item::Spread(expr) if i + 1 == count => {
+                            rest = Some(Box::new(expr.into_pattern()?));
+                        }
+                        Item::Spread(_) => return invalid(),
+                    }
+                }
+                Ok(Pattern::Array(elements, rest))
+            }
+            Expression::Object(props) => {
+                let count = props.len();
+                let mut out = Vec::new();
+                let mut rest = None;
+                for (i, prop) in props.into_iter().enumerate() {
+                    match prop {
+                        Prop::Value(key, value) => out.push((key, value.into_element()?)),
+                        Prop::Init(target, default) => {
+                            let Expression::Name(name) = &*target.kind else {
+                                return invalid();
+                            };
+                            let key = Self::new(
+                                target.at.clone(),
+                                Expression::Literal(name.clone().into()),
+                            );
+                            out.push((
+                                key,
+                                Pattern::Default(Box::new(Pattern::Target(target)), default),
                             ));
                         }
-
-                        match self.peek() {
-                            Token::Comma => {
-                                self.next();
-                            }
-                            Token::RightBrace => {
-                                self.next();
-                                break;
-                            }
-                            _ => {
-                                return Err(String::from(
-                                    "Parser: expected ',' or '}' in object literal",
-                                ));
-                            }
+                        Prop::Spread(expr) if i + 1 == count => {
+                            rest = Some(Box::new(expr.into_pattern()?));
                         }
+                        _ => return invalid(),
                     }
                 }
-                Ok(AstNode::ObjectLiteral(properties))
+                Ok(Pattern::Object(out, rest))
             }
-            Token::Variable(variable) => {
-                let variable = variable.clone();
-                let node = AstNode::Variable(variable.clone());
-                self.next();
+            kind => {
+                let expr = Self::new(at, kind);
+                expr.check_target()?;
+                Ok(Pattern::Target(expr))
+            }
+        }
+    }
 
-                // Arrow function
-                if let Token::Arrow = self.peek() {
-                    self.next();
-                    let body = self.arrow_function_body()?;
-                    Ok(AstNode::Value(Value::Function(Rc::new((
-                        vec![variable],
-                        body,
-                    )))))
-                } else {
-                    Ok(node)
-                }
+    fn into_element(self) -> Parsed<Pattern> {
+        match *self.kind {
+            Expression::Assign(op, target, default) if op == "=" => {
+                Ok(Pattern::Default(Box::new(target.into_pattern()?), default))
             }
-            _ => Err(format!("Parser: unknown node type: {:?}", self.peek())),
+            Expression::Destructure(pattern, default) => {
+                Ok(Pattern::Default(Box::new(pattern), default))
+            }
+            kind => Self::new(self.at, kind).into_pattern(),
+        }
+    }
+
+    fn check_target(&self) -> Parsed<()> {
+        use Expression as E;
+        match &*self.kind {
+            E::Name(name) if name != "this" => return Ok(()),
+            E::Group(inner) => return inner.check_target(),
+            E::Member(base, _, false) => {
+                // Optional chains cannot be assigned to. Parentheses end a chain.
+                let mut head = base;
+                while let E::Member(next, _, optional) | E::Call(next, _, optional) = &*head.kind {
+                    if *optional {
+                        return Err(format!(
+                            "SyntaxError: invalid optional assignment at {}",
+                            self.at
+                        ));
+                    }
+                    head = next;
+                }
+                return Ok(());
+            }
+            _ => {}
+        }
+        Err(format!(
+            "SyntaxError: invalid assignment target at {}",
+            self.at
+        ))
+    }
+
+    fn new(at: Location, kind: Expression) -> Self {
+        Self {
+            at,
+            kind: Box::new(kind),
         }
     }
 }

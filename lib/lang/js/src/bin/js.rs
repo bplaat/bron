@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2023-2025 Bastiaan van der Plaat
+ * Copyright (c) 2023-2026 Bastiaan van der Plaat
  *
  * SPDX-License-Identifier: MIT
  */
@@ -20,7 +20,9 @@ fn repl(verbose: bool) {
         _ = io::stdout().flush();
 
         let mut text = String::new();
-        _ = io::stdin().read_line(&mut text);
+        if matches!(io::stdin().read_line(&mut text), Ok(0) | Err(_)) {
+            break;
+        }
 
         if text == "\n" || text == "\r\n" {
             continue;
@@ -34,7 +36,7 @@ fn repl(verbose: bool) {
                 if verbose {
                     println!("Result: {result:?}");
                 } else {
-                    println!("{result}");
+                    println!("{}", context.inspect(&result));
                 }
             }
             Err(err) => println!("Error: {err}"),
@@ -69,7 +71,7 @@ fn main() {
             if verbose {
                 println!("Result: {result:?}");
             } else {
-                println!("{result:?}");
+                println!("{}", context.inspect(&result));
             }
         }
         Err(err) => println!("Error: {err}"),

@@ -1,407 +1,380 @@
 /*
- * Copyright (c) 2023-2025 Bastiaan van der Plaat
+ * Copyright (c) 2023-2026 Bastiaan van der Plaat
  *
  * SPDX-License-Identifier: MIT
  */
 
-#[derive(Debug, Clone)]
-pub(crate) enum Token {
-    Eof,
-    Newline,
-    LeftParen,
-    RightParen,
-    LeftBrace,
-    RightBrace,
-    LeftBlock,
-    RightBlock,
-    Comma,
-    Question,
-    Colon,
-    Period,
-    Semicolon,
-    Arrow,
+use std::fmt;
+use std::rc::Rc;
 
-    Null,
+#[derive(Clone, Debug)]
+pub(crate) struct Location {
+    pub file: Rc<str>,
+    pub line: usize,
+    column: usize,
+}
+
+impl fmt::Display for Location {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{}:{}:{}", self.file, self.line, self.column)
+    }
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) enum Kind {
+    Word,
+    Symbol,
     Number(f64),
-    String(String),
-    Variable(String),
-    Boolean(bool),
-
-    Var,
-    Let,
-    Const,
-    If,
-    Else,
-    Switch,
-    Case,
-    Default,
-    Break,
-    While,
-    Do,
-    Continue,
-    For,
-    In,
-    Of,
-    Function,
-    Return,
-
-    Assign,
-    AddAssign,
-    SubtractAssign,
-    MultiplyAssign,
-    DivideAssign,
-    RemainderAssign,
-    ExponentiationAssign,
-    BitwiseAndAssign,
-    BitwiseOrAssign,
-    BitwiseXorAssign,
-    LeftShiftAssign,
-    SignedRightShiftAssign,
-    UnsignedRightShiftAssign,
-    LogicalOrAssign,
-    LogicalAndAssign,
-    Typeof,
-    Add,
-    Increment,
-    Subtract,
-    Decrement,
-    Multiply,
-    Divide,
-    Remainder,
-    Exponentiation,
-    BitwiseAnd,
-    BitwiseXor,
-    BitwiseOr,
-    BitwiseNot,
-    LeftShift,
-    SignedRightShift,
-    UnsignedRightShift,
-    LessThen,
-    LessThenEquals,
-    GreaterThen,
-    GreaterThenEquals,
-    Equals,
-    NotEquals,
-    StrictEquals,
-    StrictNotEquals,
-    LogicalAnd,
-    LogicalOr,
-    LogicalNot,
+    String,
+    // A template without substitutions.
+    TemplateString,
+    // Text before the first substitution, between two, and after the last.
+    TemplateHead,
+    Template,
+    TemplateEnd,
+    End,
 }
 
-struct Keyword {
-    keyword: &'static str,
-    token: Token,
+#[derive(Debug)]
+pub(crate) struct Token {
+    pub kind: Kind,
+    pub text: String,
+    // Source text of a template part, without its delimiters.
+    pub raw: Option<String>,
+    pub at: Location,
 }
 
-impl Keyword {
-    const fn new(keyword: &'static str, token: Token) -> Self {
-        Keyword { keyword, token }
+struct Lexer<'a> {
+    rest: &'a str,
+    at: Location,
+}
+
+pub(crate) const fn whitespace(c: char) -> bool {
+    c == '\u{feff}' || (c.is_whitespace() && c != '\u{85}')
+}
+
+fn identifier_start(c: char) -> bool {
+    c.is_alphabetic()
+        || matches!(
+            c,
+            '_' | '$' | '\u{2118}' | '\u{212e}' | '\u{309b}' | '\u{309c}'
+        )
+}
+
+fn identifier_part(c: char) -> bool {
+    identifier_start(c) || c.is_alphanumeric() || matches!(c, '\u{200c}' | '\u{200d}' | '\u{b7}')
+}
+
+const fn line_terminator(c: char) -> bool {
+    matches!(c, '\r' | '\n' | '\u{2028}' | '\u{2029}')
+}
+
+const OPERATORS: &[&str] = &[
+    ">>>=", "===", "!==", "...", ">>>", "<<=", ">>=", "**=", "&&=", "||=", "??=", "?.", "??", "=>",
+    "++", "--", "**", "&&", "||", "==", "!=", "<=", ">=", "<<", ">>", "+=", "-=", "*=", "/=", "%=",
+    "&=", "|=", "^=",
+];
+
+pub(crate) fn lex(file: &str, text: &str) -> Result<Vec<Token>, String> {
+    let mut lexer = Lexer {
+        rest: text,
+        at: Location {
+            file: file.into(),
+            line: 1,
+            column: 1,
+        },
+    };
+    let mut tokens = Vec::new();
+    let mut templates = Vec::new();
+    let mut braces = 0usize;
+    while let Some(c) = lexer.peek() {
+        let at = lexer.at.clone();
+        let start = lexer.rest;
+        let mut kind = Kind::Symbol;
+        let mut decoded = None;
+        let mut raw = None;
+        if whitespace(c) {
+            lexer.bump();
+            continue;
+        } else if start.starts_with("//") {
+            lexer.skip(|c| !line_terminator(c));
+            continue;
+        } else if start.starts_with("/*") {
+            lexer.take(2);
+            while !lexer.rest.starts_with("*/") {
+                if lexer.bump().is_none() {
+                    return Err(format!("SyntaxError: unfinished comment at {at}"));
+                }
+            }
+            lexer.take(2);
+            continue;
+        } else if identifier_start(c)
+            || start.starts_with("\\u")
+            || (c == '#'
+                && (start[1..].chars().next().is_some_and(identifier_start)
+                    || start[1..].starts_with("\\u")))
+        {
+            // Private names lex as words that keep their '#'.
+            decoded = Some(
+                lexer
+                    .identifier()
+                    .ok_or_else(|| format!("SyntaxError: invalid identifier at {at}"))?,
+            );
+            kind = Kind::Word;
+        } else if c.is_ascii_digit()
+            || (c == '.' && start.as_bytes().get(1).is_some_and(u8::is_ascii_digit))
+        {
+            kind = Kind::Number(
+                lexer
+                    .number()
+                    .ok_or_else(|| format!("SyntaxError: invalid number at {at}"))?,
+            );
+        } else if matches!(c, '\'' | '"' | '`') || (c == '}' && templates.last() == Some(&braces)) {
+            let quote = if c == '}' {
+                templates.pop();
+                '`'
+            } else {
+                c
+            };
+            lexer.bump();
+            let (s, more) = lexer
+                .string(quote)
+                .ok_or_else(|| format!("SyntaxError: invalid string at {at}"))?;
+            decoded = Some(s);
+            kind = match (c, more) {
+                ('}', true) => Kind::Template,
+                ('}', false) => Kind::TemplateEnd,
+                (_, true) => Kind::TemplateHead,
+                ('`', false) => Kind::TemplateString,
+                _ => Kind::String,
+            };
+            if more {
+                templates.push(braces);
+            }
+            if quote == '`' {
+                let source = &start[1..start.len() - lexer.rest.len() - if more { 2 } else { 1 }];
+                raw = Some(source.replace("\r\n", "\n").replace('\r', "\n"));
+            }
+        } else if start.starts_with("?.") && start.as_bytes().get(2).is_some_and(u8::is_ascii_digit)
+        {
+            // A decimal fraction can follow the conditional operator.
+            lexer.bump();
+        } else if let Some(op) = OPERATORS.iter().find(|op| start.starts_with(**op)) {
+            lexer.take(op.len());
+        } else if "()[]{}:;,.?=+-*/%&|^~!<>".contains(c) {
+            lexer.bump();
+            match c {
+                '{' => braces += 1,
+                '}' => braces = braces.saturating_sub(1),
+                _ => {}
+            }
+        } else {
+            return Err(format!("SyntaxError: unexpected '{c}' at {at}"));
+        }
+        let text = decoded.unwrap_or_else(|| start[..start.len() - lexer.rest.len()].to_owned());
+        tokens.push(Token {
+            kind,
+            text,
+            raw,
+            at,
+        });
     }
+    if !templates.is_empty() {
+        return Err(format!("SyntaxError: unfinished template at {}", lexer.at));
+    }
+    tokens.push(Token {
+        kind: Kind::End,
+        text: String::new(),
+        raw: None,
+        at: lexer.at,
+    });
+    Ok(tokens)
 }
 
-const KEYWORDS: [Keyword; 21] = [
-    Keyword::new("null", Token::Null),
-    Keyword::new("true", Token::Boolean(true)),
-    Keyword::new("false", Token::Boolean(false)),
-    Keyword::new("typeof", Token::Typeof),
-    Keyword::new("var", Token::Var),
-    Keyword::new("let", Token::Let),
-    Keyword::new("const", Token::Const),
-    Keyword::new("if", Token::If),
-    Keyword::new("else", Token::Else),
-    Keyword::new("switch", Token::Switch),
-    Keyword::new("case", Token::Case),
-    Keyword::new("default", Token::Default),
-    Keyword::new("break", Token::Break),
-    Keyword::new("while", Token::While),
-    Keyword::new("do", Token::Do),
-    Keyword::new("continue", Token::Continue),
-    Keyword::new("for", Token::For),
-    Keyword::new("in", Token::In),
-    Keyword::new("of", Token::Of),
-    Keyword::new("function", Token::Function),
-    Keyword::new("return", Token::Return),
-];
+impl Lexer<'_> {
+    fn peek(&self) -> Option<char> {
+        self.rest.chars().next()
+    }
 
-// NOTE: Sort by length descending to match longest first
-const SYMBOLS: [Keyword; 53] = [
-    Keyword::new(">>>=", Token::UnsignedRightShiftAssign),
-    Keyword::new(">>>", Token::UnsignedRightShift),
-    Keyword::new("===", Token::StrictEquals),
-    Keyword::new("!==", Token::StrictNotEquals),
-    Keyword::new(">>=", Token::SignedRightShiftAssign),
-    Keyword::new("<<=", Token::LeftShiftAssign),
-    Keyword::new("**=", Token::ExponentiationAssign),
-    Keyword::new("||=", Token::LogicalOrAssign),
-    Keyword::new("&&=", Token::LogicalAndAssign),
-    Keyword::new("=>", Token::Arrow),
-    Keyword::new("+=", Token::AddAssign),
-    Keyword::new("-=", Token::SubtractAssign),
-    Keyword::new("*=", Token::MultiplyAssign),
-    Keyword::new("/=", Token::DivideAssign),
-    Keyword::new("%=", Token::RemainderAssign),
-    Keyword::new("&=", Token::BitwiseAndAssign),
-    Keyword::new("|=", Token::BitwiseOrAssign),
-    Keyword::new("^=", Token::BitwiseXorAssign),
-    Keyword::new("<<", Token::LeftShift),
-    Keyword::new(">>", Token::SignedRightShift),
-    Keyword::new("<=", Token::LessThenEquals),
-    Keyword::new(">=", Token::GreaterThenEquals),
-    Keyword::new("&&", Token::LogicalAnd),
-    Keyword::new("||", Token::LogicalOr),
-    Keyword::new("**", Token::Exponentiation),
-    Keyword::new("==", Token::Equals),
-    Keyword::new("!=", Token::NotEquals),
-    Keyword::new("++", Token::Increment),
-    Keyword::new("--", Token::Decrement),
-    Keyword::new("(", Token::LeftParen),
-    Keyword::new(")", Token::RightParen),
-    Keyword::new("{", Token::LeftBrace),
-    Keyword::new("}", Token::RightBrace),
-    Keyword::new("[", Token::LeftBlock),
-    Keyword::new("]", Token::RightBlock),
-    Keyword::new(",", Token::Comma),
-    Keyword::new("?", Token::Question),
-    Keyword::new(":", Token::Colon),
-    Keyword::new(".", Token::Period),
-    Keyword::new(";", Token::Semicolon),
-    Keyword::new("=", Token::Assign),
-    Keyword::new("+", Token::Add),
-    Keyword::new("-", Token::Subtract),
-    Keyword::new("*", Token::Multiply),
-    Keyword::new("/", Token::Divide),
-    Keyword::new("%", Token::Remainder),
-    Keyword::new("&", Token::BitwiseAnd),
-    Keyword::new("|", Token::BitwiseOr),
-    Keyword::new("^", Token::BitwiseXor),
-    Keyword::new("~", Token::BitwiseNot),
-    Keyword::new("<", Token::LessThen),
-    Keyword::new(">", Token::GreaterThen),
-    Keyword::new("!", Token::LogicalNot),
-];
+    fn bump(&mut self) -> Option<char> {
+        let c = self.peek()?;
+        self.rest = &self.rest[c.len_utf8()..];
+        if line_terminator(c) {
+            if c == '\r' && self.rest.starts_with('\n') {
+                self.rest = &self.rest[1..];
+            }
+            self.at.line += 1;
+            self.at.column = 1;
+        } else {
+            self.at.column += 1;
+        }
+        Some(c)
+    }
 
-#[derive(Clone)]
-pub(crate) struct Lexer {
-    chars: Vec<char>,
-    position: usize,
-}
-
-impl Lexer {
-    pub(crate) fn new(text: &str) -> Self {
-        Self {
-            chars: text.chars().collect(),
-            position: 0,
+    fn take(&mut self, n: usize) {
+        for _ in 0..n {
+            self.bump();
         }
     }
 
-    fn peek(&self) -> Option<&char> {
-        self.chars.get(self.position)
+    fn skip(&mut self, test: impl Fn(char) -> bool) {
+        while self.peek().is_some_and(&test) {
+            self.bump();
+        }
     }
 
-    fn peek_at(&self, n: usize) -> Option<&char> {
-        self.chars.get(self.position + n)
-    }
-
-    fn next(&mut self) -> Option<char> {
-        let ch = self.peek().cloned();
-        self.position += 1;
-        ch
-    }
-
-    pub(crate) fn tokens(&mut self) -> Result<Vec<Token>, String> {
-        let mut tokens = Vec::new();
-        'char_loop: while let Some(char) = self.next() {
-            if char == '/' && self.peek() == Some(&'/') {
-                while let Some(next_char) = self.next() {
-                    if next_char == '\n' || next_char == '\r' {
-                        break;
-                    }
-                }
-                continue;
-            }
-            if char == '/' && self.peek() == Some(&'*') {
-                self.next();
-                while let Some(next_char) = self.next() {
-                    if next_char == '*' && self.peek() == Some(&'/') {
-                        self.next();
-                        break;
-                    }
-                }
-                continue;
-            }
-
-            if char == '\r' || char == '\n' {
-                if char == '\r' && self.peek() == Some(&'\n') {
-                    self.next();
-                }
-                tokens.push(Token::Newline);
-                continue;
-            }
-            if char.is_whitespace() {
-                continue;
-            }
-
-            'symbol_loop: for symbol in &SYMBOLS {
-                let mut symbol_chars = symbol.keyword.chars();
-                let x = symbol_chars.next().expect("Should be some");
-                if char == x {
-                    for (i, expected_char) in symbol_chars.enumerate() {
-                        if let Some(next_char) = self.peek_at(i) {
-                            if *next_char != expected_char {
-                                continue 'symbol_loop;
-                            }
-                        } else {
-                            continue 'char_loop;
-                        }
-                    }
-
-                    for _ in 0..(symbol.keyword.len() - 1) {
-                        self.next();
-                    }
-                    tokens.push(symbol.token.clone());
-                    continue 'char_loop;
-                }
-            }
-
-            if char == '0'
-                && matches!(
-                    self.peek(),
-                    Some('x') | Some('X') | Some('o') | Some('O') | Some('b') | Some('B')
-                )
+    // Digits may be separated by single underscores.
+    fn digits(&mut self, radix: u32) {
+        loop {
+            let before = self.rest.len();
+            self.skip(|c| c.is_digit(radix));
+            let mut next = self.rest.chars();
+            if self.rest.len() == before
+                || next.next() != Some('_')
+                || !next.next().is_some_and(|c| c.is_digit(radix))
             {
-                self.next();
-                let radix = match self.chars[self.position - 1] {
-                    'x' | 'X' => 16,
-                    'o' | 'O' => 8,
-                    'b' | 'B' => 2,
-                    _ => unreachable!(),
-                };
-                let mut num_str = String::new();
-                while let Some(c) = self.peek() {
-                    if c.is_ascii_alphanumeric() {
-                        num_str.push(self.next().ok_or("Invalid number")?);
-                    } else {
-                        break;
-                    }
-                }
-                let num = u64::from_str_radix(&num_str, radix).map_err(|_| "Invalid number")?;
-                tokens.push(Token::Number(num as f64));
-                continue;
+                break;
             }
-
-            if char == '.' || (char.is_ascii_digit()) {
-                let mut number = String::from(char);
-                while let Some(c) = self.peek() {
-                    if c.is_ascii_digit() || *c == '.' {
-                        number.push(self.next().ok_or("Invalid number")?);
-                    } else if *c == 'e' || *c == 'E' {
-                        number.push(self.next().ok_or("Invalid number")?);
-                        if let Some(sign) = self.peek()
-                            && (*sign == '+' || *sign == '-')
-                        {
-                            number.push(self.next().ok_or("Invalid number")?);
-                        }
-                    } else {
-                        break;
-                    }
-                }
-                let num = number.parse::<f64>().map_err(|_| "Invalid number")?;
-                tokens.push(Token::Number(num));
-                continue;
-            }
-
-            if char == '"' || char == '\'' {
-                let quote = char;
-                let mut string = String::new();
-                while let Some(next_char) = self.next() {
-                    if next_char == quote {
-                        break;
-                    }
-                    if next_char == '\\' {
-                        if let Some(escaped) = self.next() {
-                            match escaped {
-                                'n' => string.push('\n'),
-                                'r' => string.push('\r'),
-                                't' => string.push('\t'),
-                                'b' => string.push('\x08'),
-                                'f' => string.push('\x0c'),
-                                'v' => string.push('\x0b'),
-                                '0' => string.push('\0'),
-                                '"' => string.push('"'),
-                                '\'' => string.push('\''),
-                                '\\' => string.push('\\'),
-                                'x' => {
-                                    let mut hex = String::new();
-                                    for _ in 0..2 {
-                                        if let Some(c) = self.next() {
-                                            hex.push(c);
-                                        } else {
-                                            return Err("Invalid hex escape sequence".to_string());
-                                        }
-                                    }
-                                    if let Ok(code) = u8::from_str_radix(&hex, 16) {
-                                        string.push(code as char);
-                                    } else {
-                                        return Err("Invalid hex escape".to_string());
-                                    }
-                                }
-                                'u' => {
-                                    let mut hex = String::new();
-                                    for _ in 0..4 {
-                                        if let Some(c) = self.next() {
-                                            hex.push(c);
-                                        } else {
-                                            return Err(
-                                                "Invalid unicode escape sequence".to_string()
-                                            );
-                                        }
-                                    }
-                                    if let Ok(code) = u16::from_str_radix(&hex, 16) {
-                                        string.push(
-                                            char::from_u32(code as u32)
-                                                .ok_or("Invalid unicode code point".to_string())?,
-                                        );
-                                    } else {
-                                        return Err("Invalid unicode escape".to_string());
-                                    }
-                                }
-                                _ => string.push(escaped), // Invalid escape, push as is
-                            }
-                        } else {
-                            return Err("Unterminated escape sequence".to_string());
-                        }
-                    } else {
-                        string.push(next_char);
-                    }
-                }
-                tokens.push(Token::String(string));
-                continue;
-            }
-
-            if char.is_alphabetic() {
-                let mut variable = String::from(char);
-                while let Some(char) = self.peek() {
-                    if !char.is_alphanumeric() {
-                        break;
-                    }
-                    variable.push(self.next().expect("Should be some"));
-                }
-
-                for keyword in &KEYWORDS {
-                    if keyword.keyword == variable {
-                        tokens.push(keyword.token.clone());
-                        continue 'char_loop;
-                    }
-                }
-                tokens.push(Token::Variable(variable));
-                continue;
-            }
-
-            return Err(format!("Lexer: unknown character: {char}"));
+            self.bump();
         }
+    }
 
-        tokens.push(Token::Eof);
-        Ok(tokens)
+    fn number(&mut self) -> Option<f64> {
+        let start = self.rest;
+        let radix = match start.as_bytes().get(..2) {
+            Some(b"0x" | b"0X") => 16,
+            Some(b"0o" | b"0O") => 8,
+            Some(b"0b" | b"0B") => 2,
+            _ => 10,
+        };
+        if radix != 10 {
+            self.take(2);
+            self.digits(radix);
+            let digits = start[2..start.len() - self.rest.len()].replace('_', "");
+            return u64::from_str_radix(&digits, radix).ok().map(|n| n as f64);
+        }
+        self.digits(10);
+        if self.peek() == Some('.') {
+            self.bump();
+            self.digits(10);
+        }
+        if matches!(self.peek(), Some('e' | 'E')) {
+            self.bump();
+            if matches!(self.peek(), Some('+' | '-')) {
+                self.bump();
+            }
+            self.digits(10);
+        }
+        start[..start.len() - self.rest.len()]
+            .replace('_', "")
+            .parse()
+            .ok()
+    }
+
+    fn identifier(&mut self) -> Option<String> {
+        let mut name = String::new();
+        if self.peek() == Some('#') {
+            self.bump();
+            name.push('#');
+        }
+        loop {
+            let c = match self.peek() {
+                Some('\\') => {
+                    self.bump();
+                    if self.bump()? != 'u' {
+                        return None;
+                    }
+                    let c = char::from_u32(self.escape()?)?;
+                    let valid = if name.is_empty() || name == "#" {
+                        identifier_start(c)
+                    } else {
+                        identifier_part(c)
+                    };
+                    valid.then_some(c)?
+                }
+                Some(c) if identifier_part(c) => {
+                    self.bump();
+                    c
+                }
+                _ => return Some(name),
+            };
+            name.push(c);
+        }
+    }
+
+    // The code of a \uXXXX or \u{X...} escape after its 'u'.
+    fn escape(&mut self) -> Option<u32> {
+        let braced = self.peek() == Some('{');
+        if braced {
+            self.bump();
+        }
+        let mut code = 0u32;
+        let mut digits = 0;
+        while digits < if braced { 8 } else { 4 } {
+            if braced && self.peek() == Some('}') {
+                break;
+            }
+            code = code * 16 + self.bump()?.to_digit(16)?;
+            digits += 1;
+        }
+        if braced && (self.bump()? != '}' || digits == 0 || code > 0x10ffff) {
+            return None;
+        }
+        (digits > 0).then_some(code)
+    }
+
+    fn string(&mut self, quote: char) -> Option<(String, bool)> {
+        let mut s = String::new();
+        loop {
+            let c = self.bump()?;
+            if c == quote {
+                return Some((s, false));
+            }
+            if quote == '`' && c == '$' && self.peek() == Some('{') {
+                self.bump();
+                return Some((s, true));
+            }
+            if quote != '`' && matches!(c, '\n' | '\r') {
+                return None;
+            }
+            if c != '\\' {
+                // Template line breaks are normalized to a line feed.
+                s.push(if quote == '`' && c == '\r' { '\n' } else { c });
+                continue;
+            }
+            s.push(match self.bump()? {
+                'n' => '\n',
+                't' => '\t',
+                'r' => '\r',
+                'v' => '\x0b',
+                'f' => '\x0c',
+                'b' => '\x08',
+                '0' => '\0',
+                '\n' | '\r' => continue,
+                'x' => {
+                    let high = self.bump()?.to_digit(16)?;
+                    char::from_u32(high * 16 + self.bump()?.to_digit(16)?)?
+                }
+                'u' => {
+                    let code = self.escape()?;
+                    // Join a surrogate pair; a lone surrogate becomes U+FFFD.
+                    if (0xd800..0xdc00).contains(&code) && self.rest.starts_with("\\u") {
+                        let mut ahead = Lexer {
+                            rest: &self.rest[2..],
+                            at: self.at.clone(),
+                        };
+                        if let Some(low @ 0xdc00..0xe000) = ahead.escape() {
+                            self.take(self.rest.len() - ahead.rest.len());
+                            s.push(char::from_u32(
+                                0x10000 + ((code - 0xd800) << 10) + (low - 0xdc00),
+                            )?);
+                            continue;
+                        }
+                    }
+                    char::from_u32(code).unwrap_or(char::REPLACEMENT_CHARACTER)
+                }
+                c => c,
+            });
+        }
     }
 }

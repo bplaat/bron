@@ -7,10 +7,14 @@
 #![doc = include_str!("../README.md")]
 
 pub use crate::context::Context;
+pub use crate::heap::Object;
 pub use crate::value::Value;
 
-mod buildins;
+mod builtins;
 mod context;
+mod expressions;
+mod heap;
+mod inspect;
 mod interpreter;
 mod lexer;
 mod parser;

@@ -4,982 +4,719 @@
  * SPDX-License-Identifier: MIT
  */
 
-use std::cell::RefCell;
 use std::rc::Rc;
 
-use indexmap::IndexMap;
+use crate::heap::{Data, Kind, Object};
+use crate::parser::{
+    Class, Decl, Expression as E, Function, FunctionKind, MemberKind, Pattern, Statement as S, Stmt,
+};
+use crate::{Context, Value};
 
-use crate::parser::{AstNode, DeclarationType, ObjectProperty};
-use crate::value::{ArrayValue, ObjectValue, Value};
+pub(crate) type Run<T> = Result<T, Flow>;
 
-enum Scope {
-    Function(IndexMap<String, Value>),
-    Block(IndexMap<String, Value>),
-}
-
-enum Control {
-    Error(String),
-    Break(Option<String>),
-    Continue(Option<String>),
+pub(crate) enum Flow {
+    Break(String),
+    Continue(String),
     Return(Value),
+    Throw(Value, String),
+    Limit(String),
+    ShortCircuit,
 }
 
-pub(crate) struct Interpreter {
-    global_env: Rc<RefCell<IndexMap<String, Value>>>,
-    scopes: Vec<Scope>,
-    previous_value: Value,
-}
-
-impl Interpreter {
-    pub(crate) const fn new(global_env: Rc<RefCell<IndexMap<String, Value>>>) -> Self {
-        Interpreter {
-            global_env,
-            scopes: Vec::new(),
-            previous_value: Value::Undefined,
+impl Flow {
+    pub(crate) fn message(self) -> String {
+        match self {
+            Self::Throw(_, message) | Self::Limit(message) => message,
+            Self::Break(_) | Self::Continue(_) => "SyntaxError: invalid loop control".into(),
+            Self::Return(_) => "SyntaxError: invalid return".into(),
+            Self::ShortCircuit => "TypeError: invalid optional chain".into(),
         }
     }
+}
 
-    // MARK: Eval
-    pub(crate) fn eval(&mut self, node: &AstNode) -> Result<Value, String> {
-        match self.eval_node(node) {
-            Ok(val) => Ok(val),
-            Err(Control::Error(err)) => Err(err),
-            Err(Control::Break(_)) => Err(String::from(
-                "Interpreter: 'break' used outside of loop or switch",
-            )),
-            Err(Control::Continue(_)) => {
-                Err(String::from("Interpreter: 'continue' used outside of loop"))
+impl Context {
+    pub(crate) fn error_object(&mut self, name: &str, message: &str) -> Value {
+        let obj = self.heap.alloc(Data {
+            parent: self.prototypes.get(name).cloned(),
+            ..Data::default()
+        });
+        obj.put("name", name);
+        obj.put("message", message);
+        obj.put("stack", self.report(&format!("{name}: {message}")));
+        obj.hide_initial_properties();
+        obj.into()
+    }
+
+    pub(crate) fn error(&mut self, name: &str, message: &str) -> Flow {
+        Flow::Throw(
+            self.error_object(name, message),
+            self.report(&format!("{name}: {message}")),
+        )
+    }
+
+    pub(crate) fn type_error(&mut self, message: &str) -> Flow {
+        self.error("TypeError", message)
+    }
+
+    pub(crate) fn scope(&mut self, parent: &Object) -> Object {
+        self.heap.alloc(Data {
+            kind: Kind::Scope,
+            parent: Some(parent.clone()),
+            ..Data::default()
+        })
+    }
+
+    pub(crate) fn binding(scope: &Object, name: &str) -> Option<Object> {
+        let mut current = Some(scope.clone());
+        while let Some(obj) = current {
+            let data = obj.read();
+            if data.props.contains_key(name) || data.lexical.contains_key(name) {
+                return Some(obj.clone());
             }
-            Err(Control::Return(_)) => Err(String::from(
-                "Interpreter: 'return' used outside of function",
-            )),
+            current = data.parent.clone();
         }
+        None
     }
 
-    fn eval_node(&mut self, node: &AstNode) -> Result<Value, Control> {
-        match node {
-            AstNode::Block { label, nodes } => {
-                self.scopes.push(Scope::Block(IndexMap::new()));
-                for node in nodes {
-                    self.previous_value = match self.eval_node(node) {
-                        Ok(val) => val,
-                        Err(Control::Break(break_label))
-                            if label.is_some() && break_label == *label =>
-                        {
-                            self.scopes.pop();
-                            return Ok(self.previous_value.clone());
-                        }
-                        Err(control) => {
-                            self.scopes.pop();
-                            return Err(control);
-                        }
-                    };
+    pub(crate) fn lookup(&mut self, scope: &Object, name: &str) -> Run<Value> {
+        let Some(owner) = Self::binding(scope, name) else {
+            return Err(self.error("ReferenceError", &format!("{name} is not defined")));
+        };
+        owner
+            .own(name)
+            .ok_or_else(|| self.error("ReferenceError", &format!("{name} is not initialized")))
+    }
+
+    fn reserve(&mut self, scope: &Object, name: &str, immutable: bool) -> Run<()> {
+        if scope.read().lexical.contains_key(name)
+            || scope.read().props.contains_key(name)
+            || (scope == &self.root
+                && (Self::fixed_global(name) || self.global.read().lexical.contains_key(name)))
+        {
+            return Err(self.error("SyntaxError", &format!("duplicate binding {name}")));
+        }
+        scope.write().lexical.insert(name.into(), immutable);
+        Ok(())
+    }
+
+    fn prepare(&mut self, scope: &Object, nodes: &[Stmt]) -> Run<()> {
+        for node in nodes {
+            self.location = Some(node.at.clone());
+            match &*node.kind {
+                S::Declare(kind, decls) if *kind != Decl::Var => {
+                    let mut names = Vec::new();
+                    for (pattern, _) in decls {
+                        pattern.names(&mut names);
+                    }
+                    for name in names {
+                        self.reserve(scope, &name, *kind == Decl::Const)?;
+                    }
                 }
-                self.scopes.pop();
-                Ok(self.previous_value.clone())
+                S::Class(class) => self.reserve(scope, &class.name, false)?,
+                S::Function(code)
+                    if scope.read().lexical.contains_key(&code.name)
+                        || (scope == &self.root && Self::fixed_global(&code.name)) =>
+                {
+                    return Err(self.error("SyntaxError", "conflicting function declaration"));
+                }
+                S::Function(code)
+                    if scope != &self.root && matches!(scope.read().kind, Kind::Scope) =>
+                {
+                    self.reserve(scope, &code.name, false)?
+                }
+                _ => {}
             }
-            AstNode::If {
-                label,
-                condition,
-                then_branch,
-                else_branch,
-            } => {
-                let cond_value = self.eval_node(condition)?;
-                if cond_value.is_truthy() {
-                    match self.eval_node(then_branch) {
-                        Err(Control::Break(break_label))
-                            if label.is_some() && break_label == *label =>
-                        {
-                            Ok(self.previous_value.clone())
-                        }
-                        result => result,
-                    }
-                } else if let Some(else_branch) = else_branch {
-                    match self.eval_node(else_branch) {
-                        Err(Control::Break(break_label))
-                            if label.is_some() && break_label == *label =>
-                        {
-                            Ok(self.previous_value.clone())
-                        }
-                        result => result,
-                    }
+        }
+        for node in nodes {
+            if let S::Function(code) = &*node.kind {
+                self.location = Some(node.at.clone());
+                let target = if scope == &self.root {
+                    self.global.clone()
                 } else {
-                    Ok(Value::Undefined)
+                    scope.clone()
+                };
+                let f = self.closure(code, scope);
+                if scope == &self.root {
+                    target.write().lexical.insert(code.name.clone(), false);
                 }
+                target.put(&code.name, f);
             }
-            AstNode::Switch {
-                label,
-                expression,
-                cases,
-                default,
-            } => {
-                let expr_value = self.eval_node(expression)?;
-                let mut last_value = Value::Undefined;
-                for (case_value, case_body) in cases {
-                    let case_eval = self.eval_node(case_value)?;
-                    if expr_value.loose_equals(&case_eval) {
-                        last_value = match self.eval_node(case_body) {
-                            Err(Control::Break(break_label)) if break_label == *label => {
-                                return Ok(self.previous_value.clone());
-                            }
-                            result => result,
-                        }?;
-                    }
-                }
-                if let Some(default_body) = default {
-                    last_value = match self.eval_node(default_body) {
-                        Err(Control::Break(break_label)) if break_label == *label => {
-                            return Ok(self.previous_value.clone());
-                        }
-                        result => result,
-                    }?;
-                }
-                Ok(last_value)
-            }
-            AstNode::While {
-                label,
-                condition,
-                body,
-            } => {
-                let mut last_value = Value::Undefined;
-                loop {
-                    let cond_value = self.eval_node(condition)?;
-                    if !cond_value.is_truthy() {
-                        break;
-                    }
+        }
+        Ok(())
+    }
 
-                    last_value = match self.eval_node(body) {
-                        Err(Control::Break(break_label)) if break_label == *label => {
-                            return Ok(self.previous_value.clone());
-                        }
-                        Err(Control::Continue(continue_label)) if continue_label == *label => {
-                            continue;
-                        }
-                        result => result,
-                    }?;
-                }
-                Ok(last_value)
+    pub(crate) fn run_body(&mut self, scope: &Object, nodes: &[Stmt], vars: &[String]) -> Run<()> {
+        // A rejected script must not leave new bindings in a persistent context.
+        for name in vars {
+            if scope.read().lexical.contains_key(name) {
+                return Err(self.error("SyntaxError", &format!("conflicting declaration {name}")));
             }
-            AstNode::DoWhile {
-                label,
-                body,
-                condition,
-            } => {
-                let mut last_value = Value::Undefined;
-                loop {
-                    last_value = match self.eval_node(body) {
-                        Err(Control::Break(break_label)) if break_label == *label => {
-                            return Ok(self.previous_value.clone());
-                        }
-                        Err(Control::Continue(continue_label)) if continue_label == *label => {
-                            if !self.eval_node(condition)?.is_truthy() {
-                                break;
-                            }
-                            continue;
-                        }
-                        result => result,
-                    }?;
-
-                    if !self.eval_node(condition)?.is_truthy() {
-                        break;
-                    }
-                }
-                Ok(last_value)
+        }
+        let count = scope.read().lexical.len();
+        if let Err(error) = self.prepare(scope, nodes) {
+            scope.write().lexical.truncate(count);
+            return Err(error);
+        }
+        let target = if scope == &self.root {
+            &self.global
+        } else {
+            scope
+        };
+        for name in vars {
+            if scope == &self.root {
+                target.write().lexical.insert(name.clone(), false);
             }
-            AstNode::For {
-                label,
-                init,
-                condition,
-                update,
-                body,
-            } => {
-                if let Some(init_node) = init {
-                    self.eval_node(init_node)?;
-                }
+            target.write().props.entry(name.clone()).or_default();
+        }
+        for node in nodes {
+            self.statement(scope, node)?;
+        }
+        Ok(())
+    }
 
-                let mut last_value = Value::Undefined;
-                loop {
-                    if let Some(cond_node) = condition {
-                        let cond_value = self.eval_node(cond_node)?;
-                        if !cond_value.is_truthy() {
+    fn statement(&mut self, scope: &Object, node: &Stmt) -> Run<()> {
+        self.location = Some(node.at.clone());
+        self.step()?;
+        match self.nested(|ctx| ctx.execute(scope, node)) {
+            Err(Flow::Break(target)) if !node.label.is_empty() && target == node.label => Ok(()),
+            result => result,
+        }
+    }
+
+    fn execute(&mut self, scope: &Object, node: &Stmt) -> Run<()> {
+        match &*node.kind {
+            S::Empty | S::Function(_) => {}
+            S::Expr(expr) => self.last = self.eval_expr(scope, expr)?,
+            S::Block(nodes) => {
+                let child = self.scope(scope);
+                self.run_body(&child, nodes, &[])?;
+            }
+            S::Declare(kind, decls) => {
+                for (pattern, expr) in decls {
+                    let value = match (expr, pattern) {
+                        (Some(expr), Pattern::Target(target))
+                            if let E::Name(name) = &*target.kind =>
+                        {
+                            self.named(scope, expr, name)?
+                        }
+                        (Some(expr), _) => self.eval_expr(scope, expr)?,
+                        (None, _) if *kind == Decl::Var => continue,
+                        (None, _) => Value::Undefined,
+                    };
+                    self.bind(scope, pattern, value, Some(*kind))?;
+                }
+            }
+            S::Class(class) => {
+                let value = self.class(scope, class)?;
+                scope.put(&class.name, value);
+            }
+            S::If(test, yes, no) => {
+                if self.eval_expr(scope, test)?.is_truthy() {
+                    self.statement(scope, yes)?;
+                } else if let Some(no) = no {
+                    self.statement(scope, no)?;
+                }
+            }
+            S::Switch(expr, cases, nodes) => {
+                let value = self.eval_expr(scope, expr)?;
+                let child = self.scope(scope);
+                self.prepare(&child, nodes)?;
+                let mut start = nodes.len();
+                for (test, offset) in cases {
+                    if let Some(test) = test {
+                        if self.eval_expr(&child, test)? == value {
+                            start = *offset;
                             break;
                         }
-                    }
-
-                    last_value = match self.eval_node(body) {
-                        Err(Control::Break(break_label)) if break_label == *label => {
-                            return Ok(self.previous_value.clone());
-                        }
-                        Err(Control::Continue(continue_label)) if continue_label == *label => {
-                            if let Some(update_node) = update {
-                                self.eval_node(update_node)?;
-                            }
-                            continue;
-                        }
-                        result => result,
-                    }?;
-
-                    if let Some(update_node) = update {
-                        self.eval_node(update_node)?;
-                    }
-                }
-                Ok(last_value)
-            }
-            AstNode::ForIn {
-                label,
-                variable,
-                declaration_type,
-                iterable,
-                body,
-            } => {
-                let iterable_value = self.eval_node(iterable)?;
-
-                // Get the keys to iterate over
-                let keys = match &iterable_value {
-                    Value::Object(obj) => obj.borrow().keys().cloned().collect::<Vec<_>>(),
-                    Value::Array(arr) => {
-                        let arr_borrowed = arr.borrow();
-                        let mut indices = Vec::new();
-                        for (idx, val) in arr_borrowed.iter().enumerate() {
-                            // for...in only iterates over defined elements
-                            if !matches!(val, Value::Undefined) {
-                                indices.push(idx.to_string());
-                            }
-                        }
-                        indices
-                    }
-                    _ => return Ok(Value::Undefined),
-                };
-
-                if declaration_type.is_some() {
-                    self.scopes.push(Scope::Block(IndexMap::new()));
-                    self.set_var(*declaration_type, variable, Value::Undefined);
-                }
-
-                let mut last_value = Value::Undefined;
-                for key in keys {
-                    let key_value = Value::String(key.clone());
-                    self.set_var(*declaration_type, variable, key_value);
-
-                    last_value = match self.eval_node(body) {
-                        Err(Control::Break(break_label)) if break_label == *label => {
-                            if declaration_type.is_some() {
-                                self.scopes.pop();
-                            }
-                            return Ok(self.previous_value.clone());
-                        }
-                        Err(Control::Continue(continue_label)) if continue_label == *label => {
-                            continue;
-                        }
-                        result => result,
-                    }?;
-                    self.previous_value = last_value.clone();
-                }
-
-                if declaration_type.is_some() {
-                    self.scopes.pop();
-                }
-                Ok(last_value)
-            }
-            AstNode::ForOf {
-                label,
-                variable,
-                declaration_type,
-                iterable,
-                body,
-            } => {
-                let iterable_value = self.eval_node(iterable)?;
-
-                // Get the values to iterate over
-                let values = match &iterable_value {
-                    Value::Array(arr) => arr.borrow().clone(),
-                    _ => return Ok(Value::Undefined),
-                };
-
-                if declaration_type.is_some() {
-                    self.scopes.push(Scope::Block(IndexMap::new()));
-                    self.set_var(*declaration_type, variable, Value::Undefined);
-                }
-
-                let mut last_value = Value::Undefined;
-                for value in values {
-                    self.set_var(*declaration_type, variable, value);
-
-                    last_value = match self.eval_node(body) {
-                        Err(Control::Break(break_label)) if break_label == *label => {
-                            if declaration_type.is_some() {
-                                self.scopes.pop();
-                            }
-                            return Ok(self.previous_value.clone());
-                        }
-                        Err(Control::Continue(continue_label)) if continue_label == *label => {
-                            continue;
-                        }
-                        result => result,
-                    }?;
-                    self.previous_value = last_value.clone();
-                }
-
-                if declaration_type.is_some() {
-                    self.scopes.pop();
-                }
-                Ok(last_value)
-            }
-            AstNode::Continue(continue_label) => Err(Control::Continue(continue_label.clone())),
-            AstNode::Break(label) => Err(Control::Break(label.clone())),
-            AstNode::Return(value) => {
-                let ret_value = if let Some(ret_node) = value {
-                    self.eval_node(ret_node)?
-                } else {
-                    Value::Undefined
-                };
-                Err(Control::Return(ret_value))
-            }
-            AstNode::Comma(nodes) => {
-                for node in nodes {
-                    self.previous_value = self.eval_node(node)?;
-                }
-                Ok(self.previous_value.clone())
-            }
-
-            AstNode::Value(value) => Ok(value.clone()),
-            AstNode::ArrayLiteral(nodes) => {
-                let mut elements = Vec::new();
-                for node in nodes {
-                    elements.push(self.eval_node(node)?);
-                }
-                Ok(Value::Array(ArrayValue {
-                    elements: Rc::new(RefCell::new(elements)),
-                }))
-            }
-            AstNode::ObjectLiteral(properties) => {
-                let mut obj = IndexMap::new();
-                for (property_key, value_node) in properties {
-                    let key_str = match property_key {
-                        ObjectProperty::Literal(key) => key.clone(),
-                        ObjectProperty::Computed(key_expr) => {
-                            let computed_key = self.eval_node(key_expr)?;
-                            computed_key.to_string()
-                        }
-                    };
-                    let value = self.eval_node(value_node)?;
-                    obj.insert(key_str, value);
-                }
-                Ok(Value::Object(ObjectValue {
-                    properties: Rc::new(RefCell::new(obj)),
-                }))
-            }
-            AstNode::Variable(variable) => match self.get_var(variable) {
-                Some(value) => Ok(value.clone()),
-                None => Err(Control::Error(format!(
-                    "Interpreter: variable {variable} doesn't exists"
-                ))),
-            },
-            AstNode::FunctionCall(function, arguments) => {
-                // Special handling for array prototype methods
-                if let AstNode::GetProperty(object_node, property_node) = &**function
-                    && let AstNode::Value(Value::String(method_name)) = &**property_node
-                {
-                    let object_value = self.eval_node(object_node)?;
-                    if let Value::Array(arr) = object_value
-                        && method_name.as_str() == "push"
-                    {
-                        let mut arg_values = Vec::new();
-                        for arg in arguments {
-                            arg_values.push(self.eval_node(arg)?);
-                        }
-                        let mut borrowed = arr.borrow_mut();
-                        for val in arg_values {
-                            borrowed.push(val);
-                        }
-                        return Ok(Value::Number(borrowed.len() as f64));
-                    }
-                }
-
-                // Check if this is a method call (object.method())
-                let (func_value, this_value) =
-                    if let AstNode::GetProperty(object_node, _) = &**function {
-                        let this_obj = self.eval_node(object_node)?;
-                        let func = self.eval_node(function)?;
-                        (func, Some(this_obj))
                     } else {
-                        let func = self.eval_node(function)?;
-                        (func, None)
-                    };
-
-                let mut arg_values = Vec::new();
-                for arg in arguments {
-                    arg_values.push(self.eval_node(arg)?);
-                }
-                match func_value {
-                    Value::Function(rc) => {
-                        let (arg_names, body) = &*rc;
-                        let mut func_env = IndexMap::new();
-
-                        // Bind this
-                        let this_val = this_value.unwrap_or(Value::Undefined);
-                        func_env.insert("this".to_string(), this_val);
-
-                        // Bind arguments
-                        for (i, arg_name) in arg_names.iter().enumerate() {
-                            let arg_value = arg_values.get(i).cloned().unwrap_or(Value::Undefined);
-                            func_env.insert(arg_name.clone(), arg_value.clone());
-                        }
-                        func_env.insert(
-                            "arguments".to_string(),
-                            Value::Array(ArrayValue {
-                                elements: Rc::new(RefCell::new(arg_values.to_vec())),
-                            }),
-                        );
-
-                        self.scopes.push(Scope::Function(func_env));
-                        match self.eval_node(body) {
-                            Ok(_) => {
-                                self.scopes.pop();
-                                Ok(Value::Undefined)
-                            }
-                            Err(Control::Return(ret_val)) => {
-                                self.scopes.pop();
-                                Ok(ret_val)
-                            }
-                            Err(control) => {
-                                self.scopes.pop();
-                                Err(control)
-                            }
-                        }
-                    }
-                    Value::NativeFunction(func) => Ok(func(&arg_values)),
-                    _ => Err(Control::Error(String::from(
-                        "Interpreter: trying to call a non-function value",
-                    ))),
-                }
-            }
-
-            AstNode::Assign(declaration_type, lhs, rhs) => self.assign(*declaration_type, lhs, rhs),
-            AstNode::AddAssign(lhs, rhs) => self.op_assign(lhs, rhs, |a, b| a + b, "addition"),
-            AstNode::SubtractAssign(lhs, rhs) => {
-                self.op_assign(lhs, rhs, |a, b| a - b, "subtraction")
-            }
-            AstNode::MultiplyAssign(lhs, rhs) => {
-                self.op_assign(lhs, rhs, |a, b| a * b, "multiplication")
-            }
-            AstNode::DivideAssign(lhs, rhs) => self.op_assign(
-                lhs,
-                rhs,
-                |a, b| if b != 0.0 { a / b } else { f64::NAN },
-                "division",
-            ),
-            AstNode::RemainderAssign(lhs, rhs) => self.op_assign(lhs, rhs, |a, b| a % b, "modulo"),
-            AstNode::ExponentiationAssign(lhs, rhs) => {
-                self.op_assign(lhs, rhs, |a, b| a.powf(b), "exponentiation")
-            }
-            AstNode::BitwiseAndAssign(lhs, rhs) => {
-                self.binary_op_assign(lhs, rhs, |a, b| a & b, "bitwise and")
-            }
-            AstNode::BitwiseOrAssign(lhs, rhs) => {
-                self.binary_op_assign(lhs, rhs, |a, b| a | b, "bitwise or")
-            }
-            AstNode::BitwiseXorAssign(lhs, rhs) => {
-                self.binary_op_assign(lhs, rhs, |a, b| a ^ b, "bitwise xor")
-            }
-            AstNode::LeftShiftAssign(lhs, rhs) => {
-                self.binary_op_assign(lhs, rhs, |a, b| a << b, "left shift")
-            }
-            AstNode::SignedRightShiftAssign(lhs, rhs) => {
-                self.binary_op_assign(lhs, rhs, |a, b| a >> b, "signed right shift")
-            }
-            AstNode::UnsignedRightShiftAssign(lhs, rhs) => self.binary_op_assign(
-                lhs,
-                rhs,
-                |a, b| ((a as u32) >> (b as u32)) as i32,
-                "unsigned right shift",
-            ),
-            AstNode::LogicalOrAssign(lhs, rhs) => {
-                let lhs_val = self.eval_node(lhs)?;
-                if lhs_val.is_truthy() {
-                    return Ok(lhs_val);
-                }
-                let rhs_val = self.eval_node(rhs)?;
-                match &**lhs {
-                    AstNode::Variable(variable) => self.set_var(None, variable, rhs_val.clone()),
-                    _ => {
-                        return Err(Control::Error(String::from(
-                            "Interpreter: assign lhs is not a variable",
-                        )));
+                        start = *offset;
                     }
                 }
-                Ok(rhs_val)
-            }
-            AstNode::LogicalAndAssign(lhs, rhs) => {
-                let lhs_val = self.eval_node(lhs)?;
-                if !lhs_val.is_truthy() {
-                    return Ok(lhs_val);
-                }
-                let rhs_val = self.eval_node(rhs)?;
-                match &**lhs {
-                    AstNode::Variable(variable) => self.set_var(None, variable, rhs_val.clone()),
-                    _ => {
-                        return Err(Control::Error(String::from(
-                            "Interpreter: assign lhs is not a variable",
-                        )));
+                for stmt in &nodes[start..] {
+                    match self.statement(&child, stmt) {
+                        Err(Flow::Break(label)) if label.is_empty() => break,
+                        result => result?,
                     }
                 }
-                Ok(rhs_val)
             }
-
-            AstNode::Ternary {
-                condition,
-                then_branch,
-                else_branch,
-            } => {
-                let cond_value = self.eval_node(condition)?;
-                if cond_value.is_truthy() {
-                    self.eval_node(then_branch)
+            S::Loop(init, test, update, body, post) => {
+                let mut child = self.scope(scope);
+                if let Some(init) = init {
+                    self.run_body(&child, std::slice::from_ref(init), &[])?;
+                }
+                // Closures from the initializer retain the original let bindings.
+                let per_iteration = init
+                    .as_ref()
+                    .is_some_and(|stmt| matches!(*stmt.kind, S::Declare(Decl::Let, _)));
+                let mut first = true;
+                loop {
+                    self.step()?;
+                    if per_iteration {
+                        let next = child.read().clone();
+                        child = self.heap.alloc(next);
+                    }
+                    if !first && let Some(update) = update {
+                        self.eval_expr(&child, update)?;
+                    }
+                    if !(*post && first)
+                        && let Some(test) = test
+                        && !self.eval_expr(&child, test)?.is_truthy()
+                    {
+                        break;
+                    }
+                    first = false;
+                    if !self.iteration(&child, body, &node.label)? {
+                        break;
+                    }
+                }
+            }
+            S::Each(kind, pattern, of, expr, body) => {
+                let lexical = matches!(kind, Some(Decl::Let | Decl::Const));
+                let mut names = Vec::new();
+                pattern.names(&mut names);
+                let value = if lexical {
+                    let head = self.scope(scope);
+                    for name in &names {
+                        self.reserve(&head, name, *kind == Some(Decl::Const))?;
+                    }
+                    self.eval_expr(&head, expr)?
                 } else {
-                    self.eval_node(else_branch)
+                    self.eval_expr(scope, expr)?
+                };
+                let values = if *of {
+                    self.iterable(&value)?
+                } else {
+                    Box::new(self.enumerable_keys(&value).into_iter().map(Value::from))
+                };
+                for value in values {
+                    let child = self.scope(scope);
+                    if lexical {
+                        for name in &names {
+                            self.reserve(&child, name, *kind == Some(Decl::Const))?;
+                        }
+                        self.bind(&child, pattern, value, Some(Decl::Let))?;
+                    } else {
+                        self.bind(scope, pattern, value, *kind)?;
+                    }
+                    if !self.iteration(&child, body, &node.label)? {
+                        break;
+                    }
                 }
             }
+            S::Break(label) => return Err(Flow::Break(label.clone())),
+            S::Continue(label) => return Err(Flow::Continue(label.clone())),
+            S::Return(expr) => {
+                return Err(Flow::Return(match expr {
+                    Some(expr) => self.eval_expr(scope, expr)?,
+                    None => Value::Undefined,
+                }));
+            }
+            S::Throw(expr) => {
+                let value = self.eval_expr(scope, expr)?;
+                // Uncaught objects without a stack report through their toString.
+                let message = match value.get("stack") {
+                    Some(stack) => stack.js_string(),
+                    None => {
+                        let text = match self.string_of(value.clone()) {
+                            Ok(text) => text,
+                            Err(_) => value.js_string(),
+                        };
+                        self.report(&text)
+                    }
+                };
+                return Err(Flow::Throw(value, message));
+            }
+            S::Try(body, catch, finally) => {
+                let child = self.scope(scope);
+                let mut result = self.run_body(&child, body, &[]);
+                if let (Err(Flow::Throw(value, _)), Some((binding, body))) = (&result, catch) {
+                    let child = self.scope(scope);
+                    result = match binding {
+                        Some(pattern) => self.bind(&child, pattern, value.clone(), Some(Decl::Let)),
+                        None => Ok(()),
+                    }
+                    .and_then(|()| self.run_body(&child, body, &[]));
+                }
+                if matches!(result, Err(Flow::Limit(_))) {
+                    return result;
+                }
+                if let Some(body) = finally {
+                    let child = self.scope(scope);
+                    let previous = self.last.clone();
+                    self.run_body(&child, body, &[])?;
+                    self.last = previous;
+                }
+                return result;
+            }
+        }
+        Ok(())
+    }
 
-            AstNode::UnaryMinus(unary) => match self.eval_node(unary)? {
-                Value::Number(n) => Ok(Value::Number(-n)),
-                _ => Err(Control::Error(String::from(
-                    "Interpreter: negation on non-number",
-                ))),
-            },
-            AstNode::UnaryLogicalNot(unary) => {
-                let val = self.eval_node(unary)?;
-                Ok(Value::Boolean(!val.is_truthy()))
-            }
-            AstNode::UnaryPreIncrement(unary) => match &**unary {
-                AstNode::Variable(var_name) => {
-                    let current_value = self.eval_node(unary)?;
-                    match current_value {
-                        Value::Number(n) => {
-                            let new_value = Value::Number(n + 1.0);
-                            self.set_var(None, var_name, new_value.clone());
-                            Ok(new_value)
-                        }
-                        _ => Err(Control::Error(String::from(
-                            "Interpreter: increment on non-number",
-                        ))),
-                    }
-                }
-                _ => Err(Control::Error(String::from(
-                    "Interpreter: pre-increment can only be applied to variables",
-                ))),
-            },
-            AstNode::UnaryPreDecrement(unary) => match &**unary {
-                AstNode::Variable(var_name) => {
-                    let current_value = self.eval_node(unary)?;
-                    match current_value {
-                        Value::Number(n) => {
-                            let new_value = Value::Number(n - 1.0);
-                            self.set_var(None, var_name, new_value.clone());
-                            Ok(new_value)
-                        }
-                        _ => Err(Control::Error(String::from(
-                            "Interpreter: decrement on non-number",
-                        ))),
-                    }
-                }
-                _ => Err(Control::Error(String::from(
-                    "Interpreter: pre-decrement can only be applied to variables",
-                ))),
-            },
-            AstNode::UnaryPostIncrement(unary) => match &**unary {
-                AstNode::Variable(var_name) => {
-                    let current_value = self.eval_node(unary)?;
-                    match current_value {
-                        Value::Number(n) => {
-                            self.set_var(None, var_name, Value::Number(n + 1.0));
-                            Ok(Value::Number(n))
-                        }
-                        _ => Err(Control::Error(String::from(
-                            "Interpreter: increment on non-number",
-                        ))),
-                    }
-                }
-                _ => Err(Control::Error(String::from(
-                    "Interpreter: post-increment can only be applied to variables",
-                ))),
-            },
-            AstNode::UnaryPostDecrement(unary) => match &**unary {
-                AstNode::Variable(var_name) => {
-                    let current_value = self.eval_node(unary)?;
-                    match current_value {
-                        Value::Number(n) => {
-                            self.set_var(None, var_name, Value::Number(n - 1.0));
-                            Ok(Value::Number(n))
-                        }
-                        _ => Err(Control::Error(String::from(
-                            "Interpreter: decrement on non-number",
-                        ))),
-                    }
-                }
-                _ => Err(Control::Error(String::from(
-                    "Interpreter: post-decrement can only be applied to variables",
-                ))),
-            },
-            AstNode::UnaryTypeof(unary) => {
-                let val = self.eval_node(unary)?;
-                Ok(Value::String(val.typeof_string().to_string()))
-            }
-
-            AstNode::Add(lhs, rhs) => self.arithmetic_op(lhs, rhs, |a, b| a + b, "addition"),
-            AstNode::Subtract(lhs, rhs) => {
-                self.arithmetic_op(lhs, rhs, |a, b| a - b, "subtraction")
-            }
-            AstNode::Multiply(lhs, rhs) => {
-                self.arithmetic_op(lhs, rhs, |a, b| a * b, "multiplication")
-            }
-            AstNode::Divide(lhs, rhs) => self.arithmetic_op(
-                lhs,
-                rhs,
-                |a, b| if b != 0.0 { a / b } else { f64::NAN },
-                "division",
-            ),
-            AstNode::Remainder(lhs, rhs) => self.arithmetic_op(lhs, rhs, |a, b| a % b, "modulo"),
-            AstNode::Exponentiation(lhs, rhs) => {
-                self.arithmetic_op(lhs, rhs, |a, b| a.powf(b), "exponentiation")
-            }
-            AstNode::BitwiseAnd(lhs, rhs) => self.binary_op(lhs, rhs, |a, b| a & b, "bitwise and"),
-            AstNode::BitwiseOr(lhs, rhs) => self.binary_op(lhs, rhs, |a, b| a | b, "bitwise or"),
-            AstNode::BitwiseXor(lhs, rhs) => self.binary_op(lhs, rhs, |a, b| a ^ b, "bitwise xor"),
-            AstNode::LeftShift(lhs, rhs) => self.binary_op(lhs, rhs, |a, b| a << b, "left shift"),
-            AstNode::SignedRightShift(lhs, rhs) => {
-                self.binary_op(lhs, rhs, |a, b| a >> b, "signed right shift")
-            }
-            AstNode::UnsignedRightShift(lhs, rhs) => self.binary_op(
-                lhs,
-                rhs,
-                |a, b| ((a as u32) >> (b as u32)) as i32,
-                "unsigned right shift",
-            ),
-            AstNode::BitwiseNot(unary) => match self.eval_node(unary)? {
-                Value::Number(n) => Ok(Value::Number(!(n as i32) as f64)),
-                _ => Err(Control::Error(String::from(
-                    "Interpreter: bitwise not on non-number",
-                ))),
-            },
-
-            AstNode::Equals(lhs, rhs) => {
-                let (lhs_val, rhs_val) = (self.eval_node(lhs)?, self.eval_node(rhs)?);
-                Ok(Value::Boolean(lhs_val.loose_equals(&rhs_val)))
-            }
-            AstNode::StrictEquals(lhs, rhs) => {
-                let (lhs_val, rhs_val) = (self.eval_node(lhs)?, self.eval_node(rhs)?);
-                Ok(Value::Boolean(lhs_val == rhs_val))
-            }
-            AstNode::NotEquals(lhs, rhs) => {
-                let (lhs_val, rhs_val) = (self.eval_node(lhs)?, self.eval_node(rhs)?);
-                Ok(Value::Boolean(!lhs_val.loose_equals(&rhs_val)))
-            }
-            AstNode::StrictNotEquals(lhs, rhs) => {
-                let (lhs_val, rhs_val) = (self.eval_node(lhs)?, self.eval_node(rhs)?);
-                Ok(Value::Boolean(lhs_val != rhs_val))
-            }
-            AstNode::LessThen(lhs, rhs) => self.compare_op(lhs, rhs, |a, b| a < b, "less than"),
-            AstNode::LessThenEquals(lhs, rhs) => {
-                self.compare_op(lhs, rhs, |a, b| a <= b, "less than equals")
-            }
-            AstNode::GreaterThen(lhs, rhs) => {
-                self.compare_op(lhs, rhs, |a, b| a > b, "greater than")
-            }
-            AstNode::GreaterThenEquals(lhs, rhs) => {
-                self.compare_op(lhs, rhs, |a, b| a >= b, "greater than equals")
-            }
-
-            AstNode::LogicalAnd(lhs, rhs) => {
-                let lhs_val = self.eval_node(lhs)?;
-                if !lhs_val.is_truthy() {
-                    return Ok(lhs_val);
-                }
-                self.eval_node(rhs)
-            }
-            AstNode::LogicalOr(lhs, rhs) => {
-                let lhs_val = self.eval_node(lhs)?;
-                if lhs_val.is_truthy() {
-                    return Ok(lhs_val);
-                }
-                self.eval_node(rhs)
-            }
-
-            AstNode::GetProperty(object_node, property_node) => {
-                let object_value = self.eval_node(object_node)?;
-                let property_value = self.eval_node(property_node)?;
-                match (object_value, property_value) {
-                    (Value::Array(elements), Value::Number(index)) => {
-                        let idx = index as usize;
-                        let arr = elements.borrow();
-                        if idx < arr.len() {
-                            Ok(arr.get(idx).cloned().unwrap_or(Value::Undefined))
-                        } else {
-                            Ok(Value::Undefined)
-                        }
-                    }
-                    (Value::Array(elements), Value::String(property)) => {
-                        if property == "length" {
-                            Ok(Value::Number(elements.borrow().len() as f64))
-                        } else if let Ok(index) = property.parse::<usize>() {
-                            // String is a numeric index
-                            let arr = elements.borrow();
-                            if index < arr.len() {
-                                Ok(arr.get(index).cloned().unwrap_or(Value::Undefined))
-                            } else {
-                                Ok(Value::Undefined)
-                            }
-                        } else {
-                            Ok(Value::Undefined)
-                        }
-                    }
-                    (Value::Object(obj), Value::String(property)) => Ok(obj
-                        .borrow()
-                        .get(&property)
-                        .cloned()
-                        .unwrap_or(Value::Undefined)),
-                    _ => Ok(Value::Undefined),
-                }
-            }
+    fn iteration(&mut self, scope: &Object, body: &Stmt, label: &str) -> Run<bool> {
+        match self.statement(scope, body) {
+            Err(Flow::Continue(target)) if target.is_empty() || target == label => Ok(true),
+            Err(Flow::Break(target)) if target.is_empty() || target == label => Ok(false),
+            result => result.map(|()| true),
         }
     }
 
-    // MARK: Var get set
-    fn get_var(&mut self, variable: &str) -> Option<Value> {
-        for scope in self.scopes.iter_mut().rev() {
-            match scope {
-                Scope::Block(env) | Scope::Function(env) if env.contains_key(variable) => {
-                    return env.get(variable).cloned();
-                }
-                _ => {}
-            }
+    pub(crate) fn declare_var(&mut self, scope: &Object, name: &str, value: Value) -> Run<()> {
+        let owner = Self::binding(scope, name).unwrap_or_else(|| self.global.clone());
+        if owner != self.global && owner.read().lexical.contains_key(name) {
+            return Err(self.error("SyntaxError", "conflicting var"));
         }
-        self.global_env.borrow().get(variable).cloned()
+        if owner != self.global || !Self::fixed_global(name) {
+            owner.put(name, value);
+        }
+        Ok(())
     }
 
-    fn set_var(&mut self, declaration_type: Option<DeclarationType>, variable: &str, value: Value) {
-        for scope in self.scopes.iter_mut().rev() {
-            match scope {
-                Scope::Block(env)
-                    if matches!(
-                        declaration_type,
-                        Some(DeclarationType::Let | DeclarationType::Const)
-                    ) || env.contains_key(variable) =>
-                {
-                    env.insert(variable.to_string(), value);
-                    return;
-                }
-                Scope::Function(env)
-                    if declaration_type.is_some() || env.contains_key(variable) =>
-                {
-                    env.insert(variable.to_string(), value);
-                    return;
-                }
-                _ => {}
-            }
+    pub(crate) fn closure(&mut self, code: &Rc<Function>, scope: &Object) -> Value {
+        let obj = self.heap.alloc(Data {
+            kind: Kind::Function {
+                code: code.clone(),
+                scope: scope.clone(),
+                home: None,
+            },
+            ..Data::default()
+        });
+        let length = code
+            .params
+            .iter()
+            .take_while(|param| !matches!(param, Pattern::Default(..)))
+            .count();
+        obj.put("length", length);
+        if code.kind.constructible() {
+            let proto = self.heap.alloc(Data::default());
+            proto.put("constructor", obj.clone());
+            proto.hide_initial_properties();
+            obj.put("prototype", proto);
         }
-        self.global_env
-            .borrow_mut()
-            .insert(variable.to_string(), value);
+        obj.hide_initial_properties();
+        obj.into()
     }
 
-    // MARK: Utils
-    fn assign(
-        &mut self,
-        declaration_type: Option<DeclarationType>,
-        lhs: &AstNode,
-        rhs: &AstNode,
-    ) -> Result<Value, Control> {
-        let result = self.eval_node(rhs)?;
-        match lhs {
-            AstNode::Variable(variable) => {
-                self.set_var(declaration_type, variable, result.clone());
-                Ok(result)
-            }
-            AstNode::GetProperty(object_node, property_node) => {
-                let object_value = self.eval_node(object_node)?;
-                let property_value = self.eval_node(property_node)?;
-                match (&object_value, &property_value) {
-                    (Value::Array(arr), Value::Number(index)) => {
-                        let idx = *index as usize;
-                        let mut borrowed_arr = arr.borrow_mut();
-                        // Extend array if needed
-                        if idx >= borrowed_arr.len() {
-                            borrowed_arr.resize(idx + 1, Value::Undefined);
-                        }
-                        borrowed_arr[idx] = result.clone();
-                    }
-                    (Value::Array(arr), Value::String(property)) => {
-                        if property == "length" {
-                            let new_len = result.to_number() as usize;
-                            let mut borrowed_arr = arr.borrow_mut();
-                            borrowed_arr.truncate(new_len);
-                        } else {
-                            return Err(Control::Error(String::from(
-                                "Interpreter: cannot assign to array property",
-                            )));
-                        }
-                    }
-                    (Value::Object(obj), Value::String(property)) => {
-                        obj.borrow_mut().insert(property.clone(), result.clone());
-                    }
-                    _ => {
-                        return Err(Control::Error(String::from(
-                            "Interpreter: invalid property assignment",
-                        )));
-                    }
-                }
-                Ok(result)
-            }
-            _ => Err(Control::Error(String::from(
-                "Interpreter: assign lhs is not a variable",
-            ))),
-        }
-    }
-
-    fn arithmetic_op<F>(
-        &mut self,
-        lhs: &AstNode,
-        rhs: &AstNode,
-        op: F,
-        op_name: &str,
-    ) -> Result<Value, Control>
-    where
-        F: Fn(f64, f64) -> f64,
-    {
-        let lhs_val = self.eval_node(lhs)?;
-        let rhs_val = self.eval_node(rhs)?;
-
-        // Handle string concatenation for addition
-        // FIXME: cleanup
-        if op_name == "addition"
-            && let (Value::String(a), Value::String(b)) = (&lhs_val, &rhs_val)
+    // A method closure whose `super` lookups start above `home`.
+    fn method(&mut self, code: &Rc<Function>, scope: &Object, home: &Object) -> Value {
+        let f = self.closure(code, scope);
+        if let Value::Object(obj) = &f
+            && let Kind::Function { home: slot, .. } = &mut obj.write().kind
         {
-            return Ok(Value::String(format!("{a}{b}")));
+            *slot = Some(home.clone());
         }
-
-        match (lhs_val, rhs_val) {
-            (Value::Number(a), Value::Number(b)) => Ok(Value::Number(op(a, b))),
-            _ => Err(Control::Error(format!(
-                "Interpreter: {op_name} on non-numbers"
-            ))),
-        }
+        f
     }
 
-    fn binary_op<F>(
-        &mut self,
-        lhs: &AstNode,
-        rhs: &AstNode,
-        op: F,
-        op_name: &str,
-    ) -> Result<Value, Control>
-    where
-        F: Fn(i32, i32) -> i32,
-    {
-        match (self.eval_node(lhs)?, self.eval_node(rhs)?) {
-            (Value::Number(a), Value::Number(b)) => {
-                Ok(Value::Number(op(a as i32, b as i32) as f64))
-            }
-            _ => Err(Control::Error(format!(
-                "Interpreter: {op_name} on non-numbers"
-            ))),
-        }
-    }
-
-    fn compare_op<F>(
-        &mut self,
-        lhs: &AstNode,
-        rhs: &AstNode,
-        op: F,
-        op_name: &str,
-    ) -> Result<Value, Control>
-    where
-        F: Fn(f64, f64) -> bool,
-    {
-        match (self.eval_node(lhs)?, self.eval_node(rhs)?) {
-            (Value::Number(a), Value::Number(b)) => Ok(Value::Boolean(op(a, b))),
-            _ => Err(Control::Error(format!(
-                "Interpreter: {op_name} on non-numbers"
-            ))),
-        }
-    }
-
-    fn op_assign<F>(
-        &mut self,
-        lhs: &AstNode,
-        rhs: &AstNode,
-        op: F,
-        op_name: &str,
-    ) -> Result<Value, Control>
-    where
-        F: Fn(f64, f64) -> f64,
-    {
-        let lhs_val = self.eval_node(lhs)?;
-        let rhs_val = self.eval_node(rhs)?;
-
-        // Handle string concatenation for addition
-        // FIXME: cleanup
-        if op_name == "addition"
-            && let (Value::String(a), Value::String(b)) = (&lhs_val, &rhs_val)
-        {
-            let result = Value::String(format!("{a}{b}"));
-            match lhs {
-                AstNode::Variable(variable) => self.set_var(None, variable, result.clone()),
-                _ => {
-                    return Err(Control::Error(String::from(
-                        "Interpreter: assign lhs is not a variable",
+    pub(crate) fn class(&mut self, scope: &Object, class: &Class) -> Run<Value> {
+        let parent = match &class.parent {
+            Some(expr) => {
+                let parent = self.eval_expr(scope, expr)?;
+                if !matches!(parent, Value::Null) && !parent.constructible() {
+                    return Err(self.type_error(&format!(
+                        "class {} extends a value that is not a constructor",
+                        class.name
                     )));
                 }
+                Some(parent)
             }
-            return Ok(result);
-        }
-
-        let result = match (lhs_val, rhs_val) {
-            (Value::Number(a), Value::Number(b)) => Value::Number(op(a, b)),
-            _ => {
-                return Err(Control::Error(format!(
-                    "Interpreter: {op_name} assign on non-numbers"
-                )));
-            }
+            None => None,
         };
-        match lhs {
-            AstNode::Variable(variable) => self.set_var(None, variable, result.clone()),
-            _ => {
-                return Err(Control::Error(String::from(
-                    "Interpreter: assign lhs is not a variable",
-                )));
-            }
+        let inner = self.scope(scope);
+        let ctor = self.closure(&class.constructor, &inner);
+        let Value::Object(ctor_obj) = &ctor else {
+            unreachable!()
+        };
+        let Some(Value::Object(proto)) = ctor_obj.own("prototype") else {
+            unreachable!()
+        };
+        if let Kind::Function { home, .. } = &mut ctor_obj.write().kind {
+            *home = Some(proto.clone());
         }
-        Ok(result)
+        match parent {
+            Some(Value::Object(parent)) => {
+                match self.property(&parent.clone().into(), "prototype") {
+                    Some(Value::Object(parent_proto)) => proto.write().parent = Some(parent_proto),
+                    Some(Value::Null) => proto.write().orphan = true,
+                    _ => return Err(self.type_error("invalid parent prototype")),
+                }
+                ctor_obj.write().parent = Some(parent);
+            }
+            Some(_) => proto.write().orphan = true,
+            None => {}
+        }
+        if !class.name.is_empty() {
+            inner.write().lexical.insert(class.name.clone(), true);
+            inner.put(&class.name, ctor.clone());
+        }
+        let mut statics = Vec::new();
+        for member in &class.members {
+            let key = self.eval_expr(&inner, &member.key)?.js_string();
+            let target = if member.is_static { ctor_obj } else { &proto };
+            match &member.kind {
+                MemberKind::Method(code) => {
+                    let f = self.method(code, &inner, target);
+                    target.put(&key, f);
+                }
+                MemberKind::Get(code) => {
+                    let f = self.method(code, &inner, target);
+                    self.define_accessor(target, &key, Some(f), None);
+                }
+                MemberKind::Set(code) => {
+                    let f = self.method(code, &inner, target);
+                    self.define_accessor(target, &key, None, Some(f));
+                }
+                MemberKind::Field(init) => {
+                    statics.push((key, init));
+                    continue;
+                }
+            }
+            target.hide(&key, true);
+        }
+        for (key, init) in statics {
+            let frame = self.method_frame(&inner, &ctor, ctor_obj);
+            let value = match init {
+                Some(expr) => self.named(&frame, expr, &key)?,
+                None => Value::Undefined,
+            };
+            ctor_obj.put(&key, value);
+        }
+        Ok(ctor)
     }
 
-    fn binary_op_assign<F>(
-        &mut self,
-        lhs: &AstNode,
-        rhs: &AstNode,
-        op: F,
-        op_name: &str,
-    ) -> Result<Value, Control>
-    where
-        F: Fn(i32, i32) -> i32,
-    {
-        let lhs_val = self.eval_node(lhs)?;
-        let rhs_val = self.eval_node(rhs)?;
-        let result = match (lhs_val, rhs_val) {
-            (Value::Number(a), Value::Number(b)) => Value::Number(op(a as i32, b as i32) as f64),
-            _ => {
-                return Err(Control::Error(format!(
-                    "Interpreter: {op_name} assign on non-numbers"
-                )));
-            }
+    fn method_frame(&mut self, scope: &Object, this: &Value, home: &Object) -> Object {
+        let frame = self.heap.alloc(Data {
+            kind: Kind::Frame,
+            parent: Some(scope.clone()),
+            ..Data::default()
+        });
+        frame.put("this", this.clone());
+        frame.put("%home", home.clone());
+        frame
+    }
+
+    // Define the instance fields of a class constructor on `this`.
+    pub(crate) fn init_fields(&mut self, ctor: &Object, this: &Value) -> Run<()> {
+        let Kind::Function { code, scope, home } = ctor.read().kind.clone() else {
+            return Ok(());
         };
-        match lhs {
-            AstNode::Variable(variable) => self.set_var(None, variable, result.clone()),
-            _ => {
-                return Err(Control::Error(String::from(
-                    "Interpreter: assign lhs is not a variable",
-                )));
+        let (Some(home), Value::Object(obj)) = (home, this) else {
+            return Ok(());
+        };
+        if code.fields.is_empty() {
+            return Ok(());
+        }
+        let frame = self.method_frame(&scope, this, &home);
+        for (key, init) in &code.fields {
+            let key = self.eval_expr(&frame, key)?.js_string();
+            let value = match init {
+                Some(expr) => self.named(&frame, expr, &key)?,
+                None => Value::Undefined,
+            };
+            obj.put(&key, value);
+        }
+        Ok(())
+    }
+
+    // Run a parent constructor on an existing `this` for `super(...)`.
+    pub(crate) fn construct(&mut self, f: Value, this: &Value, args: Vec<Value>) -> Run<()> {
+        let Value::Object(obj) = &f else {
+            return Err(self.type_error("super constructor is not a constructor"));
+        };
+        let kind = obj.read().kind.clone();
+        match kind {
+            Kind::Function { code, scope, home } if code.kind.constructible() => {
+                if code.kind == FunctionKind::Constructor && !code.derived {
+                    self.init_fields(obj, this)?;
+                }
+                self.call_code(obj, &code, scope, home, this, args)?;
+            }
+            Kind::Bound {
+                target,
+                args: bound,
+                ..
+            } => return self.construct(target, this, bound.into_iter().chain(args).collect()),
+            Kind::Builtin(_) if f.constructible() => {
+                // Adopt the state of a builtin instance such as an Error or a Map.
+                let made = self.invoke(f, Value::Undefined, args, true)?;
+                if let (Value::Object(made), Value::Object(this)) = (&made, this)
+                    && made != this
+                {
+                    let data = made.read();
+                    let mut target = this.write();
+                    target.kind = data.kind.clone();
+                    for (key, value) in &data.props {
+                        if key != "name" {
+                            target.props.insert(key.clone(), value.clone());
+                            if data.hidden(key) {
+                                target.hidden_keys.insert(key.clone());
+                            }
+                        }
+                    }
+                }
+            }
+            _ => return Err(self.type_error("super constructor is not a constructor")),
+        }
+        Ok(())
+    }
+
+    pub(crate) fn invoke(
+        &mut self,
+        f: Value,
+        receiver: Value,
+        args: Vec<Value>,
+        new: bool,
+    ) -> Run<Value> {
+        self.step()?;
+        if self.stack.len() >= self.depth_limit {
+            return Err(Flow::Limit(self.report("recursion limit exceeded")));
+        }
+        if new && !f.constructible() {
+            return Err(self.type_error("function is not a constructor"));
+        }
+        if let Value::NativeFunction(callback) = f {
+            let result = callback(&args);
+            return self.host_result(result);
+        }
+        let Value::Object(obj) = &f else {
+            return Err(self.type_error("not a function"));
+        };
+        let kind = obj.read().kind.clone();
+        match kind {
+            Kind::Host(callback) => {
+                let value = callback(&args).map_err(|s| self.error("Error", &s))?;
+                self.host_result(value)
+            }
+            Kind::Builtin(name) => self.nested(|ctx| ctx.builtin(name, receiver, args)),
+            Kind::Bound {
+                target,
+                this,
+                args: bound,
+            } => {
+                let this = if new { Value::Undefined } else { this };
+                self.invoke(target, this, bound.into_iter().chain(args).collect(), new)
+            }
+            Kind::Function { code, scope, home } => {
+                if code.kind == FunctionKind::Constructor && !new {
+                    return Err(self.type_error(&format!(
+                        "class constructor {} cannot be invoked without 'new'",
+                        code.name
+                    )));
+                }
+                let this = if new {
+                    let parent = match obj.own("prototype") {
+                        Some(Value::Object(proto)) => Some(proto),
+                        _ => None,
+                    };
+                    self.heap
+                        .alloc(Data {
+                            parent,
+                            ..Data::default()
+                        })
+                        .into()
+                } else if receiver.nullish() && code.kind != FunctionKind::ClassMethod {
+                    self.global.clone().into()
+                } else {
+                    receiver
+                };
+                if new && code.kind == FunctionKind::Constructor && !code.derived {
+                    self.init_fields(obj, &this)?;
+                }
+                Ok(
+                    match self.call_code(obj, &code, scope, home, &this, args)? {
+                        Some(value) if !new || matches!(value, Value::Object(_)) => value,
+                        _ if new => this,
+                        _ => Value::Undefined,
+                    },
+                )
+            }
+            _ => Err(self.type_error("not a function")),
+        }
+    }
+
+    // Run a function body and return the value of an explicit return.
+    fn call_code(
+        &mut self,
+        f: &Object,
+        code: &Rc<Function>,
+        scope: Object,
+        home: Option<Object>,
+        this: &Value,
+        args: Vec<Value>,
+    ) -> Run<Option<Value>> {
+        let frame = self.heap.alloc(Data {
+            kind: Kind::Frame,
+            parent: Some(scope),
+            ..Data::default()
+        });
+        if code.kind != FunctionKind::Arrow {
+            frame.put("this", this.clone());
+            frame.put("arguments", self.make_array(args.clone()));
+        }
+        if let Some(home) = home {
+            frame.put("%home", home);
+        }
+        if code.kind == FunctionKind::Constructor {
+            frame.put("%ctor", f.clone());
+        }
+        let at = self.location.clone();
+        let label = if code.name.is_empty() {
+            "<anonymous>"
+        } else {
+            &code.name
+        };
+        self.stack.push(
+            at.as_ref()
+                .map_or_else(|| label.to_owned(), |at| format!("{label} ({at})")),
+        );
+        let previous = std::mem::take(&mut self.last);
+        let result = self.run_function(code, &frame, args);
+        self.last = previous;
+        self.stack.pop();
+        self.location = at;
+        match result {
+            Ok(()) => Ok(None),
+            Err(Flow::Return(value)) => Ok(Some(value)),
+            Err(Flow::Break(_) | Flow::Continue(_)) => {
+                Err(self.error("SyntaxError", "invalid loop control"))
+            }
+            Err(err) => Err(err),
+        }
+    }
+
+    fn host_result(&mut self, value: Value) -> Run<Value> {
+        if self.heap.owns(&value) {
+            Ok(value)
+        } else {
+            Err(self.type_error("foreign host value"))
+        }
+    }
+
+    fn run_function(&mut self, code: &Function, scope: &Object, args: Vec<Value>) -> Run<()> {
+        // Later parameters shadow outer names during default evaluation.
+        if code
+            .params
+            .iter()
+            .chain(code.rest.iter())
+            .any(|param| !matches!(param, Pattern::Target(_)))
+        {
+            let mut names = Vec::new();
+            for param in code.params.iter().chain(code.rest.iter()) {
+                param.names(&mut names);
+            }
+            for name in names {
+                scope.write().lexical.insert(name, false);
             }
         }
-        Ok(result)
+        let mut args = args.into_iter();
+        for param in &code.params {
+            let value = args.next().unwrap_or_default();
+            self.bind(scope, param, value, Some(Decl::Let))?;
+        }
+        if let Some(rest) = &code.rest {
+            let values = self.make_array(args.collect());
+            self.bind(scope, rest, values, Some(Decl::Let))?;
+        }
+        scope.write().lexical.clear();
+        self.run_body(scope, &code.body, &code.vars)
     }
 }
