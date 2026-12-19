@@ -1390,19 +1390,12 @@ fn png_palette_index(pixel: &[u8; 4], lookup: &[u64; 512]) -> u8 {
     (lookup[super::encoder::palette_slot(lookup, u32::from_be_bytes(*pixel))] - 1) as u8
 }
 
-fn png_row(
-    source: &[u8],
-    color: PngColor,
-    palette_lookup: Option<&[u64; 512]>,
-    row_len: usize,
-    row: &mut Vec<u8>,
-) {
-    row.clear();
+fn png_row(source: &[u8], color: PngColor, palette_lookup: Option<&[u64; 512]>, row: &mut [u8]) {
+    let pixels = source.as_chunks::<4>().0;
     if let PngColor::Gray(depth) | PngColor::Indexed(depth) = color
         && depth < 8
     {
-        row.resize(row_len, 0);
-        for (x, pixel) in source.as_chunks::<4>().0.iter().enumerate() {
+        for (x, pixel) in pixels.iter().enumerate() {
             let index = match color {
                 PngColor::Gray(_) => pixel[0] / (255 / ((1 << depth) - 1)),
                 PngColor::Indexed(_) => {
@@ -1413,17 +1406,29 @@ fn png_row(
             let bit = x * usize::from(depth);
             row[bit / 8] |= index << (8 - usize::from(depth) - bit % 8);
         }
-    } else {
-        for pixel in source.as_chunks::<4>().0 {
-            match color {
-                PngColor::Gray(_) => row.push(pixel[0]),
-                PngColor::Rgb => row.extend_from_slice(&pixel[..3]),
-                PngColor::GrayAlpha => row.extend_from_slice(&[pixel[0], pixel[3]]),
-                PngColor::Rgba => row.extend_from_slice(pixel),
-                PngColor::Indexed(_) => row.push(png_palette_index(
-                    pixel,
-                    palette_lookup.expect("indexed PNG has palette"),
-                )),
+        return;
+    }
+    match color {
+        PngColor::Gray(_) => {
+            for (dest, pixel) in row.iter_mut().zip(pixels) {
+                *dest = pixel[0];
+            }
+        }
+        PngColor::Rgb => {
+            for (dest, &[r, g, b, _]) in row.as_chunks_mut::<3>().0.iter_mut().zip(pixels) {
+                *dest = [r, g, b];
+            }
+        }
+        PngColor::GrayAlpha => {
+            for (dest, &[gray, _, _, alpha]) in row.as_chunks_mut::<2>().0.iter_mut().zip(pixels) {
+                *dest = [gray, alpha];
+            }
+        }
+        PngColor::Rgba => row.copy_from_slice(source),
+        PngColor::Indexed(_) => {
+            let lookup = palette_lookup.expect("indexed PNG has palette");
+            for (dest, pixel) in row.iter_mut().zip(pixels) {
+                *dest = png_palette_index(pixel, lookup);
             }
         }
     }
@@ -1450,11 +1455,13 @@ fn compressed_frame(
     let mut raw = Vec::new();
     raw.try_reserve_exact(len)
         .map_err(|_| EncodeError::ImageTooLarge)?;
-    let mut row = Vec::with_capacity(row_len);
-    for source in bitmap.data.chunks_exact(source_stride) {
-        png_row(source, color, palette_lookup, row_len, &mut row);
-        raw.push(0);
-        raw.extend_from_slice(&row);
+    raw.resize(len, 0);
+    for (row, source) in raw
+        .chunks_exact_mut(row_len + 1)
+        .zip(bitmap.data.chunks_exact(source_stride))
+    {
+        // Leave the filter byte and any unused bits of packed pixels at zero.
+        png_row(source, color, palette_lookup, &mut row[1..]);
     }
     if compression == Compression::None {
         return Ok(deflate::zlib_compress(&raw, Level::Store));

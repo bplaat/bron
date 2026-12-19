@@ -321,6 +321,28 @@ pub(super) fn encode(
     Ok(out)
 }
 
+// A constant pixel width lets the bottom-up rows convert in loops that vectorize.
+fn write_body<const N: usize>(
+    body: &mut [u8],
+    bitmap: &Bitmap,
+    convert: impl Fn([u8; 4]) -> [u8; 4],
+) {
+    let width = bitmap.width as usize;
+    let rows = bitmap.data.as_chunks::<4>().0.chunks_exact(width).rev();
+    for (dest, row) in body
+        .as_chunks_mut::<N>()
+        .0
+        .chunks_exact_mut(width)
+        .zip(rows)
+    {
+        for (dest, &pixel) in dest.iter_mut().zip(row) {
+            *dest = *convert(pixel)
+                .first_chunk()
+                .expect("at most four bytes per pixel");
+        }
+    }
+}
+
 fn candidate(
     bitmap: &Bitmap,
     image_type: u8,
@@ -351,16 +373,13 @@ fn candidate(
     for color in palette {
         out.extend_from_slice(&color[..palette_depth]);
     }
-    for row in bitmap
-        .data
-        .as_chunks::<4>()
-        .0
-        .chunks_exact(usize::from(width))
-        .rev()
-    {
-        for &pixel in row {
-            out.extend_from_slice(&convert(pixel)[..bytes_per_pixel]);
-        }
+    out.resize(prefix_len + bitmap.data.len() / 4 * bytes_per_pixel, 0);
+    let body = &mut out[prefix_len..];
+    match bytes_per_pixel {
+        1 => write_body::<1>(body, bitmap, convert),
+        2 => write_body::<2>(body, bitmap, convert),
+        3 => write_body::<3>(body, bitmap, convert),
+        _ => write_body::<4>(body, bitmap, convert),
     }
     if compress {
         let mut compressed = Vec::new();

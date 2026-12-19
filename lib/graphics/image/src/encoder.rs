@@ -338,10 +338,11 @@ mod tests {
     #[test]
     #[allow(clippy::single_element_loop)] // A single codec feature leaves one format.
     fn no_compression_round_trips_without_shrinking() {
-        let flat = Bitmap::new(32, 32, [40, 40, 40, 255].repeat(1024)).unwrap();
-        let mut pixels = [255, 0, 0, 255].repeat(1024);
-        pixels[7] = 0;
-        let transparent = Bitmap::new(32, 32, pixels).unwrap();
+        // Odd row widths exercise both BMP padding and the tail of vectorized loops.
+        let flat = Bitmap::new(33, 32, [40, 40, 40, 255].repeat(33 * 32)).unwrap();
+        let mut pixels = [255, 0, 0, 255].repeat(33 * 32);
+        *pixels.last_mut().unwrap() = 0;
+        let transparent = Bitmap::new(33, 32, pixels).unwrap();
         let none = EncodeOptions {
             compression: Compression::None,
             ..EncodeOptions::default()
@@ -364,7 +365,7 @@ mod tests {
                     "{format:?}"
                 );
                 // Every pixel is stored in full, so the file is at least the raw pixel size
-                assert!(encoded.len() >= 1024 * bytes_per_pixel, "{format:?}");
+                assert!(encoded.len() >= 33 * 32 * bytes_per_pixel, "{format:?}");
                 assert!(
                     encoded.len() >= encode(bitmap, format).unwrap().len(),
                     "{format:?}"

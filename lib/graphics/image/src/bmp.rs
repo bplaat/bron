@@ -796,16 +796,19 @@ pub(super) fn encode(
         }
     } else {
         for row in bitmap.data.chunks_exact(bitmap.width as usize * 4).rev() {
-            for pixel in row.as_chunks::<4>().0 {
-                out.extend_from_slice(&[pixel[2], pixel[1], pixel[0]]);
-                if depth == 32 {
-                    out.push(pixel[3]);
+            let start = out.len();
+            out.resize(start + stride as usize, 0);
+            let dest = &mut out[start..];
+            let pixels = row.as_chunks::<4>().0;
+            if depth == 32 {
+                for (pixel, &[r, g, b, a]) in dest.as_chunks_mut::<4>().0.iter_mut().zip(pixels) {
+                    *pixel = [b, g, r, a];
+                }
+            } else {
+                for (pixel, &[r, g, b, _]) in dest.as_chunks_mut::<3>().0.iter_mut().zip(pixels) {
+                    *pixel = [b, g, r];
                 }
             }
-            out.resize(
-                out.len() + (stride as usize - bitmap.width as usize * usize::from(depth / 8)),
-                0,
-            );
         }
     }
     Ok(out)
