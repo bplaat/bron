@@ -129,6 +129,27 @@ impl ChannelMasks {
         let max = mask >> shift;
         ((u64::from((value & mask) >> shift) * 255 + u64::from(max / 2)) / u64::from(max)) as u8
     }
+
+    fn pixel(self, value: u32) -> [u8; 4] {
+        let alpha = if self.0[3] == 0 {
+            255
+        } else {
+            self.component(value, 3)
+        };
+        [
+            self.component(value, 0),
+            self.component(value, 1),
+            self.component(value, 2),
+            alpha,
+        ]
+    }
+
+    /// Every channel is a whole byte, or alpha is absent.
+    fn byte_aligned(self) -> bool {
+        self.0.iter().enumerate().all(|(channel, &mask)| {
+            (channel == 3 && mask == 0) || mask.checked_shr(mask.trailing_zeros()) == Some(255)
+        })
+    }
 }
 
 struct BmpHeader {
@@ -462,25 +483,28 @@ impl BmpHeader {
                             pixel.copy_from_slice(&[s[2], s[1], s[0], 255]);
                         }
                     }
+                    32 if self.masks.byte_aligned() => {
+                        // Whole byte channels need no scaling, only shifts that vectorize.
+                        let shifts = self.masks.0.map(|mask| mask.trailing_zeros() % 32);
+                        let fill = if self.masks.0[3] == 0 { 255 } else { 0 };
+                        for (pixel, s) in dest.iter_mut().zip(row.as_chunks::<4>().0) {
+                            let v = u32::from_le_bytes(*s);
+                            *pixel = [
+                                (v >> shifts[0]) as u8,
+                                (v >> shifts[1]) as u8,
+                                (v >> shifts[2]) as u8,
+                                (v >> shifts[3]) as u8 | fill,
+                            ];
+                        }
+                    }
+                    16 => {
+                        for (pixel, s) in dest.iter_mut().zip(row.as_chunks::<2>().0) {
+                            *pixel = self.masks.pixel(u32::from(u16::from_le_bytes(*s)));
+                        }
+                    }
                     _ => {
-                        for (x, pixel) in dest.iter_mut().enumerate() {
-                            let v = if self.depth == 16 {
-                                u32::from(u16::from_le_bytes(
-                                    row[x * 2..x * 2 + 2].try_into().expect("two bytes"),
-                                ))
-                            } else {
-                                u32::from_le_bytes(
-                                    row[x * 4..x * 4 + 4].try_into().expect("four bytes"),
-                                )
-                            };
-                            for (channel, value) in pixel[..3].iter_mut().enumerate() {
-                                *value = self.masks.component(v, channel);
-                            }
-                            pixel[3] = if self.masks.0[3] == 0 {
-                                255
-                            } else {
-                                self.masks.component(v, 3)
-                            };
+                        for (pixel, s) in dest.iter_mut().zip(row.as_chunks::<4>().0) {
+                            *pixel = self.masks.pixel(u32::from_le_bytes(*s));
                         }
                     }
                 }
