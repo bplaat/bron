@@ -27,6 +27,7 @@ mod homebrew;
 mod metadata;
 mod parallel;
 mod process;
+mod test262;
 mod utils;
 mod vscode;
 

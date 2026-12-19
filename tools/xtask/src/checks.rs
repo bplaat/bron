@@ -197,6 +197,7 @@ impl Xtask {
         let mut command = nextest_command();
         command.args(["--all-features", "--workspace"]);
         add_excludes(&mut command, &excludes);
+        self.prepare_test262()?;
         run(&mut command)?;
 
         let swaps = BACKEND_SWAP_PAIRS
@@ -547,6 +548,7 @@ impl Xtask {
             "--workspace",
         ]);
         add_excludes(&mut command, &excludes);
+        self.prepare_test262()?;
         run(&mut command)
     }
 }
