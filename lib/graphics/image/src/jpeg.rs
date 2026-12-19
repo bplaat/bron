@@ -6,6 +6,7 @@
 
 use alloc::vec;
 use alloc::vec::Vec;
+use core::ops::{Add, Mul, Sub};
 use core::{array, mem};
 
 use super::color::{ADOBE_RGB, ColorModel, Curve, Transform};
@@ -798,13 +799,13 @@ impl Jpeg {
             let mut plane = budget.zeroed::<u8>(stride * c.blocks_h * 8)?;
             let table = idct_table(&c.quant.ok_or(DecodeError::InvalidData)?);
             let coefficients = mem::take(&mut c.coefficients);
-            for by in 0..c.blocks_h {
-                for bx in 0..c.blocks_w {
-                    let offset = (by * c.blocks_w + bx) * 64;
+            let rows = coefficients.as_chunks::<64>().0.chunks_exact(c.blocks_w);
+            for (by, blocks) in rows.enumerate() {
+                for (bx, block) in blocks.iter().enumerate() {
                     idct(
-                        &coefficients[offset..offset + 64],
+                        block,
                         &table,
-                        &mut plane[(by * 8 * stride + bx * 8)..],
+                        &mut plane[by * 8 * stride + bx * 8..],
                         stride,
                     );
                 }
@@ -1074,8 +1075,33 @@ fn idct_table(quant: &[u16; 64]) -> [f32; 64] {
     array::from_fn(|i| f32::from(quant[i]) * AAN_SCALE[i / 8] * AAN_SCALE[i % 8] / 8.0)
 }
 
-// The AAN 8-point inverse DCT butterfly, as in libjpeg's jidctflt.
-fn idct_1d(v: [f32; 8]) -> [f32; 8] {
+// Eight samples that the inverse DCT transforms side by side, so its arithmetic vectorizes.
+#[derive(Clone, Copy)]
+struct Lanes([f32; 8]);
+
+impl Add for Lanes {
+    type Output = Self;
+    fn add(self, other: Self) -> Self {
+        Self(array::from_fn(|i| self.0[i] + other.0[i]))
+    }
+}
+
+impl Sub for Lanes {
+    type Output = Self;
+    fn sub(self, other: Self) -> Self {
+        Self(array::from_fn(|i| self.0[i] - other.0[i]))
+    }
+}
+
+impl Mul<f32> for Lanes {
+    type Output = Self;
+    fn mul(self, factor: f32) -> Self {
+        Self(self.0.map(|value| value * factor))
+    }
+}
+
+// The AAN 8-point inverse DCT butterfly, as in libjpeg's jidctflt, on eight lanes at once.
+fn idct_1d(v: [Lanes; 8]) -> [Lanes; 8] {
     use core::f32::consts::SQRT_2;
     let tmp10 = v[0] + v[4];
     let tmp11 = v[0] - v[4];
@@ -1089,8 +1115,8 @@ fn idct_1d(v: [f32; 8]) -> [f32; 8] {
     let tmp7 = z11 + z13;
     let tmp11 = (z11 - z13) * SQRT_2;
     let z5 = (z10 + z12) * 1.847_759;
-    let tmp10 = 1.082_392_2 * z12 - z5;
-    let tmp12 = -2.613_126 * z10 + z5;
+    let tmp10 = z12 * 1.082_392_2 - z5;
+    let tmp12 = z10 * -2.613_126 + z5;
     let tmp6 = tmp12 - tmp7;
     let tmp5 = tmp11 - tmp6;
     let tmp4 = tmp10 + tmp5;
@@ -1112,27 +1138,26 @@ fn sample(value: f32) -> u8 {
     (value + 128.5) as u8
 }
 
-fn idct(block: &[i32], table: &[f32; 64], dest: &mut [u8], stride: usize) {
-    if block[1..].iter().all(|v| *v == 0) {
+fn idct(block: &[i32; 64], table: &[f32; 64], dest: &mut [u8], stride: usize) {
+    if block[1..].iter().fold(0, |any, v| any | v) == 0 {
         let value = sample(block[0] as f32 * table[0]);
         for row in dest.chunks_mut(stride).take(8) {
             row[..8].fill(value);
         }
         return;
     }
-    let mut columns = [[0.0f32; 8]; 8];
-    for (x, column) in columns.iter_mut().enumerate() {
-        let input = array::from_fn(|y| block[y * 8 + x] as f32 * table[y * 8 + x]);
-        *column = if input[1..].iter().all(|v| *v == 0.0) {
-            [input[0]; 8]
-        } else {
-            idct_1d(input)
-        };
-    }
+    // With rows as lanes the first pass transforms every column at once, after a transpose the
+    // second pass transforms every row.
+    let (block, table) = (block.as_chunks::<8>().0, table.as_chunks::<8>().0);
+    let columns = idct_1d(array::from_fn(|y| {
+        Lanes(array::from_fn(|x| block[y][x] as f32 * table[y][x]))
+    }));
+    let rows = idct_1d(array::from_fn(|x| {
+        Lanes(array::from_fn(|y| columns[y].0[x]))
+    }));
     for (y, dest) in dest.chunks_mut(stride).take(8).enumerate() {
-        let row = idct_1d(array::from_fn(|x| columns[x][y]));
-        for (dest, value) in dest.iter_mut().zip(row) {
-            *dest = sample(value);
+        for (x, dest) in dest[..8].iter_mut().enumerate() {
+            *dest = sample(rows[x].0[y]);
         }
     }
 }
