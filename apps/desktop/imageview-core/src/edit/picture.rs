@@ -246,16 +246,17 @@ pub(super) fn save_format(path: &Path) -> Option<Format> {
 }
 
 // Converts premultiplied BGRA8 pixels to straight-alpha RGBA8 pixels.
+// SIMD has no integer division, but these numerators stay below 2^17, so an f32 division
+// truncates like an integer one. A zero alpha zeroes the numerator, and the cast saturates.
 fn straight_rgba(pixels: &[u8]) -> Vec<u8> {
-    let mut output = pixels.to_vec();
-    for pixel in output.as_chunks_mut::<4>().0 {
-        let [blue, green, red, alpha] = *pixel;
-        let unpremultiply = |value: u8| match alpha {
-            0 => 0,
-            255 => value,
-            _ => {
-                ((u16::from(value) * 255 + u16::from(alpha) / 2) / u16::from(alpha)).min(255) as u8
-            }
+    let mut output = vec![0; pixels.len()];
+    let pixels = pixels.as_chunks::<4>().0;
+    for (pixel, &[blue, green, red, alpha]) in output.as_chunks_mut::<4>().0.iter_mut().zip(pixels)
+    {
+        let divisor = f32::from(alpha.max(1));
+        let unpremultiply = |value: u8| {
+            let numerator = u16::from(value) * 255 * u16::from(alpha.min(1)) + u16::from(alpha / 2);
+            (f32::from(numerator) / divisor) as u8
         };
         *pixel = [
             unpremultiply(red),
