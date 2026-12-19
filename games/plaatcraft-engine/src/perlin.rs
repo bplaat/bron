@@ -18,6 +18,22 @@ fn low_bits(value: f64) -> u32 {
     }
 }
 
+// The x and z signs and the scale of the eight gradient directions. A lookup instead of a match
+// avoids a branch on the hash that mispredicts half the time, with the same results.
+const GRADIENTS: [[f64; 3]; 8] = {
+    let diagonal = std::f64::consts::FRAC_1_SQRT_2;
+    [
+        [1.0, 0.0, 1.0],
+        [-1.0, 0.0, 1.0],
+        [0.0, 1.0, 1.0],
+        [0.0, -1.0, 1.0],
+        [1.0, 1.0, diagonal],
+        [1.0, -1.0, diagonal],
+        [-1.0, 1.0, diagonal],
+        [-1.0, -1.0, diagonal],
+    ]
+};
+
 impl Perlin {
     pub(crate) const fn new(seed: u64) -> Self {
         Self { seed: seed as u32 }
@@ -30,17 +46,8 @@ impl Perlin {
         hash ^= hash >> 13;
         hash = hash.wrapping_mul(0x85eb_ca6b);
         hash ^= hash >> 16;
-        let diagonal = std::f64::consts::FRAC_1_SQRT_2;
-        match hash & 7 {
-            0 => dx,
-            1 => -dx,
-            2 => dz,
-            3 => -dz,
-            4 => (dx + dz) * diagonal,
-            5 => (dx - dz) * diagonal,
-            6 => (-dx + dz) * diagonal,
-            _ => (-dx - dz) * diagonal,
-        }
+        let [x, z, scale] = GRADIENTS[(hash & 7) as usize];
+        (x * dx + z * dz) * scale
     }
 
     pub(crate) fn sample(&self, x: f64, z: f64) -> f64 {
