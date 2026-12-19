@@ -149,21 +149,31 @@ fn zlib_inflate(data: &[u8], limit: usize) -> Result<(Vec<u8>, [u8; 4]), Error> 
 
 /// Compute the Adler-32 checksum used by zlib.
 fn adler32(data: &[u8]) -> u32 {
-    // 5552 is the most bytes that can be summed before `b` may overflow.
+    // Round the 5552-byte overflow limit down to a whole number of blocks.
+    const BLOCK: usize = 32;
+    const CHUNK: usize = 5552 / BLOCK * BLOCK;
     let (mut a, mut b) = (1u32, 0u32);
-    for chunk in data.chunks(5552) {
-        let (blocks, tail) = chunk.as_chunks::<32>();
-        for block in blocks {
-            // Independent sums let LLVM vectorize the bytes instead of carrying `a`
-            // through every addition to `b`. The 5552-byte limit still bounds both.
-            let mut sum = 0;
-            let mut weighted = 0;
-            for (index, &byte) in block.iter().enumerate() {
-                sum += u32::from(byte);
-                weighted += (32 - index as u32) * u32::from(byte);
+    for chunk in data.chunks(CHUNK) {
+        let (blocks, tail) = chunk.as_chunks::<BLOCK>();
+        if let Some((first, rest)) = blocks.split_first() {
+            // Sum each column independently so LLVM can vectorize across columns.
+            // Each column holds at most 173 * 255, which fits in u16.
+            let mut sums = first.map(u16::from);
+            let mut prefixes = [0u32; BLOCK];
+            for block in rest {
+                for i in 0..BLOCK {
+                    prefixes[i] += u32::from(sums[i]);
+                    sums[i] += u16::from(block[i]);
+                }
             }
-            b += 32 * a + weighted;
-            a += sum;
+
+            // Each byte contributes to b for the rest of its block and every
+            // subsequent block. The incoming a contributes once per byte.
+            b += BLOCK as u32 * (a * blocks.len() as u32 + prefixes.iter().sum::<u32>());
+            for (i, sum) in sums.into_iter().enumerate() {
+                a += u32::from(sum);
+                b += (BLOCK - i) as u32 * u32::from(sum);
+            }
         }
         for &byte in tail {
             a += u32::from(byte);
@@ -184,7 +194,10 @@ mod tests {
 
     #[test]
     fn adler32_matches_bytewise_reference_at_block_boundaries() {
-        for length in [0, 1, 15, 16, 31, 32, 33, 5551, 5552, 5553, 11104, 65536] {
+        for length in [
+            0, 1, 15, 16, 31, 32, 33, 63, 64, 65, 5535, 5536, 5537, 5551, 5552, 5553, 11071, 11072,
+            11073, 65536,
+        ] {
             for data in [
                 vec![0; length],
                 vec![255; length],

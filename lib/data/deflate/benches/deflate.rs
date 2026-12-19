@@ -72,7 +72,7 @@ fn decompress(c: &mut Criterion) {
 
 fn stored_zlib(c: &mut Criterion) {
     let mut group = c.benchmark_group("zlib_store");
-    for size in [64, 5552, 1024 * 1024] {
+    for size in [32, 64, 256, 5536, 5552, 1024 * 1024] {
         let data = vec![255; size];
         group.throughput(Throughput::Bytes(size as u64));
         group.bench_function(&size.to_string(), |b| {
