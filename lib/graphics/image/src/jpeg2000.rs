@@ -1480,23 +1480,24 @@ fn tile_data(
             .as_ref()
             .unwrap_or(&header.coding)
             .reversible;
-        for i in 0..decoded[0].len() {
-            let y = decoded[0][i];
-            let u = decoded[1][i];
-            let v = decoded[2][i];
-            let (r, g, b) = if reversible {
-                let g = y - floor((u + v) * 0.25);
-                (v + g, g, u + g)
-            } else {
-                (
-                    y + 1.402 * v,
-                    y - 0.344_13 * u - 0.714_14 * v,
-                    y + 1.772 * u,
-                )
-            };
-            decoded[0][i] = r;
-            decoded[1][i] = g;
-            decoded[2][i] = b;
+        // Zipped planes and a choice made once per tile let the transform vectorize.
+        let [y, u, v, ..] = &mut decoded[..] else {
+            unreachable!("three components were checked")
+        };
+        let samples = y.iter_mut().zip(u.iter_mut().zip(v.iter_mut()));
+        if reversible {
+            for (y, (u, v)) in samples {
+                let g = *y - floor((*u + *v) * 0.25);
+                (*y, *u, *v) = (*v + g, g, *u + g);
+            }
+        } else {
+            for (y, (u, v)) in samples {
+                (*y, *u, *v) = (
+                    *y + 1.402 * *v,
+                    *y - 0.344_13 * *u - 0.714_14 * *v,
+                    *y + 1.772 * *u,
+                );
+            }
         }
     }
     for (component, values) in header.components.iter().zip(&mut decoded) {
