@@ -455,8 +455,11 @@ impl Context {
             let mut data = vec![0; image * size.depth_or_array_layers as usize];
             rows.copy_to(&mut data, rows.row, image);
             if swap {
+                // Swapping red and blue in a word vectorizes, swapping bytes in place does not.
                 for pixel in data.as_chunks_mut::<4>().0 {
-                    pixel.swap(0, 2);
+                    let value = u32::from_le_bytes(*pixel);
+                    *pixel = (value & 0xff00_ff00 | (value >> 16) & 0xff | (value & 0xff) << 16)
+                        .to_le_bytes();
                 }
             }
             packed = data;
