@@ -728,17 +728,26 @@ impl Context {
                         let data = buffer.indices.as_ref().expect("index buffer").borrow();
                         let start = offset as usize;
                         let end = start + indices.len() * bytes as usize;
-                        let mut adjusted = Vec::with_capacity(indices.len() * 4);
-                        for chunk in data[start..end].chunks_exact(bytes as usize) {
-                            let index = if bytes == 2 {
-                                u32::from(u16::from_le_bytes([chunk[0], chunk[1]]))
-                            } else {
-                                u32::from_le_bytes(chunk.try_into().expect("four bytes"))
-                            };
-                            let value = index
-                                .checked_add_signed(*base_vertex)
-                                .ok_or_else(|| Error("GL base vertex out of range".into()))?;
-                            adjusted.extend_from_slice(&value.to_le_bytes());
+                        // One loop per index width, with overflow checked after it, vectorizes.
+                        let mut adjusted = vec![0; indices.len() * 4];
+                        let mut overflow = false;
+                        let mut rebase = |output: &mut [u8; 4], index: u32| {
+                            let (value, overflowed) = index.overflowing_add_signed(*base_vertex);
+                            overflow |= overflowed;
+                            *output = value.to_le_bytes();
+                        };
+                        let outputs = adjusted.as_chunks_mut::<4>().0.iter_mut();
+                        if bytes == 2 {
+                            for (output, index) in outputs.zip(data[start..end].as_chunks().0) {
+                                rebase(output, u32::from(u16::from_le_bytes(*index)));
+                            }
+                        } else {
+                            for (output, index) in outputs.zip(data[start..end].as_chunks().0) {
+                                rebase(output, u32::from_le_bytes(*index));
+                            }
+                        }
+                        if overflow {
+                            return Err(Error("GL base vertex out of range".into()));
                         }
                         gl.bind_buffer(gl::ELEMENT_ARRAY_BUFFER, Some(&self.scratch.id));
                         gl.buffer_data_with_u8_array(
