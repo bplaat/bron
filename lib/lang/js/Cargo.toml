@@ -10,4 +10,4 @@ repository.workspace = true
 workspace = true
 
 [dependencies]
-indexmap = "2.14"
+indexmap = "2.15"

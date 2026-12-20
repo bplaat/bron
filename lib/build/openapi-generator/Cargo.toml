@@ -10,7 +10,7 @@ repository.workspace = true
 workspace = true
 
 [dependencies]
-indexmap = { version = "2.14", features = ["serde"] }
+indexmap = { version = "2.15", features = ["serde"] }
 serde = { version = "1.0", features = ["derive"] }
 serde_yaml = "0.9.34"
 
