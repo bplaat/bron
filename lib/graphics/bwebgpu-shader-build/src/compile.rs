@@ -289,7 +289,7 @@ fn legacy_hlsl(source: &str) -> String {
 }
 
 fn single_sampler_tables(source: &str) -> Result<String> {
-    // Naga 30 hardcodes these heap declarations to 2048, ignoring binding_array_size.
+    // Naga 31 hardcodes these heap declarations to 2048, ignoring binding_array_size.
     // Each draw binds a one-entry sampler table, so its sampler index is always zero.
     // Match only its generated declarations, leaving application arrays untouched.
     let output = source
@@ -424,8 +424,8 @@ mod tests {
             .write(&module, &info, None)
             .expect("translate shader IDs");
         assert!(output.contains("register(b5)"));
-        assert!(output.contains("_NagaConstants.first_vertex + vertex"));
-        assert!(output.contains("_NagaConstants.first_instance + instance"));
+        assert!(output.contains("_NagaConstants.first_vertex + vertexinput_main.vertex"));
+        assert!(output.contains("_NagaConstants.first_instance + vertexinput_main.instance"));
     }
 
     #[test]
