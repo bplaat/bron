@@ -34,7 +34,7 @@ bench = []
 
 [dependencies]
 deflate = { path = "../../lib/data/deflate" }
-libsqlite3-sys = "0.39"
+libsqlite3-sys = "0.41"
 plaatcraft-engine = { path = "../plaatcraft-engine" }
 postcard = { version = "1.2", default-features = false, features = ["alloc"] }
 serde = { version = "1.0", default-features = false, features = ["alloc", "derive"] }
@@ -53,7 +53,7 @@ preferences = { path = "../../lib/sys/preferences" }
 
 # Android and the consoles have no system SQLite library
 [target.'cfg(any(target_os = "android", target_os = "wii", target_os = "wiiu"))'.dependencies]
-libsqlite3-sys = { version = "0.39", features = ["bundled"] }
+libsqlite3-sys = { version = "0.41", features = ["bundled"] }
 
 [target.'cfg(target_os = "wii")'.dependencies]
 libogc-sys = { path = "../../tools/wii-toolchain/crates/libogc-sys" }
