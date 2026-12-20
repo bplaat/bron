@@ -260,6 +260,14 @@ Most of these libraries are intended primarily for personal use, but can still b
 
 ### Additional tools
 
+- Set up [VS Code](https://code.visualstudio.com/) or [VSCodium](https://vscodium.com/) in a clean checkout. This writes the `.vscode` folder, installs the recommended extensions and the tools they need, builds the dprint plugins and opens the editor:
+
+    ```sh
+    cargo xtask configure-vscode
+    ```
+
+    Allow automatic tasks in the editor to update the setup each time the folder opens. Other settings in `.vscode/settings.json` are kept.
+
 - Run the local [criterion](lib/test/criterion) benchmarks with:
 
     ```sh

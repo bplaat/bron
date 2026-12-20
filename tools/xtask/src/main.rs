@@ -143,7 +143,7 @@ impl Xtask {
         println!(
             "  check-others     Build the Bastiaan website, examples, and games, and run console tests"
         );
-        println!("  configure-vscode Configure VS Code for the current platform");
+        println!("  configure-vscode Set up VS Code with its settings, extensions and tools");
         println!("  coverage         Generate Rust coverage");
         println!("  fuzz [name] [seconds]     Fuzz all fuzz targets or only the named package's");
         println!("  build-pages      Build GitHub Pages artifacts");

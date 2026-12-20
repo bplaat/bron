@@ -5,41 +5,133 @@
  */
 
 use std::fs;
+use std::path::Path;
+use std::process::Command;
 
 use anyhow::{Context, Result};
 use regex::{Captures, regex};
 use serde::Serialize;
 use serde_json::ser::PrettyFormatter;
-use serde_json::{Serializer, Value};
+use serde_json::{Serializer, Value, json};
 
 use crate::Xtask;
+use crate::checks::NIGHTLY;
 use crate::metadata::platform_exclude_paths;
+use crate::process::{capture, program_exists, run};
+
+const EXTENSIONS: &str = include_str!("vscode/extensions.json");
+const TASKS: &str = include_str!("vscode/tasks.json");
+
+// Command line tools of VS Code and VSCodium, with the macOS apps that don't add them to the PATH
+const EDITORS: &[&str] = cfg_select! {
+    windows => &["code.cmd", "codium.cmd"],
+    target_os = "macos" => &[
+        "code",
+        "codium",
+        "/Applications/Visual Studio Code.app/Contents/Resources/app/bin/code",
+        "/Applications/VSCodium.app/Contents/Resources/app/bin/codium",
+    ],
+    _ => &["code", "codium"],
+};
 
 impl Xtask {
     pub(crate) fn configure_vscode(&self) -> Result<()> {
-        let metadata = self.cargo_metadata()?;
-        let excludes = platform_exclude_paths(&metadata, self.os, &self.root)?;
-        let settings_path = self.root.join(".vscode/settings.json");
-        let contents = fs::read_to_string(&settings_path)
-            .with_context(|| format!("failed to read {}", settings_path.display()))?;
-        let mut settings = parse_json_with_comments(&contents)
-            .with_context(|| format!("failed to parse {}", settings_path.display()))?;
-        set_format_on_save(&mut settings)?;
-        set_rust_analyzer_excludes(&mut settings, excludes)?;
+        let directory = self.root.join(".vscode");
+        fs::create_dir_all(&directory)
+            .with_context(|| format!("failed to create {}", directory.display()))?;
+        self.write_vscode_settings(&directory.join("settings.json"))?;
+        let extensions_path = directory.join("extensions.json");
+        write_if_missing(&extensions_path, EXTENSIONS)?;
+        // The editor runs this task when it opens the folder, so only the first setup opens the editor
+        let first_setup = write_if_missing(&directory.join("tasks.json"), TASKS)?;
+
+        install_editor_tools()?;
+        self.ensure_npm_deps()?;
+        self.build_dprint_plugins()?;
+
+        let Some(editor) = EDITORS.iter().find(|editor| program_exists(editor)) else {
+            println!("VS Code not found, install it and run this task again to add the extensions");
+            return Ok(());
+        };
+        install_extensions(editor, &read_json(&extensions_path)?)?;
+        if first_setup {
+            run(Command::new(editor).arg(&self.root))?;
+        }
+        Ok(())
+    }
+
+    fn write_vscode_settings(&self, path: &Path) -> Result<()> {
+        let excludes = platform_exclude_paths(&self.cargo_metadata()?, self.os, &self.root)?;
+        let mut settings = if path.exists() {
+            read_json(path)?
+        } else {
+            json!({})
+        };
+        merge_json(&mut settings, workspace_settings(excludes));
 
         let mut output = Vec::new();
         let formatter = PrettyFormatter::with_indent(b"    ");
-        let mut serializer = Serializer::with_formatter(&mut output, formatter);
-        settings.serialize(&mut serializer)?;
+        settings.serialize(&mut Serializer::with_formatter(&mut output, formatter))?;
         output.push(b'\n');
-
-        if output != contents.as_bytes() {
-            fs::write(&settings_path, output)
-                .with_context(|| format!("failed to write {}", settings_path.display()))?;
-            println!("Configured VS Code for {}", self.os.name());
-        }
-        self.build_dprint_plugins()
+        fs::write(path, output).with_context(|| format!("failed to write {}", path.display()))
     }
+}
+
+// Tools that rust-analyzer, the dprint extension and the dprint plugins need
+fn install_editor_tools() -> Result<()> {
+    run(Command::new("rustup").args(["component", "add", "rust-src"]))?;
+    run(Command::new("rustup").args(["target", "add", "wasm32-unknown-unknown"]))?;
+    let nightly = NIGHTLY.trim_start_matches('+');
+    if capture(Command::new("rustup").args(["run", nightly, "rustfmt", "--version"])).is_err() {
+        run(Command::new("rustup")
+            .args(["toolchain", "add", nightly])
+            .args(["--component", "rust-src", "--component", "rustfmt"]))?;
+    }
+    if !program_exists("dprint") {
+        run(Command::new("cargo").args(["install", "--locked", "dprint"]))?;
+    }
+    Ok(())
+}
+
+fn install_extensions(editor: &str, extensions: &Value) -> Result<()> {
+    let output = capture(Command::new(editor).arg("--list-extensions"))?;
+    let missing = missing_extensions(extensions, &String::from_utf8_lossy(&output.stdout))?;
+    for extension in missing {
+        // A marketplace can lack an extension, the other ones still work
+        if let Err(error) = run(Command::new(editor).args(["--install-extension", extension])) {
+            println!("Skipped extension {extension}: {error}");
+        }
+    }
+    Ok(())
+}
+
+fn missing_extensions<'a>(extensions: &'a Value, installed: &str) -> Result<Vec<&'a str>> {
+    Ok(extensions["recommendations"]
+        .as_array()
+        .context("VS Code extensions.json has no recommendations")?
+        .iter()
+        .filter_map(Value::as_str)
+        .filter(|extension| {
+            !installed
+                .lines()
+                .any(|line| line.trim().eq_ignore_ascii_case(extension))
+        })
+        .collect())
+}
+
+fn write_if_missing(path: &Path, contents: &str) -> Result<bool> {
+    if path.exists() {
+        return Ok(false);
+    }
+    fs::write(path, contents).with_context(|| format!("failed to write {}", path.display()))?;
+    Ok(true)
+}
+
+fn read_json(path: &Path) -> Result<Value> {
+    let contents =
+        fs::read_to_string(path).with_context(|| format!("failed to read {}", path.display()))?;
+    parse_json_with_comments(&contents)
+        .with_context(|| format!("failed to parse {}", path.display()))
 }
 
 fn parse_json_with_comments(contents: &str) -> Result<Value, serde_json::Error> {
@@ -71,12 +163,25 @@ const DPRINT_LANGUAGES: &[&str] = &[
 const CLANG_LANGUAGES: &[&str] = &["c", "cpp", "java", "objective-c", "objective-cpp"];
 const XML_FILE_PATTERNS: [&str; 5] = ["*.entitlements", "*.manifest", "*.plist", "*.svg", "*.xaml"];
 
-fn set_format_on_save(settings: &mut Value) -> Result<()> {
-    let settings = settings
-        .as_object_mut()
-        .context("VS Code settings must be a JSON object")?;
-    settings.insert("editor.defaultFormatter".to_owned(), "dprint.dprint".into());
-    settings.insert("editor.formatOnSave".to_owned(), Value::Bool(true));
+fn workspace_settings(rust_analyzer_excludes: impl IntoIterator<Item = String>) -> Value {
+    let generated = json!({
+        "**/dist/**": true,
+        "**/node_modules/**": true,
+        "**/sqlite3/**": true,
+        "**/target/**": true
+    });
+    let mut settings = json!({
+        "editor.defaultFormatter": "dprint.dprint",
+        "editor.formatOnSave": true,
+        "files.watcherExclude": generated,
+        "search.exclude": generated,
+        "rust-analyzer.check.overrideCommand": ["cargo", "xtask", "check-editor"],
+        "rust-analyzer.files.exclude": rust_analyzer_excludes.into_iter().collect::<Vec<_>>(),
+        "rust-analyzer.rustfmt.extraArgs": [NIGHTLY]
+    });
+    for pattern in XML_FILE_PATTERNS {
+        settings["files.associations"][pattern] = "xml".into();
+    }
     // Language-specific user settings override general workspace defaults.
     for (languages, formatter) in [
         (DPRINT_LANGUAGES, "dprint.dprint"),
@@ -85,46 +190,30 @@ fn set_format_on_save(settings: &mut Value) -> Result<()> {
         (&["swift"], "swiftlang.swift-vscode"),
     ] {
         for language in languages {
-            let key = format!("[{language}]");
-            let options = settings
-                .entry(&key)
-                .or_insert_with(|| Value::Object(Default::default()))
-                .as_object_mut()
-                .with_context(|| format!("VS Code {key} settings must be a JSON object"))?;
-            options.insert("editor.defaultFormatter".to_owned(), formatter.into());
-            options.insert("editor.formatOnSave".to_owned(), Value::Bool(true));
+            settings[format!("[{language}]")] = json!({
+                "editor.defaultFormatter": formatter,
+                "editor.formatOnSave": true
+            });
         }
     }
-    let associations = settings
-        .entry("files.associations")
-        .or_insert_with(|| Value::Object(Default::default()))
-        .as_object_mut()
-        .context("VS Code files.associations must be a JSON object")?;
-    for pattern in XML_FILE_PATTERNS {
-        associations.insert(pattern.to_owned(), Value::String("xml".to_owned()));
-    }
-    Ok(())
+    settings
 }
 
-fn set_rust_analyzer_excludes(
-    settings: &mut Value,
-    excludes: impl IntoIterator<Item = String>,
-) -> Result<()> {
-    let settings = settings
-        .as_object_mut()
-        .context("VS Code settings must be a JSON object")?;
-    settings.insert(
-        "rust-analyzer.files.exclude".to_owned(),
-        Value::Array(excludes.into_iter().map(Value::String).collect()),
-    );
-    Ok(())
+// Merges objects recursively and replaces every other value
+fn merge_json(target: &mut Value, source: Value) {
+    match (target, source) {
+        (Value::Object(target), Value::Object(source)) => {
+            for (key, value) in source {
+                merge_json(target.entry(key).or_insert(Value::Null), value);
+            }
+        }
+        (target, source) => *target = source,
+    }
 }
 
 // MARK: Tests
 #[cfg(test)]
 mod tests {
-    use serde_json::json;
-
     use super::*;
 
     #[test]
@@ -148,37 +237,29 @@ mod tests {
     }
 
     #[test]
-    fn rust_analyzer_excludes_are_added_without_changing_other_settings() -> Result<()> {
-        let mut settings = json!({ "editor.formatOnSave": true });
-        set_rust_analyzer_excludes(
-            &mut settings,
-            ["bin/macos-app".to_owned(), "bin/windows-app".to_owned()],
-        )?;
-        assert_eq!(
-            settings,
-            json!({
-                "editor.formatOnSave": true,
-                "rust-analyzer.files.exclude": ["bin/macos-app", "bin/windows-app"]
-            })
-        );
-        Ok(())
-    }
-
-    #[test]
-    fn language_formatters_override_user_defaults_and_keep_other_settings() -> Result<()> {
+    fn workspace_settings_override_managed_and_keep_other_settings() {
         let mut settings = json!({
             "[html]": { "editor.defaultFormatter": "esbenp.prettier-vscode", "editor.tabSize": 4 },
-            "[toml]": { "editor.formatOnSave": false, "editor.tabSize": 2 },
-            "[python]": { "editor.defaultFormatter": "example.formatter" }
+            "[python]": { "editor.defaultFormatter": "example.formatter" },
+            "[toml]": { "editor.formatOnSave": false },
+            "editor.fontSize": 14,
+            "files.associations": { "*.inc": "nasm" },
+            "rust-analyzer.files.exclude": ["bin/old"]
         });
-        set_format_on_save(&mut settings)?;
-        for language in DPRINT_LANGUAGES {
-            let options = &settings[format!("[{language}]")];
-            assert_eq!(options["editor.defaultFormatter"], "dprint.dprint");
-            assert_eq!(options["editor.formatOnSave"], true);
-        }
-        assert_eq!(settings["[html]"]["editor.tabSize"], 4);
-        assert_eq!(settings["[toml]"]["editor.tabSize"], 2);
+        merge_json(
+            &mut settings,
+            workspace_settings(["bin/current".to_owned()]),
+        );
+
+        assert_eq!(
+            settings["[html]"],
+            json!({
+                "editor.defaultFormatter": "dprint.dprint",
+                "editor.formatOnSave": true,
+                "editor.tabSize": 4
+            })
+        );
+        assert_eq!(settings["[toml]"]["editor.formatOnSave"], true);
         for (language, formatter) in [
             ("java", "xaver.clang-format"),
             ("rust", "rust-lang.rust-analyzer"),
@@ -190,38 +271,36 @@ mod tests {
                 formatter
             );
         }
-        let configured = settings.clone();
-        set_format_on_save(&mut settings)?;
-        assert_eq!(settings, configured);
-        Ok(())
-    }
-
-    #[test]
-    fn xml_file_associations_keep_other_associations() -> Result<()> {
-        let mut settings = json!({ "files.associations": { "*.inc": "nasm" } });
-        set_format_on_save(&mut settings)?;
-        assert_eq!(
-            settings["files.associations"],
-            json!({
-                "*.entitlements": "xml",
-                "*.inc": "nasm",
-                "*.manifest": "xml",
-                "*.plist": "xml",
-                "*.svg": "xml",
-                "*.xaml": "xml"
-            })
-        );
-        Ok(())
-    }
-
-    #[test]
-    fn rust_analyzer_excludes_replace_stale_platform_paths() -> Result<()> {
-        let mut settings = json!({ "rust-analyzer.files.exclude": ["bin/old"] });
-        set_rust_analyzer_excludes(&mut settings, ["bin/current".to_owned()])?;
+        assert_eq!(settings["editor.fontSize"], 14);
+        assert_eq!(settings["files.associations"]["*.inc"], "nasm");
+        assert_eq!(settings["files.associations"]["*.plist"], "xml");
         assert_eq!(
             settings["rust-analyzer.files.exclude"],
             json!(["bin/current"])
         );
+    }
+
+    #[test]
+    fn missing_extensions_ignores_case_of_installed_extensions() -> Result<()> {
+        let extensions = json!({ "recommendations": ["EditorConfig.EditorConfig", "a.b"] });
+        assert_eq!(
+            missing_extensions(&extensions, "editorconfig.editorconfig\r\na.bc\r\n")?,
+            ["a.b"]
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn templates_are_valid_and_keep_existing_files() -> Result<()> {
+        assert!(!missing_extensions(&serde_json::from_str(EXTENSIONS)?, "")?.is_empty());
+        serde_json::from_str::<Value>(TASKS)?;
+
+        let temp = tempfile::tempdir()?;
+        let path = temp.path().join("tasks.json");
+        assert!(write_if_missing(&path, TASKS)?);
+        fs::write(&path, "{}")?;
+        assert!(!write_if_missing(&path, TASKS)?);
+        assert_eq!(read_json(&path)?, json!({}));
         Ok(())
     }
 }

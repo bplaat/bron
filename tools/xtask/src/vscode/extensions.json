@@ -1,0 +1,14 @@
+{
+    "recommendations": [
+        "13xforever.language-x86-64-assembly",
+        "dprint.dprint",
+        "EditorConfig.EditorConfig",
+        "idleberg.nsis",
+        "mathiasfrohlich.Kotlin",
+        "Okerew.shader-with-metal",
+        "PolyMeilex.wgsl",
+        "rust-lang.rust-analyzer",
+        "swiftlang.swift-vscode",
+        "xaver.clang-format"
+    ]
+}
