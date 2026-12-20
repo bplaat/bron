@@ -934,7 +934,7 @@ dependencies = [
 
 [[package]]
 name = "jni"
-version = "0.22.4+patch"
+version = "0.22.5+patch"
 
 [[package]]
 name = "js"

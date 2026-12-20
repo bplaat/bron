@@ -51,6 +51,9 @@ impl Display for Error {
             }
             Self::NullPtr(context) => write!(f, "null pointer in {context}"),
             Self::JavaException => write!(f, "Java exception was thrown"),
+            Self::CaughtJavaException { name, msg, .. } if msg.is_empty() => {
+                write!(f, "caught Java exception {name}")
+            }
             Self::CaughtJavaException { name, msg, .. } => {
                 write!(f, "caught Java exception {name}: {msg}")
             }

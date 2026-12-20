@@ -27,7 +27,7 @@ small-http = { version = "0.2.1", optional = true, default-features = false }
 glib-ffi = { path = "../../sys/glib-ffi" }
 
 [target.'cfg(target_os = "android")'.dependencies]
-jni = "0.22.4"
+jni = "0.22.5"
 ndk-context = "0.1.1"
 
 [target.'cfg(target_vendor = "apple")'.dependencies]
