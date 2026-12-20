@@ -138,6 +138,13 @@ jobs:
           iex (iwr "https://raw.githubusercontent.com/cargo-bins/cargo-binstall/main/install-from-binstall-release.ps1").Content
           cargo binstall -y --locked cargo-nextest --version ${{ env.NEXTEST_VERSION }}
 
+      # Keeps the Test262 download of the js tests between runs
+      - uses: actions/cache@v6.1.0
+        with:
+          path: .cache
+          key: downloads-${{ runner.os }}-${{ hashFiles('lib/lang/js/tests/test262.rs') }}
+          restore-keys: downloads-${{ runner.os }}-
+
       - run: cargo xtask check-rust
 
       - name: Build macOS examples
@@ -226,6 +233,13 @@ jobs:
           fingerprint wii "${native_compilers%% *}" "${host_rust%% *}" "$WII_SOURCES"
           fingerprint wiiu "${native_compilers%% *}" "${host_rust%% *}" "$WIIU_SOURCES"
           fingerprint winxp "${native_compilers%% *}" "$WINXP_SOURCES"
+      # Keeps the downloaded toolchain sources between runs. After a version bump the old cache is still
+      # restored, so only the changed sources are downloaded
+      - uses: actions/cache@v6.1.0
+        with:
+          path: .cache
+          key: downloads-others-${{ hashFiles('tools/cache.sh', 'tools/*-toolchain/build.sh') }}
+          restore-keys: downloads-others-
       # The toolchains and emulator runners only rebuild when their inputs are newer than their outputs,
       # so date the checkout before any cached build, the exact keys keep a stale build from being used
       - name: Date toolchain sources before cached builds

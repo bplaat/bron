@@ -27,13 +27,14 @@ REPOS=(
 )
 
 # melonDS for runner/runner.cpp, cloned by the melonds and test commands. Its free DSi BIOS, which
-# runs DSi mode without dumps, is newer than its last release, so it's a commit of master, a version
-# that is the commit fetches that commit.
+# runs DSi mode without dumps, is newer than its last release.
 MELONDS_REPO='melonds https://github.com/melonDS-emu/melonDS.git 361ffa9501b631d53d7150fe57dec40a8341f664 361ffa9501b631d53d7150fe57dec40a8341f664'
 
 TOOLCHAIN_DIR="$PWD"
-BUILD_DIR="$(cd ../.. && pwd)/target/nds-toolchain"
+ROOT_DIR="$(cd ../.. && pwd)"
+BUILD_DIR="$ROOT_DIR/target/nds-toolchain"
 SRC_DIR="$BUILD_DIR/src"
+CACHE_PROJECT=nds-toolchain
 OBJECTS_DIR="$BUILD_DIR/build"
 LIB_DIR="$BUILD_DIR/lib"
 BIN_DIR="$BUILD_DIR/bin"
@@ -118,6 +119,7 @@ FLOAT_SOURCES=(
 
 msg() { printf '\033[1;34m[toolchain]\033[0m %s\n' "$*"; }
 die() { printf '\033[1;31m[toolchain]\033[0m %s\n' "$*" >&2; exit 1; }
+. "$ROOT_DIR/tools/cache.sh"
 
 # True when $1 doesn't exist or any of the other paths changed after it
 outdated() {
@@ -126,41 +128,17 @@ outdated() {
     [ ! -e "$target" ] || [ -n "$(find "$@" -newer "$target" -print -quit)" ]
 }
 
-# Clones a tag of a repo to dir (unless present) and verifies its commit, when paths are given
-# only those are checked out
-clone() {
-    local name="$1" url="$2" version="$3" commit="$4" dir="$SRC_DIR/$1"
-    shift 4
-    [ -d "$dir" ] && return
-    msg "Cloning $name $version"
-    rm -rf "$dir.part"
-    if [ "$version" = "$commit" ]; then
-        git init -q "$dir.part"
-        git -C "$dir.part" fetch -q --depth 1 "$url" "$commit"
-        git -C "$dir.part" -c advice.detachedHead=false checkout -q FETCH_HEAD
-    elif [ $# -gt 0 ]; then
-        # LLVM's annotated release tags make git warn that the tag "is not a commit", which it is
-        git -c advice.detachedHead=false clone -q --depth 1 --branch "$version" --filter=blob:none \
-            --sparse "$url" "$dir.part" 2>&1 | grep -v 'is not a commit' >&2 || true
-        git -C "$dir.part" sparse-checkout set --no-cone "$@"
-    else
-        git -c advice.detachedHead=false clone -q --depth 1 --branch "$version" "$url" "$dir.part" \
-            2>&1 | grep -v 'is not a commit' >&2 || true
-    fi
-    [ "$(git -C "$dir.part" rev-parse HEAD)" = "$commit" ] || die "Unexpected commit for $name $version"
-    mv "$dir.part" "$dir"
-}
-
 # Fetches only the dependencies needed by this command, before any builds start.
 fetch() {
-    local repos=("${REPOS[@]}") pids=() repo pid failed=0
+    local repos=("${REPOS[@]}") pids=() repo name url commit paths pid failed=0
     case "${1:-all}" in
         test) repos+=("$MELONDS_REPO") ;;
         melonds) repos=("$MELONDS_REPO") ;;
     esac
     for repo in "${repos[@]}"; do
+        read -r name url _ commit paths <<< "$repo"
         # shellcheck disable=SC2086
-        clone $repo &
+        cached_clone "$url" "$commit" "$SRC_DIR/$name" $paths &
         pids+=($!)
     done
     for pid in "${pids[@]}"; do

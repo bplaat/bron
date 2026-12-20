@@ -12,8 +12,7 @@ set -euo pipefail
 cd "$(dirname "$0")"
 
 version='1cfa1909aa1f5a5ab159301044ca499673bc2283'
-source_url="https://github.com/fabiensanglard/chocolate_duke3D/archive/${version}.tar.gz"
-source_sha256='21ef372db2e9c835b628a85e9317b2c2ec9cee04e766eff6075a862c5e3c540e'
+source_repo='https://github.com/fabiensanglard/chocolate_duke3D.git'
 
 # The freely redistributable Duke Nukem 3D shareware v1.3D (episode 1) is
 # embedded by default, from 3D Realms' original 3dduke13.zip on archive.org:
@@ -26,26 +25,17 @@ shareware_files=(
 
 PORT_DIR="$PWD"
 BUILD_DIR="$PORT_DIR/target"
+ROOT_DIR="$(cd ../../.. && pwd)"
+CACHE_PROJECT=nds-duke3d
 ASSETS_DIR="$PORT_DIR/assets"
 SRC_DIR="$BUILD_DIR/chocolate_duke3D-$version"
 
-TOOLCHAIN_DIR="$(cd ../../../tools/nds-toolchain && pwd)"
+TOOLCHAIN_DIR="$ROOT_DIR/tools/nds-toolchain"
 
 msg() { printf '\033[1;34m[duke3d]\033[0m %s\n' "$*"; }
 die() { printf '\033[1;31m[duke3d]\033[0m %s\n' "$*" >&2; exit 1; }
+. "$ROOT_DIR/tools/cache.sh"
 git_src() { git -C "$SRC_DIR" "$@"; }
-
-# Downloads url to dest (unless present) and verifies its sha256
-download() {
-    local url="$1" sha="$2" dest="$3"
-    if [ ! -f "$dest" ]; then
-        msg "Downloading $url"
-        mkdir -p "$(dirname "$dest")"
-        curl -fL --retry 3 -o "$dest.part" "$url"
-        mv "$dest.part" "$dest"
-    fi
-    echo "$sha  $dest" | shasum -a 256 -c --status || { rm -f "$dest"; die "Checksum mismatch for $url"; }
-}
 
 # Extracts the given files (lowercase, under prefix in the installer) from a
 # GOG setup_*.exe next to this script into assets/ with innoextract, fails
@@ -70,12 +60,8 @@ gog_extract() {
 }
 
 fetch() {
-    local archive="$BUILD_DIR/$(basename "$source_url")" grp="$ASSETS_DIR/duke3d.grp" entry sha file
-    download "$source_url" "$source_sha256" "$archive"
-    if [ ! -d "$SRC_DIR" ]; then
-        msg "Extracting $(basename "$archive")"
-        tar -xf "$archive" -C "$BUILD_DIR"
-    fi
+    local grp="$ASSETS_DIR/duke3d.grp" entry sha file
+    cached_clone "$source_repo" "$version" "$SRC_DIR"
 
     # The full game's duke3d.grp replaces the shareware one
     if [ -f "$grp" ] && ! echo "${shareware_files[0]%% *}  $grp" | shasum -a 256 -c --status; then
@@ -83,9 +69,8 @@ fetch() {
     fi
     gog_extract '' duke3d.grp && { msg "Added the Duke Nukem 3D Atomic Edition duke3d.grp to assets/"; return; }
     [ -f "$grp" ] && return
-    archive="$BUILD_DIR/$(basename "$shareware_url")"
-    download "$shareware_url" "$shareware_sha256" "$archive"
-    unzip -p "$archive" DN3DSW13.SHR > "$BUILD_DIR/DN3DSW13.SHR"
+    cached_download shareware "$shareware_url" "$shareware_sha256"
+    unzip -p "$downloaded" DN3DSW13.SHR > "$BUILD_DIR/DN3DSW13.SHR"
     mkdir -p "$ASSETS_DIR"
     for entry in "${shareware_files[@]}"; do
         sha="${entry%% *}"
@@ -99,17 +84,14 @@ fetch() {
     msg "Added the Duke Nukem 3D shareware duke3d.grp to assets/"
 }
 
-# Turns the pristine source into a git repo and applies the patches as commits
+# Tags the upstream commit and applies the patches on top of it as commits
 patch() {
-    [ -d "$SRC_DIR/.git" ] && return
+    git_src rev-parse -q --verify upstream > /dev/null && return
     msg "Applying patches"
-    git_src init -q
     # Deterministic identity so patch commits are reproducible
     git_src config user.name "Bastiaan van der Plaat"
     git_src config user.email bastiaan.v.d.plaat@gmail.com
     git_src config commit.gpgsign false
-    git_src add -A -f
-    git_src commit -q -m "Upstream $version"
     git_src tag upstream
     if compgen -G "$PORT_DIR/patches/*.patch" > /dev/null; then
         git_src am -q --keep-cr "$PORT_DIR"/patches/*.patch
@@ -118,7 +100,7 @@ patch() {
 
 # Writes the commits on top of upstream back to patches/
 export_patches() {
-    [ -d "$SRC_DIR/.git" ] || die "No patched source tree, run ./build.sh dev first"
+    git_src rev-parse -q --verify upstream > /dev/null 2>&1 || die "No patched source tree, run ./build.sh dev first"
     rm -f "$PORT_DIR"/patches/*.patch
     git_src format-patch -q --no-numbered --zero-commit --no-signature -o "$PORT_DIR/patches" upstream..HEAD
     msg "Exported $(git_src rev-list --count upstream..HEAD) patches"

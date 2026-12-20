@@ -165,6 +165,7 @@ const XML_FILE_PATTERNS: [&str; 5] = ["*.entitlements", "*.manifest", "*.plist",
 
 fn workspace_settings(rust_analyzer_excludes: impl IntoIterator<Item = String>) -> Value {
     let generated = json!({
+        "**/.cache/**": true,
         "**/dist/**": true,
         "**/node_modules/**": true,
         "**/sqlite3/**": true,

@@ -16,16 +16,15 @@ cd "$(dirname "$0")"
 # The std sources come from this nightly's rust-src, they must match its compiler
 rust_toolchain='nightly-2026-11-14'
 mingw_url='https://github.com/mingw-w64/mingw-w64.git'
-mingw_version='v14.0.0'
-mingw_commit='9b3dd0125792fe94d16cacdc596dbd42fca1b369'
+mingw_commit='9b3dd0125792fe94d16cacdc596dbd42fca1b369' # v14.0.0
 llvm_url='https://github.com/llvm/llvm-project.git'
-llvm_version='llvmorg-23.1.3'
-llvm_commit='0d261d1ca552c95a8f007e061c787ac7132fbcbc'
+llvm_commit='0d261d1ca552c95a8f007e061c787ac7132fbcbc' # llvmorg-23.1.3
 
 TOOLCHAIN_DIR="$PWD"
 ROOT_DIR="$(cd ../.. && pwd)"
 BUILD_DIR="$ROOT_DIR/target/winxp-toolchain"
 SRC_DIR="$BUILD_DIR/src"
+CACHE_PROJECT=winxp-toolchain
 OBJECTS_DIR="$BUILD_DIR/build"
 RUST_DIR="$SRC_DIR/rust-std"
 MINGW_DIR="$SRC_DIR/mingw-w64"
@@ -43,6 +42,7 @@ XP_CFLAGS=(--target=i686-w64-mingw32 --sysroot="$SYSROOT" -resource-dir="$BUILD_
 
 msg() { printf '\033[1;34m[toolchain]\033[0m %s\n' "$*"; }
 die() { printf '\033[1;31m[toolchain]\033[0m %s\n' "$*" >&2; exit 1; }
+. "$ROOT_DIR/tools/cache.sh"
 
 # True when $1 doesn't exist or any of the other paths changed after it
 outdated() {
@@ -51,29 +51,14 @@ outdated() {
     [ ! -e "$target" ] || [ -n "$(find "$@" -newer "$target" -print -quit)" ]
 }
 
-# Clones a tag of a repo to dir (unless present) and verifies its commit, only the given paths
-# are checked out
-clone() {
-    local url="$1" version="$2" commit="$3" dir="$4"
-    shift 4
-    [ -d "$dir" ] && return
-    msg "Cloning $url $version"
-    rm -rf "$dir.part"
-    mkdir -p "$SRC_DIR"
-    # Annotated release tags make git warn that the tag "is not a commit", which it is
-    git -c advice.detachedHead=false clone -q --depth 1 --branch "$version" --filter=blob:none \
-        --sparse "$url" "$dir.part" 2>&1 | grep -v 'is not a commit' >&2 || true
-    git -C "$dir.part" sparse-checkout set --no-cone "$@"
-    [ "$(git -C "$dir.part" rev-parse HEAD)" = "$commit" ] || die "Unexpected commit for $url $version"
-    mv "$dir.part" "$dir"
-}
-
 # Copies the std sources of the nightly into a repo, its rust-src matches its compiler
 copy_rust() {
     [ -d "$RUST_DIR" ] && return
     msg "Copying the std sources of Rust $rust_toolchain"
-    rustup -q toolchain install --profile minimal -c rust-src "$rust_toolchain" > /dev/null ||
-        die "Failed to install Rust $rust_toolchain"
+    if ! rustup component list --toolchain "$rust_toolchain" --installed 2>/dev/null | grep -x rust-src >/dev/null; then
+        rustup -q toolchain install --profile minimal -c rust-src "$rust_toolchain" > /dev/null ||
+            die "Failed to install Rust $rust_toolchain"
+    fi
     rm -rf "$RUST_DIR.part"
     mkdir -p "$RUST_DIR.part"
     cp -R "$(rustc "+$rust_toolchain" --print sysroot)/lib/rustlib/src/rust/library" "$RUST_DIR.part/library"
@@ -86,9 +71,9 @@ copy_rust() {
 
 fetch() {
     local pids=() pid failed=0
-    clone "$mingw_url" "$mingw_version" "$mingw_commit" "$MINGW_DIR" /mingw-w64-headers/ /mingw-w64-crt/ &
+    cached_clone "$mingw_url" "$mingw_commit" "$MINGW_DIR" /mingw-w64-headers/ /mingw-w64-crt/ &
     pids+=($!)
-    clone "$llvm_url" "$llvm_version" "$llvm_commit" "$LLVM_DIR" /compiler-rt/lib/builtins/ &
+    cached_clone "$llvm_url" "$llvm_commit" "$LLVM_DIR" /compiler-rt/lib/builtins/ &
     pids+=($!)
     copy_rust &
     pids+=($!)

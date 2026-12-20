@@ -17,7 +17,9 @@ use crate::metadata::{
     packages, platform_excludes, web_apps,
 };
 use crate::parallel::{Job, run_parallel};
-use crate::process::{capture, npm_program, npx_program, program_exists, run, run_named};
+use crate::process::{
+    capture, npm_program, npx_program, offline, offline_env, program_exists, run, run_named,
+};
 use crate::utils::{relative_slash, source_files};
 use crate::{Os, Xtask};
 
@@ -62,7 +64,9 @@ impl Xtask {
         let metadata = self.cargo_metadata()?;
         let excludes = platform_excludes(&metadata, self.os);
         let mut command = editor_check_command(&excludes);
-        let status = command.status().context("failed to start cargo check")?;
+        let status = offline_env(&mut command)
+            .status()
+            .context("failed to start cargo check")?;
         if !status.success() {
             bail!("cargo check failed with {status}");
         }
@@ -197,7 +201,6 @@ impl Xtask {
         let mut command = nextest_command();
         command.args(["--all-features", "--workspace"]);
         add_excludes(&mut command, &excludes);
-        self.prepare_test262()?;
         run(&mut command)?;
 
         let swaps = BACKEND_SWAP_PAIRS
@@ -379,20 +382,27 @@ impl Xtask {
 
     pub(crate) fn check_rust_deps(&self) -> Result<()> {
         println!("Checking Rust dependencies...");
-        run(Command::new("cargo").args(["deny", "check", "--hide-inclusion-graph"]))
+        let mut command = Command::new("cargo");
+        command.arg("deny");
+        if offline() {
+            command.arg("--offline");
+        }
+        run(command.args(["check", "--hide-inclusion-graph"]))
     }
 
     pub(crate) fn check_e2e(&self) -> Result<()> {
         println!("Running end-to-end tests...");
         self.ensure_npm_deps()?;
-        run(Command::new(npx_program(self.os)).args([
-            "--no-install",
-            "--workspace",
-            "plaatui-showcase",
-            "playwright",
-            "install",
-            "--with-deps",
-        ]))?;
+        if !offline() {
+            run(Command::new(npx_program(self.os)).args([
+                "--no-install",
+                "--workspace",
+                "plaatui-showcase",
+                "playwright",
+                "install",
+                "--with-deps",
+            ]))?;
+        }
 
         let npm = npm_program(self.os);
         let mut plaatui = Command::new(npm);
@@ -548,7 +558,6 @@ impl Xtask {
             "--workspace",
         ]);
         add_excludes(&mut command, &excludes);
-        self.prepare_test262()?;
         run(&mut command)
     }
 }

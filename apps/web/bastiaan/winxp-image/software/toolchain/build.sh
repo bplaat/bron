@@ -4,6 +4,11 @@
 set -eu
 cd "$(dirname "$0")"
 root=$(cd ../../../../../.. && pwd)
+ROOT_DIR=$root
+CACHE_PROJECT=winxp-dev-toolchain
+msg() { printf '\033[1;34m[dev-toolchain]\033[0m %s\n' "$*"; }
+die() { printf '\033[1;31m[dev-toolchain]\033[0m %s\n' "$*" >&2; exit 1; }
+. "$root/tools/cache.sh"
 headers=$(pwd)/include
 patches=$(pwd)/patches
 guids=$(pwd)/lib
@@ -24,23 +29,14 @@ export LDFLAGS='-static'
 # The linker of bin/cc, which libtool must see as GNU compatible, else it converts paths with cygpath
 export LD="$lld"
 rm -rf Toolchain
-mkdir -p downloads src obj Toolchain/bin Toolchain/include Toolchain/sysroot/include Toolchain/sysroot/lib
-
-download() {
-    archive=$1 url=$2 checksum=$3
-    if [ ! -f "downloads/$archive" ]; then
-        curl --fail --location --silent --show-error --retry 2 "$url" -o "downloads/$archive.part"
-        mv "downloads/$archive.part" "downloads/$archive"
-    fi
-    printf '%s  %s\n' "$checksum" "downloads/$archive" | sha256sum -c - >/dev/null
-}
+mkdir -p src obj Toolchain/bin Toolchain/include Toolchain/sysroot/include Toolchain/sysroot/lib
 
 # Unpacks a source archive to src/<name> with the patches of patches/<name>. When the patches change, it unpacks
 # again and drops the builds in obj/ that the name prefixes, an unpacked file is older than its old object.
 source_archive() {
     name=$1 builds=$2
     shift 2
-    download "$@"
+    cached_download "$name" "$@"
     stamp=$(cat "$patches/$name"/*.patch 2>/dev/null | sha256sum | cut -c1-64)
     if [ -d "src/$name" ] && [ "$(cat "src/$name.patches" 2>/dev/null)" != "$stamp" ]; then
         rm -rf "src/$name" obj/"$builds"*
@@ -48,7 +44,7 @@ source_archive() {
     if [ ! -d "src/$name" ]; then
         rm -rf "src/$name.part"
         mkdir -p "src/$name.part"
-        tar -xf "downloads/$1" --strip-components=1 -C "src/$name.part"
+        tar -xf "$downloaded" --strip-components=1 -C "src/$name.part"
         for patch in "$patches/$name"/*.patch; do
             [ ! -f "$patch" ] || patch -s -p1 -d "src/$name.part" < "$patch"
         done
@@ -57,21 +53,22 @@ source_archive() {
     fi
 }
 
-source_archive tinycc tcc tinycc-56b7510.tar.gz \
+source_archive tinycc tcc \
     https://codeload.github.com/gr8001/tinycc/tar.gz/56b75101ef323cca9e45c925ba17042ce87134de \
     c1927898f8c61e1781f77f4598699cf3777cc05f892ae6651eae69b3f5c57c1c
-source_archive nasm nasm nasm-2.16.03.tar.xz \
+source_archive nasm nasm \
     https://www.nasm.us/pub/nasm/releasebuilds/2.16.03/nasm-2.16.03.tar.xz \
     1412a1c760bbd05db026b6c0d1657affd6631cd0a63cddb6f73cc6d4aa616148
-source_archive binutils binutils binutils-2.42.tar.xz \
+source_archive binutils binutils \
     https://ftp.gnu.org/gnu/binutils/binutils-2.42.tar.xz \
     f6e4d41fd5fc778b06b7891457b3620da5ecea1006c6a4a41ae998109f85a800
-source_archive make make make-4.4.1.tar.gz \
+source_archive make make \
     https://ftp.gnu.org/gnu/make/make-4.4.1.tar.gz \
     dd16fb1d67bfab79a72f5e8390735c49e3e8e70b4945a15ab1f81ddb78658fb3
-download gdiplus-v10.0.0.def \
+cached_download gdiplus \
     https://raw.githubusercontent.com/mingw-w64/mingw-w64/v10.0.0/mingw-w64-crt/lib32/gdiplus.def \
     8d01da8b938b5dc4715650fb840c714c672bcf6e2e245897a73949f99536549e
+gdiplus_def=$downloaded
 
 configure() {
     [ -f Makefile ] || "$@"
@@ -121,7 +118,7 @@ for library in advapi32 comctl32 comdlg32 d3d8 d3d9 ddraw msimg32 ole32 oleaut32
         "$root/target/winxp-toolchain/src/mingw-w64/mingw-w64-crt/lib32/$library.def" > "Toolchain/sysroot/lib/$library.def"
 done
 # The installed GDI+ DLL exports undecorated names. TinyCC handles stdcall from the declarations.
-sed 's/@[0-9][0-9]*$//' downloads/gdiplus-v10.0.0.def > Toolchain/sysroot/lib/gdiplus.def
+sed 's/@[0-9][0-9]*$//' "$gdiplus_def" > Toolchain/sysroot/lib/gdiplus.def
 find obj/tcc -maxdepth 1 -name '*.o' \( -name 'runmain.o' -o -name 'bcheck*.o' -o -name 'bt-*.o' \) \
     -exec cp {} Toolchain/sysroot/lib/ \;
 # The interface IDs as libraries, built by TinyCC with the kit's headers, lib<name>.a from <name>*.c

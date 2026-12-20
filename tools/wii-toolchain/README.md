@@ -41,8 +41,9 @@ loops on plain variables, which LTO can optimize into endless loops. Code is com
 ## Integration
 
 Install the host dependencies listed in the [examples README](../../examples/wii/README.md#getting-started).
-Downloaded sources, compiled libraries and host tools stay in the repository root's ignored `target/wii-toolchain/` folder:
-upstream sources in `src/`, libraries in `lib/`, host tools in `bin/`, intermediate files in `build/` and picolibc in `sysroot/`.
+Downloaded sources are kept in `.cache/` at the root of the repository, so cleaning doesn't download them
+again. Everything else is in `target/wii-toolchain/`: the patched sources in `src/`, the libraries in `lib/`,
+the host tools in `bin/`, the intermediate files in `build/` and picolibc in `sysroot/`.
 
 C projects include `wii.mk` from their Makefile. Rust projects use the toolchain's `bin/cargo`
 wrapper and access libogc and picolibc through `crates/libogc-sys`. Each project keeps its build

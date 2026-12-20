@@ -11,8 +11,7 @@ set -euo pipefail
 cd "$(dirname "$0")"
 
 version='dc8b250af35fb0ace68db5eb879490b50068c20e'
-source_url="https://github.com/KS-Presto/Wolf4SDL/archive/${version}.tar.gz"
-source_sha256='aa83fbc1aa862cf646b7887019413c7163bbe26ace97096885366a6c7f9613b9'
+source_repo='https://github.com/KS-Presto/Wolf4SDL.git'
 
 # The freely redistributable Wolfenstein 3D shareware v1.4 (*.wl1, episode 1)
 # is embedded by default, from an archive.org copy of its game data
@@ -30,27 +29,18 @@ f4cc800dc8444373092d4eaa5d6ab59d63d23a510a9d38b73ca9b3dbb700d18b  vgahead.wl1
 
 PORT_DIR="$PWD"
 BUILD_DIR="$PORT_DIR/target"
+ROOT_DIR="$(cd ../../.. && pwd)"
+CACHE_PROJECT=nds-wolf3d
 ASSETS_DIR="$PORT_DIR/assets"
 SRC_DIR="$BUILD_DIR/Wolf4SDL-$version"
 
-TOOLCHAIN_DIR="$(cd ../../../tools/nds-toolchain && pwd)"
+TOOLCHAIN_DIR="$ROOT_DIR/tools/nds-toolchain"
 
 msg() { printf '\033[1;34m[wolf3d]\033[0m %s\n' "$*"; }
 die() { printf '\033[1;31m[wolf3d]\033[0m %s\n' "$*" >&2; exit 1; }
+. "$ROOT_DIR/tools/cache.sh"
 git_src() { git -C "$SRC_DIR" "$@"; }
 patch_checksum() { (cd "$PORT_DIR" && shasum -a 256 patches/*.patch); }
-
-# Downloads url to dest (unless present) and verifies its sha256
-download() {
-    local url="$1" sha="$2" dest="$3"
-    if [ ! -f "$dest" ]; then
-        msg "Downloading $url"
-        mkdir -p "$(dirname "$dest")"
-        curl -fL --retry 3 -o "$dest.part" "$url"
-        mv "$dest.part" "$dest"
-    fi
-    echo "$sha  $dest" | shasum -a 256 -c --status || { rm -f "$dest"; die "Checksum mismatch for $url"; }
-}
 
 # Extracts the given files (lowercase, under prefix in the installer) from a
 # GOG setup_*.exe next to this script into assets/ with innoextract, fails
@@ -75,13 +65,8 @@ gog_extract() {
 }
 
 fetch() {
-    local archive sha file missing=0
-    archive="$BUILD_DIR/$(basename "$source_url")"
-    download "$source_url" "$source_sha256" "$archive"
-    if [ ! -d "$SRC_DIR" ]; then
-        msg "Extracting $(basename "$archive")"
-        tar -xf "$archive" -C "$BUILD_DIR"
-    fi
+    local sha file missing=0
+    cached_clone "$source_repo" "$version" "$SRC_DIR"
 
     [ -f "$ASSETS_DIR/vswap.wl6" ] && return
     if gog_extract '' {audiohed,audiot,gamemaps,maphead,vgadict,vgagraph,vgahead,vswap}.wl6; then
@@ -93,36 +78,32 @@ fetch() {
         [ -f "$ASSETS_DIR/$file" ] || missing=1
     done <<< "$shareware_files"
     [ "$missing" -eq 0 ] && return
-    archive="$BUILD_DIR/$(basename "$shareware_url")"
-    download "$shareware_url" "$shareware_sha256" "$archive"
+    cached_download shareware "$shareware_url" "$shareware_sha256"
     mkdir -p "$ASSETS_DIR"
     while read -r sha file; do
         [ -n "$file" ] || continue
         [ -f "$ASSETS_DIR/$file" ] && continue
-        unzip -p "$archive" "$(printf '%s' "$file" | tr '[:lower:]' '[:upper:]')" > "$ASSETS_DIR/$file.part"
+        unzip -p "$downloaded" "$(printf '%s' "$file" | tr '[:lower:]' '[:upper:]')" > "$ASSETS_DIR/$file.part"
         echo "$sha  $ASSETS_DIR/$file.part" | shasum -a 256 -c --status || die "Unexpected $file"
         mv "$ASSETS_DIR/$file.part" "$ASSETS_DIR/$file"
     done <<< "$shareware_files"
     msg "Added the Wolfenstein 3D shareware *.wl1 to assets/"
 }
 
-# Turns the pristine source into a git repo and applies the patches as commits
+# Tags the upstream commit and applies the patches on top of it as commits
 patch() {
     local checksum
     checksum="$(patch_checksum)"
-    if [ -d "$SRC_DIR/.git" ]; then
+    if git_src rev-parse -q --verify upstream > /dev/null; then
         [ -f "$BUILD_DIR/patches.sha256" ] && [ "$(cat "$BUILD_DIR/patches.sha256")" = "$checksum" ] \
             || die "Patched sources are outdated or unverified. Run ./build.sh clean then ./build.sh; clean removes development edits in target/."
         return
     fi
     msg "Applying patches"
-    git_src init -q
     # Deterministic identity so patch commits are reproducible
     git_src config user.name "Bastiaan van der Plaat"
     git_src config user.email bastiaan.v.d.plaat@gmail.com
     git_src config commit.gpgsign false
-    git_src add -A -f
-    git_src commit -q -m "Upstream $version"
     git_src tag upstream
     if compgen -G "$PORT_DIR/patches/*.patch" > /dev/null; then
         git_src am -q --keep-cr "$PORT_DIR"/patches/*.patch
@@ -132,7 +113,7 @@ patch() {
 
 # Writes the commits on top of upstream back to patches/
 export_patches() {
-    [ -d "$SRC_DIR/.git" ] || die "No patched source tree, run ./build.sh dev first"
+    git_src rev-parse -q --verify upstream > /dev/null 2>&1 || die "No patched source tree, run ./build.sh dev first"
     rm -f "$PORT_DIR"/patches/*.patch
     git_src format-patch -q --no-numbered --zero-commit --no-signature -o "$PORT_DIR/patches" upstream..HEAD
     patch_checksum > "$BUILD_DIR/patches.sha256"

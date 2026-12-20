@@ -1,9 +1,9 @@
 # Nintendo DS Toolchain
 
 What the ports share to build Nintendo DS programs with plain clang and lld, without devkitPro.
-`build.sh` builds it all in `../../target/nds-toolchain/`, the port build scripts run it for you. It
-clones the sources to `src/`, builds the libraries to `lib/`, the host tools to `bin/` and keeps
-the intermediates in `build/`:
+The port build scripts run `build.sh` for you. It downloads the sources to `../../.cache/`, which
+cleaning keeps, and builds everything in `../../target/nds-toolchain/`: the patched sources in `src/`,
+the libraries in `lib/`, the host tools in `bin/` and the intermediate files in `build/`. It builds:
 
 - devkitPro's [calico](https://github.com/devkitPro/calico) v1.2.0,
   [libnds](https://github.com/devkitPro/libnds) v2.0.2,

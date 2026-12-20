@@ -20,22 +20,7 @@ use sha2::Sha256;
 const MINIBLINK_ARCHIVE_SHA256: &str =
     "6e0d1b6270be647bda1d0fc0be8a63e715622b168ffb93015c94d1659b3f6edc";
 
-fn download_verified(path: &Path, url: &str, expected_sha256: &str) -> Vec<u8> {
-    if !path.is_file() {
-        let directory = path.parent().expect("MiniBlink download has a parent");
-        let temporary =
-            tempfile::NamedTempFile::new_in(directory).expect("cannot create MiniBlink download");
-        let status = Command::new("curl")
-            .args(["--fail", "--location", "--retry", "3", "--output"])
-            .arg(temporary.path())
-            .arg(url)
-            .status()
-            .expect("MiniBlink download requires curl");
-        assert!(status.success(), "MiniBlink download failed: {url}");
-        temporary
-            .persist(path)
-            .expect("cannot save MiniBlink download");
-    }
+fn read_verified(path: &Path, expected_sha256: &str) -> Vec<u8> {
     let bytes = fs::read(path).expect("cannot read MiniBlink download");
     let checksum = Sha256::digest(&bytes)
         .iter()
@@ -50,13 +35,41 @@ fn download_verified(path: &Path, url: &str, expected_sha256: &str) -> Vec<u8> {
     bytes
 }
 
+// Only saves a download with the right checksum, the cache keeps it
+fn download_verified(path: &Path, url: &str, expected_sha256: &str) -> Vec<u8> {
+    if path.is_file() {
+        return read_verified(path, expected_sha256);
+    }
+    assert!(
+        env::var_os("BRON_OFFLINE").is_none_or(|value| value != "1"),
+        "MiniBlink isn't cached in {} and BRON_OFFLINE=1 is set",
+        path.display()
+    );
+    let directory = path.parent().expect("MiniBlink download has a parent");
+    fs::create_dir_all(directory).expect("cannot create the MiniBlink download cache");
+    let temporary =
+        tempfile::NamedTempFile::new_in(directory).expect("cannot create MiniBlink download");
+    let status = Command::new("curl")
+        .args(["--fail", "--location", "--retry", "3", "--output"])
+        .arg(temporary.path())
+        .arg(url)
+        .status()
+        .expect("MiniBlink download requires curl");
+    assert!(status.success(), "MiniBlink download failed: {url}");
+    let bytes = read_verified(temporary.path(), expected_sha256);
+    temporary
+        .persist(path)
+        .expect("cannot save MiniBlink download");
+    bytes
+}
+
 /// Places MiniBlink next to the executables, which load it from their own folder.
 fn install_miniblink() {
     println!("cargo::rerun-if-env-changed=BWEBVIEW_MINIBLINK_ARCHIVE");
     let out = PathBuf::from(env::var_os("OUT_DIR").expect("OUT_DIR not set"));
     let dll = out.join("miniblink.dll");
     if !dll.is_file() {
-        extract_miniblink(&out, &dll);
+        extract_miniblink(&dll);
     }
     // OUT_DIR is inside <profile>/build/
     let profile = out
@@ -68,10 +81,17 @@ fn install_miniblink() {
         .expect("cannot copy MiniBlink next to the executables");
 }
 
-fn extract_miniblink(out: &Path, dll: &Path) {
+fn extract_miniblink(dll: &Path) {
+    // Downloaded once to the repository's .cache/downloads/bwebview/miniblink/<sha256>/, which
+    // outlives target/
     let archive = env::var_os("BWEBVIEW_MINIBLINK_ARCHIVE")
         .map(PathBuf::from)
-        .unwrap_or_else(|| out.join("miniblink-20231115.zip"));
+        .unwrap_or_else(|| {
+            Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("../../../.cache/downloads/bwebview/miniblink")
+                .join(MINIBLINK_ARCHIVE_SHA256)
+                .join("miniblink-20231115.zip")
+        });
     let bytes = download_verified(
         &archive,
         "https://github.com/weolar/miniblink49/releases/download/2023.11.15/miniblink-20231115.zip",

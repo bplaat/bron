@@ -6,12 +6,50 @@
 
 //! Non-strict script cases from the pinned upstream Test262 checkout.
 
-use std::fs;
+use std::env;
+use std::fs::{self, File};
 use std::path::{Path, PathBuf};
+use std::process::Command;
 
 use js::Context;
 
+const REPOSITORY: &str = "https://github.com/tc39/test262.git";
+const REVISION: &str = "61dc4de40b466df629a796773055b825e7a9e8fe";
 const CASES: &str = include_str!("data/test262-cases.txt");
+
+// Clones the pinned commit once to .cache/git/js/test262/<commit>/, which outlives target/
+fn checkout() -> PathBuf {
+    let cache = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../.cache/git/js/test262");
+    let checkout = cache.join(REVISION);
+    if checkout.is_dir() {
+        return checkout;
+    }
+    fs::create_dir_all(&cache).expect("create the Test262 cache");
+    // The tests run at the same time, also in other processes, so the first one clones
+    let lock = File::create(cache.join(".lock")).expect("create the Test262 lock");
+    lock.lock().expect("lock the Test262 cache");
+    if checkout.is_dir() {
+        return checkout;
+    }
+    assert!(
+        env::var_os("BRON_OFFLINE").is_none_or(|value| value != "1"),
+        "Test262 {REVISION} isn't cached and BRON_OFFLINE=1 is set"
+    );
+    let part = cache.join(format!("{REVISION}.part"));
+    if part.exists() {
+        fs::remove_dir_all(&part).expect("remove the unfinished Test262 clone");
+    }
+    let status = Command::new("git")
+        .args(["clone", "--quiet", "--depth=1", "--revision", REVISION])
+        .args(["--config", "core.autocrlf=false"])
+        .args(["--config", "core.longpaths=true", REPOSITORY])
+        .arg(&part)
+        .status()
+        .expect("Test262 requires git");
+    assert!(status.success(), "Test262 clone failed: {REPOSITORY}");
+    fs::rename(&part, &checkout).expect("save the Test262 clone");
+    checkout
+}
 
 fn read(path: &Path) -> String {
     fs::read_to_string(path)
@@ -72,11 +110,7 @@ fn check(file: &str, source: &str, assert_js: &str, sta_js: &str, compare_array_
 }
 
 fn run(prefix: &str) -> usize {
-    let checkout = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../target/test262");
-    assert!(
-        checkout.is_dir(),
-        "Test262 checkout is missing. Run `cargo xtask check-rust` from the workspace root."
-    );
+    let checkout = checkout();
     let harness = checkout.join("harness");
     let assert_js = read(&harness.join("assert.js"));
     let sta_js = read(&harness.join("sta.js"));

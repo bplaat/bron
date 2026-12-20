@@ -12,37 +12,27 @@ set -euo pipefail
 cd "$(dirname "$0")"
 
 version='372afde46e7defc9dd2d719a1732b8ace1fa096e'
-source_url="https://github.com/id-Software/Quake-2/archive/${version}.tar.gz"
-source_sha256='465bd8bc40a9f0a2899aac3baa045f1c3449788283cf9e8a1b800f9b3ff3fa05'
+source_repo='https://github.com/id-Software/Quake-2.git'
 
 # The freely distributable Quake II demo 3.14 (baseq2/pak0.pak, the first unit)
 # is embedded by default with its license, which has to go with it
-demo_url='https://deponie.yamagi.org/quake2/idstuff/q2-314-demo-x86.exe'
+demo_url='https://archive.org/download/ftp.idsoftware.com_202610/ftp.idsoftware.com.zip/ftp.idsoftware.com/idstuff/quake2/q2-314-demo-x86.exe'
 demo_sha256='7ace5a43983f10d6bdc9d9b6e17a1032ba6223118d389bd170df89b945a04a1e'
 pak0_sha256='cae257182f34d3913f3d663e1d7cf865d668feda6af393d4ecf3e9e408b48d09'
 
 PORT_DIR="$PWD"
 BUILD_DIR="$PORT_DIR/target"
+ROOT_DIR="$(cd ../../.. && pwd)"
+CACHE_PROJECT=nds-quake2
 ASSETS_DIR="$PORT_DIR/assets"
 SRC_DIR="$BUILD_DIR/Quake-2-$version"
 
-TOOLCHAIN_DIR="$(cd ../../../tools/nds-toolchain && pwd)"
+TOOLCHAIN_DIR="$ROOT_DIR/tools/nds-toolchain"
 
 msg() { printf '\033[1;34m[quake2]\033[0m %s\n' "$*"; }
 die() { printf '\033[1;31m[quake2]\033[0m %s\n' "$*" >&2; exit 1; }
+. "$ROOT_DIR/tools/cache.sh"
 git_src() { git -C "$SRC_DIR" "$@"; }
-
-# Downloads url to dest (unless present) and verifies its sha256
-download() {
-    local url="$1" sha="$2" dest="$3"
-    if [ ! -f "$dest" ]; then
-        msg "Downloading $url"
-        mkdir -p "$(dirname "$dest")"
-        curl -fL --retry 3 -o "$dest.part" "$url"
-        mv "$dest.part" "$dest"
-    fi
-    echo "$sha  $dest" | shasum -a 256 -c --status || { rm -f "$dest"; die "Checksum mismatch for $url"; }
-}
 
 # Extracts the given files (lowercase, under prefix in the installer) from a
 # GOG setup_*.exe next to this script into assets/ with innoextract, fails
@@ -67,13 +57,7 @@ gog_extract() {
 }
 
 fetch() {
-    local archive
-    archive="$BUILD_DIR/$(basename "$source_url")"
-    download "$source_url" "$source_sha256" "$archive"
-    if [ ! -d "$SRC_DIR" ]; then
-        msg "Extracting $(basename "$archive")"
-        tar -xf "$archive" -C "$BUILD_DIR"
-    fi
+    cached_clone "$source_repo" "$version" "$SRC_DIR"
 
     # The full game's baseq2/pak0.pak replaces the demo one, with its license
     [ -f "$ASSETS_DIR/baseq2/pak1.pak" ] && return
@@ -83,27 +67,23 @@ fetch() {
         return
     fi
     [ -f "$ASSETS_DIR/baseq2/pak0.pak" ] && return
-    archive="$BUILD_DIR/$(basename "$demo_url")"
-    download "$demo_url" "$demo_sha256" "$archive"
+    cached_download demo "$demo_url" "$demo_sha256"
     mkdir -p "$ASSETS_DIR/baseq2"
-    unzip -p "$archive" Install/Data/DOCS/license.txt > "$ASSETS_DIR/baseq2/license.txt"
-    unzip -p "$archive" Install/Data/baseq2/pak0.pak > "$ASSETS_DIR/baseq2/pak0.pak.part"
+    unzip -p "$downloaded" Install/Data/DOCS/license.txt > "$ASSETS_DIR/baseq2/license.txt"
+    unzip -p "$downloaded" Install/Data/baseq2/pak0.pak > "$ASSETS_DIR/baseq2/pak0.pak.part"
     echo "$pak0_sha256  $ASSETS_DIR/baseq2/pak0.pak.part" | shasum -a 256 -c --status || die "Unexpected pak0.pak"
     mv "$ASSETS_DIR/baseq2/pak0.pak.part" "$ASSETS_DIR/baseq2/pak0.pak"
     msg "Added the Quake II demo baseq2/pak0.pak to assets/"
 }
 
-# Turns the pristine source into a git repo and applies the patches as commits
+# Tags the upstream commit and applies the patches on top of it as commits
 patch() {
-    [ -d "$SRC_DIR/.git" ] && return
+    git_src rev-parse -q --verify upstream > /dev/null && return
     msg "Applying patches"
-    git_src init -q
     # Deterministic identity so patch commits are reproducible
     git_src config user.name "Bastiaan van der Plaat"
     git_src config user.email bastiaan.v.d.plaat@gmail.com
     git_src config commit.gpgsign false
-    git_src add -A -f
-    git_src commit -q -m "Upstream $version"
     git_src tag upstream
     if compgen -G "$PORT_DIR/patches/*.patch" > /dev/null; then
         git_src am -q --keep-cr "$PORT_DIR"/patches/*.patch
@@ -112,7 +92,7 @@ patch() {
 
 # Writes the commits on top of upstream back to patches/
 export_patches() {
-    [ -d "$SRC_DIR/.git" ] || die "No patched source tree, run ./build.sh dev first"
+    git_src rev-parse -q --verify upstream > /dev/null 2>&1 || die "No patched source tree, run ./build.sh dev first"
     rm -f "$PORT_DIR"/patches/*.patch
     git_src format-patch -q --no-numbered --zero-commit --no-signature -o "$PORT_DIR/patches" upstream..HEAD
     msg "Exported $(git_src rev-list --count upstream..HEAD) patches"

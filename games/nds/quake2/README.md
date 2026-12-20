@@ -67,9 +67,9 @@ one in the GBA slot with its `pak` command:
 | ----------------- | ----------------------------------------------- |
 | `baseq2/pak0.pak` | Quake II demo 3.14 (the first unit), by default |
 
-The freely distributable Quake II demo is downloaded from Yamagi's mirror of
-id Software's files, checksum verified and embedded in the ROM through
-NitroFS with its `license.txt`, which has to go with it, so the `.nds` is
+The free Quake II demo comes from the
+[Internet Archive copy of id Software's FTP site](https://archive.org/details/ftp.idsoftware.com_202610).
+It is built into the ROM together with its `license.txt`, so the `.nds` is
 always playable, even without an SD card. The demo's license only allows
 distributing it free of charge, together with that license. Game data on
 the SD card goes in `/data/quake2/baseq2/`, which is searched first, the
