@@ -157,7 +157,10 @@ pub trait ConfigVerifierExt {
 
 impl ConfigVerifierExt for ClientConfig {
     fn with_platform_verifier() -> Result<ClientConfig, Error> {
-        Ok(Self::builder()
+        let provider = CryptoProvider::get_default()
+            .ok_or_else(|| Error::General("no default crypto provider installed".to_string()))?;
+        Ok(Self::builder_with_provider(provider.clone())
+            .with_safe_default_protocol_versions()?
             .with_platform_verifier()?
             .with_no_client_auth())
     }
