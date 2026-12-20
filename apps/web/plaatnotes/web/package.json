@@ -10,21 +10,21 @@
         "test": "npm exec --node-options=--no-deprecation -- playwright test"
     },
     "dependencies": {
-        "@preact/signals": "^2.11.4",
-        "dompurify": "^3.5.0",
-        "marked": "^18.4.0",
+        "@preact/signals": "^2.12.0",
+        "dompurify": "^3.5.1",
+        "marked": "^18.4.2",
         "plaatui": "file:../../../../lib/ui/plaatui",
-        "preact": "^11.2.0",
+        "preact": "^11.3.0",
         "turndown": "^7.2.5",
         "wouter-preact": "^3.13.0"
     },
     "devDependencies": {
-        "@playwright/test": "1.65.1",
+        "@playwright/test": "1.66.1",
         "@preact/preset-vite": "^2.10.6",
-        "@types/node": "^26.6.11",
+        "@types/node": "^26.6.12",
         "@types/turndown": "^5.0.6",
         "swagger-ui-dist": "^5.36.0",
-        "typescript": "^7.0.2",
-        "vite": "^8.4.0"
+        "typescript": "^7.1.2",
+        "vite": "^8.4.4"
     }
 }

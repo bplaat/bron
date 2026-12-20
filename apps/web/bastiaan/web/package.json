@@ -14,10 +14,10 @@
         "v86": "^0.5.494"
     },
     "devDependencies": {
-        "@playwright/test": "1.65.1",
-        "@types/node": "^26.6.11",
+        "@playwright/test": "1.66.1",
+        "@types/node": "^26.6.12",
         "jpeg-js": "^0.4.4",
-        "typescript": "^7.0.2",
-        "vite": "^8.4.0"
+        "typescript": "^7.1.2",
+        "vite": "^8.4.4"
     }
 }
