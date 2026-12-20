@@ -15,6 +15,7 @@
     "oxc": {
         "quoteStyle": "single",
         "sortPackageJson": false,
+        "associations": ["**/*.{html,md}"],
         "experimentalSortImports": {
             "groups": ["builtin", "external", ["parent", "sibling", "index"], "unknown"],
             "newlinesBetween": false
@@ -37,11 +38,11 @@
         "associations": ["**/*.{manifest,xaml}"]
     },
     "plugins": [
-        "./target/wasm32-unknown-unknown/release/dprint_toml.wasm",
-        "https://plugins.dprint.dev/oxc-0.51.0.wasm",
         "./target/wasm32-unknown-unknown/release/dprint_plist.wasm",
+        "./target/wasm32-unknown-unknown/release/dprint_toml.wasm",
         "https://plugins.dprint.dev/bartlomieju/lax-markup-0.3.2.wasm",
-        "https://plugins.dprint.dev/markdown-0.29.0.wasm",
-        "https://plugins.dprint.dev/dockerfile-0.8.0.wasm"
+        "https://plugins.dprint.dev/dockerfile-0.11.0.wasm",
+        "https://plugins.dprint.dev/markdown-0.31.1.wasm",
+        "https://plugins.dprint.dev/oxc-0.56.0.wasm"
     ]
 }
