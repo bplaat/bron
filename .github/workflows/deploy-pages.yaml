@@ -68,7 +68,7 @@ jobs:
       - name: Build pages
         run: cargo xtask build-pages
       - name: Upload pages
-        uses: actions/upload-pages-artifact@v5.0.0
+        uses: actions/upload-pages-artifact@v5.0.1
         with:
           name: github-pages-${{ github.run_attempt }}
           path: './target/pages'
