@@ -67,6 +67,7 @@ mod plugin {
                 config_schema_url: String::new(),
                 update_url: None,
                 supports_range_formatting: true,
+                skip_stable_format: false,
             }
         }
 

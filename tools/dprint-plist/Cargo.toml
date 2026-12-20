@@ -16,5 +16,5 @@ workspace = true
 xmlparser = "0.13"
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
-dprint-core = { version = "0.77", default-features = false, features = ["wasm"] }
+dprint-core = { version = "0.80", default-features = false, features = ["wasm"] }
 serde = { version = "1", features = ["derive"] }

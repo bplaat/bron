@@ -13,8 +13,8 @@ crate-type = ["cdylib"]
 workspace = true
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
-dprint-core = { version = "0.77", default-features = false, features = ["formatting", "wasm"] }
+dprint-core = { version = "0.80", default-features = false, features = ["formatting", "wasm"] }
 serde = { version = "1", features = ["derive"] }
 
 [dev-dependencies]
-dprint-core = { version = "0.77", default-features = false, features = ["formatting"] }
+dprint-core = { version = "0.80", default-features = false, features = ["formatting"] }
