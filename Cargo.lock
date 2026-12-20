@@ -925,7 +925,7 @@ checksum = "3bd1574e617a9a6c1f8f8181bd7e841e1f20e4277607ef28945765188d6284d4"
 
 [[package]]
 name = "jiff"
-version = "1.1.0+patch"
+version = "1.1.1+patch"
 dependencies = [
  "libfuzzer-sys",
  "serde",
@@ -1750,7 +1750,7 @@ version = "2.0.0"
 
 [[package]]
 name = "trybuild"
-version = "1.0.126+patch"
+version = "1.0.128+patch"
 dependencies = [
  "basic-toml",
  "serde",
@@ -2077,7 +2077,7 @@ dependencies = [
 
 [[package]]
 name = "zip"
-version = "9.9.0+patch"
+version = "9.10.0+patch"
 dependencies = [
  "bitflags",
  "crc",

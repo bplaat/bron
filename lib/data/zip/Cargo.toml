@@ -1,6 +1,6 @@
 [package]
 name = "zip"
-version = "9.9.0+patch"
+version = "9.10.0+patch"
 authors.workspace = true
 edition.workspace = true
 license.workspace = true

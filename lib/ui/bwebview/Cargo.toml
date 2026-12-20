@@ -43,7 +43,7 @@ windows-strings = "0.101.0"
 build-utils = { path = "../../build/build-utils" }
 sha2 = "0.11"
 tempfile = "3.27"
-zip = "9.9"
+zip = "9.10"
 
 [dev-dependencies]
 bwindow = { path = "../bwindow", features = ["dialog", "file_drop", "menu", "progress_bar"] }
