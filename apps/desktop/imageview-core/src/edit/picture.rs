@@ -413,7 +413,6 @@ fn resample_row(source: &[[f32; 4]], row: &mut [[f32; 4]], taps: &[Vec<(usize, f
 }
 
 // MARK: Tests
-
 #[cfg(test)]
 mod tests {
     use super::*;

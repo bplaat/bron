@@ -200,7 +200,6 @@ fn raster(frames: Vec<image::Frame>, loop_count: LoopCount) -> Media {
 }
 
 // MARK: Tests
-
 #[cfg(test)]
 mod tests {
     use std::fs;

@@ -203,7 +203,6 @@ fn decode_icon(data: &[u8], (kind, payload, size): Icon<'_>) -> Result<Image> {
 }
 
 // MARK: Tests
-
 #[cfg(test)]
 mod tests {
     use super::*;

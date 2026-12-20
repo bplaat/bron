@@ -854,6 +854,7 @@ extern "C" fn pinch(gesture: *mut c_void, scale: f64, state: &State) {
     state.update(|viewport| viewport.zoom_by(scale / previous, anchor));
 }
 
+// MARK: Tests
 #[cfg(test)]
 mod layout_tests {
     use std::time::{Duration, Instant};

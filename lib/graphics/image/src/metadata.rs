@@ -1234,7 +1234,6 @@ pub(super) fn orient(
 }
 
 // MARK: Tests
-
 #[cfg(all(test, feature = "jpeg"))]
 mod tests {
     use super::*;

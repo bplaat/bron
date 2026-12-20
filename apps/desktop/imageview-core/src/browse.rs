@@ -104,7 +104,6 @@ pub fn compare_names(left: &str, right: &str) -> Ordering {
 }
 
 // MARK: Tests
-
 #[cfg(test)]
 mod tests {
     use super::*;

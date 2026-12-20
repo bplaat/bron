@@ -535,6 +535,7 @@ impl Color {
     }
 }
 
+// MARK: Tests
 #[cfg(test)]
 mod color_tests {
     use super::{Color, TextureFormat};

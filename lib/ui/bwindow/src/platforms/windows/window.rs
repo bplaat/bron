@@ -812,6 +812,7 @@ pub(super) fn activate() {
     unsafe { EnumThreadWindows(GetCurrentThreadId(), activate_window, 0) };
 }
 
+// MARK: Tests
 #[cfg(test)]
 mod dpi_tests {
     use std::cell::RefCell;

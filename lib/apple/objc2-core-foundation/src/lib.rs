@@ -628,6 +628,7 @@ macro_rules! cfstr {
     }};
 }
 
+// MARK: Tests
 #[cfg(test)]
 mod tests {
     use alloc::string::ToString;

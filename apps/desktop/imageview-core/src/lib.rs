@@ -107,7 +107,6 @@ impl FileVersion {
 }
 
 // MARK: Tests
-
 #[cfg(test)]
 mod tests {
     use super::*;

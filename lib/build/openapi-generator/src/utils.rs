@@ -41,6 +41,7 @@ impl ToCase for str {
     }
 }
 
+// MARK: Tests
 #[cfg(test)]
 mod test {
     use super::*;

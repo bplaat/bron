@@ -200,6 +200,7 @@ pub fn wide(text: &(impl AsRef<std::ffi::OsStr> + ?Sized)) -> Vec<u16> {
     text.as_ref().encode_wide().chain([0]).collect()
 }
 
+// MARK: Tests
 #[cfg(test)]
 #[allow(unsafe_code)]
 mod tests {

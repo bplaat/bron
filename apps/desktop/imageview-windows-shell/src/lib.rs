@@ -363,6 +363,7 @@ pub const extern "system" fn DllCanUnloadNow() -> HRESULT {
     S_FALSE
 }
 
+// MARK: Tests
 #[cfg(test)]
 mod tests {
     use std::ptr::{dangling_mut, null};

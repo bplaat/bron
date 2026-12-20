@@ -52,6 +52,7 @@ pub mod rfc2822 {
         }
     }
 
+    // MARK: Tests
     #[cfg(test)]
     mod test {
         use super::*;

@@ -798,6 +798,7 @@ mod ffi {
         Some(String::from_utf8_lossy(&bytes).into_owned())
     }
 
+    // MARK: Tests
     #[cfg(test)]
     mod tests {
         use super::*;

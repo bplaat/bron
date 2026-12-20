@@ -189,6 +189,7 @@ mod win7 {
         0
     }
 
+    // MARK: Tests
     #[cfg(test)]
     mod tests {
         use super::*;
@@ -221,6 +222,7 @@ mod win7 {
     }
 }
 
+// MARK: Tests
 #[cfg(test)]
 mod tests {
     use super::*;

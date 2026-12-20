@@ -199,6 +199,7 @@ fn bwebgpu_word(i:u32) -> u32 { return textureLoad(bwebgpu_storage, vec2<i32>(ve
     Ok(result)
 }
 
+// MARK: Tests
 #[cfg(test)]
 mod tests {
     use super::*;

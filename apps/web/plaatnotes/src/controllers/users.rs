@@ -529,6 +529,7 @@ fn users_notes_filtered(req: &Request, ctx: &Context, filter: &str) -> Result<Re
     }))
 }
 
+// MARK: Tests
 #[cfg(test)]
 mod test {
     use super::*;

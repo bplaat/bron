@@ -329,6 +329,7 @@ impl Context {
     }
 }
 
+// MARK: Tests
 #[cfg(all(test, feature = "fallback", not(target_vendor = "win7")))]
 mod tests {
     use super::*;

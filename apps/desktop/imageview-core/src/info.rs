@@ -140,7 +140,6 @@ fn grouped(number: u64) -> String {
 }
 
 // MARK: Tests
-
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -534,6 +534,7 @@ pub(crate) fn pixel(image: &mut OffscreenCanvas, x: u32, y: u32) -> [u8; 4] {
         .expect("RGBA pixel")
 }
 
+// MARK: Tests
 #[cfg(all(test, feature = "svg"))]
 mod svgz_tests {
     use bcanvas::PixelFormat;

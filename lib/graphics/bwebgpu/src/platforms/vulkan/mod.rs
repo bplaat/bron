@@ -2095,6 +2095,7 @@ impl Drop for ShaderModules<'_> {
     }
 }
 
+// MARK: Tests
 #[cfg(test)]
 mod tests {
     use super::*;

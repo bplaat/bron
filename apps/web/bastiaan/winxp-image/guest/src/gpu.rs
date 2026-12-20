@@ -418,6 +418,7 @@ pub fn line_rect(x1: i32, y1: i32, x2: i32, y2: i32) -> Option<Rect> {
     }
 }
 
+// MARK: Tests
 #[cfg(test)]
 mod tests {
     use super::*;

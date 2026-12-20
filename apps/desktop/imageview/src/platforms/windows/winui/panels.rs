@@ -210,7 +210,6 @@ fn info_xaml(sections: &[InfoSection]) -> String {
 }
 
 // MARK: Tests
-
 #[cfg(test)]
 mod tests {
     use imageview_core::Info;
