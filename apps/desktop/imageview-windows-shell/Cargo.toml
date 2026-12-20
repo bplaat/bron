@@ -20,5 +20,5 @@ bcanvas = { path = "../../../lib/graphics/bcanvas", default-features = false }
 imageview-core = { path = "../imageview-core", default-features = false }
 
 [target.'cfg(windows)'.dependencies]
-windows-core = "0.62.2"
-windows-strings = "0.5.1"
+windows-core = "0.101.0"
+windows-strings = "0.101.0"

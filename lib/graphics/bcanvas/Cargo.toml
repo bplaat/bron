@@ -49,8 +49,8 @@ web-sys = { version = "0.3.107", features = [
 glib-ffi = { path = "../../sys/glib-ffi" }
 
 [target.'cfg(windows)'.dependencies]
-windows-core = "0.62.2"
-windows-strings = "0.5.1"
+windows-core = "0.101.0"
+windows-strings = "0.101.0"
 
 [build-dependencies]
 build-utils = { path = "../../build/build-utils" }

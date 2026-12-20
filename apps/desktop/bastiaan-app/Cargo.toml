@@ -34,7 +34,7 @@ glib-ffi = { path = "../../../lib/sys/glib-ffi" }
 objc2 = "0.6.5"
 
 [target.'cfg(windows)'.dependencies]
-windows-strings = "0.5.1"
+windows-strings = "0.101.0"
 
 [build-dependencies]
 build-utils = { path = "../../../lib/build/build-utils" }

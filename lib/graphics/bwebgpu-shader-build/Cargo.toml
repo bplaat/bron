@@ -18,5 +18,5 @@ naga = { version = "=30.0.2", default-features = false, features = ["wgsl-in", "
 tempfile = "3.27"
 
 [target.'cfg(windows)'.dependencies]
-windows-core = "0.62.2"
-windows-strings = "0.5.1"
+windows-core = "0.101.0"
+windows-strings = "0.101.0"

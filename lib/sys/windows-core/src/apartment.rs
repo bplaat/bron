@@ -73,7 +73,7 @@ mod win7 {
     use windows_strings::w;
 
     use super::CoInitializeEx;
-    use crate::{HRESULT, Result};
+    use crate::{HRESULT, Result, WIN32_ERROR};
 
     const COINIT_MULTITHREADED: u32 = 0;
     const INFINITE: u32 = u32::MAX;
@@ -153,13 +153,13 @@ mod win7 {
         let entered = unsafe { CreateEventW(null(), 1, 0, null()) };
         if entered.is_null() {
             // SAFETY: Always safe to call.
-            return HRESULT::from_win32(unsafe { GetLastError() });
+            return WIN32_ERROR(unsafe { GetLastError() }).to_hresult();
         }
         // SAFETY: The event outlives the wait for the thread to set it.
         let thread = unsafe { CreateThread(null(), 0, keeper, entered, 0, null_mut()) };
         let result = if thread.is_null() {
             // SAFETY: Always safe to call.
-            HRESULT::from_win32(unsafe { GetLastError() })
+            WIN32_ERROR(unsafe { GetLastError() }).to_hresult()
         } else {
             // SAFETY: Both handles are owned here; the thread sets the event before it waits.
             unsafe {

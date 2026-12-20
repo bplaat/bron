@@ -43,7 +43,7 @@ web-time = "1.1.0"
 bwebgpu = { path = "../../lib/graphics/bwebgpu" }
 
 [target.'cfg(target_vendor = "winxp")'.dependencies]
-windows-core = "0.62.2"
+windows-core = "0.101.0"
 
 [build-dependencies]
 build-utils = { path = "../../lib/build/build-utils" }

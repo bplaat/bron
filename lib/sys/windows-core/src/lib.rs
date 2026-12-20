@@ -20,7 +20,7 @@ use core::ptr::{NonNull, null_mut};
 
 #[cfg(windows)]
 pub use apartment::*;
-pub use windows_result::{Error, HRESULT, Result};
+pub use windows_result::{Error, HRESULT, Result, WIN32_ERROR};
 #[cfg(windows)]
 pub use windows_strings::{PCWSTR, w};
 
@@ -91,7 +91,7 @@ impl GUID {
             if matches!(status, 0 | 1824) {
                 Ok(guid)
             } else {
-                Err(Error::from_hresult(HRESULT::from_win32(status as u32)))
+                Err(WIN32_ERROR(status as u32).into())
             }
         }
         #[cfg(not(windows))]

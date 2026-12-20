@@ -24,11 +24,11 @@ unwrap_used = "deny"
 [dependencies]
 # no_std, the drivers share the dependencies of the programs
 sha1 = { version = "0.11.0", default-features = false }
-windows-strings = { version = "0.5.1", default-features = false }
+windows-strings = { version = "0.101.0", default-features = false }
 
 # Only the programs have std, the drivers build core alone
 [target.'cfg(target_env = "gnu")'.dependencies]
-windows-strings = { version = "0.5.1", features = ["std"] }
+windows-strings = { version = "0.101.0", features = ["std"] }
 
 # Like the main workspace, the monorepo's crates stand in for the ones from crates.io
 [patch.crates-io]

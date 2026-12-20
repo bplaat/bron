@@ -25,4 +25,4 @@ web-sys = { version = "0.3.107", features = [
 
 # Windows XP plays and records with WinMM
 [target.'cfg(all(windows, not(target_vendor = "winxp")))'.dependencies]
-windows-core = "0.62.2"
+windows-core = "0.101.0"
