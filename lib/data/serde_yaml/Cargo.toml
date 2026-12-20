@@ -10,7 +10,7 @@ repository.workspace = true
 workspace = true
 
 [dependencies]
-granit-parser = "2.2"
+granit-parser = "3.1"
 serde = "1.0"
 
 [dev-dependencies]

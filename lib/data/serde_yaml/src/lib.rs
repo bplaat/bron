@@ -108,26 +108,32 @@ fn parse(input: &str) -> Result<Node<'_>, Error> {
     for next in Parser::new_from_str(input) {
         let (event, _) = next.map_err(|error| Error::custom(error.to_string()))?;
         match event {
-            Event::StreamStart
-            | Event::StreamEnd
-            | Event::DocumentStart(_, _)
-            | Event::DocumentEnd
-            | Event::Comment(_, _) => {}
-            Event::Scalar(value, style, anchor, tag) => {
+            Event::StreamStart { .. }
+            | Event::StreamEnd { .. }
+            | Event::DocumentStart { .. }
+            | Event::DocumentEnd { .. }
+            | Event::Comment { .. } => {}
+            Event::Scalar {
+                value,
+                style,
+                anchor_id,
+                tag,
+                ..
+            } => {
                 let node = Node::Scalar(Scalar {
                     value,
-                    plain: style == ScalarStyle::Plain,
+                    plain: matches!(style, ScalarStyle::Plain { .. }),
                     tag: scalar_tag(tag.as_ref()),
                 });
-                finish_node(node, anchor, &mut stack, &mut anchors, &mut root)?;
+                finish_node(node, anchor_id, &mut stack, &mut anchors, &mut root)?;
             }
-            Event::SequenceStart(_, anchor, _) => {
+            Event::SequenceStart { anchor_id, .. } => {
                 stack.push(Container::Sequence {
                     values: Vec::new(),
-                    anchor,
+                    anchor: anchor_id,
                 });
             }
-            Event::SequenceEnd => {
+            Event::SequenceEnd { .. } => {
                 let Some(Container::Sequence { values, anchor }) = stack.pop() else {
                     return Err(Error::custom("unexpected YAML sequence end"));
                 };
@@ -139,14 +145,14 @@ fn parse(input: &str) -> Result<Node<'_>, Error> {
                     &mut root,
                 )?;
             }
-            Event::MappingStart(_, anchor, _) => {
+            Event::MappingStart { anchor_id, .. } => {
                 stack.push(Container::Mapping {
                     values: Vec::new(),
                     key: None,
-                    anchor,
+                    anchor: anchor_id,
                 });
             }
-            Event::MappingEnd => {
+            Event::MappingEnd { .. } => {
                 let Some(Container::Mapping {
                     values,
                     key,
@@ -166,11 +172,11 @@ fn parse(input: &str) -> Result<Node<'_>, Error> {
                     &mut root,
                 )?;
             }
-            Event::Alias(anchor) => {
+            Event::Alias { anchor_id, .. } => {
                 let node = anchors
-                    .get(&anchor)
+                    .get(&anchor_id)
                     .cloned()
-                    .ok_or_else(|| Error::custom(format!("unknown YAML anchor {anchor}")))?;
+                    .ok_or_else(|| Error::custom(format!("unknown YAML anchor {anchor_id}")))?;
                 finish_node(node, 0, &mut stack, &mut anchors, &mut root)?;
             }
             _ => return Err(Error::custom("unsupported YAML parser event")),
