@@ -1,6 +1,6 @@
 [package]
 name = "maxminddb"
-version = "0.32.0+patch"
+version = "0.34.0+patch"
 authors.workspace = true
 edition.workspace = true
 license.workspace = true

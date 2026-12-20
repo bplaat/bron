@@ -130,7 +130,9 @@ impl<S: AsRef<[u8]>> Reader<S> {
             node = record;
         }
 
-        Ok(LookupResult { data_value: None })
+        Err(MaxMindDbError::InvalidDatabase(
+            "search tree is deeper than the address".to_string(),
+        ))
     }
 
     fn ipv4_start_node(&self, data: &[u8]) -> Result<Option<usize>, MaxMindDbError> {

@@ -111,6 +111,36 @@ mod tests {
     }
 
     #[test]
+    fn lookup_rejects_a_tree_deeper_than_the_address() {
+        // An IPv4 tree of 33 nodes that each point to the next, one more than the address has bits
+        let mut database = Vec::new();
+        for next in 1..=33 {
+            database.extend([0, 0, next, 0, 0, next]);
+        }
+        database.extend([0; 16]);
+        database.extend(metadata::METADATA_MARKER);
+        database.push(0xe7);
+        for (key, value) in [
+            ("node_count", [0xa1, 33].as_slice()),
+            ("record_size", &[0xa1, 24]),
+            ("ip_version", &[0xa1, 4]),
+            ("database_type", b"\x44Test"),
+            ("binary_format_major_version", &[0xa1, 2]),
+            ("binary_format_minor_version", &[0xa0]),
+            ("build_epoch", &[0xa1, 1]),
+        ] {
+            database.push(0x40 | key.len() as u8);
+            database.extend(key.as_bytes());
+            database.extend(value);
+        }
+        let reader = Reader::from_source(database).expect("failed to parse database");
+        assert!(matches!(
+            reader.lookup("1.2.3.4".parse().unwrap()),
+            Err(MaxMindDbError::InvalidDatabase(_))
+        ));
+    }
+
+    #[test]
     fn test_from_source() {
         let buf = std::fs::read(test_db_path()).expect("failed to read file");
         let reader = Reader::from_source(buf).expect("failed to parse database");

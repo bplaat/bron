@@ -19,7 +19,7 @@ getrandom = "0.4.4"
 gzip = { path = "../../../lib/data/gzip" }
 jiff = { version = "1.1", default-features = false, features = ["serde", "std"] }
 log = "0.4.35"
-maxminddb = "0.32.0"
+maxminddb = "0.34.0"
 mime_guess = { version = "2.0", default-features = false }
 pbkdf2 = { path = "../../../lib/crypto/pbkdf2" }
 rust-embed = { version = "8.14", features = ["interpolate-folder-path"] }

@@ -82,9 +82,14 @@ fn decode<'a>(
                 "unexpected end of data".to_string(),
             ));
         }
-        let ext = data[offset] as u32 + 7;
+        let ext = data[offset] as u32;
+        if ext == 0 {
+            return Err(MaxMindDbError::InvalidDatabase(
+                "invalid extended type".to_string(),
+            ));
+        }
         offset += 1;
-        ext
+        ext + 7
     } else {
         type_num
     };
@@ -661,6 +666,12 @@ mod tests {
         assert_eq!(bytes, [1, 2, 3]);
         assert_eq!(bytes.as_ptr(), data[5..].as_ptr());
         assert_eq!(end, data.len());
+    }
+
+    #[test]
+    fn rejects_a_zero_extended_type() {
+        // Would otherwise decode as an empty map
+        assert!(decode_value_at(&[0x00, 0x00], 0).is_err());
     }
 
     #[test]
