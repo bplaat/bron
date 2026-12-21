@@ -50,9 +50,28 @@ pub(crate) enum TaskAction {
 }
 
 impl Task {
+    // The log entry of what the task does, a different command or removed input runs it again
+    fn definition(&self) -> LogEntry {
+        let mut inputs = self.inputs.clone();
+        inputs.sort();
+        LogEntry {
+            path: format!("task:{}", self.outputs.join(",")),
+            mtime: Duration::ZERO,
+            hash: Some(Sha1::digest(format!("{:?} {inputs:?}", self.action))),
+        }
+    }
+
     fn have_inputs_change(&self, log: &Log) -> bool {
         if let TaskAction::Download(_, destination, _) = &self.action
             && !valid_jar(destination)
+        {
+            return true;
+        }
+
+        let definition = self.definition();
+        if log
+            .get(&definition.path)
+            .is_none_or(|entry| entry.hash != definition.hash)
         {
             return true;
         }
@@ -186,9 +205,10 @@ impl Task {
             println!("{line}");
         }
 
-        // Update log entries of output dirs
+        // Update log entries of the task and its output dirs
         {
             let mut log = log.lock().expect("Could not lock mutex");
+            log.add(self.definition());
             for output in &self.outputs {
                 let metadata = fs::metadata(output).unwrap_or_else(|_| {
                     eprintln!("Can't open output file: {output}");
@@ -658,5 +678,32 @@ mod tests {
 
         assert_eq!(fs::read(destination).expect("read existing download"), jar);
         assert!(lock_file.exists());
+    }
+
+    #[test]
+    fn runs_again_when_the_action_or_the_list_of_inputs_changes() {
+        let temp = tempfile::tempdir().expect("create test directory");
+        let path = |name: &str| temp.path().join(name).to_string_lossy().into_owned();
+        fs::write(path("a"), b"a").expect("write input");
+        fs::write(path("b"), b"b").expect("write input");
+        let planned_tasks = |source: &str, inputs: &[&str]| {
+            let mut executor = ExecutorBuilder::new();
+            executor.add_task(
+                TaskAction::Copy(path(source), path("output")),
+                inputs.iter().map(|input| path(input)).collect(),
+                vec![path("output")],
+            );
+            let mut executor = executor.build(&path("bob.log"));
+            let planned_tasks = executor.total_tasks();
+            executor.execute(false, Some(1));
+            planned_tasks
+        };
+
+        assert_eq!(planned_tasks("a", &["a", "b"]), 1);
+        assert_eq!(planned_tasks("a", &["b", "a"]), 0);
+        assert_eq!(planned_tasks("a", &["a"]), 1);
+        assert_eq!(planned_tasks("b", &["b"]), 1);
+        assert_eq!(planned_tasks("b", &["b"]), 0);
+        assert_eq!(fs::read(path("output")).expect("read output"), b"b");
     }
 }

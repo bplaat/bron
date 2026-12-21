@@ -260,14 +260,12 @@ pub(crate) fn jar_rules_path(bobje: &Bobje) -> String {
 
 /// The outputs of the extract tasks of the external JARs of a package
 pub(crate) fn external_jar_outputs(bobje: &Bobje) -> Vec<String> {
-    let mut outputs = bobje
+    bobje
         .dependencies
         .values()
         .filter(|dependency| dependency.r#type.is_external_jar() && dependency.jar.is_some())
         .map(jar_rules_path)
-        .collect::<Vec<_>>();
-    outputs.sort();
-    outputs
+        .collect()
 }
 
 pub(crate) fn generate_jar_tasks(bobje: &Bobje, executor: &mut ExecutorBuilder) {

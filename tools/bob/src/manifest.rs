@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: MIT
  */
 
-use std::collections::HashMap;
+use std::collections::BTreeMap;
 
 use serde::Deserialize;
 
@@ -15,7 +15,7 @@ pub(crate) struct Manifest {
     #[serde(rename = "lib")]
     pub library: Option<Library>,
     pub build: Build,
-    pub dependencies: HashMap<String, Dependency>,
+    pub dependencies: BTreeMap<String, Dependency>,
 }
 
 // MARK: Package

@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: MIT
  */
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashSet};
 use std::fs;
 use std::process::exit;
 
@@ -69,7 +69,7 @@ pub(crate) struct Bobje {
     pub source_files: Vec<String>,
     /// Classpath entries that tasks of the build generate, also inputs of the compile tasks
     pub generated_classpath: Vec<String>,
-    pub dependencies: HashMap<String, Bobje>,
+    pub dependencies: BTreeMap<String, Bobje>,
 }
 
 impl Bobje {
@@ -103,7 +103,7 @@ impl Bobje {
             .or_else(|| manifest.build.target.clone());
 
         // MARK: Build dependencies
-        let mut dependencies = HashMap::new();
+        let mut dependencies = BTreeMap::new();
         for (dep_name, dep) in &manifest.dependencies {
             if let Dependency::Path { path } = &dep {
                 let dep_bobje = Bobje::with_artifacts(
@@ -264,7 +264,7 @@ impl Bobje {
             aar,
             source_files: vec![],
             generated_classpath: Vec::new(),
-            dependencies: HashMap::new(),
+            dependencies: BTreeMap::new(),
         };
         if let Some(jar) = jar {
             download_extract_jar_tasks(&bobje, executor, jar);
