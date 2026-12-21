@@ -62,6 +62,7 @@ export default defineConfig({
     webServer: {
         // Next to a dev server of the project too, as this one listens on a free port
         command: `npm run dev -- --host 127.0.0.1 --port 0 --bypass-lock`,
+        env: { BASTIAAN_TEST: '1' },
         wait: {
             stdout: /Local:\s+http:\/\/127\.0\.0\.1:(?<bastiaan_test_port>\d+)\//,
         },

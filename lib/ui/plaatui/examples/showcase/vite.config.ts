@@ -16,4 +16,6 @@ export default defineConfig({
     define: {
         __APP_VERSION__: JSON.stringify(version),
     },
+    // The e2e server reloads no pages when files change under running tests
+    server: { watch: process.env.PLAATUI_TEST ? null : undefined },
 });

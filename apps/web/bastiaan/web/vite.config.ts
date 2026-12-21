@@ -14,6 +14,7 @@ export default defineConfig({
     build: {
         outDir: 'dist',
     },
-    server: { proxy },
+    // The e2e server reloads no pages when files change under running tests
+    server: { proxy, watch: process.env.BASTIAAN_TEST ? null : undefined },
     preview: { proxy },
 });
