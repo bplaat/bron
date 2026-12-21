@@ -6,7 +6,6 @@
 
 package nl.plaatsoft.rfidviewer.activities;
 
-import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 
 import android.app.PendingIntent;
@@ -163,54 +162,48 @@ public class MainActivity extends BaseActivity implements PopupMenu.OnMenuItemCl
 
                 // Read Mifare Classic tag async
                 var mfc = MifareClassic.get(tag);
-                mifareReadTask =
-                    MifareReadTask.with(this, mfc)
-                        .then(
-                            data
-                            -> {
-                                try {
-                                    // Generate output lines
-                                    sb.append("Mifare Classic (" + data.length + " bytes):\n\n");
-                                    for (var i = 0; i < mfc.getSize() / 16; i++) {
-                                        sb.append("Block " + i + ":\n");
-                                        // First half off the block
-                                        for (var j = 0; j < 8; j++) {
-                                            sb.append(String.format("%02x ", data[i * 16 + j]));
-                                        }
-                                        sb.append(" ");
-                                        for (var j = 0; j < 8; j++) {
-                                            sb.append(data[i * 16 + j] >= 40 && data[i * 16 + j] <= 176
-                                                    ? new String(new byte[] {data[i * 16 + j]}, StandardCharsets.UTF_8)
-                                                    : ".");
-                                            sb.append(j < 8 - 1 ? " " : "\n");
-                                        }
+                mifareReadTask = MifareReadTask.with(this, mfc)
+                                     .then(
+                                         data
+                                         -> {
+                                             try {
+                                                 // Generate output lines
+                                                 sb.append("Mifare Classic (" + data.length + " bytes):\n\n");
+                                                 for (var i = 0; i < mfc.getSize() / 16; i++) {
+                                                     sb.append("Block " + i + ":\n");
+                                                     // First half off the block
+                                                     for (var j = 0; j < 8; j++) {
+                                                         sb.append(String.format("%02x ", data[i * 16 + j]));
+                                                     }
+                                                     sb.append(" ");
+                                                     for (var j = 0; j < 8; j++) {
+                                                         sb.append(formatAscii(data[i * 16 + j]));
+                                                         sb.append(j < 8 - 1 ? " " : "\n");
+                                                     }
 
-                                        // Second half off the block
-                                        for (var j = 0; j < 8; j++) {
-                                            sb.append(String.format("%02x ", data[i * 16 + 8 + j]));
-                                        }
-                                        sb.append(" ");
-                                        for (var j = 0; j < 8; j++) {
-                                            sb.append(data[i * 16 + 8 + j] >= 40 && data[i * 16 + 8 + j] <= 176
-                                                    ? new String(
-                                                          new byte[] {data[i * 16 + 8 + j]}, StandardCharsets.UTF_8)
-                                                    : ".");
-                                            sb.append(j < 8 - 1 ? " " : "\n");
-                                        }
-                                    }
+                                                     // Second half off the block
+                                                     for (var j = 0; j < 8; j++) {
+                                                         sb.append(String.format("%02x ", data[i * 16 + 8 + j]));
+                                                     }
+                                                     sb.append(" ");
+                                                     for (var j = 0; j < 8; j++) {
+                                                         sb.append(formatAscii(data[i * 16 + 8 + j]));
+                                                         sb.append(j < 8 - 1 ? " " : "\n");
+                                                     }
+                                                 }
 
-                                    // Set lines in data output label and show data page
-                                    dataOutputLabel.setText(sb.toString());
-                                    openPage(dataPage);
-                                } catch (Exception exception) {
-                                    Log.e(getPackageName(), "Can't read Mifare Classic tag", exception);
-                                }
-                            },
-                            exception -> {
-                                Log.e(getPackageName(), "Can't read Mifare Classic tag", exception);
-                                openPage(errorPage);
-                            })
-                        .read();
+                                                 // Set lines in data output label and show data page
+                                                 dataOutputLabel.setText(sb.toString());
+                                                 openPage(dataPage);
+                                             } catch (Exception exception) {
+                                                 Log.e(getPackageName(), "Can't read Mifare Classic tag", exception);
+                                             }
+                                         },
+                                         exception -> {
+                                             Log.e(getPackageName(), "Can't read Mifare Classic tag", exception);
+                                             openPage(errorPage);
+                                         })
+                                     .read();
             } else {
                 // Not an Mifare Classic tag print techs list, set data output string and show
                 // data page
@@ -245,5 +238,9 @@ public class MainActivity extends BaseActivity implements PopupMenu.OnMenuItemCl
         dataPage.setVisibility(page.equals(dataPage) ? View.VISIBLE : View.GONE);
         errorPage.setVisibility(page.equals(errorPage) ? View.VISIBLE : View.GONE);
         updateBackListener();
+    }
+
+    private static char formatAscii(byte value) {
+        return value >= ' ' && value <= '~' ? (char)value : '.';
     }
 }
