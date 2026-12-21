@@ -36,9 +36,9 @@ public class Row {
     public Row(Runnable children) {
         BuildContext c = BuildContext.current();
         View existing = c.peekSlot();
-        if (existing instanceof ScrollRowLayout) {
+        if (existing instanceof ScrollRowLayout scroll) {
             c.advanceSlot();
-            ref = ((ScrollRowLayout)existing).inner;
+            ref = scroll.inner;
         } else {
             ref = c.slot(RowLayout.class, () -> new RowLayout(c.getContext()));
         }
@@ -55,11 +55,10 @@ public class Row {
     public Row modifier(Modifier modifier) {
         if (modifier.isScrollHorizontal()) {
             var parent = ref.getParent();
-            if (parent instanceof ScrollRowLayout) {
-                modifier.applyTo((ScrollRowLayout)parent);
-                modifier.applyLayoutTo((ScrollRowLayout)parent);
-            } else if (parent instanceof ViewGroup) {
-                var vg = (ViewGroup)parent;
+            if (parent instanceof ScrollRowLayout scroll) {
+                modifier.applyTo(scroll);
+                modifier.applyLayoutTo(scroll);
+            } else if (parent instanceof ViewGroup vg) {
                 var srl = new ScrollRowLayout(ref.getContext());
                 while (ref.getChildCount() > 0) {
                     var child = ref.getChildAt(0);

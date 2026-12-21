@@ -36,9 +36,9 @@ public class Column {
     public Column(Runnable children) {
         BuildContext c = BuildContext.current();
         View existing = c.peekSlot();
-        if (existing instanceof ScrollColumnLayout) {
+        if (existing instanceof ScrollColumnLayout scroll) {
             c.advanceSlot();
-            ref = ((ScrollColumnLayout)existing).inner;
+            ref = scroll.inner;
         } else {
             ref = c.slot(ColumnLayout.class, () -> new ColumnLayout(c.getContext()));
         }
@@ -55,11 +55,10 @@ public class Column {
     public Column modifier(Modifier modifier) {
         if (modifier.isScrollVertical()) {
             var parent = ref.getParent();
-            if (parent instanceof ScrollColumnLayout) {
-                modifier.applyTo((ScrollColumnLayout)parent);
-                modifier.applyLayoutTo((ScrollColumnLayout)parent);
-            } else if (parent instanceof ViewGroup) {
-                var vg = (ViewGroup)parent;
+            if (parent instanceof ScrollColumnLayout scroll) {
+                modifier.applyTo(scroll);
+                modifier.applyLayoutTo(scroll);
+            } else if (parent instanceof ViewGroup vg) {
                 var scl = new ScrollColumnLayout(ref.getContext());
                 while (ref.getChildCount() > 0) {
                     var child = ref.getChildAt(0);

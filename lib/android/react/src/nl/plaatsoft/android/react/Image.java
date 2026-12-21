@@ -65,17 +65,17 @@ public class Image {
         modifier.applyTo(ref);
         modifier.applyLayoutTo(ref);
         if (url != null)
-            applyUrl();
+            applyUrl(url);
         return this;
     }
 
     // Start fetch when no modifier is set
     public void fetch() {
         if (url != null)
-            applyUrl();
+            applyUrl(url);
     }
 
-    private void applyUrl() {
+    private void applyUrl(String url) {
         if (!needsFetch) {
             // Restore cached bitmap when recycled view lost it
             var cached = FetchImageTask.getCached(url);

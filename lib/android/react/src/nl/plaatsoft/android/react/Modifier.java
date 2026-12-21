@@ -20,6 +20,8 @@ import android.widget.TextView;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowInsetsCompat;
 
+import org.jspecify.annotations.Nullable;
+
 public class Modifier {
     public static class FontWeight {
         public static final int NORMAL = 400;
@@ -38,40 +40,40 @@ public class Modifier {
 
     private static final Typeface TYPEFACE_MEDIUM = Typeface.create("sans-serif-medium", Typeface.NORMAL);
 
-    private Unit paddingTop = null;
-    private Unit paddingRight = null;
-    private Unit paddingBottom = null;
-    private Unit paddingLeft = null;
+    private @Nullable Unit paddingTop = null;
+    private @Nullable Unit paddingRight = null;
+    private @Nullable Unit paddingBottom = null;
+    private @Nullable Unit paddingLeft = null;
 
-    private Unit marginTop = null;
-    private Unit marginRight = null;
-    private Unit marginBottom = null;
-    private Unit marginLeft = null;
+    private @Nullable Unit marginTop = null;
+    private @Nullable Unit marginRight = null;
+    private @Nullable Unit marginBottom = null;
+    private @Nullable Unit marginLeft = null;
 
     private float weight = -1;
 
-    private Unit width = null;
-    private Unit height = null;
+    private @Nullable Unit width = null;
+    private @Nullable Unit height = null;
 
     private int gravity = 0;
 
-    private Unit positionX = null;
-    private Unit positionY = null;
+    private @Nullable Unit positionX = null;
+    private @Nullable Unit positionY = null;
 
     private int backgroundResId = 0;
     private int backgroundColorValue = 0;
     private boolean hasBackgroundColor = false;
 
-    private Unit elevation = null;
+    private @Nullable Unit elevation = null;
 
-    private Unit fontSize = null;
+    private @Nullable Unit fontSize = null;
     private int fontWeight = FontWeight.NORMAL;
     private int textColorResId = 0;
     private int textColorValue = 0;
     private boolean hasTextColorValue = false;
 
-    private Unit minWidth = null;
-    private Unit minHeight = null;
+    private @Nullable Unit minWidth = null;
+    private @Nullable Unit minHeight = null;
 
     private boolean singleLine = false;
     private int textGravityVal = 0;
@@ -318,29 +320,29 @@ public class Modifier {
     public void applyTo(View v) {
         if (paddingTop != null || paddingRight != null || paddingBottom != null || paddingLeft != null) {
             var ctx = v.getContext();
-            int pl = (int)(paddingLeft != null ? paddingLeft : Unit.dp(0)).resolve(ctx);
-            int pt = (int)(paddingTop != null ? paddingTop : Unit.dp(0)).resolve(ctx);
-            int pr = (int)(paddingRight != null ? paddingRight : Unit.dp(0)).resolve(ctx);
-            int pb = (int)(paddingBottom != null ? paddingBottom : Unit.dp(0)).resolve(ctx);
+            var pl = (int)(paddingLeft != null ? paddingLeft : Unit.dp(0)).resolve(ctx);
+            var pt = (int)(paddingTop != null ? paddingTop : Unit.dp(0)).resolve(ctx);
+            var pr = (int)(paddingRight != null ? paddingRight : Unit.dp(0)).resolve(ctx);
+            var pb = (int)(paddingBottom != null ? paddingBottom : Unit.dp(0)).resolve(ctx);
             if (v.getPaddingLeft() != pl || v.getPaddingTop() != pt || v.getPaddingRight() != pr
                 || v.getPaddingBottom() != pb) {
                 v.setPadding(pl, pt, pr, pb);
             }
         }
         if (backgroundResId != 0) {
-            Integer last = (Integer)v.getTag(TAG_BACKGROUND_RES);
+            var last = (Integer)v.getTag(TAG_BACKGROUND_RES);
             if (last == null || last != backgroundResId) {
                 v.setBackgroundResource(backgroundResId);
                 v.setTag(TAG_BACKGROUND_RES, backgroundResId);
             }
         } else if (hasBackgroundColor) {
-            Integer last = (Integer)v.getTag(TAG_BACKGROUND_COLOR);
+            var last = (Integer)v.getTag(TAG_BACKGROUND_COLOR);
             if (last == null || last != backgroundColorValue) {
                 v.setBackgroundColor(backgroundColorValue);
                 v.setTag(TAG_BACKGROUND_COLOR, backgroundColorValue);
             }
         } else if (backgroundAttrId != 0) {
-            Integer last = (Integer)v.getTag(TAG_BACKGROUND_ATTR);
+            var last = (Integer)v.getTag(TAG_BACKGROUND_ATTR);
             if (last == null || last != backgroundAttrId) {
                 var outValue = new TypedValue();
                 v.getContext().getTheme().resolveAttribute(backgroundAttrId, outValue, true);
@@ -382,12 +384,12 @@ public class Modifier {
             }
         }
         if (minWidth != null) {
-            int mw = (int)minWidth.resolve(v.getContext());
+            var mw = (int)minWidth.resolve(v.getContext());
             if (v.getMinimumWidth() != mw)
                 v.setMinimumWidth(mw);
         }
         if (minHeight != null) {
-            int mh = (int)minHeight.resolve(v.getContext());
+            var mh = (int)minHeight.resolve(v.getContext());
             if (v.getMinimumHeight() != mh)
                 v.setMinimumHeight(mh);
         }
@@ -402,18 +404,18 @@ public class Modifier {
         }
         if (fontWeight != FontWeight.NORMAL) {
             Typeface target = fontWeight == FontWeight.MEDIUM ? TYPEFACE_MEDIUM : Typeface.DEFAULT_BOLD;
-            if (tv.getTypeface() != target)
+            if (!target.equals(tv.getTypeface()))
                 tv.setTypeface(target);
         }
         if (textColorResId != 0) {
-            Integer last = (Integer)tv.getTag(TAG_TEXT_COLOR_RES);
+            var last = (Integer)tv.getTag(TAG_TEXT_COLOR_RES);
             if (last == null || last != textColorResId) {
                 tv.setTextColor(tv.getContext().getColor(textColorResId));
                 tv.setTag(TAG_TEXT_COLOR_RES, textColorResId);
             }
         }
         if (hasTextColorValue) {
-            Integer last = (Integer)tv.getTag(TAG_TEXT_COLOR_VAL);
+            var last = (Integer)tv.getTag(TAG_TEXT_COLOR_VAL);
             if (last == null || last != textColorValue) {
                 tv.setTextColor(textColorValue);
                 tv.setTag(TAG_TEXT_COLOR_VAL, textColorValue);
@@ -429,23 +431,21 @@ public class Modifier {
     }
 
     public void applyLayoutTo(View v) {
-        var hasWidth = width != null;
-        var hasHeight = height != null;
         var hasWeight = weight >= 0;
         var hasGravity = gravity != Gravity.NO_GRAVITY;
-        var hasPosX = positionX != null;
-        var hasPosY = positionY != null;
         var hasMargin = marginTop != null || marginRight != null || marginBottom != null || marginLeft != null;
-        if (!hasWidth && !hasHeight && !hasWeight && !hasGravity && !hasPosX && !hasPosY && !hasMargin)
+        if (width == null && height == null && !hasWeight && !hasGravity && positionX == null && positionY == null
+            && !hasMargin)
             return;
         var ctx = v.getContext();
         var existing = v.getLayoutParams();
         if (hasWeight) {
             var parent = v.getParent();
             boolean horizontal =
-                parent instanceof LinearLayout && ((LinearLayout)parent).getOrientation() == LinearLayout.HORIZONTAL;
-            int w = hasWidth ? (int)width.resolve(ctx) : (horizontal ? 0 : LinearLayout.LayoutParams.MATCH_PARENT);
-            int h = hasHeight ? (int)height.resolve(ctx) : (horizontal ? LinearLayout.LayoutParams.WRAP_CONTENT : 0);
+                parent instanceof LinearLayout layout && layout.getOrientation() == LinearLayout.HORIZONTAL;
+            int w = width != null ? (int)width.resolve(ctx) : (horizontal ? 0 : LinearLayout.LayoutParams.MATCH_PARENT);
+            int h =
+                height != null ? (int)height.resolve(ctx) : (horizontal ? LinearLayout.LayoutParams.WRAP_CONTENT : 0);
             if (existing instanceof LinearLayout.LayoutParams lp) {
                 if (updateLinearParams(lp, w, h, weight, hasGravity ? gravity : lp.gravity, hasMargin, ctx))
                     v.requestLayout();
@@ -458,8 +458,8 @@ public class Modifier {
                 v.setLayoutParams(lp);
             }
         } else if (v.getParent() instanceof LinearLayout) {
-            int w = hasWidth ? (int)width.resolve(ctx) : LinearLayout.LayoutParams.WRAP_CONTENT;
-            int h = hasHeight ? (int)height.resolve(ctx) : LinearLayout.LayoutParams.WRAP_CONTENT;
+            int w = width != null ? (int)width.resolve(ctx) : LinearLayout.LayoutParams.WRAP_CONTENT;
+            int h = height != null ? (int)height.resolve(ctx) : LinearLayout.LayoutParams.WRAP_CONTENT;
             if (existing instanceof LinearLayout.LayoutParams lp) {
                 if (updateLinearParams(lp, w, h, 0, hasGravity ? gravity : lp.gravity, hasMargin, ctx))
                     v.requestLayout();
@@ -472,18 +472,18 @@ public class Modifier {
                 v.setLayoutParams(lp);
             }
         } else {
-            int w = hasWidth ? (int)width.resolve(ctx) : FrameLayout.LayoutParams.WRAP_CONTENT;
-            int h = hasHeight ? (int)height.resolve(ctx) : FrameLayout.LayoutParams.WRAP_CONTENT;
+            int w = width != null ? (int)width.resolve(ctx) : FrameLayout.LayoutParams.WRAP_CONTENT;
+            int h = height != null ? (int)height.resolve(ctx) : FrameLayout.LayoutParams.WRAP_CONTENT;
             if (existing instanceof FrameLayout.LayoutParams lp) {
-                if (updateFrameParams(lp, w, h, hasGravity ? gravity : lp.gravity, hasPosX, hasPosY, hasMargin, ctx))
+                if (updateFrameParams(lp, w, h, hasGravity ? gravity : lp.gravity, hasMargin, ctx))
                     v.requestLayout();
             } else {
                 var lp = new FrameLayout.LayoutParams(w, h);
                 if (hasGravity)
                     lp.gravity = gravity;
-                if (hasPosX)
+                if (positionX != null)
                     lp.leftMargin = (int)positionX.resolve(ctx);
-                if (hasPosY)
+                if (positionY != null)
                     lp.topMargin = (int)positionY.resolve(ctx);
                 if (hasMargin)
                     applyMargins(lp, v);
@@ -513,28 +513,28 @@ public class Modifier {
         }
         if (hasMargin) {
             if (marginTop != null) {
-                int m = (int)marginTop.resolve(ctx);
+                var m = (int)marginTop.resolve(ctx);
                 if (lp.topMargin != m) {
                     lp.topMargin = m;
                     changed = true;
                 }
             }
             if (marginRight != null) {
-                int m = (int)marginRight.resolve(ctx);
+                var m = (int)marginRight.resolve(ctx);
                 if (lp.rightMargin != m) {
                     lp.rightMargin = m;
                     changed = true;
                 }
             }
             if (marginBottom != null) {
-                int m = (int)marginBottom.resolve(ctx);
+                var m = (int)marginBottom.resolve(ctx);
                 if (lp.bottomMargin != m) {
                     lp.bottomMargin = m;
                     changed = true;
                 }
             }
             if (marginLeft != null) {
-                int m = (int)marginLeft.resolve(ctx);
+                var m = (int)marginLeft.resolve(ctx);
                 if (lp.leftMargin != m) {
                     lp.leftMargin = m;
                     changed = true;
@@ -544,8 +544,8 @@ public class Modifier {
         return changed;
     }
 
-    private boolean updateFrameParams(FrameLayout.LayoutParams lp, int w, int h, int grav, boolean hasPosX,
-        boolean hasPosY, boolean hasMargin, Context ctx) {
+    private boolean updateFrameParams(
+        FrameLayout.LayoutParams lp, int w, int h, int grav, boolean hasMargin, Context ctx) {
         boolean changed = false;
         if (lp.width != w) {
             lp.width = w;
@@ -559,15 +559,15 @@ public class Modifier {
             lp.gravity = grav;
             changed = true;
         }
-        if (hasPosX) {
-            int px = (int)positionX.resolve(ctx);
+        if (positionX != null) {
+            var px = (int)positionX.resolve(ctx);
             if (lp.leftMargin != px) {
                 lp.leftMargin = px;
                 changed = true;
             }
         }
-        if (hasPosY) {
-            int py = (int)positionY.resolve(ctx);
+        if (positionY != null) {
+            var py = (int)positionY.resolve(ctx);
             if (lp.topMargin != py) {
                 lp.topMargin = py;
                 changed = true;
@@ -575,28 +575,28 @@ public class Modifier {
         }
         if (hasMargin) {
             if (marginTop != null) {
-                int m = (int)marginTop.resolve(ctx);
+                var m = (int)marginTop.resolve(ctx);
                 if (lp.topMargin != m) {
                     lp.topMargin = m;
                     changed = true;
                 }
             }
             if (marginRight != null) {
-                int m = (int)marginRight.resolve(ctx);
+                var m = (int)marginRight.resolve(ctx);
                 if (lp.rightMargin != m) {
                     lp.rightMargin = m;
                     changed = true;
                 }
             }
             if (marginBottom != null) {
-                int m = (int)marginBottom.resolve(ctx);
+                var m = (int)marginBottom.resolve(ctx);
                 if (lp.bottomMargin != m) {
                     lp.bottomMargin = m;
                     changed = true;
                 }
             }
             if (marginLeft != null) {
-                int m = (int)marginLeft.resolve(ctx);
+                var m = (int)marginLeft.resolve(ctx);
                 if (lp.leftMargin != m) {
                     lp.leftMargin = m;
                     changed = true;

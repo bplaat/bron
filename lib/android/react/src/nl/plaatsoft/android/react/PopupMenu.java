@@ -13,8 +13,10 @@ import android.content.Context;
 import android.view.Gravity;
 import android.view.View;
 
+import org.jspecify.annotations.Nullable;
+
 public class PopupMenu {
-    private record Item(String title, int titleRes, Runnable onClick) {}
+    private record Item(@Nullable String title, int titleRes, Runnable onClick) {}
 
     private final android.widget.PopupMenu inner;
     private final List<Item> items = new ArrayList<>();

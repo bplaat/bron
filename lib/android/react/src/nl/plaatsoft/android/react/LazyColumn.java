@@ -9,6 +9,7 @@ package nl.plaatsoft.android.react;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.function.Consumer;
 import java.util.function.Function;
 
@@ -94,7 +95,7 @@ public class LazyColumn<T> {
             var context = new BuildContext(holder.container.getContext(), holder.container);
             BuildContext.push(context);
             try {
-                if (position < headerCount())
+                if (header != null && position == 0)
                     header.run();
                 else
                     renderer.accept(items.get(position - headerCount()));
@@ -114,18 +115,21 @@ public class LazyColumn<T> {
         private boolean hasDivider(RecyclerView list, View view) {
             var position = list.getChildAdapterPosition(view);
             var adapter = list.getAdapter();
-            return position != RecyclerView.NO_POSITION && position < adapter.getItemCount() - 1
+            return adapter != null && position != RecyclerView.NO_POSITION && position < adapter.getItemCount() - 1
                 && adapter.getItemViewType(position) == ItemAdapter.VIEW_TYPE_ITEM;
         }
 
         @Override
         public void getItemOffsets(Rect outRect, View view, RecyclerView list, RecyclerView.State state) {
-            outRect.set(0, 0, 0, hasDivider(list, view) ? getDrawable().getIntrinsicHeight() : 0);
+            var divider = getDrawable();
+            outRect.set(0, 0, 0, divider != null && hasDivider(list, view) ? divider.getIntrinsicHeight() : 0);
         }
 
         @Override
         public void onDraw(Canvas canvas, RecyclerView list, RecyclerView.State state) {
             var divider = getDrawable();
+            if (divider == null)
+                return;
             for (var i = 0; i < list.getChildCount(); i++) {
                 var view = list.getChildAt(i);
                 if (hasDivider(list, view)) {
@@ -166,7 +170,7 @@ public class LazyColumn<T> {
             list.setAdapter(new ItemAdapter<>(keyExtractor));
             return list;
         });
-        ((ItemAdapter<T>)ref.getAdapter()).update(items, header, renderer);
+        ((ItemAdapter<T>)Objects.requireNonNull(ref.getAdapter())).update(items, header, renderer);
     }
 
     public LazyColumn<T> modifier(Modifier modifier) {
