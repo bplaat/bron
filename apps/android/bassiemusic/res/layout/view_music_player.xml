@@ -39,7 +39,7 @@
                 style="@style/MusicPlayerIconButton" />
 
             <ImageButton android:id="@+id/music_player_seek_back_button"
-                android:src="@drawable/ic_fast_rewind"
+                android:src="@drawable/ic_rewind"
                 style="@style/MusicPlayerIconButton" />
 
             <ImageButton android:id="@+id/music_player_play_button"
