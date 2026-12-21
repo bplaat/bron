@@ -1,10 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <!-- App bar -->
+    <string name="app_bar_back_button">Terug</string>
+    <string name="app_bar_options_button">Meer opties</string>
+
     <!-- Menu options -->
     <string name="menu_options_reload_music">Herlaad muziek</string>
     <string name="menu_options_settings">Instellingen</string>
 
     <!-- Main activity -->
+    <string name="main_shuffle_button">Willekeurig nummer afspelen</string>
     <string name="main_access_title_label">Geen toegang</string>
     <string
         name="main_access_description_label">BassieMusic heeft toegang tot uw muziekbestanden op uw apparaat nodig, zonder deze toegang kan de app uw muziek niet laden</string>
@@ -14,6 +19,12 @@
     <string
         name="main_empty_description_label">BassieMusic kan geen muziekbestanden op uw apparaat vinden, misschien moet u wat muziek van uw computer naar uw apparaat overbrengen</string>
     <string name="main_empty_hero_button">Herlaad muziek</string>
+
+    <!-- Music player -->
+    <string name="music_player_previous_button">Vorig nummer</string>
+    <string name="music_player_next_button">Volgend nummer</string>
+    <string name="music_player_play_button">Afspelen</string>
+    <string name="music_player_pause_button">Pauzeren</string>
 
     <!-- Playback service -->
     <string name="playback_seek_back_button">10 seconden terugspoelen</string>

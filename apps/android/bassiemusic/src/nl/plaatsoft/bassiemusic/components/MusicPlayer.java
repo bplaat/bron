@@ -162,7 +162,10 @@ public class MusicPlayer extends LinearLayout {
         setInfoLabel(infoArtistsLabel, metadata.artist);
         setInfoLabel(infoDurationLabel, Music.formatDuration(metadata.durationMs != null ? metadata.durationMs : 0));
 
-        playButton.setImageResource(Util.shouldShowPlayButton(controller) ? R.drawable.ic_play : R.drawable.ic_pause);
+        var showPlay = Util.shouldShowPlayButton(controller);
+        playButton.setImageResource(showPlay ? R.drawable.ic_play : R.drawable.ic_pause);
+        playButton.setContentDescription(
+            getContext().getString(showPlay ? R.string.music_player_play_button : R.string.music_player_pause_button));
         seekBar.setMax((int)getDuration());
         syncPosition();
     }

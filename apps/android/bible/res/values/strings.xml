@@ -2,6 +2,10 @@
 <resources>
     <string name="app_name">Bible</string>
 
+    <!-- App bar -->
+    <string name="app_bar_back_button">Back</string>
+    <string name="app_bar_options_button">More options</string>
+
     <!-- Menu options -->
     <string name="menu_options_last_open_chapter">Last open chapter</string>
     <string name="menu_options_random_verse">Random verse</string>
@@ -9,6 +13,7 @@
     <string name="menu_options_settings">Settings</string>
 
     <!-- Main activity -->
+    <string name="main_menu_button">Open navigation menu</string>
     <string name="main_drawer_bibles">Bible translations</string>
     <string name="main_drawer_song_bundles">Song bundles</string>
 

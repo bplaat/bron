@@ -8,15 +8,18 @@
 
         <ImageButton android:id="@+id/main_starred_button"
             android:src="@drawable/star_button"
+            android:contentDescription="@string/main_starred_button"
             android:tint="@color/star_button"
             style="@style/ActionBarIconButton" />
 
         <ImageButton android:id="@+id/main_refresh_button"
             android:src="@drawable/ic_refresh"
+            android:contentDescription="@string/main_refresh_button"
             style="@style/ActionBarIconButton" />
 
         <ImageButton android:id="@+id/main_options_menu_button"
             android:src="@drawable/ic_dots_vertical"
+            android:contentDescription="@string/app_bar_options_button"
             style="@style/ActionBarIconButton" />
     </LinearLayout>
 

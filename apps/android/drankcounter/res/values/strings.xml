@@ -2,6 +2,10 @@
 <resources>
     <string name="app_name" translatable="false">DrankCounter</string>
 
+    <!-- App bar -->
+    <string name="app_bar_back_button">Back</string>
+    <string name="app_bar_options_button">More options</string>
+
     <!-- Menu options -->
     <string name="menu_options_settings">Settings</string>
 

@@ -108,6 +108,7 @@ public class CoinsAdapter extends ListAdapter<Coin, RecyclerView.ViewHolder> {
             default -> context.getString(R.string.main_extra_market_cap, Formatters.money(settings, coin.marketCap()));
         });
         holder.starButton.setSelected(coin.starred());
+        holder.starButton.setContentDescription(context.getString(R.string.main_star_button, coin.name()));
         holder.starButton.setOnClickListener(view -> onStarClick.accept(coin));
         holder.itemView.setOnClickListener(view -> onCoinClick.accept(coin));
     }

@@ -2,10 +2,17 @@
 <resources>
     <string name="app_name" translatable="false">CoinList</string>
 
+    <!-- App bar -->
+    <string name="app_bar_back_button">Back</string>
+    <string name="app_bar_options_button">More options</string>
+
     <!-- Menu options -->
     <string name="menu_options_settings">Settings</string>
 
     <!-- Main activity -->
+    <string name="main_starred_button">Only show starred coins</string>
+    <string name="main_refresh_button">Refresh</string>
+    <string name="main_star_button">Star %s</string>
     <string name="main_global_market_cap">Total Market Cap: %s</string>
     <string name="main_global_volume">Volume (24h): %s</string>
     <string name="main_global_dominance">Dominance: BTC %1$s ETH %2$s</string>

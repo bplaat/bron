@@ -7,10 +7,12 @@
 
         <ImageButton android:id="@+id/main_write_button"
             android:src="@drawable/ic_application_edit"
+            android:contentDescription="@string/write_title_label"
             style="@style/ActionBarIconButton" />
 
         <ImageButton android:id="@+id/main_options_menu_button"
             android:src="@drawable/ic_dots_vertical"
+            android:contentDescription="@string/app_bar_options_button"
             style="@style/ActionBarIconButton" />
     </LinearLayout>
 

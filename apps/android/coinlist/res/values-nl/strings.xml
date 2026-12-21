@@ -1,9 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <!-- App bar -->
+    <string name="app_bar_back_button">Terug</string>
+    <string name="app_bar_options_button">Meer opties</string>
+
     <!-- Menu options -->
     <string name="menu_options_settings">Instellingen</string>
 
     <!-- Main activity -->
+    <string name="main_starred_button">Alleen gemarkeerde munten tonen</string>
+    <string name="main_refresh_button">Vernieuwen</string>
+    <string name="main_star_button">%s markeren</string>
     <string name="main_global_market_cap">Totale Markt Kap: %s</string>
     <string name="main_global_volume">Volume (24h): %s</string>
     <string name="main_global_dominance">Dominantie: BTC %1$s ETH %2$s</string>

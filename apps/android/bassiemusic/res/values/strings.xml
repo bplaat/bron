@@ -2,11 +2,16 @@
 <resources>
     <string name="app_name" translatable="false">BassieMusic</string>
 
+    <!-- App bar -->
+    <string name="app_bar_back_button">Back</string>
+    <string name="app_bar_options_button">More options</string>
+
     <!-- Menu options -->
     <string name="menu_options_reload_music">Reload music</string>
     <string name="menu_options_settings">Settings</string>
 
     <!-- Main activity -->
+    <string name="main_shuffle_button">Play random song</string>
     <string name="main_access_title_label">No access</string>
     <string
         name="main_access_description_label">BassieMusic needs access to your music files on your device, without this access the app can\'t load your music</string>
@@ -16,6 +21,12 @@
     <string
         name="main_empty_description_label">BassieMusic can\'t find any music files on your device, maybe you need to transfer some music from your computer to your device</string>
     <string name="main_empty_hero_button">Refresh music</string>
+
+    <!-- Music player -->
+    <string name="music_player_previous_button">Previous song</string>
+    <string name="music_player_next_button">Next song</string>
+    <string name="music_player_play_button">Play</string>
+    <string name="music_player_pause_button">Pause</string>
 
     <!-- Playback service -->
     <string name="playback_seek_back_button">Rewind 10 seconds</string>

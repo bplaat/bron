@@ -4,6 +4,7 @@
     <LinearLayout style="@style/ActionBar">
         <ImageButton android:id="@+id/settings_back_button"
             android:src="@drawable/ic_arrow_left"
+            android:contentDescription="@string/app_bar_back_button"
             style="@style/ActionBarIconButton" />
 
         <TextView android:text="@string/settings_title_label"

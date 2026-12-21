@@ -2,6 +2,10 @@
 <resources>
     <string name="app_name" translatable="false">NOS</string>
 
+    <!-- App bar -->
+    <string name="app_bar_back_button">Back</string>
+    <string name="app_bar_options_button">More options</string>
+
     <!-- Menu options -->
     <string name="menu_options_settings">Settings</string>
 
@@ -18,6 +22,8 @@
     <string name="main_sports_button">Sports</string>
 
     <!-- Article activity -->
+    <string name="article_share_button">Share article</string>
+    <string name="article_image">View photo</string>
     <string name="article_date_label">Written on %s</string>
 
     <!-- Settings activity -->
