@@ -33,7 +33,7 @@ public class FetchCoverTask {
         public void onError(Exception exception);
     }
 
-    public class NoCoverFound extends Exception {
+    public static class NoCoverFound extends Exception {
         private static final long serialVersionUID = 1;
 
         public NoCoverFound(String message) {
@@ -50,7 +50,7 @@ public class FetchCoverTask {
     private @Nullable OnErrorListener onErrorListener;
     private @SuppressWarnings("null") ImageView imageView;
 
-    @SuppressWarnings("null")
+    @SuppressWarnings({"null", "NullAway.Init"})
     private FetchCoverTask(Context context) {
         this.context = context;
     }
@@ -105,6 +105,8 @@ public class FetchCoverTask {
         return this;
     }
 
+    // URLEncoder.encode with a Charset needs Android 13
+    @SuppressWarnings("JdkObsolete")
     public FetchCoverTask fetch() {
         var imageCoverTask = FetchImageTask.with(context)
                                  .load(music.getCoverUri().toString())

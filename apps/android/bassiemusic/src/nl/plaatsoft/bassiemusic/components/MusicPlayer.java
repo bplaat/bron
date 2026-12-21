@@ -52,8 +52,9 @@ public class MusicPlayer extends LinearLayout {
 
     private IntentFilter becomingNoisyFilter = new IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY);
     private BroadcastReceiver becomingNoisyReceiver = new BroadcastReceiver() {
+        @Override
         public void onReceive(@SuppressWarnings("null") Context context, @SuppressWarnings("null") Intent intent) {
-            if (intent.getAction().equals(AudioManager.ACTION_AUDIO_BECOMING_NOISY)) {
+            if (AudioManager.ACTION_AUDIO_BECOMING_NOISY.equals(intent.getAction())) {
                 pause();
             }
         }
@@ -143,10 +144,12 @@ public class MusicPlayer extends LinearLayout {
         timeUntilLabel = findViewById(R.id.music_player_time_until_label);
         seekBar = findViewById(R.id.music_player_seekbar);
         seekBar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override
             public void onStartTrackingTouch(@SuppressWarnings("null") SeekBar seekBar) {
                 handler.removeCallbacks(syncUserInterfaceInterval);
             }
 
+            @Override
             public void onProgressChanged(@SuppressWarnings("null") SeekBar seekBar, int progress, boolean fromUser) {
                 if (fromUser) {
                     timeCurrentLabel.setCurrentText(Music.formatDuration(progress));
@@ -154,6 +157,7 @@ public class MusicPlayer extends LinearLayout {
                 }
             }
 
+            @Override
             public void onStopTrackingTouch(@SuppressWarnings("null") SeekBar seekBar) {
                 seekTo(seekBar.getProgress());
             }
@@ -174,19 +178,19 @@ public class MusicPlayer extends LinearLayout {
                 .fetch();
 
             var newTitleLabel = Objects.requireNonNull(playingMusic).getTitle();
-            if (!((TextView)infoTitleLabel.getCurrentView()).getText().equals(newTitleLabel)) {
+            if (!((TextView)infoTitleLabel.getCurrentView()).getText().toString().equals(newTitleLabel)) {
                 infoTitleLabel.setText(newTitleLabel);
             }
             infoTitleLabel.setSelected(true);
 
             var newArtistsLabel = String.join(", ", Objects.requireNonNull(playingMusic).getArtists());
-            if (!((TextView)infoArtistsLabel.getCurrentView()).getText().equals(newArtistsLabel)) {
+            if (!((TextView)infoArtistsLabel.getCurrentView()).getText().toString().equals(newArtistsLabel)) {
                 infoArtistsLabel.setText(newArtistsLabel);
             }
             infoArtistsLabel.setSelected(true);
 
             var newDurationLabel = Music.formatDuration(Objects.requireNonNull(playingMusic).getDuration());
-            if (!((TextView)infoDurationLabel.getCurrentView()).getText().equals(newDurationLabel)) {
+            if (!((TextView)infoDurationLabel.getCurrentView()).getText().toString().equals(newDurationLabel)) {
                 infoDurationLabel.setText(newDurationLabel);
             }
 

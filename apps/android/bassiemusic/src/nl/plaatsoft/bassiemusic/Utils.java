@@ -6,6 +6,7 @@
 
 package nl.plaatsoft.bassiemusic;
 
+import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 
 import android.content.Context;
@@ -19,7 +20,7 @@ public class Utils {
     public static @Nullable String md5(Context context, String data) {
         try {
             var messageDigest = MessageDigest.getInstance("MD5");
-            messageDigest.update(data.getBytes());
+            messageDigest.update(data.getBytes(StandardCharsets.UTF_8));
             var bytes = messageDigest.digest();
             var hashBuilder = new StringBuilder();
             for (var i = 0; i < bytes.length; i++) {

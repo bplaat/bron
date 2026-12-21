@@ -7,6 +7,7 @@
 package nl.plaatsoft.bassiemusic.activities;
 
 import java.util.ArrayList;
+import java.util.Locale;
 
 import android.app.Activity;
 import android.content.Intent;
@@ -60,17 +61,18 @@ public class SearchActivity extends BaseActivity {
         });
 
         searchInput.addTextChangedListener(new TextWatcher() {
+            @Override
             public void onTextChanged(
                 @SuppressWarnings("null") CharSequence charSequence, int start, int before, int count) {
-                var searchQuery = charSequence.toString().toLowerCase();
+                var searchQuery = charSequence.toString().toLowerCase(Locale.ROOT);
 
                 var results = new ArrayList<Music>();
 
                 if (searchQuery.length() >= 1) {
                     for (var musicItem : music) {
-                        if (String.join(", ", musicItem.getArtists()).toLowerCase().contains(searchQuery)
-                            || musicItem.getAlbum().toLowerCase().contains(searchQuery)
-                            || musicItem.getTitle().toLowerCase().contains(searchQuery)) {
+                        if (String.join(", ", musicItem.getArtists()).toLowerCase(Locale.ROOT).contains(searchQuery)
+                            || musicItem.getAlbum().toLowerCase(Locale.ROOT).contains(searchQuery)
+                            || musicItem.getTitle().toLowerCase(Locale.ROOT).contains(searchQuery)) {
                             results.add(musicItem);
                         }
                     }
@@ -94,9 +96,11 @@ public class SearchActivity extends BaseActivity {
                 searchList.scrollToPosition(0);
             }
 
+            @Override
             public void beforeTextChanged(
                 @SuppressWarnings("null") CharSequence charSequence, int start, int count, int after) {}
 
+            @Override
             public void afterTextChanged(@SuppressWarnings("null") Editable editable) {}
         });
 

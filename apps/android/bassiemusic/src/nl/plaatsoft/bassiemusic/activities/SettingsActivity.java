@@ -41,7 +41,7 @@ public class SettingsActivity extends BaseActivity {
         ((ImageButton)findViewById(R.id.settings_back_button)).setOnClickListener(v -> { finish(); });
 
         // Remember music button
-        Switch rememberMusicSwitch = (Switch)findViewById(R.id.settings_remember_music_switch);
+        var rememberMusicSwitch = (Switch)findViewById(R.id.settings_remember_music_switch);
         rememberMusicSwitch.setChecked(settings.isRememberMusic());
         rememberMusicSwitch.setOnCheckedChangeListener(
             (CompoundButton buttonView, boolean isChecked) -> settings.setRememberMusic(isChecked));
@@ -98,7 +98,7 @@ public class SettingsActivity extends BaseActivity {
         });
 
         // Fast scroll button
-        Switch fastScrollSwitch = (Switch)findViewById(R.id.settings_fast_scroll_switch);
+        var fastScrollSwitch = (Switch)findViewById(R.id.settings_fast_scroll_switch);
         fastScrollSwitch.setChecked(settings.isFastScroll());
         fastScrollSwitch.setOnCheckedChangeListener(
             (CompoundButton buttonView, boolean isChecked) -> { settings.setFastScroll(isChecked); });

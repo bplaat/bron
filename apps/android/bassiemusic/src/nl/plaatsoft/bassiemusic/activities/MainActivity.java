@@ -55,7 +55,7 @@ public class MainActivity extends BaseActivity implements PopupMenu.OnMenuItemCl
     private @SuppressWarnings("null") LinearLayout emptyPage;
     private @SuppressWarnings("null") LinearLayout accessPage;
 
-    private @SuppressWarnings("null") List<Music> music;
+    private List<Music> music = List.of();
     private boolean isShuffling;
     private @SuppressWarnings("null") ArrayList<Long> musicHistory;
     private int musicHistoryCurrent;
