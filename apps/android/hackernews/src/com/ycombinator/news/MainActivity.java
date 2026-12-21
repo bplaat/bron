@@ -80,17 +80,17 @@ public class MainActivity extends ComponentActivity {
             @SuppressWarnings("deprecation")
             public boolean shouldOverrideUrlLoading(
                 @SuppressWarnings("null") WebView view, @SuppressWarnings("null") String url) {
-                return shouldOverrideUrlLoading(view, Uri.parse(url));
+                return shouldOverrideUrlLoading(Uri.parse(url));
             }
 
             @Override
             public boolean shouldOverrideUrlLoading(
                 @SuppressWarnings("null") WebView view, @SuppressWarnings("null") WebResourceRequest request) {
-                return shouldOverrideUrlLoading(view, request.getUrl());
+                return shouldOverrideUrlLoading(request.getUrl());
             }
 
-            private boolean shouldOverrideUrlLoading(WebView view, Uri uri) {
-                if (uri.getScheme().equals("https") && uri.getHost().equals("news.ycombinator.com"))
+            private boolean shouldOverrideUrlLoading(Uri uri) {
+                if ("https".equals(uri.getScheme()) && "news.ycombinator.com".equals(uri.getHost()))
                     return false;
                 startActivity(new Intent(Intent.ACTION_VIEW, uri));
                 return true;
@@ -145,12 +145,8 @@ public class MainActivity extends ComponentActivity {
             }
         });
 
-        var intent = getIntent();
-        if (intent.getAction() == Intent.ACTION_VIEW) {
-            webviewPage.loadUrl(intent.getDataString());
-        } else {
-            webviewPage.loadUrl("https://news.ycombinator.com/");
-        }
+        var url = getViewUrl(getIntent());
+        webviewPage.loadUrl(url != null ? url : "https://news.ycombinator.com/");
 
         // Show update alert
         UpdateAlert.checkAndShow(this,
@@ -161,12 +157,17 @@ public class MainActivity extends ComponentActivity {
     @Override
     public void onNewIntent(@SuppressWarnings("null") Intent intent) {
         super.onNewIntent(intent);
-        if (intent.getAction() == Intent.ACTION_VIEW)
-            webviewPage.loadUrl(intent.getDataString());
+        var url = getViewUrl(intent);
+        if (url != null)
+            webviewPage.loadUrl(url);
+    }
+
+    private static @Nullable String getViewUrl(Intent intent) {
+        return Intent.ACTION_VIEW.equals(intent.getAction()) ? intent.getDataString() : null;
     }
 
     private void updateBackListener() {
         backCallback.setEnabled(disconnectedPage.getVisibility() != View.VISIBLE
-            && !Uri.parse(webviewPage.getUrl()).getPath().equals("/") && webviewPage.canGoBack());
+            && !"/".equals(Uri.parse(webviewPage.getUrl()).getPath()) && webviewPage.canGoBack());
     }
 }
