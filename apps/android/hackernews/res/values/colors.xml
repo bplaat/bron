@@ -1,10 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="ic_launcher_background_color">#f60</color>
-    <color name="primary_color">#fff</color>
-    <color name="accent_color">#f60</color>
-    <color name="background_color">#fff</color>
-    <color name="primary_text_color">#111</color>
-    <color name="secondary_text_color">#777</color>
-    <color name="icon_color">#333</color>
+    <color name="background_color">#fdfbf9</color>
+    <color name="surface_color">#f5f0ec</color>
+    <color name="accent_color">#b34700</color>
+    <color name="on_accent_color">#fff</color>
+    <color name="primary_text_color">#1f1b18</color>
+    <color name="secondary_text_color">#5c544e</color>
+    <color name="icon_color">#4b443f</color>
 </resources>
