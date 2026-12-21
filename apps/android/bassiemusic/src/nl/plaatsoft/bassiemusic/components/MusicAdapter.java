@@ -7,6 +7,7 @@
 package nl.plaatsoft.bassiemusic.components;
 
 import java.util.List;
+import java.util.Locale;
 import java.util.function.Consumer;
 
 import android.text.TextUtils;
@@ -62,6 +63,13 @@ public class MusicAdapter extends RecyclerView.Adapter<MusicAdapter.ViewHolder> 
         if (oldSelectedPosition != -1)
             notifyItemChanged(oldSelectedPosition, SELECTION_CHANGED);
         notifyItemChanged(selectedPosition, SELECTION_CHANGED);
+    }
+
+    // The first letter of the first artist, which the music is sorted by
+    public String getSectionLabel(int position) {
+        var artists = music.get(position).getArtists();
+        var artist = artists.isEmpty() ? "" : artists.get(0);
+        return artist.isEmpty() ? "" : artist.substring(0, artist.offsetByCodePoints(0, 1)).toUpperCase(Locale.ROOT);
     }
 
     @Override

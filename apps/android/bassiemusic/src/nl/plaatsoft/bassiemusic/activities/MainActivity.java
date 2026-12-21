@@ -34,6 +34,7 @@ import androidx.recyclerview.widget.RecyclerView;
 import nl.plaatsoft.android.alerts.RatingAlert;
 import nl.plaatsoft.android.alerts.UpdateAlert;
 import nl.plaatsoft.bassiemusic.R;
+import nl.plaatsoft.bassiemusic.components.FastScroller;
 import nl.plaatsoft.bassiemusic.components.MusicAdapter;
 import nl.plaatsoft.bassiemusic.components.MusicPlayer;
 import nl.plaatsoft.bassiemusic.models.Music;
@@ -70,8 +71,6 @@ public class MainActivity extends BaseActivity implements PopupMenu.OnMenuItemCl
     @Override
     public void onCreate(@Nullable Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        if (settings.isFastScroll())
-            getTheme().applyStyle(R.style.ThemeOverlay_FastScroll, true);
         setContentView(R.layout.activity_main);
 
         // On back handler
@@ -146,6 +145,8 @@ public class MainActivity extends BaseActivity implements PopupMenu.OnMenuItemCl
         musicList.addItemDecoration(new DividerItemDecoration(this, DividerItemDecoration.VERTICAL));
         musicAdapter = new MusicAdapter(musicItem -> playMusicByPosition(music.indexOf(musicItem)));
         musicList.setAdapter(musicAdapter);
+        if (settings.isFastScroll())
+            FastScroller.attach(musicList, musicAdapter::getSectionLabel);
 
         var musicShuffleButton = (ImageButton)findViewById(R.id.main_music_shuffle_button);
         isShuffling = settings.isShuffling();
