@@ -13,4 +13,3 @@ recyclerview = { maven = "androidx.recyclerview:recyclerview:1.4.0" }
 main_activity = ".activities.MainActivity"
 keystore_password = "drankcounter"
 key_password = "drankcounter"
-proguard_keep = ["public class nl.plaatsoft.drankcounter.WidgetProvider {}"]
