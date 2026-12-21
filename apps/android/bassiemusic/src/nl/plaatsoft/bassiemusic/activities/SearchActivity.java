@@ -21,7 +21,6 @@ import android.view.inputmethod.EditorInfo;
 import android.widget.EditText;
 import android.widget.ScrollView;
 import android.widget.TextView;
-import androidx.recyclerview.widget.DividerItemDecoration;
 import androidx.recyclerview.widget.RecyclerView;
 
 import nl.plaatsoft.bassiemusic.R;
@@ -49,7 +48,6 @@ public class SearchActivity extends BaseActivity {
             setResult(Activity.RESULT_OK, getIntent().putExtra("id", musicItem.getId()));
             finish();
         });
-        searchList.addItemDecoration(new DividerItemDecoration(this, DividerItemDecoration.VERTICAL));
         searchList.setAdapter(searchAdapter);
 
         var searchInput = (EditText)findViewById(R.id.search_input);

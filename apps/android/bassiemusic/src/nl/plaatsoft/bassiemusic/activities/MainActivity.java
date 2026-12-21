@@ -32,7 +32,6 @@ import androidx.media3.common.Player;
 import androidx.media3.common.util.Util;
 import androidx.media3.session.MediaController;
 import androidx.media3.session.SessionToken;
-import androidx.recyclerview.widget.DividerItemDecoration;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
@@ -103,7 +102,6 @@ public class MainActivity extends BaseActivity implements PopupMenu.OnMenuItemCl
         musicPlayer.setOnInfoClickListener(() -> scrollToMusic(selectedPosition));
 
         musicList = findViewById(R.id.main_music_list);
-        musicList.addItemDecoration(new DividerItemDecoration(this, DividerItemDecoration.VERTICAL));
         // Jump to playing music instantly, the item animator animates the rows to their new place
         musicList.setItemAnimator(null);
         musicAdapter = new MusicAdapter(this::playMusic);
