@@ -71,6 +71,7 @@ public class ArticlesAdapter extends RecyclerView.Adapter<ArticlesAdapter.ViewHo
         var context = holder.itemView.getContext();
         FetchImageTask.with(context)
             .load(article.imageUrl())
+            .width(holder.image.getLayoutParams().width)
             .fadeIn()
             .loadingColor(context.getColor(R.color.loading_color))
             .into(holder.image)
