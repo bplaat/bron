@@ -11,6 +11,8 @@ use crate::VectorDecodeError;
 use crate::svg::render::Decoder;
 
 mod geometry;
+#[cfg(feature = "svg-image")]
+mod image;
 mod path;
 mod render;
 mod style;
@@ -29,6 +31,8 @@ const MAX_STYLESHEET_BYTES: usize = 4 * 1024 * 1024;
 const MAX_CSS_RULES: usize = 65_536;
 const MAX_CSS_SELECTORS: usize = 65_536;
 const MAX_CSS_DECLARATIONS: usize = 262_144;
+#[cfg(feature = "svg-image")]
+const MAX_IMAGE_BYTES: usize = 512 * 1024 * 1024;
 
 pub(crate) fn is_svg(data: &[u8]) -> bool {
     let Ok(source) = std::str::from_utf8(data) else {

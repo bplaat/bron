@@ -6,12 +6,16 @@
 
 // Paints the shapes of the decoders with a canvas context.
 
+#[cfg(feature = "svg-image")]
+use bcanvas::CanvasImage;
 use bcanvas::{
     CanvasGradient, CanvasRenderingContext2d, CanvasStyle, Color as CanvasColor,
     CompositeOperation, FillRule as CanvasFillRule, GradientSpread, LineCap as CanvasLineCap,
     LineJoin as CanvasLineJoin, OffscreenCanvas, Path2D,
 };
 
+#[cfg(feature = "svg-image")]
+use crate::Rect;
 use crate::{
     BlendMode, Color, ColorSpace, FillRule, GradientStop, LineCap, LineJoin, Paint, PathSegment,
     Size, SpreadMethod, StrokeStyle, Transform,
@@ -119,6 +123,35 @@ pub(crate) fn stroke(
     paint_mask(context, mode, |context, mode| {
         context.set_stroke_style(style(paint, mode));
         context.stroke_path(path);
+    });
+}
+
+/// Draws a part of an image, with its luminance as the coverage of a luminance mask.
+#[cfg(feature = "svg-image")]
+pub(crate) fn image(
+    context: &mut CanvasRenderingContext2d<'_>,
+    image: &CanvasImage,
+    luminance: Option<&CanvasImage>,
+    source: Rect,
+    dest: Rect,
+    mode: RenderMode,
+) {
+    paint_mask(context, mode, |context, mode| {
+        let image = match luminance {
+            Some(luminance) if mode == RenderMode::LuminanceMask => luminance,
+            _ => image,
+        };
+        context.draw_image_region(
+            image,
+            source.x as f32,
+            source.y as f32,
+            source.width as f32,
+            source.height as f32,
+            dest.x as f32,
+            dest.y as f32,
+            dest.width as f32,
+            dest.height as f32,
+        );
     });
 }
 

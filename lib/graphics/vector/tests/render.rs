@@ -170,7 +170,7 @@ fn renders_wpt_svg_reference_pairs() {
         .expect("canonical SVG reference directory");
     let mut files = Vec::new();
     fixture_files(&image_root, "svg", &mut files);
-    assert_eq!(files.len(), 93, "pinned WPT SVG test count changed");
+    assert_eq!(files.len(), 94, "pinned WPT SVG test count changed");
     let mut failures = Vec::new();
     for path in files {
         let relative = path.strip_prefix(&image_root).expect("relative SVG test");

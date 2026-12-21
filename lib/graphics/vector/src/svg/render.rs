@@ -4,12 +4,19 @@
  * SPDX-License-Identifier: MIT
  */
 
+#[cfg(feature = "svg-image")]
+use std::collections::HashMap;
+
 use bcanvas::{CanvasRenderingContext2d, CompositeOperation, OffscreenCanvas};
 
+#[cfg(feature = "svg-image")]
+use super::MAX_IMAGE_BYTES;
 use super::geometry::{
     MarkerPlacement, PathMetrics, inverse_transform, object_bbox_length, object_bounds,
     parse_mask_type, transform_bounds, transform_segment,
 };
+#[cfg(feature = "svg-image")]
+use super::image::{self, EmbeddedImage};
 use super::path::rect_path;
 use super::style::{
     PaintLayer, PaintValue, Style, Stylesheet, local_reference, skips_unsupported_subtree,
@@ -17,7 +24,7 @@ use super::style::{
 use super::values::{
     compatible_length, length, parse_transform, parse_view_box, unit_number, view_box_transform,
 };
-use super::xml::XmlDocument;
+use super::xml::{Element, XmlDocument};
 use super::{MAX_ITEMS, MAX_SOURCE_BYTES};
 use crate::draw::{self, RenderMode, composite_operation, new_canvas, path2d, set_transform};
 use crate::{
@@ -66,6 +73,12 @@ struct Mask {
 enum Brush {
     Paint(Paint),
     Pattern(Box<Pattern>),
+    #[cfg(feature = "svg-image")]
+    Image {
+        image: EmbeddedImage,
+        source: Rect,
+        dest: Rect,
+    },
 }
 
 struct Pattern {
@@ -79,6 +92,8 @@ impl Brush {
     fn transform(&mut self, placement: Transform) {
         let transform = match self {
             Self::Paint(Paint::Solid(_)) => return,
+            #[cfg(feature = "svg-image")]
+            Self::Image { .. } => return,
             Self::Paint(
                 Paint::LinearGradient { transform, .. } | Paint::RadialGradient { transform, .. },
             ) => transform,
@@ -86,6 +101,54 @@ impl Brush {
         };
         *transform = transform.then(placement);
     }
+}
+
+// The reference of an element, in either namespace.
+fn href<'a>(element: &'a Element<'_>) -> Option<&'a str> {
+    element
+        .attr("href")
+        .or_else(|| element.attr_prefixed("xlink", "href"))
+}
+
+// Moves the transform of an element to its transform origin.
+fn apply_transform_origin(
+    style: &Style,
+    bounds: Rect,
+    parent_transform: Transform,
+    viewport: Size,
+    transform: &mut Transform,
+) {
+    let (Some(local_transform), Some((origin_x, origin_y))) =
+        (style.transform, style.transform_origin)
+    else {
+        return;
+    };
+    let box_bounds = if style.transform_fill_box {
+        bounds
+    } else {
+        Rect {
+            x: 0.0,
+            y: 0.0,
+            width: viewport.width,
+            height: viewport.height,
+        }
+    };
+    let origin = Point {
+        x: origin_x.resolve(box_bounds.x, box_bounds.width),
+        y: origin_y.resolve(box_bounds.y, box_bounds.height),
+    };
+    *transform = Transform {
+        e: -origin.x,
+        f: -origin.y,
+        ..Transform::IDENTITY
+    }
+    .then(local_transform)
+    .then(Transform {
+        e: origin.x,
+        f: origin.y,
+        ..Transform::IDENTITY
+    })
+    .then(parent_transform);
 }
 
 // A visible shape with its resolved paints.
@@ -115,6 +178,11 @@ struct Composer<'document, 'source> {
     drawn: Vec<(Rect, Transform)>,
     measuring: usize,
     mode: RenderMode,
+    // The decoded images by element, or none when they can't be drawn, and their total size.
+    #[cfg(feature = "svg-image")]
+    images: HashMap<usize, Option<EmbeddedImage>>,
+    #[cfg(feature = "svg-image")]
+    image_bytes: usize,
 }
 
 impl<'document, 'source> Composer<'document, 'source> {
@@ -141,6 +209,10 @@ impl<'document, 'source> Composer<'document, 'source> {
             drawn: Vec::new(),
             measuring: 0,
             mode: RenderMode::Normal,
+            #[cfg(feature = "svg-image")]
+            images: HashMap::new(),
+            #[cfg(feature = "svg-image")]
+            image_bytes: 0,
         })
     }
 
@@ -331,6 +403,10 @@ impl<'document, 'source> Composer<'document, 'source> {
                 self.shape(path, &style, parent_transform, viewport, &mut transform)?
             }
             Some(_) => None,
+            #[cfg(feature = "svg-image")]
+            None if element.name == "image" => {
+                self.image(index, &style, parent_transform, viewport, &mut transform)?
+            }
             None if !matches!(element.name, "svg" | "g" | "a" | "symbol" | "use") => {
                 return Err(VectorDecodeError::UnsupportedFeature("element"));
             }
@@ -454,36 +530,7 @@ impl<'document, 'source> Composer<'document, 'source> {
     ) -> Result<Option<Shape>, VectorDecodeError> {
         self.claim(path.len())?;
         let local_bounds = path_bounds(&path).ok_or(VectorDecodeError::InvalidData)?;
-        if let (Some(local_transform), Some((origin_x, origin_y))) =
-            (style.transform, style.transform_origin)
-        {
-            let box_bounds = if style.transform_fill_box {
-                local_bounds
-            } else {
-                Rect {
-                    x: 0.0,
-                    y: 0.0,
-                    width: viewport.width,
-                    height: viewport.height,
-                }
-            };
-            let origin = Point {
-                x: origin_x.resolve(box_bounds.x, box_bounds.width),
-                y: origin_y.resolve(box_bounds.y, box_bounds.height),
-            };
-            *transform = Transform {
-                e: -origin.x,
-                f: -origin.y,
-                ..Transform::IDENTITY
-            }
-            .then(local_transform)
-            .then(Transform {
-                e: origin.x,
-                f: origin.y,
-                ..Transform::IDENTITY
-            })
-            .then(parent_transform);
-        }
+        apply_transform_origin(style, local_bounds, parent_transform, viewport, transform);
         let fill = self.resolve_paint(&style.fill, style.fill_opacity, local_bounds, viewport)?;
         let mut stroke_path = Vec::new();
         let stroke = self
@@ -532,11 +579,107 @@ impl<'document, 'source> Composer<'document, 'source> {
         )
     }
 
+    // Resolves an image to a shape filled with it. Images that can't be drawn are unsupported.
+    #[cfg(feature = "svg-image")]
+    fn image(
+        &mut self,
+        index: usize,
+        style: &Style,
+        parent_transform: Transform,
+        viewport: Size,
+        transform: &mut Transform,
+    ) -> Result<Option<Shape>, VectorDecodeError> {
+        if !style.visible {
+            return Ok(None);
+        }
+        let image = self
+            .embedded_image(index)?
+            .ok_or(VectorDecodeError::UnsupportedFeature("image"))?;
+        let natural = Size {
+            width: f64::from(image.image.width()),
+            height: f64::from(image.image.height()),
+        };
+        let bounds = style.geometry.image_bounds(natural);
+        if bounds.width <= 0.0 || bounds.height <= 0.0 {
+            return Ok(None);
+        }
+        apply_transform_origin(style, bounds, parent_transform, viewport, transform);
+        // Draw only the part of the image inside its bounds, which slices cross.
+        let fit = view_box_transform(
+            Rect {
+                x: 0.0,
+                y: 0.0,
+                width: natural.width,
+                height: natural.height,
+            },
+            bounds.width,
+            bounds.height,
+            self.document.elements[index].attr("preserveAspectRatio"),
+        )?;
+        let visible = |offset: f64, scale: f64, bounds: f64, natural: f64| {
+            let start = (-offset / scale).max(0.0);
+            (start, ((bounds - offset) / scale).min(natural) - start)
+        };
+        let (x, width) = visible(fit.e, fit.a, bounds.width, natural.width);
+        let (y, height) = visible(fit.f, fit.d, bounds.height, natural.height);
+        let source = Rect {
+            x,
+            y,
+            width,
+            height,
+        };
+        let dest = Rect {
+            x: bounds.x + fit.e + x * fit.a,
+            y: bounds.y + fit.f + y * fit.d,
+            width: width * fit.a,
+            height: height * fit.d,
+        };
+        Ok(Some(Shape {
+            path: Vec::new(),
+            viewport,
+            bounds,
+            fill: Some(Brush::Image {
+                image,
+                source,
+                dest,
+            }),
+            stroke_path: Vec::new(),
+            stroke: None,
+            markers: None,
+        }))
+    }
+
+    // Decodes the image of an element once, with its coverage when a luminance mask needs it.
+    #[cfg(feature = "svg-image")]
+    fn embedded_image(&mut self, index: usize) -> Result<Option<EmbeddedImage>, VectorDecodeError> {
+        let luminance = self.mode == RenderMode::LuminanceMask;
+        if let Some(image) = self.images.get(&index)
+            && image
+                .as_ref()
+                .is_none_or(|image| !luminance || image.luminance.is_some())
+        {
+            return Ok(image.clone());
+        }
+        let image = match href(&self.document.elements[index]).and_then(image::decode) {
+            Some(decoded) => {
+                self.image_bytes = self
+                    .image_bytes
+                    .checked_add(decoded.pixels().len() * (1 + usize::from(luminance)))
+                    .filter(|&bytes| bytes <= MAX_IMAGE_BYTES)
+                    .ok_or(VectorDecodeError::ResourceLimit)?;
+                Some(EmbeddedImage {
+                    image: image::canvas_image(&decoded),
+                    luminance: luminance.then(|| image::luminance_image(&decoded)),
+                })
+            }
+            None => None,
+        };
+        self.images.insert(index, image.clone());
+        Ok(image)
+    }
+
     fn use_target(&self, index: usize) -> Option<usize> {
-        let element = &self.document.elements[index];
-        let href = element
-            .attr("href")
-            .or_else(|| element.attr_prefixed("xlink", "href"))?;
+        let href = href(&self.document.elements[index])?;
         self.document.ids.get(local_reference(href).ok()?).copied()
     }
 
@@ -635,6 +778,19 @@ impl<'document, 'source> Composer<'document, 'source> {
                             draw::fill(context, path, paint, style.fill_rule, self.mode);
                         }
                     }
+                    #[cfg(feature = "svg-image")]
+                    Brush::Image {
+                        image,
+                        source,
+                        dest,
+                    } => draw::image(
+                        context,
+                        &image.image,
+                        image.luminance.as_ref(),
+                        *source,
+                        *dest,
+                        self.mode,
+                    ),
                     Brush::Pattern(pattern) => {
                         let bounds = if fixed {
                             transform_bounds(shape.bounds, transform)

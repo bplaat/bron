@@ -823,7 +823,6 @@ pub(super) fn skips_unsupported_subtree(name: &str) -> bool {
             | "text"
             | "tspan"
             | "textPath"
-            | "image"
             | "style"
             | "script"
             | "foreignObject"

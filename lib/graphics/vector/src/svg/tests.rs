@@ -57,7 +57,7 @@ fn decodes_wpt_reference_pairs_offline() {
         .canonicalize()
         .expect("canonical SVG reference directory");
     let files = corpus.image_files("svg");
-    assert_eq!(files.len(), 93, "pinned WPT SVG test count changed");
+    assert_eq!(files.len(), 94, "pinned WPT SVG test count changed");
     let mut used_references = HashSet::new();
     for path in files {
         let relative = corpus.relative_name(&path);
@@ -97,7 +97,7 @@ fn decodes_wpt_reference_pairs_offline() {
     }
 
     let references = corpus.reference_files("svg");
-    assert_eq!(references.len(), 41, "pinned SVG reference count changed");
+    assert_eq!(references.len(), 42, "pinned SVG reference count changed");
     let references = references
         .into_iter()
         .map(|reference| {
@@ -913,4 +913,203 @@ fn limits_pattern_replay_work() {
         ),
         Some(VectorDecodeError::ResourceLimit)
     );
+}
+
+#[cfg(feature = "svg-image")]
+mod images {
+    use base64::Engine;
+    use base64::engine::general_purpose::STANDARD;
+    use image::{Bitmap, Format};
+
+    use super::{alpha, error, is_blank, pixel, render};
+    use crate::VectorDecodeError;
+
+    const RED: [u8; 4] = [255, 0, 0, 255];
+    const BLUE: [u8; 4] = [0, 0, 255, 255];
+
+    fn data_url(width: u32, height: u32, pixels: &[[u8; 4]], format: Format) -> String {
+        let bitmap = Bitmap::new(width, height, pixels.as_flattened().to_vec()).expect("bitmap");
+        let data = image::encode(&bitmap, format).expect("encoded image");
+        format!("data:image/any;base64,{}", STANDARD.encode(data))
+    }
+
+    // Two red pixels left of two blue ones.
+    fn halves() -> String {
+        data_url(4, 1, &[RED, RED, BLUE, BLUE], Format::Png)
+    }
+
+    fn document(content: &str) -> Vec<u8> {
+        format!(
+            r#"<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="40" height="40">{content}</svg>"#
+        )
+        .into_bytes()
+    }
+
+    #[test]
+    fn draws_every_lossless_format() {
+        for format in [
+            Format::Bmp,
+            Format::Gif,
+            Format::Png,
+            Format::Qoi,
+            Format::Tga,
+        ] {
+            let url = data_url(16, 16, &[RED; 256], format);
+            let mut image = render(&document(&format!(
+                r#"<image width="40" height="40" href="{url}"/>"#
+            )));
+            assert_eq!(pixel(&mut image, 20, 20), RED, "{format:?}");
+        }
+    }
+
+    #[test]
+    fn draws_the_formats_that_only_decode() {
+        for path in [
+            "ico/png-32bpp-alpha.ico",
+            "jpeg2000/associated16.jp2",
+            "tiff/rgba16-associated.tif",
+            "webp/lossless.webp",
+        ] {
+            let path = format!(
+                "{}/../image/tests/images/{path}",
+                env!("CARGO_MANIFEST_DIR")
+            );
+            let data = STANDARD.encode(std::fs::read(&path).expect("image fixture"));
+            let mut image = render(&document(&format!(
+                r#"<image width="40" height="40" href="data:;base64,{data}"/>"#
+            )));
+            assert!(!is_blank(&mut image), "{path}");
+        }
+    }
+
+    #[test]
+    fn fits_images_into_their_bounds() {
+        let url = halves();
+        for (aspect, inside, outside) in [
+            ("", (2, 20, RED), Some((20, 10))),
+            ("xMidYMin", (38, 5, BLUE), Some((20, 20))),
+            ("none", (38, 38, BLUE), None),
+            ("xMinYMid slice", (38, 38, RED), None),
+            ("xMaxYMid slice", (2, 2, BLUE), None),
+        ] {
+            let aspect = if aspect.is_empty() {
+                String::new()
+            } else {
+                format!(r#"preserveAspectRatio="{aspect}""#)
+            };
+            let mut image = render(&document(&format!(
+                r#"<image width="40" height="40" {aspect} href="{url}"/>"#
+            )));
+            let (x, y, color) = inside;
+            assert_eq!(pixel(&mut image, x, y), color, "{aspect}");
+            if let Some((x, y)) = outside {
+                assert_eq!(alpha(&mut image, x, y), 0, "{aspect}");
+            }
+        }
+        // Lossy images only come close.
+        let jpeg = data_url(16, 16, &[RED; 256], Format::Jpeg);
+        let mut image = render(&document(&format!(
+            r#"<image width="40" height="40" href="{jpeg}"/>"#
+        )));
+        assert!(pixel(&mut image, 20, 20)[0] > 245);
+        // Slices stay inside the bounds.
+        let mut image = render(&document(&format!(
+            r#"<image x="10" y="10" width="20" height="20" preserveAspectRatio="xMidYMid slice" href="{url}"/>"#
+        )));
+        assert_eq!(alpha(&mut image, 5, 20), 0);
+        assert_eq!(alpha(&mut image, 35, 20), 0);
+        // Enlarged pixels blend into each other.
+        let [red, _, blue, _] = pixel(&mut image, 11, 11);
+        assert!(red > 200 && blue < 55, "{red} {blue}");
+        let [red, _, blue, _] = pixel(&mut image, 28, 28);
+        assert!(red < 55 && blue > 200, "{red} {blue}");
+    }
+
+    #[test]
+    fn sizes_follow_the_natural_size() {
+        let url = halves();
+        for (attributes, width, height) in [
+            ("", 4, 1),
+            (r#"width="16""#, 16, 4),
+            (r#"height="8""#, 32, 8),
+            (r#"width="auto" height="8""#, 32, 8),
+        ] {
+            let mut image = render(&document(&format!(r#"<image {attributes} href="{url}"/>"#)));
+            assert_eq!(
+                alpha(&mut image, width - 1, height - 1),
+                255,
+                "{attributes}"
+            );
+            assert_eq!(alpha(&mut image, width, height - 1), 0, "{attributes}");
+            assert_eq!(alpha(&mut image, width - 1, height), 0, "{attributes}");
+        }
+    }
+
+    #[test]
+    fn accepts_xlink_and_wrapped_data() {
+        let url = halves();
+        let (start, end) = url.split_at(40);
+        let mut image = render(&document(&format!(
+            "<image width=\"40\" height=\"10\" xlink:href=\"{start}\n  &#10;&#xA;{end}\"/>"
+        )));
+        assert_eq!(pixel(&mut image, 2, 5), RED);
+    }
+
+    #[test]
+    fn clips_masks_and_fades_images() {
+        let url = halves();
+        let picture = format!(r#"width="40" height="40" preserveAspectRatio="none" href="{url}""#);
+        let mut image = render(&document(&format!(
+            r##"<clipPath id="c" clipPathUnits="objectBoundingBox"><rect width=".25" height="1"/></clipPath>
+            <image {picture} clip-path="url(#c)" opacity=".5"/>"##
+        )));
+        assert!((126..=129).contains(&alpha(&mut image, 5, 20)));
+        assert_eq!(alpha(&mut image, 15, 20), 0);
+        // Red has more luminance than blue.
+        let mut image = render(&document(&format!(
+            r##"<mask id="m"><image {picture}/></mask>
+            <rect width="40" height="40" mask="url(#m)"/>"##
+        )));
+        assert!((52..=56).contains(&alpha(&mut image, 5, 20)));
+        assert!((16..=20).contains(&alpha(&mut image, 35, 20)));
+        let mut image = render(&document(&format!(
+            r##"<mask id="m" mask-type="alpha"><image {picture}/></mask>
+            <rect width="40" height="40" mask="url(#m)"/>"##
+        )));
+        assert_eq!(alpha(&mut image, 35, 20), 255);
+    }
+
+    #[test]
+    fn skips_external_and_broken_images() {
+        for href in [
+            "picture.png",
+            "https://example.com/picture.png",
+            "file:///picture.png",
+            "data:image/png;base64,AAAA",
+            "data:image/png;base64,%%",
+            "data:image/png,AAAA",
+            "data:",
+            "",
+        ] {
+            let mut image = render(&document(&format!(
+                r#"<image width="40" height="40" href="{href}"/>"#
+            )));
+            assert!(is_blank(&mut image), "{href}");
+        }
+    }
+
+    #[test]
+    fn limits_the_decoded_pixels() {
+        let url = data_url(4096, 4096, &vec![RED; 4096 * 4096], Format::Qoi);
+        let picture = format!(r#"<image width="1" height="1" href="{url}"/>"#);
+        assert_eq!(error(&document(&picture.repeat(8))), None);
+        assert_eq!(
+            error(&document(&picture.repeat(9))),
+            Some(VectorDecodeError::ResourceLimit)
+        );
+        // Instances share the decoded image.
+        let uses = r##"<use href="#p"/>"##.repeat(9);
+        let shared = picture.replacen("<image", r#"<image id="p""#, 1);
+        assert_eq!(error(&document(&(shared + &uses))), None);
+    }
 }

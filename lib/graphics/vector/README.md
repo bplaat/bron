@@ -15,8 +15,8 @@ let mut canvas = bcanvas::OffscreenCanvas::new(256, 256);
 canvas.draw(|ctx| ctx.draw_canvas(&image, 0.0, 0.0, 256.0, 256.0));
 ```
 
-Both formats are enabled by default. Use `default-features = false` with `svg`
-or `tinyvg` to select a decoder. Input is limited to 64 MiB. SVG source is
+Both formats are enabled by default. Use `default-features = false` with `svg`,
+`svg-image` or `tinyvg` to select a decoder. Input is limited to 64 MiB. SVG source is
 limited to 16 MiB, including the decompressed XML of gzip-compressed SVGZ files.
 
 ## SVG subset
@@ -28,10 +28,14 @@ and strokes can use linear and radial gradients or repeating vector patterns.
 Patterns reuse a recorded tile and count repeated drawing against the decoder's
 work limit.
 
+Bitmaps embedded as base64 data URLs in `image` elements are drawn with the default
+`svg-image` feature, in every format of the [image](../image) crate. Animations draw
+their first frame. The decoded pixels are limited to 512 MiB in total.
+
 Styles can use presentation attributes, inline CSS and embedded stylesheets.
 Selectors support element names, classes, IDs, direct children and descendants.
-Unsupported declarations are skipped where possible. Text, embedded images,
-filters, scripts, animation and external resources are outside this subset.
+Unsupported declarations are skipped where possible. Text, filters, scripts,
+animation and external resources are outside this subset.
 
 ## TinyVG
 

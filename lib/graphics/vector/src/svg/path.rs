@@ -9,8 +9,32 @@ use super::style::{GeometryStyle, GeometryValue};
 use super::values::NumberParser;
 use super::xml::Element;
 use crate::{PathSegment, Point, VectorDecodeError, append_arc};
+#[cfg(feature = "svg-image")]
+use crate::{Rect, Size};
 
 impl GeometryStyle {
+    /// The bounds of an image, whose missing dimensions follow from its natural size.
+    #[cfg(feature = "svg-image")]
+    pub(super) fn image_bounds(&self, natural: Size) -> Rect {
+        let length = |value: Option<GeometryValue>| match value {
+            Some(GeometryValue::Length(length)) => Some(length),
+            Some(GeometryValue::Auto) | None => None,
+        };
+        let ratio = natural.width / natural.height;
+        let (width, height) = match (length(self.width), length(self.height)) {
+            (Some(width), Some(height)) => (width, height),
+            (Some(width), None) => (width, width / ratio),
+            (None, Some(height)) => (height * ratio, height),
+            (None, None) => (natural.width, natural.height),
+        };
+        Rect {
+            x: length(self.x).unwrap_or(0.0),
+            y: length(self.y).unwrap_or(0.0),
+            width,
+            height,
+        }
+    }
+
     pub(super) fn path(
         &self,
         element: &Element<'_>,
