@@ -14,6 +14,8 @@ use small_http::{Request, Response};
 use url::Url;
 use zip::ZipArchive;
 
+use crate::utils::index_files;
+
 pub(crate) fn validate_jar(reader: impl Read + io::Seek) -> io::Result<()> {
     let mut archive = ZipArchive::new(reader).map_err(io::Error::other)?;
     for index in 0..archive.len() {
@@ -183,6 +185,30 @@ pub(crate) fn add_dex(source: &str, dex: &str, destination: &str) -> io::Result<
     zip::append_file(file, "classes.dex", &fs::read(dex)?).map_err(io::Error::other)
 }
 
+/// Creates a ZIP archive of files and directories with their names in the archive, the same input
+/// always gives the same archive
+pub(crate) fn create_zip(entries: &[(String, String)], destination: &str) -> io::Result<()> {
+    // Files are appended to an empty archive
+    let mut archive = Cursor::new([b"PK\x05\x06".as_slice(), &[0; 18]].concat());
+    let mut add = |path: &str, name: &str| {
+        zip::append_file(&mut archive, name, &fs::read(path)?).map_err(io::Error::other)
+    };
+    for (path, name) in entries {
+        if Path::new(path).is_dir() {
+            let mut files = index_files(path);
+            files.sort();
+            for file in files {
+                let relative_path = file[path.len()..].replace('\\', "/");
+                let relative_path = relative_path.trim_start_matches('/');
+                add(&file, &format!("{name}{relative_path}"))?;
+            }
+        } else {
+            add(path, name)?;
+        }
+    }
+    fs::write(destination, archive.into_inner())
+}
+
 // MARK: Tests
 #[cfg(test)]
 mod tests {
@@ -199,6 +225,34 @@ mod tests {
         let mut reader = Cursor::new(bytes);
         zip::append_file(&mut reader, "example/Test.class", b"bytecode").unwrap();
         reader.into_inner()
+    }
+
+    #[test]
+    fn creates_the_same_zip_with_the_files_of_directories() {
+        let temp = tempfile::tempdir().unwrap();
+        let path = |name: &str| temp.path().join(name).to_string_lossy().into_owned();
+        fs::create_dir_all(path("resources/values")).unwrap();
+        fs::write(path("resources/values/strings.xml"), b"strings").unwrap();
+        fs::write(path("resources/icon.png"), b"icon").unwrap();
+        fs::write(path("symbols"), b"").unwrap();
+        let entries = [
+            (path("symbols"), "R.txt".to_string()),
+            (path("resources"), "res/".to_string()),
+        ];
+        create_zip(&entries, &path("a.aar")).unwrap();
+        create_zip(&entries, &path("b.aar")).unwrap();
+        assert_eq!(
+            fs::read(path("a.aar")).unwrap(),
+            fs::read(path("b.aar")).unwrap()
+        );
+
+        extract_all(&path("a.aar"), &path("out")).unwrap();
+        assert_eq!(fs::read(path("out/R.txt")).unwrap(), b"");
+        assert_eq!(fs::read(path("out/res/icon.png")).unwrap(), b"icon");
+        assert_eq!(
+            fs::read(path("out/res/values/strings.xml")).unwrap(),
+            b"strings"
+        );
     }
 
     fn response(status: &str, body: &[u8]) -> Vec<u8> {

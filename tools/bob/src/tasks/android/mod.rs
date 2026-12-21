@@ -12,6 +12,7 @@ use build_utils::android::{Jdk, Sdk, java_major_version};
 
 use crate::executor::{ExecutorBuilder, TaskAction};
 use crate::manifest::AndroidMetadata;
+use crate::tasks::jvm::maven::Aar;
 use crate::tasks::jvm::{external_jar_outputs, find_modules, get_class_name, jdk_bin};
 use crate::utils::{index_files, write_file_when_different};
 use crate::version::Version;
@@ -95,227 +96,116 @@ pub(crate) fn detect_android(bobje: &Bobje) -> bool {
 }
 
 // MARK: Android resources
+/// Links the resources of an app or library with those of its AARs, and compiles the R classes. An
+/// app gets them in its APK, a library only compiles against them.
 pub(crate) fn generate_android_res_tasks(bobje: &mut Bobje, executor: &mut ExecutorBuilder) {
     let vars = AndroidVars::new(bobje);
-
-    // Compile resources task
-    let res_dir = format!(
-        "{}/{}",
-        bobje.manifest_dir, vars.android_metadata.resources_dir
-    );
-    let compiled_res_dir = format!("{}/res/{}", bobje.out_dir(), vars.id.replace('.', "/"));
-    let compiled_res_files = compiled_res_files(&res_dir, &compiled_res_dir);
-    for (res_file, compiled_res_file) in &compiled_res_files {
-        executor.add_task_cmd(
-            format!(
-                "aapt2 compile {}{res_file} -o {compiled_res_dir}",
-                if bobje.profile != Profile::Release && res_file.contains(".png") {
-                    "--no-crunch "
-                } else {
-                    ""
-                }
-            ),
-            vec![res_file.clone()],
-            vec![compiled_res_file.clone()],
-        );
-    }
-
-    if bobje.r#type.is_binary() {
-        generate_android_link_task(bobje, &vars, executor);
-    } else if bobje.r#type.is_library() {
-        // Libraries compile against R classes with placeholder ids, of their own resources and
-        // those of their dependencies, the app link assigns the real ids for the APK
-        if !compiled_res_files.is_empty() {
-            let stub_dir = format!("{}/r-stub/{}", bobje.out_dir(), vars.id);
-            let stub_classes_dir = format!("{stub_dir}/classes");
-            let mut link_command = vec![
-                "aapt2 link --static-lib --non-final-ids".to_string(),
-                format!("-I {}", vars.platform_jar),
-                format!("--manifest {}/AndroidManifest.xml", bobje.manifest_dir),
-                format!("--java {stub_dir}/src"),
-                format!("-o {stub_dir}/resources.apk"),
-            ];
-            let mut inputs = vec![format!("{}/AndroidManifest.xml", bobje.manifest_dir)];
-            for (_, compiled_res_file) in compiled_res_files {
-                link_command.push(compiled_res_file.clone());
-                inputs.push(compiled_res_file);
-            }
-            executor.add_task(
-                TaskAction::Multiple(vec![
-                    TaskAction::Command(link_command.join(" ")),
-                    TaskAction::Command(format!(
-                        "{} -d {stub_classes_dir} {stub_dir}/src/{}/R.java",
-                        jdk_bin("javac"),
-                        vars.id.replace('.', "/")
-                    )),
-                ]),
-                inputs,
-                vec![stub_classes_dir.clone()],
-            );
-            bobje.generated_classpath.push(stub_classes_dir);
-        }
-        for dependency_bobje in bobje.dependencies.values() {
-            for path in &dependency_bobje.generated_classpath {
-                if !bobje.generated_classpath.contains(path) {
-                    bobje.generated_classpath.push(path.clone());
-                }
-            }
-        }
-    }
-}
-
-/// Links the resources of an app and its libraries into the APK, with the app overlaying the
-/// libraries and the libraries the AARs, and compiles the R classes of the libraries with the
-/// final ids
-fn generate_android_link_task(
-    bobje: &mut Bobje,
-    vars: &AndroidVars,
-    executor: &mut ExecutorBuilder,
-) {
-    let dest = linked_apk_path(bobje);
-    let src_gen_dir = format!("{}/src-gen", bobje.out_dir());
-    let r_java_path = format!("{src_gen_dir}/{}/R.java", vars.id.replace('.', "/"));
+    let is_library = bobje.r#type.is_library();
+    let no_crunch = if bobje.profile == Profile::Release {
+        ""
+    } else {
+        "--no-crunch "
+    };
 
     // Non-final ids keep the references to resources in the code, so R8 sees which ones are used
     let mut link_command = vec!["aapt2 link --auto-add-overlay --non-final-ids".to_string()];
     let mut link_inputs = Vec::new();
-    let mut library_packages = Vec::new();
+    let mut r_packages = Vec::new();
     let mut library_manifests = Vec::new();
 
-    // The AARs, which all packages share
-    let aars = bobje
+    // Add the AARs, later resources replace earlier ones so our own libraries go after those of
+    // Maven, which have a colon in their name
+    let mut aars = bobje
         .dependencies
         .values()
-        .filter_map(|dependency| dependency.aar.as_ref().map(|aar| (&dependency.name, aar)));
-    for (name, aar) in aars {
+        .filter_map(|dependency| dependency.aar.as_ref().map(|aar| (dependency, aar)))
+        .collect::<Vec<_>>();
+    aars.sort_by_key(|(dependency, _)| !dependency.name.contains(':'));
+    for (dependency, aar) in aars {
         if aar.min_sdk_version > vars.android_metadata.min_sdk_version {
             eprintln!(
-                "Dependency '{name}' needs a min_sdk_version of at least {}",
-                aar.min_sdk_version
+                "Dependency '{}' needs a min_sdk_version of at least {}",
+                dependency.name, aar.min_sdk_version
             );
             exit(1);
         }
-        library_manifests.push(format!("{}/AndroidManifest.xml", aar.dir));
-        let assets_dir = format!("{}/assets", aar.dir);
-        if Path::new(&assets_dir).exists() {
-            link_command.push(format!("-A {assets_dir}"));
+        let manifest = format!("{}/AndroidManifest.xml", aar.dir);
+        if aar.has_assets {
+            link_command.push(format!("-A {}/assets", aar.dir));
+            link_inputs.push(manifest.clone());
         }
-        let res_dir = format!("{}/res", aar.dir);
-        if Path::new(&res_dir).exists() {
-            let compiled_res =
-                format!("{}/aar-res/{}.zip", bobje.out_dir(), name.replace(':', "-"));
+        if aar.has_res {
+            let compiled_res = format!(
+                "{}/aar-res/{}.zip",
+                dependency.out_dir(),
+                dependency.name.replace(':', "-")
+            );
             executor.add_task_cmd(
                 format!(
-                    "aapt2 compile {}--dir {res_dir} -o {compiled_res}",
-                    if bobje.profile != Profile::Release {
-                        "--no-crunch "
-                    } else {
-                        ""
-                    }
+                    "aapt2 compile {no_crunch}--dir {}/res -o {compiled_res}",
+                    aar.dir
                 ),
-                index_files(&res_dir),
+                vec![manifest.clone()],
                 vec![compiled_res.clone()],
             );
             link_command.push(format!("-R {compiled_res}"));
             link_inputs.push(compiled_res);
-            library_packages.push(aar.package.clone());
+            link_command.push(format!("--extra-packages {}", aar.package));
+            r_packages.push(aar.package.clone());
         }
+        library_manifests.push(manifest);
     }
 
-    // The library packages, then the app
-    fn visit_bobje(
-        bobje: &Bobje,
-        link_command: &mut Vec<String>,
-        link_inputs: &mut Vec<String>,
-        library_packages: &mut Vec<String>,
-        library_manifests: &mut Vec<String>,
-    ) {
-        let dependencies = bobje
-            .dependencies
-            .values()
-            .filter(|dependency| dependency.r#type.is_library());
-        for dependency_bobje in dependencies {
-            visit_bobje(
-                dependency_bobje,
-                link_command,
-                link_inputs,
-                library_packages,
-                library_manifests,
-            );
-        }
-        if !detect_android(bobje) {
-            return;
-        }
-        let android_metadata = bobje
-            .manifest
-            .package
-            .metadata
-            .android
-            .clone()
-            .unwrap_or_default();
-        let manifest = format!("{}/AndroidManifest.xml", bobje.manifest_dir);
-        if bobje.r#type.is_library() && !library_manifests.contains(&manifest) {
-            library_manifests.push(manifest);
-        }
-
-        // Add assets
-        let assets_dir = format!("{}/{}", bobje.manifest_dir, android_metadata.assets_dir);
-        let assets_arg = format!("-A {assets_dir}");
-        if fs::metadata(&assets_dir).is_ok() && !link_command.contains(&assets_arg) {
-            link_inputs.extend(index_files(&assets_dir));
-            link_command.push(assets_arg);
-        }
-
-        // Add the compiled files of the current resources as overlays, so resources of the app
-        // replace those of its libraries and stale files of removed resources stay out
-        let package_id = bobje.manifest.package.id.as_ref().expect("Should be some");
-        let compiled_res_dir = format!("{}/res/{}", bobje.out_dir(), package_id.replace('.', "/"));
-        let res_dir = format!("{}/{}", bobje.manifest_dir, android_metadata.resources_dir);
-        let compiled_res_files = compiled_res_files(&res_dir, &compiled_res_dir);
-        if bobje.r#type.is_library()
-            && !compiled_res_files.is_empty()
-            && !library_packages.contains(package_id)
-        {
-            library_packages.push(package_id.clone());
-        }
-        for (_, compiled_res_file) in compiled_res_files {
-            let arg = format!("-R {compiled_res_file}");
-            if !link_command.contains(&arg) {
-                link_command.push(arg);
-                link_inputs.push(compiled_res_file);
-            }
-        }
+    // Add the assets and resources of the package itself
+    let assets_dir = assets_dir(bobje, &vars);
+    if Path::new(&assets_dir).exists() {
+        link_inputs.extend(index_files(&assets_dir));
+        link_command.push(format!("-A {assets_dir}"));
     }
-    visit_bobje(
-        bobje,
-        &mut link_command,
-        &mut link_inputs,
-        &mut library_packages,
-        &mut library_manifests,
-    );
+    let compiled_res_dir = format!("{}/res", bobje.out_dir());
+    for (res_file, compiled_res_file) in
+        compiled_res_files(&res_dir(bobje, &vars), &compiled_res_dir)
+    {
+        executor.add_task_cmd(
+            format!(
+                "aapt2 compile {}{res_file} -o {compiled_res_dir}",
+                if res_file.contains(".png") {
+                    no_crunch
+                } else {
+                    ""
+                }
+            ),
+            vec![res_file],
+            vec![compiled_res_file.clone()],
+        );
+        link_command.push(format!("-R {compiled_res_file}"));
+        link_inputs.push(compiled_res_file);
+    }
 
     // Merge the manifests of the libraries into the manifest of the app
-    let app_manifest = format!("{}/AndroidManifest.xml", bobje.manifest_dir);
-    let merged_manifest = format!("{}/AndroidManifest.xml", bobje.out_dir());
-    let mut merge_inputs = vec![app_manifest.clone()];
-    merge_inputs.extend(library_manifests.iter().cloned());
-    executor.add_task(
-        TaskAction::MergeManifest {
-            app: app_manifest,
-            libraries: library_manifests,
-            application_id: vars.id.clone(),
-            output: merged_manifest.clone(),
-        },
-        merge_inputs,
-        vec![merged_manifest.clone()],
-    );
-    link_inputs.push(merged_manifest.clone());
-
-    for package in &library_packages {
-        link_command.push(format!("--extra-packages {package}"));
+    let mut manifest = format!("{}/AndroidManifest.xml", bobje.manifest_dir);
+    if !is_library {
+        let merged_manifest = format!("{}/AndroidManifest.xml", bobje.out_dir());
+        let mut merge_inputs = vec![manifest.clone()];
+        merge_inputs.extend(library_manifests.iter().cloned());
+        executor.add_task(
+            TaskAction::MergeManifest {
+                app: manifest,
+                libraries: library_manifests,
+                application_id: vars.id.clone(),
+                output: merged_manifest.clone(),
+            },
+            merge_inputs,
+            vec![merged_manifest.clone()],
+        );
+        manifest = merged_manifest;
     }
+    link_inputs.push(manifest.clone());
+
+    let linked_apk = linked_apk_path(bobje);
+    let src_gen_dir = format!("{}/src-gen", bobje.out_dir());
     link_command.extend([
-        format!("--manifest {merged_manifest}"),
+        format!("--manifest {manifest}"),
         format!("--java {src_gen_dir}"),
         format!("--version-name {}", bobje.version),
         format!("--version-code {}", parse_version_to_code(&bobje.version)),
@@ -328,7 +218,7 @@ fn generate_android_link_task(
             vars.android_metadata.target_sdk_version
         ),
         format!("-I {}", vars.platform_jar),
-        format!("-o {dest}"),
+        format!("-o {linked_apk}"),
     ]);
     // R8 shrinks resources in the proto format
     link_command.push(
@@ -339,31 +229,63 @@ fn generate_android_link_task(
         }
         .to_string(),
     );
-    let mut actions = vec![TaskAction::Command(link_command.join(" "))];
-    let mut link_outputs = vec![dest, r_java_path.clone()];
+    let mut link_outputs = vec![linked_apk];
 
-    // The R classes of the libraries with the final ids go in the APK, their placeholders that
-    // the libraries compile against stay out
-    if !library_packages.is_empty() {
-        let classes_dir = format!("{}/classes", bobje.out_dir());
-        let library_r_java_paths = library_packages
+    // An app compiles its own R class with its sources, a library keeps all R classes out of its AAR
+    let r_java_path = |package: &str| format!("{src_gen_dir}/{}/R.java", package.replace('.', "/"));
+    let r_classes_dir = if is_library {
+        let r_txt = r_txt_path(bobje);
+        link_command.push(format!("--output-text-symbols {r_txt}"));
+        link_outputs.push(r_txt);
+        r_packages.push(vars.id);
+        let r_classes_dir = format!("{}/r-classes", bobje.out_dir());
+        link_outputs.push(r_classes_dir.clone());
+        bobje.generated_classpath.push(r_classes_dir.clone());
+        r_classes_dir
+    } else {
+        let r_java_path = r_java_path(&vars.id);
+        link_outputs.push(r_java_path.clone());
+        bobje.source_files.push(r_java_path);
+        format!("{}/classes", bobje.out_dir())
+    };
+    let mut actions = vec![TaskAction::Command(link_command.join(" "))];
+    if !r_packages.is_empty() {
+        let r_java_paths = r_packages
             .iter()
-            .map(|package| format!("{src_gen_dir}/{}/R.java", package.replace('.', "/")))
+            .map(|package| r_java_path(package))
             .collect::<Vec<_>>();
         actions.push(TaskAction::Command(format!(
-            "{} -d {classes_dir} {}",
+            "{} -d {r_classes_dir} {}",
             jdk_bin("javac"),
-            library_r_java_paths.join(" ")
+            r_java_paths.join(" ")
         )));
-        link_outputs.extend(library_r_java_paths.iter().map(|path| {
+        link_outputs.extend(r_java_paths.iter().map(|path| {
             format!(
-                "{classes_dir}/{}.class",
+                "{r_classes_dir}/{}.class",
                 get_class_name(path).replace('.', "/")
             )
         }));
     }
     executor.add_task(TaskAction::Multiple(actions), link_inputs, link_outputs);
-    bobje.source_files.push(r_java_path);
+}
+
+fn res_dir(bobje: &Bobje, vars: &AndroidVars) -> String {
+    format!(
+        "{}/{}",
+        bobje.manifest_dir, vars.android_metadata.resources_dir
+    )
+}
+
+fn assets_dir(bobje: &Bobje, vars: &AndroidVars) -> String {
+    format!(
+        "{}/{}",
+        bobje.manifest_dir, vars.android_metadata.assets_dir
+    )
+}
+
+/// The list of resources that an AAR has for its R class
+fn r_txt_path(bobje: &Bobje) -> String {
+    format!("{}/R.txt", bobje.out_dir())
 }
 
 /// The resource files of a res directory and the compiled files aapt2 writes for them
@@ -510,6 +432,82 @@ fn linked_apk_path(bobje: &Bobje) -> String {
 /// The APK with only the used resources of a release
 fn optimized_apk_path(bobje: &Bobje) -> String {
     format!("{}/{}-optimized.apk", bobje.out_dir(), bobje.name)
+}
+
+// MARK: Android AAR
+fn aar_path(bobje: &Bobje) -> String {
+    format!(
+        "{}/{}-{}.aar",
+        bobje.shared_out_dir(),
+        bobje.name,
+        bobje.version
+    )
+}
+
+/// Packs a library in an AAR
+pub(crate) fn generate_aar_tasks(bobje: &Bobje, executor: &mut ExecutorBuilder) {
+    let vars = AndroidVars::new(bobje);
+
+    let classes_dir = format!("{}/classes", bobje.out_dir());
+    fs::create_dir_all(&classes_dir).expect("Failed to create classes directory");
+    let classes_jar = format!("{}/classes.jar", bobje.out_dir());
+    executor.add_task(
+        TaskAction::Zip(
+            vec![(classes_dir.clone(), String::new())],
+            classes_jar.clone(),
+        ),
+        find_modules(bobje)
+            .iter()
+            .map(|module| format!("{classes_dir}/{}", module.name.replace('.', "/")))
+            .collect(),
+        vec![classes_jar.clone()],
+    );
+
+    let manifest = format!("{}/AndroidManifest.xml", bobje.manifest_dir);
+    let mut inputs = vec![manifest.clone(), classes_jar.clone(), r_txt_path(bobje)];
+    let mut entries = vec![
+        (manifest, "AndroidManifest.xml".to_string()),
+        (classes_jar, "classes.jar".to_string()),
+        (r_txt_path(bobje), "R.txt".to_string()),
+    ];
+    for (dir, name) in [
+        (res_dir(bobje, &vars), "res/"),
+        (assets_dir(bobje, &vars), "assets/"),
+    ] {
+        if Path::new(&dir).exists() {
+            inputs.extend(index_files(&dir));
+            entries.push((dir, name.to_string()));
+        }
+    }
+    let aar = aar_path(bobje);
+    executor.add_task(TaskAction::Zip(entries, aar.clone()), inputs, vec![aar]);
+}
+
+/// Unpacks the AAR of a library for the packages that depend on it
+pub(crate) fn generate_aar_unpack_task(bobje: &Bobje, executor: &mut ExecutorBuilder) -> Aar {
+    let vars = AndroidVars::new(bobje);
+    let source = aar_path(bobje);
+    let dir = format!(
+        "{}/aars/{}-{}",
+        bobje.shared_out_dir(),
+        bobje.name,
+        bobje.version
+    );
+    executor.add_task(
+        TaskAction::Unzip(source.clone(), dir.clone()),
+        vec![source],
+        vec![
+            format!("{dir}/AndroidManifest.xml"),
+            format!("{dir}/classes.jar"),
+        ],
+    );
+    Aar {
+        has_res: Path::new(&res_dir(bobje, &vars)).exists(),
+        has_assets: Path::new(&assets_dir(bobje, &vars)).exists(),
+        dir,
+        package: vars.id,
+        min_sdk_version: vars.android_metadata.min_sdk_version,
+    }
 }
 
 // MARK: Android APK

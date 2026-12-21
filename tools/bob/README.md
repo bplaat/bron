@@ -110,6 +110,28 @@ A simple build system for my projects, because I really like the simplicity of C
     bob run
     ```
 
+### Creating an Android library
+
+- Create a `bob.toml` with an empty `[lib]` table, and an `AndroidManifest.xml`, `src/` and `res/` like an app:
+
+    ```toml
+    [package]
+    name = "popup"
+    id = "com.example.popup"
+    version = "0.1.0"
+
+    [lib]
+    ```
+
+- Then run `bob build` to build `target/debug/popup-0.1.0.aar`
+
+- Or use the library in an app, `bob` then builds and uses its AAR automatically:
+
+    ```toml
+    [dependencies]
+    popup = { path = "../popup" }
+    ```
+
 ### Making a small release APK
 
 - Build a release, this removes all unused code and resources:

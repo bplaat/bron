@@ -291,12 +291,14 @@ fn version_from_range(version: &str) -> String {
 }
 
 // MARK: Resolve
-/// An Android library that is unpacked in the cache
+/// An unpacked Android library
 #[derive(Clone, Debug)]
 pub(crate) struct Aar {
     pub dir: String,
     pub package: String,
     pub min_sdk_version: u16,
+    pub has_res: bool,
+    pub has_assets: bool,
 }
 
 /// A resolved artifact, with the path of its classes JAR
@@ -441,6 +443,8 @@ fn download(coordinate: Coordinate, packaging: Packaging) -> Artifact {
         coordinate,
         jar: Path::new(&classes_jar).exists().then_some(classes_jar),
         aar: Some(Aar {
+            has_res: Path::new(&format!("{dir}/res")).exists(),
+            has_assets: Path::new(&format!("{dir}/assets")).exists(),
             dir,
             package,
             min_sdk_version,

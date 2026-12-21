@@ -12,8 +12,8 @@ use crate::args::{Args, Profile};
 use crate::executor::ExecutorBuilder;
 use crate::manifest::{Dependency, JarDependency, LibraryType, Manifest};
 use crate::tasks::android::{
-    detect_android, generate_android_dex_tasks, generate_android_final_apk_tasks,
-    generate_android_res_tasks, link_android_classpath,
+    detect_android, generate_aar_tasks, generate_aar_unpack_task, generate_android_dex_tasks,
+    generate_android_final_apk_tasks, generate_android_res_tasks, link_android_classpath,
 };
 #[cfg(target_os = "macos")]
 use crate::tasks::bundle::{bundle_is_lipo, detect_bundle, generate_bundle_tasks};
@@ -117,6 +117,31 @@ impl Bobje {
                     eprintln!("Dependency '{dep_name}' in {path} is not a library");
                     exit(1);
                 }
+                // An Android library is used as the AAR it builds, just like one from Maven
+                let dep_bobje = if detect_android(&dep_bobje) {
+                    let aar = generate_aar_unpack_task(&dep_bobje, executor);
+                    let jar = JarDependency {
+                        version: dep_bobje.version.clone(),
+                        path: Some(format!("{}/classes.jar", aar.dir)),
+                        url: None,
+                    };
+                    dependencies.extend(
+                        dep_bobje
+                            .dependencies
+                            .into_iter()
+                            .filter(|(_, dependency)| dependency.r#type.is_external_jar()),
+                    );
+                    Bobje::new_external(
+                        args,
+                        &dep_bobje.name,
+                        &dep_bobje.version,
+                        Some(&jar),
+                        Some(aar),
+                        executor,
+                    )
+                } else {
+                    dep_bobje
+                };
                 dependencies.insert(dep_bobje.name.clone(), dep_bobje);
             }
 
@@ -216,6 +241,8 @@ impl Bobje {
                 if bobje.profile != Profile::Test && detect_jar(bobje) {
                     generate_jar_tasks(bobje, executor);
                 }
+            } else if detect_android(bobje) {
+                generate_aar_tasks(bobje, executor);
             }
         };
 
@@ -272,8 +299,19 @@ impl Bobje {
         bobje
     }
 
-    pub(crate) fn out_dir(&self) -> String {
+    /// The directory that all packages of the build share
+    pub(crate) fn shared_out_dir(&self) -> String {
         format!("{}/{}", self.target_dir, self.profile)
+    }
+
+    /// The directory for the output of the package, Android libraries have their own because
+    /// their classes are packed in an AAR
+    pub(crate) fn out_dir(&self) -> String {
+        if self.r#type.is_library() && detect_android(self) {
+            format!("{}/libs/{}", self.shared_out_dir(), self.name)
+        } else {
+            self.shared_out_dir()
+        }
     }
 
     pub(crate) fn out_dir_with_target(&self) -> String {

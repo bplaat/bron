@@ -60,14 +60,20 @@ pub(crate) fn generate_javac_kotlinc_tasks(bobje: &Bobje, executor: &mut Executo
         kotlinc_flags.push_str(&bobje.manifest.build.kotlinc_flags);
     }
 
-    // Generated entries go first, so Android libraries compile against their placeholder R
-    // classes instead of the final ones that the app link compiles into the classes dir
     let mut classpath = String::new();
     for path in &bobje.generated_classpath {
         classpath.push_str(path);
         classpath.push_str(CLASSPATH_SEPARATOR);
     }
     classpath.push_str(&classes_dir);
+
+    // The classes of the external JARs
+    let shared_classes_dir = format!("{}/classes", bobje.shared_out_dir());
+    if shared_classes_dir != classes_dir {
+        fs::create_dir_all(&shared_classes_dir).expect("Failed to create classes directory");
+        classpath.push_str(CLASSPATH_SEPARATOR);
+        classpath.push_str(&shared_classes_dir);
+    }
 
     if !bobje.manifest.build.classpath.is_empty() {
         for path in &bobje.manifest.build.classpath {
@@ -182,7 +188,11 @@ pub(crate) fn run_junit_tests(bobje: &Bobje) -> ! {
     let java_bin = jdk_bin("java");
     let mut cmd = Command::new(&java_bin);
     cmd.arg("-cp")
-        .arg(format!("{}/classes", bobje.out_dir()))
+        .arg(format!(
+            "{}/classes{CLASSPATH_SEPARATOR}{}/classes",
+            bobje.out_dir(),
+            bobje.shared_out_dir()
+        ))
         .arg("org.junit.runner.JUnitCore");
     for source_file in &bobje.source_files {
         if source_file.ends_with("Test.java") || source_file.ends_with("Test.kt") {

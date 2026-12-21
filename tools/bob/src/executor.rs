@@ -18,7 +18,7 @@ use std::{env, fs, thread};
 use sha1::Sha1;
 use threadpool::ThreadPool;
 
-use crate::artifacts::{add_dex, download_jar, extract_jar, valid_jar};
+use crate::artifacts::{add_dex, create_zip, download_jar, extract_all, extract_jar, valid_jar};
 use crate::log::{Log, LogEntry};
 use crate::tasks::android::manifest_merge::merge_manifests;
 
@@ -45,6 +45,10 @@ pub(crate) enum TaskAction {
         output: String,
     },
     AddDex(String, String, String),
+    /// Files and directories with their names in the ZIP archive, and the archive
+    Zip(Vec<(String, String)>, String),
+    /// Replaces a directory with the contents of a ZIP archive
+    Unzip(String, String),
     Command(String),
     Multiple(Vec<TaskAction>),
 }
@@ -287,6 +291,22 @@ impl TaskAction {
                     exit(1);
                 });
                 format!("add {dex} to {destination}")
+            }
+            TaskAction::Zip(entries, destination) => {
+                create_zip(entries, destination).unwrap_or_else(|error| {
+                    eprintln!("Failed to create {destination}: {error}");
+                    exit(1);
+                });
+                format!("zip {destination}")
+            }
+            TaskAction::Unzip(source, destination) => {
+                fs::remove_dir_all(destination)
+                    .and_then(|()| extract_all(source, destination))
+                    .unwrap_or_else(|error| {
+                        eprintln!("Failed to extract {source}: {error}");
+                        exit(1);
+                    });
+                format!("unzip {source} to {destination}")
             }
             TaskAction::Command(command) => {
                 let status = if cfg!(windows) {
