@@ -51,6 +51,8 @@ import nl.plaatsoft.bassiemusic.services.PlaybackService;
 import org.jspecify.annotations.Nullable;
 
 public class MainActivity extends BaseActivity implements PopupMenu.OnMenuItemClickListener {
+    private static final int MAX_RECYCLED_ROWS = 24;
+
     private final ActivityResultLauncher<Intent> searchLauncher =
         registerForActivityResult(new ActivityResultContracts.StartActivityForResult(), this::onSearchClosed);
     private final ActivityResultLauncher<Intent> settingsLauncher =
@@ -105,6 +107,8 @@ public class MainActivity extends BaseActivity implements PopupMenu.OnMenuItemCl
         musicList = findViewById(R.id.main_music_list);
         // Jump to playing music instantly, the item animator animates the rows to their new place
         musicList.setItemAnimator(null);
+        // Keep a screen full of rows, so a jump to other music doesn't inflate them again
+        musicList.getRecycledViewPool().setMaxRecycledViews(0, MAX_RECYCLED_ROWS);
         musicAdapter = new MusicAdapter(musicItem -> {
             playMusic(musicItem);
             // Select it right away without scrolling, the list should not move under the finger
