@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: MIT
  */
 
-package ml.coinlist.android.models;
+package nl.plaatsoft.coinlist.models;
 
 import org.json.JSONException;
 import org.json.JSONObject;

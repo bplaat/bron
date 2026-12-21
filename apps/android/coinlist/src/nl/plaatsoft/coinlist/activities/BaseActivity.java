@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: MIT
  */
 
-package ml.coinlist.android.activities;
+package nl.plaatsoft.coinlist.activities;
 
 import java.util.Locale;
 
@@ -19,7 +19,7 @@ import androidx.activity.EdgeToEdge;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowInsetsCompat;
 
-import ml.coinlist.android.Settings;
+import nl.plaatsoft.coinlist.Settings;
 
 import org.jspecify.annotations.Nullable;
 

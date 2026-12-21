@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: MIT
  */
 
-package ml.coinlist.android;
+package nl.plaatsoft.coinlist;
 
 import android.app.LocaleManager;
 import android.content.Context;

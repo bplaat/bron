@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: MIT
  */
 
-package ml.coinlist.android.activities;
+package nl.plaatsoft.coinlist.activities;
 
 import android.app.AlertDialog;
 import android.content.Intent;
@@ -16,9 +16,9 @@ import android.util.Log;
 import android.widget.TextView;
 import android.widget.Toast;
 
-import org.jspecify.annotations.Nullable;
+import nl.plaatsoft.coinlist.R;
 
-import ml.coinlist.android.R;
+import org.jspecify.annotations.Nullable;
 
 public class SettingsActivity extends BaseActivity {
     public static final String STORE_PAGE_URL = "https://github.com/bplaat/bron/tree/master/apps/android/coinlist";

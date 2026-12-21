@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: MIT
  */
 
-package ml.coinlist.android.components;
+package nl.plaatsoft.coinlist.components;
 
 import android.text.SpannableStringBuilder;
 import android.text.Spanned;
@@ -15,12 +15,12 @@ import android.view.ViewGroup;
 import android.widget.TextView;
 import androidx.recyclerview.widget.RecyclerView;
 
-import org.jspecify.annotations.Nullable;
+import nl.plaatsoft.coinlist.Formatters;
+import nl.plaatsoft.coinlist.R;
+import nl.plaatsoft.coinlist.Settings;
+import nl.plaatsoft.coinlist.models.GlobalData;
 
-import ml.coinlist.android.Formatters;
-import ml.coinlist.android.R;
-import ml.coinlist.android.Settings;
-import ml.coinlist.android.models.GlobalData;
+import org.jspecify.annotations.Nullable;
 
 public class GlobalInfoAdapter extends RecyclerView.Adapter<GlobalInfoAdapter.ViewHolder> {
     static class ViewHolder extends RecyclerView.ViewHolder {

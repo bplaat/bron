@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: MIT
  */
 
-package ml.coinlist.android.activities;
+package nl.plaatsoft.coinlist.activities;
 
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -35,17 +35,16 @@ import androidx.swiperefreshlayout.widget.SwipeRefreshLayout;
 
 import nl.plaatsoft.android.alerts.UpdateAlert;
 import nl.plaatsoft.android.fetch.FetchDataTask;
+import nl.plaatsoft.coinlist.R;
+import nl.plaatsoft.coinlist.components.CoinsAdapter;
+import nl.plaatsoft.coinlist.components.GlobalInfoAdapter;
+import nl.plaatsoft.coinlist.models.Coin;
+import nl.plaatsoft.coinlist.models.GlobalData;
 
 import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 import org.jspecify.annotations.Nullable;
-
-import ml.coinlist.android.R;
-import ml.coinlist.android.components.CoinsAdapter;
-import ml.coinlist.android.components.GlobalInfoAdapter;
-import ml.coinlist.android.models.Coin;
-import ml.coinlist.android.models.GlobalData;
 
 public class MainActivity extends BaseActivity implements PopupMenu.OnMenuItemClickListener {
     private static final int REFRESH_TIMEOUT = 60 * 1000;

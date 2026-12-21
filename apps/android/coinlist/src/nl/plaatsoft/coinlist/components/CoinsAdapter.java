@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: MIT
  */
 
-package ml.coinlist.android.components;
+package nl.plaatsoft.coinlist.components;
 
 import java.util.function.Consumer;
 
@@ -19,11 +19,10 @@ import androidx.recyclerview.widget.ListAdapter;
 import androidx.recyclerview.widget.RecyclerView;
 
 import nl.plaatsoft.android.fetch.FetchImageTask;
-
-import ml.coinlist.android.Formatters;
-import ml.coinlist.android.R;
-import ml.coinlist.android.Settings;
-import ml.coinlist.android.models.Coin;
+import nl.plaatsoft.coinlist.Formatters;
+import nl.plaatsoft.coinlist.R;
+import nl.plaatsoft.coinlist.Settings;
+import nl.plaatsoft.coinlist.models.Coin;
 
 public class CoinsAdapter extends ListAdapter<Coin, RecyclerView.ViewHolder> {
     private static final DiffUtil.ItemCallback<Coin> DIFF_CALLBACK = new DiffUtil.ItemCallback<>() {

@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: MIT
  */
 
-package ml.coinlist.android;
+package nl.plaatsoft.coinlist;
 
 import java.text.NumberFormat;
 
