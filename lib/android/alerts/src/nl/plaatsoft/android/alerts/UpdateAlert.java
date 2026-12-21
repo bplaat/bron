@@ -11,17 +11,20 @@ import java.util.regex.Pattern;
 import android.app.AlertDialog;
 import android.content.Context;
 import android.content.Intent;
+import android.content.pm.PackageManager;
 import android.content.pm.PackageManager.NameNotFoundException;
 import android.net.Uri;
+import android.os.Build;
 
-import nl.plaatsoft.android.compat.ContextCompat;
 import nl.plaatsoft.android.fetch.FetchDataTask;
+
+import org.jspecify.annotations.Nullable;
 
 public class UpdateAlert {
     @SuppressWarnings("unused")
     public static void checkAndShow(Context context, String versionUrl, String storePageUrl) {
         // Check if app is installed from direct .apk
-        String installerPackageName = ContextCompat.getInstallerPackageName(context);
+        var installerPackageName = getInstallerPackageName(context);
         if (installerPackageName != null) {
             return;
         }
@@ -53,5 +56,19 @@ public class UpdateAlert {
                 } catch (NameNotFoundException e) {}
             })
             .fetch();
+    }
+
+    @SuppressWarnings("deprecation")
+    private static @Nullable String getInstallerPackageName(Context context) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            try {
+                return context.getPackageManager()
+                    .getInstallSourceInfo(context.getPackageName())
+                    .getInstallingPackageName();
+            } catch (PackageManager.NameNotFoundException e) {
+                return null;
+            }
+        }
+        return context.getPackageManager().getInstallerPackageName(context.getPackageName());
     }
 }
