@@ -191,13 +191,18 @@ pub struct Jdk {
 impl Jdk {
     /// Use JAVA_HOME when it is JDK 17, else an installed JDK 17, else JDK 21.
     pub fn find() -> Result<Self, String> {
+        Self::find_version(&[17, 21])
+    }
+
+    /// Find a JDK with one of the major versions, in order of preference.
+    pub fn find_version(versions: &[u32]) -> Result<Self, String> {
         let java_home = env::var_os("JAVA_HOME").map(PathBuf::from);
         let java_home_version = java_home
             .as_ref()
             .and_then(|home| java_major_version(home.join("bin/java")));
-        [17, 21]
-            .into_iter()
-            .find_map(|version| {
+        versions
+            .iter()
+            .find_map(|&version| {
                 if java_home_version == Some(version) {
                     java_home.clone()
                 } else {
@@ -205,7 +210,13 @@ impl Jdk {
                 }
             })
             .map(|home| Self { home })
-            .ok_or("JDK 17 or 21 not found, install one or set JAVA_HOME".to_string())
+            .ok_or_else(|| {
+                let versions = versions.iter().map(u32::to_string).collect::<Vec<_>>();
+                format!(
+                    "JDK {} not found, install one or set JAVA_HOME",
+                    versions.join(" or ")
+                )
+            })
     }
 
     /// The installation directory to set as JAVA_HOME.
