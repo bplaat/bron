@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name" translatable="false">BassieTest</string>
+
+    <!-- Menu options -->
+    <string name="menu_options_settings">Settings</string>
+
+    <!-- Main activity -->
+    <string name="main_landing_title_label">Coming soon...</string>
+    <string name="main_landing_description_label">We are working hard on this app</string>
+    <string name="main_landing_hero_button">Load information</string>
+
+    <!-- Settings activity -->
+    <string name="settings_title_label">Settings</string>
+
+    <string name="settings_display_label">Display</string>
+
+    <string name="settings_language_button">Language</string>
+    <string name="settings_language_english">English</string>
+    <string name="settings_language_dutch">Nederlands</string>
+    <string name="settings_language_system">Use system default</string>
+
+    <string name="settings_theme_button">Theme</string>
+    <string name="settings_theme_light">Light</string>
+    <string name="settings_theme_dark">Dark</string>
+    <string name="settings_theme_battery_saver">Set by Battery Saver</string>
+    <string name="settings_theme_system">Use system default</string>
+
+    <string name="settings_information_label">Information</string>
+    <string name="settings_version_button">App version</string>
+    <string name="settings_version_message">Who, you are an amazing hacker!</string>
+    <string name="settings_rate_button">Rate this app</string>
+    <string name="settings_share_button">Share this app</string>
+    <string name="settings_share_message">Check out this cool app: %s</string>
+    <string name="settings_about_button">About this app</string>
+    <string name="settings_footer_button">This application is made by Bastiaan van der Plaat</string>
+
+    <string name="settings_about_alert_title_label">About this app</string>
+    <string name="settings_about_alert_message_label">This application is made by Bastiaan van der Plaat</string>
+    <string name="settings_about_alert_website_button">Website</string>
+    <string name="settings_about_alert_ok_button">OK</string>
+</resources>

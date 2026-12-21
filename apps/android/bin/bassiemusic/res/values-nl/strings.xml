@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Menu options -->
+    <string name="menu_options_reload_music">Herlaad muziek</string>
+    <string name="menu_options_settings">Instellingen</string>
+
+    <!-- Main activity -->
+    <string name="main_access_title_label">Geen toegang</string>
+    <string name="main_access_description_label">BassieMusic heeft toegang tot uw muziekbestanden op uw apparaat nodig, zonder deze toegang kan de app uw muziek niet laden</string>
+    <string name="main_access_hero_button">Vraag opnieuw</string>
+
+    <string name="main_empty_title_label">Geen muziek</string>
+    <string name="main_empty_description_label">BassieMusic kan geen muziekbestanden op uw apparaat vinden, misschien moet u wat muziek van uw computer naar uw apparaat overbrengen</string>
+    <string name="main_empty_hero_button">Herlaad muziek</string>
+
+    <!-- Search activity -->
+    <string name="search_input_hint">Zoeken</string>
+
+    <string name="search_start_title_label">Begin met zoeken...</string>
+    <string name="search_start_description_label">Typ uw zoekopdracht en BassieMusic zal proberen het juiste nummer te vinden...</string>
+
+    <string name="search_empty_title_label">Geen resultaten gevonden</string>
+    <string name="search_empty_description_label">BassieMusic kan geen muziekbestanden vinden met die zoekopdracht</string>
+    <string name="search_empty_hero_button">Zoekveld wissen</string>
+
+    <!-- Settings activity -->
+    <string name="settings_title_label">Instellingen</string>
+
+    <string name="settings_behaviour_label">Gedrag</string>
+    <string name="settings_remember_music_button">Onthoud het laatste nummer</string>
+    <string name="settings_fast_scroll_button">Schakel snel scrollen in</string>
+
+    <string name="settings_display_label">Weergave</string>
+
+    <string name="settings_language_button">Taal</string>
+    <string name="settings_language_system">Gebruik systeemstandaard</string>
+
+    <string name="settings_theme_button">Thema</string>
+    <string name="settings_theme_light">Licht</string>
+    <string name="settings_theme_dark">Donker</string>
+    <string name="settings_theme_battery_saver">Ingesteld door batterijbesparing</string>
+    <string name="settings_theme_system">Gebruik systeemstandaard</string>
+
+    <string name="settings_information_label">Informatie</string>
+    <string name="settings_version_button">App versie</string>
+    <string name="settings_version_message">Who, jij bent een geweldige hacker!</string>
+    <string name="settings_rate_button">Beoordeel deze app</string>
+    <string name="settings_share_button">Deel deze app</string>
+    <string name="settings_share_message">Bekijk deze coole Android music app: %s</string>
+    <string name="settings_about_button">Over deze app</string>
+    <string name="settings_footer_button">Deze applicatie is gemaakt door Bastiaan van der Plaat\nMet albumhoezen van de mooie en open Deezer API</string>
+
+    <string name="settings_about_alert_title_label">Over deze app</string>
+    <string name="settings_about_alert_message_label">Deze applicatie is gemaakt door Bastiaan van der Plaat\n\nMet albumhoezen van de mooie en open Deezer API</string>
+    <string name="settings_about_alert_website_button">Website</string>
+    <string name="settings_about_alert_ok_button">OK</string>
+</resources>

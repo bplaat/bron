@@ -1,0 +1,17 @@
+[package]
+name = "drankcounter"
+id = "nl.plaatsoft.drankcounter"
+version = "1.0.0"
+
+[dependencies]
+alerts = { path = "../../lib/alerts" }
+compat = { path = "../../lib/compat" }
+jspecify = { maven = "org.jspecify:jspecify:1.0.0" }
+
+[package.metadata.android]
+main_activity = ".activities.MainActivity"
+keystore_password = "drankcounter"
+key_password = "drankcounter"
+proguard_keep = [
+    "public class nl.plaatsoft.drankcounter.WidgetProvider {}",
+]

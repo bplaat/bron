@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    style="@style/ArticleItem">
+
+    <nl.plaatsoft.nos.android.views.AspectRatioImageView
+        android:id="@+id/article_item_image"
+        style="@style/ArticleItemImage" />
+
+    <TextView android:id="@+id/article_item_title_label"
+        style="@style/ArticleItemTitle" />
+</LinearLayout>

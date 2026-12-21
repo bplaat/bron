@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="ic_launcher_background_color">#fff</color>
+    <color name="primary_color">#fff</color>
+    <color name="accent_color">#29f</color>
+    <color name="background_color">#fff</color>
+    <color name="primary_text_color">#111</color>
+    <color name="secondary_text_color">#777</color>
+    <color name="border_background_color">#11000000</color>
+    <color name="overlay_background_color">#ccffffff</color>
+</resources>

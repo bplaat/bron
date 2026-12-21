@@ -1,0 +1,18 @@
+[package]
+name = "bible"
+id = "nl.plaatsoft.bible"
+version = "1.5.0"
+
+[dependencies]
+alerts = { path = "../../lib/alerts" }
+compat = { path = "../../lib/compat" }
+jspecify = { maven = "org.jspecify:jspecify:1.0.0" }
+
+[package.metadata.android]
+main_activity = ".activities.MainActivity"
+key_alias = ""
+proguard_keep = [
+    "public class nl.plaatsoft.bible.views.ChapterView { public <init>(android.content.Context, android.util.AttributeSet); }",
+    "public class nl.plaatsoft.bible.views.SongView { public <init>(android.content.Context, android.util.AttributeSet); }",
+    "public class nl.plaatsoft.bible.views.DrawerLayout { public <init>(android.content.Context, android.util.AttributeSet); }",
+]

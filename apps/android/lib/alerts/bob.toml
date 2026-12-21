@@ -1,0 +1,11 @@
+[package]
+name = "alerts"
+id = "nl.plaatsoft.android.alerts"
+version = "0.1.0"
+
+[lib]
+
+[dependencies]
+compat = { path = "../compat" }
+fetch = { path = "../fetch" }
+jspecify = { maven = "org.jspecify:jspecify:1.0.0" }
