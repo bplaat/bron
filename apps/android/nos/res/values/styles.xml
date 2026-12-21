@@ -230,6 +230,7 @@
         <item name="android:background">@drawable/image_large_background</item>
         <item name="aspectRatio">1.78</item>
         <item name="android:scaleType">centerCrop</item>
+        <item name="android:foreground">@drawable/button_text_background</item>
     </style>
 
     <style name="ArticleActivityContents">
