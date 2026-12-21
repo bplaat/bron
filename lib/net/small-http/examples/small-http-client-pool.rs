@@ -9,7 +9,7 @@
 use small_http::{Client, Request};
 
 const USER_AGENT: &str =
-    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10.15; rv:135.0) Gecko/20100101 Firefox/135.0";
+    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10.15; rv:162.0) Gecko/20100101 Firefox/162.0";
 
 fn main() {
     let mut client = Client::new().header("User-Agent", USER_AGENT);
