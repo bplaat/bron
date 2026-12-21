@@ -218,12 +218,12 @@ Most of these libraries are intended primarily for personal use, but can still b
 
 **Graphics**
 
-- [bcanvas](lib/graphics/bcanvas) Native 2D canvas content, without a browser dependency
-- [image](lib/graphics/image) A minimal BMP, GIF, ICO, JPEG, PNG/APNG, QOI, and TGA image decoder crate
 - [bc1-texture](lib/graphics/bc1-texture) Shared BC1 and GX CMPR block compression
-- [vector](lib/graphics/vector) SVG (subset) and TinyVG decoders with a backend-neutral display list
+- [bcanvas](lib/graphics/bcanvas) Native 2D canvas content, without a browser dependency
 - [bwebgpu](lib/graphics/bwebgpu) A native GPU rendering library for bwindow
 - [bwebgpu-shader-build](lib/graphics/bwebgpu-shader-build) Build-time native WGSL compilation for bwebgpu
+- [image](lib/graphics/image) A minimal BMP, GIF, ICO, JPEG, PNG/APNG, QOI, and TGA image decoder crate
+- [vector](lib/graphics/vector) SVG (subset) and TinyVG decoders with a backend-neutral display list
 
 **Audio**
 
@@ -300,9 +300,9 @@ Most of these libraries are intended primarily for personal use, but can still b
 - [tempfile](lib/sys/tempfile) A minimal replacement for the [tempfile](https://crates.io/crates/tempfile) crate
 - [terminal_size](lib/sys/terminal_size) A minimal replacement for the [terminal_size](https://crates.io/crates/terminal_size) crate
 - [threadpool](lib/sys/threadpool) A fixed and scalable thread pool for Rust
+- [web-time](lib/sys/web-time) A minimal replacement for the [web-time](https://crates.io/crates/web-time) crate
 - [windows-core](lib/sys/windows-core) A minimal replacement for COM primitives and reference ownership
 - [windows-strings](lib/sys/windows-strings) A minimal replacement for Win32 string pointers and UTF-16 literals
-- [web-time](lib/sys/web-time) A minimal replacement for the [web-time](https://crates.io/crates/web-time) crate
 
 **Languages**
 
@@ -310,8 +310,8 @@ Most of these libraries are intended primarily for personal use, but can still b
 
 **Build**
 
-- [openapi-generator](lib/build/openapi-generator) A simple OpenAPI code generator
 - [cargo-bundle-assets](lib/build/cargo-bundle-assets) Embed assets in standalone binaries or load files packaged by cargo-bundle
+- [openapi-generator](lib/build/openapi-generator) A simple OpenAPI code generator
 - [rust-embed](lib/build/rust-embed) A minimal replacement for the [rust-embed](https://crates.io/crates/rust-embed) crate
 - [rust-embed-impl](lib/build/rust-embed-impl) A minimal replacement for the [rust-embed-impl](https://crates.io/crates/rust-embed-impl) crate
 - [winresource](lib/build/winresource) A minimal replacement for the [winresource](https://crates.io/crates/winresource) crate
