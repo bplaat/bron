@@ -138,6 +138,10 @@ pub(crate) struct Build {
     pub target: Option<String>,
     pub entry: Option<String>,
     pub javac_flags: String,
+    /// Check Java code with Error Prone, enabled by default
+    pub errorprone: Option<bool>,
+    /// Check the nullness of Java code with NullAway in Error Prone, enabled by default
+    pub nullaway: Option<bool>,
     pub kotlinc_flags: String,
     pub classpath: Vec<String>,
 }
@@ -161,6 +165,12 @@ impl Build {
         }
         if !other_build.javac_flags.is_empty() {
             self.javac_flags = other_build.javac_flags;
+        }
+        if other_build.errorprone.is_some() {
+            self.errorprone = other_build.errorprone;
+        }
+        if other_build.nullaway.is_some() {
+            self.nullaway = other_build.nullaway;
         }
         if !other_build.kotlinc_flags.is_empty() {
             self.kotlinc_flags = other_build.kotlinc_flags;

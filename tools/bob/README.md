@@ -85,6 +85,16 @@ A simple build system for my projects, because I really like the simplicity of C
 
 - This will also print the CUnit test report
 
+### Checking Java code
+
+- Java code is checked with [Error Prone](https://errorprone.info/) and [NullAway](https://github.com/uber/NullAway), this needs JDK 21 or newer. To disable them:
+
+    ```toml
+    [build]
+    errorprone = false
+    nullaway = false
+    ```
+
 ### Creating an Android app
 
 - Install JDK 17 and the Android SDK with platform 37, build-tools 37, the command-line tools and platform-tools, and set `ANDROID_HOME`. For Kotlin you also need `kotlinc`

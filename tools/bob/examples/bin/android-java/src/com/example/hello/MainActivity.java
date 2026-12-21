@@ -3,6 +3,7 @@ package com.example.hello;
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
 
 import android.os.Bundle;
 import android.util.Log;
@@ -17,11 +18,13 @@ import androidx.recyclerview.widget.RecyclerView;
 
 import com.example.popup.Popup;
 
+import org.jspecify.annotations.Nullable;
+
 public class MainActivity extends ComponentActivity {
     public static final String LOG_TAG = "hello";
 
     @Override
-    protected void onCreate(Bundle savedInstanceState) {
+    protected void onCreate(@Nullable Bundle savedInstanceState) {
         EdgeToEdge.enable(this);
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_main);
@@ -38,7 +41,8 @@ public class MainActivity extends ComponentActivity {
         });
 
         // Read the name from assets/name.txt and display it in the label
-        try (var reader = new BufferedReader(new InputStreamReader(getAssets().open("name.txt")))) {
+        try (var reader =
+                 new BufferedReader(new InputStreamReader(getAssets().open("name.txt"), StandardCharsets.UTF_8))) {
             ((TextView)findViewById(R.id.label)).setText("Hello " + reader.readLine() + " from Java!");
         } catch (IOException e) {
             Log.e(LOG_TAG, "Error reading greeting message", e);

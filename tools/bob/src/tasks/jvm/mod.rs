@@ -13,12 +13,14 @@ use std::{env, fs};
 use regex::{Regex, regex};
 use sha1::Sha1;
 
+use self::errorprone::ErrorProne;
 use crate::Bobje;
 use crate::args::Profile;
 use crate::executor::{ExecutorBuilder, TaskAction};
 use crate::manifest::JarDependency;
 use crate::utils::cache_dir;
 
+mod errorprone;
 pub(crate) mod maven;
 
 const CLASSPATH_SEPARATOR: &str = if cfg!(windows) { ";" } else { ":" };
@@ -43,7 +45,14 @@ pub(crate) fn generate_javac_kotlinc_tasks(bobje: &Bobje, executor: &mut Executo
     let modules = find_modules(bobje);
     let module_deps = find_dependencies(&modules);
 
-    let javac_bin = jdk_bin("javac");
+    let errorprone = if detect_java(&bobje.source_files) {
+        ErrorProne::new(bobje)
+    } else {
+        None
+    };
+    let javac = errorprone
+        .as_ref()
+        .map_or_else(|| jdk_bin("javac"), |errorprone| errorprone.javac.clone());
 
     let mut javac_flags = "-Xlint -Werror".to_string();
     if bobje.profile == Profile::Debug {
@@ -113,8 +122,13 @@ pub(crate) fn generate_javac_kotlinc_tasks(bobje: &Bobje, executor: &mut Executo
             .map(|f| f.to_string())
             .collect::<Vec<_>>();
         if !java_files.is_empty() {
+            inputs.extend(
+                errorprone
+                    .iter()
+                    .map(|errorprone| errorprone.args_path.clone()),
+            );
             actions.push(TaskAction::Command(format!(
-                "{javac_bin} {} -cp {} -d {} {}",
+                "{javac} {} -cp {} -d {} {}",
                 javac_flags,
                 classpath,
                 classes_dir,
