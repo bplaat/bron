@@ -21,10 +21,11 @@ import android.view.MenuItem;
 import android.widget.PopupMenu;
 import android.widget.TextView;
 import android.widget.ViewSwitcher;
+import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.contract.ActivityResultContracts;
 
 import nl.plaatsoft.android.alerts.RatingAlert;
 import nl.plaatsoft.android.alerts.UpdateAlert;
-import nl.plaatsoft.android.compat.ContextCompat;
 import nl.plaatsoft.android.fetch.FetchDataTask;
 import nl.plaatsoft.android.fetch.FetchImageTask;
 import nl.plaatsoft.bassietest.R;
@@ -34,7 +35,8 @@ import org.json.JSONObject;
 import org.jspecify.annotations.Nullable;
 
 public class MainActivity extends BaseActivity implements PopupMenu.OnMenuItemClickListener {
-    private static final int SETTINGS_REQUEST_CODE = 1;
+    private final ActivityResultLauncher<Intent> settingsLauncher =
+        registerForActivityResult(new ActivityResultContracts.StartActivityForResult(), result -> onSettingsClosed());
 
     private final Handler handler = new Handler(Looper.getMainLooper());
     private @SuppressWarnings("null") ViewSwitcher pageSwitcher;
@@ -71,7 +73,7 @@ public class MainActivity extends BaseActivity implements PopupMenu.OnMenuItemCl
                     .load("https://picsum.photos/" + (int)(320 * density) + "/" + (int)(240 * density))
                     .noCache()
                     .fadeIn()
-                    .loadingColor(ContextCompat.getColor(this, R.color.loading_background_color))
+                    .loadingColor(getColor(R.color.loading_background_color))
                     .into(findViewById(R.id.main_data_random_image))
                     .fetch();
             }
@@ -112,22 +114,20 @@ public class MainActivity extends BaseActivity implements PopupMenu.OnMenuItemCl
         if (item.getItemId() == R.id.menu_options_settings) {
             oldLanguage = settings.getLanguage();
             oldTheme = settings.getTheme();
-            startActivityForResult(new Intent(this, SettingsActivity.class), SETTINGS_REQUEST_CODE);
+            settingsLauncher.launch(new Intent(this, SettingsActivity.class));
             return true;
         }
         return false;
     }
 
-    @Override
-    public void onActivityResult(int requestCode, int resultCode, @SuppressWarnings("null") Intent data) {
-        // When settings activity is closed check for restart
-        if (requestCode == SETTINGS_REQUEST_CODE && oldLanguage != -1 && oldTheme != -1) {
-            var languageChanged =
-                Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU && oldLanguage != settings.getLanguage();
-            var themeChanged = oldTheme != settings.getTheme();
-            if (languageChanged || themeChanged) {
-                handler.post(() -> recreate());
-            }
+    private void onSettingsClosed() {
+        if (oldLanguage == -1 || oldTheme == -1)
+            return;
+        var languageChanged =
+            Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU && oldLanguage != settings.getLanguage();
+        var themeChanged = oldTheme != settings.getTheme();
+        if (languageChanged || themeChanged) {
+            handler.post(() -> recreate());
         }
     }
 
