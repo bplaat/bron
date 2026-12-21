@@ -12,7 +12,7 @@
 
     <!-- Drink list with header and empty state overlay -->
     <FrameLayout style="@style/MainContentArea">
-        <ListView android:id="@+id/main_drink_list"
+        <androidx.recyclerview.widget.RecyclerView android:id="@+id/main_drink_list"
             style="@style/MainDrinkList" />
 
         <TextView android:id="@+id/main_empty_list"

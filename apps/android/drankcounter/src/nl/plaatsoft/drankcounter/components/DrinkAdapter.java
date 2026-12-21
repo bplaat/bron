@@ -12,18 +12,17 @@ import java.util.Calendar;
 import java.util.Date;
 import java.util.List;
 import java.util.Locale;
-import java.util.Objects;
 
 import android.content.Context;
 import android.view.Gravity;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
-import android.widget.BaseAdapter;
 import android.widget.ImageButton;
 import android.widget.ImageView;
 import android.widget.PopupMenu;
 import android.widget.TextView;
+import androidx.recyclerview.widget.RecyclerView;
 
 import nl.plaatsoft.drankcounter.DrinkDatabaseHelper;
 import nl.plaatsoft.drankcounter.R;
@@ -32,7 +31,7 @@ import nl.plaatsoft.drankcounter.models.Drink;
 
 import org.jspecify.annotations.Nullable;
 
-public class DrinkAdapter extends BaseAdapter {
+public class DrinkAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
     private static final int VIEW_TYPE_HEADER = 0;
     private static final int VIEW_TYPE_DRINK = 1;
 
@@ -40,11 +39,28 @@ public class DrinkAdapter extends BaseAdapter {
         void onDrinkDeleted();
     }
 
-    private static class DrinkViewHolder {
-        public @SuppressWarnings("null") ImageView drinkIcon;
-        public @SuppressWarnings("null") TextView drinkType;
-        public @SuppressWarnings("null") TextView drinkTime;
-        public @SuppressWarnings("null") ImageButton drinkMenuButton;
+    private static class HeaderViewHolder extends RecyclerView.ViewHolder {
+        private final TextView label;
+
+        HeaderViewHolder(View view) {
+            super(view);
+            label = (TextView)view;
+        }
+    }
+
+    private static class DrinkViewHolder extends RecyclerView.ViewHolder {
+        private final ImageView icon;
+        private final TextView type;
+        private final TextView time;
+        private final ImageButton menuButton;
+
+        DrinkViewHolder(View view) {
+            super(view);
+            icon = view.findViewById(R.id.drink_icon);
+            type = view.findViewById(R.id.drink_type);
+            time = view.findViewById(R.id.drink_datetime);
+            menuButton = view.findViewById(R.id.drink_menu_button);
+        }
     }
 
     private final Context context;
@@ -108,33 +124,13 @@ public class DrinkAdapter extends BaseAdapter {
     }
 
     @Override
-    public int getCount() {
+    public int getItemCount() {
         return items.size();
-    }
-
-    @Override
-    public Object getItem(int position) {
-        return items.get(position);
-    }
-
-    @Override
-    public long getItemId(int position) {
-        return position;
-    }
-
-    @Override
-    public int getViewTypeCount() {
-        return 2;
     }
 
     @Override
     public int getItemViewType(int position) {
         return items.get(position) instanceof Drink ? VIEW_TYPE_DRINK : VIEW_TYPE_HEADER;
-    }
-
-    @Override
-    public boolean isEnabled(int position) {
-        return false;
     }
 
     private int getIconResource(int type) {
@@ -156,34 +152,27 @@ public class DrinkAdapter extends BaseAdapter {
     }
 
     @Override
-    public View getView(int position, @Nullable View convertView, @SuppressWarnings("null") ViewGroup parent) {
-        if (getItemViewType(position) == VIEW_TYPE_HEADER) {
-            if (convertView == null) {
-                convertView = LayoutInflater.from(context).inflate(R.layout.item_drink_section_header, parent, false);
-            }
-            ((TextView)Objects.requireNonNull(convertView)).setText((String)items.get(position));
-            return convertView;
-        }
+    public RecyclerView.ViewHolder onCreateViewHolder(ViewGroup parent, int viewType) {
+        var inflater = LayoutInflater.from(context);
+        return viewType == VIEW_TYPE_HEADER
+            ? new HeaderViewHolder(inflater.inflate(R.layout.item_drink_section_header, parent, false))
+            : new DrinkViewHolder(inflater.inflate(R.layout.item_drink, parent, false));
+    }
 
-        DrinkViewHolder viewHolder;
-        if (convertView == null) {
-            convertView = LayoutInflater.from(context).inflate(R.layout.item_drink, parent, false);
-            viewHolder = new DrinkViewHolder();
-            viewHolder.drinkIcon = Objects.requireNonNull(convertView).findViewById(R.id.drink_icon);
-            viewHolder.drinkType = convertView.findViewById(R.id.drink_type);
-            viewHolder.drinkTime = convertView.findViewById(R.id.drink_datetime);
-            viewHolder.drinkMenuButton = convertView.findViewById(R.id.drink_menu_button);
-            convertView.setTag(viewHolder);
-        } else {
-            viewHolder = (DrinkViewHolder)convertView.getTag();
-        }
+    @Override
+    public void onBindViewHolder(RecyclerView.ViewHolder holder, int position) {
+        var item = items.get(position);
+        if (holder instanceof HeaderViewHolder headerHolder)
+            headerHolder.label.setText((String)item);
+        if (holder instanceof DrinkViewHolder drinkHolder)
+            bindDrink(drinkHolder, (Drink)item);
+    }
 
-        var drink = (Drink)items.get(position);
-        viewHolder.drinkIcon.setImageResource(getIconResource(drink.type()));
-        viewHolder.drinkType.setText(getTypeString(drink.type()));
-        viewHolder.drinkTime.setText(timeFormat.format(new Date(drink.createdAt() * 1000)));
-
-        viewHolder.drinkMenuButton.setOnClickListener(view -> {
+    private void bindDrink(DrinkViewHolder drinkHolder, Drink drink) {
+        drinkHolder.icon.setImageResource(getIconResource(drink.type()));
+        drinkHolder.type.setText(getTypeString(drink.type()));
+        drinkHolder.time.setText(timeFormat.format(new Date(drink.createdAt() * 1000)));
+        drinkHolder.menuButton.setOnClickListener(view -> {
             var menu = new PopupMenu(context, view, Gravity.END);
             menu.getMenuInflater().inflate(R.menu.item_drink_options, menu.getMenu());
             menu.setOnMenuItemClickListener(item -> {
@@ -198,7 +187,5 @@ public class DrinkAdapter extends BaseAdapter {
             });
             menu.show();
         });
-
-        return convertView;
     }
 }

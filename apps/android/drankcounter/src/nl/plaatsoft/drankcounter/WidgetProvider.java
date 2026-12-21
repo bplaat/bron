@@ -87,10 +87,7 @@ public class WidgetProvider extends AppWidgetProvider {
         var intent = new Intent(context, WidgetProvider.class);
         intent.setAction(ACTION_ADD_DRINK);
         intent.putExtra(EXTRA_DRINK_TYPE, drinkType);
-        var flags = PendingIntent.FLAG_UPDATE_CURRENT;
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            flags |= PendingIntent.FLAG_IMMUTABLE;
-        }
-        return PendingIntent.getBroadcast(context, drinkType, intent, flags);
+        return PendingIntent.getBroadcast(
+            context, drinkType, intent, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
     }
 }
