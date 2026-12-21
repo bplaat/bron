@@ -176,13 +176,22 @@ fn safe_entry_path(destination: &str, name: &str) -> io::Result<PathBuf> {
     Ok(Path::new(destination).join(name))
 }
 
-pub(crate) fn add_dex(source: &str, dex: &str, destination: &str) -> io::Result<()> {
+/// Adds the DEX files of a ZIP archive to an APK, D8 and R8 write multiple when the classes don't
+/// fit in one file
+pub(crate) fn add_dex(source: &str, dex_zip: &str, destination: &str) -> io::Result<()> {
     fs::copy(source, destination)?;
-    let file = OpenOptions::new()
+    let mut file = OpenOptions::new()
         .read(true)
         .write(true)
         .open(destination)?;
-    zip::append_file(file, "classes.dex", &fs::read(dex)?).map_err(io::Error::other)
+    let mut archive = ZipArchive::new(File::open(dex_zip)?).map_err(io::Error::other)?;
+    for index in 0..archive.len() {
+        let mut entry = archive.by_index(index).map_err(io::Error::other)?;
+        let mut data = Vec::new();
+        entry.read_to_end(&mut data)?;
+        zip::append_file(&mut file, entry.name(), &data).map_err(io::Error::other)?;
+    }
+    Ok(())
 }
 
 /// Creates a ZIP archive of files and directories with their names in the archive, the same input
@@ -414,8 +423,13 @@ mod tests {
         assert!(!classes.join("META-INF").exists());
         assert!(!classes.join("resource.txt").exists());
 
-        let dex = directory.join("classes.dex");
-        fs::write(&dex, b"dex").unwrap();
+        let dex = directory.join("dex.zip");
+        let dex_files = ["classes.dex", "classes2.dex"].map(|name| {
+            let path = directory.join(name);
+            fs::write(&path, name).unwrap();
+            (path.to_str().unwrap().to_owned(), name.to_owned())
+        });
+        create_zip(&dex_files, dex.to_str().unwrap()).unwrap();
         let apk = directory.join("app.apk");
         add_dex(
             source.to_str().unwrap(),
@@ -424,10 +438,16 @@ mod tests {
         )
         .unwrap();
         let mut archive = ZipArchive::new(File::open(apk).unwrap()).unwrap();
-        assert_eq!(archive.len(), 4);
-        let mut data = Vec::new();
-        archive.by_index(3).unwrap().read_to_end(&mut data).unwrap();
-        assert_eq!(data, b"dex");
+        assert_eq!(archive.len(), 5);
+        for (index, expected) in [(3, "classes.dex"), (4, "classes2.dex")] {
+            let mut data = Vec::new();
+            archive
+                .by_index(index)
+                .unwrap()
+                .read_to_end(&mut data)
+                .unwrap();
+            assert_eq!(data, expected.as_bytes());
+        }
     }
 
     #[test]

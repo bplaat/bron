@@ -358,7 +358,7 @@ pub(crate) fn generate_android_dex_tasks(bobje: &Bobje, executor: &mut ExecutorB
             "--dex".to_string(),
             format!("--min-api {}", vars.android_metadata.min_sdk_version),
             format!("--lib {}", vars.platform_jar),
-            format!("--output {}", bobje.out_dir()),
+            format!("--output {}", dex_zip_path(bobje)),
             format!("--pg-conf {proguard_config_path}"),
             format!("--android-resources {linked_apk} {shrunk_apk}"),
             // The mapping to read stack traces, without it R8 keeps larger line tables in the DEX
@@ -384,10 +384,7 @@ pub(crate) fn generate_android_dex_tasks(bobje: &Bobje, executor: &mut ExecutorB
         executor.add_task_cmd(
             format!("{find_command} && {}", r8_command.join(" ")),
             inputs,
-            vec![
-                format!("{}/classes.dex", bobje.out_dir()),
-                shrunk_apk.clone(),
-            ],
+            vec![dex_zip_path(bobje), shrunk_apk.clone()],
         );
 
         // Convert the resources to the binary format without their names and long paths
@@ -412,15 +409,20 @@ pub(crate) fn generate_android_dex_tasks(bobje: &Bobje, executor: &mut ExecutorB
             "--debug".to_string(),
             format!("--min-api {}", vars.android_metadata.min_sdk_version),
             format!("--lib {}", vars.platform_jar),
-            format!("--output {}", bobje.out_dir()),
+            format!("--output {}", dex_zip_path(bobje)),
             format!("@{classes_list}"),
         ];
         executor.add_task_cmd(
             format!("{find_command} && {}", d8_command.join(" ")),
             inputs,
-            vec![format!("{}/classes.dex", bobje.out_dir())],
+            vec![dex_zip_path(bobje)],
         );
     }
+}
+
+/// The ZIP archive with all DEX files, so a change in any of them updates the APK
+fn dex_zip_path(bobje: &Bobje) -> String {
+    format!("{}/dex.zip", bobje.out_dir())
 }
 
 /// The APK with all resources that aapt2 links, releases have them in the proto format
@@ -568,13 +570,10 @@ pub(crate) fn generate_android_final_apk_tasks(bobje: &Bobje, executor: &mut Exe
     executor.add_task(
         TaskAction::AddDex(
             unaligned_apk.clone(),
-            format!("{}/classes.dex", bobje.out_dir()),
+            dex_zip_path(bobje),
             apk_with_classes.clone(),
         ),
-        vec![
-            unaligned_apk.clone(),
-            format!("{}/classes.dex", bobje.out_dir()),
-        ],
+        vec![unaligned_apk.clone(), dex_zip_path(bobje)],
         vec![apk_with_classes.clone()],
     );
 
