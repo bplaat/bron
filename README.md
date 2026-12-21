@@ -236,6 +236,7 @@ Most of these libraries are intended primarily for personal use, but can still b
 
 - [Alerts](lib/android/alerts) A rating and update alert library
 - [Fetch](lib/android/fetch) Some utils to fetch data and image from the internet
+- [Material](lib/android/material) A small [Material 3](https://m3.material.io/) theme, styles and components library
 - [React](lib/android/react) A [Jetpack Compose](https://developer.android.com/jetpack/compose), [Litho](https://fblitho.com/) inspired declarative Android view component library
 
 **Apple**

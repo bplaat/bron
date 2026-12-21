@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<selector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:enterFadeDuration="200"
+    android:exitFadeDuration="200">
+    <!-- Theme attributes only work in a nested drawable -->
+    <item android:state_activated="true">
+        <shape>
+            <solid android:color="?attr/colorSurfaceContainer" />
+        </shape>
+    </item>
+    <item android:drawable="@android:color/transparent" />
+</selector>

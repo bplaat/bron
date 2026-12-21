@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Base.Theme.Material3.DayNight.NoActionBar"
+        parent="@android:style/Theme.Material.Light.NoActionBar">
+        <!-- When available give system bars a light foreground color -->
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+    </style>
+
+    <style name="Theme.Material3.DayNight.NoActionBar"
+        parent="Base.Theme.Material3.DayNight.NoActionBar">
+        <!-- Disable force dark we provide our own dark theme -->
+        <item name="android:forceDarkAllowed">false</item>
+
+        <item name="android:textColor">?attr/colorOnSurface</item>
+        <item name="android:windowBackground">?attr/colorSurface</item>
+        <item name="android:colorPrimary">?attr/colorSurface</item>
+        <item name="android:colorPrimaryDark">?attr/colorSurface</item>
+        <item name="android:colorAccent">?attr/colorPrimary</item>
+        <item name="android:overlapAnchor">true</item>
+        <item name="android:popupMenuStyle">@style/Widget.Material3.PopupMenu</item>
+        <item name="android:alertDialogTheme">@style/ThemeOverlay.Material3.MaterialAlertDialog</item>
+        <item name="android:buttonStyle">@style/Widget.Material3.Button</item>
+        <item name="android:switchStyle">@style/Widget.Material3.CompoundButton.MaterialSwitch</item>
+    </style>
+
+    <style name="ThemeOverlay.Material3.MaterialAlertDialog"
+        parent="@android:style/ThemeOverlay.Material.Dialog.Alert">
+        <item name="android:colorBackground">?attr/colorSurfaceContainer</item>
+        <item name="android:dialogCornerRadius">28dp</item>
+        <item name="android:windowTitleStyle">@style/MaterialAlertDialog.Material3.Title.Text</item>
+        <item name="android:buttonBarButtonStyle">@style/Widget.Material3.Button.TextButton.Dialog</item>
+    </style>
+</resources>

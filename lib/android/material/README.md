@@ -1,0 +1,27 @@
+# Material
+
+A small [Material 3](https://m3.material.io/) theme, styles and components library for plain Android views. The names follow the [Material Components](https://github.com/material-components/material-components-android) library of Google, R8 removes everything an app doesn't use.
+
+## Theme
+
+Extend `Theme.Material3.DayNight.NoActionBar` and set the color roles:
+
+```xml
+<style name="Theme.App" parent="Theme.Material3.DayNight.NoActionBar">
+    <item name="colorPrimary">@color/accent_color</item>
+    <item name="colorSurface">@color/background_color</item>
+    <item name="colorOnSurface">@color/primary_text_color</item>
+</style>
+```
+
+The roles have no default colors, a view that uses a missing role crashes when it is inflated. See [attrs.xml](res/values/attrs.xml) for all roles.
+
+## Components
+
+- `AppBarLayout` extends behind the status bar and changes color while the content next to it is scrolled
+- `BottomNavigationView` shows the items of an `app:menu` resource
+- `Snackbar` shows a short message with an optional action
+- `TextInputLayout` floats its `android:hint` as label above an `EditText`
+- `EdgeToEdgeUtils` keeps the content clear of the system bars, display cutout and keyboard
+
+The other components are styles for platform views, such as `Widget.Material3.Button.TonalButton` and `Widget.Material3.ListItem.Button`, see [styles.xml](res/values/styles.xml).

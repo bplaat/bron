@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    style="@style/Widget.Material3.BottomNavigationView.Item">
+    <ImageView android:id="@+id/m3_bottom_navigation_item_icon"
+        style="@style/Widget.Material3.BottomNavigationView.Icon" />
+    <TextView android:id="@+id/m3_bottom_navigation_item_label"
+        style="@style/Widget.Material3.BottomNavigationView.Label" />
+</LinearLayout>
