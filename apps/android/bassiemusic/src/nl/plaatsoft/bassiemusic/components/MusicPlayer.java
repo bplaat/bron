@@ -13,6 +13,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
 import android.media.AudioAttributes;
+import android.media.AudioFocusRequest;
 import android.media.AudioManager;
 import android.media.MediaPlayer;
 import android.os.Handler;
@@ -62,6 +63,13 @@ public class MusicPlayer extends LinearLayout {
     private boolean becomingNoisyIsRegistered = false;
 
     private Handler handler = new Handler(Looper.getMainLooper());
+    private AudioAttributes audioAttributes = new AudioAttributes.Builder()
+                                                  .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+                                                  .setUsage(AudioAttributes.USAGE_MEDIA)
+                                                  .build();
+    private @SuppressWarnings("null") AudioManager audioManager;
+    private @SuppressWarnings("null") AudioFocusRequest audioFocusRequest;
+    private boolean resumeOnFocusGain = false;
     private @SuppressWarnings("null") PowerManager.WakeLock wakeLock;
     private @SuppressWarnings("null") MediaPlayer mediaPlayer;
     private @SuppressWarnings("null") Runnable syncUserInterfaceInterval;
@@ -86,6 +94,13 @@ public class MusicPlayer extends LinearLayout {
 
         var powerManager = (PowerManager)context.getSystemService(Context.POWER_SERVICE);
         wakeLock = powerManager.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "BassieMusic::WakeLock");
+
+        // Pause for other apps that take audio focus, the system ducks the music for short sounds
+        audioManager = context.getSystemService(AudioManager.class);
+        audioFocusRequest = new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
+                                .setAudioAttributes(audioAttributes)
+                                .setOnAudioFocusChangeListener(this::onAudioFocusChange, handler)
+                                .build();
 
         syncUserInterfaceInterval = () -> {
             syncUserInterface();
@@ -277,10 +292,7 @@ public class MusicPlayer extends LinearLayout {
         // Reset and prepare media player
         mediaPlayer.reset();
 
-        mediaPlayer.setAudioAttributes(new AudioAttributes.Builder()
-                .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
-                .setUsage(AudioAttributes.USAGE_MEDIA)
-                .build());
+        mediaPlayer.setAudioAttributes(audioAttributes);
 
         try {
             mediaPlayer.setDataSource(getContext(), Objects.requireNonNull(playingMusic).getContentUri());
@@ -295,6 +307,9 @@ public class MusicPlayer extends LinearLayout {
 
         mediaPlayer.release();
 
+        resumeOnFocusGain = false;
+        audioManager.abandonAudioFocusRequest(audioFocusRequest);
+
         if (becomingNoisyIsRegistered) {
             getContext().unregisterReceiver(becomingNoisyReceiver);
             becomingNoisyIsRegistered = false;
@@ -305,7 +320,34 @@ public class MusicPlayer extends LinearLayout {
         }
     }
 
+    private void onAudioFocusChange(int focusChange) {
+        switch (focusChange) {
+            case AudioManager.AUDIOFOCUS_GAIN -> {
+                if (resumeOnFocusGain)
+                    play();
+            }
+            case AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> {
+                // Keep the focus request, so playback resumes when the call or other app is done
+                if (isPlaying()) {
+                    pausePlayback();
+                    resumeOnFocusGain = true;
+                }
+            }
+            case AudioManager.AUDIOFOCUS_LOSS -> pause();
+            default -> {
+            }
+        }
+    }
+
     public void play() {
+        resumeOnFocusGain = false;
+
+        // Stay paused while a call or another app holds the audio focus
+        if (audioManager.requestAudioFocus(audioFocusRequest) != AudioManager.AUDIOFOCUS_REQUEST_GRANTED) {
+            pausePlayback();
+            return;
+        }
+
         handler.removeCallbacks(syncUserInterfaceInterval);
 
         playButton.setImageResource(R.drawable.ic_pause);
@@ -327,6 +369,12 @@ public class MusicPlayer extends LinearLayout {
     }
 
     public void pause() {
+        resumeOnFocusGain = false;
+        pausePlayback();
+        audioManager.abandonAudioFocusRequest(audioFocusRequest);
+    }
+
+    private void pausePlayback() {
         handler.removeCallbacks(syncUserInterfaceInterval);
 
         playButton.setImageResource(R.drawable.ic_play);
