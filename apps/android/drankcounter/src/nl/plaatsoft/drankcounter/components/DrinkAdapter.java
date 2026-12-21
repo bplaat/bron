@@ -14,6 +14,7 @@ import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.function.Consumer;
 
 import android.content.Context;
 import android.view.Gravity;
@@ -26,20 +27,13 @@ import android.widget.PopupMenu;
 import android.widget.TextView;
 import androidx.recyclerview.widget.RecyclerView;
 
-import nl.plaatsoft.drankcounter.DrinkDatabaseHelper;
 import nl.plaatsoft.drankcounter.R;
 import nl.plaatsoft.drankcounter.Settings;
 import nl.plaatsoft.drankcounter.models.Drink;
 
-import org.jspecify.annotations.Nullable;
-
 public class DrinkAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
     private static final int VIEW_TYPE_HEADER = 0;
     private static final int VIEW_TYPE_DRINK = 1;
-
-    public interface OnDeleteListener {
-        void onDrinkDeleted();
-    }
 
     private static class HeaderViewHolder extends RecyclerView.ViewHolder {
         private final TextView label;
@@ -66,17 +60,16 @@ public class DrinkAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> 
     }
 
     private final Context context;
-    private final DrinkDatabaseHelper dbHelper;
+    private final Consumer<Drink> onDeleteDrink;
     private final DateTimeFormatter dayDisplayFormat;
     private final DateTimeFormatter timeFormat;
     private final String todayLabel;
     private final String yesterdayLabel;
     private final List<Object> items = new ArrayList<>();
-    private @Nullable OnDeleteListener onDeleteListener;
 
-    public DrinkAdapter(Context context, DrinkDatabaseHelper dbHelper) {
+    public DrinkAdapter(Context context, Consumer<Drink> onDeleteDrink) {
         this.context = context;
-        this.dbHelper = dbHelper;
+        this.onDeleteDrink = onDeleteDrink;
         var settings = new Settings(context);
         var locale = getLocaleFromSettings(settings);
         this.dayDisplayFormat = DateTimeFormatter.ofPattern("d MMMM", locale);
@@ -91,10 +84,6 @@ public class DrinkAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> 
             case Settings.LANGUAGE_DUTCH -> Locale.forLanguageTag("nl");
             default -> Locale.getDefault();
         };
-    }
-
-    public void setOnDeleteListener(OnDeleteListener listener) {
-        this.onDeleteListener = listener;
     }
 
     private static ZonedDateTime createdAt(Drink drink) {
@@ -178,10 +167,7 @@ public class DrinkAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> 
             menu.getMenuInflater().inflate(R.menu.item_drink_options, menu.getMenu());
             menu.setOnMenuItemClickListener(item -> {
                 if (item.getItemId() == R.id.menu_item_drink_delete) {
-                    dbHelper.deleteDrink(drink.id());
-                    if (onDeleteListener != null) {
-                        onDeleteListener.onDrinkDeleted();
-                    }
+                    onDeleteDrink.accept(drink);
                     return true;
                 }
                 return false;

@@ -86,6 +86,15 @@ public class DrinkDatabaseHelper {
         db.delete(DrinkDatabase.TABLE_DRINKS, DrinkDatabase.COLUMN_ID + " = ?", new String[] {String.valueOf(id)});
     }
 
+    // Insert a deleted drink again with its old id, so it gets its old place in the list back
+    public void restoreDrink(Drink drink) {
+        var values = new ContentValues();
+        values.put(DrinkDatabase.COLUMN_ID, drink.id());
+        values.put(DrinkDatabase.COLUMN_TYPE, drink.type());
+        values.put(DrinkDatabase.COLUMN_CREATED_AT, drink.createdAt());
+        dbHelper.getWritableDatabase().insert(DrinkDatabase.TABLE_DRINKS, null, values);
+    }
+
     public void close() {
         dbHelper.close();
     }

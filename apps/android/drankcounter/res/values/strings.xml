@@ -10,6 +10,8 @@
     <string name="menu_options_settings">Settings</string>
 
     <!-- Main activity -->
+    <string name="main_drink_deleted">Drink deleted</string>
+    <string name="main_undo_button">Undo</string>
     <string name="main_add_beer">Beer</string>
     <string name="main_add_wine">Wine</string>
     <string name="main_add_liqueur">Liqueur</string>

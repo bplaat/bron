@@ -23,14 +23,16 @@ import androidx.recyclerview.widget.RecyclerView;
 
 import nl.plaatsoft.android.alerts.RatingAlert;
 import nl.plaatsoft.android.alerts.UpdateAlert;
-import nl.plaatsoft.android.material.EdgeToEdgeUtils;
 import nl.plaatsoft.android.fetch.FetchDataTask;
 import nl.plaatsoft.android.fetch.FetchImageTask;
+import nl.plaatsoft.android.material.EdgeToEdgeUtils;
+import nl.plaatsoft.android.material.Snackbar;
 import nl.plaatsoft.drankcounter.DrinkDatabaseHelper;
 import nl.plaatsoft.drankcounter.R;
 import nl.plaatsoft.drankcounter.WidgetProvider;
 import nl.plaatsoft.drankcounter.components.DrinkAdapter;
 import nl.plaatsoft.drankcounter.components.DrinkButtonsAdapter;
+import nl.plaatsoft.drankcounter.models.Drink;
 
 import org.jspecify.annotations.Nullable;
 
@@ -58,8 +60,7 @@ public class MainActivity extends BaseActivity implements PopupMenu.OnMenuItemCl
         // Setup list with drink buttons as scrollable header
         emptyText = findViewById(R.id.main_empty_list);
         drinkButtonsAdapter = new DrinkButtonsAdapter(this::addDrink);
-        drinkAdapter = new DrinkAdapter(this, dbHelper);
-        drinkAdapter.setOnDeleteListener(this::refreshDrinkList);
+        drinkAdapter = new DrinkAdapter(this, this::deleteDrink);
 
         RecyclerView drinkList = findViewById(R.id.main_drink_list);
         EdgeToEdgeUtils.applyWindowInsets(getWindow(), drinkList);
@@ -82,6 +83,19 @@ public class MainActivity extends BaseActivity implements PopupMenu.OnMenuItemCl
     private void addDrink(int type) {
         dbHelper.insertDrink(type, System.currentTimeMillis() / 1000);
         refreshDrinkList();
+    }
+
+    private void deleteDrink(Drink drink) {
+        dbHelper.deleteDrink(drink.id());
+        refreshDrinkList();
+
+        Snackbar.make(emptyText, R.string.main_drink_deleted, Snackbar.LENGTH_LONG)
+            .setAction(R.string.main_undo_button,
+                view -> {
+                    dbHelper.restoreDrink(drink);
+                    refreshDrinkList();
+                })
+            .show();
     }
 
     @Override

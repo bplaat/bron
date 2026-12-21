@@ -4,6 +4,7 @@
     <color name="surface_color">#221e1e</color>
     <color name="selected_color">#6a1b1b</color>
     <color name="accent_color">#ff8a80</color>
+    <color name="inverse_accent_color">#b71c1c</color>
     <color name="primary_text_color">#ede0df</color>
     <color name="secondary_text_color">#cabfbe</color>
     <color name="loading_color">#302a2a</color>

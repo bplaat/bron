@@ -5,6 +5,7 @@
     <color name="surface_color">#f5eeee</color>
     <color name="selected_color">#ffdad6</color>
     <color name="accent_color">#c62828</color>
+    <color name="inverse_accent_color">#ff8a80</color>
     <color name="primary_text_color">#201a1a</color>
     <color name="secondary_text_color">#5d5252</color>
     <color name="loading_color">#eae1e0</color>

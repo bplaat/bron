@@ -8,6 +8,8 @@
     <string name="menu_options_settings">Instellingen</string>
 
     <!-- Main activity -->
+    <string name="main_drink_deleted">Drankje verwijderd</string>
+    <string name="main_undo_button">Ongedaan maken</string>
     <string name="main_add_beer">Bier</string>
     <string name="main_add_wine">Wijn</string>
     <string name="main_add_liqueur">Sterke drank</string>
