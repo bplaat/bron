@@ -48,5 +48,4 @@
     <style name="PopupMenu" parent="@android:style/Widget.Material.PopupMenu">
         <item name="android:popupBackground">@drawable/popup_background</item>
     </style>
-
 </resources>

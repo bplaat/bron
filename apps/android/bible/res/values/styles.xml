@@ -265,7 +265,6 @@
         <item name="android:lineSpacingMultiplier">1.25</item>
     </style>
 
-
     <!-- Song View -->
     <style name="SongView" parent="ChapterView" />
     <style name="SongViewText" parent="ChapterViewVerses" />
