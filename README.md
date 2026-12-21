@@ -180,7 +180,6 @@ Various Android apps that I created for myself and others, built with [bob](tool
 - [DrankCounter](apps/android/drankcounter) A basic alcohol tracker app with home screen widget
 - [HackerNews](apps/android/hackernews) A simple [HackerNews](https://news.ycombinator.com/) webview app because installed PWA's suck sadly
 - [NOS](apps/android/nos) A simple sync-once [NOS](https://nos.nl/) feed reader app
-- [ReactTest](apps/android/reacttest) A test app for the [React](lib/android/react) library
 - [RedSquare](apps/android/redsquare) A port of the [RedSquare](https://github.com/plaatsoft/redsquare) game to Android
 - [RFID Viewer](apps/android/rfidviewer) A Mifare Classic / RFID card viewer / writer app
 - [Tweakers](apps/android/tweakers) A simple [Tweakers](https://tweakers.net/) webview app because installed PWA's suck sadly
@@ -237,7 +236,6 @@ Most of these libraries are intended primarily for personal use, but can still b
 - [Alerts](lib/android/alerts) A rating and update alert library
 - [Fetch](lib/android/fetch) Some utils to fetch data and image from the internet
 - [Material](lib/android/material) A small [Material 3](https://m3.material.io/) theme, styles and components library
-- [React](lib/android/react) A [Jetpack Compose](https://developer.android.com/jetpack/compose), [Litho](https://fblitho.com/) inspired declarative Android view component library
 
 **Apple**
 
