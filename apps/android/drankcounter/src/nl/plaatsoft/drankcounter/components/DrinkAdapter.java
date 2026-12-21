@@ -40,7 +40,7 @@ public class DrinkAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> 
 
         HeaderViewHolder(View view) {
             super(view);
-            label = (TextView)view;
+            label = view.findViewById(R.id.drink_section_label);
         }
     }
 

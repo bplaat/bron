@@ -30,6 +30,7 @@
     <style name="DrinkButtonsContainer">
         <item name="android:layout_width">match_parent</item>
         <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_gravity">center_horizontal</item>
         <item name="android:orientation">horizontal</item>
         <item name="android:paddingTop">4dp</item>
         <item name="android:paddingBottom">8dp</item>
@@ -90,6 +91,7 @@
     <style name="DrinkItem">
         <item name="android:layout_width">match_parent</item>
         <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_gravity">center_horizontal</item>
         <item name="android:gravity">center_vertical</item>
         <item name="android:paddingTop">12dp</item>
         <item name="android:paddingLeft">16dp</item>

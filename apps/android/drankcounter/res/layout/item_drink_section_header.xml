@@ -1,3 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
-<TextView xmlns:android="http://schemas.android.com/apk/res/android"
-    style="@style/DrinkSectionHeader" />
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content">
+    <nl.plaatsoft.android.material.MaxWidthLinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_gravity="center_horizontal">
+        <TextView android:id="@+id/drink_section_label"
+            style="@style/DrinkSectionHeader" />
+    </nl.plaatsoft.android.material.MaxWidthLinearLayout>
+</FrameLayout>
