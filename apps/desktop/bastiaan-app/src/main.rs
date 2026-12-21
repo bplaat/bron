@@ -137,7 +137,10 @@ static SITES: [Link; 14] = [
     link("Strepen Systeem", "https://stam.diekantankys.nl/"),
     link("Neva Processor", "https://neva-processor.bplaat.nl/"),
     link("Coinlist", "https://coinlist.bplaat.nl/"),
-    link("BassieMusic", "https://github.com/bplaat/bassiemusic"),
+    link(
+        "BassieMusic",
+        "https://github.com/bplaat/bron/tree/master/apps/web/bassiemusic",
+    ),
     link("WarQuest", "https://warquest.plaatsoft.nl/"),
     link("Battle of Teripa", "https://teripa.bplaat.nl/"),
     link("PlaatWorld", "https://plaatworld.bplaat.nl/"),
