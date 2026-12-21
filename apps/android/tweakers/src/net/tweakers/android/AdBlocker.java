@@ -25,6 +25,7 @@ public class AdBlocker {
 
     private final Set<String> hostsBlacklist = new HashSet<>();
 
+    // The hosts of https://github.com/anudeepND/blacklist, without subdomains of other listed hosts
     private AdBlocker(Context context) {
         try (var bufferedReader =
                  new BufferedReader(new InputStreamReader(context.getAssets().open("blacklist-adservers.txt")))) {
