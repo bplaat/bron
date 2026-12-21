@@ -368,19 +368,23 @@ Most of these libraries are intended primarily for personal use, but can still b
 
 ## Goals
 
-This project is driven by three main goals:
+I have four main goals with this project:
 
-**1. A self-written minimal crates collection for backend software**
+**1. A collection of simple and minimal libraries**
 
-Rather than pulling in large, general-purpose dependencies, this repo grows a curated set of small, focused libraries that cover exactly what is needed - nothing more. This includes an HTTP/1.1 server, a router, a SQLite and MySQL library, validation, password hashing, UUID generation, and more. Many of these are intentional minimal replacements for well-known crates on [crates.io](https://crates.io), rewritten from scratch to be lean, auditable, and free of transitive dependencies.
+I don't like pulling in a big dependency when I only use a small part of it. So I write my own small [libraries](lib/) that only do what I need, like an HTTP server, a router, a SQLite and MySQL library, image decoders and an audio mixer. Many of them are minimal replacements for popular crates on [crates.io](https://crates.io), with only the parts of the API that I use, so a lot less code and dependencies.
 
-**2. A minimal Electron/Tauri-like desktop platform**
+**2. A simple way to create apps and games for every platform**
 
-[bwebview](lib/ui/bwebview) is a cross-platform native webview library that lets you ship desktop applications using web technologies, without the weight of bundling a full browser engine. It uses the system-native webview on each platform (WebKit on macOS/iOS, WebView2 on Windows, WebKitGTK on Linux, WebView on Android) and exposes a small, clean Rust API. The [desktop apps](apps/desktop) and [games](games/) in this repo, like a SQLite and MySQL viewer, a pixel font editor, a man page browser and a 2048 game, show that this works in practice.
+I want to write an app once and run it on macOS, Windows, Linux, iOS and Android, without shipping a complete browser like Electron does. [bwindow](lib/ui/bwindow) creates the native window. Then I use [bwebview](lib/ui/bwebview) for apps made with web technologies, it uses the webview of the system, or [bcanvas](lib/graphics/bcanvas) and [bwebgpu](lib/graphics/bwebgpu) to draw everything native. Almost all the [desktop apps](apps/desktop) and [games](games/) in this repo are made with these libraries.
 
-**3. Tools and a custom build system for complex multi-language projects**
+**3. Simple build tools for projects with multiple languages**
 
-Building projects that span multiple languages and artifact types (Rust, JavaScript, WASM, native bundles) requires coordination that general-purpose build systems handle poorly. [bob](tools/bob) is a minimal build system inspired by `Cargo`'s simplicity, designed to describe and orchestrate such projects cleanly. [cargo-bundle](tools/cargo-bundle) handles macOS and iOS `.app` bundle, Windows `.msix`, Android `.apk` and web packaging from within the `Cargo` ecosystem. Together with the [xtask](tools/xtask) crate these tools keep the build pipeline typed, cross-platform and easy to follow.
+My projects use a mix of Rust, C, Java, Kotlin and TypeScript, and most build systems make that way too complex. [bob](tools/bob) is my own simple build system, because I like the simplicity of Cargo, and it builds all my [Android apps](apps/android). [cargo-bundle](tools/cargo-bundle) turns Rust projects into macOS, iOS, Windows, Android and web apps, and [xtask](tools/xtask) runs all the other tasks of this repo.
+
+**4. Modern code on old hardware**
+
+Just because it is fun! I made toolchains with a modern LLVM for the [Nintendo DS](tools/nds-toolchain), [Wii](tools/wii-toolchain), [Wii U](tools/wiiu-toolchain) and [Windows XP](tools/winxp-toolchain), and all except the Nintendo DS one can run Rust with the standard library. So you can play [PlaatCraft](games/plaatcraft) on a Wii, [DOOM](games/nds/doom) on a Nintendo DS and open images with [ImageView](apps/desktop/imageview) on Windows XP.
 
 ### Repo organization
 
