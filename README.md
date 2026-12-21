@@ -4,103 +4,78 @@ My personal monorepo for most of my hobby projects
 
 ## Projects
 
-### Apps / Games
-
-Some desktop apps and games written with the [bwindow](lib/ui/bwindow), [bwebview](lib/ui/bwebview), [bcanvas](lib/graphics/bcanvas), and [bwebgpu](lib/graphics/bwebgpu) libraries.
+### Desktop Apps
 
 <table>
 <tr>
-<td width="100" align="center">
-    <a href="./games/game2048">
-        <img src="games/game2048/meta/freedesktop/icons/128x128.png" alt="2048 icon" width="48" height="48"/><br/>
-        2048
-    </a>
-</td>
-<td width="100" align="center">
-    <a href="./apps/desktop/bassielight">
-        <img src="apps/desktop/bassielight/meta/freedesktop/icons/128x128.png" alt="BassieLight icon" width="48" height="48"/><br/>
-        BassieLight
-    </a>
-</td>
-<td width="100" align="center">
-    <a href="./apps/windows/binman">
-        <img src="apps/windows/binman/docs/images/icon.png" alt="Binman icon" width="48" height="48"/><br/>
-        Binman
-    </a>
-</td>
-<td width="100" align="center">
-    <a href="./games/frogger">
-        <img src="games/frogger/meta/freedesktop/icons/128x128.png" alt="Frogger icon" width="48" height="48"/><br/>
-        Frogger
-    </a>
-</td>
-<td width="100" align="center">
-    <a href="./apps/desktop/imageview">
-        <img src="apps/desktop/imageview/meta/freedesktop/icons/128x128.png" alt="ImageView icon" width="48" height="48"/><br/>
-        ImageView
-    </a>
-</td>
-<td width="100" align="center">
-    <a href="./apps/desktop/manexplorer">
-        <img src="apps/desktop/manexplorer/meta/freedesktop/icons/128x128.png" alt="ManExplorer icon" width="48" height="48"/><br/>
-        ManExplorer
-    </a>
-</td>
+<td width="10%" align="center"><a href="apps/desktop/bassielight"><img src="apps/desktop/bassielight/meta/freedesktop/icons/128x128.png" alt="BassieLight icon" width="48" height="48"/></a></td>
+<td width="40%"><a href="apps/desktop/bassielight"><b>BassieLight</b></a><br/>A simple lights controller with GUI</td>
+<td width="10%" align="center"><a href="apps/desktop/bastiaan-app"><img src="apps/desktop/bastiaan-app/docs/images/icon.svg" alt="Bastiaan App icon" width="48" height="48"/></a></td>
+<td width="40%"><a href="apps/desktop/bastiaan-app"><b>Bastiaan App</b></a><br/>My personal website as a native canvas app, which also runs on Windows XP</td>
 </tr>
 <tr>
-<td width="100" align="center">
-    <a href="./apps/desktop/music-dl">
-        <img src="apps/desktop/music-dl/meta/freedesktop/icons/128x128.png" alt="Music Downloader icon" width="48" height="48"/><br/>
-        Music Downloader
-    </a>
-</td>
-<td width="100" align="center">
-    <a href="./apps/desktop/navidrome">
-        <img src="apps/desktop/navidrome/meta/freedesktop/icons/128x128.png" alt="Navidrome icon" width="48" height="48"/><br/>
-        Navidrome
-    </a>
-</td>
-<td width="100" align="center">
-    <a href="./games/plaatcraft">
-        <img src="games/plaatcraft/meta/freedesktop/icons/128x128.png" alt="PlaatCraft icon" width="48" height="48"/><br/>
-        PlaatCraft
-    </a>
-</td>
-<td width="100" align="center">
-    <a href="./apps/desktop/pixelfont">
-        <img src="apps/desktop/pixelfont/meta/freedesktop/icons/128x128.png" alt="Pixel Font Editor icon" width="48" height="48"/><br/>
-        Pixel Font Editor
-    </a>
-</td>
-<td width="100" align="center">
-    <a href="./games/reversi">
-        <img src="games/reversi/meta/freedesktop/icons/128x128.png" alt="Reversi icon" width="48" height="48"/><br/>
-        Reversi
-    </a>
-</td>
-<td width="100" align="center">
-    <a href="./apps/desktop/sequelexplorer">
-        <img src="apps/desktop/sequelexplorer/meta/freedesktop/icons/128x128.png" alt="Sequel Explorer icon" width="48" height="48"/><br/>
-        Sequel Explorer
-    </a>
-</td>
+<td width="10%" align="center"><a href="apps/windows/binman"><img src="apps/windows/binman/docs/images/icon.png" alt="Binman icon" width="48" height="48"/></a></td>
+<td width="40%"><a href="apps/windows/binman"><b>Binman</b></a><br/>A safe and minimal Windows cleanup tool</td>
+<td width="10%" align="center"><a href="apps/desktop/imageview"><img src="apps/desktop/imageview/meta/freedesktop/icons/128x128.png" alt="ImageView icon" width="48" height="48"/></a></td>
+<td width="40%"><a href="apps/desktop/imageview"><b>ImageView</b></a><br/>A native bitmap, QOI, TGA, SVG, and TinyVG image viewer with file manager previews and thumbnails</td>
+</tr>
+<tr>
+<td width="10%" align="center"><a href="apps/desktop/manexplorer"><img src="apps/desktop/manexplorer/meta/freedesktop/icons/128x128.png" alt="ManExplorer icon" width="48" height="48"/></a></td>
+<td width="40%"><a href="apps/desktop/manexplorer"><b>ManExplorer</b></a><br/>A simple man page explorer tool</td>
+<td width="10%" align="center"><a href="apps/desktop/music-dl"><img src="apps/desktop/music-dl/meta/freedesktop/icons/128x128.png" alt="Music Downloader icon" width="48" height="48"/></a></td>
+<td width="40%"><a href="apps/desktop/music-dl"><b>Music Downloader</b></a><br/>A tool that downloads complete albums with the correct metadata</td>
+</tr>
+<tr>
+<td width="10%" align="center"><a href="apps/desktop/navidrome"><img src="apps/desktop/navidrome/meta/freedesktop/icons/128x128.png" alt="Navidrome icon" width="48" height="48"/></a></td>
+<td width="40%"><a href="apps/desktop/navidrome"><b>Navidrome</b></a><br/>A <a href="https://music.bplaat.nl/">music.bplaat.nl</a> webview wrapper</td>
+<td width="10%" align="center"><a href="apps/desktop/pixelfont"><img src="apps/desktop/pixelfont/meta/freedesktop/icons/128x128.png" alt="Pixel Font Editor icon" width="48" height="48"/></a></td>
+<td width="40%"><a href="apps/desktop/pixelfont"><b>Pixel Font Editor</b></a><br/>An 8x8 pixel font editor</td>
+</tr>
+<tr>
+<td width="10%" align="center"><a href="apps/desktop/sequelexplorer"><img src="apps/desktop/sequelexplorer/meta/freedesktop/icons/128x128.png" alt="Sequel Explorer icon" width="48" height="48"/></a></td>
+<td width="40%"><a href="apps/desktop/sequelexplorer"><b>Sequel Explorer</b></a><br/>A read-only SQLite and MySQL database GUI viewer</td>
 </tr>
 </table>
 
-- [2048](games/game2048) An offline desktop 2048 game app
-- [BassieLight](apps/desktop/bassielight) A simple lights controller with GUI
-- [Bastiaan App](apps/desktop/bastiaan-app) My personal website as a native canvas app, which also runs on Windows XP
-- [Binman](apps/windows/binman) A safe and minimal Windows cleanup tool
-- [Frogger](games/frogger) A colorful voxel crossing game with cars, trucks, rivers, and trains
-- [ImageView](apps/desktop/imageview) A native bitmap, QOI, TGA, SVG, and TinyVG image viewer with file manager previews and thumbnails
-- [ManExplorer](apps/desktop/manexplorer) A simple man page explorer tool
-- [Nintendo DS Ports](games/nds) DOOM, Duke Nukem 3D, Quake, Quake II, and Wolfenstein 3D ports
-- [Navidrome](apps/desktop/navidrome) A [music.bplaat.nl](https://music.bplaat.nl/) webview wrapper
-- [Music Downloader](apps/desktop/music-dl) A tool that downloads complete albums with the correct metadata
-- [Pixel Font Editor](apps/desktop/pixelfont) An 8x8 pixel font editor
-- [PlaatCraft](games/plaatcraft) A Minecraft like voxel sandbox, also ported to the [Wii](games/plaatcraft/docs/wii.md) and the [Wii U](games/plaatcraft/docs/wiiu.md)
-- [Reversi](games/reversi) A native canvas board game with a background AI
-- [Sequel Explorer](apps/desktop/sequelexplorer) A read-only SQLite and MySQL database GUI viewer
+### Games
+
+<table>
+<tr>
+<td width="10%" align="center"><a href="games/game2048"><img src="games/game2048/meta/freedesktop/icons/128x128.png" alt="2048 icon" width="48" height="48"/></a></td>
+<td width="40%"><a href="games/game2048"><b>2048</b></a><br/>An offline desktop 2048 game app</td>
+<td width="10%" align="center"><a href="games/frogger"><img src="games/frogger/meta/freedesktop/icons/128x128.png" alt="Frogger icon" width="48" height="48"/></a></td>
+<td width="40%"><a href="games/frogger"><b>Frogger</b></a><br/>A colorful voxel crossing game with cars, trucks, rivers, and trains</td>
+</tr>
+<tr>
+<td width="10%" align="center"><a href="games/plaatcraft"><img src="games/plaatcraft/meta/freedesktop/icons/128x128.png" alt="PlaatCraft icon" width="48" height="48"/></a></td>
+<td width="40%"><a href="games/plaatcraft"><b>PlaatCraft</b></a><br/>A Minecraft like voxel sandbox, also ported to the <a href="games/plaatcraft/docs/wii.md">Wii</a> and the <a href="games/plaatcraft/docs/wiiu.md">Wii U</a></td>
+<td width="10%" align="center"><a href="games/reversi"><img src="games/reversi/meta/freedesktop/icons/128x128.png" alt="Reversi icon" width="48" height="48"/></a></td>
+<td width="40%"><a href="games/reversi"><b>Reversi</b></a><br/>A native canvas board game with a background AI</td>
+</tr>
+</table>
+
+### Nintendo DS Ports
+
+Classic PC games [ported to the Nintendo DS](games/nds), built with the [nds-toolchain](tools/nds-toolchain).
+
+<table>
+<tr>
+<td width="10%" align="center"><a href="games/nds/doom"><img src="games/nds/doom/docs/icon.png" alt="DOOM icon" width="48" height="48"/></a></td>
+<td width="40%"><a href="games/nds/doom"><b>DOOM</b></a><br/>A port of <a href="https://github.com/ozkl/doomgeneric">doomgeneric</a></td>
+<td width="10%" align="center"><a href="games/nds/duke3d"><img src="games/nds/duke3d/docs/icon.png" alt="Duke Nukem 3D icon" width="48" height="48"/></a></td>
+<td width="40%"><a href="games/nds/duke3d"><b>Duke Nukem 3D</b></a><br/>A port of <a href="https://github.com/fabiensanglard/chocolate_duke3D">Chocolate Duke3D</a></td>
+</tr>
+<tr>
+<td width="10%" align="center"><a href="games/nds/quake"><img src="games/nds/quake/docs/icon.png" alt="Quake icon" width="48" height="48"/></a></td>
+<td width="40%"><a href="games/nds/quake"><b>Quake</b></a><br/>A port of <a href="https://github.com/id-Software/Quake">id Software's Quake</a></td>
+<td width="10%" align="center"><a href="games/nds/quake2"><img src="games/nds/quake2/docs/icon.png" alt="Quake II icon" width="48" height="48"/></a></td>
+<td width="40%"><a href="games/nds/quake2"><b>Quake II</b></a><br/>A port of <a href="https://github.com/id-Software/Quake-2">id Software's Quake II</a>, work in progress</td>
+</tr>
+<tr>
+<td width="10%" align="center"><a href="games/nds/wolf3d"><img src="games/nds/wolf3d/docs/icon.png" alt="Wolfenstein 3D icon" width="48" height="48"/></a></td>
+<td width="40%"><a href="games/nds/wolf3d"><b>Wolfenstein 3D</b></a><br/>A port of <a href="https://github.com/KS-Presto/Wolf4SDL">Wolf4SDL</a></td>
+</tr>
+</table>
 
 ### Android Apps
 
@@ -108,92 +83,59 @@ Various Android apps that I created for myself and others, built with [bob](tool
 
 <table>
 <tr>
-<td width="100" align="center">
-    <a href="./apps/android/bassiemusic">
-        <img src="apps/android/bassiemusic/docs/images/icon.svg" alt="BassieMusic icon" width="48" height="48"/><br/>
-        BassieMusic
-    </a>
-</td>
-<td width="100" align="center">
-    <a href="./apps/android/bassietest">
-        <img src="apps/android/bassietest/docs/images/icon.svg" alt="BassieTest icon" width="48" height="48"/><br/>
-        BassieTest
-    </a>
-</td>
-<td width="100" align="center">
-    <a href="./apps/android/bible">
-        <img src="apps/android/bible/docs/images/icon.svg" alt="Bible icon" width="48" height="48"/><br/>
-        Bible
-    </a>
-</td>
-<td width="100" align="center">
-    <a href="./apps/android/coinlist">
-        <img src="apps/android/coinlist/docs/images/icon.svg" alt="CoinList icon" width="48" height="48"/><br/>
-        CoinList
-    </a>
-</td>
-<td width="100" align="center">
-    <a href="./apps/android/drankcounter">
-        <img src="apps/android/drankcounter/docs/images/icon.svg" alt="DrankCounter icon" width="48" height="48"/><br/>
-        DrankCounter
-    </a>
-</td>
+<td width="10%" align="center"><a href="apps/android/bassiemusic"><img src="apps/android/bassiemusic/docs/images/icon.svg" alt="BassieMusic icon" width="48" height="48"/></a></td>
+<td width="40%"><a href="apps/android/bassiemusic"><b>BassieMusic</b></a><br/>A simple Android app to listen to local music!</td>
+<td width="10%" align="center"><a href="apps/android/bassietest"><img src="apps/android/bassietest/docs/images/icon.svg" alt="BassieTest icon" width="48" height="48"/></a></td>
+<td width="40%"><a href="apps/android/bassietest"><b>BassieTest</b></a><br/>An example test app for the bob build tool and a sandbox for some ideas</td>
 </tr>
 <tr>
-<td width="100" align="center">
-    <a href="./apps/android/hackernews">
-        <img src="apps/android/hackernews/docs/images/icon.svg" alt="HackerNews icon" width="48" height="48"/><br/>
-        HackerNews
-    </a>
-</td>
-<td width="100" align="center">
-    <a href="./apps/android/nos">
-        <img src="apps/android/nos/docs/images/icon.svg" alt="NOS icon" width="48" height="48"/><br/>
-        NOS
-    </a>
-</td>
-<td width="100" align="center">
-    <a href="./apps/android/redsquare">
-        <img src="apps/android/redsquare/docs/images/icon.svg" alt="RedSquare icon" width="48" height="48"/><br/>
-        RedSquare
-    </a>
-</td>
-<td width="100" align="center">
-    <a href="./apps/android/rfidviewer">
-        <img src="apps/android/rfidviewer/docs/images/icon.svg" alt="RFID Viewer icon" width="48" height="48"/><br/>
-        RFID Viewer
-    </a>
-</td>
-<td width="100" align="center">
-    <a href="./apps/android/tweakers">
-        <img src="apps/android/tweakers/docs/images/icon.svg" alt="Tweakers icon" width="48" height="48"/><br/>
-        Tweakers
-    </a>
-</td>
+<td width="10%" align="center"><a href="apps/android/bible"><img src="apps/android/bible/docs/images/icon.svg" alt="Bible icon" width="48" height="48"/></a></td>
+<td width="40%"><a href="apps/android/bible"><b>Bible</b></a><br/>An offline Android Bible app containing multiple bible translations</td>
+<td width="10%" align="center"><a href="apps/android/coinlist"><img src="apps/android/coinlist/docs/images/icon.svg" alt="CoinList icon" width="48" height="48"/></a></td>
+<td width="40%"><a href="apps/android/coinlist"><b>CoinList</b></a><br/>A cryptocurrency information app similar to the <a href="https://github.com/bplaat/coinlist">coinlist</a> website</td>
+</tr>
+<tr>
+<td width="10%" align="center"><a href="apps/android/drankcounter"><img src="apps/android/drankcounter/docs/images/icon.svg" alt="DrankCounter icon" width="48" height="48"/></a></td>
+<td width="40%"><a href="apps/android/drankcounter"><b>DrankCounter</b></a><br/>A basic alcohol tracker app with home screen widget</td>
+<td width="10%" align="center"><a href="apps/android/hackernews"><img src="apps/android/hackernews/docs/images/icon.svg" alt="HackerNews icon" width="48" height="48"/></a></td>
+<td width="40%"><a href="apps/android/hackernews"><b>HackerNews</b></a><br/>A simple <a href="https://news.ycombinator.com/">HackerNews</a> webview app because installed PWA's suck sadly</td>
+</tr>
+<tr>
+<td width="10%" align="center"><a href="apps/android/nos"><img src="apps/android/nos/docs/images/icon.svg" alt="NOS icon" width="48" height="48"/></a></td>
+<td width="40%"><a href="apps/android/nos"><b>NOS</b></a><br/>A simple sync-once <a href="https://nos.nl/">NOS</a> feed reader app</td>
+<td width="10%" align="center"><a href="apps/android/redsquare"><img src="apps/android/redsquare/docs/images/icon.svg" alt="RedSquare icon" width="48" height="48"/></a></td>
+<td width="40%"><a href="apps/android/redsquare"><b>RedSquare</b></a><br/>A port of the <a href="https://github.com/plaatsoft/redsquare">RedSquare</a> game to Android</td>
+</tr>
+<tr>
+<td width="10%" align="center"><a href="apps/android/rfidviewer"><img src="apps/android/rfidviewer/docs/images/icon.svg" alt="RFID Viewer icon" width="48" height="48"/></a></td>
+<td width="40%"><a href="apps/android/rfidviewer"><b>RFID Viewer</b></a><br/>A Mifare Classic / RFID card viewer / writer app</td>
+<td width="10%" align="center"><a href="apps/android/tweakers"><img src="apps/android/tweakers/docs/images/icon.svg" alt="Tweakers icon" width="48" height="48"/></a></td>
+<td width="40%"><a href="apps/android/tweakers"><b>Tweakers</b></a><br/>A simple <a href="https://tweakers.net/">Tweakers</a> webview app because installed PWA's suck sadly</td>
 </tr>
 </table>
 
-- [BassieMusic](apps/android/bassiemusic) A simple Android app to listen to local music!
-- [BassieTest](apps/android/bassietest) An example test app for the bob build tool and a sandbox for some ideas
-- [Bible](apps/android/bible) An offline Android Bible app containing multiple bible translations
-- [CoinList](apps/android/coinlist) A cryptocurrency information app similar to the [coinlist](https://github.com/bplaat/coinlist) website
-- [DrankCounter](apps/android/drankcounter) A basic alcohol tracker app with home screen widget
-- [HackerNews](apps/android/hackernews) A simple [HackerNews](https://news.ycombinator.com/) webview app because installed PWA's suck sadly
-- [NOS](apps/android/nos) A simple sync-once [NOS](https://nos.nl/) feed reader app
-- [RedSquare](apps/android/redsquare) A port of the [RedSquare](https://github.com/plaatsoft/redsquare) game to Android
-- [RFID Viewer](apps/android/rfidviewer) A Mifare Classic / RFID card viewer / writer app
-- [Tweakers](apps/android/tweakers) A simple [Tweakers](https://tweakers.net/) webview app because installed PWA's suck sadly
+### Websites
 
-### Tools / Websites
+Various websites, the deployed ones are listed on [bron.bplaat.nl](https://bron.bplaat.nl/).
 
-Various tools and websites. For the deployed sites, go to [bron.bplaat.nl](https://bron.bplaat.nl/).
+<table>
+<tr>
+<td width="10%" align="center"><a href="apps/web/baksteen"><img src="apps/web/baksteen/docs/images/icon.svg" alt="Baksteen icon" width="48" height="48"/></a></td>
+<td width="40%"><a href="apps/web/baksteen"><b>Baksteen</b></a><br/>A brick-laying robot simulator</td>
+<td width="10%" align="center"><a href="apps/web/bastiaan"><img src="apps/desktop/bastiaan-app/docs/images/icon.svg" alt="Bastiaan icon" width="48" height="48"/></a></td>
+<td width="40%"><a href="apps/web/bastiaan"><b>Bastiaan</b></a><br/>My personal website, a Windows XP desktop in the browser with <a href="https://github.com/copy/v86">v86</a> and a LAN relay server</td>
+</tr>
+<tr>
+<td width="10%" align="center"><a href="apps/web/plaatnotes"><img src="apps/web/plaatnotes/docs/images/icon.svg" alt="PlaatNotes icon" width="48" height="48"/></a></td>
+<td width="40%"><a href="apps/web/plaatnotes"><b>PlaatNotes</b></a><br/>A self-hosted note-taking web app with rich Markdown support</td>
+</tr>
+</table>
 
-- [bastiaan](apps/web/bastiaan) My personal website, a Windows XP desktop in the browser with [v86](https://github.com/copy/v86) and a LAN relay server
-- [baksteen](apps/web/baksteen/) A brick-laying robot simulator
+### Tools
+
 - [bob](tools/bob) A simple build system for my projects, because I like the simplicity of Cargo
 - [ccontinue](tools/ccontinue) A transpiler that translates an OOP extension for the C programming language back to C
 - [cargo-bundle](tools/cargo-bundle) A simple Cargo plugin that builds macOS and iOS app bundles, Windows MSIX packages, Android APKs and static websites
-- [plaatnotes](apps/web/plaatnotes) A self-hosted note-taking web app with rich Markdown support
 - [nds-toolchain](tools/nds-toolchain/) An LLVM-based Nintendo DS toolchain with picolibc and a test ROM
 - [wii-toolchain](tools/wii-toolchain/) An LLVM-based Wii toolchain with Rust `std`, picolibc, libogc, the [gxtexconv](tools/wii-toolchain/crates/gxtexconv) texture converter, and Dolphin emulator tests
 - [wiiu-toolchain](tools/wiiu-toolchain/) An LLVM-based Wii U toolchain with Rust `std`, picolibc, wut, libwhb, decaf-emu's shader assembler, and the [gtxconv](tools/wiiu-toolchain/crates/gtxconv) texture converter
@@ -444,7 +386,7 @@ Building projects that span multiple languages and artifact types (Rust, JavaScr
 
 This repo is a monorepo. Projects are grouped by what they are, not by the language they are written in:
 
-- [apps](apps/) - applications, grouped by platform: `desktop` for cross-platform apps, plus `macos`, `windows` and `web`
+- [apps](apps/) - applications, grouped by platform: `desktop` for cross-platform apps, plus `android`, `windows` and `web`
 - [examples](examples/) - standalone examples, grouped by platform
 - [games](games/) - games and their engines
 - [lib](lib/) - libraries, grouped by topic like `ui`, `graphics`, `audio`, `net`, `data` and `crypto`
