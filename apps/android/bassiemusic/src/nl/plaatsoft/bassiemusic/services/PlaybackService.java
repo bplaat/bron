@@ -19,12 +19,14 @@ import androidx.media3.common.PlaybackException;
 import androidx.media3.common.Player;
 import androidx.media3.common.util.Util;
 import androidx.media3.datasource.ContentDataSource;
+import androidx.media3.datasource.DataSourceBitmapLoader;
 import androidx.media3.exoplayer.ExoPlayer;
 import androidx.media3.exoplayer.Renderer;
 import androidx.media3.exoplayer.audio.MediaCodecAudioRenderer;
 import androidx.media3.exoplayer.mediacodec.MediaCodecSelector;
 import androidx.media3.exoplayer.source.ProgressiveMediaSource;
 import androidx.media3.extractor.DefaultExtractorsFactory;
+import androidx.media3.session.CacheBitmapLoader;
 import androidx.media3.session.CommandButton;
 import androidx.media3.session.DefaultMediaNotificationProvider;
 import androidx.media3.session.MediaSession;
@@ -83,6 +85,11 @@ public class PlaybackService extends MediaSessionService {
         session =
             new MediaSession.Builder(this, player)
                 .setCallback(new SessionCallback())
+                // Decode large covers directly at a size that fits, instead of scaling them down afterwards
+                .setBitmapLoader(new CacheBitmapLoader(new DataSourceBitmapLoader.Builder(this)
+                        .setMaximumOutputDimension(MediaSession.getBitmapDimensionLimit(this))
+                        .setMakeShared(true)
+                        .build()))
                 .setSessionActivity(PendingIntent.getActivity(this, 0,
                     Objects.requireNonNull(getPackageManager().getLaunchIntentForPackage(getPackageName())),
                     PendingIntent.FLAG_IMMUTABLE))
