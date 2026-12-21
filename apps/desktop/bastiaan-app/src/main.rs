@@ -167,7 +167,7 @@ static APPS: [&[Link]; 2] = [
         ),
         icon_link(
             "Bible",
-            "https://github.com/bplaat/android-apps/tree/master/bin/bible",
+            "https://github.com/bplaat/bron/tree/master/apps/android/bible",
             "bible",
             0.0,
         ),
@@ -175,7 +175,7 @@ static APPS: [&[Link]; 2] = [
     &[
         icon_link(
             "CoinList",
-            "https://github.com/bplaat/android-apps/tree/master/bin/coinlist",
+            "https://github.com/bplaat/bron/tree/master/apps/android/coinlist",
             "coinlist",
             0.0,
         ),
