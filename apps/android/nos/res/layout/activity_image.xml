@@ -5,7 +5,7 @@
         android:id="@+id/image_image"
         style="@style/Fill" />
 
-    <LinearLayout style="@style/ActionBarTransparent">
+    <LinearLayout style="@style/ActionBar">
         <ImageButton android:id="@+id/image_back_button"
             android:src="@drawable/ic_arrow_left"
             style="@style/ActionBarIconButton" />

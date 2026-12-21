@@ -18,8 +18,11 @@ import org.jspecify.annotations.Nullable;
 public class AspectRatioImageView extends ImageView {
     private float aspectRatio = 1.0f;
 
+    @SuppressWarnings("this-escape")
     public AspectRatioImageView(Context context, @Nullable AttributeSet attrs) {
         super(context, attrs);
+        // Clip the image to the rounded corners of the background
+        setClipToOutline(true);
         if (attrs != null) {
             TypedArray a = context.obtainStyledAttributes(attrs, R.styleable.AspectRatioImageView);
             aspectRatio = a.getFloat(R.styleable.AspectRatioImageView_aspectRatio, 1.0f);

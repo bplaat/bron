@@ -77,7 +77,7 @@ public class ArticleActivity extends BaseActivity {
         titleSpannable.setSpan(
             new StyleSpan(Typeface.BOLD), 0, titleSpannable.length() - 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         titleSpannable.setSpan(
-            new RelativeSizeSpan(1.25f), 0, titleSpannable.length() - 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            new RelativeSizeSpan(1.75f), 0, titleSpannable.length() - 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         spannable.append(titleSpannable);
 
         var newlineSpannable = new SpannableStringBuilder("\n");
@@ -105,7 +105,7 @@ public class ArticleActivity extends BaseActivity {
                 if (element.tag().equals("h2")) {
                     var length = spannablePart.length() - (!isLast ? 1 : 0);
                     spannablePart.setSpan(new StyleSpan(Typeface.BOLD), 0, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-                    spannablePart.setSpan(new RelativeSizeSpan(1.11f), 0, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                    spannablePart.setSpan(new RelativeSizeSpan(1.25f), 0, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
                 }
                 spannable.append(spannablePart);
 

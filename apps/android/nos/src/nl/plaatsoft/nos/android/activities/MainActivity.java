@@ -21,7 +21,6 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.util.Log;
-import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.MenuItem;
 import android.widget.Button;
@@ -179,16 +178,8 @@ public class MainActivity extends BaseActivity implements PopupMenu.OnMenuItemCl
         if (!withAnimation)
             viewFlipper.setInAnimation(inAnim);
 
-        for (var i = 0; i < tabs.size(); i++) {
-            var button = tabs.get(i).button;
-            if (i == index) {
-                button.animate().alpha(1f).setDuration(150);
-            } else {
-                var buttonInactiveAlphaValue = new TypedValue();
-                getResources().getValue(R.dimen.bottom_bar_button_inactive_alpha, buttonInactiveAlphaValue, true);
-                button.animate().alpha(buttonInactiveAlphaValue.getFloat()).setDuration(150);
-            }
-        }
+        for (var i = 0; i < tabs.size(); i++)
+            tabs.get(i).button.setSelected(i == index);
 
         updateBackListener();
     }
