@@ -110,7 +110,7 @@ public class FetchCoverTask {
     public FetchCoverTask fetch() {
         var imageCoverTask = FetchImageTask.with(context)
                                  .load(music.getCoverUri().toString())
-                                 .loadingColor(context.getColor(R.color.loading_background_color));
+                                 .loadingColor(context.getColor(R.color.loading_color));
         if (isFadedIn)
             imageCoverTask.fadeIn();
         imageCoverTask.into(imageView)
@@ -141,7 +141,7 @@ public class FetchCoverTask {
                                             var fetchImageTask =
                                                 FetchImageTask.with(context)
                                                     .load(albumJson.getString("cover_medium"))
-                                                    .loadingColor(context.getColor(R.color.loading_background_color));
+                                                    .loadingColor(context.getColor(R.color.loading_color));
                                             if (isFadedIn)
                                                 fetchImageTask.fadeIn();
                                             if (!isLoadedFomCache)

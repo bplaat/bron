@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    style="@style/Root">
+    style="@style/Fill">
     <!-- Music page -->
     <LinearLayout android:id="@+id/main_music_page"
-        style="@style/Root">
+        style="@style/Fill">
         <LinearLayout style="@style/ActionBar">
             <TextView android:text="@string/app_name"
                 style="@style/ActionBarTitle" />
@@ -32,7 +32,7 @@
     <!-- Empty page -->
     <LinearLayout android:id="@+id/main_empty_page"
         android:visibility="gone"
-        style="@style/Root">
+        style="@style/Fill">
         <LinearLayout style="@style/ActionBar">
             <TextView android:text="@string/app_name"
                 style="@style/ActionBarTitle" />
@@ -47,7 +47,7 @@
         </LinearLayout>
 
         <ScrollView android:id="@+id/main_empty_scroll"
-            style="@style/Scroll">
+            style="@style/Fill">
             <LinearLayout style="@style/Hero">
                 <ImageView android:src="@drawable/ic_playlist_music_hero"
                     style="@style/HeroIcon" />
@@ -68,7 +68,7 @@
     <!-- Access page -->
     <LinearLayout android:id="@+id/main_access_page"
         android:visibility="gone"
-        style="@style/Root">
+        style="@style/Fill">
         <LinearLayout style="@style/ActionBar">
             <TextView android:text="@string/app_name"
                 style="@style/ActionBarTitle" />
@@ -83,7 +83,7 @@
         </LinearLayout>
 
         <ScrollView android:id="@+id/main_access_scroll"
-            style="@style/Scroll">
+            style="@style/Fill">
             <LinearLayout style="@style/Hero">
                 <ImageView android:src="@drawable/ic_folder_hero"
                     style="@style/HeroIcon" />

@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    style="@style/Root">
+    style="@style/Fill">
     <LinearLayout style="@style/ActionBar">
         <ImageButton android:id="@+id/settings_back_button"
             android:src="@drawable/ic_arrow_left"
@@ -11,7 +11,7 @@
     </LinearLayout>
 
     <ScrollView android:id="@+id/settings_scroll"
-        style="@style/ScrollContainer">
+        style="@style/Flex">
         <LinearLayout style="@style/List">
             <TextView android:text="@string/settings_behaviour_label"
                 style="@style/ListItemSubtitle" />

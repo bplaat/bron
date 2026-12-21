@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    style="@style/Root">
+    style="@style/Fill">
     <LinearLayout style="@style/ActionBar">
         <ImageButton android:id="@+id/search_back_button"
             android:src="@drawable/ic_arrow_left"
@@ -19,10 +19,10 @@
             style="@style/ActionBarIconButton" />
     </LinearLayout>
 
-    <FrameLayout style="@style/Container">
+    <FrameLayout style="@style/Flex">
         <!-- Start page -->
         <ScrollView android:id="@+id/search_start_page"
-            style="@style/Scroll">
+            style="@style/Fill">
             <LinearLayout style="@style/Hero">
                 <ImageView android:src="@drawable/ic_magnify_hero"
                     style="@style/HeroIcon" />
@@ -43,7 +43,7 @@
         <!-- Empty Page -->
         <ScrollView android:id="@+id/search_empty_page"
             android:visibility="gone"
-            style="@style/Scroll">
+            style="@style/Fill">
             <LinearLayout style="@style/Hero">
                 <ImageView android:src="@drawable/ic_playlist_music_hero"
                     style="@style/HeroIcon" />
