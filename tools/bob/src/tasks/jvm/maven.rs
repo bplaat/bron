@@ -175,48 +175,76 @@ fn remove_blocks(xml: &str, names: &[&str]) -> String {
     xml
 }
 
-/// Parses the packaging and the compile and runtime dependencies of a POM
-fn parse_pom(xml: &str, coordinate: &Coordinate) -> Result<Pom, String> {
+fn clean_pom(xml: &str) -> String {
     let xml = regex!(r"(?s)<!--.*?-->").replace_all(xml, "");
-    let xml = remove_blocks(&xml, &["profiles", "build", "reporting", "exclusions"]);
+    remove_blocks(&xml, &["profiles", "build", "reporting", "exclusions"])
+}
+
+/// The properties and managed versions of a POM, which it inherits from its parent
+#[derive(Default)]
+struct Inherited {
+    properties: HashMap<String, String>,
+    managed: HashMap<String, String>,
+}
+
+fn parse_parent(xml: &str) -> Option<Coordinate> {
+    let parent = tag(xml, "parent")?;
+    Some(Coordinate {
+        group: tag(parent, "groupId")?.to_owned(),
+        artifact: tag(parent, "artifactId")?.to_owned(),
+        version: tag(parent, "version")?.to_owned(),
+    })
+}
+
+/// Adds the properties and managed versions of a POM to those of its parent
+fn inherit(xml: &str, coordinate: &Coordinate, parent: Inherited) -> Inherited {
+    let Inherited {
+        mut properties,
+        mut managed,
+    } = parent;
 
     // The managed versions, for dependencies without a version
-    let managed = tag(&xml, "dependencyManagement")
-        .map(|block| {
-            regex!(r"(?s)<dependency>(.*?)</dependency>")
-                .captures_iter(block)
-                .filter_map(|captures| {
-                    let dependency = &captures[1];
-                    Some((
-                        format!(
-                            "{}:{}",
-                            tag(dependency, "groupId")?,
-                            tag(dependency, "artifactId")?
-                        ),
-                        tag(dependency, "version")?.to_owned(),
-                    ))
-                })
-                .collect::<HashMap<_, _>>()
-        })
-        .unwrap_or_default();
-    let xml = remove_blocks(&xml, &["dependencyManagement"]);
+    if let Some(block) = tag(xml, "dependencyManagement") {
+        for captures in regex!(r"(?s)<dependency>(.*?)</dependency>").captures_iter(block) {
+            let dependency = &captures[1];
+            if let (Some(group), Some(artifact), Some(version)) = (
+                tag(dependency, "groupId"),
+                tag(dependency, "artifactId"),
+                tag(dependency, "version"),
+            ) {
+                managed.insert(format!("{group}:{artifact}"), version.to_owned());
+            }
+        }
+    }
+    let xml = remove_blocks(xml, &["dependencyManagement"]);
 
     // Properties for the versions of the dependencies
-    let mut properties = HashMap::from([
+    properties.extend([
         ("project.version".to_owned(), coordinate.version.clone()),
         ("version".to_owned(), coordinate.version.clone()),
         ("project.groupId".to_owned(), coordinate.group.clone()),
     ]);
-    if let Some(parent) = tag(&xml, "parent")
-        && let Some(version) = tag(parent, "version")
-    {
-        properties.insert("project.parent.version".to_owned(), version.to_owned());
+    if let Some(parent) = parse_parent(&xml) {
+        properties.insert("project.parent.version".to_owned(), parent.version);
     }
     if let Some(block) = tag(&xml, "properties") {
         for captures in regex!(r"<([\w.\-]+)>([^<]*)</[\w.\-]+>").captures_iter(block) {
             properties.insert(captures[1].to_owned(), captures[2].trim().to_owned());
         }
     }
+    Inherited {
+        properties,
+        managed,
+    }
+}
+
+/// Parses the packaging and the compile and runtime dependencies of a POM
+fn parse_pom(xml: &str, coordinate: &Coordinate, parent: Inherited) -> Result<Pom, String> {
+    let Inherited {
+        properties,
+        managed,
+    } = inherit(xml, coordinate, parent);
+    let xml = remove_blocks(xml, &["dependencyManagement"]);
     let substitute = |value: &str| -> Result<String, String> {
         let value = regex!(r"\$\{([^}]+)\}")
             .replace_all(value, |captures: &regex::Captures<'_>| {
@@ -279,6 +307,22 @@ fn parse_pom(xml: &str, coordinate: &Coordinate) -> Result<Pom, String> {
     })
 }
 
+/// Reads the POM of an artifact from the cache, without the parts that aren't used
+fn read_pom(coordinate: &Coordinate) -> String {
+    let path = coordinate.download("pom", |_| Ok(()));
+    clean_pom(&fs::read_to_string(&path).unwrap_or_else(|error| {
+        eprintln!("Can't read {path}: {error}");
+        exit(1);
+    }))
+}
+
+fn read_parents(xml: &str) -> Inherited {
+    parse_parent(xml).map_or_else(Inherited::default, |parent| {
+        let xml = read_pom(&parent);
+        inherit(&xml, &parent, read_parents(&xml))
+    })
+}
+
 // A version range like `[1.0.0]` or `[1.0,2.0)` resolves to its lower bound
 fn version_from_range(version: &str) -> String {
     version
@@ -338,15 +382,12 @@ pub(crate) fn resolve(roots: &[Coordinate]) -> Vec<Artifact> {
                 version: selected[&key].clone(),
             };
             if !poms.contains_key(&coordinate) {
-                let path = coordinate.download("pom", |_| Ok(()));
-                let xml = fs::read_to_string(&path).unwrap_or_else(|error| {
-                    eprintln!("Can't read {path}: {error}");
-                    exit(1);
-                });
-                let pom = parse_pom(&xml, &coordinate).unwrap_or_else(|error| {
-                    eprintln!("Can't parse the POM of {coordinate}: {error}");
-                    exit(1);
-                });
+                let xml = read_pom(&coordinate);
+                let pom =
+                    parse_pom(&xml, &coordinate, read_parents(&xml)).unwrap_or_else(|error| {
+                        eprintln!("Can't parse the POM of {coordinate}: {error}");
+                        exit(1);
+                    });
                 poms.insert(coordinate.clone(), pom);
             }
             let pom = &poms[&coordinate];
@@ -511,7 +552,12 @@ mod tests {
                 <dependency><groupId>a</groupId><artifactId>managed</artifactId></dependency>
               </dependencies>
             </project>"#;
-        let pom = parse_pom(xml, &coordinate("androidx.core:core:1.17.0")).unwrap();
+        let pom = parse_pom(
+            &clean_pom(xml),
+            &coordinate("androidx.core:core:1.17.0"),
+            Inherited::default(),
+        )
+        .unwrap();
         assert_eq!(pom.packaging, Packaging::Aar);
         assert_eq!(
             pom.dependencies,
@@ -525,10 +571,28 @@ mod tests {
     }
 
     #[test]
+    fn inherits_properties_and_managed_versions_from_the_parent() {
+        let parent = "<project><properties><b.version>1</b.version><c.version>1</c.version></properties>\
+            <dependencyManagement><dependencies><dependency><groupId>a</groupId>\
+            <artifactId>b</artifactId><version>${b.version}</version></dependency></dependencies>\
+            </dependencyManagement></project>";
+        let xml = "<project><parent><groupId>x</groupId><artifactId>parent</artifactId>\
+            <version>2</version></parent><properties><c.version>3</c.version></properties>\
+            <dependencies><dependency><groupId>a</groupId><artifactId>b</artifactId></dependency>\
+            <dependency><groupId>a</groupId><artifactId>c</artifactId><version>${c.version}</version>\
+            </dependency></dependencies></project>";
+        let parent_coordinate = parse_parent(xml).unwrap();
+        assert_eq!(parent_coordinate, coordinate("x:parent:2"));
+        let inherited = inherit(parent, &parent_coordinate, Inherited::default());
+        let pom = parse_pom(xml, &coordinate("x:y:2"), inherited).unwrap();
+        assert_eq!(pom.dependencies, [coordinate("a:b:1"), coordinate("a:c:3")]);
+    }
+
+    #[test]
     fn rejects_unresolved_properties_and_invalid_coordinates() {
         let xml = "<project><dependencies><dependency><groupId>a</groupId>\
             <artifactId>b</artifactId><version>${missing}</version></dependency></dependencies></project>";
-        assert!(parse_pom(xml, &coordinate("x:y:1")).is_err());
+        assert!(parse_pom(xml, &coordinate("x:y:1"), Inherited::default()).is_err());
         assert!(Coordinate::parse("group:artifact").is_err());
     }
 
