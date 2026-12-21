@@ -9,6 +9,7 @@ package nl.plaatsoft.nos.android;
 import java.io.ByteArrayInputStream;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 
 import android.util.Xml;
 
@@ -48,7 +49,8 @@ public class RssParser {
                                     }
                                 }
                             }
-                            case "enclosure" -> imageUrl = parser.getAttributeValue(null, "url");
+                            case "enclosure" ->
+                                imageUrl = Objects.requireNonNullElse(parser.getAttributeValue(null, "url"), "");
                         }
                     }
                 }

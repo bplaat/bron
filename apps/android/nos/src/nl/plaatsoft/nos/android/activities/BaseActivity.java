@@ -24,7 +24,7 @@ import nl.plaatsoft.nos.android.Settings;
 import org.jspecify.annotations.Nullable;
 
 public abstract class BaseActivity extends ComponentActivity {
-    protected @SuppressWarnings("null") Settings settings;
+    protected @SuppressWarnings({"null", "NullAway.Init"}) Settings settings;
 
     protected boolean forceDarkMode() {
         return false;

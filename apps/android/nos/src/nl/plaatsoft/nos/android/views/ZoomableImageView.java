@@ -8,10 +8,13 @@ package nl.plaatsoft.nos.android.views;
 import android.content.Context;
 import android.graphics.Matrix;
 import android.graphics.PointF;
+import android.graphics.drawable.Drawable;
 import android.util.AttributeSet;
 import android.view.MotionEvent;
 import android.view.ScaleGestureDetector;
 import android.widget.ImageView;
+
+import org.jspecify.annotations.Nullable;
 
 public class ZoomableImageView extends ImageView {
     private final Matrix matrix = new Matrix();
@@ -35,7 +38,7 @@ public class ZoomableImageView extends ImageView {
     private int viewWidth, viewHeight;
 
     @SuppressWarnings("this-escape")
-    public ZoomableImageView(Context context, AttributeSet attrs) {
+    public ZoomableImageView(Context context, @Nullable AttributeSet attrs) {
         super(context, attrs);
         setScaleType(ScaleType.MATRIX);
         scaleDetector = new ScaleGestureDetector(context, new ScaleListener());
@@ -56,7 +59,7 @@ public class ZoomableImageView extends ImageView {
     }
 
     @Override
-    public void setImageDrawable(android.graphics.drawable.Drawable drawable) {
+    public void setImageDrawable(@Nullable Drawable drawable) {
         super.setImageDrawable(drawable);
         resetImage();
     }
@@ -99,30 +102,24 @@ public class ZoomableImageView extends ImageView {
         var y = event.getY();
 
         switch (event.getAction() & MotionEvent.ACTION_MASK) {
-            case MotionEvent.ACTION_DOWN:
+            case MotionEvent.ACTION_DOWN -> {
                 savedMatrix.set(matrix);
                 lastTouch.set(x, y);
                 mode = DRAG;
-                break;
-
-            case MotionEvent.ACTION_POINTER_DOWN:
+            }
+            case MotionEvent.ACTION_POINTER_DOWN -> {
                 savedMatrix.set(matrix);
                 lastTouch.set(x, y);
                 mode = ZOOM;
-                break;
-
-            case MotionEvent.ACTION_MOVE:
+            }
+            case MotionEvent.ACTION_MOVE -> {
                 if (mode == DRAG) {
                     matrix.set(savedMatrix);
                     matrix.postTranslate(x - lastTouch.x, y - lastTouch.y);
                     clampTranslation();
                 }
-                break;
-
-            case MotionEvent.ACTION_UP:
-            case MotionEvent.ACTION_POINTER_UP:
-                mode = NONE;
-                break;
+            }
+            case MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP -> mode = NONE;
         }
 
         setImageMatrix(matrix);

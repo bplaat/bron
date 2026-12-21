@@ -6,6 +6,8 @@
 
 package nl.plaatsoft.nos.android.activities;
 
+import java.util.Objects;
+
 import android.content.Intent;
 import android.graphics.Typeface;
 import android.os.Bundle;
@@ -29,8 +31,11 @@ import nl.plaatsoft.nos.android.R;
 import nl.plaatsoft.nos.android.models.Article;
 import nl.plaatsoft.nos.android.views.AspectRatioImageView;
 
+import org.jspecify.annotations.Nullable;
+
 public class ArticleActivity extends BaseActivity {
-    public void onCreate(Bundle savedInstanceState) {
+    @Override
+    public void onCreate(@Nullable Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_article);
 
@@ -39,7 +44,7 @@ public class ArticleActivity extends BaseActivity {
             scroll.post(() -> scroll.scrollTo(0, 0));
         useWindowInsets(scroll);
 
-        var article = IntentCompat.getSerializableExtra(getIntent(), "article", Article.class);
+        var article = Objects.requireNonNull(IntentCompat.getSerializableExtra(getIntent(), "article", Article.class));
 
         findViewById(R.id.article_back_button).setOnClickListener(view -> { finish(); });
 
@@ -79,8 +84,8 @@ public class ArticleActivity extends BaseActivity {
         newlineSpannable.setSpan(new RelativeSizeSpan(0.5f), 0, 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         spannable.append(newlineSpannable);
 
-        var dateSpannable =
-            new SpannableStringBuilder(getString(R.string.article_date_label, article.date().split(" \\+")[0]) + "\n");
+        var dateSpannable = new SpannableStringBuilder(
+            getString(R.string.article_date_label, article.date().split(" \\+", 2)[0]) + "\n");
         dateSpannable.setSpan(
             new StyleSpan(Typeface.ITALIC), 0, dateSpannable.length() - 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         dateSpannable.setSpan(new ForegroundColorSpan(getColor(R.color.secondary_text_color)), 0,

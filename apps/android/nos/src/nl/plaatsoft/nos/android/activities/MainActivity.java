@@ -9,6 +9,7 @@ package nl.plaatsoft.nos.android.activities;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Objects;
 
 import android.app.AlertDialog;
 import android.content.DialogInterface;
@@ -19,6 +20,7 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.util.Log;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.MenuItem;
@@ -43,6 +45,7 @@ import nl.plaatsoft.nos.android.views.ArticlesAdapter;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
+import org.jspecify.annotations.Nullable;
 
 public class MainActivity extends BaseActivity implements PopupMenu.OnMenuItemClickListener {
     private final ActivityResultLauncher<Intent> settingsLauncher =
@@ -58,7 +61,8 @@ public class MainActivity extends BaseActivity implements PopupMenu.OnMenuItemCl
     private ViewFlipper viewFlipper;
     private ArrayList<Tab> tabs;
 
-    public void onCreate(Bundle savedInstanceState) {
+    @Override
+    public void onCreate(@Nullable Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_main);
         useWindowInsets(findViewById(R.id.main_bottom_bar));
@@ -69,7 +73,7 @@ public class MainActivity extends BaseActivity implements PopupMenu.OnMenuItemCl
 
         findViewById(R.id.main_refresh_button).setOnClickListener(view -> {
             for (var tab : tabs) {
-                var articlesAdapter = (ArticlesAdapter)tab.articlesList.getAdapter();
+                var articlesAdapter = (ArticlesAdapter)Objects.requireNonNull(tab.articlesList.getAdapter());
                 fetchNewsData(tab.url, false, articlesAdapter);
             }
         });
@@ -198,7 +202,7 @@ public class MainActivity extends BaseActivity implements PopupMenu.OnMenuItemCl
                 try {
                     articlesAdapter.setArticles(RssParser.parse(data));
                 } catch (Exception exception) {
-                    exception.printStackTrace();
+                    Log.e(getPackageName(), "Can't parse articles", exception);
                 }
             })
             .fetch();

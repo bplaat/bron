@@ -13,10 +13,12 @@ import android.widget.ImageView;
 
 import nl.plaatsoft.nos.android.R;
 
+import org.jspecify.annotations.Nullable;
+
 public class AspectRatioImageView extends ImageView {
     private float aspectRatio = 1.0f;
 
-    public AspectRatioImageView(Context context, AttributeSet attrs) {
+    public AspectRatioImageView(Context context, @Nullable AttributeSet attrs) {
         super(context, attrs);
         if (attrs != null) {
             TypedArray a = context.obtainStyledAttributes(attrs, R.styleable.AspectRatioImageView);
