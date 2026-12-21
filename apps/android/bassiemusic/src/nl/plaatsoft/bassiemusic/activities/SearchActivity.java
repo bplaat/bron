@@ -23,6 +23,7 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 import androidx.recyclerview.widget.RecyclerView;
 
+import nl.plaatsoft.android.material.EdgeToEdgeUtils;
 import nl.plaatsoft.bassiemusic.R;
 import nl.plaatsoft.bassiemusic.components.MusicAdapter;
 import nl.plaatsoft.bassiemusic.models.Music;
@@ -42,7 +43,7 @@ public class SearchActivity extends BaseActivity {
         var startPage = (ScrollView)findViewById(R.id.search_start_page);
         var searchList = (RecyclerView)findViewById(R.id.search_music_page);
         var emptyPage = (ScrollView)findViewById(R.id.search_empty_page);
-        useWindowInsets(startPage, searchList, emptyPage);
+        EdgeToEdgeUtils.applyWindowInsets(getWindow(), startPage, searchList, emptyPage);
 
         var searchAdapter = new MusicAdapter(musicItem -> {
             setResult(Activity.RESULT_OK, getIntent().putExtra("id", musicItem.getId()));

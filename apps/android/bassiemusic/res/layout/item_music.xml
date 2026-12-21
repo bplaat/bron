@@ -19,5 +19,5 @@
         style="@style/MusicItemInfoAlbum" />
 
     <TextView android:id="@+id/music_duration"
-        style="@style/ListItemButtonMeta" />
+        style="@style/Widget.Material3.ListItem.TrailingText" />
 </LinearLayout>

@@ -4,25 +4,26 @@
     <!-- Music page -->
     <LinearLayout android:id="@+id/main_music_page"
         style="@style/Fill">
-        <LinearLayout style="@style/ActionBar">
+        <nl.plaatsoft.android.material.AppBarLayout
+            style="@style/Widget.Material3.AppBarLayout">
             <TextView android:text="@string/app_name"
-                style="@style/ActionBarTitle" />
+                style="@style/Widget.Material3.Toolbar.Title" />
 
             <ImageButton android:id="@+id/main_music_shuffle_button"
                 android:src="@drawable/ic_shuffle"
                 android:contentDescription="@string/main_shuffle_button"
-                style="@style/ActionBarIconButton" />
+                style="@style/Widget.Material3.Button.IconButton" />
 
             <ImageButton android:id="@+id/main_music_search_button"
                 android:src="@drawable/ic_magnify"
                 android:contentDescription="@string/search_input_hint"
-                style="@style/ActionBarIconButton" />
+                style="@style/Widget.Material3.Button.IconButton" />
 
             <ImageButton android:id="@+id/main_music_options_menu_button"
                 android:src="@drawable/ic_dots_vertical"
                 android:contentDescription="@string/app_bar_options_button"
-                style="@style/ActionBarIconButton" />
-        </LinearLayout>
+                style="@style/Widget.Material3.Button.IconButton" />
+        </nl.plaatsoft.android.material.AppBarLayout>
 
         <androidx.recyclerview.widget.RecyclerView android:id="@+id/main_music_list"
             style="@style/MusicListContainer" />
@@ -36,36 +37,37 @@
     <LinearLayout android:id="@+id/main_empty_page"
         android:visibility="gone"
         style="@style/Fill">
-        <LinearLayout style="@style/ActionBar">
+        <nl.plaatsoft.android.material.AppBarLayout
+            style="@style/Widget.Material3.AppBarLayout">
             <TextView android:text="@string/app_name"
-                style="@style/ActionBarTitle" />
+                style="@style/Widget.Material3.Toolbar.Title" />
 
             <ImageButton android:id="@+id/main_empty_refresh_button"
                 android:src="@drawable/ic_refresh"
                 android:contentDescription="@string/main_empty_hero_button"
-                style="@style/ActionBarIconButton" />
+                style="@style/Widget.Material3.Button.IconButton" />
 
             <ImageButton android:id="@+id/main_empty_options_menu_button"
                 android:src="@drawable/ic_dots_vertical"
                 android:contentDescription="@string/app_bar_options_button"
-                style="@style/ActionBarIconButton" />
-        </LinearLayout>
+                style="@style/Widget.Material3.Button.IconButton" />
+        </nl.plaatsoft.android.material.AppBarLayout>
 
         <ScrollView android:id="@+id/main_empty_scroll"
             style="@style/Fill">
-            <LinearLayout style="@style/Hero">
+            <LinearLayout style="@style/Widget.Material3.EmptyState">
                 <ImageView android:src="@drawable/ic_playlist_music_hero"
-                    style="@style/HeroIcon" />
+                    style="@style/Widget.Material3.EmptyState.Icon" />
 
                 <TextView android:text="@string/main_empty_title_label"
-                    style="@style/HeroTitle" />
+                    style="@style/Widget.Material3.EmptyState.Title" />
 
                 <TextView android:text="@string/main_empty_description_label"
-                    style="@style/HeroDescription" />
+                    style="@style/Widget.Material3.EmptyState.Description" />
 
                 <Button android:id="@+id/main_empty_hero_button"
                     android:text="@string/main_empty_hero_button"
-                    style="@style/HeroButton" />
+                    style="@style/Widget.Material3.EmptyState.Button" />
             </LinearLayout>
         </ScrollView>
     </LinearLayout>
@@ -74,36 +76,37 @@
     <LinearLayout android:id="@+id/main_access_page"
         android:visibility="gone"
         style="@style/Fill">
-        <LinearLayout style="@style/ActionBar">
+        <nl.plaatsoft.android.material.AppBarLayout
+            style="@style/Widget.Material3.AppBarLayout">
             <TextView android:text="@string/app_name"
-                style="@style/ActionBarTitle" />
+                style="@style/Widget.Material3.Toolbar.Title" />
 
             <ImageButton android:id="@+id/main_access_refresh_button"
                 android:src="@drawable/ic_refresh"
                 android:contentDescription="@string/main_access_hero_button"
-                style="@style/ActionBarIconButton" />
+                style="@style/Widget.Material3.Button.IconButton" />
 
             <ImageButton android:id="@+id/main_access_options_menu_button"
                 android:src="@drawable/ic_dots_vertical"
                 android:contentDescription="@string/app_bar_options_button"
-                style="@style/ActionBarIconButton" />
-        </LinearLayout>
+                style="@style/Widget.Material3.Button.IconButton" />
+        </nl.plaatsoft.android.material.AppBarLayout>
 
         <ScrollView android:id="@+id/main_access_scroll"
             style="@style/Fill">
-            <LinearLayout style="@style/Hero">
+            <LinearLayout style="@style/Widget.Material3.EmptyState">
                 <ImageView android:src="@drawable/ic_folder_hero"
-                    style="@style/HeroIcon" />
+                    style="@style/Widget.Material3.EmptyState.Icon" />
 
                 <TextView android:text="@string/main_access_title_label"
-                    style="@style/HeroTitle" />
+                    style="@style/Widget.Material3.EmptyState.Title" />
 
                 <TextView android:text="@string/main_access_description_label"
-                    style="@style/HeroDescription" />
+                    style="@style/Widget.Material3.EmptyState.Description" />
 
                 <Button android:id="@+id/main_access_hero_button"
                     android:text="@string/main_access_hero_button"
-                    style="@style/HeroButton" />
+                    style="@style/Widget.Material3.EmptyState.Button" />
             </LinearLayout>
         </ScrollView>
     </LinearLayout>

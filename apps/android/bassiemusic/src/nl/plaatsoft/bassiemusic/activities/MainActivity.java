@@ -40,6 +40,7 @@ import com.google.common.util.concurrent.ListenableFuture;
 
 import nl.plaatsoft.android.alerts.RatingAlert;
 import nl.plaatsoft.android.alerts.UpdateAlert;
+import nl.plaatsoft.android.material.EdgeToEdgeUtils;
 import nl.plaatsoft.bassiemusic.R;
 import nl.plaatsoft.bassiemusic.components.FastScroller;
 import nl.plaatsoft.bassiemusic.components.MusicAdapter;
@@ -93,8 +94,8 @@ public class MainActivity extends BaseActivity implements PopupMenu.OnMenuItemCl
         musicPage = (LinearLayout)findViewById(R.id.main_music_page);
         emptyPage = (LinearLayout)findViewById(R.id.main_empty_page);
         accessPage = (LinearLayout)findViewById(R.id.main_access_page);
-        useWindowInsets(findViewById(R.id.main_music_music_player), findViewById(R.id.main_empty_scroll),
-            findViewById(R.id.main_access_scroll));
+        EdgeToEdgeUtils.applyWindowInsets(getWindow(), findViewById(R.id.main_music_music_player),
+            findViewById(R.id.main_empty_scroll), findViewById(R.id.main_access_scroll));
 
         // Music page
         musicPlayer = (MusicPlayer)findViewById(R.id.main_music_music_player);
