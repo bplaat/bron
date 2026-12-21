@@ -1,7 +1,8 @@
 # ImageView
 
-A simple native image viewer for macOS, Windows and Linux that opens common images, animations and
-vector drawings, and follows the system light or dark theme.
+A simple native image viewer and basic editor for macOS, Windows and Linux that opens common images,
+animations and vector drawings, crops, resizes and adjusts bitmaps, and follows the system light or
+dark theme.
 
 ## Features
 

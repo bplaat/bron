@@ -17,7 +17,7 @@ My personal monorepo for most of my hobby projects
 <td width="10%" align="center"><a href="apps/windows/binman"><img src="apps/windows/binman/docs/images/icon.png" alt="Binman icon" width="48" height="48"/></a></td>
 <td width="40%"><a href="apps/windows/binman"><b>Binman</b></a><br/>A safe and minimal Windows cleanup tool</td>
 <td width="10%" align="center"><a href="apps/desktop/imageview"><img src="apps/desktop/imageview/meta/freedesktop/icons/128x128.png" alt="ImageView icon" width="48" height="48"/></a></td>
-<td width="40%"><a href="apps/desktop/imageview"><b>ImageView</b></a><br/>A native bitmap, QOI, TGA, SVG, and TinyVG image viewer with file manager previews and thumbnails</td>
+<td width="40%"><a href="apps/desktop/imageview"><b>ImageView</b></a><br/>A native bitmap, SVG, and TinyVG image viewer and basic editor with file manager previews and thumbnails</td>
 </tr>
 <tr>
 <td width="10%" align="center"><a href="apps/desktop/manexplorer"><img src="apps/desktop/manexplorer/meta/freedesktop/icons/128x128.png" alt="ManExplorer icon" width="48" height="48"/></a></td>
