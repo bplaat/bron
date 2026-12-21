@@ -6,6 +6,7 @@
 
 package nl.plaatsoft.android.alerts;
 
+import java.nio.charset.StandardCharsets;
 import java.util.regex.Pattern;
 
 import android.app.AlertDialog;
@@ -15,6 +16,7 @@ import android.content.pm.PackageManager;
 import android.content.pm.PackageManager.NameNotFoundException;
 import android.net.Uri;
 import android.os.Build;
+import android.util.Log;
 
 import nl.plaatsoft.android.fetch.FetchDataTask;
 
@@ -34,7 +36,8 @@ public class UpdateAlert {
             .load(versionUrl)
             .then(data -> {
                 try {
-                    var matcher = Pattern.compile("(\\d+\\.\\d+\\.\\d+)").matcher(new String(data));
+                    var matcher =
+                        Pattern.compile("(\\d+\\.\\d+\\.\\d+)").matcher(new String(data, StandardCharsets.UTF_8));
                     if (matcher.find()) {
                         var foundVersion = matcher.group(1);
                         var appName = context.getPackageManager().getApplicationLabel(context.getApplicationInfo());
@@ -53,7 +56,9 @@ public class UpdateAlert {
                                 .show();
                         }
                     }
-                } catch (NameNotFoundException e) {}
+                } catch (NameNotFoundException exception) {
+                    Log.e(context.getPackageName(), "Can't get app version", exception);
+                }
             })
             .fetch();
     }
