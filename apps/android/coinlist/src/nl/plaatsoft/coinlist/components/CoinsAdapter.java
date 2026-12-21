@@ -96,7 +96,13 @@ public class CoinsAdapter extends ListAdapter<Coin, RecyclerView.ViewHolder> {
 
     private void bindCoin(CoinViewHolder holder, Coin coin) {
         var context = holder.itemView.getContext();
-        FetchImageTask.with(context).load(coin.imageUrl()).transparent().fadeIn().into(holder.icon).fetch();
+        FetchImageTask.with(context)
+            .load(coin.imageUrl())
+            .width(holder.icon.getLayoutParams().width)
+            .transparent()
+            .fadeIn()
+            .into(holder.icon)
+            .fetch();
         holder.name.setText(coin.name());
         holder.price.setText(Formatters.money(settings, coin.price()));
         holder.rank.setText("#" + coin.rank());
