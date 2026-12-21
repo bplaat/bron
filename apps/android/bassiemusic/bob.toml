@@ -1,7 +1,7 @@
 [package]
 name = "bassiemusic"
 id = "nl.plaatsoft.bassiemusic"
-version = "2.11.0"
+version = "3.0.0"
 
 [dependencies]
 activity = { maven = "androidx.activity:activity:1.13.1" }
