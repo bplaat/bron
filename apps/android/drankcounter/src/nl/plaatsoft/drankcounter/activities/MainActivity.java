@@ -23,6 +23,7 @@ import androidx.recyclerview.widget.RecyclerView;
 
 import nl.plaatsoft.android.alerts.RatingAlert;
 import nl.plaatsoft.android.alerts.UpdateAlert;
+import nl.plaatsoft.android.material.EdgeToEdgeUtils;
 import nl.plaatsoft.android.fetch.FetchDataTask;
 import nl.plaatsoft.android.fetch.FetchImageTask;
 import nl.plaatsoft.drankcounter.DrinkDatabaseHelper;
@@ -61,7 +62,7 @@ public class MainActivity extends BaseActivity implements PopupMenu.OnMenuItemCl
         drinkAdapter.setOnDeleteListener(this::refreshDrinkList);
 
         RecyclerView drinkList = findViewById(R.id.main_drink_list);
-        useWindowInsets(drinkList);
+        EdgeToEdgeUtils.applyWindowInsets(getWindow(), drinkList);
         drinkList.setAdapter(new ConcatAdapter(drinkButtonsAdapter, drinkAdapter));
 
         // Options menu button

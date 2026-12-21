@@ -19,6 +19,7 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import nl.plaatsoft.android.material.EdgeToEdgeUtils;
 import nl.plaatsoft.drankcounter.R;
 
 import org.jspecify.annotations.Nullable;
@@ -34,7 +35,7 @@ public class SettingsActivity extends BaseActivity {
     public void onCreate(@Nullable Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_settings);
-        useWindowInsets();
+        EdgeToEdgeUtils.applyWindowInsets(getWindow());
 
         // Back button
         findViewById(R.id.settings_back_button).setOnClickListener(view -> finish());
