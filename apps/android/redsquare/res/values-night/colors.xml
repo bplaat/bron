@@ -1,9 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="primary_color">#222</color>
-    <color name="background_color">#111</color>
-    <color name="primary_text_color">#fff</color>
-    <color name="secondary_text_color">#888</color>
+    <color name="background_color">#121316</color>
+    <color name="surface_color">#1d2024</color>
+    <color name="accent_color">#7ab8ff</color>
+    <color name="on_accent_color">#00315c</color>
+    <color name="primary_text_color">#e1e3e8</color>
+    <color name="secondary_text_color">#bfc4cb</color>
+    <color name="input_color">#2a2d32</color>
     <color name="border_background_color">#22ffffff</color>
-    <color name="overlay_background_color">#cc000000</color>
+    <color name="overlay_background_color">#e6121316</color>
 </resources>
