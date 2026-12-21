@@ -19,6 +19,7 @@ import nl.plaatsoft.bible.models.Book;
 import nl.plaatsoft.bible.models.Chapter;
 import nl.plaatsoft.bible.services.BibleService;
 
+// The pages wrap around with a copy of the last chapter before the first and of the first chapter after the last
 public class ChapterPagesAdapter extends RecyclerView.Adapter<ChapterPagesAdapter.ViewHolder> {
     public static record Page(Book book, Chapter chapter) {}
 
@@ -68,14 +69,19 @@ public class ChapterPagesAdapter extends RecyclerView.Adapter<ChapterPagesAdapte
     }
 
     public Page getPage(int position) {
-        return pages.get(position);
+        return pages.get(Math.floorMod(position - 1, pages.size()));
+    }
+
+    // The position of the real page for a wrapped copy
+    public int unwrapPosition(int position) {
+        return Math.floorMod(position - 1, pages.size()) + 1;
     }
 
     public int indexOf(String bookKey, int chapterNumber) {
         for (var i = 0; i < pages.size(); i++) {
             var page = pages.get(i);
             if (page.book().key().equals(bookKey) && page.chapter().number() == chapterNumber)
-                return i;
+                return i + 1;
         }
         return -1;
     }
@@ -90,7 +96,7 @@ public class ChapterPagesAdapter extends RecyclerView.Adapter<ChapterPagesAdapte
 
     @Override
     public int getItemCount() {
-        return pages.size();
+        return pages.isEmpty() ? 0 : pages.size() + 2;
     }
 
     @Override
@@ -104,7 +110,7 @@ public class ChapterPagesAdapter extends RecyclerView.Adapter<ChapterPagesAdapte
 
     @Override
     public void onBindViewHolder(ViewHolder holder, int position) {
-        var page = pages.get(position);
+        var page = getPage(position);
         var chapter = Objects.requireNonNull(bibleService.readChapter(
             holder.chapterView.getContext(), biblePath, page.book().key(), page.chapter().number()));
         holder.chapterView.setPaddingRelative(0, 0, 0, bottomInset);

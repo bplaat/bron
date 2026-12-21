@@ -221,6 +221,16 @@ public class MainActivity extends BaseActivity implements PopupMenu.OnMenuItemCl
             public void onPageSelected(int position) {
                 onChapterSelected(position);
             }
+
+            @Override
+            public void onPageScrollStateChanged(int state) {
+                // Jump from a wrapped copy to its real page once the swipe settles
+                if (state != ViewPager2.SCROLL_STATE_IDLE)
+                    return;
+                var position = chapterPagesAdapter.unwrapPosition(chapterPager.getCurrentItem());
+                if (position != chapterPager.getCurrentItem())
+                    chapterPager.setCurrentItem(position, false);
+            }
         });
         songPagesAdapter.setTypeface(settings.getFontTypeface());
         songPager.setAdapter(songPagesAdapter);
