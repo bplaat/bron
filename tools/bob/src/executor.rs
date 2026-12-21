@@ -320,6 +320,7 @@ impl ExecutorBuilder {
         self.add_task(TaskAction::Command(command), inputs, outputs);
     }
 
+    #[cfg(any(target_os = "macos", test))]
     pub(crate) fn add_task_cp(&mut self, src: String, dst: String) {
         self.add_task(
             TaskAction::Copy(src.clone(), dst.clone()),
