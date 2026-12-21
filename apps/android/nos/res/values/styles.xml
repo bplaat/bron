@@ -40,8 +40,8 @@
     </style>
 
     <style name="ActionBarIconButton">
-        <item name="android:layout_width">56dp</item>
-        <item name="android:layout_height">56dp</item>
+        <item name="android:layout_width">48dp</item>
+        <item name="android:layout_height">48dp</item>
         <item name="android:background">@drawable/app_bar_icon_button_ripple</item>
     </style>
 
