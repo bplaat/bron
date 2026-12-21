@@ -10,8 +10,7 @@ import android.app.Activity;
 import android.content.Context;
 import android.view.View;
 import android.widget.FrameLayout;
-
-import nl.plaatsoft.android.compat.WindowInsetsCompat;
+import androidx.core.view.ViewCompat;
 
 import org.jspecify.annotations.Nullable;
 
@@ -39,9 +38,9 @@ public abstract class Component extends FrameLayout {
         if (getContext() instanceof Activity activity) {
             var decor = activity.getWindow().getDecorView();
             if (decor.getTag(Modifier.TAG_WINDOW_INSETS) == null) {
-                decor.setOnApplyWindowInsetsListener((dv, insets) -> {
-                    var i = WindowInsetsCompat.getInsets(insets);
-                    dv.setPadding(i.left(), i.top(), i.right(), i.bottom());
+                ViewCompat.setOnApplyWindowInsetsListener(decor, (dv, insets) -> {
+                    var i = insets.getInsets(Modifier.INSET_TYPES);
+                    dv.setPadding(i.left, i.top, i.right, i.bottom);
                     return insets;
                 });
             }

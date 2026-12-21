@@ -6,93 +6,138 @@
 
 package nl.plaatsoft.android.react;
 
+import java.util.HashMap;
 import java.util.List;
-import java.util.UUID;
+import java.util.Map;
 import java.util.function.Consumer;
 import java.util.function.Function;
 
 import android.content.Context;
+import android.graphics.Canvas;
+import android.graphics.Rect;
 import android.view.View;
 import android.view.ViewGroup;
-import android.widget.BaseAdapter;
 import android.widget.FrameLayout;
+import androidx.recyclerview.widget.DividerItemDecoration;
+import androidx.recyclerview.widget.LinearLayoutManager;
+import androidx.recyclerview.widget.RecyclerView;
 
 import org.jspecify.annotations.Nullable;
 
 public class LazyColumn<T> {
-    private static final int TAG_HEADER = 0x68656164; // 'head'
+    private static class ItemAdapter<T> extends RecyclerView.Adapter<ItemAdapter.ViewHolder> {
+        private static final int VIEW_TYPE_HEADER = 0;
+        private static final int VIEW_TYPE_ITEM = 1;
+        private static final long HEADER_ID = -2;
 
-    private static class ItemAdapter<T> extends BaseAdapter {
-        private final Context context;
-        private List<T> items;
-        private final @Nullable Function<T, ?> keyExtractor;
-        private Consumer<T> renderer;
+        static class ViewHolder extends RecyclerView.ViewHolder {
+            private final FrameLayout container;
 
-        ItemAdapter(Context context, List<T> items, @Nullable Function<T, ?> keyExtractor, Consumer<T> renderer) {
-            this.context = context;
-            this.items = items;
-            this.keyExtractor = keyExtractor;
-            this.renderer = renderer;
+            ViewHolder(FrameLayout container) {
+                super(container);
+                this.container = container;
+                container.setLayoutParams(new RecyclerView.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            }
         }
 
-        void updateItems(List<T> newItems, Consumer<T> newRenderer) {
-            items = newItems;
-            renderer = newRenderer;
+        private final @Nullable Function<T, ?> keyExtractor;
+        private final Map<Object, Long> ids = new HashMap<>();
+        private List<T> items = List.of();
+        private @Nullable Runnable header;
+        private Consumer<T> renderer = item -> {};
+
+        ItemAdapter(@Nullable Function<T, ?> keyExtractor) {
+            this.keyExtractor = keyExtractor;
+            setHasStableIds(keyExtractor != null);
+        }
+
+        void update(List<T> items, @Nullable Runnable header, Consumer<T> renderer) {
+            this.items = items;
+            this.header = header;
+            this.renderer = renderer;
             notifyDataSetChanged();
         }
 
-        @Override
-        public boolean hasStableIds() {
-            return keyExtractor != null;
+        private int headerCount() {
+            return header != null ? 1 : 0;
         }
 
         @Override
-        public int getCount() {
-            return items.size();
+        public int getItemCount() {
+            return headerCount() + items.size();
         }
 
         @Override
-        public T getItem(int position) {
-            return items.get(position);
+        public int getItemViewType(int position) {
+            return position < headerCount() ? VIEW_TYPE_HEADER : VIEW_TYPE_ITEM;
         }
 
         @Override
         public long getItemId(int position) {
             if (keyExtractor == null)
-                return position;
-            var key = keyExtractor.apply(items.get(position));
-            if (key == null)
-                return position;
-            if (key instanceof Long l)
-                return l;
-            if (key instanceof Number n)
-                return n.longValue();
-            if (key instanceof UUID u)
-                return u.getLeastSignificantBits() ^ u.getMostSignificantBits();
-            return key.hashCode();
+                return RecyclerView.NO_ID;
+            if (position < headerCount())
+                return HEADER_ID;
+            // Number the keys, as RecyclerView does not allow colliding ids
+            return ids.computeIfAbsent(
+                keyExtractor.apply(items.get(position - headerCount())), key -> (long)ids.size());
         }
 
         @Override
-        public View getView(int position, View convertView, ViewGroup parent) {
-            FrameLayout container;
-            if (convertView instanceof FrameLayout) {
-                container = (FrameLayout)convertView;
-            } else {
-                container = new FrameLayout(context);
-            }
-            var itemC = new BuildContext(context, container);
-            BuildContext.push(itemC);
+        public ViewHolder onCreateViewHolder(ViewGroup parent, int viewType) {
+            return new ViewHolder(new FrameLayout(parent.getContext()));
+        }
+
+        @Override
+        public void onBindViewHolder(ViewHolder holder, int position) {
+            var context = new BuildContext(holder.container.getContext(), holder.container);
+            BuildContext.push(context);
             try {
-                renderer.accept(items.get(position));
+                if (position < headerCount())
+                    header.run();
+                else
+                    renderer.accept(items.get(position - headerCount()));
             } finally {
-                itemC.cleanup();
+                context.cleanup();
                 BuildContext.pop();
             }
-            return container;
         }
     }
 
-    private final android.widget.ListView ref;
+    /** Draws dividers between the items, not below the header and the last item */
+    private static class ItemDivider extends DividerItemDecoration {
+        ItemDivider(Context context) {
+            super(context, VERTICAL);
+        }
+
+        private boolean hasDivider(RecyclerView list, View view) {
+            var position = list.getChildAdapterPosition(view);
+            var adapter = list.getAdapter();
+            return position != RecyclerView.NO_POSITION && position < adapter.getItemCount() - 1
+                && adapter.getItemViewType(position) == ItemAdapter.VIEW_TYPE_ITEM;
+        }
+
+        @Override
+        public void getItemOffsets(Rect outRect, View view, RecyclerView list, RecyclerView.State state) {
+            outRect.set(0, 0, 0, hasDivider(list, view) ? getDrawable().getIntrinsicHeight() : 0);
+        }
+
+        @Override
+        public void onDraw(Canvas canvas, RecyclerView list, RecyclerView.State state) {
+            var divider = getDrawable();
+            for (var i = 0; i < list.getChildCount(); i++) {
+                var view = list.getChildAt(i);
+                if (hasDivider(list, view)) {
+                    divider.setBounds(
+                        0, view.getBottom(), list.getWidth(), view.getBottom() + divider.getIntrinsicHeight());
+                    divider.draw(canvas);
+                }
+            }
+        }
+    }
+
+    private final RecyclerView ref;
 
     public LazyColumn(List<T> items, Consumer<T> renderer) {
         this(items, (Runnable)null, (Function<T, ?>)null, renderer);
@@ -110,44 +155,18 @@ public class LazyColumn<T> {
         this(items, header, keyExtractor, renderer);
     }
 
+    @SuppressWarnings("unchecked")
     private LazyColumn(
         List<T> items, @Nullable Runnable header, @Nullable Function<T, ?> keyExtractor, Consumer<T> renderer) {
-        BuildContext c = BuildContext.current();
-        var lv = c.slot(android.widget.ListView.class, () -> new android.widget.ListView(c.getContext()));
-        ref = lv;
-        if (lv.getAdapter() == null) {
-            if (header != null) {
-                var hc = renderBlock(c.getContext(), null, header);
-                lv.setTag(TAG_HEADER, hc);
-                lv.addHeaderView(hc, null, false);
-            }
-            lv.addFooterView(new android.view.View(c.getContext()), null, false);
-            lv.setFooterDividersEnabled(false);
-            lv.setAdapter(new ItemAdapter<>(c.getContext(), items, keyExtractor, renderer));
-        } else {
-            var rawAdapter = lv.getAdapter();
-            @SuppressWarnings("unchecked")
-            var adapter = (ItemAdapter<T>)(rawAdapter instanceof android.widget.HeaderViewListAdapter
-                    ? ((android.widget.HeaderViewListAdapter)rawAdapter).getWrappedAdapter()
-                    : rawAdapter);
-            adapter.updateItems(items, renderer);
-            if (header != null) {
-                renderBlock(c.getContext(), (FrameLayout)lv.getTag(TAG_HEADER), header);
-            }
-        }
-    }
-
-    private static FrameLayout renderBlock(Context ctx, @Nullable FrameLayout existing, Runnable content) {
-        var container = existing != null ? existing : new FrameLayout(ctx);
-        var bc = new BuildContext(ctx, container);
-        BuildContext.push(bc);
-        try {
-            content.run();
-        } finally {
-            bc.cleanup();
-            BuildContext.pop();
-        }
-        return container;
+        var c = BuildContext.current();
+        ref = c.slot(RecyclerView.class, () -> {
+            var list = new RecyclerView(c.getContext());
+            list.setLayoutManager(new LinearLayoutManager(c.getContext()));
+            list.addItemDecoration(new ItemDivider(c.getContext()));
+            list.setAdapter(new ItemAdapter<>(keyExtractor));
+            return list;
+        });
+        ((ItemAdapter<T>)ref.getAdapter()).update(items, header, renderer);
     }
 
     public LazyColumn<T> modifier(Modifier modifier) {

@@ -17,9 +17,8 @@ import android.view.ViewGroup;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
-
-import nl.plaatsoft.android.compat.ContextCompat;
-import nl.plaatsoft.android.compat.WindowInsetsCompat;
+import androidx.core.view.ViewCompat;
+import androidx.core.view.WindowInsetsCompat;
 
 public class Modifier {
     public static class FontWeight {
@@ -34,6 +33,8 @@ public class Modifier {
     private static final int TAG_TEXT_COLOR_RES = 0x74787263; // 'txrc'
     private static final int TAG_TEXT_COLOR_VAL = 0x74787663; // 'txvc'
     static final int TAG_WINDOW_INSETS = 0x77696e73; // 'wins'
+    static final int INSET_TYPES =
+        WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout() | WindowInsetsCompat.Type.ime();
 
     private static final Typeface TYPEFACE_MEDIUM = Typeface.create("sans-serif-medium", Typeface.NORMAL);
 
@@ -362,18 +363,18 @@ public class Modifier {
             if (v.getContext() instanceof Activity activity) {
                 var decor = activity.getWindow().getDecorView();
                 decor.setTag(TAG_WINDOW_INSETS, true);
-                decor.setOnApplyWindowInsetsListener((dv, insets) -> {
-                    var i = WindowInsetsCompat.getInsets(insets);
-                    dv.setPadding(i.left(), i.top(), i.right(), 0);
+                ViewCompat.setOnApplyWindowInsetsListener(decor, (dv, insets) -> {
+                    var i = insets.getInsets(INSET_TYPES);
+                    dv.setPadding(i.left, i.top, i.right, 0);
                     return insets;
                 });
             }
             // Apply bottom insets to scroll view
             if (v.getTag(TAG_WINDOW_INSETS) == null) {
                 v.setTag(TAG_WINDOW_INSETS, true);
-                v.setOnApplyWindowInsetsListener((view, insets) -> {
-                    var i = WindowInsetsCompat.getInsets(insets);
-                    view.setPadding(view.getPaddingLeft(), view.getPaddingTop(), view.getPaddingRight(), i.bottom());
+                ViewCompat.setOnApplyWindowInsetsListener(v, (view, insets) -> {
+                    var i = insets.getInsets(INSET_TYPES);
+                    view.setPadding(view.getPaddingLeft(), view.getPaddingTop(), view.getPaddingRight(), i.bottom);
                     return insets;
                 });
                 if (v.isAttachedToWindow())
@@ -407,7 +408,7 @@ public class Modifier {
         if (textColorResId != 0) {
             Integer last = (Integer)tv.getTag(TAG_TEXT_COLOR_RES);
             if (last == null || last != textColorResId) {
-                tv.setTextColor(ContextCompat.getColor(tv.getContext(), textColorResId));
+                tv.setTextColor(tv.getContext().getColor(textColorResId));
                 tv.setTag(TAG_TEXT_COLOR_RES, textColorResId);
             }
         }
