@@ -124,7 +124,20 @@ fn tag_with_attribute<'a>(source: &'a str, name: &str, value: &str) -> Option<&'
 }
 
 #[cfg(feature = "svg")]
-fn fuzzy_limits(source: &str) -> (u8, usize) {
+// Cairo resamples large downscaled bitmaps with slightly different rounding than browsers.
+const LOCAL_FUZZY: &[(&str, u8, usize)] = if cfg!(target_os = "linux") {
+    &[("embedded/image-large-bitmap.svg", 2, 7500)]
+} else {
+    &[]
+};
+
+fn fuzzy_limits(relative: &Path, source: &str) -> (u8, usize) {
+    if let Some(&(_, difference, pixels)) = LOCAL_FUZZY
+        .iter()
+        .find(|(test, ..)| relative == Path::new(test))
+    {
+        return (difference, pixels);
+    }
     let Some(tag) = tag_with_attribute(source, "name", "fuzzy") else {
         return (0, 0);
     };
@@ -194,7 +207,7 @@ fn renders_wpt_svg_reference_pairs() {
         let (width, height) = (width.ceil() as u32, height.ceil() as u32);
         let actual = render(document, width, height, true);
         let expected = render(reference, width, height, true);
-        let (allowed_difference, allowed_pixels) = fuzzy_limits(source);
+        let (allowed_difference, allowed_pixels) = fuzzy_limits(relative, source);
         let (maximum, count) =
             differences(&actual, &expected).fold((0, 0), |(maximum, count), difference| {
                 (
