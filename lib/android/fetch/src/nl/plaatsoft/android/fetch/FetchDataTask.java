@@ -16,8 +16,9 @@ import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.util.Objects;
-import java.util.concurrent.Executor;
+import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 
 import android.content.Context;
 import android.os.Handler;
@@ -36,7 +37,7 @@ public class FetchDataTask {
     }
 
     private static final Handler handler = new Handler(Looper.getMainLooper());
-    private static final Executor executor = Executors.newCachedThreadPool();
+    private static final ExecutorService executor = Executors.newCachedThreadPool();
 
     private final Context context;
     private @Nullable String url;
@@ -48,6 +49,7 @@ public class FetchDataTask {
     private boolean isLoaded = false;
     private boolean isError = false;
     private boolean isCancelled = false;
+    private @Nullable Future<?> future;
 
     private FetchDataTask(Context context) {
         this.context = context;
@@ -107,15 +109,25 @@ public class FetchDataTask {
         return isError;
     }
 
+    public boolean isCancelled() {
+        return isCancelled;
+    }
+
+    // Stops a pending fetch, the listeners aren't called anymore
     public void cancel() {
         isCancelled = true;
+        isPending = false;
+        if (future != null)
+            future.cancel(false);
     }
 
     public FetchDataTask fetch() {
-        executor.execute(() -> {
+        isPending = true;
+        future = executor.submit(() -> {
             try {
-                isPending = true;
-                var data = fetchData(context, new URI(Objects.requireNonNull(url)), isLoadedFomCache, isSavedToCache);
+                // The application context, so a running fetch doesn't keep a closed activity alive
+                var data = fetchData(context.getApplicationContext(), new URI(Objects.requireNonNull(url)),
+                    isLoadedFomCache, isSavedToCache);
                 handler.post(() -> {
                     if (isCancelled)
                         return;
@@ -186,11 +198,14 @@ public class FetchDataTask {
         }
         var data = byteArrayOutputStream.toByteArray();
 
-        // Save data to cache
+        // Save data to cache, via a temporary file so other fetches never read a half written file
         if (isSavedToCache) {
-            try (var fileOutputStream = new FileOutputStream(cacheFile)) {
+            var tempFile = File.createTempFile(urlHash, null, context.getCacheDir());
+            try (var fileOutputStream = new FileOutputStream(tempFile)) {
                 fileOutputStream.write(data);
             }
+            if (!tempFile.renameTo(cacheFile))
+                tempFile.delete();
         }
         return data;
     }
