@@ -118,7 +118,7 @@
 
     <style name="DrawerItem" parent="ListItemButton">
         <item name="android:paddingRight">24dp</item>
-        <item name="android:background">@drawable/button_text_background</item>
+        <item name="android:background">@drawable/drawer_item_background</item>
     </style>
 
     <style name="DrawerItemLabel" parent="ListItemButtonLabel">

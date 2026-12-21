@@ -256,6 +256,7 @@ public class MainActivity extends BaseActivity implements PopupMenu.OnMenuItemCl
             bibles = bibleService.getInstalledBibles(this);
             songBundles = songBundleService.getInstalledSongBundles(this);
             handler.post(() -> {
+                populateDrawer();
                 openFromSettings();
                 handleNotificationIntent(getIntent());
             });
@@ -389,7 +390,7 @@ public class MainActivity extends BaseActivity implements PopupMenu.OnMenuItemCl
             songPagesAdapter.setSongBundle(songBundle);
             openSong(settings.getOpenSongNumber(), settings.getOpenSongScroll());
         }
-        populateDrawer();
+        updateDrawerSelection();
     }
 
     private void openBookAndChapter(String bookKey, int chapterNumber, int scrollY) {
@@ -484,76 +485,61 @@ public class MainActivity extends BaseActivity implements PopupMenu.OnMenuItemCl
     }
 
     private void populateDrawer() {
-        // Add bible list buttons
         drawerBibles.removeAllViews();
         for (var bible : bibles) {
-            var listItemButton = new LinearLayout(this, null, 0, R.style.DrawerItem);
-            listItemButton.setLayoutParams(new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
-            if (openType == Settings.OPEN_TYPE_BIBLE && openBible != null
-                && bible.path().equals(Objects.requireNonNull(openBible).path()))
-                listItemButton.setBackgroundResource(R.drawable.button_tonal_background);
-            listItemButton.setOnClickListener(view -> {
-                saveScroll();
+            addDrawerItem(drawerBibles, bible.path(), bible.name(), bible.language(), () -> {
                 settings.setOpenType(Settings.OPEN_TYPE_BIBLE);
                 settings.setOpenBible(bible.path());
-                openFromSettings();
-                drawer.closeDrawer(Gravity.START);
             });
-            drawerBibles.addView(listItemButton);
-
-            var listItemButtonLabel = new TextView(this, null, 0, R.style.DrawerItemLabel);
-            listItemButtonLabel.setLayoutParams(
-                new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1));
-            listItemButtonLabel.setText(bible.name());
-            listItemButton.addView(listItemButtonLabel);
-
-            var listItemButtonMeta = new TextView(this, null, 0, R.style.ListItemButtonMeta);
-            if (bible.language().equals("en"))
-                listItemButtonMeta.setText(R.string.settings_language_english);
-            if (bible.language().equals("nl"))
-                listItemButtonMeta.setText(R.string.settings_language_dutch);
-            if (bible.language().equals("de"))
-                listItemButtonMeta.setText(R.string.settings_language_german);
-            listItemButton.addView(listItemButtonMeta);
         }
 
-        // Add song bundle list buttons
         drawerSongBundles.removeAllViews();
         for (var songBundle : songBundles) {
-            var listItemButton = new LinearLayout(this, null, 0, R.style.DrawerItem);
-            listItemButton.setLayoutParams(new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
-            if (openType == Settings.OPEN_TYPE_SONG_BUNDLE && openSongBundle != null
-                && songBundle.path().equals(Objects.requireNonNull(openSongBundle).path()))
-                listItemButton.setBackgroundResource(R.drawable.button_tonal_background);
-            listItemButton.setOnClickListener(view -> {
-                saveScroll();
+            addDrawerItem(drawerSongBundles, songBundle.path(), songBundle.name(), songBundle.language(), () -> {
                 settings.setOpenType(Settings.OPEN_TYPE_SONG_BUNDLE);
                 settings.setOpenSongBundle(songBundle.path());
-                if (openSongBundle != null
-                    && !songBundle.path().equals(Objects.requireNonNull(openSongBundle).path())) {
+                if (openSongBundle != null && !songBundle.path().equals(Objects.requireNonNull(openSongBundle).path()))
                     settings.setOpenSongNumber("1");
-                }
-                openFromSettings();
-                drawer.closeDrawer(Gravity.START);
             });
-            drawerSongBundles.addView(listItemButton);
+        }
+    }
 
-            var listItemButtonLabel = new TextView(this, null, 0, R.style.DrawerItemLabel);
-            listItemButtonLabel.setLayoutParams(
-                new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1));
-            listItemButtonLabel.setText(songBundle.name());
-            listItemButton.addView(listItemButtonLabel);
+    private void addDrawerItem(LinearLayout group, String path, String name, String language, Runnable onSelect) {
+        var item = new LinearLayout(this, null, 0, R.style.DrawerItem);
+        item.setLayoutParams(new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+        item.setTag(path);
+        item.setOnClickListener(view -> {
+            saveScroll();
+            onSelect.run();
+            openFromSettings();
+            drawer.closeDrawer(Gravity.START);
+        });
+        group.addView(item);
 
-            var listItemButtonMeta = new TextView(this, null, 0, R.style.ListItemButtonMeta);
-            if (songBundle.language().equals("en"))
-                listItemButtonMeta.setText(R.string.settings_language_english);
-            if (songBundle.language().equals("nl"))
-                listItemButtonMeta.setText(R.string.settings_language_dutch);
-            if (songBundle.language().equals("de"))
-                listItemButtonMeta.setText(R.string.settings_language_german);
-            listItemButton.addView(listItemButtonMeta);
+        var label = new TextView(this, null, 0, R.style.DrawerItemLabel);
+        label.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1));
+        label.setText(name);
+        item.addView(label);
+
+        var meta = new TextView(this, null, 0, R.style.ListItemButtonMeta);
+        if (language.equals("en"))
+            meta.setText(R.string.settings_language_english);
+        if (language.equals("nl"))
+            meta.setText(R.string.settings_language_dutch);
+        if (language.equals("de"))
+            meta.setText(R.string.settings_language_german);
+        item.addView(meta);
+    }
+
+    // Only change the selected state of the existing items so their background color animates
+    private void updateDrawerSelection() {
+        var openPath = openType == Settings.OPEN_TYPE_BIBLE ? settings.getOpenBible() : settings.getOpenSongBundle();
+        for (var group : List.of(drawerBibles, drawerSongBundles)) {
+            for (var i = 0; i < group.getChildCount(); i++) {
+                var item = group.getChildAt(i);
+                item.setSelected(openPath.equals(item.getTag()));
+            }
         }
     }
 }
