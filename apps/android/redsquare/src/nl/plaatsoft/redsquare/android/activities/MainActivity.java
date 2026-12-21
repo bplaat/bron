@@ -8,6 +8,7 @@ package nl.plaatsoft.redsquare.android.activities;
 
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 
 import android.app.AlertDialog;
 import android.content.Intent;
@@ -22,12 +23,14 @@ import android.view.WindowManager;
 import android.view.inputmethod.EditorInfo;
 import android.widget.EditText;
 import android.widget.LinearLayout;
-import android.widget.ListView;
 import android.widget.RelativeLayout;
 import android.widget.TextView;
+import androidx.core.view.WindowCompat;
+import androidx.core.view.WindowInsetsCompat;
+import androidx.core.view.WindowInsetsControllerCompat;
+import androidx.recyclerview.widget.RecyclerView;
 
 import nl.plaatsoft.android.alerts.UpdateAlert;
-import nl.plaatsoft.android.compat.WindowCompat;
 import nl.plaatsoft.android.fetch.FetchDataTask;
 import nl.plaatsoft.redsquare.android.Consts;
 import nl.plaatsoft.redsquare.android.R;
@@ -145,20 +148,19 @@ public class MainActivity extends BaseActivity {
         });
 
         // Local High Score page
-        var localHighscoreAdapter = new ScoreAdapter(this);
-        var localHighscoreList = (ListView)findViewById(R.id.local_highscore_list);
+        var localHighscoreAdapter = new ScoreAdapter();
+        var localHighscoreList = (RecyclerView)findViewById(R.id.local_highscore_list);
         localHighscoreList.setAdapter(localHighscoreAdapter);
 
         findViewById(R.id.menu_local_highscore_button).setOnClickListener(view -> {
             try {
-                localHighscoreAdapter.clear();
+                var scores = new ArrayList<Score>();
                 var scoresJSON = settings.getScores();
                 for (var i = 0; i < scoresJSON.length(); i++) {
-                    localHighscoreAdapter.add(Score.fromJSON(scoresJSON.getJSONObject(i)));
+                    scores.add(Score.fromJSON(scoresJSON.getJSONObject(i)));
                 }
-
-                localHighscoreAdapter.sort((a, b) -> b.score() - a.score());
-                localHighscoreAdapter.notifyDataSetChanged();
+                scores.sort((a, b) -> b.score() - a.score());
+                localHighscoreAdapter.setScores(scores);
             } catch (JSONException exception) {
                 Log.e(getPackageName(), "Can't parse local highscores", exception);
             }
@@ -173,14 +175,13 @@ public class MainActivity extends BaseActivity {
         });
 
         // Global High Score page
-        var globalHighscoreAdapter = new ScoreAdapter(this);
-        var globalHighscoreList = (ListView)findViewById(R.id.global_highscore_list);
+        var globalHighscoreAdapter = new ScoreAdapter();
+        var globalHighscoreList = (RecyclerView)findViewById(R.id.global_highscore_list);
         globalHighscoreList.setAdapter(globalHighscoreAdapter);
         var globalHighscoreListLoading = (TextView)findViewById(R.id.global_highscore_list_loading);
         var globalHighscoreListError = (TextView)findViewById(R.id.global_highscore_list_error);
 
         findViewById(R.id.menu_global_highscore_button).setOnClickListener(view -> {
-            globalHighscoreAdapter.clear();
             globalHighscoreList.setVisibility(View.GONE);
             globalHighscoreListLoading.setVisibility(View.VISIBLE);
             globalHighscoreListError.setVisibility(View.GONE);
@@ -202,10 +203,11 @@ public class MainActivity extends BaseActivity {
                                 -> {
                                     try {
                                         var scoresJSON = new JSONArray(new String(scoresData, StandardCharsets.UTF_8));
+                                        var scores = new ArrayList<Score>();
                                         for (var i = 0; i < scoresJSON.length(); i++) {
-                                            globalHighscoreAdapter.add(
-                                                Score.fromPlaatServiceJSON(scoresJSON.getJSONObject(i)));
+                                            scores.add(Score.fromPlaatServiceJSON(scoresJSON.getJSONObject(i)));
                                         }
+                                        globalHighscoreAdapter.setScores(scores);
 
                                         globalHighscoreList.setVisibility(View.VISIBLE);
                                         globalHighscoreListLoading.setVisibility(View.GONE);
@@ -260,7 +262,7 @@ public class MainActivity extends BaseActivity {
         settingsNameInput.setOnEditorActionListener((view, actionId, event) -> {
             if (actionId == EditorInfo.IME_ACTION_DONE) {
                 settings.setName(settingsNameInput.getText().toString());
-                WindowCompat.hideSystemUI(getWindow());
+                hideSystemUI();
             }
             return false;
         });
@@ -335,7 +337,7 @@ public class MainActivity extends BaseActivity {
     public void onWindowFocusChanged(boolean hasFocus) {
         super.onWindowFocusChanged(hasFocus);
         if (hasFocus)
-            WindowCompat.hideSystemUI(getWindow());
+            hideSystemUI();
     }
 
     @Override
@@ -358,5 +360,11 @@ public class MainActivity extends BaseActivity {
         } catch (Exception exception) {
             return null;
         }
+    }
+
+    private void hideSystemUI() {
+        var controller = WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView());
+        controller.setSystemBarsBehavior(WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+        controller.hide(WindowInsetsCompat.Type.systemBars());
     }
 }

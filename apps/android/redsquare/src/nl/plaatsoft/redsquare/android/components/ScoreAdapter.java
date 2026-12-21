@@ -6,46 +6,50 @@
 
 package nl.plaatsoft.redsquare.android.components;
 
-import java.util.Objects;
+import java.util.List;
 
-import android.content.Context;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
-import android.widget.ArrayAdapter;
 import android.widget.TextView;
+import androidx.recyclerview.widget.RecyclerView;
 
 import nl.plaatsoft.redsquare.android.R;
 import nl.plaatsoft.redsquare.android.models.Score;
 
-import org.jspecify.annotations.Nullable;
+public class ScoreAdapter extends RecyclerView.Adapter<ScoreAdapter.ViewHolder> {
+    static class ViewHolder extends RecyclerView.ViewHolder {
+        private final TextView name;
+        private final TextView score;
 
-public class ScoreAdapter extends ArrayAdapter<Score> {
-    private static class ViewHolder {
-        public @SuppressWarnings("null") TextView scoreName;
-        public @SuppressWarnings("null") TextView scoreScore;
+        ViewHolder(View view) {
+            super(view);
+            name = view.findViewById(R.id.score_name);
+            score = view.findViewById(R.id.score_score);
+        }
     }
 
-    public ScoreAdapter(Context context) {
-        super(context, 0);
+    private List<Score> scores = List.of();
+
+    public void setScores(List<Score> scores) {
+        this.scores = scores;
+        notifyDataSetChanged();
     }
 
     @Override
-    public View getView(int position, @Nullable View convertView, @SuppressWarnings("null") ViewGroup parent) {
-        ViewHolder viewHolder;
-        if (convertView == null) {
-            convertView = LayoutInflater.from(getContext()).inflate(R.layout.item_score, parent, false);
-            viewHolder = new ViewHolder();
-            viewHolder.scoreName = Objects.requireNonNull(convertView).findViewById(R.id.score_name);
-            viewHolder.scoreScore = convertView.findViewById(R.id.score_score);
-            convertView.setTag(viewHolder);
-        } else {
-            viewHolder = (ViewHolder)convertView.getTag();
-        }
+    public int getItemCount() {
+        return scores.size();
+    }
 
-        var score = getItem(position);
-        viewHolder.scoreName.setText(score.name());
-        viewHolder.scoreScore.setText(String.valueOf(score.score()));
-        return convertView;
+    @Override
+    public ViewHolder onCreateViewHolder(ViewGroup parent, int viewType) {
+        return new ViewHolder(LayoutInflater.from(parent.getContext()).inflate(R.layout.item_score, parent, false));
+    }
+
+    @Override
+    public void onBindViewHolder(ViewHolder holder, int position) {
+        var score = scores.get(position);
+        holder.name.setText(score.name());
+        holder.score.setText(String.valueOf(score.score()));
     }
 }

@@ -14,7 +14,6 @@ import android.util.AttributeSet;
 import android.view.MotionEvent;
 import android.view.View;
 
-import nl.plaatsoft.android.compat.ContextCompat;
 import nl.plaatsoft.redsquare.android.R;
 import nl.plaatsoft.redsquare.android.Random;
 import nl.plaatsoft.redsquare.android.models.BlueSquare;
@@ -152,7 +151,7 @@ public class GamePage extends View {
 
         canvas.drawColor(Color.TRANSPARENT);
 
-        paint.setColor(ContextCompat.getColor(getContext(), R.color.border_background_color));
+        paint.setColor(getContext().getColor(R.color.border_background_color));
         canvas.drawRect(borderWidth * scale, borderWidth * scale, (width - borderWidth) * scale,
             (height - borderWidth) * scale, paint);
 
@@ -162,7 +161,7 @@ public class GamePage extends View {
         redsquare.draw(canvas);
 
         var textPadding = 24.0f;
-        paint.setColor(ContextCompat.getColor(getContext(), R.color.primary_text_color));
+        paint.setColor(getContext().getColor(R.color.primary_text_color));
         paint.setTextAlign(Paint.Align.LEFT);
         canvas.drawText(String.format(scoreLabelString, score), textPadding * scale, (textPadding + 8) * scale, paint);
 
