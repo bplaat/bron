@@ -10,7 +10,6 @@ import java.util.Arrays;
 import java.util.Objects;
 
 import android.app.PendingIntent;
-import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
 import android.nfc.NfcAdapter;
@@ -20,11 +19,12 @@ import android.nfc.tech.NfcA;
 import android.os.Bundle;
 import android.util.Log;
 import android.view.View;
-import android.view.inputmethod.InputMethodManager;
 import android.widget.EditText;
 import android.widget.ScrollView;
 import androidx.activity.OnBackPressedCallback;
 import androidx.core.content.IntentCompat;
+import androidx.core.view.WindowCompat;
+import androidx.core.view.WindowInsetsCompat;
 
 import nl.plaatsoft.rfidviewer.R;
 import nl.plaatsoft.rfidviewer.tasks.MifareWriteTask;
@@ -182,28 +182,20 @@ public class WriteActivity extends BaseActivity {
     }
 
     private void openPage(ScrollView page) {
-        if (page.equals(formPage)) {
-            // Show keyboard with focus on block id input
-            formBlockIdInput.requestFocus();
-            var imm = (InputMethodManager)getSystemService(Context.INPUT_METHOD_SERVICE);
-            imm.showSoftInput(formBlockIdInput, 0);
-
-            formPage.setVisibility(View.VISIBLE);
-        } else {
-            // Hide keyboard
-            var focusView = getCurrentFocus();
-            if (focusView != null) {
-                var imm = (InputMethodManager)getSystemService(Context.INPUT_METHOD_SERVICE);
-                imm.hideSoftInputFromWindow(focusView.getWindowToken(), 0);
-            }
-
-            formPage.setVisibility(View.GONE);
-        }
-
+        formPage.setVisibility(page.equals(formPage) ? View.VISIBLE : View.GONE);
         waitingPage.setVisibility(page.equals(waitingPage) ? View.VISIBLE : View.GONE);
         writingPage.setVisibility(page.equals(writingPage) ? View.VISIBLE : View.GONE);
         successPage.setVisibility(page.equals(successPage) ? View.VISIBLE : View.GONE);
         errorPage.setVisibility(page.equals(errorPage) ? View.VISIBLE : View.GONE);
         backCallback.setEnabled(!page.equals(formPage));
+
+        var insetsController = WindowCompat.getInsetsController(getWindow(), formBlockIdInput);
+        if (page.equals(formPage)) {
+            // Show keyboard with focus on block id input
+            formBlockIdInput.requestFocus();
+            insetsController.show(WindowInsetsCompat.Type.ime());
+        } else {
+            insetsController.hide(WindowInsetsCompat.Type.ime());
+        }
     }
 }
