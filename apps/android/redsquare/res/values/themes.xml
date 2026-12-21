@@ -7,10 +7,6 @@
     </style>
 
     <style name="Theme.App" parent="Theme.AppBase">
-        <!-- Use edge-to-edge transparent system bars -->
-        <item name="android:windowDrawsSystemBarBackgrounds">true</item>
-        <item name="android:windowTranslucentStatus">true</item>
-        <item name="android:windowTranslucentNavigation">true</item>
         <!-- Disable force dark we provide our own dark theme -->
         <item name="android:forceDarkAllowed">false</item>
 

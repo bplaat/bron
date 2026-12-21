@@ -11,13 +11,17 @@ import java.util.Locale;
 import android.content.Context;
 import android.content.res.Configuration;
 import android.os.Build;
+import android.os.Bundle;
 import android.os.PowerManager;
 import android.view.ViewGroup;
 import androidx.activity.ComponentActivity;
+import androidx.activity.EdgeToEdge;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowInsetsCompat;
 
 import nl.plaatsoft.bassietest.Settings;
+
+import org.jspecify.annotations.Nullable;
 
 public abstract class BaseActivity extends ComponentActivity {
     protected @SuppressWarnings({"null", "NullAway.Init"}) Settings settings;
@@ -48,6 +52,12 @@ public abstract class BaseActivity extends ComponentActivity {
                 theme == Settings.THEME_DARK ? Configuration.UI_MODE_NIGHT_YES : Configuration.UI_MODE_NIGHT_NO;
         }
         applyOverrideConfiguration(configuration);
+    }
+
+    @Override
+    protected void onCreate(@Nullable Bundle savedInstanceState) {
+        EdgeToEdge.enable(this);
+        super.onCreate(savedInstanceState);
     }
 
     // MARK: Window insets
