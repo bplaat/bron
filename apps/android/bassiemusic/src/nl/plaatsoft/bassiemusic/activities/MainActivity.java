@@ -143,6 +143,8 @@ public class MainActivity extends BaseActivity implements PopupMenu.OnMenuItemCl
 
         musicList = findViewById(R.id.main_music_list);
         musicList.addItemDecoration(new DividerItemDecoration(this, DividerItemDecoration.VERTICAL));
+        // Jump to playing music instantly, the item animator animates the rows to their new place
+        musicList.setItemAnimator(null);
         musicAdapter = new MusicAdapter(musicItem -> playMusicByPosition(music.indexOf(musicItem)));
         musicList.setAdapter(musicAdapter);
         if (settings.isFastScroll())
