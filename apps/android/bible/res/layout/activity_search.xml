@@ -2,39 +2,40 @@
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     style="@style/Fill">
-    <LinearLayout style="@style/ActionBar">
+    <nl.plaatsoft.android.material.AppBarLayout
+        style="@style/Widget.Material3.AppBarLayout">
         <ImageButton android:id="@+id/search_back_button"
             android:src="@drawable/ic_arrow_left"
             android:contentDescription="@string/app_bar_back_button"
-            style="@style/ActionBarIconButton" />
+            style="@style/Widget.Material3.Button.IconButton" />
 
         <EditText android:id="@+id/search_input"
             android:inputType="text"
             android:imeOptions="actionSearch"
             android:hint="@string/search_input_hint"
-            style="@style/ActionBarInput">
+            style="@style/Widget.Material3.SearchView.EditText">
             <requestFocus />
         </EditText>
 
         <ImageButton android:id="@+id/search_clear_button"
             android:src="@drawable/ic_close"
             android:contentDescription="@string/search_empty_hero_button"
-            style="@style/ActionBarIconButton" />
-    </LinearLayout>
+            style="@style/Widget.Material3.Button.IconButton" />
+    </nl.plaatsoft.android.material.AppBarLayout>
 
     <FrameLayout style="@style/Flex">
         <!-- Start page -->
         <ScrollView android:id="@+id/search_start_page"
             style="@style/Fill">
-            <LinearLayout style="@style/Hero">
+            <LinearLayout style="@style/Widget.Material3.EmptyState">
                 <ImageView android:src="@drawable/ic_magnify_hero"
-                    style="@style/HeroIcon" />
+                    style="@style/Widget.Material3.EmptyState.Icon" />
 
                 <TextView android:text="@string/search_start_title_label"
-                    style="@style/HeroTitle" />
+                    style="@style/Widget.Material3.EmptyState.Title" />
 
                 <TextView android:text="@string/search_start_description_label"
-                    style="@style/HeroDescription" />
+                    style="@style/Widget.Material3.EmptyState.Description" />
             </LinearLayout>
         </ScrollView>
 
@@ -48,19 +49,19 @@
         <ScrollView android:id="@+id/search_empty_page"
             android:visibility="gone"
             style="@style/Fill">
-            <LinearLayout style="@style/Hero">
+            <LinearLayout style="@style/Widget.Material3.EmptyState">
                 <ImageView android:src="@drawable/ic_close_hero"
-                    style="@style/HeroIcon" />
+                    style="@style/Widget.Material3.EmptyState.Icon" />
 
                 <TextView android:text="@string/search_empty_title_label"
-                    style="@style/HeroTitle" />
+                    style="@style/Widget.Material3.EmptyState.Title" />
 
                 <TextView android:text="@string/search_empty_description_label"
-                    style="@style/HeroDescription" />
+                    style="@style/Widget.Material3.EmptyState.Description" />
 
                 <Button android:id="@+id/search_empty_hero_button"
                     android:text="@string/search_empty_hero_button"
-                    style="@style/HeroButton" />
+                    style="@style/Widget.Material3.EmptyState.Button" />
             </LinearLayout>
         </ScrollView>
     </FrameLayout>

@@ -8,6 +8,7 @@ activity = { maven = "androidx.activity:activity:1.13.1" }
 alerts = { path = "../../../lib/android/alerts" }
 drawerlayout = { maven = "androidx.drawerlayout:drawerlayout:1.2.0" }
 jspecify = { maven = "org.jspecify:jspecify:1.0.0" }
+material = { path = "../../../lib/android/material" }
 recyclerview = { maven = "androidx.recyclerview:recyclerview:1.4.0" }
 viewpager2 = { maven = "androidx.viewpager2:viewpager2:1.1.0" }
 

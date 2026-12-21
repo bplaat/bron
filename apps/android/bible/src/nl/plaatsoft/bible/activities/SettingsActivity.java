@@ -24,6 +24,7 @@ import android.widget.Toast;
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
 
+import nl.plaatsoft.android.material.EdgeToEdgeUtils;
 import nl.plaatsoft.bible.R;
 import nl.plaatsoft.bible.Settings;
 import nl.plaatsoft.bible.services.DailyVerseService;
@@ -47,7 +48,7 @@ public class SettingsActivity extends BaseActivity {
     public void onCreate(@Nullable Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_settings);
-        useWindowInsets(findViewById(R.id.settings_scroll));
+        EdgeToEdgeUtils.applyWindowInsets(getWindow(), findViewById(R.id.settings_scroll));
 
         // Back button
         findViewById(R.id.settings_back_button).setOnClickListener(view -> finish());

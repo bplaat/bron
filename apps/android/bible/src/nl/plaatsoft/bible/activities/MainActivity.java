@@ -40,6 +40,7 @@ import androidx.viewpager2.widget.MarginPageTransformer;
 import androidx.viewpager2.widget.ViewPager2;
 
 import nl.plaatsoft.android.alerts.UpdateAlert;
+import nl.plaatsoft.android.material.EdgeToEdgeUtils;
 import nl.plaatsoft.bible.R;
 import nl.plaatsoft.bible.Settings;
 import nl.plaatsoft.bible.models.Bible;
@@ -121,7 +122,8 @@ public class MainActivity extends BaseActivity implements PopupMenu.OnMenuItemCl
         chapterNotAvailablePage = findViewById(R.id.main_chapter_not_available_page);
         noBiblesPage = findViewById(R.id.main_no_bibles_page);
         songPager = findViewById(R.id.main_song_pager);
-        useWindowInsets(findViewById(R.id.main_drawer_scroll), chapterNotAvailablePage, noBiblesPage);
+        EdgeToEdgeUtils.applyWindowInsets(
+            getWindow(), findViewById(R.id.main_drawer_scroll), chapterNotAvailablePage, noBiblesPage);
 
         // Let the pages scroll behind the navigation bar
         ViewCompat.setOnApplyWindowInsetsListener(findViewById(R.id.main_pages), (view, windowInsets) -> {
@@ -131,6 +133,14 @@ public class MainActivity extends BaseActivity implements PopupMenu.OnMenuItemCl
                                   .bottom;
             chapterPagesAdapter.setBottomInset(bottomInset);
             songPagesAdapter.setBottomInset(bottomInset);
+            return windowInsets;
+        });
+
+        // Extend the drawer behind the status bar
+        ViewCompat.setOnApplyWindowInsetsListener(findViewById(R.id.main_drawer_panel), (view, windowInsets) -> {
+            var insets =
+                windowInsets.getInsets(WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout());
+            view.setPadding(0, insets.top, 0, 0);
             return windowInsets;
         });
 
@@ -544,11 +554,11 @@ public class MainActivity extends BaseActivity implements PopupMenu.OnMenuItemCl
         group.addView(item);
 
         var label = new TextView(this, null, 0, R.style.DrawerItemLabel);
-        label.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1));
+        label.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
         label.setText(name);
         item.addView(label);
 
-        var meta = new TextView(this, null, 0, R.style.ListItemButtonMeta);
+        var meta = new TextView(this, null, 0, R.style.Widget_Material3_ListItem_TrailingText);
         if (language.equals("en"))
             meta.setText(R.string.settings_language_english);
         if (language.equals("nl"))

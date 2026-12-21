@@ -18,6 +18,7 @@ import android.widget.EditText;
 import android.widget.ScrollView;
 import androidx.recyclerview.widget.RecyclerView;
 
+import nl.plaatsoft.android.material.EdgeToEdgeUtils;
 import nl.plaatsoft.bible.R;
 import nl.plaatsoft.bible.Settings;
 import nl.plaatsoft.bible.services.BibleService;
@@ -53,7 +54,7 @@ public class SearchActivity extends BaseActivity implements TextWatcher {
         resultsPage = findViewById(R.id.search_results_page);
         emptyPage = findViewById(R.id.search_empty_page);
         searchInput = findViewById(R.id.search_input);
-        useWindowInsets(startPage, resultsPage, emptyPage);
+        EdgeToEdgeUtils.applyWindowInsets(getWindow(), startPage, resultsPage, emptyPage);
 
         // Back button
         findViewById(R.id.search_back_button).setOnClickListener(view -> finish());
