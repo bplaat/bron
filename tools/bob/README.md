@@ -34,7 +34,7 @@ A simple build system for my projects, because I really like the simplicity of C
 - Create a `bob.toml` manifest file in your project root:
 
     ```toml
-    [project]
+    [package]
     name = "hello"
     version = "0.1.0"
     ```
