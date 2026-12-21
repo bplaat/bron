@@ -63,9 +63,7 @@
                 android:layout_height="wrap_content"
                 android:orientation="vertical">
                 <TextView android:text="@string/app_name"
-                    android:layout_width="match_parent"
-                    android:layout_height="56dp"
-                    style="@style/ActionBarTitle" />
+                    style="@style/DrawerTitle" />
 
                 <View style="@style/ListDivider" />
             </LinearLayout>
@@ -75,18 +73,18 @@
                 <LinearLayout style="@style/List"
                     android:padding="0dp">
                     <TextView android:text="@string/main_drawer_bibles"
-                        style="@style/ListItemSubtitle" />
+                        style="@style/DrawerSubtitle" />
 
                     <LinearLayout android:id="@+id/main_drawer_bibles"
-                        style="@style/ListGroup" />
+                        style="@style/DrawerGroup" />
 
                     <View style="@style/ListDivider" />
 
                     <TextView android:text="@string/main_drawer_song_bundles"
-                        style="@style/ListItemSubtitle" />
+                        style="@style/DrawerSubtitle" />
 
                     <LinearLayout android:id="@+id/main_drawer_song_bundles"
-                        style="@style/ListGroup" />
+                        style="@style/DrawerGroup" />
 
                     <View style="@style/ListDivider" />
 

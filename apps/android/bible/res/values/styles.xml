@@ -19,20 +19,19 @@
     <!-- Action bar -->
     <style name="ActionBar">
         <item name="android:layout_width">match_parent</item>
-        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_height">64dp</item>
         <item name="android:gravity">center_vertical</item>
-        <item name="android:background">@color/primary_color</item>
-        <item name="android:elevation">4dp</item>
+        <item name="android:paddingLeft">4dp</item>
+        <item name="android:paddingRight">4dp</item>
     </style>
 
     <style name="ActionBarTitle">
         <item name="android:layout_width">0dp</item>
         <item name="android:layout_height">match_parent</item>
         <item name="android:layout_weight">1</item>
-        <item name="android:paddingLeft">16dp</item>
-        <item name="android:paddingRight">16dp</item>
-        <item name="android:fontFamily">sans-serif-medium</item>
-        <item name="android:textSize">20sp</item>
+        <item name="android:paddingLeft">12dp</item>
+        <item name="android:paddingRight">12dp</item>
+        <item name="android:textSize">22sp</item>
         <item name="android:gravity">center_vertical</item>
         <item name="android:singleLine">true</item>
         <item name="android:ellipsize">end</item>
@@ -40,37 +39,81 @@
 
     <style name="ActionBarTitleButton" parent="ActionBarTitle">
         <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">48dp</item>
         <item name="android:layout_weight">0</item>
-        <item name="android:background">?android:attr/selectableItemBackground</item>
+        <item name="android:background">@drawable/button_text_background</item>
     </style>
 
     <style name="ActionBarInput">
         <item name="android:layout_width">0dp</item>
         <item name="android:layout_height">match_parent</item>
         <item name="android:layout_weight">1</item>
-        <item name="android:paddingLeft">16dp</item>
-        <item name="android:paddingRight">16dp</item>
+        <item name="android:paddingLeft">12dp</item>
+        <item name="android:paddingRight">12dp</item>
+        <item name="android:textSize">18sp</item>
         <item name="android:background">@android:color/transparent</item>
     </style>
 
     <style name="ActionBarIconButton">
-        <item name="android:layout_width">56dp</item>
-        <item name="android:layout_height">56dp</item>
+        <item name="android:layout_width">48dp</item>
+        <item name="android:layout_height">48dp</item>
         <item name="android:background">@drawable/app_bar_icon_button_ripple</item>
     </style>
 
-    <style name="ActionBarIndexButton" parent="ActionBarIconButton">
+    <style name="ActionBarIndexButton">
         <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">48dp</item>
         <item name="android:layout_marginLeft">-8dp</item>
-        <item name="android:fontFamily">sans-serif-medium</item>
-        <item name="android:textSize">20sp</item>
-        <item name="android:gravity">center_vertical</item>
+        <item name="android:minWidth">48dp</item>
+        <item name="android:paddingLeft">12dp</item>
+        <item name="android:paddingRight">12dp</item>
+        <item name="android:textSize">22sp</item>
+        <item name="android:gravity">center</item>
+        <item name="android:background">@drawable/button_text_background</item>
     </style>
 
     <!-- Drawer -->
     <style name="Drawer" parent="Fill">
-        <item name="android:background">@color/background_color</item>
-        <item name="android:elevation">4dp</item>
+        <item name="android:background">@drawable/drawer_background</item>
+        <item name="android:clipToOutline">true</item>
+    </style>
+
+    <style name="DrawerTitle" parent="ActionBarTitle">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">64dp</item>
+        <item name="android:paddingLeft">28dp</item>
+        <item name="android:paddingRight">28dp</item>
+    </style>
+
+    <style name="DrawerSubtitle">
+        <item name="android:paddingLeft">28dp</item>
+        <item name="android:paddingTop">16dp</item>
+        <item name="android:paddingRight">28dp</item>
+        <item name="android:paddingBottom">16dp</item>
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:textColor">@color/accent_color</item>
+        <item name="android:textSize">14sp</item>
+    </style>
+
+    <style name="DrawerGroup">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:orientation">vertical</item>
+        <item name="android:paddingLeft">12dp</item>
+        <item name="android:paddingRight">12dp</item>
+        <item name="android:paddingBottom">12dp</item>
+    </style>
+
+    <style name="DrawerItem" parent="ListItemButton">
+        <item name="android:paddingRight">24dp</item>
+        <item name="android:background">@drawable/button_text_background</item>
+    </style>
+
+    <style name="DrawerItemLabel" parent="ListItemButtonLabel">
+        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:textSize">14sp</item>
     </style>
 
     <!-- Hero -->
@@ -87,6 +130,7 @@
         <item name="android:layout_height">96dp</item>
         <item name="android:layout_marginTop">8dp</item>
         <item name="android:layout_marginBottom">8dp</item>
+        <item name="android:tint">@color/accent_color</item>
     </style>
 
     <style name="HeroTitle">
@@ -94,7 +138,6 @@
         <item name="android:layout_height">wrap_content</item>
         <item name="android:layout_marginTop">8dp</item>
         <item name="android:layout_marginBottom">8dp</item>
-        <item name="android:fontFamily">sans-serif-medium</item>
         <item name="android:textSize">24sp</item>
         <item name="android:gravity">center_horizontal</item>
     </style>
@@ -106,6 +149,7 @@
         <item name="android:layout_marginBottom">8dp</item>
         <item name="android:textColor">@color/secondary_text_color</item>
         <item name="android:gravity">center_horizontal</item>
+        <item name="android:lineSpacingMultiplier">1.25</item>
     </style>
 
     <style name="HeroButton">
@@ -113,8 +157,6 @@
         <item name="android:layout_height">wrap_content</item>
         <item name="android:layout_marginTop">8dp</item>
         <item name="android:layout_marginBottom">8dp</item>
-        <item name="android:paddingLeft">24dp</item>
-        <item name="android:paddingRight">24dp</item>
     </style>
 
     <!-- List -->
@@ -122,8 +164,8 @@
         <item name="android:layout_width">match_parent</item>
         <item name="android:layout_height">wrap_content</item>
         <item name="android:orientation">vertical</item>
-        <item name="android:paddingTop">4dp</item>
-        <item name="android:paddingBottom">4dp</item>
+        <item name="android:paddingLeft">16dp</item>
+        <item name="android:paddingRight">16dp</item>
     </style>
 
     <style name="ListDivider">
@@ -136,8 +178,10 @@
         <item name="android:layout_width">match_parent</item>
         <item name="android:layout_height">wrap_content</item>
         <item name="android:orientation">vertical</item>
-        <item name="android:paddingTop">4dp</item>
-        <item name="android:paddingBottom">4dp</item>
+        <item name="android:paddingTop">8dp</item>
+        <item name="android:paddingBottom">8dp</item>
+        <item name="android:background">@drawable/list_group_background</item>
+        <item name="android:clipToOutline">true</item>
     </style>
 
     <style name="ListItem">
@@ -148,8 +192,10 @@
     </style>
 
     <style name="ListItemSubtitle" parent="ListItem">
+        <item name="android:minHeight">0dp</item>
         <item name="android:fontFamily">sans-serif-medium</item>
-        <item name="android:textSize">16sp</item>
+        <item name="android:textColor">@color/accent_color</item>
+        <item name="android:textSize">14sp</item>
     </style>
 
     <style name="ListItemButton" parent="ListItem">
@@ -160,13 +206,14 @@
     <style name="ListItemButtonIcon">
         <item name="android:layout_width">24dp</item>
         <item name="android:layout_height">24dp</item>
-        <item name="android:layout_marginRight">32dp</item>
+        <item name="android:layout_marginRight">16dp</item>
     </style>
 
     <style name="ListItemButtonLabel">
         <item name="android:layout_width">0dp</item>
         <item name="android:layout_height">wrap_content</item>
         <item name="android:layout_weight">1</item>
+        <item name="android:textSize">16sp</item>
         <item name="android:singleLine">true</item>
         <item name="android:ellipsize">end</item>
     </style>
@@ -174,7 +221,7 @@
     <style name="ListItemButtonMeta">
         <item name="android:layout_width">wrap_content</item>
         <item name="android:layout_height">wrap_content</item>
-        <item name="android:paddingLeft">16dp</item>
+        <item name="android:layout_marginLeft">16dp</item>
         <item name="android:textColor">@color/secondary_text_color</item>
     </style>
 
@@ -184,7 +231,10 @@
     </style>
 
     <style name="ListItemFooter" parent="ListItem">
+        <item name="android:layout_marginTop">16dp</item>
         <item name="android:textColor">@color/secondary_text_color</item>
+        <item name="android:gravity">center</item>
+        <item name="android:background">?android:attr/selectableItemBackground</item>
     </style>
 
     <!-- Chapter View -->
@@ -203,7 +253,7 @@
         <item name="android:paddingBottom">8dp</item>
         <item name="android:textSize">18sp</item>
         <item name="android:textIsSelectable">true</item>
-        <item name="android:lineSpacingMultiplier">1.2</item>
+        <item name="android:lineSpacingMultiplier">1.25</item>
     </style>
 
     <style name="ChapterViewButtons">
@@ -212,7 +262,10 @@
     </style>
 
     <style name="ChapterViewButtonsButton">
-        <item name="android:background">?android:attr/selectableItemBackgroundBorderless</item>
+        <item name="android:padding">12dp</item>
+        <item name="android:minWidth">48dp</item>
+        <item name="android:minHeight">48dp</item>
+        <item name="android:background">@drawable/button_tonal_background</item>
     </style>
 
     <!-- Song View -->
@@ -233,6 +286,7 @@
     <style name="SearchItemLinePrimary">
         <item name="android:layout_width">match_parent</item>
         <item name="android:layout_height">wrap_content</item>
+        <item name="android:textSize">16sp</item>
     </style>
 
     <style name="SearchItemLineSecondary">
@@ -257,22 +311,26 @@
 
     <style name="BooksDialogSubtitle">
         <item name="android:fontFamily">sans-serif-medium</item>
-        <item name="android:textSize">16sp</item>
-        <item name="android:textColor">@color/secondary_text_color</item>
+        <item name="android:textSize">14sp</item>
+        <item name="android:textColor">@color/accent_color</item>
         <item name="android:paddingTop">16dp</item>
         <item name="android:paddingLeft">24dp</item>
         <item name="android:paddingRight">24dp</item>
-        <item name="android:paddingBottom">16dp</item>
+        <item name="android:paddingBottom">8dp</item>
     </style>
 
     <style name="BooksDialogButton">
         <item name="android:textSize">16sp</item>
-        <item name="android:padding">8dp</item>
-        <item name="android:background">?android:attr/selectableItemBackground</item>
+        <item name="android:paddingTop">8dp</item>
+        <item name="android:paddingBottom">8dp</item>
+        <item name="android:paddingLeft">12dp</item>
+        <item name="android:paddingRight">12dp</item>
+        <item name="android:background">@drawable/button_text_background</item>
     </style>
 
     <style name="BooksDialogButtonActive" parent="BooksDialogButton">
-        <item name="android:textStyle">bold</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:background">@drawable/button_tonal_background</item>
     </style>
 
     <!-- Index Dialog -->
@@ -284,12 +342,13 @@
     </style>
 
     <style name="IndexDialogButton">
-        <item name="android:textSize">20sp</item>
+        <item name="android:textSize">18sp</item>
         <item name="android:gravity">center</item>
-        <item name="android:background">?android:attr/selectableItemBackgroundBorderless</item>
+        <item name="android:background">@drawable/button_text_background</item>
     </style>
 
     <style name="IndexDialogButtonActive" parent="IndexDialogButton">
-        <item name="android:textStyle">bold</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:background">@drawable/button_tonal_background</item>
     </style>
 </resources>

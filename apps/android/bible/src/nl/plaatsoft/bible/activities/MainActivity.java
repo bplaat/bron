@@ -500,12 +500,12 @@ public class MainActivity extends BaseActivity implements PopupMenu.OnMenuItemCl
         // Add bible list buttons
         drawerBibles.removeAllViews();
         for (var bible : bibles) {
-            var listItemButton = new LinearLayout(this, null, 0, R.style.ListItemButton);
+            var listItemButton = new LinearLayout(this, null, 0, R.style.DrawerItem);
             listItemButton.setLayoutParams(new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
             if (openType == Settings.OPEN_TYPE_BIBLE && openBible != null
                 && bible.path().equals(Objects.requireNonNull(openBible).path()))
-                listItemButton.setBackgroundResource(R.drawable.list_item_button_selected);
+                listItemButton.setBackgroundResource(R.drawable.button_tonal_background);
             listItemButton.setOnClickListener(view -> {
                 saveScroll();
                 settings.setOpenType(Settings.OPEN_TYPE_BIBLE);
@@ -515,7 +515,7 @@ public class MainActivity extends BaseActivity implements PopupMenu.OnMenuItemCl
             });
             drawerBibles.addView(listItemButton);
 
-            var listItemButtonLabel = new TextView(this, null, 0, R.style.ListItemButtonLabel);
+            var listItemButtonLabel = new TextView(this, null, 0, R.style.DrawerItemLabel);
             listItemButtonLabel.setLayoutParams(
                 new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1));
             listItemButtonLabel.setText(bible.name());
@@ -534,12 +534,12 @@ public class MainActivity extends BaseActivity implements PopupMenu.OnMenuItemCl
         // Add song bundle list buttons
         drawerSongBundles.removeAllViews();
         for (var songBundle : songBundles) {
-            var listItemButton = new LinearLayout(this, null, 0, R.style.ListItemButton);
+            var listItemButton = new LinearLayout(this, null, 0, R.style.DrawerItem);
             listItemButton.setLayoutParams(new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
             if (openType == Settings.OPEN_TYPE_SONG_BUNDLE && openSongBundle != null
                 && songBundle.path().equals(Objects.requireNonNull(openSongBundle).path()))
-                listItemButton.setBackgroundResource(R.drawable.list_item_button_selected);
+                listItemButton.setBackgroundResource(R.drawable.button_tonal_background);
             listItemButton.setOnClickListener(view -> {
                 saveScroll();
                 settings.setOpenType(Settings.OPEN_TYPE_SONG_BUNDLE);
@@ -553,7 +553,7 @@ public class MainActivity extends BaseActivity implements PopupMenu.OnMenuItemCl
             });
             drawerSongBundles.addView(listItemButton);
 
-            var listItemButtonLabel = new TextView(this, null, 0, R.style.ListItemButtonLabel);
+            var listItemButtonLabel = new TextView(this, null, 0, R.style.DrawerItemLabel);
             listItemButtonLabel.setLayoutParams(
                 new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1));
             listItemButtonLabel.setText(songBundle.name());
