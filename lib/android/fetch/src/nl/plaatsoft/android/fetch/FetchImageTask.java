@@ -195,7 +195,7 @@ public class FetchImageTask {
             imageView.setImageAlpha(255);
         }
 
-        var cached = bitmapCache.get(url);
+        var cached = isLoadedFomCache ? bitmapCache.get(url) : null;
         if (cached != null) {
             onLoad(cached, startTime);
             return this;
@@ -211,7 +211,7 @@ public class FetchImageTask {
         future = executor.submit(() -> {
             try {
                 var image = fetchImage(new URI(Objects.requireNonNull(url)));
-                if (bitmapCache.get(url) == null)
+                if (isSavedToCache)
                     bitmapCache.put(url, image);
                 handler.post(() -> {
                     if (!isCancelled)
