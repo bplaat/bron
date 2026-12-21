@@ -8,6 +8,7 @@ package nl.plaatsoft.bassiemusic.activities;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 
 import android.Manifest;
 import android.content.Intent;
@@ -27,6 +28,7 @@ import androidx.activity.result.ActivityResult;
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.recyclerview.widget.DividerItemDecoration;
+import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
 import nl.plaatsoft.android.alerts.RatingAlert;
@@ -102,7 +104,7 @@ public class MainActivity extends BaseActivity implements PopupMenu.OnMenuItemCl
 
         musicPlayer = (MusicPlayer)findViewById(R.id.main_music_music_player);
 
-        musicPlayer.setOnInfoClickListener(() -> musicList.scrollToPosition(selectedPosition));
+        musicPlayer.setOnInfoClickListener(() -> scrollToMusic(selectedPosition));
 
         musicPlayer.setOnPreviousListener((boolean inHistory) -> {
             if (inHistory || isShuffling) {
@@ -352,6 +354,16 @@ public class MainActivity extends BaseActivity implements PopupMenu.OnMenuItemCl
         }
     }
 
+    // Center the music in the list, unless it is already completely visible
+    private void scrollToMusic(int position) {
+        var layoutManager = (LinearLayoutManager)Objects.requireNonNull(musicList.getLayoutManager());
+        var view = layoutManager.findViewByPosition(position);
+        if (view != null && layoutManager.isViewPartiallyVisible(view, true, false))
+            return;
+        var itemHeight = musicList.getChildCount() > 0 ? musicList.getChildAt(0).getHeight() : 0;
+        layoutManager.scrollToPositionWithOffset(position, (musicList.getHeight() - itemHeight) / 2);
+    }
+
     private void playMusicByPosition(int position) {
         playMusicByPosition(position, 0, true, false);
     }
@@ -359,7 +371,7 @@ public class MainActivity extends BaseActivity implements PopupMenu.OnMenuItemCl
     private void playMusicByPosition(int position, int startPosition, boolean isAutoPlayed, boolean inHistory) {
         selectedPosition = position;
         musicAdapter.setSelectedPosition(position);
-        musicList.scrollToPosition(position);
+        scrollToMusic(position);
 
         var music = this.music.get(position);
         if (musicHistoryCurrent == musicHistory.size() - 1
