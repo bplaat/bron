@@ -3,7 +3,7 @@
     android:interpolator="@android:anim/accelerate_decelerate_interpolator">
     <objectAnimator android:propertyName="backgroundColor"
         android:duration="@integer/animation_duration"
-        android:valueFrom="@color/loading_background_color"
+        android:valueFrom="@color/loading_color"
         android:valueTo="@android:color/transparent" />
 
     <objectAnimator android:propertyName="textColor"

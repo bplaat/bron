@@ -82,7 +82,7 @@ public class MainActivity extends BaseActivity implements PopupMenu.OnMenuItemCl
                     .load("https://picsum.photos/" + (int)(320 * density) + "/" + (int)(240 * density))
                     .noCache()
                     .fadeIn()
-                    .loadingColor(getColor(R.color.loading_background_color))
+                    .loadingColor(getColor(R.color.loading_color))
                     .into(findViewById(R.id.main_data_random_image))
                     .fetch();
             }

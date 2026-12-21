@@ -42,13 +42,14 @@
                     android:layout_height="240dp"
                     android:layout_marginTop="8dp"
                     android:layout_marginBottom="8dp"
-                    android:background="@color/loading_background_color"
+                    android:background="@drawable/image_background"
+                    android:clipToOutline="true"
                     android:scaleType="centerCrop" />
 
                 <TextView android:id="@+id/main_data_location_label"
                     android:layout_width="320dp"
                     android:gravity="center_horizontal"
-                    android:background="@color/loading_background_color"
+                    android:background="@color/loading_color"
                     style="@style/HeroDescription" />
             </LinearLayout>
         </ScrollView>
