@@ -1,7 +1,7 @@
 # bwebgpu-shader-build Rust library
 
-Build-time WGSL compilation for this repository's [bwebgpu](../bwebgpu) crate. It
-uses Naga to translate registered shaders for the backends compiled into bwebgpu.
+This library compiles the WGSL shaders of my [bwebgpu](../bwebgpu) crate at build time. It uses Naga
+to translate them for all the backends that are compiled into bwebgpu.
 Its default `fallback` feature also embeds the shaders for the fallback
 backends. bwebgpu picks the matching shaders at runtime, so applications only
 enable or disable bwebgpu's own `fallback` feature.

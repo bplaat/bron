@@ -1,8 +1,8 @@
 # Bastiaan
 
-My personal website as a native app, built with [bwindow](../../../lib/ui/bwindow) and
-[bcanvas](../../../lib/graphics/bcanvas). It runs on Windows XP too, where the
-[Windows XP desktop](../../web/bastiaan/winxp-image) of the website starts it at logon.
+My personal website as a native app, made with [bwindow](../../../lib/ui/bwindow) and
+[bcanvas](../../../lib/graphics/bcanvas). It also runs on Windows XP, so the
+[Windows XP desktop](../../web/bastiaan/winxp-image) on my website starts it when you log in.
 
 ## Features
 

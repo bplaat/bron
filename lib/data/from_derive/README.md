@@ -1,6 +1,7 @@
 # From Derive
 
-Derive macros for generating bidirectional conversions between matching Rust structs and enums.
+Some simple derive macros that generate the conversions between Rust structs and enums that look the
+same, in both directions.
 
 ## Example
 

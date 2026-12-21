@@ -1,15 +1,15 @@
 # dprint-plist
 
-The repository's dprint configuration uses this plugin for `.plist` and `.entitlements`. It delegates the
-contents to the markup formatter while keeping the value directly under `<plist>` unindented and always
-writing self-closing tags without a space, such as `<true/>`, because some macOS command line tools reject
-`<true />`.
+A small dprint plugin that formats the `.plist` and `.entitlements` files in this repo. It uses the
+markup formatter for the contents, but it doesn't indent the value directly under `<plist>`. It also
+writes self-closing tags without a space, like `<true/>`, because some macOS command line tools don't
+accept `<true />`.
 
-Range formatting applies the markup formatter's whitespace edits inside the selected text. Binary
-property lists are skipped.
+When you format a selection it only changes the whitespace inside that selection. Binary property
+lists are skipped.
 
-The formatting checks and VS Code setup build the plugin into `target/`. To build it before running
-dprint directly, run these commands from the workspace root.
+The formatting checks and the VS Code setup build the plugin into `target/` for you. If you want to
+run dprint yourself, build it first from the workspace root:
 
 ```sh
 rustup target add wasm32-unknown-unknown

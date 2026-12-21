@@ -1,6 +1,6 @@
 # Material
 
-A small [Material 3](https://m3.material.io/) theme, styles and components library for plain Android views. The names follow the [Material Components](https://github.com/material-components/material-components-android) library of Google, R8 removes everything an app doesn't use.
+A small [Material 3](https://m3.material.io/) theme, styles and components library for my Android apps, because I just want to use plain Android views. The names are the same as in the [Material Components](https://github.com/material-components/material-components-android) library of Google, and R8 removes everything that an app doesn't use.
 
 ## Theme
 

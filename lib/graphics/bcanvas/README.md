@@ -1,8 +1,8 @@
 # Bassie Canvas Rust library
 
-Cross-platform 2D drawing for [bwindow](../../ui/bwindow) windows using the system-native
-graphics API: Core Graphics on macOS and iOS, Direct2D or GDI+ on Windows, Cairo with Pango
-text on Linux, `android.graphics.Canvas` on Android, and the 2D context of a canvas on the web.
+A simple cross-platform 2D drawing library for [bwindow](../../ui/bwindow) windows. It uses the native
+graphics API of every system: Core Graphics on macOS and iOS, Direct2D or GDI+ on Windows, Cairo with
+Pango text on Linux, `android.graphics.Canvas` on Android, and the 2D context of a canvas on the web.
 
 ## Features
 

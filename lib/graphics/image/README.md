@@ -1,8 +1,8 @@
 # Image
 
-Decode BMP, GIF, ICNS, ICO, JPEG, JPEG 2000, Netpbm, PNG/APNG, QOI, TGA, TIFF, and WebP
-images into sRGB RGBA pixels. You can also encode images as BMP, GIF, JPEG, PNG/APNG, QOI,
-or TGA.
+A minimal image library. It decodes BMP, GIF, ICNS, ICO, JPEG, JPEG 2000,
+Netpbm, PNG/APNG, QOI, TGA, TIFF and WebP images to sRGB RGBA pixels, and it can also encode images as
+BMP, GIF, JPEG, PNG/APNG, QOI or TGA.
 
 ## Getting started
 

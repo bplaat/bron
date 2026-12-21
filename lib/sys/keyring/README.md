@@ -1,6 +1,6 @@
 # keyring
 
-A minimal replacement for the [keyring](https://crates.io/crates/keyring) crate that wraps the operating system credential store.
+A minimal replacement for the [keyring](https://crates.io/crates/keyring) crate, it saves your secrets in the credential store of the operating system.
 
 - macOS: Keychain Services
 - Windows: Credential Manager

@@ -1,6 +1,6 @@
 # Reversi
 
-A native Reversi game built with [bwindow](../../lib/ui/bwindow) and [bcanvas](../../lib/graphics/bcanvas).
+A simple native Reversi game made with [bwindow](../../lib/ui/bwindow) and [bcanvas](../../lib/graphics/bcanvas).
 
 ## Features
 

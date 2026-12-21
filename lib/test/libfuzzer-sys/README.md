@@ -1,8 +1,7 @@
 # libfuzzer-sys
 
-A minimal replacement for the [libfuzzer-sys](https://crates.io/crates/libfuzzer-sys) crate. It is
-a small, std-only fuzzer that runs on stable Rust with the `fuzz_target!` macro of libfuzzer-sys,
-and has no dependencies.
+A minimal replacement for the [libfuzzer-sys](https://crates.io/crates/libfuzzer-sys) crate. It is a
+small fuzzer without any dependencies that runs on stable Rust, with the same `fuzz_target!` macro.
 
 A fuzz target is a test target without the default harness in a crate's `fuzz` folder:
 

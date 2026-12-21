@@ -1,10 +1,9 @@
 # Bassie Window Rust library
 
-Cross-platform native windows and a main event loop for Rust, using AppKit on macOS,
-UIKit on iOS, Win32 on Windows, GTK 3 on Linux, an Activity on Android, and a canvas that
-fills the page on the web. Add
-[bcanvas](../../graphics/bcanvas) for native 2D drawing, [bwebgpu](../../graphics/bwebgpu)
-for native 3D drawing or [bwebview](../bwebview) for web content.
+A simple library for native windows and one main event loop in Rust. It uses AppKit on macOS, UIKit on
+iOS, Win32 on Windows, GTK 3 on Linux, an Activity on Android, and a canvas that fills the page on the
+web. Add [bcanvas](../../graphics/bcanvas) to draw native 2D graphics,
+[bwebgpu](../../graphics/bwebgpu) for native 3D graphics or [bwebview](../bwebview) for web content.
 
 ## Getting Started
 

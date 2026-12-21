@@ -1,10 +1,10 @@
 # NDS Ports
 
-PC games ported to the Nintendo DS (and DSi), built with clang and lld on
-devkitPro's calico and libnds, which the [toolchain](../../tools/nds-toolchain) builds from
-source. Like the [SerenityOS ports tree](https://github.com/SerenityOS/serenity/tree/master/Ports),
-every port downloads a fixed upstream commit and applies patch files on
-top, so the upstream code stays untouched in this repository.
+Classic PC games that I ported to the Nintendo DS (and DSi). They are built with clang and lld and
+use devkitPro's calico and libnds, which my [toolchain](../../tools/nds-toolchain) builds from source.
+It works just like the [SerenityOS ports tree](https://github.com/SerenityOS/serenity/tree/master/Ports):
+every port downloads a fixed upstream commit and applies some patches on top, so there is no
+upstream code in this repo.
 
 ## Ports
 

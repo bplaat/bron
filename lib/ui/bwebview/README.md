@@ -1,8 +1,8 @@
 # Bassie Webview Rust library
 
-A cross-platform webview library for Rust using WKWebView on macOS and iOS, WebView2 on
-Windows, WebKitGTK on Linux, and the system WebView on Android. Windows and the main event
-loop are provided by [bwindow](../bwindow).
+A simple cross-platform webview library for Rust. It uses the webview of the system: WKWebView on macOS
+and iOS, WebView2 on Windows, WebKitGTK on Linux and the system WebView on Android. The windows and the
+main event loop come from [bwindow](../bwindow).
 
 ## Getting Started
 

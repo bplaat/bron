@@ -1,7 +1,7 @@
 # rusb
 
-A minimal replacement for the [rusb](https://crates.io/crates/rusb) crate that provides the
-synchronous USB operations used in this workspace.
+A minimal replacement for the [rusb](https://crates.io/crates/rusb) crate, with only the synchronous
+USB functions that I use in this repo.
 
 ## Supported API
 

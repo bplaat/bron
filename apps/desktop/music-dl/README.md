@@ -1,7 +1,7 @@
 # Music Downloader
 
 A tool that downloads complete albums from YouTube with the correct metadata from Deezer.
-Run without arguments to open the GUI; pass arguments to use the CLI.
+Run it without arguments to open the GUI, or with arguments to use the CLI.
 
 ## Installation
 

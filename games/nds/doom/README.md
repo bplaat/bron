@@ -1,7 +1,7 @@
 # DOOM for Nintendo DS
 
-A port of [doomgeneric](https://github.com/ozkl/doomgeneric), a portable
-fork of Chocolate Doom, to the Nintendo DS and DSi.
+My port of [doomgeneric](https://github.com/ozkl/doomgeneric), a portable fork of Chocolate Doom,
+to the Nintendo DS and DSi.
 
 ## Controls
 

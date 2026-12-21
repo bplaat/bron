@@ -1,8 +1,8 @@
 # Deflate
 
-Compress and decompress raw Deflate and zlib streams. The compressor ranges from
-quick greedy matching to an optimal parser in the style of libdeflate and Zopfli,
-which finds the cheapest sequence of literals and matches for each block.
+A library to compress and decompress raw Deflate and zlib streams. You can choose between a fast and
+greedy compressor and an optimal parser like the ones of libdeflate and Zopfli, which looks for the
+cheapest way to write every block.
 
 ## Getting started
 

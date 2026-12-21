@@ -1,9 +1,9 @@
 # gtxconv
 
-A Wii U texture converter, used by the [Wii U toolchain](../..). It converts any image our
-[image](../../../../lib/graphics/image) crate reads to GX2 RGBA8 or BC1 (DXT1) textures, optionally
-with mipmaps, and writes them to a GFD `.gtx` texture file that wut's libgfd reads. Like a TPL
-file, a `.gtx` file holds many textures.
+A simple Wii U texture converter for the [Wii U toolchain](../..). It converts any image that my
+[image](../../../../lib/graphics/image) crate can read to a GX2 RGBA8 or BC1 (DXT1) texture, with
+mipmaps if you want, and writes it to a GFD `.gtx` texture file that the libgfd of wut can read. You
+can put many textures in one `.gtx` file, just like in a TPL file.
 
 The textures are written in the tiled layout of the Latte GPU, with the sizes, alignment and
 mipmap offsets `GX2CalcSurfaceSizeAndAlignment` computes and the texture registers

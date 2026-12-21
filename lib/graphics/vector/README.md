@@ -1,8 +1,8 @@
 # Vector
 
-A safe Rust decoder for SVG/SVGZ (subset) and TinyVG. Documents decode to a recording
-[bcanvas](../bcanvas) `OffscreenCanvas` of their intrinsic size, which `draw_canvas` draws
-sharp at any scale.
+A simple and safe Rust decoder for SVG/SVGZ (a subset) and TinyVG images. You get back a
+[bcanvas](../bcanvas) `OffscreenCanvas` recording with the size of the image, and `draw_canvas` draws
+that sharp at any scale.
 
 ## Usage
 

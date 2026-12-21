@@ -1,9 +1,8 @@
 # Sequel Explorer
 
-A lightweight SQLite and MySQL database explorer and editor built with
-[bwebview](../../../lib/ui/bwebview) and [bsql](../../../lib/data/bsql). It combines fast table
-browsing, direct row editing, a full read/write SQL workspace, and MySQL user management in a
-compact native desktop application.
+A simple SQLite and MySQL database explorer and editor made with
+[bwebview](../../../lib/ui/bwebview) and [bsql](../../../lib/data/bsql). You can browse tables,
+edit rows, run your own SQL queries and manage MySQL users, all in one small desktop app.
 
 ## Features
 

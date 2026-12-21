@@ -1,12 +1,11 @@
 # Bassie WebGPU Rust library
 
-A GPU rendering library for [bwindow](../../ui/bwindow) and offscreen bitmaps.
-It uses Metal, Direct3D, Vulkan, OpenGL, WebGPU or WebGL2 depending on the target.
+A simple GPU rendering library for [bwindow](../../ui/bwindow) windows and offscreen bitmaps. It uses
+Metal, Direct3D, Vulkan, OpenGL, WebGPU or WebGL2, depending on the target.
 
-Its API is modeled after WebGPU and upstream `wgpu`, but this crate is not
-API-compatible with either and is not a replacement. It currently supports the
-features needed by this repository, including surfaces, buffers, textures, bind
-groups, shaders, pipelines, render passes, and bitmap readback.
+The API looks a lot like WebGPU and `wgpu`, but it is not compatible with them and not a replacement.
+It only has the features that I need in this repo: surfaces, buffers, textures, bind groups, shaders,
+pipelines, render passes and reading back bitmaps.
 
 ## Features
 

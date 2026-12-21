@@ -1,7 +1,7 @@
 # baudio
 
-A small game audio mixer on top of [cpal](../cpal). It plays many sounds at once with their own
-volume, stereo position and pitch, and renders [sfxr](../sfxr) sound effects.
+A small audio mixer for my games on top of [cpal](../cpal). It can play many sounds at once, each with
+its own volume, stereo position and pitch, and it can also make [sfxr](../sfxr) sound effects.
 
 ## Features
 

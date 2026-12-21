@@ -1,8 +1,10 @@
 # Windows XP Toolchain
 
-Builds Rust programs with the full standard library for 32-bit Windows XP SP3 and newer, with plain
-clang and lld, without a Microsoft SDK. One build runs on every Windows version from XP on. The
-target has the `winxp` vendor, distinct from the `win7` vendor of Windows 7 targets. Each target
+My toolchain to build Rust programs with the full standard library for Windows XP SP3 and newer
+(32-bit), with just clang and lld and without a Microsoft SDK. You build a program once and it runs on
+every Windows version since XP.
+
+The target has the `winxp` vendor, distinct from the `win7` vendor of Windows 7 targets. Each target
 imports the APIs provided by its minimum Windows version and loads newer APIs at runtime with
 fallbacks. The normal Windows targets need Windows 10.
 `build.sh` builds it all in the repository root's `target/winxp-toolchain/`, the `bin/cargo`

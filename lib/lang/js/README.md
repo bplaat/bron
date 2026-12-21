@@ -1,8 +1,8 @@
 # js
 
-A small, synchronous JavaScript interpreter for Rust applications. Load a script
-once, then call its functions when the game advances or a lighting cue arrives.
-Rust supplies time, input and I/O.
+A small and synchronous JavaScript interpreter for Rust apps. You load a script once and then call its
+functions when you need them, for example every tick of a game or for a light cue. The time, input and
+I/O come from your Rust code.
 
 ## Embedding
 

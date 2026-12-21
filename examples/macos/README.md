@@ -1,9 +1,8 @@
 # macOS Examples
 
-A collection of small macOS programs exploring Mach-O binaries, macOS Cocoa,
-iOS UIKit, and portable executables. The repository starts at hand-written
-assembly and then compares the same Apple platform APIs from C, Objective-C,
-Rust, Swift, and SwiftUI.
+Some small macOS programs that I made to learn how Mach-O binaries, Cocoa, UIKit and portable
+executables work. It starts with handwritten assembly, and then does the same things with the
+Apple APIs in C, Objective-C, Rust, Swift and SwiftUI.
 
 ## Layout
 

@@ -1,11 +1,10 @@
 # PlaatCraft Wii U
 
-The Wii U port of [PlaatCraft](../README.md), the Minecraft like voxel sandbox. The game client
-of the consoles is the [client](../src/client) module of the PlaatCraft crate, which the
-[Wii port](wii.md) shares, the [Wii U code](../src/wiiu) adds drawing with GX2, the
-GamePad and the Wii Remote, AX sound, Cafe OS threads and nsysnet sockets. It's built with the
-[Wii U toolchain](../../../tools/wiiu-toolchain), see the
-[Wii U examples](../../../examples/wiiu/README.md#getting-started) for the host tools.
+The Wii U port of [PlaatCraft](../README.md), my Minecraft like voxel sandbox. The Wii U and the
+[Wii port](wii.md) share the same [game client](../src/client), and the [Wii U code](../src/wiiu)
+adds everything for the console: drawing with GX2, the GamePad and the Wii Remote, AX sound, Cafe OS
+threads and nsysnet sockets. It's built with my [Wii U toolchain](../../../tools/wiiu-toolchain), see
+the [Wii U examples](../../../examples/wiiu/README.md#getting-started) for the tools you need.
 
 ## Run
 

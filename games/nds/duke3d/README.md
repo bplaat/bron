@@ -1,8 +1,8 @@
 # Duke Nukem 3D for Nintendo DS
 
-A port of [Chocolate Duke3D](https://github.com/fabiensanglard/chocolate_duke3D),
-a portable version of the 3D Realms source release faithful to the original,
-with Ken Silverman's BUILD engine, to the Nintendo DS and DSi.
+My port of [Chocolate Duke3D](https://github.com/fabiensanglard/chocolate_duke3D) to the Nintendo DS
+and DSi. That is a portable version of the original 3D Realms source code with the BUILD engine of
+Ken Silverman.
 
 ## Controls
 

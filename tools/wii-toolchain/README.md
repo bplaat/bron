@@ -1,6 +1,7 @@
 # Wii Toolchain
 
-Everything the [Wii examples](../../examples/wii/) share to build Wii programs with plain clang and lld, without devkitPro.
+My toolchain to build Wii programs with just clang and lld, without devkitPro. All the
+[Wii examples](../../examples/wii/) and the Wii port of [PlaatCraft](../../games/plaatcraft/docs/wii.md) use it.
 `build.sh` builds the toolchain in the repository root's `target/wii-toolchain/`. The C
 Makefiles and the Rust Cargo wrapper invoke it before building a project.
 

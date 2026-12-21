@@ -1,6 +1,6 @@
 # Threadpool Rust library
 
-A dependency-free thread pool for running jobs on a fixed or scalable set of worker threads.
+A simple thread pool without dependencies, that runs jobs on a fixed or scalable number of threads.
 
 ## Getting Started
 

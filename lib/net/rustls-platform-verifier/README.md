@@ -1,8 +1,8 @@
 # rustls-platform-verifier
 
 A minimal replacement for the [rustls-platform-verifier](https://crates.io/crates/rustls-platform-verifier)
-crate: verifies TLS server certificates for [rustls](https://crates.io/crates/rustls) with the
-operating system's trust store and verifier.
+crate. It checks the TLS server certificates for [rustls](https://crates.io/crates/rustls) with the
+trust store and verifier of your operating system.
 
 ## Getting Started
 

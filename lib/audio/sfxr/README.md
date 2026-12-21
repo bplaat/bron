@@ -1,8 +1,8 @@
 # sfxr
 
-A minimal replacement for the [`sfxr`](https://crates.io/crates/sfxr) crate, a reimplementation of
-DrPetter's sfxr sound effect generator. It generates retro game sound effects from a handful of
-parameters, the same parameters as the [sfxr.me](https://sfxr.me/) web editor.
+A minimal replacement for the [`sfxr`](https://crates.io/crates/sfxr) crate, the sound effect
+generator of DrPetter. It makes retro game sound effects from a few parameters, and these are the
+same as in the [sfxr.me](https://sfxr.me/) web editor.
 
 ## Supported API
 

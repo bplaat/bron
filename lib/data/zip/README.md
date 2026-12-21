@@ -1,9 +1,8 @@
 # ZIP
 
-A small ZIP reader, append helper, and `unzip` command. Stored and Deflate entries
-are supported, including signed and unsigned data descriptors. The reader validates
-record bounds, entry sizes, extra fields, and CRCs. ZIP64, split archives, and
-encryption are unsupported.
+A small ZIP reader with an append helper and an `unzip` command. It supports stored and Deflate
+entries, also with signed and unsigned data descriptors, and it checks the record bounds, entry sizes,
+extra fields and CRCs. It doesn't support ZIP64, split archives and encryption.
 
 ```sh
 cargo run -p zip --bin unzip -- -l archive.zip

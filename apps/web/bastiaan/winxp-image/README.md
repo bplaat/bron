@@ -1,7 +1,9 @@
 # Windows XP image
 
-Builds the Windows XP disk and desktop snapshot into `web/public/winxp` from a Windows XP Professional SP3 CD.
-The build installs Windows, guest drivers and software, applies settings, activates Windows and saves the snapshot.
+This builds the Windows XP disk and desktop snapshot of my website into `web/public/winxp` from a
+Windows XP Professional SP3 CD. It does
+everything for you: it installs Windows, the guest drivers and the software, changes the settings,
+activates Windows and saves the snapshot.
 
 ## Building
 

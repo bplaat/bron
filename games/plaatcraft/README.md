@@ -1,9 +1,9 @@
 # PlaatCraft
 
-A Minecraft like voxel sandbox written in Rust for macOS, Linux, Windows, iOS, and
-Android, built with [bwindow](../../lib/ui/bwindow), [bcanvas](../../lib/graphics/bcanvas)
-and [bwebgpu](../../lib/graphics/bwebgpu). The game itself lives in the
-library of this crate, which the [Wii](docs/wii.md) and [Wii U](docs/wiiu.md) ports share.
+A Minecraft like voxel sandbox that I made in Rust for macOS, Linux, Windows, iOS and Android, with
+my own [bwindow](../../lib/ui/bwindow), [bcanvas](../../lib/graphics/bcanvas) and
+[bwebgpu](../../lib/graphics/bwebgpu) libraries. It also runs on the [Wii](docs/wii.md) and the
+[Wii U](docs/wiiu.md), these ports use the same game code from the library of this crate.
 
 ## Features
 

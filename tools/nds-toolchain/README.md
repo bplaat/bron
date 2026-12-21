@@ -1,6 +1,7 @@
 # Nintendo DS Toolchain
 
-What the ports share to build Nintendo DS programs with plain clang and lld, without devkitPro.
+My toolchain to build Nintendo DS programs with just clang and lld, without devkitPro. All the
+[ports](../../games/nds) use it.
 The port build scripts run `build.sh` for you. It downloads the sources to `../../.cache/`, which
 cleaning keeps, and builds everything in `../../target/nds-toolchain/`: the patched sources in `src/`,
 the libraries in `lib/`, the host tools in `bin/` and the intermediate files in `build/`. It builds:

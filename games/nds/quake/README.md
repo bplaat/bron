@@ -1,7 +1,7 @@
 # Quake for Nintendo DS
 
-A port of id Software's [GPL Quake source](https://github.com/id-Software/Quake)
-(WinQuake) to the Nintendo DS and DSi, rendered by the DS 3D hardware.
+My port of the [GPL Quake source code](https://github.com/id-Software/Quake) (WinQuake) of id Software
+to the Nintendo DS and DSi. It uses the 3D hardware of the DS to draw everything.
 
 ## Controls
 

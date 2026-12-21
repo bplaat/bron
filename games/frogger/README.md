@@ -1,16 +1,15 @@
 # Frogger
 
-A native voxel crossing game built with Rust, [bwindow](../../lib/ui/bwindow),
-and [bwebgpu](../../lib/graphics/bwebgpu). Hop past cars and trucks, ride logs,
-and watch for trains. Crossings get busier as you advance, and your best score
-is saved between sessions.
+A simple voxel crossing game made in Rust with [bwindow](../../lib/ui/bwindow) and
+[bwebgpu](../../lib/graphics/bwebgpu). Hop past the cars and trucks, ride on the logs and watch
+out for the trains. It gets busier the further you come, and your best score is saved.
 
-Retro sound effects are made with [sfxr](../../lib/audio/sfxr) and mixed by
-[baudio](../../lib/audio/baudio): hops, logs, crossing bells, train horns, and the
-countdown. The speaker button next to pause mutes them.
+The retro sound effects are made with [sfxr](../../lib/audio/sfxr) and mixed by
+[baudio](../../lib/audio/baudio): hops, logs, crossing bells, train horns and the countdown.
+You can mute them with the speaker button next to pause.
 
-Window position and size are restored by bwindow; best scores use the native
-preferences store.
+bwindow remembers the window position and size, and the best scores are saved in the native
+preferences of your system.
 
 ```sh
 cargo run -p frogger

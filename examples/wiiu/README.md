@@ -1,7 +1,7 @@
 # Wii U Examples
 
-Wii U homebrew example programs written in both C and Rust. For now they are only tested in the
-[Cemu](https://cemu.info/) emulator.
+Some Wii U homebrew example programs that I made in both C and Rust. For now I only tested them in
+the [Cemu](https://cemu.info/) emulator.
 
 ## Getting Started
 

@@ -1,6 +1,6 @@
 # Preferences
 
-Minimal shared preferences for desktop, mobile and the web, using native value types.
+A minimal library to save simple settings on desktop, mobile and the web, with the native value types of every system.
 
 | Platform    | Backend                                       | Dependencies                      |
 | ----------- | --------------------------------------------- | --------------------------------- |

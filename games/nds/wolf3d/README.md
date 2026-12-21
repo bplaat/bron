@@ -1,7 +1,7 @@
 # Wolfenstein 3D for Nintendo DS
 
-A port of [Wolf4SDL](https://github.com/KS-Presto/Wolf4SDL), the portable
-source port of id Software's Wolfenstein 3D, to the Nintendo DS and DSi.
+My port of [Wolf4SDL](https://github.com/KS-Presto/Wolf4SDL), the portable version of Wolfenstein 3D
+of id Software, to the Nintendo DS and DSi.
 
 ## Controls
 

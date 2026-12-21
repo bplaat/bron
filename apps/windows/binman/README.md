@@ -1,6 +1,6 @@
 # Binman
 
-A small Windows cleanup tool. It scans temporary files and caches, then lets you review what will be removed.
+A simple Windows cleanup tool. It looks for temporary files and caches, and you can check what will be removed before it does anything.
 
 ## Features
 

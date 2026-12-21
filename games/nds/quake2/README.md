@@ -1,14 +1,14 @@
 # Quake II for Nintendo DS
 
-A port of id Software's [GPL Quake II source](https://github.com/id-Software/Quake-2)
-to the Nintendo DS and DSi, rendered by the DS 3D hardware.
+My port of the [GPL Quake II source code](https://github.com/id-Software/Quake-2) of id Software to
+the Nintendo DS and DSi. It uses the 3D hardware of the DS to draw everything.
 
-Quake II doesn't fit in the 4 MiB of a DS: on a DS it needs the 8 MiB
-Memory Expansion Pak of the DS Browser in the GBA slot. A DSi or 3DS has the
-16 MiB it needs and no GBA slot. Without either it stops with a message.
+Quake II is too big for the 4 MiB of memory in a DS, so there it needs the 8 MiB Memory Expansion
+Pak of the DS Browser in the GBA slot. A DSi or 3DS has no GBA slot, but they have the 16 MiB it
+needs. Without enough memory it stops with a message.
 
-The whole game plays with sound. It is still a work in progress: it hasn't
-run on a DSi or on hardware yet, see [To do](#to-do).
+You can play the whole game with sound, but it is still a work in progress: I haven't tested it on a
+DSi or on real hardware yet, see [To do](#to-do).
 
 ## Controls
 

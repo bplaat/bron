@@ -1,6 +1,7 @@
 # Wii U Toolchain
 
-Everything the [Wii U examples](../../examples/wiiu/) share to build Wii U programs with plain clang and lld, without devkitPro.
+My toolchain to build Wii U programs with just clang and lld, without devkitPro. All the
+[Wii U examples](../../examples/wiiu/) and the Wii U port of [PlaatCraft](../../games/plaatcraft/docs/wiiu.md) use it.
 `build.sh` builds the toolchain in the repository root's `target/wiiu-toolchain/`: upstream sources
 in `src/`, libraries in `lib/`, host tools in `bin/` and intermediate files in `build/`. The C
 Makefiles and the Rust Cargo wrapper invoke it before building a project. For now the

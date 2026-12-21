@@ -1,7 +1,7 @@
 # cargo-bundle-assets
 
-Bundle-aware assets with the same `get()`, `iter()`, and `file.data` interface as
-this workspace's `rust-embed`. No build script or build helper is required.
+A simple way to use assets in an app that is bundled with cargo-bundle. It has the same `get()`,
+`iter()` and `file.data` as the `rust-embed` crate in this repo, and you don't need a build script.
 
 ```rust,ignore
 use cargo_bundle_assets::Assets;

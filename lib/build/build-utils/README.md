@@ -1,22 +1,20 @@
 # Build utils
 
-Shared helpers for Cargo build scripts: Unix runtime library discovery, exact-file
-linking, symbol checks, search paths, GTK capability flags, and custom Info.plist
-embedding for unbundled macOS binaries through `macos::embed_info_plist`. The
-`windows` module generates application
-manifests and compiles resources through winresource; callers select the Windows
-target condition.
+Some helpers that I share between the Cargo build scripts in this repo: finding Unix libraries at
+runtime, linking exact files, checking symbols, search paths, GTK capability flags, and embedding a
+custom Info.plist in unbundled macOS binaries with `macos::embed_info_plist`. The `windows` module
+makes application manifests and compiles resources with winresource, the build script decides for
+which Windows targets.
 
-Generic helpers handle library groups, linking, marker-symbol requirements, and
-conditional cfg flags. Library names, version requirements, fallback choices,
-environment overrides, and target conditions remain in the consuming build scripts.
+The helpers here are generic: library groups, linking, required marker symbols and conditional cfg
+flags. The library names, versions, fallbacks, environment overrides and target conditions stay in
+the build scripts that use them.
 
-`npm_build(workspace, frontend, script)` installs workspace dependencies when needed,
-tracks frontend sources, runs the selected npm script, and copies `dist` into
-`OUT_DIR` under the frontend directory's name. Pass `build-debug` or `build-release`
-from the calling build script according to its build profile.
+`npm_build(workspace, frontend, script)` installs the workspace dependencies when needed, tracks the
+frontend sources, runs the npm script and copies `dist` to `OUT_DIR` in a folder with the name of the
+frontend. Pass `build-debug` or `build-release` from your build script, depending on the build profile.
 
-The Android module is also used by cargo-bundle and xtask.
+cargo-bundle and xtask also use the Android module.
 
 ## Android
 

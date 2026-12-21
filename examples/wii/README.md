@@ -1,6 +1,6 @@
 # Wii Examples
 
-Wii homebrew example programs written in both C and Rust.
+Some Wii homebrew example programs that I made in both C and Rust.
 
 ## Getting Started
 

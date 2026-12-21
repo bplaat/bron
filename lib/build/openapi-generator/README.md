@@ -1,6 +1,6 @@
 # OpenAPI Generator
 
-A small OpenAPI schema generator for Rust and TypeScript.
+A simple OpenAPI schema generator for Rust and TypeScript.
 
 ## Usage
 

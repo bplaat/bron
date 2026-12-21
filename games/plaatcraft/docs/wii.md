@@ -1,10 +1,10 @@
 # PlaatCraft Wii
 
-The Wii port of [PlaatCraft](../README.md), the Minecraft like voxel sandbox. The game client
-of the consoles is the [client](../src/client) module of the PlaatCraft crate, which the
-[Wii U port](wiiu.md) shares, the [Wii code](../src/wii) adds drawing with GX, the
-Wii Remote, AESND sound, LWP threads and libogc's sockets. It's built with the [Wii toolchain](../../../tools/wii-toolchain),
-see the [Wii examples](../../../examples/wii/README.md#getting-started) for the host tools.
+The Wii port of [PlaatCraft](../README.md), my Minecraft like voxel sandbox. The Wii and the
+[Wii U port](wiiu.md) share the same [game client](../src/client), and the [Wii code](../src/wii)
+adds everything for the console: drawing with GX, the Wii Remote, AESND sound, LWP threads and the
+sockets of libogc. It's built with my [Wii toolchain](../../../tools/wii-toolchain), see the
+[Wii examples](../../../examples/wii/README.md#getting-started) for the tools you need.
 
 ## Run
 

@@ -1,6 +1,6 @@
 # PBKDF2
 
-A small PBKDF2-HMAC-SHA256 password hashing library.
+A simple PBKDF2-HMAC-SHA256 password hashing library.
 
 ## Example
 
