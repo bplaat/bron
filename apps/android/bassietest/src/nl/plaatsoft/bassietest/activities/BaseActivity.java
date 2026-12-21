@@ -24,7 +24,7 @@ import nl.plaatsoft.bassietest.Settings;
 import org.jspecify.annotations.Nullable;
 
 public abstract class BaseActivity extends ComponentActivity {
-    protected @SuppressWarnings("null") Settings settings;
+    protected @SuppressWarnings({"null", "NullAway.Init"}) Settings settings;
 
     @Override
     public void attachBaseContext(@SuppressWarnings("null") Context context) {
