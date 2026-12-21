@@ -26,6 +26,7 @@ import androidx.activity.EdgeToEdge;
 import androidx.activity.OnBackPressedCallback;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowInsetsCompat;
+import androidx.swiperefreshlayout.widget.SwipeRefreshLayout;
 
 import nl.plaatsoft.android.alerts.UpdateAlert;
 
@@ -40,6 +41,7 @@ public class MainActivity extends ComponentActivity {
         }
     };
     private @SuppressWarnings("null") WebView webviewPage;
+    private @SuppressWarnings("null") SwipeRefreshLayout swipeRefresh;
     private @SuppressWarnings("null") LinearLayout disconnectedPage;
 
     @Override
@@ -65,6 +67,12 @@ public class MainActivity extends ComponentActivity {
 
         var webSettings = webviewPage.getSettings();
         webSettings.setJavaScriptEnabled(true);
+
+        // Pull to refresh
+        swipeRefresh = findViewById(R.id.main_swipe_refresh);
+        swipeRefresh.setColorSchemeResources(R.color.accent_color);
+        swipeRefresh.setProgressBackgroundColorSchemeResource(R.color.surface_color);
+        swipeRefresh.setOnRefreshListener(() -> webviewPage.reload());
 
         // Disconnected page
         disconnectedPage = findViewById(R.id.main_disconnected_page);
@@ -131,6 +139,7 @@ public class MainActivity extends ComponentActivity {
 
             private void onReceivedError(WebView view) {
                 view.stopLoading();
+                swipeRefresh.setRefreshing(false);
 
                 if (disconnectedPage.getVisibility() == View.GONE) {
                     webviewPage.setVisibility(View.GONE);
@@ -153,6 +162,7 @@ public class MainActivity extends ComponentActivity {
 
             @Override
             public void onPageFinished(@SuppressWarnings("null") WebView view, @SuppressWarnings("null") String url) {
+                swipeRefresh.setRefreshing(false);
                 var density = getResources().getDisplayMetrics().density;
                 view.loadUrl("javascript:(function(){document.body.style.paddingBottom='"
                     + (int)(view.getPaddingBottom() / density) + "px'})();");
