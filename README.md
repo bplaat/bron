@@ -235,7 +235,6 @@ Most of these libraries are intended primarily for personal use, but can still b
 **Android**
 
 - [Alerts](lib/android/alerts) A rating and update alert library
-- [Compat](lib/android/compat) Wrappers around deprecated/changed Android API's
 - [Fetch](lib/android/fetch) Some utils to fetch data and image from the internet
 - [React](lib/android/react) A [Jetpack Compose](https://developer.android.com/jetpack/compose), [Litho](https://fblitho.com/) inspired declarative Android view component library
 
