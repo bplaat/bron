@@ -11,6 +11,5 @@
     <color name="loading_color">#dfe5e3</color>
     <color name="icon_color">#414947</color>
     <color name="highlight_text_color">#fff3a0</color>
-    <color name="divider_color">#d5dcda</color>
     <color name="drawer_scrim_color">#52000000</color>
 </resources>

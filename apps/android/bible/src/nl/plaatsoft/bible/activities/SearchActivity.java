@@ -16,7 +16,6 @@ import android.text.TextWatcher;
 import android.view.View;
 import android.widget.EditText;
 import android.widget.ScrollView;
-import androidx.recyclerview.widget.DividerItemDecoration;
 import androidx.recyclerview.widget.RecyclerView;
 
 import nl.plaatsoft.bible.R;
@@ -67,7 +66,6 @@ public class SearchActivity extends BaseActivity implements TextWatcher {
         searchInput.addTextChangedListener(this);
 
         // Results list
-        resultsPage.addItemDecoration(new DividerItemDecoration(this, DividerItemDecoration.VERTICAL));
         var openType = settings.getOpenType();
         if (openType == Settings.OPEN_TYPE_BIBLE) {
             searchVerseAdapter = new SearchVerseAdapter(settings.getFontTypeface(),
