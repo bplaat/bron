@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    style="@style/CoinItemPlaceholder">
+    <View style="@style/CoinItemPlaceholderIcon" />
+
+    <LinearLayout style="@style/CoinItemInfo">
+        <View style="@style/CoinItemPlaceholderName" />
+        <View style="@style/CoinItemPlaceholderMeta" />
+    </LinearLayout>
+</LinearLayout>

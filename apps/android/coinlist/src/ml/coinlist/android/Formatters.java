@@ -63,6 +63,11 @@ public class Formatters {
         return (number > 0 ? "\u25b2" : (number < 0 ? "\u25bc" : "")) + percent(number);
     }
 
+    public static int changeColor(double number) {
+        return number > 0 ? R.color.positive_color
+                          : (number < 0 ? R.color.negative_color : R.color.secondary_text_color);
+    }
+
     public static String number(Settings settings, double number) {
         var currency = settings.getCurrency();
         var format = NumberFormat.getInstance();

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    style="@style/GlobalInfo">
+    <TextView android:id="@+id/global_info_market_cap"
+        style="@style/GlobalInfoMarketCap" />
+
+    <TextView android:id="@+id/global_info_volume"
+        style="@style/GlobalInfoLabel" />
+
+    <TextView android:id="@+id/global_info_dominance"
+        style="@style/GlobalInfoLabel" />
+</LinearLayout>
