@@ -7,7 +7,7 @@
 #![doc = include_str!("../README.md")]
 
 use std::sync::Arc;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc::{self, Sender};
 use std::time::Duration;
 
@@ -136,6 +136,7 @@ impl Voice {
 pub struct Audio {
     commands: Sender<Command>,
     next_id: AtomicU64,
+    paused: AtomicBool,
     stream: cpal::Stream,
 }
 
@@ -160,6 +161,7 @@ impl Audio {
         Ok(Self {
             commands,
             next_id: AtomicU64::new(0),
+            paused: AtomicBool::new(false),
             stream,
         })
     }
@@ -169,12 +171,16 @@ impl Audio {
         self.play_with(sound, Play::default())
     }
 
-    /// Plays a sound with the given settings.
+    /// Plays a sound with the given settings, sounds played while paused are dropped.
     pub fn play_with(&self, sound: &Sound, play: Play) -> Voice {
         let voice = Voice {
             id: self.next_id.fetch_add(1, Ordering::Relaxed),
             commands: self.commands.clone(),
         };
+        // A stopped stream would play the queued sounds late when it resumes
+        if self.paused.load(Ordering::Relaxed) {
+            return voice;
+        }
         voice.send(Command::Play(VoiceState::new(
             voice.id,
             sound.clone(),
@@ -188,13 +194,20 @@ impl Audio {
         _ = self.commands.send(Command::MasterVolume(volume));
     }
 
-    /// Pauses the output, for example while the app is in the background.
+    /// Pauses the output, for example while the app is in the background. Mobile systems mute
+    /// apps that keep playing in the background, and keep them muted when they return.
     pub fn pause(&self) -> Result<(), Error> {
-        self.stream.pause()
+        self.stream.pause()?;
+        self.paused.store(true, Ordering::Relaxed);
+        Ok(())
     }
 
-    /// Resumes the output after a pause.
+    /// Resumes the output after a pause, the voices that were playing continue.
     pub fn resume(&self) -> Result<(), Error> {
-        self.stream.play()
+        if self.paused.load(Ordering::Relaxed) {
+            self.stream.play()?;
+            self.paused.store(false, Ordering::Relaxed);
+        }
+        Ok(())
     }
 }

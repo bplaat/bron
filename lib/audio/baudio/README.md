@@ -11,6 +11,8 @@ volume, stereo position and pitch, and renders [sfxr](../sfxr) sound effects.
 - `Voice` changes or stops a playing sound, with short ramps that avoid clicks
 - At most 32 voices play at once, the oldest voice makes room for a new one
 - A soft limiter keeps many loud sounds together from clipping
+- `Audio::pause` stops the output while the app is in the background, sounds played meanwhile are
+  dropped
 
 The audio callback only receives commands over a channel, it never waits for the game. Sounds are
 resampled to the device with linear interpolation, so they can have any sample rate.
