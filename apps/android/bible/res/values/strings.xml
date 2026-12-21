@@ -20,6 +20,9 @@
     <string
         name="main_chapter_not_available_description_label">The select Bible book and chapter are not found in this bible translation</string>
 
+    <string name="main_no_bibles_title_label">No Bible translations</string>
+    <string name="main_no_bibles_description_label">This version of the app contains no Bible translations</string>
+
     <!-- Search activity -->
     <string name="search_input_hint">Search</string>
 

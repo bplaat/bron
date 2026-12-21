@@ -20,6 +20,9 @@
     <string
         name="main_chapter_not_available_description_label">Het geselecteerde bijbelboek en hoofdstuk zijn niet gevonden in deze bijbelvertaling</string>
 
+    <string name="main_no_bibles_title_label">Geen bijbelvertalingen</string>
+    <string name="main_no_bibles_description_label">Deze versie van de app bevat geen bijbelvertalingen</string>
+
     <!-- Search activity -->
     <string name="search_input_hint">Zoeken</string>
 

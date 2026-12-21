@@ -20,6 +20,9 @@
     <string
         name="main_chapter_not_available_description_label">Das ausgewählte Bibelbuch und Kapitel wurden in dieser Bibelübersetzung nicht gefunden</string>
 
+    <string name="main_no_bibles_title_label">Keine Bibelübersetzungen</string>
+    <string name="main_no_bibles_description_label">Diese Version der App enthält keine Bibelübersetzungen</string>
+
     <!-- Search activity -->
     <string name="search_input_hint">Suchen</string>
 

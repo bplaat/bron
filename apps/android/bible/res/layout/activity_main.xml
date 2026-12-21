@@ -48,6 +48,22 @@
                 </LinearLayout>
             </ScrollView>
 
+            <!-- No bibles page -->
+            <ScrollView android:id="@+id/main_no_bibles_page"
+                android:visibility="gone"
+                style="@style/Fill">
+                <LinearLayout style="@style/Hero">
+                    <ImageView android:src="@drawable/ic_bookshelf_hero"
+                        style="@style/HeroIcon" />
+
+                    <TextView android:text="@string/main_no_bibles_title_label"
+                        style="@style/HeroTitle" />
+
+                    <TextView android:text="@string/main_no_bibles_description_label"
+                        style="@style/HeroDescription" />
+                </LinearLayout>
+            </ScrollView>
+
             <!-- Song pages -->
             <androidx.viewpager2.widget.ViewPager2 android:id="@+id/main_song_pager"
                 android:visibility="gone"

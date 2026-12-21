@@ -10,6 +10,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import android.app.AlertDialog;
 import android.content.Intent;
@@ -75,8 +76,10 @@ public class MainActivity extends BaseActivity implements PopupMenu.OnMenuItemCl
     private @SuppressWarnings("null") LinearLayout drawerSongBundles;
     private @SuppressWarnings("null") TextView nameButton;
     private @SuppressWarnings("null") TextView indexButton;
+    private @SuppressWarnings("null") View searchButton;
     private @SuppressWarnings("null") ViewPager2 chapterPager;
     private @SuppressWarnings("null") ScrollView chapterNotAvailablePage;
+    private @SuppressWarnings("null") ScrollView noBiblesPage;
     private @SuppressWarnings("null") ViewPager2 songPager;
     private final ChapterPagesAdapter chapterPagesAdapter = new ChapterPagesAdapter();
     private final SongPagesAdapter songPagesAdapter = new SongPagesAdapter();
@@ -116,8 +119,9 @@ public class MainActivity extends BaseActivity implements PopupMenu.OnMenuItemCl
         indexButton = findViewById(R.id.main_index_button);
         chapterPager = findViewById(R.id.main_chapter_pager);
         chapterNotAvailablePage = findViewById(R.id.main_chapter_not_available_page);
+        noBiblesPage = findViewById(R.id.main_no_bibles_page);
         songPager = findViewById(R.id.main_song_pager);
-        useWindowInsets(findViewById(R.id.main_drawer_scroll), chapterNotAvailablePage);
+        useWindowInsets(findViewById(R.id.main_drawer_scroll), chapterNotAvailablePage, noBiblesPage);
 
         // Let the pages scroll behind the navigation bar
         ViewCompat.setOnApplyWindowInsetsListener(findViewById(R.id.main_pages), (view, windowInsets) -> {
@@ -175,9 +179,8 @@ public class MainActivity extends BaseActivity implements PopupMenu.OnMenuItemCl
         });
 
         // Search button
-        findViewById(R.id.main_search_button).setOnClickListener(view -> {
-            searchLauncher.launch(new Intent(this, SearchActivity.class));
-        });
+        searchButton = findViewById(R.id.main_search_button);
+        searchButton.setOnClickListener(view -> searchLauncher.launch(new Intent(this, SearchActivity.class)));
 
         // Options menu button
         findViewById(R.id.main_options_menu_button).setOnClickListener(view -> {
@@ -188,6 +191,8 @@ public class MainActivity extends BaseActivity implements PopupMenu.OnMenuItemCl
             }
             if (openType == Settings.OPEN_TYPE_SONG_BUNDLE)
                 optionsMenu.getMenuInflater().inflate(R.menu.options_song_bundle, optionsMenu.getMenu());
+            if (openType == -1)
+                optionsMenu.getMenu().add(0, R.id.menu_options_settings, 0, R.string.menu_options_settings);
             optionsMenu.setOnMenuItemClickListener(this);
             optionsMenu.show();
         });
@@ -375,9 +380,24 @@ public class MainActivity extends BaseActivity implements PopupMenu.OnMenuItemCl
         super.onPause();
     }
 
+    // The last opened bible or song bundle isn't always installed, open the first one instead
+    private static String getInstalledPath(Stream<String> paths, String openPath) {
+        var installedPaths = paths.collect(Collectors.toList());
+        return installedPaths.contains(openPath) ? openPath : installedPaths.get(0);
+    }
+
     private void openFromSettings() {
+        if (songBundles.isEmpty())
+            settings.setOpenType(Settings.OPEN_TYPE_BIBLE);
         openType = settings.getOpenType();
+        if (openType == Settings.OPEN_TYPE_BIBLE && bibles.isEmpty()) {
+            openType = -1;
+            nameButton.setText(R.string.app_name);
+            openPage(noBiblesPage);
+        }
+
         if (openType == Settings.OPEN_TYPE_BIBLE) {
+            settings.setOpenBible(getInstalledPath(bibles.stream().map(Bible::path), settings.getOpenBible()));
             var bible = bibleService.readBible(this, settings.getOpenBible(), true);
             openBible = bible;
             chapterPagesAdapter.setBible(bible);
@@ -385,6 +405,8 @@ public class MainActivity extends BaseActivity implements PopupMenu.OnMenuItemCl
         }
 
         if (openType == Settings.OPEN_TYPE_SONG_BUNDLE) {
+            settings.setOpenSongBundle(
+                getInstalledPath(songBundles.stream().map(SongBundle::path), settings.getOpenSongBundle()));
             var songBundle = songBundleService.readSongBundle(this, settings.getOpenSongBundle());
             openSongBundle = songBundle;
             songPagesAdapter.setSongBundle(songBundle);
@@ -466,7 +488,11 @@ public class MainActivity extends BaseActivity implements PopupMenu.OnMenuItemCl
     }
 
     private void openPage(View page) {
-        nameButton.setClickable(!page.equals(songPager));
+        var hasContent = !page.equals(noBiblesPage);
+        nameButton.setClickable(hasContent && !page.equals(songPager));
+        indexButton.setVisibility(hasContent ? View.VISIBLE : View.GONE);
+        searchButton.setVisibility(hasContent ? View.VISIBLE : View.GONE);
+        noBiblesPage.setVisibility(hasContent ? View.GONE : View.VISIBLE);
         chapterPager.setVisibility(page.equals(chapterPager) ? View.VISIBLE : View.GONE);
         chapterNotAvailablePage.setVisibility(page.equals(chapterNotAvailablePage) ? View.VISIBLE : View.GONE);
         songPager.setVisibility(page.equals(songPager) ? View.VISIBLE : View.GONE);
