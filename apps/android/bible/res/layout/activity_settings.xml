@@ -14,7 +14,8 @@
 
     <ScrollView android:id="@+id/settings_scroll"
         style="@style/Flex">
-        <LinearLayout style="@style/Widget.Material3.List">
+        <nl.plaatsoft.android.material.MaxWidthLinearLayout
+            style="@style/Widget.Material3.List">
             <TextView android:text="@string/settings_display_label"
                 style="@style/Widget.Material3.ListSubheader" />
 
@@ -129,6 +130,6 @@
             <TextView android:id="@+id/settings_footer_button"
                 android:text="@string/settings_footer_button"
                 style="@style/Widget.Material3.ListFooter" />
-        </LinearLayout>
+        </nl.plaatsoft.android.material.MaxWidthLinearLayout>
     </ScrollView>
 </LinearLayout>
