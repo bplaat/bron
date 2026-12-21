@@ -14,6 +14,7 @@ import android.graphics.Color;
 import android.net.Uri;
 import android.os.Bundle;
 import android.view.View;
+import android.view.ViewGroup.MarginLayoutParams;
 import android.webkit.CookieManager;
 import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
@@ -49,6 +50,7 @@ public class MainActivity extends ComponentActivity {
         EdgeToEdge.enable(this);
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_main);
+        swipeRefresh = findViewById(R.id.main_swipe_refresh);
         webviewPage = findViewById(R.id.main_webview_page);
         getOnBackPressedDispatcher().addCallback(this, backCallback);
 
@@ -56,7 +58,8 @@ public class MainActivity extends ComponentActivity {
         ViewCompat.setOnApplyWindowInsetsListener(getWindow().getDecorView(), (view, windowInsets) -> {
             var insets = windowInsets.getInsets(WindowInsetsCompat.Type.systemBars()
                 | WindowInsetsCompat.Type.displayCutout() | WindowInsetsCompat.Type.ime());
-            view.setPadding(insets.left, insets.top, insets.right, 0);
+            view.setPadding(insets.left, 0, insets.right, 0);
+            ((MarginLayoutParams)swipeRefresh.getLayoutParams()).topMargin = insets.top;
             webviewPage.setClipToPadding(false);
             webviewPage.setPaddingRelative(0, 0, 0, insets.bottom);
             return windowInsets;
@@ -69,7 +72,6 @@ public class MainActivity extends ComponentActivity {
         webSettings.setJavaScriptEnabled(true);
 
         // Pull to refresh
-        swipeRefresh = findViewById(R.id.main_swipe_refresh);
         swipeRefresh.setColorSchemeResources(R.color.accent_color);
         swipeRefresh.setProgressBackgroundColorSchemeResource(R.color.surface_color);
         swipeRefresh.setOnRefreshListener(() -> webviewPage.reload());
