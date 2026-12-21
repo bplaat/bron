@@ -8,5 +8,8 @@
     <LinearLayout style="@style/ArticleItemText">
         <TextView android:id="@+id/article_item_title_label"
             style="@style/ArticleItemTitle" />
+
+        <TextView android:id="@+id/article_item_date_label"
+            style="@style/ArticleItemDate" />
     </LinearLayout>
 </LinearLayout>

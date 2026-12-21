@@ -10,6 +10,7 @@ import java.util.Locale;
 
 import android.content.Context;
 import android.content.res.Configuration;
+import android.content.res.Resources;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.PowerManager;
@@ -44,6 +45,10 @@ public abstract class BaseActivity extends ComponentActivity {
                 configuration.setLocale(Locale.forLanguageTag("en"));
             if (language == Settings.LANGUAGE_DUTCH)
                 configuration.setLocale(Locale.forLanguageTag("nl"));
+            // Android formats dates in the default locale
+            Locale.setDefault(language == Settings.LANGUAGE_SYSTEM
+                    ? Resources.getSystem().getConfiguration().getLocales().get(0)
+                    : configuration.getLocales().get(0));
         }
 
         if (theme == Settings.THEME_LIGHT && !forceDarkMode()) {

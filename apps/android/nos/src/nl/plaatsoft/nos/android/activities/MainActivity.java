@@ -105,7 +105,7 @@ public class MainActivity extends BaseActivity implements PopupMenu.OnMenuItemCl
             var display = getResources().getDisplayMetrics();
             var columns = Math.min(Math.max(1, display.widthPixels / (int)(240 * display.density)), 4);
             tab.articlesList.setLayoutManager(new GridLayoutManager(this, columns));
-            tab.articlesList.setAdapter(new ArticlesAdapter(
+            tab.articlesList.setAdapter(new ArticlesAdapter(columns == 1,
                 article -> startActivity(new Intent(this, ArticleActivity.class).putExtra("article", article))));
             tab.button.setTag(i);
             tab.button.setOnClickListener(view -> openTab((int)view.getTag(), true));

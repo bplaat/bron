@@ -24,18 +24,22 @@ public class ArticlesAdapter extends RecyclerView.Adapter<ArticlesAdapter.ViewHo
     static class ViewHolder extends RecyclerView.ViewHolder {
         private final ImageView image;
         private final TextView title;
+        private final TextView date;
 
         ViewHolder(View view) {
             super(view);
             image = view.findViewById(R.id.article_item_image);
             title = view.findViewById(R.id.article_item_title_label);
+            date = view.findViewById(R.id.article_item_date_label);
         }
     }
 
+    private final boolean hasFeatured;
     private final Consumer<Article> onArticleClick;
     private List<Article> articles = List.of();
 
-    public ArticlesAdapter(Consumer<Article> onArticleClick) {
+    public ArticlesAdapter(boolean hasFeatured, Consumer<Article> onArticleClick) {
+        this.hasFeatured = hasFeatured;
         this.onArticleClick = onArticleClick;
         // Restore the scroll position once the articles are fetched
         setStateRestorationPolicy(StateRestorationPolicy.PREVENT_WHEN_EMPTY);
@@ -52,8 +56,13 @@ public class ArticlesAdapter extends RecyclerView.Adapter<ArticlesAdapter.ViewHo
     }
 
     @Override
+    public int getItemViewType(int position) {
+        return hasFeatured && position == 0 ? R.layout.item_article_featured : R.layout.item_article;
+    }
+
+    @Override
     public ViewHolder onCreateViewHolder(ViewGroup parent, int viewType) {
-        return new ViewHolder(LayoutInflater.from(parent.getContext()).inflate(R.layout.item_article, parent, false));
+        return new ViewHolder(LayoutInflater.from(parent.getContext()).inflate(viewType, parent, false));
     }
 
     @Override
@@ -67,6 +76,7 @@ public class ArticlesAdapter extends RecyclerView.Adapter<ArticlesAdapter.ViewHo
             .into(holder.image)
             .fetch();
         holder.title.setText(article.title());
+        holder.date.setText(article.relativeDate());
         holder.itemView.setOnClickListener(view -> onArticleClick.accept(article));
     }
 }
