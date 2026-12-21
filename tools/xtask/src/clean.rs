@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: MIT
  */
 
+use std::collections::HashSet;
 use std::io::ErrorKind;
 use std::path::Path;
 use std::process::Command;
@@ -60,7 +61,13 @@ fn is_generated_path(root: &Path, path: &Path, is_dir: bool) -> bool {
             && path.with_extension("s").is_file())
 }
 
+// The disk space of a file or directory: allocated blocks, so sparse files only count their written
+// parts, and hard links count once
 fn path_size(path: &Path) -> Result<u64> {
+    tree_size(path, &mut HashSet::new())
+}
+
+fn tree_size(path: &Path, seen: &mut HashSet<(u64, u64)>) -> Result<u64> {
     let metadata = match fs::symlink_metadata(path) {
         Ok(metadata) => metadata,
         Err(error) if error.kind() == ErrorKind::NotFound => return Ok(0),
@@ -71,12 +78,52 @@ fn path_size(path: &Path) -> Result<u64> {
     if metadata.is_dir() {
         let entries =
             fs::read_dir(path).with_context(|| format!("failed to read {}", path.display()))?;
-        entries.map(|entry| path_size(&entry?.path())).sum()
+        entries.map(|entry| tree_size(&entry?.path(), seen)).sum()
     } else if metadata.is_file() {
-        Ok(metadata.len())
+        allocated_size(path, &metadata, seen)
     } else {
         Ok(0)
     }
+}
+
+#[cfg(unix)]
+fn allocated_size(
+    _: &Path,
+    metadata: &fs::Metadata,
+    seen: &mut HashSet<(u64, u64)>,
+) -> Result<u64> {
+    use std::os::unix::fs::MetadataExt;
+    let first_link = metadata.nlink() == 1 || seen.insert((metadata.dev(), metadata.ino()));
+    Ok(if first_link {
+        metadata.blocks() * 512
+    } else {
+        0
+    })
+}
+
+#[cfg(windows)]
+#[allow(unsafe_code)]
+fn allocated_size(
+    path: &Path,
+    metadata: &fs::Metadata,
+    _: &mut HashSet<(u64, u64)>,
+) -> Result<u64> {
+    use std::os::windows::ffi::OsStrExt;
+
+    use crate::headers::{GetCompressedFileSizeW, INVALID_FILE_SIZE};
+    let name = path
+        .as_os_str()
+        .encode_wide()
+        .chain([0])
+        .collect::<Vec<_>>();
+    let mut high = 0;
+    // SAFETY: name is a NUL-terminated wide string and high is a valid u32 to write to.
+    let low = unsafe { GetCompressedFileSizeW(name.as_ptr(), &raw mut high) };
+    if low == INVALID_FILE_SIZE && high == 0 {
+        // An error, or exactly 4 GiB minus one byte: fall back to the length
+        return Ok(metadata.len());
+    }
+    Ok(u64::from(high) << 32 | u64::from(low))
 }
 
 fn format_bytes(bytes: u64) -> String {
@@ -175,6 +222,24 @@ mod tests {
     }
 
     #[test]
+    #[cfg(unix)]
+    fn path_size_counts_allocated_blocks_and_hard_links_once() -> Result<()> {
+        let temp = tempfile::tempdir()?;
+        let sparse = temp.path().join("sparse.img");
+        fs::File::create(&sparse)?.set_len(1 << 30)?;
+        assert!(
+            path_size(&sparse)? < 1 << 20,
+            "a sparse file counts its whole length"
+        );
+        let data = temp.path().join("data");
+        fs::write(&data, vec![1; 1 << 20])?;
+        let single = path_size(temp.path())?;
+        fs::hard_link(&data, temp.path().join("link"))?;
+        assert_eq!(path_size(temp.path())?, single);
+        Ok(())
+    }
+
+    #[test]
     fn clean_removes_build_outputs_and_preserves_inputs() -> Result<()> {
         let temp = tempfile::tempdir()?;
         let root = temp.path();
@@ -230,7 +295,12 @@ mod tests {
             root: root.to_path_buf(),
             os: Os::detect()?,
         };
-        assert_eq!(xtask.clean_generated_files()?, 7 * generated.len() as u64);
+        let expected = generated
+            .iter()
+            .map(|file| path_size(&root.join(file)))
+            .sum::<Result<u64>>()?;
+        assert!(expected > 0);
+        assert_eq!(xtask.clean_generated_files()?, expected);
         for file in generated {
             assert!(!root.join(file).exists(), "generated file remains: {file}");
         }

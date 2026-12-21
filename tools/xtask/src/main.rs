@@ -21,7 +21,7 @@ mod build;
 mod checks;
 mod clean;
 mod fuzz;
-#[cfg(unix)]
+#[cfg(any(unix, windows))]
 mod headers;
 mod homebrew;
 mod metadata;
