@@ -44,9 +44,9 @@
     <style name="PageButton">
         <item name="android:layout_width">200dp</item>
         <item name="android:layout_height">wrap_content</item>
-        <item name="android:layout_marginBottom">16dp</item>
-        <item name="android:paddingTop">12dp</item>
-        <item name="android:paddingBottom">12dp</item>
+        <item name="android:layout_marginBottom">12dp</item>
+        <item name="android:paddingTop">16dp</item>
+        <item name="android:paddingBottom">16dp</item>
         <item name="android:textSize">20sp</item>
     </style>
 
@@ -62,7 +62,7 @@
 
     <style name="MenuButton" parent="PageButton">
         <item name="android:layout_width">match_parent</item>
-        <item name="android:layout_marginBottom">8dp</item>
+        <item name="android:layout_marginBottom">0dp</item>
     </style>
 
     <style name="MenuButtons">
@@ -107,7 +107,7 @@
         <item name="android:paddingLeft">16dp</item>
         <item name="android:paddingRight">16dp</item>
         <item name="android:gravity">center</item>
-        <item name="android:background">@drawable/button_text_background</item>
+        <item name="android:background">@drawable/m3_ripple_full</item>
     </style>
 
     <!-- Score list -->
@@ -201,7 +201,7 @@
         <item name="android:layout_weight">1</item>
         <item name="android:padding">16dp</item>
         <item name="android:textSize">20sp</item>
-        <item name="android:background">@drawable/input_background</item>
+        <item name="android:background">@drawable/m3_text_input_filled_background</item>
     </style>
 
     <style name="SettingsItemMeta">
