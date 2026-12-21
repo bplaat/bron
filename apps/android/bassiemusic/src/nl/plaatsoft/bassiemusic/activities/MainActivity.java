@@ -105,7 +105,11 @@ public class MainActivity extends BaseActivity implements PopupMenu.OnMenuItemCl
         musicList = findViewById(R.id.main_music_list);
         // Jump to playing music instantly, the item animator animates the rows to their new place
         musicList.setItemAnimator(null);
-        musicAdapter = new MusicAdapter(this::playMusic);
+        musicAdapter = new MusicAdapter(musicItem -> {
+            playMusic(musicItem);
+            // Select it right away without scrolling, the list should not move under the finger
+            selectPlayingMusic(false);
+        });
         musicList.setAdapter(musicAdapter);
         if (settings.isFastScroll())
             FastScroller.attach(musicList, musicAdapter::getSectionLabel);
@@ -262,7 +266,7 @@ public class MainActivity extends BaseActivity implements PopupMenu.OnMenuItemCl
                 public void onEvents(
                     @SuppressWarnings("null") Player player, @SuppressWarnings("null") Player.Events events) {
                     if (events.containsAny(Player.EVENT_MEDIA_ITEM_TRANSITION, Player.EVENT_TIMELINE_CHANGED))
-                        selectPlayingMusic();
+                        selectPlayingMusic(player.getCurrentMediaItemIndex() != selectedPosition);
                     if (events.contains(Player.EVENT_SHUFFLE_MODE_ENABLED_CHANGED))
                         updateShuffleButton(player.getShuffleModeEnabled());
                 }
@@ -300,7 +304,7 @@ public class MainActivity extends BaseActivity implements PopupMenu.OnMenuItemCl
                       music, settings.getPlayingMusicId(), settings.getPlayingMusicPosition());
             controller.setMediaItems(playlist.mediaItems, playlist.startIndex, playlist.startPositionMs);
         }
-        selectPlayingMusic();
+        selectPlayingMusic(true);
     }
 
     private boolean isPlaylistLoaded(MediaController controller) {
@@ -323,12 +327,13 @@ public class MainActivity extends BaseActivity implements PopupMenu.OnMenuItemCl
         layoutManager.scrollToPositionWithOffset(position, (musicList.getHeight() - itemHeight) / 2);
     }
 
-    private void selectPlayingMusic() {
+    private void selectPlayingMusic(boolean scroll) {
         if (controller == null || controller.getCurrentMediaItemIndex() >= music.size())
             return;
         selectedPosition = controller.getCurrentMediaItemIndex();
         musicAdapter.setSelectedPosition(selectedPosition);
-        scrollToMusic(selectedPosition);
+        if (scroll)
+            scrollToMusic(selectedPosition);
     }
 
     private void playMusic(Music musicItem) {
