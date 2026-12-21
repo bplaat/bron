@@ -6,6 +6,7 @@
 
 package nl.plaatsoft.android.fetch;
 
+import java.io.IOException;
 import java.net.URI;
 import java.util.Objects;
 import java.util.concurrent.Executor;
@@ -196,13 +197,17 @@ public class FetchImageTask {
     public Bitmap fetchImage(URI uri) throws Exception {
         var options = new BitmapFactory.Options();
         options.inPreferredConfig = isTransparent ? Bitmap.Config.ARGB_8888 : Bitmap.Config.RGB_565;
-        if (uri.getScheme().equals("content")) {
-            return BitmapFactory.decodeStream(
+        @Nullable Bitmap image;
+        if ("content".equals(uri.getScheme())) {
+            image = BitmapFactory.decodeStream(
                 context.getContentResolver().openInputStream(Uri.parse(uri.toString())), null, options);
         } else {
             var data = FetchDataTask.fetchData(context, uri, isLoadedFomCache, isSavedToCache);
-            return BitmapFactory.decodeByteArray(data, 0, data.length, options);
+            image = BitmapFactory.decodeByteArray(data, 0, data.length, options);
         }
+        if (image == null)
+            throw new IOException("Can't decode image");
+        return image;
     }
 
     public void onLoad(Bitmap image, long startTime) {

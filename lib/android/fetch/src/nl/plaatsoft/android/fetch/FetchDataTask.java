@@ -13,6 +13,7 @@ import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.net.HttpURLConnection;
 import java.net.URI;
+import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.util.Objects;
 import java.util.concurrent.Executor;
@@ -144,7 +145,7 @@ public class FetchDataTask {
         throws Exception {
         // Get MD5 hash of url
         var messageDigest = MessageDigest.getInstance("MD5");
-        messageDigest.update(uri.toString().getBytes());
+        messageDigest.update(uri.toString().getBytes(StandardCharsets.UTF_8));
         var hashBytes = messageDigest.digest();
         var hashStringBuilder = new StringBuilder();
         for (var i = 0; i < hashBytes.length; i++)
