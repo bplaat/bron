@@ -152,6 +152,7 @@ public class MusicPlayer extends LinearLayout {
             if (coverUri != null) {
                 FetchImageTask.with(getContext())
                     .load(coverUri.toString())
+                    .width(infoCoverImage.getLayoutParams().width)
                     .fadeIn()
                     .into(infoCoverImage)
                     .then(image -> {}, exception -> {})

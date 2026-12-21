@@ -91,6 +91,7 @@ public class MusicAdapter extends RecyclerView.Adapter<MusicAdapter.ViewHolder> 
         // Music without album art keeps an empty cover
         FetchImageTask.with(context)
             .load(musicItem.getCoverUri().toString())
+            .width(holder.cover.getLayoutParams().width)
             .fadeIn()
             .into(holder.cover)
             .then(image -> {}, exception -> {})
