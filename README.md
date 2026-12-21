@@ -27,7 +27,7 @@ My personal monorepo for most of my hobby projects
 </tr>
 <tr>
 <td width="10%" align="center"><a href="apps/desktop/navidrome"><img src="apps/desktop/navidrome/meta/freedesktop/icons/128x128.png" alt="Navidrome icon" width="48" height="48"/></a></td>
-<td width="40%"><a href="apps/desktop/navidrome"><b>Navidrome</b></a><br/><sub>A <a href="https://music.bplaat.nl/">music.bplaat.nl</a> webview wrapper</sub></td>
+<td width="40%"><a href="apps/desktop/navidrome"><b>Navidrome</b></a><br/><sub>A music.bplaat.nl webview wrapper</sub></td>
 <td width="10%" align="center"><a href="apps/desktop/pixelfont"><img src="apps/desktop/pixelfont/meta/freedesktop/icons/128x128.png" alt="Pixel Font Editor icon" width="48" height="48"/></a></td>
 <td width="40%"><a href="apps/desktop/pixelfont"><b>Pixel Font Editor</b></a><br/><sub>An 8x8 pixel font editor</sub></td>
 </tr>
@@ -48,7 +48,7 @@ My personal monorepo for most of my hobby projects
 </tr>
 <tr>
 <td width="10%" align="center"><a href="games/plaatcraft"><img src="games/plaatcraft/meta/freedesktop/icons/128x128.png" alt="PlaatCraft icon" width="48" height="48"/></a></td>
-<td width="40%"><a href="games/plaatcraft"><b>PlaatCraft</b></a><br/><sub>A Minecraft like voxel sandbox, also ported to the <a href="games/plaatcraft/docs/wii.md">Wii</a> and the <a href="games/plaatcraft/docs/wiiu.md">Wii U</a></sub></td>
+<td width="40%"><a href="games/plaatcraft"><b>PlaatCraft</b></a><br/><sub>A Minecraft like voxel sandbox, also ported to the Wii and the Wii U</sub></td>
 <td width="10%" align="center"><a href="games/reversi"><img src="games/reversi/meta/freedesktop/icons/128x128.png" alt="Reversi icon" width="48" height="48"/></a></td>
 <td width="40%"><a href="games/reversi"><b>Reversi</b></a><br/><sub>A native canvas board game with a background AI</sub></td>
 </tr>
@@ -61,19 +61,19 @@ Classic PC games [ported to the Nintendo DS](games/nds), built with the [nds-too
 <table>
 <tr>
 <td width="10%" align="center"><a href="games/nds/doom"><img src="games/nds/doom/docs/icon.png" alt="DOOM icon" width="48" height="48"/></a></td>
-<td width="40%"><a href="games/nds/doom"><b>DOOM</b></a><br/><sub>A port of <a href="https://github.com/ozkl/doomgeneric">doomgeneric</a></sub></td>
+<td width="40%"><a href="games/nds/doom"><b>DOOM</b></a><br/><sub>A port of doomgeneric</sub></td>
 <td width="10%" align="center"><a href="games/nds/duke3d"><img src="games/nds/duke3d/docs/icon.png" alt="Duke Nukem 3D icon" width="48" height="48"/></a></td>
-<td width="40%"><a href="games/nds/duke3d"><b>Duke Nukem 3D</b></a><br/><sub>A port of <a href="https://github.com/fabiensanglard/chocolate_duke3D">Chocolate Duke3D</a></sub></td>
+<td width="40%"><a href="games/nds/duke3d"><b>Duke Nukem 3D</b></a><br/><sub>A port of Chocolate Duke3D</sub></td>
 </tr>
 <tr>
 <td width="10%" align="center"><a href="games/nds/quake"><img src="games/nds/quake/docs/icon.png" alt="Quake icon" width="48" height="48"/></a></td>
-<td width="40%"><a href="games/nds/quake"><b>Quake</b></a><br/><sub>A port of <a href="https://github.com/id-Software/Quake">id Software's Quake</a></sub></td>
+<td width="40%"><a href="games/nds/quake"><b>Quake</b></a><br/><sub>A port of id Software's Quake</sub></td>
 <td width="10%" align="center"><a href="games/nds/quake2"><img src="games/nds/quake2/docs/icon.png" alt="Quake II icon" width="48" height="48"/></a></td>
-<td width="40%"><a href="games/nds/quake2"><b>Quake II</b></a><br/><sub>A port of <a href="https://github.com/id-Software/Quake-2">id Software's Quake II</a>, work in progress</sub></td>
+<td width="40%"><a href="games/nds/quake2"><b>Quake II</b></a><br/><sub>A port of id Software's Quake II, work in progress</sub></td>
 </tr>
 <tr>
 <td width="10%" align="center"><a href="games/nds/wolf3d"><img src="games/nds/wolf3d/docs/icon.png" alt="Wolfenstein 3D icon" width="48" height="48"/></a></td>
-<td width="40%"><a href="games/nds/wolf3d"><b>Wolfenstein 3D</b></a><br/><sub>A port of <a href="https://github.com/KS-Presto/Wolf4SDL">Wolf4SDL</a></sub></td>
+<td width="40%"><a href="games/nds/wolf3d"><b>Wolfenstein 3D</b></a><br/><sub>A port of Wolf4SDL</sub></td>
 </tr>
 </table>
 
@@ -92,25 +92,25 @@ Various Android apps that I created for myself and others, built with [bob](tool
 <td width="10%" align="center"><a href="apps/android/bible"><img src="apps/android/bible/docs/images/icon.svg" alt="Bible icon" width="48" height="48"/></a></td>
 <td width="40%"><a href="apps/android/bible"><b>Bible</b></a><br/><sub>An offline Android Bible app containing multiple bible translations</sub></td>
 <td width="10%" align="center"><a href="apps/android/coinlist"><img src="apps/android/coinlist/docs/images/icon.svg" alt="CoinList icon" width="48" height="48"/></a></td>
-<td width="40%"><a href="apps/android/coinlist"><b>CoinList</b></a><br/><sub>A cryptocurrency information app similar to the <a href="https://github.com/bplaat/coinlist">coinlist</a> website</sub></td>
+<td width="40%"><a href="apps/android/coinlist"><b>CoinList</b></a><br/><sub>A cryptocurrency information app similar to the coinlist website</sub></td>
 </tr>
 <tr>
 <td width="10%" align="center"><a href="apps/android/drankcounter"><img src="apps/android/drankcounter/docs/images/icon.svg" alt="DrankCounter icon" width="48" height="48"/></a></td>
 <td width="40%"><a href="apps/android/drankcounter"><b>DrankCounter</b></a><br/><sub>A basic alcohol tracker app with home screen widget</sub></td>
 <td width="10%" align="center"><a href="apps/android/hackernews"><img src="apps/android/hackernews/docs/images/icon.svg" alt="HackerNews icon" width="48" height="48"/></a></td>
-<td width="40%"><a href="apps/android/hackernews"><b>HackerNews</b></a><br/><sub>A simple <a href="https://news.ycombinator.com/">HackerNews</a> webview app because installed PWA's suck sadly</sub></td>
+<td width="40%"><a href="apps/android/hackernews"><b>HackerNews</b></a><br/><sub>A simple HackerNews webview app because installed PWA's suck sadly</sub></td>
 </tr>
 <tr>
 <td width="10%" align="center"><a href="apps/android/nos"><img src="apps/android/nos/docs/images/icon.svg" alt="NOS icon" width="48" height="48"/></a></td>
-<td width="40%"><a href="apps/android/nos"><b>NOS</b></a><br/><sub>A simple sync-once <a href="https://nos.nl/">NOS</a> feed reader app</sub></td>
+<td width="40%"><a href="apps/android/nos"><b>NOS</b></a><br/><sub>A simple sync-once NOS feed reader app</sub></td>
 <td width="10%" align="center"><a href="apps/android/redsquare"><img src="apps/android/redsquare/docs/images/icon.svg" alt="RedSquare icon" width="48" height="48"/></a></td>
-<td width="40%"><a href="apps/android/redsquare"><b>RedSquare</b></a><br/><sub>A port of the <a href="https://github.com/plaatsoft/redsquare">RedSquare</a> game to Android</sub></td>
+<td width="40%"><a href="apps/android/redsquare"><b>RedSquare</b></a><br/><sub>A port of the RedSquare game to Android</sub></td>
 </tr>
 <tr>
 <td width="10%" align="center"><a href="apps/android/rfidviewer"><img src="apps/android/rfidviewer/docs/images/icon.svg" alt="RFID Viewer icon" width="48" height="48"/></a></td>
 <td width="40%"><a href="apps/android/rfidviewer"><b>RFID Viewer</b></a><br/><sub>A Mifare Classic / RFID card viewer / writer app</sub></td>
 <td width="10%" align="center"><a href="apps/android/tweakers"><img src="apps/android/tweakers/docs/images/icon.svg" alt="Tweakers icon" width="48" height="48"/></a></td>
-<td width="40%"><a href="apps/android/tweakers"><b>Tweakers</b></a><br/><sub>A simple <a href="https://tweakers.net/">Tweakers</a> webview app because installed PWA's suck sadly</sub></td>
+<td width="40%"><a href="apps/android/tweakers"><b>Tweakers</b></a><br/><sub>A simple Tweakers webview app because installed PWA's suck sadly</sub></td>
 </tr>
 </table>
 
@@ -123,7 +123,7 @@ Various websites, the deployed ones are listed on [bron.bplaat.nl](https://bron.
 <td width="10%" align="center"><a href="apps/web/baksteen"><img src="apps/web/baksteen/docs/images/icon.svg" alt="Baksteen icon" width="48" height="48"/></a></td>
 <td width="40%"><a href="apps/web/baksteen"><b>Baksteen</b></a><br/><sub>A brick-laying robot simulator</sub></td>
 <td width="10%" align="center"><a href="apps/web/bastiaan"><img src="apps/desktop/bastiaan-app/docs/images/icon.svg" alt="Bastiaan icon" width="48" height="48"/></a></td>
-<td width="40%"><a href="apps/web/bastiaan"><b>Bastiaan</b></a><br/><sub>My personal website, a Windows XP desktop in the browser with <a href="https://github.com/copy/v86">v86</a> and a LAN relay server</sub></td>
+<td width="40%"><a href="apps/web/bastiaan"><b>Bastiaan</b></a><br/><sub>My personal website, a Windows XP desktop in the browser with v86 and a LAN relay server</sub></td>
 </tr>
 <tr>
 <td width="10%" align="center"><a href="apps/web/plaatnotes"><img src="apps/web/plaatnotes/docs/images/icon.svg" alt="PlaatNotes icon" width="48" height="48"/></a></td>
