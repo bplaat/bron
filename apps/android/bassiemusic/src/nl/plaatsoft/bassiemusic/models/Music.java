@@ -17,14 +17,26 @@ import android.os.Build;
 import android.provider.MediaStore;
 
 public class Music {
-    private long id;
-    private @SuppressWarnings("null") List<String> artists;
-    private @SuppressWarnings("null") String album;
-    private @SuppressWarnings("null") Uri CoverUri;
-    private @SuppressWarnings("null") String title;
-    private int position;
-    private long duration;
-    private @SuppressWarnings("null") Uri contentUri;
+    private final long id;
+    private final List<String> artists;
+    private final String album;
+    private final Uri coverUri;
+    private final String title;
+    private final int position;
+    private final long duration;
+    private final Uri contentUri;
+
+    private Music(long id, List<String> artists, String album, Uri coverUri, String title, int position, long duration,
+        Uri contentUri) {
+        this.id = id;
+        this.artists = artists;
+        this.album = album;
+        this.coverUri = coverUri;
+        this.title = title;
+        this.position = position;
+        this.duration = duration;
+        this.contentUri = contentUri;
+    }
 
     public long getId() {
         return id;
@@ -39,7 +51,7 @@ public class Music {
     }
 
     public Uri getCoverUri() {
-        return CoverUri;
+        return coverUri;
     }
 
     public String getTitle() {
@@ -67,6 +79,7 @@ public class Music {
         }
     }
 
+    @SuppressWarnings("StringSplitter")
     public static List<Music> loadMusic(Context context) {
         var musicList = new ArrayList<Music>();
 
@@ -81,12 +94,11 @@ public class Music {
 
         if (musicCursor != null) {
             while (musicCursor.moveToNext()) {
-                var music = new Music();
-                music.id = musicCursor.getLong(musicCursor.getColumnIndex(MediaStore.Audio.Media._ID));
-                music.contentUri = ContentUris.withAppendedId(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, music.id);
+                var id = musicCursor.getLong(musicCursor.getColumnIndex(MediaStore.Audio.Media._ID));
+                var contentUri = ContentUris.withAppendedId(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, id);
                 var artist = musicCursor.getString(musicCursor.getColumnIndex(MediaStore.Audio.Media.ARTIST)).trim();
-                music.album = musicCursor.getString(musicCursor.getColumnIndex(MediaStore.Audio.Media.ALBUM)).trim();
-                music.title = musicCursor.getString(musicCursor.getColumnIndex(MediaStore.Audio.Media.TITLE)).trim();
+                var album = musicCursor.getString(musicCursor.getColumnIndex(MediaStore.Audio.Media.ALBUM)).trim();
+                var title = musicCursor.getString(musicCursor.getColumnIndex(MediaStore.Audio.Media.TITLE)).trim();
 
                 var trackNumber = "1";
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
@@ -94,62 +106,64 @@ public class Music {
                         musicCursor.getString(musicCursor.getColumnIndex(MediaStore.Audio.Media.CD_TRACK_NUMBER));
                 }
 
-                music.duration = musicCursor.getLong(musicCursor.getColumnIndex(MediaStore.Audio.Media.DURATION));
-                long albumId = musicCursor.getLong(musicCursor.getColumnIndex(MediaStore.Audio.Media.ALBUM_ID));
-                music.CoverUri =
+                var duration = musicCursor.getLong(musicCursor.getColumnIndex(MediaStore.Audio.Media.DURATION));
+                var albumId = musicCursor.getLong(musicCursor.getColumnIndex(MediaStore.Audio.Media.ALBUM_ID));
+                var coverUri =
                     ContentUris.withAppendedId(Uri.parse("content://media/external/audio/albumart"), albumId);
 
-                music.artists = new ArrayList<String>();
-                music.position = 1;
+                var artists = new ArrayList<String>();
+                var position = 1;
                 if (artist != null && !artist.equals("<unknown>")) {
                     var artistParts = artist.split(",");
                     for (var artistPart : artistParts) {
-                        music.artists.add(artistPart.trim());
+                        artists.add(artistPart.trim());
                     }
 
                     if (trackNumber != null) {
                         var trackNumberParts = trackNumber.split("/");
                         if (trackNumberParts.length >= 1) {
-                            music.position = Integer.parseInt(trackNumberParts[0]);
+                            position = Integer.parseInt(trackNumberParts[0]);
                         }
                     }
                 } else {
-                    var titleParts = music.title.split("-");
+                    var titleParts = title.split("-");
                     if (titleParts.length >= 2) {
-                        music.artists.add(titleParts[0].trim());
+                        artists.add(titleParts[0].trim());
 
-                        var position = 2;
+                        var titlePart = 2;
                         try {
-                            music.position = Integer.parseInt(titleParts[1].trim());
-                            music.album = titleParts[0].trim();
+                            position = Integer.parseInt(titleParts[1].trim());
+                            album = titleParts[0].trim();
                         } catch (Exception exception) {
-                            music.album = titleParts[1].trim();
+                            album = titleParts[1].trim();
                             try {
-                                music.position = Integer.parseInt(titleParts[2].trim());
-                                position = 3;
-                            } catch (Exception exception2) {}
+                                position = Integer.parseInt(titleParts[2].trim());
+                                titlePart = 3;
+                            } catch (Exception exception2) {
+                                // The title has no position
+                            }
                         }
 
                         var titleBuilder = new StringBuilder();
-                        for (; position < titleParts.length; position++) {
-                            titleBuilder.append(titleParts[position].trim());
-                            if (position != titleParts.length - 1) {
+                        for (; titlePart < titleParts.length; titlePart++) {
+                            titleBuilder.append(titleParts[titlePart].trim());
+                            if (titlePart != titleParts.length - 1) {
                                 titleBuilder.append(" ");
                             }
                         }
-                        music.title = titleBuilder.toString();
+                        title = titleBuilder.toString();
                     }
                 }
 
-                if (music.title.equals("")) {
-                    music.title = music.album;
+                if (title.equals("")) {
+                    title = album;
                 }
 
-                if (music.artists.size() == 0) {
-                    music.artists.add("Unkown artist");
+                if (artists.size() == 0) {
+                    artists.add("Unkown artist");
                 }
 
-                musicList.add(music);
+                musicList.add(new Music(id, artists, album, coverUri, title, position, duration, contentUri));
             }
             musicCursor.close();
         }
