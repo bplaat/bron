@@ -19,6 +19,16 @@ My personal website inside a Windows XP desktop running in your browser with [v8
   and II, Civilization III, Minesweeper, Pinball and Windows Media Player with music.
 - The website is also available as plain HTML without JavaScript.
 
+## Server
+
+The Rust server serves the static files Vite builds into `web/dist` and the LAN relay between the visitors' desktops on
+`/relay`. It reads these environment variables:
+
+- `PORT`: the port to listen on, `8080` by default
+- `DIST_PATH`: the directory of the static files, `web/dist` by default
+- `ORIGIN`: the only page origin allowed to connect to the relay, any when unset
+- `TRUST_PROXY`: set to `true` behind a reverse proxy, the visitor's address is then the last `X-Forwarded-For` entry
+
 ## License
 
 Copyright © 2026 [Bastiaan van der Plaat](https://github.com/bplaat)

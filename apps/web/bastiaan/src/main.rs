@@ -4,9 +4,7 @@
  * SPDX-License-Identifier: MIT
  */
 
-//! Serves the website: the static files Vite builds into web/dist and the LAN relay between the
-//! visitors' Windows XP desktops on /relay. Environment: PORT (8080), DIST_PATH (web/dist), ORIGIN
-//! and TRUST_PROXY, see relay.rs.
+#![doc = include_str!("../README.md")]
 
 use std::net::{Ipv4Addr, TcpListener};
 use std::path::{Path, PathBuf};
