@@ -26,6 +26,7 @@ import androidx.core.content.IntentCompat;
 import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
 
+import nl.plaatsoft.android.material.EdgeToEdgeUtils;
 import nl.plaatsoft.rfidviewer.R;
 import nl.plaatsoft.rfidviewer.tasks.MifareWriteTask;
 
@@ -76,7 +77,7 @@ public class WriteActivity extends BaseActivity {
         writingPage = findViewById(R.id.write_writing_page);
         successPage = findViewById(R.id.write_success_page);
         errorPage = findViewById(R.id.write_error_page);
-        useWindowInsets(formPage, waitingPage, writingPage, successPage, errorPage);
+        EdgeToEdgeUtils.applyWindowInsets(getWindow(), formPage, waitingPage, writingPage, successPage, errorPage);
 
         // Set back button click listener
         findViewById(R.id.write_back_button).setOnClickListener(view -> { finish(); });

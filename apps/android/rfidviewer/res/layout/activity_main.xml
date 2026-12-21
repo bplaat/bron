@@ -1,34 +1,35 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     style="@style/Fill">
-    <LinearLayout style="@style/ActionBar">
+    <nl.plaatsoft.android.material.AppBarLayout
+        style="@style/Widget.Material3.AppBarLayout">
         <TextView android:text="@string/app_name"
-            style="@style/ActionBarTitle" />
+            style="@style/Widget.Material3.Toolbar.Title" />
 
         <ImageButton android:id="@+id/main_write_button"
             android:src="@drawable/ic_application_edit"
             android:contentDescription="@string/write_title_label"
-            style="@style/ActionBarIconButton" />
+            style="@style/Widget.Material3.Button.IconButton" />
 
         <ImageButton android:id="@+id/main_options_menu_button"
             android:src="@drawable/ic_dots_vertical"
             android:contentDescription="@string/app_bar_options_button"
-            style="@style/ActionBarIconButton" />
-    </LinearLayout>
+            style="@style/Widget.Material3.Button.IconButton" />
+    </nl.plaatsoft.android.material.AppBarLayout>
 
     <FrameLayout style="@style/Flex">
         <!-- Landing page -->
         <ScrollView android:id="@+id/main_landing_page"
             style="@style/Fill">
-            <LinearLayout style="@style/Hero">
+            <LinearLayout style="@style/Widget.Material3.EmptyState">
                 <ImageView android:src="@drawable/ic_credit_card_scan_hero"
-                    style="@style/HeroIcon" />
+                    style="@style/Widget.Material3.EmptyState.Icon" />
 
                 <TextView android:text="@string/main_landing_title_label"
-                    style="@style/HeroTitle" />
+                    style="@style/Widget.Material3.EmptyState.Title" />
 
                 <TextView android:text="@string/main_landing_description_label"
-                    style="@style/HeroDescription" />
+                    style="@style/Widget.Material3.EmptyState.Description" />
             </LinearLayout>
         </ScrollView>
 
@@ -36,15 +37,15 @@
         <ScrollView android:id="@+id/main_reading_page"
             android:visibility="gone"
             style="@style/Fill">
-            <LinearLayout style="@style/Hero">
+            <LinearLayout style="@style/Widget.Material3.EmptyState">
                 <ImageView android:src="@drawable/ic_credit_card_sync_hero"
-                    style="@style/HeroIcon" />
+                    style="@style/Widget.Material3.EmptyState.Icon" />
 
                 <TextView android:text="@string/main_reading_title_label"
-                    style="@style/HeroTitle" />
+                    style="@style/Widget.Material3.EmptyState.Title" />
 
                 <TextView android:text="@string/main_reading_description_label"
-                    style="@style/HeroDescription" />
+                    style="@style/Widget.Material3.EmptyState.Description" />
             </LinearLayout>
         </ScrollView>
 
@@ -60,15 +61,15 @@
         <ScrollView android:id="@+id/main_error_page"
             android:visibility="gone"
             style="@style/Fill">
-            <LinearLayout style="@style/Hero">
+            <LinearLayout style="@style/Widget.Material3.EmptyState">
                 <ImageView android:src="@drawable/ic_alert_hero"
-                    style="@style/HeroIcon" />
+                    style="@style/Widget.Material3.EmptyState.Icon" />
 
                 <TextView android:text="@string/main_error_title_label"
-                    style="@style/HeroTitle" />
+                    style="@style/Widget.Material3.EmptyState.Title" />
 
                 <TextView android:text="@string/main_error_description_label"
-                    style="@style/HeroDescription" />
+                    style="@style/Widget.Material3.EmptyState.Description" />
             </LinearLayout>
         </ScrollView>
     </FrameLayout>
