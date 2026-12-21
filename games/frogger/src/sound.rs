@@ -218,6 +218,21 @@ impl Sounds {
         }
     }
 
+    /// Stops the audio output while the window is in the background
+    pub(super) fn set_paused(&self, paused: bool) {
+        let Some(audio) = &self.audio else {
+            return;
+        };
+        let result = if paused {
+            audio.pause()
+        } else {
+            audio.resume()
+        };
+        if let Err(error) = result {
+            eprintln!("Pause audio: {error}");
+        }
+    }
+
     pub(super) fn play(&mut self, cue: Cue) {
         let Some(audio) = &self.audio else {
             return;

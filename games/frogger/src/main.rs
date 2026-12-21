@@ -139,10 +139,12 @@ fn main() {
                 window.request_redraw();
             }
             WindowEvent::SafeAreaChanged(_) => window.request_redraw(),
+            WindowEvent::Focus => sounds.set_paused(false),
             WindowEvent::Blur => {
                 if game.state == State::Playing {
                     game.toggle_pause();
                 }
+                sounds.set_paused(true);
                 touch = None;
                 mouse = None;
                 scroll = controls::Scroll::default();
