@@ -21,7 +21,7 @@
                 style="@style/ActionBarIconButton" />
         </LinearLayout>
 
-        <ListView android:id="@+id/main_music_list"
+        <androidx.recyclerview.widget.RecyclerView android:id="@+id/main_music_list"
             style="@style/MusicListContainer" />
 
         <nl.plaatsoft.bassiemusic.components.MusicPlayer

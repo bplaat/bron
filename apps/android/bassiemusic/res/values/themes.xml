@@ -1,5 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <!-- RecyclerView can only enable fast scroll while inflating -->
+    <attr name="musicFastScroll" format="boolean" />
+
     <style name="Theme.AppBase" parent="@android:style/Theme.Material.Light.NoActionBar">
         <!-- When available give system bars a light foreground color -->
         <item name="android:windowLightStatusBar">true</item>
@@ -20,5 +23,10 @@
         <item name="android:colorPrimaryDark">@color/primary_color</item>
         <item name="android:colorAccent">@color/accent_color</item>
         <item name="android:overlapAnchor">true</item>
+        <item name="musicFastScroll">false</item>
+    </style>
+
+    <style name="ThemeOverlay.FastScroll" parent="">
+        <item name="musicFastScroll">true</item>
     </style>
 </resources>

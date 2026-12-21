@@ -8,18 +8,20 @@ package nl.plaatsoft.bassiemusic.activities;
 
 import java.util.Locale;
 
-import android.app.Activity;
 import android.content.Context;
 import android.content.res.Configuration;
 import android.os.Build;
 import android.os.PowerManager;
 import android.view.ViewGroup;
+import androidx.activity.ComponentActivity;
+import androidx.core.view.ViewCompat;
+import androidx.core.view.WindowInsetsCompat;
 
-import nl.plaatsoft.android.compat.CompatActivity;
-import nl.plaatsoft.android.compat.WindowInsetsCompat;
 import nl.plaatsoft.bassiemusic.Settings;
 
-public abstract class BaseActivity extends CompatActivity {
+import org.jspecify.annotations.Nullable;
+
+public abstract class BaseActivity extends ComponentActivity {
     protected @SuppressWarnings("null") Settings settings;
 
     @Override
@@ -64,5 +66,21 @@ public abstract class BaseActivity extends CompatActivity {
             return;
         }
         super.attachBaseContext(context);
+    }
+
+    // MARK: Window insets
+    protected void useWindowInsets(@Nullable ViewGroup... scrollViews) {
+        ViewCompat.setOnApplyWindowInsetsListener(getWindow().getDecorView(), (view, windowInsets) -> {
+            var insets = windowInsets.getInsets(WindowInsetsCompat.Type.systemBars()
+                | WindowInsetsCompat.Type.displayCutout() | WindowInsetsCompat.Type.ime());
+            view.setPadding(insets.left, insets.top, insets.right, scrollViews.length > 0 ? 0 : insets.bottom);
+            for (var scrollView : scrollViews) {
+                if (scrollView != null) {
+                    scrollView.setClipToPadding(false);
+                    scrollView.setPaddingRelative(0, 0, 0, insets.bottom);
+                }
+            }
+            return windowInsets;
+        });
     }
 }

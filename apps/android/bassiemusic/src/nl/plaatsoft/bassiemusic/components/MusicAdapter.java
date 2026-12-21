@@ -6,164 +6,110 @@
 
 package nl.plaatsoft.bassiemusic.components;
 
-import java.util.ArrayList;
 import java.util.List;
-import java.util.Objects;
+import java.util.function.Consumer;
 
-import android.content.Context;
-import android.graphics.Color;
 import android.text.TextUtils;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
-import android.widget.ArrayAdapter;
 import android.widget.ImageView;
-import android.widget.SectionIndexer;
 import android.widget.TextView;
+import androidx.recyclerview.widget.RecyclerView;
 
 import nl.plaatsoft.bassiemusic.R;
 import nl.plaatsoft.bassiemusic.models.Music;
 import nl.plaatsoft.bassiemusic.tasks.FetchCoverTask;
 
-import org.jspecify.annotations.Nullable;
+public class MusicAdapter extends RecyclerView.Adapter<MusicAdapter.ViewHolder> {
+    private static final Object SELECTION_CHANGED = new Object();
 
-public class MusicAdapter extends ArrayAdapter<Music> implements SectionIndexer {
-    private static class ViewHolder {
-        public @SuppressWarnings("null") TextView musicPosition;
-        public @SuppressWarnings("null") ImageView musicCover;
-        public @SuppressWarnings("null") TextView musicTitle;
-        public @SuppressWarnings("null") TextView musicArtists;
-        public @SuppressWarnings("null") TextView musicAlbum;
-        public @SuppressWarnings("null") TextView musicDuration;
+    static class ViewHolder extends RecyclerView.ViewHolder {
+        private final TextView position;
+        private final ImageView cover;
+        private final TextView title;
+        private final TextView artists;
+        private final TextView album;
+        private final TextView duration;
+
+        ViewHolder(View view) {
+            super(view);
+            position = view.findViewById(R.id.music_position);
+            cover = view.findViewById(R.id.music_cover);
+            title = view.findViewById(R.id.music_title);
+            artists = view.findViewById(R.id.music_artists);
+            album = view.findViewById(R.id.music_album);
+            duration = view.findViewById(R.id.music_duration);
+        }
     }
 
-    private static class Section {
-        public char character;
-        public int position;
-    }
-
-    private @Nullable List<Section> sections;
+    private final Consumer<Music> onMusicClick;
+    private List<Music> music = List.of();
     private int selectedPosition = -1;
 
-    public MusicAdapter(Context context) {
-        super(context, 0);
+    public MusicAdapter(Consumer<Music> onMusicClick) {
+        this.onMusicClick = onMusicClick;
+    }
+
+    public void setMusic(List<Music> music) {
+        this.music = music;
+        notifyDataSetChanged();
     }
 
     public void setSelectedPosition(int selectedPosition) {
+        var oldSelectedPosition = this.selectedPosition;
         this.selectedPosition = selectedPosition;
+        if (oldSelectedPosition != -1)
+            notifyItemChanged(oldSelectedPosition, SELECTION_CHANGED);
+        notifyItemChanged(selectedPosition, SELECTION_CHANGED);
     }
 
     @Override
-    public View getView(int position, @Nullable View convertView, @SuppressWarnings("null") ViewGroup parent) {
-        ViewHolder viewHolder;
-        if (convertView == null) {
-            convertView = LayoutInflater.from(getContext()).inflate(R.layout.item_music, parent, false);
-            viewHolder = new ViewHolder();
-            viewHolder.musicPosition = Objects.requireNonNull(convertView).findViewById(R.id.music_position);
-            viewHolder.musicCover = convertView.findViewById(R.id.music_cover);
-            viewHolder.musicTitle = convertView.findViewById(R.id.music_title);
-            viewHolder.musicArtists = convertView.findViewById(R.id.music_artists);
-            viewHolder.musicAlbum = convertView.findViewById(R.id.music_album);
-            viewHolder.musicDuration = convertView.findViewById(R.id.music_duration);
-            convertView.setTag(viewHolder);
-        } else {
-            viewHolder = (ViewHolder)convertView.getTag();
-        }
+    public int getItemCount() {
+        return music.size();
+    }
 
-        if (position == selectedPosition) {
-            convertView.setBackgroundResource(R.color.selected_background_color);
-        } else {
-            convertView.setBackgroundColor(Color.TRANSPARENT);
-        }
+    @Override
+    public ViewHolder onCreateViewHolder(ViewGroup parent, int viewType) {
+        return new ViewHolder(LayoutInflater.from(parent.getContext()).inflate(R.layout.item_music, parent, false));
+    }
 
-        var music = getItem(position);
+    @Override
+    public void onBindViewHolder(ViewHolder holder, int position) {
+        var musicItem = music.get(position);
+        var context = holder.itemView.getContext();
 
-        viewHolder.musicPosition.setText(String.valueOf(music.getPosition()));
+        holder.position.setText(String.valueOf(musicItem.getPosition()));
+        FetchCoverTask.with(context).fromMusic(musicItem).fadeIn().into(holder.cover).fetch();
+        holder.title.setText(musicItem.getTitle());
 
-        FetchCoverTask.with(getContext()).fromMusic(music).fadeIn().into(viewHolder.musicCover).fetch();
-
-        viewHolder.musicTitle.setText(music.getTitle());
-
-        if (position == selectedPosition) {
-            viewHolder.musicTitle.setEllipsize(TextUtils.TruncateAt.MARQUEE);
-            viewHolder.musicTitle.setSelected(true);
-        } else {
-            viewHolder.musicTitle.setEllipsize(null);
-            viewHolder.musicTitle.setSelected(false);
-        }
-
-        var displayMetrics = getContext().getResources().getDisplayMetrics();
+        var artists = String.join(", ", musicItem.getArtists());
+        var displayMetrics = context.getResources().getDisplayMetrics();
         if (displayMetrics.widthPixels / displayMetrics.density < 600) {
-            viewHolder.musicArtists.setText(String.join(", ", music.getArtists()) + " - " + music.getAlbum());
+            holder.artists.setText(artists + " - " + musicItem.getAlbum());
         } else {
-            viewHolder.musicArtists.setText(String.join(", ", music.getArtists()));
-            viewHolder.musicAlbum.setText(music.getAlbum());
+            holder.artists.setText(artists);
+            holder.album.setText(musicItem.getAlbum());
         }
 
-        if (position == selectedPosition) {
-            viewHolder.musicArtists.setEllipsize(TextUtils.TruncateAt.MARQUEE);
-            viewHolder.musicArtists.setSelected(true);
-        } else {
-            viewHolder.musicArtists.setEllipsize(null);
-            viewHolder.musicArtists.setSelected(false);
-        }
-
-        viewHolder.musicDuration.setText(Music.formatDuration(music.getDuration()));
-
-        return convertView;
-    }
-
-    public void refreshSections() {
-        sections = null;
+        holder.duration.setText(Music.formatDuration(musicItem.getDuration()));
+        holder.itemView.setOnClickListener(view -> onMusicClick.accept(musicItem));
+        bindSelection(holder, position);
     }
 
     @Override
-    public Object[] getSections() {
-        if (sections == null) {
-            sections = new ArrayList<Section>();
-
-            for (int position = 0; position < getCount(); position++) {
-                var music = getItem(position);
-                var firstCharacter = Character.toUpperCase(music.getArtists().get(0).charAt(0));
-
-                var isCharacterFound = false;
-                for (var section : Objects.requireNonNull(sections)) {
-                    if (section.character == firstCharacter) {
-                        isCharacterFound = true;
-                        break;
-                    }
-                }
-
-                if (!isCharacterFound) {
-                    var section = new Section();
-                    section.character = firstCharacter;
-                    section.position = position;
-                    Objects.requireNonNull(sections).add(section);
-                }
-            }
-        }
-
-        var sectionsArray = new String[Objects.requireNonNull(sections).size()];
-        for (var i = 0; i < Objects.requireNonNull(sections).size(); i++) {
-            sectionsArray[i] = String.valueOf(Objects.requireNonNull(sections).get(i).character);
-        }
-        return sectionsArray;
+    public void onBindViewHolder(ViewHolder holder, int position, List<Object> payloads) {
+        // Keep the cover when only the selection changes
+        if (payloads.isEmpty())
+            onBindViewHolder(holder, position);
+        else
+            bindSelection(holder, position);
     }
 
-    @Override
-    public int getPositionForSection(int section) {
-        return Objects.requireNonNull(sections).get(section).position;
-    }
-
-    @Override
-    public int getSectionForPosition(int position) {
-        var music = getItem(position);
-        var firstCharacter = Character.toUpperCase(music.getArtists().get(0).charAt(0));
-        for (var i = 0; i < Objects.requireNonNull(sections).size(); i++) {
-            if (Objects.requireNonNull(sections).get(i).character == firstCharacter) {
-                return i;
-            }
-        }
-        return 0;
+    private void bindSelection(ViewHolder holder, int position) {
+        var isSelected = position == selectedPosition;
+        holder.itemView.setSelected(isSelected);
+        holder.title.setEllipsize(isSelected ? TextUtils.TruncateAt.MARQUEE : null);
+        holder.artists.setEllipsize(isSelected ? TextUtils.TruncateAt.MARQUEE : null);
     }
 }

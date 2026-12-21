@@ -29,16 +29,19 @@
     <style name="MusicList">
         <item name="android:layout_width">match_parent</item>
         <item name="android:layout_height">match_parent</item>
-        <item name="android:divider">@color/divider_color</item>
-        <item name="android:dividerHeight">1dp</item>
+        <item name="layoutManager">LinearLayoutManager</item>
     </style>
 
     <style name="MusicListContainer">
         <item name="android:layout_width">match_parent</item>
         <item name="android:layout_height">0dp</item>
         <item name="android:layout_weight">1</item>
-        <item name="android:divider">@color/divider_color</item>
-        <item name="android:dividerHeight">1dp</item>
+        <item name="layoutManager">LinearLayoutManager</item>
+        <item name="fastScrollEnabled">?attr/musicFastScroll</item>
+        <item name="fastScrollVerticalThumbDrawable">@drawable/fast_scroll_thumb</item>
+        <item name="fastScrollVerticalTrackDrawable">@android:color/transparent</item>
+        <item name="fastScrollHorizontalThumbDrawable">@drawable/fast_scroll_thumb</item>
+        <item name="fastScrollHorizontalTrackDrawable">@android:color/transparent</item>
     </style>
 
     <!-- Action bar -->
@@ -188,6 +191,12 @@
     </style>
 
     <!-- Music item -->
+    <style name="MusicItem" parent="ListItem">
+        <item name="android:gravity">center_vertical</item>
+        <item name="android:background">@drawable/music_item_background</item>
+        <item name="android:foreground">?android:attr/selectableItemBackground</item>
+    </style>
+
     <style name="MusicItemPosition">
         <item name="android:layout_width">16dp</item>
         <item name="android:layout_height">wrap_content</item>

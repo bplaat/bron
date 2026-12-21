@@ -6,6 +6,8 @@
 
 package nl.plaatsoft.bassiemusic.activities;
 
+import java.util.ArrayList;
+
 import android.app.Activity;
 import android.content.Intent;
 import android.content.res.Configuration;
@@ -15,11 +17,11 @@ import android.text.TextWatcher;
 import android.view.KeyEvent;
 import android.view.View;
 import android.view.inputmethod.EditorInfo;
-import android.widget.AdapterView;
 import android.widget.EditText;
-import android.widget.ListView;
 import android.widget.ScrollView;
 import android.widget.TextView;
+import androidx.recyclerview.widget.DividerItemDecoration;
+import androidx.recyclerview.widget.RecyclerView;
 
 import nl.plaatsoft.bassiemusic.R;
 import nl.plaatsoft.bassiemusic.components.MusicAdapter;
@@ -38,19 +40,16 @@ public class SearchActivity extends BaseActivity {
         var music = Music.loadMusic(this);
 
         var startPage = (ScrollView)findViewById(R.id.search_start_page);
-        var searchList = (ListView)findViewById(R.id.search_music_page);
+        var searchList = (RecyclerView)findViewById(R.id.search_music_page);
         var emptyPage = (ScrollView)findViewById(R.id.search_empty_page);
         useWindowInsets(startPage, searchList, emptyPage);
 
-        var searchAdapter = new MusicAdapter(this);
-        searchList.setAdapter(searchAdapter);
-        searchList.setOnItemClickListener((AdapterView<?> adapterView, View view, int position, long id) -> {
-            var musicItem = searchAdapter.getItem(position);
-            var intent = getIntent();
-            intent.putExtra("id", musicItem.getId());
-            setResult(Activity.RESULT_OK, intent);
+        var searchAdapter = new MusicAdapter(musicItem -> {
+            setResult(Activity.RESULT_OK, getIntent().putExtra("id", musicItem.getId()));
             finish();
         });
+        searchList.addItemDecoration(new DividerItemDecoration(this, DividerItemDecoration.VERTICAL));
+        searchList.setAdapter(searchAdapter);
 
         var searchInput = (EditText)findViewById(R.id.search_input);
 
@@ -65,18 +64,18 @@ public class SearchActivity extends BaseActivity {
                 @SuppressWarnings("null") CharSequence charSequence, int start, int before, int count) {
                 var searchQuery = charSequence.toString().toLowerCase();
 
-                searchAdapter.clear();
+                var results = new ArrayList<Music>();
 
                 if (searchQuery.length() >= 1) {
                     for (var musicItem : music) {
                         if (String.join(", ", musicItem.getArtists()).toLowerCase().contains(searchQuery)
                             || musicItem.getAlbum().toLowerCase().contains(searchQuery)
                             || musicItem.getTitle().toLowerCase().contains(searchQuery)) {
-                            searchAdapter.add(musicItem);
+                            results.add(musicItem);
                         }
                     }
 
-                    if (searchAdapter.getCount() > 0) {
+                    if (results.size() > 0) {
                         startPage.setVisibility(View.GONE);
                         searchList.setVisibility(View.VISIBLE);
                         emptyPage.setVisibility(View.GONE);
@@ -91,7 +90,8 @@ public class SearchActivity extends BaseActivity {
                     emptyPage.setVisibility(View.GONE);
                 }
 
-                searchList.setSelectionAfterHeaderView();
+                searchAdapter.setMusic(results);
+                searchList.scrollToPosition(0);
             }
 
             public void beforeTextChanged(

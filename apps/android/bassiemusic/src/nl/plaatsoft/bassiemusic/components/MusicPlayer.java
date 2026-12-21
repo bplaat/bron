@@ -15,7 +15,6 @@ import android.content.IntentFilter;
 import android.media.AudioAttributes;
 import android.media.AudioManager;
 import android.media.MediaPlayer;
-import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.PowerManager;
@@ -240,11 +239,7 @@ public class MusicPlayer extends LinearLayout {
 
         timeUntilLabel.setCurrentText("-" + Music.formatDuration(mediaPlayer.getDuration() - getCurrentPosition()));
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-            seekBar.setProgress(getCurrentPosition(), true);
-        } else {
-            seekBar.setProgress(getCurrentPosition());
-        }
+        seekBar.setProgress(getCurrentPosition(), true);
     }
 
     public void seekTo(int position) {
@@ -253,11 +248,7 @@ public class MusicPlayer extends LinearLayout {
 
     public void seekTo(int position, boolean doPauseCheck) {
         // Seek to position
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            mediaPlayer.seekTo(position, MediaPlayer.SEEK_CLOSEST_SYNC);
-        } else {
-            mediaPlayer.seekTo(position);
-        }
+        mediaPlayer.seekTo(position, MediaPlayer.SEEK_CLOSEST_SYNC);
 
         // Un pause music when paused
         if (doPauseCheck) {

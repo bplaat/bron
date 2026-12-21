@@ -14,7 +14,6 @@ import android.graphics.Bitmap;
 import android.util.Log;
 import android.widget.ImageView;
 
-import nl.plaatsoft.android.compat.ContextCompat;
 import nl.plaatsoft.android.fetch.FetchDataTask;
 import nl.plaatsoft.android.fetch.FetchImageTask;
 import nl.plaatsoft.bassiemusic.R;
@@ -109,7 +108,7 @@ public class FetchCoverTask {
     public FetchCoverTask fetch() {
         var imageCoverTask = FetchImageTask.with(context)
                                  .load(music.getCoverUri().toString())
-                                 .loadingColor(ContextCompat.getColor(context, R.color.loading_background_color));
+                                 .loadingColor(context.getColor(R.color.loading_background_color));
         if (isFadedIn)
             imageCoverTask.fadeIn();
         imageCoverTask.into(imageView)
@@ -137,10 +136,10 @@ public class FetchCoverTask {
                                                              .getJSONArray("data");
                                         if (albumsJson.length() > 0) {
                                             var albumJson = albumsJson.getJSONObject(0);
-                                            var fetchImageTask = FetchImageTask.with(context)
-                                                                     .load(albumJson.getString("cover_medium"))
-                                                                     .loadingColor(ContextCompat.getColor(
-                                                                         context, R.color.loading_background_color));
+                                            var fetchImageTask =
+                                                FetchImageTask.with(context)
+                                                    .load(albumJson.getString("cover_medium"))
+                                                    .loadingColor(context.getColor(R.color.loading_background_color));
                                             if (isFadedIn)
                                                 fetchImageTask.fadeIn();
                                             if (!isLoadedFomCache)

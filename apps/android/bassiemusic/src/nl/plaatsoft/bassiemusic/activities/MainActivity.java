@@ -10,26 +10,24 @@ import java.util.ArrayList;
 import java.util.List;
 
 import android.Manifest;
-import android.animation.AnimatorInflater;
-import android.animation.AnimatorSet;
-import android.app.Activity;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
-import android.text.TextUtils;
 import android.view.Gravity;
 import android.view.MenuItem;
 import android.view.View;
-import android.widget.AdapterView;
 import android.widget.ImageButton;
 import android.widget.LinearLayout;
-import android.widget.ListView;
 import android.widget.PopupMenu;
-import android.widget.TextView;
-import android.window.OnBackInvokedDispatcher;
+import androidx.activity.OnBackPressedCallback;
+import androidx.activity.result.ActivityResult;
+import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.contract.ActivityResultContracts;
+import androidx.recyclerview.widget.DividerItemDecoration;
+import androidx.recyclerview.widget.RecyclerView;
 
 import nl.plaatsoft.android.alerts.RatingAlert;
 import nl.plaatsoft.android.alerts.UpdateAlert;
@@ -41,12 +39,16 @@ import nl.plaatsoft.bassiemusic.models.Music;
 import org.jspecify.annotations.Nullable;
 
 public class MainActivity extends BaseActivity implements PopupMenu.OnMenuItemClickListener {
-    public static final int SEARCH_ACTIVITY_REQUEST_CODE = 1;
-    public static final int SETTINGS_ACTIVITY_REQUEST_CODE = 2;
-    public static final int STORAGE_PERMISSION_REQUEST_CODE = 1;
+    private final ActivityResultLauncher<Intent> searchLauncher =
+        registerForActivityResult(new ActivityResultContracts.StartActivityForResult(), this::onSearchClosed);
+    private final ActivityResultLauncher<Intent> settingsLauncher =
+        registerForActivityResult(new ActivityResultContracts.StartActivityForResult(), result -> onSettingsClosed());
+    private final ActivityResultLauncher<String> storagePermissionLauncher =
+        registerForActivityResult(new ActivityResultContracts.RequestPermission(), this::onStoragePermissionResult);
 
     private int oldLanguage = -1;
     private int oldTheme = -1;
+    private boolean oldFastScroll;
 
     private Handler handler = new Handler(Looper.getMainLooper());
     private @SuppressWarnings("null") LinearLayout musicPage;
@@ -58,7 +60,7 @@ public class MainActivity extends BaseActivity implements PopupMenu.OnMenuItemCl
     private @SuppressWarnings("null") ArrayList<Long> musicHistory;
     private int musicHistoryCurrent;
     private @SuppressWarnings("null") MusicPlayer musicPlayer;
-    private @SuppressWarnings("null") ListView musicList;
+    private @SuppressWarnings("null") RecyclerView musicList;
     private @SuppressWarnings("null") MusicAdapter musicAdapter;
 
     private int selectedPosition = -1;
@@ -66,13 +68,17 @@ public class MainActivity extends BaseActivity implements PopupMenu.OnMenuItemCl
     @Override
     public void onCreate(@Nullable Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        if (settings.isFastScroll())
+            getTheme().applyStyle(R.style.ThemeOverlay_FastScroll, true);
         setContentView(R.layout.activity_main);
 
         // On back handler
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
-                OnBackInvokedDispatcher.PRIORITY_DEFAULT, () -> { moveTaskToBack(false); });
-        }
+        getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
+            @Override
+            public void handleOnBackPressed() {
+                moveTaskToBack(false);
+            }
+        });
 
         // Pages
         musicPage = (LinearLayout)findViewById(R.id.main_music_page);
@@ -96,7 +102,7 @@ public class MainActivity extends BaseActivity implements PopupMenu.OnMenuItemCl
 
         musicPlayer = (MusicPlayer)findViewById(R.id.main_music_music_player);
 
-        musicPlayer.setOnInfoClickListener(() -> { scrollToMusicByPosition(selectedPosition); });
+        musicPlayer.setOnInfoClickListener(() -> musicList.scrollToPosition(selectedPosition));
 
         musicPlayer.setOnPreviousListener((boolean inHistory) -> {
             if (inHistory || isShuffling) {
@@ -104,15 +110,15 @@ public class MainActivity extends BaseActivity implements PopupMenu.OnMenuItemCl
                     musicHistoryCurrent--;
                     for (var musicItem : music) {
                         if (musicItem.getId() == musicHistory.get(musicHistoryCurrent)) {
-                            playMusicByPosition(musicAdapter.getPosition(musicItem), 0, true, true);
+                            playMusicByPosition(music.indexOf(musicItem), 0, true, true);
                             return;
                         }
                     }
                 } else if (isShuffling) {
-                    playMusicByPosition((int)(Math.random() * musicAdapter.getCount()));
+                    playMusicByPosition((int)(Math.random() * music.size()));
                 }
             } else {
-                playMusicByPosition(selectedPosition == 0 ? musicAdapter.getCount() - 1 : selectedPosition - 1);
+                playMusicByPosition(selectedPosition == 0 ? music.size() - 1 : selectedPosition - 1);
             }
         });
 
@@ -122,34 +128,29 @@ public class MainActivity extends BaseActivity implements PopupMenu.OnMenuItemCl
                     musicHistoryCurrent++;
                     for (var musicItem : music) {
                         if (musicItem.getId() == musicHistory.get(musicHistoryCurrent)) {
-                            playMusicByPosition(musicAdapter.getPosition(musicItem), 0, true, true);
+                            playMusicByPosition(music.indexOf(musicItem), 0, true, true);
                             return;
                         }
                     }
                 } else if (isShuffling) {
-                    playMusicByPosition((int)(Math.random() * musicAdapter.getCount()));
+                    playMusicByPosition((int)(Math.random() * music.size()));
                 }
             } else {
-                playMusicByPosition(selectedPosition == musicAdapter.getCount() - 1 ? 0 : selectedPosition + 1);
+                playMusicByPosition(selectedPosition == music.size() - 1 ? 0 : selectedPosition + 1);
             }
         });
 
-        musicList = (ListView)findViewById(R.id.main_music_list);
-        musicList.setFastScrollEnabled(settings.isFastScroll());
-
-        musicAdapter = new MusicAdapter(this);
+        musicList = findViewById(R.id.main_music_list);
+        musicList.addItemDecoration(new DividerItemDecoration(this, DividerItemDecoration.VERTICAL));
+        musicAdapter = new MusicAdapter(musicItem -> playMusicByPosition(music.indexOf(musicItem)));
         musicList.setAdapter(musicAdapter);
-
-        musicList.setOnItemClickListener(
-            (AdapterView<?> adapterView, View view, int position, long id) -> { playMusicByPosition(position); });
 
         var musicShuffleButton = (ImageButton)findViewById(R.id.main_music_shuffle_button);
         isShuffling = settings.isShuffling();
         if (isShuffling) {
             musicShuffleButton.setImageResource(R.drawable.ic_shuffle_disabled);
         }
-        musicShuffleButton.setOnClickListener(
-            v -> { playMusicByPosition((int)(Math.random() * musicAdapter.getCount())); });
+        musicShuffleButton.setOnClickListener(v -> { playMusicByPosition((int)(Math.random() * music.size())); });
         musicShuffleButton.setOnLongClickListener(v -> {
             isShuffling = !isShuffling;
             if (isShuffling) {
@@ -162,7 +163,7 @@ public class MainActivity extends BaseActivity implements PopupMenu.OnMenuItemCl
         });
 
         findViewById(R.id.main_music_search_button).setOnClickListener(v -> {
-            startActivityForResult(new Intent(this, SearchActivity.class), SEARCH_ACTIVITY_REQUEST_CODE);
+            searchLauncher.launch(new Intent(this, SearchActivity.class));
         });
 
         findViewById(R.id.main_music_options_menu_button).setOnClickListener(view -> {
@@ -188,28 +189,26 @@ public class MainActivity extends BaseActivity implements PopupMenu.OnMenuItemCl
         });
 
         // Access page
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            var permission = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
-                ? Manifest.permission.READ_MEDIA_AUDIO
-                : Manifest.permission.READ_EXTERNAL_STORAGE;
-            View.OnClickListener accessOnClick = v -> {
-                requestPermissions(new String[] {permission}, STORAGE_PERMISSION_REQUEST_CODE);
-            };
-            findViewById(R.id.main_access_refresh_button).setOnClickListener(accessOnClick);
-            findViewById(R.id.main_access_hero_button).setOnClickListener(accessOnClick);
-            findViewById(R.id.main_access_options_menu_button).setOnClickListener(view -> {
-                var optionsMenu = new PopupMenu(this, view, Gravity.TOP | Gravity.RIGHT);
-                optionsMenu.getMenuInflater().inflate(R.menu.options_others, optionsMenu.getMenu());
-                optionsMenu.setOnMenuItemClickListener(this);
-                optionsMenu.show();
-            });
+        var permission = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+            ? Manifest.permission.READ_MEDIA_AUDIO
+            : Manifest.permission.READ_EXTERNAL_STORAGE;
+        View.OnClickListener accessOnClick = v -> {
+            storagePermissionLauncher.launch(permission);
+        };
+        findViewById(R.id.main_access_refresh_button).setOnClickListener(accessOnClick);
+        findViewById(R.id.main_access_hero_button).setOnClickListener(accessOnClick);
+        findViewById(R.id.main_access_options_menu_button).setOnClickListener(view -> {
+            var optionsMenu = new PopupMenu(this, view, Gravity.TOP | Gravity.RIGHT);
+            optionsMenu.getMenuInflater().inflate(R.menu.options_others, optionsMenu.getMenu());
+            optionsMenu.setOnMenuItemClickListener(this);
+            optionsMenu.show();
+        });
 
-            if (checkSelfPermission(permission) == PackageManager.PERMISSION_DENIED) {
-                accessPage.setVisibility(View.VISIBLE);
-                musicPage.setVisibility(View.GONE);
-                requestPermissions(new String[] {permission}, STORAGE_PERMISSION_REQUEST_CODE);
-                return;
-            }
+        if (checkSelfPermission(permission) == PackageManager.PERMISSION_DENIED) {
+            accessPage.setVisibility(View.VISIBLE);
+            musicPage.setVisibility(View.GONE);
+            storagePermissionLauncher.launch(permission);
+            return;
         }
 
         if (savedInstanceState != null && savedInstanceState.getBoolean("is_music_playing")) {
@@ -244,12 +243,6 @@ public class MainActivity extends BaseActivity implements PopupMenu.OnMenuItemCl
     }
 
     @Override
-    @SuppressWarnings("deprecation")
-    public void onBackPressed() {
-        moveTaskToBack(false);
-    }
-
-    @Override
     public void onPause() {
         if (settings.isRememberMusic())
             rememberMusic();
@@ -260,17 +253,6 @@ public class MainActivity extends BaseActivity implements PopupMenu.OnMenuItemCl
     public void onDestroy() {
         musicPlayer.release();
         super.onDestroy();
-    }
-
-    @Override
-    public void onRequestPermissionsResult(
-        int requestCode, @SuppressWarnings("null") String[] permissions, @SuppressWarnings("null") int[] grantResults) {
-        if (requestCode == STORAGE_PERMISSION_REQUEST_CODE && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
-            musicPage.setVisibility(View.VISIBLE);
-            accessPage.setVisibility(View.GONE);
-            loadMusic(false);
-            showAlerts();
-        }
     }
 
     @Override
@@ -293,47 +275,51 @@ public class MainActivity extends BaseActivity implements PopupMenu.OnMenuItemCl
         return false;
     }
 
-    @Override
-    public void onActivityResult(int requestCode, int resultCode, @SuppressWarnings("null") Intent data) {
-        if (requestCode == SEARCH_ACTIVITY_REQUEST_CODE && resultCode == Activity.RESULT_OK) {
-            var musicId = data.getLongExtra("id", -1);
-            if (musicId != -1) {
-                for (var musicItem : music) {
-                    if (musicItem.getId() == musicId) {
-                        handler.post(() -> playMusicByPosition(musicAdapter.getPosition(musicItem)));
-                        return;
-                    }
-                }
+    private void onStoragePermissionResult(boolean granted) {
+        if (granted) {
+            musicPage.setVisibility(View.VISIBLE);
+            accessPage.setVisibility(View.GONE);
+            loadMusic(false);
+            showAlerts();
+        }
+    }
+
+    private void onSearchClosed(ActivityResult result) {
+        var data = result.getData();
+        if (result.getResultCode() != RESULT_OK || data == null)
+            return;
+        var musicId = data.getLongExtra("id", -1);
+        for (var musicItem : music) {
+            if (musicItem.getId() == musicId) {
+                handler.post(() -> playMusicByPosition(music.indexOf(musicItem)));
+                return;
             }
         }
+    }
 
-        // When settings activity is closed check for restart
-        if (requestCode == SETTINGS_ACTIVITY_REQUEST_CODE) {
-            if (oldLanguage != -1 && oldTheme != -1) {
-                var languageChanged =
-                    Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU && oldLanguage != settings.getLanguage();
-                var themeChanged = oldTheme != settings.getTheme();
-                if (languageChanged || themeChanged) {
-                    handler.post(() -> recreate());
-                }
-            }
-
-            // Else update fast scroll music list setting
-            else {
-                musicList.setFastScrollEnabled(settings.isFastScroll());
-            }
+    private void onSettingsClosed() {
+        // The settings are unknown when this activity was destroyed in the meantime
+        if (oldLanguage == -1 || oldTheme == -1)
+            return;
+        var languageChanged =
+            Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU && oldLanguage != settings.getLanguage();
+        var themeChanged = oldTheme != settings.getTheme();
+        var fastScrollChanged = oldFastScroll != settings.isFastScroll();
+        if (languageChanged || themeChanged || fastScrollChanged) {
+            handler.post(() -> recreate());
         }
     }
 
     private void openSettingsActivity() {
         oldLanguage = settings.getLanguage();
         oldTheme = settings.getTheme();
-        startActivityForResult(new Intent(this, SettingsActivity.class), SETTINGS_ACTIVITY_REQUEST_CODE);
+        oldFastScroll = settings.isFastScroll();
+        settingsLauncher.launch(new Intent(this, SettingsActivity.class));
     }
 
     private void rememberMusic() {
         if (selectedPosition != -1) {
-            var music = musicAdapter.getItem(selectedPosition);
+            var music = this.music.get(selectedPosition);
             settings.setPlayingMusicId(music.getId());
             settings.setPlayingMusicPosition(musicPlayer.getCurrentPosition());
         }
@@ -341,9 +327,7 @@ public class MainActivity extends BaseActivity implements PopupMenu.OnMenuItemCl
 
     private void loadMusic(boolean isAutoPlayed) {
         music = Music.loadMusic(this);
-        musicAdapter.clear();
-        musicAdapter.addAll(music);
-        musicAdapter.refreshSections();
+        musicAdapter.setMusic(music);
 
         if (music.size() == 0) {
             musicPage.setVisibility(View.GONE);
@@ -355,15 +339,15 @@ public class MainActivity extends BaseActivity implements PopupMenu.OnMenuItemCl
                 for (var musicItem : music) {
                     if (musicItem.getId() == musicId) {
                         isMusicFound = true;
-                        playMusicByPosition(musicAdapter.getPosition(musicItem), settings.getPlayingMusicPosition(),
-                            isAutoPlayed, false);
+                        playMusicByPosition(
+                            music.indexOf(musicItem), settings.getPlayingMusicPosition(), isAutoPlayed, false);
                         break;
                     }
                 }
             }
 
             if (!isMusicFound) {
-                playMusicByPosition((int)(Math.random() * musicAdapter.getCount()), 0, isAutoPlayed, false);
+                playMusicByPosition((int)(Math.random() * music.size()), 0, isAutoPlayed, false);
             }
         }
     }
@@ -373,10 +357,11 @@ public class MainActivity extends BaseActivity implements PopupMenu.OnMenuItemCl
     }
 
     private void playMusicByPosition(int position, int startPosition, boolean isAutoPlayed, boolean inHistory) {
-        scrollToMusicByPosition(position);
-        setSelectedPosition(position);
+        selectedPosition = position;
+        musicAdapter.setSelectedPosition(position);
+        musicList.scrollToPosition(position);
 
-        var music = musicAdapter.getItem(position);
+        var music = this.music.get(position);
         if (musicHistoryCurrent == musicHistory.size() - 1
             && musicHistory.get(musicHistory.size() - 1) == music.getId()) {
             inHistory = true;
@@ -389,65 +374,5 @@ public class MainActivity extends BaseActivity implements PopupMenu.OnMenuItemCl
             musicHistoryCurrent = musicHistory.size() - 1;
         }
         musicPlayer.loadMusic(music, startPosition, isAutoPlayed);
-    }
-
-    private void scrollToMusicByPosition(int position) {
-        musicList.clearFocus();
-        musicList.post(() -> {
-            if (position < musicList.getFirstVisiblePosition()) {
-                musicList.setSelection(position);
-            }
-
-            if (position > musicList.getLastVisiblePosition()) {
-                musicList.setSelection(
-                    position - (musicList.getLastVisiblePosition() - musicList.getFirstVisiblePosition() - 1));
-            }
-        });
-    }
-
-    private void updateSelectedView() {
-        var selectedView = (LinearLayout)musicList.getChildAt(selectedPosition - musicList.getFirstVisiblePosition());
-        if (selectedView != null) {
-            var animation = (AnimatorSet)AnimatorInflater.loadAnimator(this, R.animator.selected_music_in);
-            animation.setTarget(selectedView);
-            animation.start();
-
-            var musicTitle = (TextView)selectedView.findViewById(R.id.music_title);
-            musicTitle.setEllipsize(TextUtils.TruncateAt.MARQUEE);
-            musicTitle.setSelected(true);
-
-            var musicArtists = (TextView)selectedView.findViewById(R.id.music_artists);
-            musicArtists.setEllipsize(TextUtils.TruncateAt.MARQUEE);
-            musicArtists.setSelected(true);
-        } else {
-            // When the view doesn't exist right now try again next sweep
-            musicList.post(() -> { updateSelectedView(); });
-        }
-    }
-
-    private void setSelectedPosition(int selectedPosition) {
-        if (this.selectedPosition != selectedPosition) {
-            if (this.selectedPosition != -1) {
-                var oldSelectedView =
-                    (LinearLayout)musicList.getChildAt(this.selectedPosition - musicList.getFirstVisiblePosition());
-                if (oldSelectedView != null) {
-                    var animation = (AnimatorSet)AnimatorInflater.loadAnimator(this, R.animator.selected_music_out);
-                    animation.setTarget(oldSelectedView);
-                    animation.start();
-
-                    var musicTitle = (TextView)oldSelectedView.findViewById(R.id.music_title);
-                    musicTitle.setEllipsize(null);
-                    musicTitle.setSelected(false);
-
-                    var musicArtists = (TextView)oldSelectedView.findViewById(R.id.music_artists);
-                    musicArtists.setEllipsize(null);
-                    musicArtists.setSelected(false);
-                }
-            }
-
-            this.selectedPosition = selectedPosition;
-            musicAdapter.setSelectedPosition(selectedPosition);
-            musicList.post(() -> updateSelectedView());
-        }
     }
 }

@@ -36,7 +36,7 @@
         </ScrollView>
 
         <!-- Music Page -->
-        <ListView android:id="@+id/search_music_page"
+        <androidx.recyclerview.widget.RecyclerView android:id="@+id/search_music_page"
             android:visibility="gone"
             style="@style/MusicList" />
 

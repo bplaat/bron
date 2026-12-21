@@ -4,10 +4,11 @@ id = "nl.plaatsoft.bassiemusic"
 version = "2.11.0"
 
 [dependencies]
+activity = { maven = "androidx.activity:activity:1.13.1" }
 alerts = { path = "../../../lib/android/alerts" }
-compat = { path = "../../../lib/android/compat" }
 fetch = { path = "../../../lib/android/fetch" }
 jspecify = { maven = "org.jspecify:jspecify:1.0.0" }
+recyclerview = { maven = "androidx.recyclerview:recyclerview:1.4.0" }
 
 [package.metadata.android]
 main_activity = ".activities.MainActivity"
