@@ -1,6 +1,6 @@
 # v86disp GDI + DirectDraw completeness audit
 
-This is the original investigation. See the [current plan tracker](../README.md#graphics-compatibility-plan) for implementation and verification status.
+This is the original investigation. See the [current plan tracker](../README.md#graphics-compatibility) for implementation and verification status.
 
 Scope: every GDI call `v86disp` hooks and every DirectDraw HAL callback / flag it accepts, the page that executes them
 (`web/src/gpu/device.ts`, `web/src/gpu/blit.ts`), and the open stale-readback bug of the Direct3D 7/8 conformance cases.

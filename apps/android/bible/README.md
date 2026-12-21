@@ -2,7 +2,7 @@
 
 An offline Android Bible app containing multiple bible translations (Dutch, English & German) and lyrics of multiple Christian song bundles (Dutch). It's very fast, uses no WebView, has no ads or tracking, requires no internet connection. As it should be.
 
-Bible translations are scraped from [de-bijbel.nl](https://de-bijbel.nl/), [die-bibel.de](https://die-bibel.de/) and various other places. Special thanks to the [Nederlands-Vlaams Bijbel Genootschap](https://www.bijbelgenootschap.nl/) for your good work spreading Gods word!
+Bible translations are scraped from [debijbel.nl](https://www.debijbel.nl/), [die-bibel.de](https://die-bibel.de/) and various other places. Special thanks to the [Nederlands-Vlaams Bijbel Genootschap](https://www.bijbelgenootschap.nl/) for your good work spreading Gods word!
 
 ## Bible Translations
 

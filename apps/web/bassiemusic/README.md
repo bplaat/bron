@@ -39,7 +39,7 @@ The BassieMusic player runs a lot of different platforms:
 ![The BassieMusic macOS app playing the album Life from Knower](docs/screenshot.png)
 <div align="center">
 <i>
-The BassieMusic <a href="/apps/macos/">macOS app</a> playing the album <a href="https://www.youtube.com/watch?v=dQY-wxW4nCo&list=PL6ZA--5Rknp2BXi1m5fq6d6zn1b8z3_kb">Life</a> from <a href="https://www.youtube.com/channel/UCaEKhXcW7dY65JoQB6fGhxg">Knower</a>
+The BassieMusic <a href="apps/macos/">macOS app</a> playing the album <a href="https://www.youtube.com/watch?v=dQY-wxW4nCo&list=PL6ZA--5Rknp2BXi1m5fq6d6zn1b8z3_kb">Life</a> from <a href="https://www.youtube.com/channel/UCaEKhXcW7dY65JoQB6fGhxg">Knower</a>
 </i>
 </div>
 
@@ -48,11 +48,11 @@ The BassieMusic <a href="/apps/macos/">macOS app</a> playing the album <a href="
 Some parts of the system are not well documented at this time, but we are working to improve this
 
 - [Installation documentation](docs/installation.md)
-- [REST API documentation](https://bassiemusic.plaatsoft.nl/api.html)
+- [REST API documentation](docs/openapi.yml)
 - [Issue Board](https://github.com/users/bplaat/projects/1)
 
 ## License
 
 Copyright © 2022 - 2023 [PlaatSoft](https://www.plaatsoft.nl/)
 
-Licensed under the [MIT](../../LICENSE) license.
+Licensed under the [MIT](../../../LICENSE) license.

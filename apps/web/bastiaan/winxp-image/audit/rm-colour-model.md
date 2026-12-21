@@ -1,6 +1,6 @@
 # Why Retained Mode reports MONO on our HAL, and why its meshes fail
 
-This is the original investigation. See the [current plan tracker](../README.md#graphics-compatibility-plan) for implementation and verification status.
+This is the original investigation. See the [current plan tracker](../README.md#graphics-compatibility) for implementation and verification status.
 
 Investigated read-only. Disassembled with Homebrew `llvm-objdump -d` (no code run):
 

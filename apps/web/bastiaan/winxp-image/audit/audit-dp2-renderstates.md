@@ -31,7 +31,7 @@ Verdicts: OK, WRONG, MISSING-BUT-ADVERTISED (we claim a cap for it), IGNORABLE.
 | 8   | DP2 MULTIPLYTRANSFORM while recording a state block       | VERIFIED                               | XP accepts the API call. The recorded block contains SETTRANSFORM only. Both backends replay the XP draw. The live multiply is tested separately                                                              |
 | -   | DP2 CLEAR with 0 rects                                    | OK for what XP's DX6 path sends; risky | The WDK says a spare RECT follows when the count is 0 (D3DCLEAR_COMPUTERECTS, DX8). Our parser advances 16 bytes, which matches the DX6 capture. A DX8 `Clear(0, NULL, ...)` capture should confirm that path |
 
-The detailed tables below record the original inspection. See the [current plan tracker](../README.md#graphics-compatibility-plan) for implementation and verification status.
+The detailed tables below record the original inspection. See the [current plan tracker](../README.md#graphics-compatibility) for implementation and verification status.
 
 ## DrawPrimitives2 operations
 

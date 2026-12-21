@@ -1,6 +1,6 @@
 # Audit: texture stage states, texture ops, formats, samplers
 
-This is the original investigation. See the [current plan tracker](../README.md#graphics-compatibility-plan) for implementation and verification status.
+This is the original investigation. See the [current plan tracker](../README.md#graphics-compatibility) for implementation and verification status.
 
 Scope: v86disp `d3d.rs` caps and formats, and the page's `state.ts`, `pipeline.ts`, `context.ts`, `formats.ts`, `surfaces.ts`, `backends/webgpu/{shader,backend}.ts` and `backends/webgl/{shader,backend}.ts`.
 Paths below are relative to `apps/web/bastiaan/`. `WGSL` means `web/src/gpu/d3d/backends/webgpu/shader.ts` and `GLSL` means `web/src/gpu/d3d/backends/webgl/shader.ts`.

@@ -13,4 +13,4 @@ The easiest way to download the app is via the [Google Play Store](https://play.
 If you don't want to use the Google Play store, you can always download the latest `apk` file from the [release tab](https://github.com/bplaat/bron/releases).
 
 <a href="https://play.google.com/store/apps/details?id=nl.plaatsoft.bassiemusic"><img alt="Get it on Google Play" src="docs/images/google-play-download.png" width="200"></a>
-<a href="https://github.com/bplaat/android-apps/releases/tag/bassiemusic%2Fv2.11.0"><img alt="Direct apk download" src="docs/images/direct-apk-download.png" width="200"></a>
+<a href="https://github.com/bplaat/bron/releases"><img alt="Direct apk download" src="docs/images/direct-apk-download.png" width="200"></a>
