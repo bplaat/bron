@@ -25,6 +25,7 @@ import android.widget.LinearLayout;
 import android.widget.PopupMenu;
 import android.widget.ScrollView;
 import android.widget.TextView;
+import androidx.activity.OnBackPressedCallback;
 import androidx.activity.result.ActivityResult;
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
@@ -58,6 +59,12 @@ public class MainActivity extends BaseActivity implements PopupMenu.OnMenuItemCl
         registerForActivityResult(new ActivityResultContracts.StartActivityForResult(), this::onSearchClosed);
     private final ActivityResultLauncher<Intent> settingsLauncher =
         registerForActivityResult(new ActivityResultContracts.StartActivityForResult(), result -> onSettingsClosed());
+    private final OnBackPressedCallback backCallback = new OnBackPressedCallback(false) {
+        @Override
+        public void handleOnBackPressed() {
+            drawer.close();
+        }
+    };
 
     // Views
     private @SuppressWarnings("null") DrawerLayout drawer;
@@ -95,6 +102,7 @@ public class MainActivity extends BaseActivity implements PopupMenu.OnMenuItemCl
     @Override
     public void onCreate(@Nullable Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        getOnBackPressedDispatcher().addCallback(this, backCallback);
         setContentView(R.layout.activity_main);
         drawer = findViewById(R.id.main_drawer);
         drawerBibles = findViewById(R.id.main_drawer_bibles);
@@ -110,7 +118,7 @@ public class MainActivity extends BaseActivity implements PopupMenu.OnMenuItemCl
         findViewById(R.id.main_menu_button).setOnClickListener(view -> {
             populateDrawer();
             drawer.open();
-            updateBackListener();
+            backCallback.setEnabled(true);
         });
 
         // Name button
@@ -163,7 +171,7 @@ public class MainActivity extends BaseActivity implements PopupMenu.OnMenuItemCl
         });
 
         // Drawer
-        drawer.setOnCloseListener(() -> updateBackListener());
+        drawer.setOnCloseListener(() -> backCallback.setEnabled(false));
 
         // Chapter view
         chapterPage.setTypeface(settings.getFontTypeface());
@@ -383,18 +391,6 @@ public class MainActivity extends BaseActivity implements PopupMenu.OnMenuItemCl
     public void onPause() {
         saveScroll();
         super.onPause();
-    }
-
-    @Override
-    protected boolean shouldBackOverride() {
-        return drawer.isOpen();
-    }
-
-    @Override
-    protected void onBack() {
-        if (drawer.isOpen()) {
-            drawer.close();
-        }
     }
 
     private void openFromSettings() {

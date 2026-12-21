@@ -27,6 +27,7 @@ import android.view.View;
 import android.widget.PopupMenu;
 import android.widget.ScrollView;
 import android.widget.TextView;
+import androidx.activity.OnBackPressedCallback;
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.core.content.IntentCompat;
@@ -43,6 +44,15 @@ public class MainActivity extends BaseActivity implements PopupMenu.OnMenuItemCl
 
     private final ActivityResultLauncher<Intent> settingsLauncher =
         registerForActivityResult(new ActivityResultContracts.StartActivityForResult(), result -> onSettingsClosed());
+    private final OnBackPressedCallback backCallback = new OnBackPressedCallback(false) {
+        @Override
+        public void handleOnBackPressed() {
+            // When a Mifare task is running cancel it
+            if (readingPage.getVisibility() == View.VISIBLE && mifareReadTask != null)
+                mifareReadTask.cancel();
+            openPage(landingPage);
+        }
+    };
 
     private @SuppressWarnings("null") ScrollView landingPage;
     private @SuppressWarnings("null") ScrollView readingPage;
@@ -63,6 +73,7 @@ public class MainActivity extends BaseActivity implements PopupMenu.OnMenuItemCl
     @Override
     public void onCreate(@Nullable Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        getOnBackPressedDispatcher().addCallback(this, backCallback);
         setContentView(R.layout.activity_main);
         landingPage = findViewById(R.id.main_landing_page);
         readingPage = findViewById(R.id.main_reading_page);
@@ -215,30 +226,12 @@ public class MainActivity extends BaseActivity implements PopupMenu.OnMenuItemCl
         }
     }
 
-    @Override
-    protected boolean shouldBackOverride() {
-        if (landingPage.getVisibility() != View.VISIBLE)
-            return true;
-        return false;
-    }
-
-    @Override
-    protected void onBack() {
-        // When back button press go back to landing page
-        if (landingPage.getVisibility() != View.VISIBLE) {
-            // When a Mifare task is running cancel it
-            if (readingPage.getVisibility() == View.VISIBLE && mifareReadTask != null)
-                mifareReadTask.cancel();
-            openPage(landingPage);
-        }
-    }
-
     private void openPage(ScrollView page) {
         landingPage.setVisibility(page.equals(landingPage) ? View.VISIBLE : View.GONE);
         readingPage.setVisibility(page.equals(readingPage) ? View.VISIBLE : View.GONE);
         dataPage.setVisibility(page.equals(dataPage) ? View.VISIBLE : View.GONE);
         errorPage.setVisibility(page.equals(errorPage) ? View.VISIBLE : View.GONE);
-        updateBackListener();
+        backCallback.setEnabled(!page.equals(landingPage));
     }
 
     private static char formatAscii(byte value) {

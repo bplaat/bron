@@ -23,6 +23,7 @@ import android.view.View;
 import android.view.inputmethod.InputMethodManager;
 import android.widget.EditText;
 import android.widget.ScrollView;
+import androidx.activity.OnBackPressedCallback;
 import androidx.core.content.IntentCompat;
 
 import nl.plaatsoft.rfidviewer.R;
@@ -33,6 +34,16 @@ import org.jspecify.annotations.Nullable;
 
 public class WriteActivity extends BaseActivity {
     private static final int PENDING_INTENT_REQUEST_CODE = 1;
+
+    private final OnBackPressedCallback backCallback = new OnBackPressedCallback(false) {
+        @Override
+        public void handleOnBackPressed() {
+            // When a Mifare task is running cancel it
+            if (writingPage.getVisibility() == View.VISIBLE && mifareWriteTask != null)
+                mifareWriteTask.cancel();
+            openPage(formPage);
+        }
+    };
 
     private @SuppressWarnings("null") ScrollView formPage;
     private @SuppressWarnings("null") EditText formBlockIdInput;
@@ -53,6 +64,7 @@ public class WriteActivity extends BaseActivity {
     @Override
     public void onCreate(@Nullable Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        getOnBackPressedDispatcher().addCallback(this, backCallback);
         setContentView(R.layout.activity_write);
 
         // Select all page views
@@ -169,25 +181,6 @@ public class WriteActivity extends BaseActivity {
         }
     }
 
-    @Override
-    protected boolean shouldBackOverride() {
-        if (formPage.getVisibility() != View.VISIBLE)
-            return true;
-        return false;
-    }
-
-    @Override
-    protected void onBack() {
-        // When back button press go back to form page
-        if (formPage.getVisibility() != View.VISIBLE) {
-            // When a mifare task is running cancel it
-            if (writingPage.getVisibility() == View.VISIBLE && mifareWriteTask != null) {
-                mifareWriteTask.cancel();
-            }
-            openPage(formPage);
-        }
-    }
-
     private void openPage(ScrollView page) {
         if (page.equals(formPage)) {
             // Show keyboard with focus on block id input
@@ -211,6 +204,6 @@ public class WriteActivity extends BaseActivity {
         writingPage.setVisibility(page.equals(writingPage) ? View.VISIBLE : View.GONE);
         successPage.setVisibility(page.equals(successPage) ? View.VISIBLE : View.GONE);
         errorPage.setVisibility(page.equals(errorPage) ? View.VISIBLE : View.GONE);
-        updateBackListener();
+        backCallback.setEnabled(!page.equals(formPage));
     }
 }

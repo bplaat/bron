@@ -11,11 +11,9 @@ import java.util.Locale;
 import android.content.Context;
 import android.content.res.Configuration;
 import android.os.Build;
-import android.os.Bundle;
 import android.os.PowerManager;
 import android.view.ViewGroup;
 import androidx.activity.ComponentActivity;
-import androidx.activity.OnBackPressedCallback;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowInsetsCompat;
 
@@ -52,32 +50,6 @@ public abstract class BaseActivity extends ComponentActivity {
                 theme == Settings.THEME_DARK ? Configuration.UI_MODE_NIGHT_YES : Configuration.UI_MODE_NIGHT_NO;
         }
         applyOverrideConfiguration(configuration);
-    }
-
-    // MARK: Back button
-    private final OnBackPressedCallback backCallback = new OnBackPressedCallback(false) {
-        @Override
-        public void handleOnBackPressed() {
-            onBack();
-        }
-    };
-
-    @Override
-    protected void onCreate(@Nullable Bundle savedInstanceState) {
-        super.onCreate(savedInstanceState);
-        getOnBackPressedDispatcher().addCallback(this, backCallback);
-    }
-
-    protected boolean shouldBackOverride() {
-        return false;
-    }
-
-    protected void onBack() {
-        // Default noop
-    }
-
-    protected void updateBackListener() {
-        backCallback.setEnabled(shouldBackOverride());
     }
 
     // MARK: Window insets

@@ -21,6 +21,7 @@ import android.view.MenuItem;
 import android.widget.PopupMenu;
 import android.widget.TextView;
 import android.widget.ViewSwitcher;
+import androidx.activity.OnBackPressedCallback;
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
 
@@ -37,6 +38,13 @@ import org.jspecify.annotations.Nullable;
 public class MainActivity extends BaseActivity implements PopupMenu.OnMenuItemClickListener {
     private final ActivityResultLauncher<Intent> settingsLauncher =
         registerForActivityResult(new ActivityResultContracts.StartActivityForResult(), result -> onSettingsClosed());
+    private final OnBackPressedCallback backCallback = new OnBackPressedCallback(false) {
+        @Override
+        public void handleOnBackPressed() {
+            pageSwitcher.showPrevious();
+            setEnabled(false);
+        }
+    };
 
     private final Handler handler = new Handler(Looper.getMainLooper());
     private @SuppressWarnings("null") ViewSwitcher pageSwitcher;
@@ -48,6 +56,7 @@ public class MainActivity extends BaseActivity implements PopupMenu.OnMenuItemCl
     @Override
     public void onCreate(@Nullable Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        getOnBackPressedDispatcher().addCallback(this, backCallback);
         setContentView(R.layout.activity_main);
         pageSwitcher = findViewById(R.id.main_page_switcher);
         useWindowInsets(findViewById(R.id.main_landing_page), findViewById(R.id.main_data_page));
@@ -63,7 +72,7 @@ public class MainActivity extends BaseActivity implements PopupMenu.OnMenuItemCl
         // Landing action button
         findViewById(R.id.main_landing_hero_button).setOnClickListener(view -> {
             pageSwitcher.showNext();
-            updateBackListener();
+            backCallback.setEnabled(true);
 
             // Fetch random Unsplash image
             if (!imageLoaded) {
@@ -128,21 +137,6 @@ public class MainActivity extends BaseActivity implements PopupMenu.OnMenuItemCl
         var themeChanged = oldTheme != settings.getTheme();
         if (languageChanged || themeChanged) {
             handler.post(() -> recreate());
-        }
-    }
-
-    @Override
-    protected boolean shouldBackOverride() {
-        if (pageSwitcher.getDisplayedChild() == 1)
-            return true;
-        return false;
-    }
-
-    @Override
-    protected void onBack() {
-        if (pageSwitcher.getDisplayedChild() == 1) {
-            pageSwitcher.showPrevious();
-            updateBackListener();
         }
     }
 }

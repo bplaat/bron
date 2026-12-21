@@ -30,6 +30,7 @@ import android.widget.LinearLayout;
 import android.widget.PopupMenu;
 import android.widget.TextView;
 import android.widget.ViewFlipper;
+import androidx.activity.OnBackPressedCallback;
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.recyclerview.widget.GridLayoutManager;
@@ -50,6 +51,12 @@ import org.jspecify.annotations.Nullable;
 public class MainActivity extends BaseActivity implements PopupMenu.OnMenuItemClickListener {
     private final ActivityResultLauncher<Intent> settingsLauncher =
         registerForActivityResult(new ActivityResultContracts.StartActivityForResult(), result -> onSettingsClosed());
+    private final OnBackPressedCallback backCallback = new OnBackPressedCallback(false) {
+        @Override
+        public void handleOnBackPressed() {
+            openTab(0, true);
+        }
+    };
 
     private static record Tab(String url, String title, RecyclerView articlesList, LinearLayout button) {}
 
@@ -65,6 +72,7 @@ public class MainActivity extends BaseActivity implements PopupMenu.OnMenuItemCl
     @Override
     public void onCreate(@Nullable Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        getOnBackPressedDispatcher().addCallback(this, backCallback);
         setContentView(R.layout.activity_main);
         useWindowInsets(findViewById(R.id.main_bottom_bar));
 
@@ -154,18 +162,6 @@ public class MainActivity extends BaseActivity implements PopupMenu.OnMenuItemCl
         openTab(savedInstanceState.getInt("openTab"), false);
     }
 
-    @Override
-    protected boolean shouldBackOverride() {
-        return viewFlipper.getDisplayedChild() != 0;
-    }
-
-    @Override
-    protected void onBack() {
-        if (viewFlipper.getDisplayedChild() != 0) {
-            openTab(0, true);
-        }
-    }
-
     private void openTab(int index, boolean withAnimation) {
         if (withAnimation && viewFlipper.getDisplayedChild() == index)
             return;
@@ -183,7 +179,7 @@ public class MainActivity extends BaseActivity implements PopupMenu.OnMenuItemCl
         for (var i = 0; i < tabs.size(); i++)
             tabs.get(i).button.setSelected(i == index);
 
-        updateBackListener();
+        backCallback.setEnabled(index != 0);
     }
 
     private void fetchNewsData(Tab tab, boolean loadFromCache) {
