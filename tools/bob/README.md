@@ -85,31 +85,55 @@ A simple build system for my projects, because I really like the simplicity of C
 
 - This will also print the CUnit test report
 
-### JVM and Android builds
+### Creating an Android app
 
-Java projects need a JDK, and Kotlin projects also need `kotlinc`. Android builds need
-JDK 17 (or JDK 21 as a fallback) and `ANDROID_HOME` pointing to an SDK installation
-with platform 37, build-tools 37, command-line tools, and platform-tools.
+- Install JDK 17 and the Android SDK with platform 37, build-tools 37, the command-line tools and platform-tools, and set `ANDROID_HOME`. For Kotlin you also need `kotlinc`
 
-Maven dependencies are declared with their coordinates:
+- Create a `bob.toml` manifest file, Maven dependencies are downloaded with everything they need:
 
-```toml
-[dependencies]
-activity = { maven = "androidx.activity:activity:1.13.1" }
-recyclerview = { maven = "androidx.recyclerview:recyclerview:1.4.0" }
-```
+    ```toml
+    [package]
+    name = "hello"
+    id = "com.example.hello"
+    version = "0.1.0"
 
-Bob resolves the transitive dependencies from the POM files, picking the highest
-requested version of each artifact. Android libraries come from Google Maven, all
-others from Maven Central. AAR libraries bring their classes, resources, assets,
-consumer R8 rules, and manifest, which bob merges into the manifest of the app.
-Bob stops when an AAR needs a higher `min_sdk_version` than the app. Native libraries
-(`jni`) and nested JARs (`libs`) in AARs are not supported.
+    [dependencies]
+    activity = { maven = "androidx.activity:activity:1.13.1" }
+    recyclerview = { maven = "androidx.recyclerview:recyclerview:1.4.0" }
+    ```
 
-Bob downloads and extracts dependencies and adds DEX files to APKs in Rust; `wget`,
-`zip`, and `unzip` are not required. Downloads are tried up to three times with
-backoff, are checked for ZIP integrity before being cached, and use a lock per
-artifact, so valid cached files are reused and corrupt ones replaced.
+- Create an `AndroidManifest.xml`, your code in `src/` and your resources in `res/`, see the [Java](examples/bin/android-java) and [Kotlin](examples/bin/android-kotlin) examples
+
+- Then run `bob` to build, install and run the app on your device:
+
+    ```sh
+    bob run
+    ```
+
+### Making a small release APK
+
+- Build a release, this removes all unused code and resources:
+
+    ```sh
+    bob build --release
+    ```
+
+- Classes and resources that are only used by name are also removed. Use `R` for resources, and keep classes like this:
+
+    ```toml
+    [package.metadata.android]
+    proguard_keep = ["class com.example.hello.Plugin { <init>(); }"]
+    ```
+
+- Names in stack traces are shortened, read them with:
+
+    ```sh
+    retrace target/release/mapping.txt stacktrace.txt
+    ```
+
+### Limitations
+
+- Native libraries (`jni/`) and nested JARs (`libs/`) in Android libraries (.aar) are not supported
 
 ## License
 
