@@ -80,6 +80,8 @@ const hex = (color: number) => color.toString(16).padStart(6, '0');
 for (const backend of BACKENDS) {
     test.describe(`Direct3D captures replayed with ${backend}`, () => {
         test.beforeEach(async ({ page }) => {
+            // Without a GPU WebGPU runs on SwiftShader, which takes 20 to 30 seconds to compile a replay's pipelines
+            test.slow(backend === 'WebGPU');
             test.skip((await open(page, backend)) === null, `no ${backend} in this browser`);
         });
 
