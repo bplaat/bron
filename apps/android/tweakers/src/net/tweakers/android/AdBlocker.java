@@ -9,6 +9,7 @@ package net.tweakers.android;
 import java.io.BufferedReader;
 import java.io.ByteArrayInputStream;
 import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
 import java.util.HashSet;
 import java.util.Objects;
 import java.util.Set;
@@ -27,8 +28,8 @@ public class AdBlocker {
 
     // The hosts of https://github.com/anudeepND/blacklist, without subdomains of other listed hosts
     private AdBlocker(Context context) {
-        try (var bufferedReader =
-                 new BufferedReader(new InputStreamReader(context.getAssets().open("blacklist-adservers.txt")))) {
+        try (var bufferedReader = new BufferedReader(
+                 new InputStreamReader(context.getAssets().open("blacklist-adservers.txt"), StandardCharsets.UTF_8))) {
             String line;
             while ((line = bufferedReader.readLine()) != null) {
                 if (line.length() > 0) {
@@ -51,17 +52,17 @@ public class AdBlocker {
         return isAdHost(uri.getHost());
     }
 
-    private boolean isAdHost(String host) {
+    private boolean isAdHost(@Nullable String host) {
         if (host == null || host.length() == 0) {
             return false;
         }
 
         var index = host.indexOf(".");
         return index >= 0
-            && (hostsBlacklist.contains(host) || index + 1 < host.length() && isAdHost(host.substring(index + 1)));
+            && (hostsBlacklist.contains(host) || (index + 1 < host.length() && isAdHost(host.substring(index + 1))));
     }
 
     public WebResourceResponse createEmptyResource() {
-        return new WebResourceResponse("text/plain", "utf-8", new ByteArrayInputStream("".getBytes()));
+        return new WebResourceResponse("text/plain", "utf-8", new ByteArrayInputStream(new byte[0]));
     }
 }

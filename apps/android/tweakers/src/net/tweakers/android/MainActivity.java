@@ -76,25 +76,26 @@ public class MainActivity extends ComponentActivity {
             @SuppressWarnings("deprecation")
             public boolean shouldOverrideUrlLoading(
                 @SuppressWarnings("null") WebView view, @SuppressWarnings("null") String url) {
-                return shouldOverrideUrlLoading(view, Uri.parse(url));
+                return shouldOverrideUrlLoading(Uri.parse(url));
             }
 
             @Override
             public boolean shouldOverrideUrlLoading(
                 @SuppressWarnings("null") WebView view, @SuppressWarnings("null") WebResourceRequest request) {
-                return shouldOverrideUrlLoading(view, request.getUrl());
+                return shouldOverrideUrlLoading(request.getUrl());
             }
 
-            private boolean shouldOverrideUrlLoading(WebView view, Uri uri) {
-                if (uri.getScheme().equals("https")
-                    && (uri.getHost().endsWith("tweakers.net") || uri.getHost().equals("myprivacy.dpgmedia.nl")))
+            private boolean shouldOverrideUrlLoading(Uri uri) {
+                var host = uri.getHost();
+                if ("https".equals(uri.getScheme()) && host != null
+                    && (host.endsWith("tweakers.net") || host.equals("myprivacy.dpgmedia.nl")))
                     return false;
                 startActivity(new Intent(Intent.ACTION_VIEW, uri));
                 return true;
             }
 
             @Override
-            public WebResourceResponse shouldInterceptRequest(
+            public @Nullable WebResourceResponse shouldInterceptRequest(
                 @SuppressWarnings("null") WebView view, @SuppressWarnings("null") WebResourceRequest request) {
                 var adblocker = AdBlocker.getInstance(MainActivity.this);
                 var url = request.getUrl().toString();
@@ -159,12 +160,8 @@ public class MainActivity extends ComponentActivity {
             }
         });
 
-        var intent = getIntent();
-        if (intent.getAction() == Intent.ACTION_VIEW) {
-            webviewPage.loadUrl(intent.getDataString());
-        } else {
-            webviewPage.loadUrl("https://tweakers.net/");
-        }
+        var url = getViewUrl(getIntent());
+        webviewPage.loadUrl(url != null ? url : "https://tweakers.net/");
 
         // Show update alert
         UpdateAlert.checkAndShow(this,
@@ -175,12 +172,17 @@ public class MainActivity extends ComponentActivity {
     @Override
     public void onNewIntent(@SuppressWarnings("null") Intent intent) {
         super.onNewIntent(intent);
-        if (intent.getAction() == Intent.ACTION_VIEW)
-            webviewPage.loadUrl(intent.getDataString());
+        var url = getViewUrl(intent);
+        if (url != null)
+            webviewPage.loadUrl(url);
+    }
+
+    private static @Nullable String getViewUrl(Intent intent) {
+        return Intent.ACTION_VIEW.equals(intent.getAction()) ? intent.getDataString() : null;
     }
 
     private void updateBackListener() {
         backCallback.setEnabled(disconnectedPage.getVisibility() != View.VISIBLE
-            && !Uri.parse(webviewPage.getUrl()).getPath().equals("/") && webviewPage.canGoBack());
+            && !"/".equals(Uri.parse(webviewPage.getUrl()).getPath()) && webviewPage.canGoBack());
     }
 }
