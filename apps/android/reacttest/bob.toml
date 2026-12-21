@@ -1,0 +1,12 @@
+[package]
+name = "reacttest"
+id = "nl.plaatsoft.reacttest"
+version = "0.1.0"
+
+[package.metadata.android]
+main_activity = ".activities.MainActivity"
+min_sdk_version = 24
+
+[dependencies]
+jspecify = { maven = "org.jspecify:jspecify:1.0.0" }
+react = { path = "../../../lib/android/react" }

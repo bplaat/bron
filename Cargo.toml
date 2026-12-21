@@ -1,6 +1,7 @@
 [workspace]
 members = [
     "apps/*/*",
+    "apps/android/bible/tools",
     "games/*",
     "lib/*/*",
     "lib/*/*/examples/*",
@@ -13,11 +14,13 @@ members = [
     "tools/winxp-toolchain/runner",
 ]
 exclude = [
+    "apps/android",
     "apps/web/bassiemusic",
     "examples/macos",
     "examples/wii",
     "examples/wiiu",
     "games/nds",
+    "lib/android",
     "lib/ui/plaatui",
     "lib/ui/plaatui/examples/showcase",
     "tools/nds-toolchain",

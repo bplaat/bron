@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Rating alert -->
+    <string name="ratingalert_title_label">%s bewerten?</string>
+    <string
+        name="ratingalert_message_label">Wenn dir %s gefällt, bewerte es bitte kurz. Vielen Dank für deine Unterstützung!</string>
+    <string name="ratingalert_rate_button">Bewerte</string>
+    <string name="ratingalert_later_button">Später</string>
+    <string name="ratingalert_never_button">Nimmer</string>
+
+    <!-- Update alert -->
+    <string name="updatealert_title_label">Update %s</string>
+    <string
+        name="updatealert_message_label">Eine neue Version v%1$s von %2$s wurde veröffentlicht, Sie verwenden derzeit eine ältere Version v%3$s. Bitte laden Sie das Update jetzt herunter!</string>
+    <string name="updatealert_update_button">Update</string>
+    <string name="updatealert_later_button">Später</string>
+</resources>

@@ -1,0 +1,16 @@
+[package]
+name = "coinlist"
+id = "ml.coinlist.android"
+version = "1.1.0"
+
+[dependencies]
+alerts = { path = "../../../lib/android/alerts" }
+compat = { path = "../../../lib/android/compat" }
+fetch = { path = "../../../lib/android/fetch" }
+jspecify = { maven = "org.jspecify:jspecify:1.0.0" }
+react = { path = "../../../lib/android/react" }
+
+[package.metadata.android]
+main_activity = ".activities.MainActivity"
+key_alias = ""
+min_sdk_version = 24

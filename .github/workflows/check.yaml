@@ -147,6 +147,10 @@ jobs:
 
       - run: cargo xtask check-rust
 
+      - name: Build Android apps
+        if: matrix.runner == 'ubuntu-26.04'
+        run: cargo xtask check-android
+
       - name: Build macOS examples
         if: runner.os == 'macOS'
         run: cargo xtask check-macos-examples

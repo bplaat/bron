@@ -1,0 +1,13 @@
+[package]
+name = "rfidviewer"
+id = "nl.plaatsoft.rfidviewer"
+version = "1.0.0"
+
+[dependencies]
+alerts = { path = "../../../lib/android/alerts" }
+compat = { path = "../../../lib/android/compat" }
+jspecify = { maven = "org.jspecify:jspecify:1.0.0" }
+
+[package.metadata.android]
+main_activity = ".activities.MainActivity"
+key_alias = ""

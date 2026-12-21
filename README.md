@@ -102,6 +102,89 @@ Some desktop apps and games written with the [bwindow](lib/ui/bwindow), [bwebvie
 - [Reversi](games/reversi) A native canvas board game with a background AI
 - [Sequel Explorer](apps/desktop/sequelexplorer) A read-only SQLite and MySQL database GUI viewer
 
+### Android Apps
+
+Various Android apps that I created for myself and others, built with [bob](tools/bob) and the Android libraries below.
+
+<table>
+<tr>
+<td width="100" align="center">
+    <a href="./apps/android/bassiemusic">
+        <img src="apps/android/bassiemusic/docs/images/icon.svg" alt="BassieMusic icon" width="48" height="48"/><br/>
+        BassieMusic
+    </a>
+</td>
+<td width="100" align="center">
+    <a href="./apps/android/bassietest">
+        <img src="apps/android/bassietest/docs/images/icon.svg" alt="BassieTest icon" width="48" height="48"/><br/>
+        BassieTest
+    </a>
+</td>
+<td width="100" align="center">
+    <a href="./apps/android/bible">
+        <img src="apps/android/bible/docs/images/icon.svg" alt="Bible icon" width="48" height="48"/><br/>
+        Bible
+    </a>
+</td>
+<td width="100" align="center">
+    <a href="./apps/android/coinlist">
+        <img src="apps/android/coinlist/docs/images/icon.svg" alt="CoinList icon" width="48" height="48"/><br/>
+        CoinList
+    </a>
+</td>
+<td width="100" align="center">
+    <a href="./apps/android/drankcounter">
+        <img src="apps/android/drankcounter/docs/images/icon.svg" alt="DrankCounter icon" width="48" height="48"/><br/>
+        DrankCounter
+    </a>
+</td>
+</tr>
+<tr>
+<td width="100" align="center">
+    <a href="./apps/android/hackernews">
+        <img src="apps/android/hackernews/docs/images/icon.svg" alt="HackerNews icon" width="48" height="48"/><br/>
+        HackerNews
+    </a>
+</td>
+<td width="100" align="center">
+    <a href="./apps/android/nos">
+        <img src="apps/android/nos/docs/images/icon.svg" alt="NOS icon" width="48" height="48"/><br/>
+        NOS
+    </a>
+</td>
+<td width="100" align="center">
+    <a href="./apps/android/redsquare">
+        <img src="apps/android/redsquare/docs/images/icon.svg" alt="RedSquare icon" width="48" height="48"/><br/>
+        RedSquare
+    </a>
+</td>
+<td width="100" align="center">
+    <a href="./apps/android/rfidviewer">
+        <img src="apps/android/rfidviewer/docs/images/icon.svg" alt="RFID Viewer icon" width="48" height="48"/><br/>
+        RFID Viewer
+    </a>
+</td>
+<td width="100" align="center">
+    <a href="./apps/android/tweakers">
+        <img src="apps/android/tweakers/docs/images/icon.svg" alt="Tweakers icon" width="48" height="48"/><br/>
+        Tweakers
+    </a>
+</td>
+</tr>
+</table>
+
+- [BassieMusic](apps/android/bassiemusic) A simple Android app to listen to local music!
+- [BassieTest](apps/android/bassietest) An example test app for the bob build tool and a sandbox for some ideas
+- [Bible](apps/android/bible) An offline Android Bible app containing multiple bible translations
+- [CoinList](apps/android/coinlist) A cryptocurrency information app similar to the [coinlist](https://github.com/bplaat/coinlist) website
+- [DrankCounter](apps/android/drankcounter) A basic alcohol tracker app with home screen widget
+- [HackerNews](apps/android/hackernews) A simple [HackerNews](https://news.ycombinator.com/) webview app because installed PWA's suck sadly
+- [NOS](apps/android/nos) A simple sync-once [NOS](https://nos.nl/) feed reader app
+- [ReactTest](apps/android/reacttest) A test app for the [React](lib/android/react) library
+- [RedSquare](apps/android/redsquare) A port of the [RedSquare](https://github.com/plaatsoft/redsquare) game to Android
+- [RFID Viewer](apps/android/rfidviewer) A Mifare Classic / RFID card viewer / writer app
+- [Tweakers](apps/android/tweakers) A simple [Tweakers](https://tweakers.net/) webview app because installed PWA's suck sadly
+
 ### Tools / Websites
 
 Various tools and websites. For the deployed sites, go to [bron.bplaat.nl](https://bron.bplaat.nl/).
@@ -148,6 +231,13 @@ Most of these libraries are intended primarily for personal use, but can still b
 - [baudio](lib/audio/baudio) A small game audio mixer that plays many sounds at once on cpal
 - [cpal](lib/audio/cpal) A minimal replacement for the [cpal](https://crates.io/crates/cpal) crate
 - [sfxr](lib/audio/sfxr) A minimal replacement for the [sfxr](https://crates.io/crates/sfxr) crate
+
+**Android**
+
+- [Alerts](lib/android/alerts) A rating and update alert library
+- [Compat](lib/android/compat) Wrappers around deprecated/changed Android API's
+- [Fetch](lib/android/fetch) Some utils to fetch data and image from the internet
+- [React](lib/android/react) A [Jetpack Compose](https://developer.android.com/jetpack/compose), [Litho](https://fblitho.com/) inspired declarative Android view component library
 
 **Apple**
 
@@ -327,6 +417,13 @@ Most of these libraries are intended primarily for personal use, but can still b
     ```sh
     rustup target add armv7-linux-androideabi aarch64-linux-android x86_64-linux-android
     cargo xtask install-android
+    ```
+
+- To build the Android apps with [bob](tools/bob), with the Android SDK and JDK 17 installed:
+
+    ```sh
+    cargo xtask check-android
+    cargo run -p bob -- build -C apps/android/bassiemusic
     ```
 
 ## Goals

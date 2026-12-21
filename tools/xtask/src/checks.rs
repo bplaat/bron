@@ -36,7 +36,13 @@ impl Xtask {
     // Runs the checks of the CI jobs in parallel
     pub(crate) fn check(&self) -> Result<()> {
         self.ensure_npm_deps()?;
-        let mut tasks = vec!["check-shared", "check-rust", "check-e2e", "check-others"];
+        let mut tasks = vec![
+            "check-shared",
+            "check-rust",
+            "check-android",
+            "check-e2e",
+            "check-others",
+        ];
         if self.os == Os::Macos {
             tasks.push("check-macos-examples");
         }
@@ -76,7 +82,7 @@ impl Xtask {
     pub(crate) fn check_copyright(&self) -> Result<()> {
         println!("Checking copyright headers...");
         let extensions = [
-            "rs", "wgsl", "html", "css", "js", "jsx", "ts", "tsx", "cc", "hh",
+            "rs", "wgsl", "html", "css", "js", "jsx", "ts", "tsx", "cc", "hh", "java",
         ];
         let mut bad = Vec::new();
         for file in self.source_files(&extensions)? {
@@ -435,6 +441,27 @@ impl Xtask {
     pub(crate) fn check_macos_examples(&self) -> Result<()> {
         println!("Building macOS application examples...");
         run(Command::new("sh").args(["examples/macos/build.sh", "native"]))
+    }
+
+    // Builds the Android apps with bob, which check-rust tests
+    pub(crate) fn check_android(&self) -> Result<()> {
+        println!("Building Android apps...");
+        run(Command::new("cargo").args(["build", "--locked", "-p", "bob"]))?;
+        let bob = self
+            .cargo_metadata()?
+            .get("target_directory")
+            .and_then(Value::as_str)
+            .map(|target| Path::new(target).join(format!("debug/bob{}", env::consts::EXE_SUFFIX)))
+            .context("cargo metadata has no target directory")?;
+        let mut apps = fs::read_dir(self.root.join("apps/android"))?
+            .map(|entry| entry.map(|entry| entry.path()))
+            .collect::<Result<Vec<_>, _>>()?;
+        apps.retain(|app| app.join("bob.toml").is_file());
+        apps.sort();
+        for app in apps {
+            run(Command::new(&bob).args(["build", "--time", "-C"]).arg(app))?;
+        }
+        Ok(())
     }
 
     // Builds the website, examples and games and runs the console toolchain tests, with a job for

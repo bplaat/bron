@@ -136,6 +136,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "bible-tools"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "bsql",
+ "getrandom 0.4.4+patch",
+ "gzip",
+ "jiff",
+ "regex",
+ "serde",
+ "serde_json",
+ "small-http",
+ "tempfile",
+ "threadpool",
+]
+
+[[package]]
 name = "binman"
 version = "0.1.0"
 dependencies = [
