@@ -4,8 +4,7 @@
  * SPDX-License-Identifier: MIT
  */
 
-//! Adds repository property-list style rules to the dprint markup formatter.
-
+#![doc = include_str!("../README.md")]
 #![cfg(any(test, target_arch = "wasm32"))]
 
 use std::borrow::Cow;

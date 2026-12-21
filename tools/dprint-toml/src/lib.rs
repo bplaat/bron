@@ -5,9 +5,7 @@
  * SPDX-License-Identifier: MIT
  */
 
-//! A fork of the [dprint TOML plugin](https://github.com/dprint/dprint-plugin-toml) with the
-//! repository's `Cargo.toml` conventions.
-
+#![doc = include_str!("../README.md")]
 #![cfg(any(test, target_arch = "wasm32"))]
 
 mod ast;
