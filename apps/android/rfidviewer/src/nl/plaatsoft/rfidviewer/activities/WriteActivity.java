@@ -22,8 +22,8 @@ import android.view.View;
 import android.view.inputmethod.InputMethodManager;
 import android.widget.EditText;
 import android.widget.ScrollView;
+import androidx.core.content.IntentCompat;
 
-import nl.plaatsoft.android.compat.IntentCompat;
 import nl.plaatsoft.rfidviewer.R;
 import nl.plaatsoft.rfidviewer.tasks.MifareWriteTask;
 
