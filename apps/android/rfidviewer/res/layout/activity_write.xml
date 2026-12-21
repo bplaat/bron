@@ -24,7 +24,7 @@
                 <EditText android:id="@+id/write_form_block_id_input"
                     android:hint="@string/write_form_block_id_label"
                     android:inputType="number"
-                    style="@style/FormField">
+                    style="@style/FormInput">
                     <requestFocus />
                 </EditText>
 
@@ -32,13 +32,13 @@
                     android:hint="@string/write_form_data_ascii_label"
                     android:inputType="textMultiLine"
                     android:maxLength="16"
-                    style="@style/FormField" />
+                    style="@style/FormInput" />
 
                 <EditText android:id="@+id/write_form_data_hex_input"
                     android:hint="@string/write_form_data_hex_label"
                     android:inputType="textMultiLine"
                     android:maxLength="32"
-                    style="@style/FormField" />
+                    style="@style/FormInput" />
 
                 <Button android:id="@+id/write_form_button"
                     android:text="@string/write_form_button"
