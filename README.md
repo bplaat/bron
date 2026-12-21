@@ -388,19 +388,19 @@ Just because it is fun! I made toolchains with a modern LLVM for the [Nintendo D
 
 ### Repo organization
 
-This repo is a monorepo. Projects are grouped by what they are, not by the language they are written in:
+I like to keep all my projects in one big monorepo, so everything uses the latest version of my own libraries. The projects are grouped by what they are, not by the language they are written in:
 
-- [apps](apps/) - applications, grouped by platform: `desktop` for cross-platform apps, plus `android`, `windows` and `web`
-- [examples](examples/) - standalone examples, grouped by platform
-- [games](games/) - games and their engines
-- [lib](lib/) - libraries, grouped by topic like `ui`, `graphics`, `audio`, `net`, `data` and `crypto`
-- [tools](tools/) - developer tools, including the build tooling of this repo
+- [apps](apps/) My apps, grouped by platform: `desktop` for the cross-platform apps, `android`, `windows` and `web`
+- [examples](examples/) Small standalone examples for `macos`, `wii`, `wiiu` and `windows`
+- [games](games/) My games, their engines and the Nintendo DS ports
+- [lib](lib/) All the libraries, grouped by topic like `ui`, `graphics`, `audio`, `net`, `data` and `crypto`
+- [tools](tools/) My developer tools, the toolchains and the build scripts of this repo
 
-Library examples live next to the library they show off, in its `examples` directory. Standalone platform examples live under the top-level `examples` directory.
+The examples of a library are in the `examples` folder of that library, so only the examples for a whole platform are in the root `examples` folder.
 
-The main Rust projects share one `Cargo` workspace and the JavaScript projects share one `npm` workspace. The macOS and iOS Rust examples are standalone projects using the local Apple bindings. The Wii and Wii U Rust examples are standalone nightly projects with custom PowerPC targets. When a Rust app has a web frontend, its `Cargo` build script runs `npm` for you, so `Cargo` stays the one place where everything comes together.
+Almost all Rust projects share one Cargo workspace, and almost all JavaScript and TypeScript projects share one npm workspace. When a Rust app has a web frontend, its build script runs `npm` for you, so you only need to use Cargo. The macOS, iOS, Wii and Wii U Rust examples are not in the workspace, because they are standalone projects and the Wii and Wii U ones need nightly Rust with a custom PowerPC target.
 
-Every top-level task, like checking, building and installing, goes through the [xtask](tools/xtask) crate with `cargo xtask`, both on your machine and in CI.
+For everything else, like checking, building and installing, there is the [xtask](tools/xtask) crate. Just run `cargo xtask` with a task, it works the same on your machine as in the CI.
 
 ## License
 
