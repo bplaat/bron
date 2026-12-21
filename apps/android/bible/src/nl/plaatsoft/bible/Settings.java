@@ -6,6 +6,8 @@
 
 package nl.plaatsoft.bible;
 
+import java.util.Objects;
+
 import android.app.LocaleManager;
 import android.content.Context;
 import android.content.SharedPreferences;
@@ -112,7 +114,7 @@ public class Settings {
 
     // Installed assets version
     public String getInstalledAssetsVersion() {
-        return prefs.getString("installed_assets_version", "");
+        return Objects.requireNonNull(prefs.getString("installed_assets_version", ""));
     }
 
     public void setInstalledAssetsVersion(String installedAssetsVersion) {
@@ -149,7 +151,7 @@ public class Settings {
     }
 
     public String getOpenBible() {
-        return prefs.getString("open_bible", getBibleDefault());
+        return Objects.requireNonNull(prefs.getString("open_bible", getBibleDefault()));
     }
 
     public void setOpenBible(String openBible) {
@@ -160,7 +162,7 @@ public class Settings {
 
     // Open book
     public String getOpenBook() {
-        return prefs.getString("open_book", "GEN");
+        return Objects.requireNonNull(prefs.getString("open_book", "GEN"));
     }
 
     public void setOpenBook(String openBook) {
@@ -193,7 +195,7 @@ public class Settings {
 
     // Open song bundle
     public String getOpenSongBundle() {
-        return prefs.getString("open_song_bundle", "songbundles/hh.song_bundle");
+        return Objects.requireNonNull(prefs.getString("open_song_bundle", "songbundles/hh.song_bundle"));
     }
 
     public void setOpenSongBundle(String openSongBundle) {
@@ -204,7 +206,7 @@ public class Settings {
 
     // Open song number
     public String getOpenSongNumber() {
-        return prefs.getString("open_song_number", "1");
+        return Objects.requireNonNull(prefs.getString("open_song_number", "1"));
     }
 
     public void setOpenSongNumber(String openSongBundleNumber) {

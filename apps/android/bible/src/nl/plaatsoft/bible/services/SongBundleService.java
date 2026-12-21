@@ -11,6 +11,7 @@ import java.io.FileOutputStream;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Objects;
 import java.util.zip.GZIPInputStream;
 
@@ -43,7 +44,7 @@ public class SongBundleService {
             var songBundlesDir = new File(context.getCacheDir(), "songbundles");
             if (!songBundlesDir.exists())
                 songBundlesDir.mkdirs();
-            for (var filename : context.getAssets().list("songbundles")) {
+            for (var filename : Objects.requireNonNull(context.getAssets().list("songbundles"))) {
                 if (!filename.endsWith(".songbundle"))
                     continue;
 
@@ -69,7 +70,7 @@ public class SongBundleService {
         }
     }
 
-    public ArrayList<SongBundle> getInstalledSongBundles(Context context) {
+    public List<SongBundle> getInstalledSongBundles(Context context) {
         var songBundles = new ArrayList<SongBundle>();
         var songBundlesDir = new File(context.getCacheDir(), "songbundles");
         for (var file : songBundlesDir.listFiles()) {
@@ -117,8 +118,9 @@ public class SongBundleService {
                 -> Integer.parseInt(a.number().replaceAll("^\\d+", "$0"))
                 - Integer.parseInt(b.number().replaceAll("^\\d+", "$0")));
 
-        return new SongBundle(path, metadata.get("name"), metadata.get("abbreviation"), metadata.get("language"),
-            metadata.get("copyright"), metadata.get("scraped_at"), songs);
+        return new SongBundle(path, Objects.requireNonNull(metadata.get("name")), metadata.get("abbreviation"),
+            Objects.requireNonNull(metadata.get("language")), metadata.get("copyright"), metadata.get("scraped_at"),
+            songs);
     }
 
     public @Nullable SongWithText readSong(Context context, String path, String songNumber) {
@@ -133,7 +135,7 @@ public class SongBundleService {
         }
     }
 
-    public ArrayList<Song> searchSongs(Context context, String path, String query, int maxResults) {
+    public List<Song> searchSongs(Context context, String path, String query, int maxResults) {
         var database = getDatabase(context, path);
         var songs = new ArrayList<Song>();
         try (var cursor = database.rawQuery(

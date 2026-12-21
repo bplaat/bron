@@ -7,6 +7,7 @@
 package nl.plaatsoft.bible.activities;
 
 import java.util.ArrayList;
+import java.util.List;
 import java.util.Objects;
 
 import android.app.AlertDialog;
@@ -72,9 +73,9 @@ public class MainActivity extends BaseActivity implements PopupMenu.OnMenuItemCl
     private BibleService bibleService = BibleService.getInstance();
     private SongBundleService songBundleService = SongBundleService.getInstance();
     private Handler handler = new Handler(Looper.getMainLooper());
-    private @SuppressWarnings("null") String appVersionName;
-    private @SuppressWarnings("null") ArrayList<Bible> bibles;
-    private @SuppressWarnings("null") ArrayList<SongBundle> songBundles;
+    private String appVersionName = "";
+    private List<Bible> bibles = List.of();
+    private List<SongBundle> songBundles = List.of();
 
     private int openType = -1;
     private @Nullable Bible openBible;
@@ -353,12 +354,15 @@ public class MainActivity extends BaseActivity implements PopupMenu.OnMenuItemCl
         var data = result.getData();
         if (result.getResultCode() == RESULT_OK && data != null) {
             if (openType == Settings.OPEN_TYPE_BIBLE) {
-                var book = IntentCompat.getSerializableExtra(data, SearchActivity.BOOK, Book.class);
-                var chapter = IntentCompat.getSerializableExtra(data, SearchActivity.CHAPTER, Chapter.class);
+                var book =
+                    Objects.requireNonNull(IntentCompat.getSerializableExtra(data, SearchActivity.BOOK, Book.class));
+                var chapter = Objects.requireNonNull(
+                    IntentCompat.getSerializableExtra(data, SearchActivity.CHAPTER, Chapter.class));
                 openChapter(book, chapter, 0, data.getIntExtra(SearchActivity.HIGHLIGHT_VERSE, -1));
             }
             if (openType == Settings.OPEN_TYPE_SONG_BUNDLE)
-                openSong(IntentCompat.getSerializableExtra(data, SearchActivity.SONG, Song.class));
+                openSong(
+                    Objects.requireNonNull(IntentCompat.getSerializableExtra(data, SearchActivity.SONG, Song.class)));
         }
     }
 
@@ -497,8 +501,6 @@ public class MainActivity extends BaseActivity implements PopupMenu.OnMenuItemCl
     }
 
     private void populateDrawer() {
-        var density = getResources().getDisplayMetrics().density;
-
         // Add bible list buttons
         drawerBibles.removeAllViews();
         for (var bible : bibles) {

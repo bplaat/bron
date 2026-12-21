@@ -6,6 +6,8 @@
 
 package nl.plaatsoft.bible.activities;
 
+import java.util.Locale;
+
 import android.app.Activity;
 import android.content.Intent;
 import android.os.Bundle;
@@ -89,7 +91,7 @@ public class SearchActivity extends BaseActivity implements TextWatcher {
 
     @Override
     public void onTextChanged(@SuppressWarnings("null") CharSequence charSequence, int start, int before, int count) {
-        var searchQuery = charSequence.toString().toLowerCase();
+        var searchQuery = charSequence.toString().toLowerCase(Locale.ROOT);
         if (searchQuery.length() < 3) {
             openPage(startPage);
             return;

@@ -12,6 +12,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Objects;
 import java.util.zip.GZIPInputStream;
 
@@ -48,7 +49,7 @@ public class BibleService {
             var biblesDir = new File(context.getCacheDir(), "bibles");
             if (!biblesDir.exists())
                 biblesDir.mkdirs();
-            for (var filename : context.getAssets().list("bibles")) {
+            for (var filename : Objects.requireNonNull(context.getAssets().list("bibles"))) {
                 if (!filename.endsWith(".bible"))
                     continue;
 
@@ -72,7 +73,7 @@ public class BibleService {
         }
     }
 
-    public ArrayList<Bible> getInstalledBibles(Context context) {
+    public List<Bible> getInstalledBibles(Context context) {
         var bibles = new ArrayList<Bible>();
         var biblesDir = new File(context.getCacheDir(), "bibles");
         for (var file : biblesDir.listFiles()) {
@@ -111,9 +112,9 @@ public class BibleService {
                 metadata.put(
                     cursor.getString(cursor.getColumnIndex("key")), cursor.getString(cursor.getColumnIndex("value")));
         }
-        var name = metadata.get("name");
+        var name = Objects.requireNonNull(metadata.get("name"));
         var abbreviation = metadata.get("abbreviation");
-        var language = metadata.get("language");
+        var language = Objects.requireNonNull(metadata.get("language"));
         var copyright = metadata.get("copyright");
         var releasedAt = metadata.get("released_at");
         var scrapedAt = metadata.get("scraped_at");
@@ -189,7 +190,7 @@ public class BibleService {
         }
     }
 
-    public ArrayList<SearchVerse> searchVerses(Context context, String path, String query, int maxResults) {
+    public List<SearchVerse> searchVerses(Context context, String path, String query, int maxResults) {
         var database = getDatabase(context, path);
         var results = new ArrayList<SearchVerse>();
         try (var cursor =

@@ -6,7 +6,7 @@
 
 package nl.plaatsoft.bible.views;
 
-import java.util.ArrayList;
+import java.util.List;
 
 import android.app.AlertDialog;
 import android.content.Context;
@@ -24,7 +24,7 @@ public class SongsDialogBuilder extends AlertDialog.Builder {
 
     @SuppressWarnings("this-escape")
     public SongsDialogBuilder(
-        Context context, ArrayList<Song> songs, String currentSongNumber, OnResultListener onResultListener) {
+        Context context, List<Song> songs, String currentSongNumber, OnResultListener onResultListener) {
         super(context);
 
         setTitle(R.string.main_song_alert_title_label);

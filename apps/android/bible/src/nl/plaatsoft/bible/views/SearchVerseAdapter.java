@@ -7,6 +7,7 @@
 package nl.plaatsoft.bible.views;
 
 import java.util.List;
+import java.util.Locale;
 import java.util.function.Consumer;
 
 import android.graphics.Typeface;
@@ -78,7 +79,7 @@ public class SearchVerseAdapter extends RecyclerView.Adapter<SearchVerseAdapter.
             span.setSpan(new RelativeSizeSpan(0.75f), 0, searchVerse.verse().number().length(),
                 Spannable.SPAN_EXCLUSIVE_EXCLUSIVE);
         }
-        var highlightStart = verseContents.toLowerCase().indexOf(searchQuery.toLowerCase());
+        var highlightStart = verseContents.toLowerCase(Locale.ROOT).indexOf(searchQuery.toLowerCase(Locale.ROOT));
         span.setSpan(new BackgroundColorSpan(context.getColor(R.color.highlight_text_color)), highlightStart,
             highlightStart + searchQuery.length(), Spannable.SPAN_EXCLUSIVE_EXCLUSIVE);
 

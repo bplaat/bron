@@ -7,6 +7,7 @@
 package nl.plaatsoft.bible.views;
 
 import java.util.List;
+import java.util.Locale;
 import java.util.function.Consumer;
 
 import android.text.Spannable;
@@ -60,7 +61,7 @@ public class SongAdapter extends RecyclerView.Adapter<SongAdapter.ViewHolder> {
         var song = songs.get(position);
         var songName = song.number() + ". " + song.title();
         var span = new SpannableString(songName);
-        var highlightStart = songName.toLowerCase().indexOf(searchQuery.toLowerCase());
+        var highlightStart = songName.toLowerCase(Locale.ROOT).indexOf(searchQuery.toLowerCase(Locale.ROOT));
         if (highlightStart != -1)
             span.setSpan(new BackgroundColorSpan(holder.itemView.getContext().getColor(R.color.highlight_text_color)),
                 highlightStart, highlightStart + searchQuery.length(), Spannable.SPAN_EXCLUSIVE_EXCLUSIVE);

@@ -8,5 +8,7 @@ package nl.plaatsoft.bible.models;
 
 import java.util.ArrayList;
 
-public record Bible(String path, String name, String abbreviation, String language, String copyright, String releasedAt,
-    String scrapedAt, ArrayList<Testament> testaments) {}
+import org.jspecify.annotations.Nullable;
+
+public record Bible(String path, String name, @Nullable String abbreviation, String language,
+    @Nullable String copyright, @Nullable String releasedAt, String scrapedAt, ArrayList<Testament> testaments) {}

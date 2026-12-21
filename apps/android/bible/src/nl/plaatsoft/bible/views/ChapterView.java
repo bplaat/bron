@@ -133,8 +133,8 @@ public class ChapterView extends ScrollView {
         if (scrollToOffset[0] != -1) {
             post(() -> {
                 var layout = versesView.getLayout();
-                var line = layout.getLineForOffset(scrollToOffset[0]);
-                scrollTo(0, layout.getLineTop(line));
+                if (layout != null)
+                    scrollTo(0, layout.getLineTop(layout.getLineForOffset(scrollToOffset[0])));
             });
         }
     }

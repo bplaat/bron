@@ -6,7 +6,7 @@
 
 package nl.plaatsoft.bible.views;
 
-import java.util.ArrayList;
+import java.util.List;
 
 import android.app.AlertDialog;
 import android.content.Context;
@@ -26,7 +26,7 @@ public class BooksDialogBuilder extends AlertDialog.Builder {
 
     @SuppressWarnings("this-escape")
     public BooksDialogBuilder(
-        Context context, ArrayList<Testament> testaments, String currentBookKey, OnResultListener onResultListener) {
+        Context context, List<Testament> testaments, String currentBookKey, OnResultListener onResultListener) {
         super(context);
 
         setTitle(R.string.main_book_alert_title_label);
