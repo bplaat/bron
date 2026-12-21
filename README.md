@@ -33,7 +33,7 @@ My personal monorepo for most of my hobby projects
 </tr>
 <tr>
 <td width="10%" align="center"><a href="apps/desktop/sequelexplorer"><img src="apps/desktop/sequelexplorer/meta/freedesktop/icons/128x128.png" alt="Sequel Explorer icon" width="48" height="48"/></a></td>
-<td width="40%"><a href="apps/desktop/sequelexplorer"><b>Sequel Explorer</b></a><br/>A read-only SQLite and MySQL database GUI viewer</td>
+<td width="40%"><a href="apps/desktop/sequelexplorer"><b>Sequel Explorer</b></a><br/>A simple SQLite and MySQL database explorer and editor</td>
 </tr>
 </table>
 
