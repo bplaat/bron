@@ -11,6 +11,7 @@ use std::process::Command;
 
 use anyhow::{Context, Result, bail};
 use directories::{BaseDirs, UserDirs};
+use regex::Regex;
 use serde_json::Value;
 
 use crate::metadata::{InstallableApp, has_target_kind, packages, supports_os, web_apps};
@@ -39,6 +40,21 @@ fn cargo_install_path(path: &str) -> Result<()> {
 }
 
 const ERROR_CANCELLED: i32 = 1223;
+
+/// The signed APK of a bob release build: `target/release/<name>-<version>.apk`.
+fn bob_release_apk(app: &Path) -> Result<PathBuf> {
+    let manifest = fs::read_to_string(app.join("bob.toml"))?;
+    // The [package] table comes first, so its keys are the first matches
+    let key = |key: &str| {
+        Regex::new(&format!(r#"(?m)^{key}\s*=\s*"([^"]+)""#))
+            .ok()
+            .and_then(|regex| regex.captures(&manifest))
+            .map(|captures| captures[1].to_owned())
+            .with_context(|| format!("{} has no package {key}", app.display()))
+    };
+    let (name, version) = (key("name")?, key("version")?);
+    Ok(app.join(format!("target/release/{name}-{version}.apk")))
+}
 
 fn page_link(package: &str, title: &str, description: &str) -> String {
     let escape = |text: &str| {
@@ -334,10 +350,16 @@ impl Xtask {
             .into_iter()
             .filter(|app| app.android && selected.is_none_or(|selected| app.package == selected))
             .collect();
+        let bob_apps: Vec<_> = self
+            .bob_apps()?
+            .into_iter()
+            .filter(|app| selected.is_none_or(|selected| app.ends_with(selected)))
+            .collect();
         if let Some(selected) = selected
             && apps.is_empty()
+            && bob_apps.is_empty()
         {
-            bail!("no Android application bundle: {selected}");
+            bail!("no Android application: {selected}");
         }
 
         let adb = build_utils::android::adb();
@@ -349,11 +371,24 @@ impl Xtask {
             .context("no Android device connected, start an emulator or connect a device")?;
 
         self.build_bundles(&apps, &["--android"])?;
-        for app in apps {
-            let apk = self.bundle_output(&app, "", "apk")?;
+        let mut apks = apps
+            .iter()
+            .map(|app| self.bundle_output(app, "", "apk"))
+            .collect::<Result<Vec<_>>>()?;
+        if !bob_apps.is_empty() {
+            let bob = self.build_bob()?;
+            for app in bob_apps {
+                run(Command::new(&bob)
+                    .args(["build", "--release", "-C"])
+                    .arg(&app))?;
+                apks.push(bob_release_apk(&app)?);
+            }
+        }
+        for apk in apks {
             run(Command::new(&adb)
                 .args(["-s", &device, "install", "-r"])
                 .arg(&apk))?;
+            println!("Installed {}", apk.display());
         }
         Ok(())
     }
@@ -509,6 +544,21 @@ mod tests {
             page_link("example", "A & B", "Play <here>"),
             r#"<li><a href="./example/">A &amp; B</a> Play &lt;here&gt;</li>"#
         );
+    }
+
+    #[test]
+    fn bob_release_apk_uses_package_name_and_version() -> Result<()> {
+        let temp = tempfile::tempdir()?;
+        fs::write(
+            temp.path().join("bob.toml"),
+            "[package]\nname = \"example\"\nid = \"nl.bplaat.example\"\nversion = \"1.2.0\"\n\n\
+             [dependencies]\nlib = { path = \"../lib\", version = \"0.1.0\" }\n",
+        )?;
+        assert_eq!(
+            bob_release_apk(temp.path())?,
+            temp.path().join("target/release/example-1.2.0.apk")
+        );
+        Ok(())
     }
 
     #[test]

@@ -446,22 +446,31 @@ impl Xtask {
     // Builds the Android apps with bob, which check-rust tests
     pub(crate) fn check_android(&self) -> Result<()> {
         println!("Building Android apps...");
+        let bob = self.build_bob()?;
+        for app in self.bob_apps()? {
+            run(Command::new(&bob).args(["build", "--time", "-C"]).arg(app))?;
+        }
+        Ok(())
+    }
+
+    /// Builds the workspace bob, a stale bob from PATH could build the apps differently.
+    pub(crate) fn build_bob(&self) -> Result<PathBuf> {
         run(Command::new("cargo").args(["build", "--locked", "-p", "bob"]))?;
-        let bob = self
-            .cargo_metadata()?
+        self.cargo_metadata()?
             .get("target_directory")
             .and_then(Value::as_str)
             .map(|target| Path::new(target).join(format!("debug/bob{}", env::consts::EXE_SUFFIX)))
-            .context("cargo metadata has no target directory")?;
+            .context("cargo metadata has no target directory")
+    }
+
+    /// The folders of the Android apps that bob builds.
+    pub(crate) fn bob_apps(&self) -> Result<Vec<PathBuf>> {
         let mut apps = fs::read_dir(self.root.join("apps/android"))?
             .map(|entry| entry.map(|entry| entry.path()))
             .collect::<Result<Vec<_>, _>>()?;
         apps.retain(|app| app.join("bob.toml").is_file());
         apps.sort();
-        for app in apps {
-            run(Command::new(&bob).args(["build", "--time", "-C"]).arg(app))?;
-        }
-        Ok(())
+        Ok(apps)
     }
 
     // Builds the website, examples and games and runs the console toolchain tests, with a job for
