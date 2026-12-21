@@ -17,8 +17,6 @@ import android.text.style.ForegroundColorSpan;
 import android.text.style.RelativeSizeSpan;
 import android.util.AttributeSet;
 import android.view.LayoutInflater;
-import android.view.View;
-import android.widget.ImageButton;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
@@ -29,18 +27,8 @@ import nl.plaatsoft.bible.models.ChapterWithVerses;
 import org.jspecify.annotations.Nullable;
 
 public class ChapterView extends ScrollView {
-    public static interface OnPreviousListener {
-        void onPrevious();
-    }
-
-    public static interface OnNextListener {
-        void onNext();
-    }
-
     private final LinearLayout root;
     private Typeface typeface = Typeface.create(Typeface.SERIF, Typeface.NORMAL);
-    private @Nullable OnPreviousListener onPreviousListener;
-    private @Nullable OnNextListener onNextListener;
 
     @SuppressWarnings("this-escape")
     public ChapterView(Context context, @Nullable AttributeSet attrs) {
@@ -51,14 +39,6 @@ public class ChapterView extends ScrollView {
 
     public void setTypeface(Typeface typeface) {
         this.typeface = typeface;
-    }
-
-    public void setOnPreviousListener(OnPreviousListener onPreviousListener) {
-        this.onPreviousListener = onPreviousListener;
-    }
-
-    public void setOnNextListener(OnNextListener onNextListener) {
-        this.onNextListener = onNextListener;
     }
 
     public void openChapter(ChapterWithVerses chapter, int previousScrollY, int highlightVerseId) {
@@ -122,9 +102,6 @@ public class ChapterView extends ScrollView {
         versesView.setText(spannable);
         root.addView(versesView);
 
-        // Add buttons container
-        addButtonsContainer();
-
         // Restore previous scroll position
         if (previousScrollY > 0 && highlightVerseId == -1)
             post(() -> scrollTo(0, previousScrollY));
@@ -137,30 +114,5 @@ public class ChapterView extends ScrollView {
                     scrollTo(0, layout.getLineTop(layout.getLineForOffset(scrollToOffset[0])));
             });
         }
-    }
-
-    private void addButtonsContainer() {
-        var buttonsContainer = new LinearLayout(getContext(), null, 0, R.style.ChapterViewButtons);
-        root.addView(buttonsContainer);
-
-        var previousButton = new ImageButton(getContext(), null, 0, R.style.ChapterViewButtonsButton);
-        previousButton.setImageResource(R.drawable.ic_arrow_left);
-        previousButton.setOnClickListener(v -> {
-            if (onPreviousListener != null)
-                onPreviousListener.onPrevious();
-        });
-        buttonsContainer.addView(previousButton);
-
-        var flex = new View(getContext());
-        flex.setLayoutParams(new LinearLayout.LayoutParams(0, 0, 1));
-        buttonsContainer.addView(flex);
-
-        var nextButton = new ImageButton(getContext(), null, 0, R.style.ChapterViewButtonsButton);
-        nextButton.setImageResource(R.drawable.ic_arrow_right);
-        nextButton.setOnClickListener(v -> {
-            if (onNextListener != null)
-                onNextListener.onNext();
-        });
-        buttonsContainer.addView(nextButton);
     }
 }

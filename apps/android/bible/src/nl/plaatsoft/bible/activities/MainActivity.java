@@ -30,6 +30,12 @@ import androidx.activity.result.ActivityResult;
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.core.content.IntentCompat;
+import androidx.core.view.ViewCompat;
+import androidx.core.view.WindowInsetsCompat;
+import androidx.drawerlayout.widget.DrawerLayout;
+import androidx.recyclerview.widget.RecyclerView;
+import androidx.viewpager2.widget.MarginPageTransformer;
+import androidx.viewpager2.widget.ViewPager2;
 
 import nl.plaatsoft.android.alerts.UpdateAlert;
 import nl.plaatsoft.bible.R;
@@ -37,19 +43,16 @@ import nl.plaatsoft.bible.Settings;
 import nl.plaatsoft.bible.models.Bible;
 import nl.plaatsoft.bible.models.Book;
 import nl.plaatsoft.bible.models.Chapter;
-import nl.plaatsoft.bible.models.ChapterWithVerses;
 import nl.plaatsoft.bible.models.Song;
 import nl.plaatsoft.bible.models.SongBundle;
-import nl.plaatsoft.bible.models.SongWithText;
 import nl.plaatsoft.bible.models.Verse;
 import nl.plaatsoft.bible.services.BibleService;
 import nl.plaatsoft.bible.services.DailyVerseService;
 import nl.plaatsoft.bible.services.SongBundleService;
 import nl.plaatsoft.bible.views.BooksDialogBuilder;
-import nl.plaatsoft.bible.views.ChapterView;
+import nl.plaatsoft.bible.views.ChapterPagesAdapter;
 import nl.plaatsoft.bible.views.ChaptersDialogBuilder;
-import nl.plaatsoft.bible.views.DrawerLayout;
-import nl.plaatsoft.bible.views.SongView;
+import nl.plaatsoft.bible.views.SongPagesAdapter;
 import nl.plaatsoft.bible.views.SongsDialogBuilder;
 
 import org.jspecify.annotations.Nullable;
@@ -62,7 +65,7 @@ public class MainActivity extends BaseActivity implements PopupMenu.OnMenuItemCl
     private final OnBackPressedCallback backCallback = new OnBackPressedCallback(false) {
         @Override
         public void handleOnBackPressed() {
-            drawer.close();
+            drawer.closeDrawer(Gravity.START);
         }
     };
 
@@ -72,9 +75,11 @@ public class MainActivity extends BaseActivity implements PopupMenu.OnMenuItemCl
     private @SuppressWarnings("null") LinearLayout drawerSongBundles;
     private @SuppressWarnings("null") TextView nameButton;
     private @SuppressWarnings("null") TextView indexButton;
-    private @SuppressWarnings("null") ChapterView chapterPage;
+    private @SuppressWarnings("null") ViewPager2 chapterPager;
     private @SuppressWarnings("null") ScrollView chapterNotAvailablePage;
-    private @SuppressWarnings("null") SongView songPage;
+    private @SuppressWarnings("null") ViewPager2 songPager;
+    private final ChapterPagesAdapter chapterPagesAdapter = new ChapterPagesAdapter();
+    private final SongPagesAdapter songPagesAdapter = new SongPagesAdapter();
 
     // State
     private BibleService bibleService = BibleService.getInstance();
@@ -87,12 +92,12 @@ public class MainActivity extends BaseActivity implements PopupMenu.OnMenuItemCl
     private int openType = -1;
     private @Nullable Bible openBible;
     private @Nullable Book openBook;
-    private @Nullable ChapterWithVerses openChapter;
+    private @Nullable Chapter openChapter;
     private @Nullable String lastBookKey;
     private int lastChapterNumber;
     private int lastChapterScroll;
     private @Nullable SongBundle openSongBundle;
-    private @Nullable SongWithText openSong;
+    private @Nullable Song openSong;
     private @Nullable AlertDialog dialog;
 
     private int oldFont;
@@ -109,17 +114,24 @@ public class MainActivity extends BaseActivity implements PopupMenu.OnMenuItemCl
         drawerSongBundles = findViewById(R.id.main_drawer_song_bundles);
         nameButton = findViewById(R.id.main_name_button);
         indexButton = findViewById(R.id.main_index_button);
-        chapterPage = findViewById(R.id.main_chapter_page);
+        chapterPager = findViewById(R.id.main_chapter_pager);
         chapterNotAvailablePage = findViewById(R.id.main_chapter_not_available_page);
-        songPage = findViewById(R.id.main_song_page);
-        useWindowInsets(findViewById(R.id.main_drawer_scroll), chapterPage, chapterNotAvailablePage, songPage);
+        songPager = findViewById(R.id.main_song_pager);
+        useWindowInsets(findViewById(R.id.main_drawer_scroll), chapterNotAvailablePage);
+
+        // Let the pages scroll behind the navigation bar
+        ViewCompat.setOnApplyWindowInsetsListener(findViewById(R.id.main_pages), (view, windowInsets) -> {
+            var bottomInset = windowInsets
+                                  .getInsets(WindowInsetsCompat.Type.systemBars()
+                                      | WindowInsetsCompat.Type.displayCutout() | WindowInsetsCompat.Type.ime())
+                                  .bottom;
+            chapterPagesAdapter.setBottomInset(bottomInset);
+            songPagesAdapter.setBottomInset(bottomInset);
+            return windowInsets;
+        });
 
         // Menu button
-        findViewById(R.id.main_menu_button).setOnClickListener(view -> {
-            populateDrawer();
-            drawer.open();
-            backCallback.setEnabled(true);
-        });
+        findViewById(R.id.main_menu_button).setOnClickListener(view -> drawer.openDrawer(Gravity.START));
 
         // Name button
         nameButton.setOnClickListener(view -> {
@@ -127,7 +139,7 @@ public class MainActivity extends BaseActivity implements PopupMenu.OnMenuItemCl
                 dialog = new BooksDialogBuilder(this, Objects.requireNonNull(openBible).testaments(),
                     openBook != null ? openBook.key() : settings.getOpenBook(), book -> {
                         Objects.requireNonNull(dialog).dismiss();
-                        openChapter(book, book.chapters().get(0));
+                        openChapter(book.key(), book.chapters().get(0).number());
                     }).show();
             }
         });
@@ -140,14 +152,14 @@ public class MainActivity extends BaseActivity implements PopupMenu.OnMenuItemCl
                 dialog = new ChaptersDialogBuilder(this, Objects.requireNonNull(openBook).chapters(),
                     Objects.requireNonNull(openChapter).number(), chapter -> {
                         Objects.requireNonNull(dialog).dismiss();
-                        openChapter(Objects.requireNonNull(openBook), chapter);
+                        openChapter(Objects.requireNonNull(openBook).key(), chapter.number());
                     }).show();
             }
             if (openType == Settings.OPEN_TYPE_SONG_BUNDLE) {
                 dialog = new SongsDialogBuilder(this, Objects.requireNonNull(openSongBundle).songs(),
                     Objects.requireNonNull(openSong).number(), song -> {
                         Objects.requireNonNull(dialog).dismiss();
-                        openSong(song);
+                        openSong(song.number(), 0);
                     }).show();
             }
         });
@@ -171,86 +183,42 @@ public class MainActivity extends BaseActivity implements PopupMenu.OnMenuItemCl
         });
 
         // Drawer
-        drawer.setOnCloseListener(() -> backCallback.setEnabled(false));
-
-        // Chapter view
-        chapterPage.setTypeface(settings.getFontTypeface());
-        chapterPage.setOnPreviousListener(() -> {
-            if (Objects.requireNonNull(openChapter).number() == 1) {
-                // Find previous book
-                var allBooks = new ArrayList<Book>();
-                for (var testament : Objects.requireNonNull(openBible).testaments())
-                    allBooks.addAll(testament.books());
-                for (var i = 0; i < allBooks.size(); i++) {
-                    if (allBooks.get(i).key().equals(Objects.requireNonNull(openBook).key())) {
-                        var previousBook = allBooks.get(i == 0 ? allBooks.size() - 1 : i - 1);
-                        openChapter(previousBook, previousBook.chapters().get(previousBook.chapters().size() - 1));
-                        return;
-                    }
-                }
+        drawer.setScrimColor(getColor(R.color.drawer_scrim_color));
+        drawer.addDrawerListener(new DrawerLayout.SimpleDrawerListener() {
+            @Override
+            public void onDrawerOpened(View drawerView) {
+                backCallback.setEnabled(true);
             }
 
-            // Find previous chapter
-            for (var chapter : Objects.requireNonNull(openBook).chapters()) {
-                if (chapter.number() == Objects.requireNonNull(openChapter).number() - 1) {
-                    openChapter(Objects.requireNonNull(openBook), chapter);
-                    return;
-                }
-            }
-        });
-        chapterPage.setOnNextListener(() -> {
-            if (Objects.requireNonNull(openChapter).number() == Objects.requireNonNull(openBook).chapters().size()) {
-                // Find next book
-                var allBooks = new ArrayList<Book>();
-                for (var testament : Objects.requireNonNull(openBible).testaments())
-                    allBooks.addAll(testament.books());
-                for (var i = 0; i < allBooks.size(); i++) {
-                    if (allBooks.get(i).key().equals(Objects.requireNonNull(openBook).key())) {
-                        var nextBook = allBooks.get(i == allBooks.size() - 1 ? 0 : i + 1);
-                        openChapter(nextBook, nextBook.chapters().get(0));
-                        return;
-                    }
-                }
-            }
-
-            // Find next chapter
-            for (var chapter : Objects.requireNonNull(openBook).chapters()) {
-                if (chapter.number() == Objects.requireNonNull(openChapter).number() + 1) {
-                    openChapter(Objects.requireNonNull(openBook), chapter);
-                    return;
-                }
+            @Override
+            public void onDrawerClosed(View drawerView) {
+                backCallback.setEnabled(false);
             }
         });
 
-        // Song view
-        songPage.setTypeface(settings.getFontTypeface());
-        songPage.setOnPreviousListener(() -> {
-            var songs = Objects.requireNonNull(openSongBundle).songs();
+        // App bar title uses the bible font
+        nameButton.setTypeface(settings.getFontTypeface());
+        indexButton.setTypeface(settings.getFontTypeface());
 
-            // Get index of openSong
-            var openSongIndex = -1;
-            for (int i = 0; i < songs.size(); i++) {
-                if (songs.get(i).number().equals(Objects.requireNonNull(openSong).number())) {
-                    openSongIndex = i;
-                    break;
-                }
+        // Chapter and song pages, with a gap between pages while swiping
+        var pageMargin = getResources().getDimensionPixelSize(R.dimen.page_margin);
+        chapterPager.setPageTransformer(new MarginPageTransformer(pageMargin));
+        songPager.setPageTransformer(new MarginPageTransformer(pageMargin));
+        chapterPagesAdapter.setTypeface(settings.getFontTypeface());
+        chapterPager.setAdapter(chapterPagesAdapter);
+        chapterPager.registerOnPageChangeCallback(new ViewPager2.OnPageChangeCallback() {
+            @Override
+            public void onPageSelected(int position) {
+                onChapterSelected(position);
             }
-
-            openSong(songs.get(openSongIndex == 0 ? songs.size() - 1 : openSongIndex - 1));
         });
-        songPage.setOnNextListener(() -> {
-            var songs = Objects.requireNonNull(openSongBundle).songs();
-
-            // Get index of openSong
-            var openSongIndex = -1;
-            for (int i = 0; i < songs.size(); i++) {
-                if (songs.get(i).number().equals(Objects.requireNonNull(openSong).number())) {
-                    openSongIndex = i;
-                    break;
-                }
+        songPagesAdapter.setTypeface(settings.getFontTypeface());
+        songPager.setAdapter(songPagesAdapter);
+        songPager.registerOnPageChangeCallback(new ViewPager2.OnPageChangeCallback() {
+            @Override
+            public void onPageSelected(int position) {
+                onSongSelected(position);
             }
-
-            openSong(songs.get(openSongIndex == songs.size() - 1 ? 0 : openSongIndex + 1));
         });
 
         // Install bibles from assets and open last opened bible
@@ -295,31 +263,20 @@ public class MainActivity extends BaseActivity implements PopupMenu.OnMenuItemCl
             return;
         var chapterNumber = intent.getIntExtra(DailyVerseService.NOTIFICATION_CHAPTER_NUMBER, 1);
         var verseId = intent.getIntExtra(DailyVerseService.NOTIFICATION_VERSE_ID, -1);
-        settings.setOpenType(Settings.OPEN_TYPE_BIBLE);
-        openBible = bibleService.readBible(this, settings.getOpenBible(), true);
-        // Find the book and open the chapter with verse highlight
-        for (var testament : Objects.requireNonNull(openBible).testaments()) {
-            for (var book : testament.books()) {
-                if (book.key().equals(bookKey)) {
-                    for (var chapter : book.chapters()) {
-                        if (chapter.number() == chapterNumber) {
-                            openChapter(book, chapter, 0, verseId);
-                            return;
-                        }
-                    }
-                }
-            }
+        if (openType != Settings.OPEN_TYPE_BIBLE) {
+            saveScroll();
+            settings.setOpenType(Settings.OPEN_TYPE_BIBLE);
+            openFromSettings();
         }
+        if (chapterPagesAdapter.indexOf(bookKey, chapterNumber) != -1)
+            openChapter(bookKey, chapterNumber, 0, verseId);
     }
 
     @Override
     public boolean onMenuItemClick(@SuppressWarnings("null") MenuItem item) {
         if (item.getItemId() == R.id.menu_options_last_open_chapter) {
-            if (lastBookKey != null) {
-                var currentLastChapterScrollY = lastChapterScroll;
-                lastChapterScroll = chapterPage.getScrollY();
-                openBookAndChapter(Objects.requireNonNull(lastBookKey), lastChapterNumber, currentLastChapterScrollY);
-            }
+            if (lastBookKey != null)
+                openBookAndChapter(Objects.requireNonNull(lastBookKey), lastChapterNumber, lastChapterScroll);
             return true;
         }
 
@@ -337,14 +294,14 @@ public class MainActivity extends BaseActivity implements PopupMenu.OnMenuItemCl
                     realVerses.add(verse);
             }
             var randomVerse = realVerses.get((int)(Math.random() * realVerses.size()));
-            openChapter(randomBook, randomChapter, 0, randomVerse.id());
+            openChapter(randomBook.key(), randomChapter.number(), 0, randomVerse.id());
             return true;
         }
 
         if (item.getItemId() == R.id.menu_options_random_song) {
             var openSongBundleSongs = Objects.requireNonNull(openSongBundle).songs();
             var randomSong = openSongBundleSongs.get((int)(Math.random() * openSongBundleSongs.size()));
-            openSong(randomSong);
+            openSong(randomSong.number(), 0);
             return true;
         }
 
@@ -366,18 +323,22 @@ public class MainActivity extends BaseActivity implements PopupMenu.OnMenuItemCl
                     Objects.requireNonNull(IntentCompat.getSerializableExtra(data, SearchActivity.BOOK, Book.class));
                 var chapter = Objects.requireNonNull(
                     IntentCompat.getSerializableExtra(data, SearchActivity.CHAPTER, Chapter.class));
-                openChapter(book, chapter, 0, data.getIntExtra(SearchActivity.HIGHLIGHT_VERSE, -1));
+                openChapter(book.key(), chapter.number(), 0, data.getIntExtra(SearchActivity.HIGHLIGHT_VERSE, -1));
             }
             if (openType == Settings.OPEN_TYPE_SONG_BUNDLE)
                 openSong(
-                    Objects.requireNonNull(IntentCompat.getSerializableExtra(data, SearchActivity.SONG, Song.class)));
+                    Objects.requireNonNull(IntentCompat.getSerializableExtra(data, SearchActivity.SONG, Song.class))
+                        .number(),
+                    0);
         }
     }
 
     private void onSettingsClosed() {
         if (oldFont != settings.getFont()) {
-            chapterPage.setTypeface(settings.getFontTypeface());
-            songPage.setTypeface(settings.getFontTypeface());
+            nameButton.setTypeface(settings.getFontTypeface());
+            indexButton.setTypeface(settings.getFontTypeface());
+            chapterPagesAdapter.setTypeface(settings.getFontTypeface());
+            songPagesAdapter.setTypeface(settings.getFontTypeface());
             openFromSettings();
         }
         var languageChanged =
@@ -396,42 +357,35 @@ public class MainActivity extends BaseActivity implements PopupMenu.OnMenuItemCl
     private void openFromSettings() {
         openType = settings.getOpenType();
         if (openType == Settings.OPEN_TYPE_BIBLE) {
-            openBible = bibleService.readBible(this, settings.getOpenBible(), true);
+            var bible = bibleService.readBible(this, settings.getOpenBible(), true);
+            openBible = bible;
+            chapterPagesAdapter.setBible(bible);
             openBookAndChapter(settings.getOpenBook(), settings.getOpenChapter(), settings.getOpenChapterScroll());
         }
 
         if (openType == Settings.OPEN_TYPE_SONG_BUNDLE) {
-            openSongBundle = songBundleService.readSongBundle(this, settings.getOpenSongBundle());
-            openSong(Objects.requireNonNull(
-                songBundleService.readSong(this, openSongBundle.path(), settings.getOpenSongNumber())));
+            var songBundle = songBundleService.readSongBundle(this, settings.getOpenSongBundle());
+            openSongBundle = songBundle;
+            songPagesAdapter.setSongBundle(songBundle);
+            openSong(settings.getOpenSongNumber(), settings.getOpenSongScroll());
         }
+        populateDrawer();
     }
 
     private void openBookAndChapter(String bookKey, int chapterNumber, int scrollY) {
-        // Find open book
-        Book book = null;
-        for (var testament : Objects.requireNonNull(openBible).testaments()) {
-            for (var otherBook : testament.books()) {
-                if (otherBook.key().equals(bookKey)) {
-                    book = otherBook;
-                    break;
-                }
-            }
-            if (book != null)
-                break;
-        }
-
-        // Find open chapter
-        if (book != null) {
-            var chapter = bibleService.readChapter(
-                this, Objects.requireNonNull(openBible).path(), Objects.requireNonNull(book).key(), chapterNumber);
-            if (chapter != null) {
-                openChapter(book, chapter, scrollY, -1);
-                return;
-            }
+        if (chapterPagesAdapter.indexOf(bookKey, chapterNumber) != -1) {
+            openChapter(bookKey, chapterNumber, scrollY, -1);
+            return;
         }
 
         // When book or chapter not available, show not available page
+        Book book = null;
+        for (var testament : Objects.requireNonNull(openBible).testaments()) {
+            for (var otherBook : testament.books()) {
+                if (otherBook.key().equals(bookKey))
+                    book = otherBook;
+            }
+        }
         openBook = null;
         openChapter = null;
         nameButton.setText(book != null ? book.name() : bookKey + "?");
@@ -439,61 +393,74 @@ public class MainActivity extends BaseActivity implements PopupMenu.OnMenuItemCl
         openPage(chapterNotAvailablePage);
     }
 
-    private void openChapter(Book book, Chapter chapter) {
-        openChapter(book, chapter, 0, -1);
+    private void openChapter(String bookKey, int chapterNumber) {
+        openChapter(bookKey, chapterNumber, 0, -1);
     }
 
-    private void openChapter(Book book, Chapter chapter, int scrollY, int highlightVerseId) {
-        openChapter(book,
-            Objects.requireNonNull(
-                bibleService.readChapter(this, Objects.requireNonNull(openBible).path(), book.key(), chapter.number())),
-            scrollY, highlightVerseId);
-    }
-
-    private void openChapter(Book book, ChapterWithVerses chapter, int scrollY, int highlightVerseId) {
-        if (openBook != null && openChapter != null
-            && !(openBook.key().equals(book.key())
-                && Objects.requireNonNull(openChapter).number() == chapter.number())) {
-            lastBookKey = Objects.requireNonNull(openBook).key();
-            lastChapterNumber = Objects.requireNonNull(openChapter).number();
-            lastChapterScroll = chapterPage.getScrollY();
+    private void openChapter(String bookKey, int chapterNumber, int scrollY, int highlightVerseId) {
+        // Remember the chapter we jump away from
+        var book = openBook;
+        var chapter = openChapter;
+        if (book != null && chapter != null && !(book.key().equals(bookKey) && chapter.number() == chapterNumber)) {
+            lastBookKey = book.key();
+            lastChapterNumber = chapter.number();
+            lastChapterScroll = getPageScrollY(chapterPager, chapterPager.getCurrentItem());
         }
 
-        openBook = book;
-        openChapter = chapter;
-        settings.setOpenBook(Objects.requireNonNull(openBook).key());
-        settings.setOpenChapter(Objects.requireNonNull(openChapter).number());
-
-        nameButton.setText(openBook != null ? openBook.name() : settings.getOpenBook() + "?");
-        indexButton.setText(String.valueOf(Objects.requireNonNull(openChapter).number()));
-        chapterPage.openChapter(Objects.requireNonNull(openChapter), scrollY, highlightVerseId);
-        openPage(chapterPage);
+        var position = chapterPagesAdapter.indexOf(bookKey, chapterNumber);
+        chapterPagesAdapter.setPending(position, scrollY, highlightVerseId);
+        openPage(chapterPager);
+        if (chapterPager.getCurrentItem() == position)
+            onChapterSelected(position);
+        else
+            chapterPager.setCurrentItem(position, false);
     }
 
-    private void openSong(Song song) {
-        openSong(Objects.requireNonNull(
-            songBundleService.readSong(this, Objects.requireNonNull(openSongBundle).path(), song.number())));
+    private void onChapterSelected(int position) {
+        var page = chapterPagesAdapter.getPage(position);
+        openBook = page.book();
+        openChapter = page.chapter();
+        settings.setOpenBook(page.book().key());
+        settings.setOpenChapter(page.chapter().number());
+        nameButton.setText(page.book().name());
+        indexButton.setText(String.valueOf(page.chapter().number()));
     }
 
-    private void openSong(SongWithText song) {
+    private void openSong(String songNumber, int scrollY) {
+        var position = Math.max(songPagesAdapter.indexOf(songNumber), 0);
+        songPagesAdapter.setPending(position, scrollY);
+        openPage(songPager);
+        if (songPager.getCurrentItem() == position)
+            onSongSelected(position);
+        else
+            songPager.setCurrentItem(position, false);
+    }
+
+    private void onSongSelected(int position) {
+        var song = songPagesAdapter.getSong(position);
         openSong = song;
         settings.setOpenSongNumber(song.number());
         nameButton.setText(Objects.requireNonNull(openSongBundle).name());
         indexButton.setText(song.number());
-        songPage.openSong(song, settings.getOpenSongScroll());
-        openPage(songPage);
     }
 
     private void openPage(View page) {
-        nameButton.setClickable(!page.equals(songPage));
-        chapterPage.setVisibility(page.equals(chapterPage) ? View.VISIBLE : View.GONE);
+        nameButton.setClickable(!page.equals(songPager));
+        chapterPager.setVisibility(page.equals(chapterPager) ? View.VISIBLE : View.GONE);
         chapterNotAvailablePage.setVisibility(page.equals(chapterNotAvailablePage) ? View.VISIBLE : View.GONE);
-        songPage.setVisibility(page.equals(songPage) ? View.VISIBLE : View.GONE);
+        songPager.setVisibility(page.equals(songPager) ? View.VISIBLE : View.GONE);
+    }
+
+    private static int getPageScrollY(ViewPager2 pager, int position) {
+        var holder = ((RecyclerView)pager.getChildAt(0)).findViewHolderForAdapterPosition(position);
+        return holder != null ? holder.itemView.getScrollY() : 0;
     }
 
     private void saveScroll() {
-        settings.setOpenChapterScroll(chapterPage.getScrollY());
-        settings.setOpenSongScroll(songPage.getScrollY());
+        if (openType == Settings.OPEN_TYPE_BIBLE && openChapter != null)
+            settings.setOpenChapterScroll(getPageScrollY(chapterPager, chapterPager.getCurrentItem()));
+        if (openType == Settings.OPEN_TYPE_SONG_BUNDLE)
+            settings.setOpenSongScroll(getPageScrollY(songPager, songPager.getCurrentItem()));
     }
 
     private void populateDrawer() {
@@ -511,7 +478,7 @@ public class MainActivity extends BaseActivity implements PopupMenu.OnMenuItemCl
                 settings.setOpenType(Settings.OPEN_TYPE_BIBLE);
                 settings.setOpenBible(bible.path());
                 openFromSettings();
-                drawer.close();
+                drawer.closeDrawer(Gravity.START);
             });
             drawerBibles.addView(listItemButton);
 
@@ -549,7 +516,7 @@ public class MainActivity extends BaseActivity implements PopupMenu.OnMenuItemCl
                     settings.setOpenSongNumber("1");
                 }
                 openFromSettings();
-                drawer.close();
+                drawer.closeDrawer(Gravity.START);
             });
             drawerSongBundles.addView(listItemButton);
 

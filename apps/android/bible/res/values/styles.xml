@@ -37,11 +37,13 @@
         <item name="android:ellipsize">end</item>
     </style>
 
+    <!-- Book and chapter buttons form a connected pair without dead space between them -->
     <style name="ActionBarTitleButton" parent="ActionBarTitle">
         <item name="android:layout_width">wrap_content</item>
         <item name="android:layout_height">48dp</item>
         <item name="android:layout_weight">0</item>
-        <item name="android:background">@drawable/button_text_background</item>
+        <item name="android:paddingRight">4dp</item>
+        <item name="android:background">@drawable/action_bar_title_start_background</item>
     </style>
 
     <style name="ActionBarInput">
@@ -60,20 +62,27 @@
         <item name="android:background">@drawable/app_bar_icon_button_ripple</item>
     </style>
 
-    <style name="ActionBarIndexButton">
-        <item name="android:layout_width">wrap_content</item>
-        <item name="android:layout_height">48dp</item>
-        <item name="android:layout_marginLeft">-8dp</item>
+    <style name="ActionBarIndexButton" parent="ActionBarTitleButton">
         <item name="android:minWidth">48dp</item>
-        <item name="android:paddingLeft">12dp</item>
+        <item name="android:paddingLeft">4dp</item>
         <item name="android:paddingRight">12dp</item>
-        <item name="android:textSize">22sp</item>
-        <item name="android:gravity">center</item>
-        <item name="android:background">@drawable/button_text_background</item>
+        <item name="android:background">@drawable/action_bar_title_end_background</item>
+    </style>
+
+    <!-- Pager -->
+    <style name="Pager">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">match_parent</item>
+        <item name="android:orientation">horizontal</item>
     </style>
 
     <!-- Drawer -->
-    <style name="Drawer" parent="Fill">
+    <style name="Drawer">
+        <item name="android:layout_width">360dp</item>
+        <item name="android:layout_height">match_parent</item>
+        <item name="android:layout_gravity">start</item>
+        <item name="android:clickable">true</item>
+        <item name="android:orientation">vertical</item>
         <item name="android:background">@drawable/drawer_background</item>
         <item name="android:clipToOutline">true</item>
     </style>
@@ -256,23 +265,10 @@
         <item name="android:lineSpacingMultiplier">1.25</item>
     </style>
 
-    <style name="ChapterViewButtons">
-        <item name="android:paddingTop">8dp</item>
-        <item name="android:paddingBottom">8dp</item>
-    </style>
-
-    <style name="ChapterViewButtonsButton">
-        <item name="android:padding">12dp</item>
-        <item name="android:minWidth">48dp</item>
-        <item name="android:minHeight">48dp</item>
-        <item name="android:background">@drawable/button_tonal_background</item>
-    </style>
 
     <!-- Song View -->
     <style name="SongView" parent="ChapterView" />
     <style name="SongViewText" parent="ChapterViewVerses" />
-    <style name="SongViewButtons" parent="ChapterViewButtons" />
-    <style name="SongViewButtonsButton" parent="ChapterViewButtonsButton" />
 
     <!-- Search Item -->
     <style name="SearchItem">

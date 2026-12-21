@@ -15,8 +15,6 @@ import android.text.style.ForegroundColorSpan;
 import android.text.style.RelativeSizeSpan;
 import android.util.AttributeSet;
 import android.view.LayoutInflater;
-import android.view.View;
-import android.widget.ImageButton;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
@@ -27,18 +25,8 @@ import nl.plaatsoft.bible.models.SongWithText;
 import org.jspecify.annotations.Nullable;
 
 public class SongView extends ScrollView {
-    public static interface OnPreviousListener {
-        void onPrevious();
-    }
-
-    public static interface OnNextListener {
-        void onNext();
-    }
-
     private final LinearLayout root;
     private Typeface typeface = Typeface.create(Typeface.SERIF, Typeface.NORMAL);
-    private @Nullable OnPreviousListener onPreviousListener;
-    private @Nullable OnNextListener onNextListener;
 
     @SuppressWarnings("this-escape")
     public SongView(Context context, @Nullable AttributeSet attrs) {
@@ -49,14 +37,6 @@ public class SongView extends ScrollView {
 
     public void setTypeface(Typeface typeface) {
         this.typeface = typeface;
-    }
-
-    public void setOnPreviousListener(OnPreviousListener onPreviousListener) {
-        this.onPreviousListener = onPreviousListener;
-    }
-
-    public void setOnNextListener(OnNextListener onNextListener) {
-        this.onNextListener = onNextListener;
     }
 
     public void openSong(SongWithText song, int previousScrollY) {
@@ -98,36 +78,8 @@ public class SongView extends ScrollView {
         text.setText(spannable);
         root.addView(text);
 
-        // Add buttons container
-        addButtonsContainer();
-
         // Restore scroll position
         if (previousScrollY > 0)
             post(() -> scrollTo(0, previousScrollY));
-    }
-
-    private void addButtonsContainer() {
-        var buttonsContainer = new LinearLayout(getContext(), null, 0, R.style.SongViewButtons);
-        root.addView(buttonsContainer);
-
-        var previousButton = new ImageButton(getContext(), null, 0, R.style.SongViewButtonsButton);
-        previousButton.setImageResource(R.drawable.ic_arrow_left);
-        previousButton.setOnClickListener(v -> {
-            if (onPreviousListener != null)
-                onPreviousListener.onPrevious();
-        });
-        buttonsContainer.addView(previousButton);
-
-        var flex = new View(getContext());
-        flex.setLayoutParams(new LinearLayout.LayoutParams(0, 0, 1));
-        buttonsContainer.addView(flex);
-
-        var nextButton = new ImageButton(getContext(), null, 0, R.style.SongViewButtonsButton);
-        nextButton.setImageResource(R.drawable.ic_arrow_right);
-        nextButton.setOnClickListener(v -> {
-            if (onNextListener != null)
-                onNextListener.onNext();
-        });
-        buttonsContainer.addView(nextButton);
     }
 }
