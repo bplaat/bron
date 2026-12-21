@@ -269,16 +269,17 @@ impl Xtask {
             ]))?;
         }
 
-        if self.os != Os::Windows {
-            self.check_address_sanitizer(&metadata)?;
-        }
-        Ok(())
+        self.check_address_sanitizer(&metadata)
     }
 
     fn check_address_sanitizer(&self, metadata: &Value) -> Result<()> {
+        let target = &host_target(NIGHTLY)?;
+        if target == "aarch64-pc-windows-msvc" {
+            println!("Skipping the address sanitizer, which MSVC doesn't support on ARM64");
+            return Ok(());
+        }
         println!("Running Rust tests with address sanitizer on unsafe libs...");
         let excludes = platform_excludes(metadata, self.os);
-        let target = &host_target(NIGHTLY)?;
 
         // Test the packages in one run, and those with a backend swap in another
         let mut packages_all_features = Vec::new();
@@ -340,6 +341,12 @@ impl Xtask {
                     if rustflags.is_empty() { "" } else { " " }
                 ),
             );
+            if self.os == Os::Windows {
+                // The tests load the ASan runtime DLL of MSVC
+                let mut paths = vec![msvc_asan_runtime_dir()?];
+                paths.extend(env::split_paths(&env::var_os("PATH").unwrap_or_default()));
+                command.env("PATH", env::join_paths(paths)?);
+            }
             if self.os == Os::Linux {
                 let options = env::var("LSAN_OPTIONS").unwrap_or_default();
                 let suppressions = self.root.join("tools/xtask/src/lsan.supp");
@@ -596,6 +603,25 @@ impl Xtask {
         add_excludes(&mut command, &excludes);
         run(&mut command)
     }
+}
+
+// The folder of the x64 MSVC tools, which holds clang_rt.asan_dynamic-x86_64.dll
+fn msvc_asan_runtime_dir() -> Result<PathBuf> {
+    let program_files = env::var_os("ProgramFiles(x86)").context("ProgramFiles(x86) is not set")?;
+    let output = capture(
+        Command::new(
+            Path::new(&program_files).join("Microsoft Visual Studio/Installer/vswhere.exe"),
+        )
+        .args(["-latest", "-products", "*", "-property", "installationPath"]),
+    )?;
+    let vc = PathBuf::from(String::from_utf8(output.stdout)?.trim()).join("VC");
+    let version =
+        fs::read_to_string(vc.join("Auxiliary/Build/Microsoft.VCToolsVersion.default.txt"))
+            .context("failed to read the MSVC tools version")?;
+    Ok(vc
+        .join("Tools/MSVC")
+        .join(version.trim())
+        .join("bin/Hostx64/x64"))
 }
 
 /// The host target triple of a rustc toolchain, like `+nightly`.
