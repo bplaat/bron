@@ -4,12 +4,13 @@
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:layout_gravity="bottom">
-    <LinearLayout android:accessibilityLiveRegion="polite"
+    <nl.plaatsoft.android.material.MaxWidthLinearLayout
+        android:accessibilityLiveRegion="polite"
         style="@style/Widget.Material3.Snackbar">
         <TextView android:id="@+id/m3_snackbar_text"
             style="@style/Widget.Material3.Snackbar.TextView" />
         <TextView android:id="@+id/m3_snackbar_action"
             android:visibility="gone"
             style="@style/Widget.Material3.Snackbar.Action" />
-    </LinearLayout>
+    </nl.plaatsoft.android.material.MaxWidthLinearLayout>
 </FrameLayout>
