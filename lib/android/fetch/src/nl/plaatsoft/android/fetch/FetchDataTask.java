@@ -6,15 +6,19 @@
 
 package nl.plaatsoft.android.fetch;
 
-import java.io.BufferedInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
-import java.io.FileInputStream;
 import java.io.FileOutputStream;
+import java.io.IOException;
+import java.io.OutputStream;
+import java.math.BigInteger;
 import java.net.HttpURLConnection;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.StandardCopyOption;
 import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.util.Objects;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -155,58 +159,50 @@ public class FetchDataTask {
 
     public static byte[] fetchData(Context context, URI uri, boolean isLoadedFomCache, boolean isSavedToCache)
         throws Exception {
-        // Get MD5 hash of url
-        var messageDigest = MessageDigest.getInstance("MD5");
-        messageDigest.update(uri.toString().getBytes(StandardCharsets.UTF_8));
-        var hashBytes = messageDigest.digest();
-        var hashStringBuilder = new StringBuilder();
-        for (var i = 0; i < hashBytes.length; i++)
-            hashStringBuilder.append(String.format("%02x", hashBytes[i]));
-        var urlHash = hashStringBuilder.toString();
+        if (isSavedToCache || (isLoadedFomCache && getCacheFile(context, uri).exists()))
+            return Files.readAllBytes(fetchFile(context, uri, isLoadedFomCache).toPath());
 
-        // Try to load url from cache
-        var cacheFile = new File(context.getCacheDir(), urlHash);
-        if (isLoadedFomCache && cacheFile.exists()) {
-            var fileInputStream = new FileInputStream(cacheFile);
-            var byteArrayOutputStream = new ByteArrayOutputStream();
-            try (fileInputStream; byteArrayOutputStream) {
-                var buffer = new byte[8192];
-                var bytesRead = 0;
-                while ((bytesRead = fileInputStream.read(buffer, 0, buffer.length)) != -1) {
-                    byteArrayOutputStream.write(buffer, 0, bytesRead);
-                }
+        var byteArrayOutputStream = new ByteArrayOutputStream();
+        download(uri, byteArrayOutputStream);
+        return byteArrayOutputStream.toByteArray();
+    }
+
+    // The cached file of the url, which is downloaded first when needed. The data is never completely in memory.
+    static File fetchFile(Context context, URI uri, boolean isLoadedFomCache) throws Exception {
+        var cacheFile = getCacheFile(context, uri);
+        if (isLoadedFomCache && cacheFile.exists())
+            return cacheFile;
+
+        // Download to a temporary file, so other fetches never read a half written file
+        var tempFile = File.createTempFile(cacheFile.getName(), null, context.getCacheDir());
+        try {
+            try (var fileOutputStream = new FileOutputStream(tempFile)) {
+                download(uri, fileOutputStream);
             }
-            return byteArrayOutputStream.toByteArray();
+            Files.move(tempFile.toPath(), cacheFile.toPath(), StandardCopyOption.REPLACE_EXISTING);
+        } finally {
+            Files.deleteIfExists(tempFile.toPath());
         }
+        return cacheFile;
+    }
 
-        // Load url from network
+    // The file is named after the MD5 hash of the url
+    static File getCacheFile(Context context, URI uri) throws NoSuchAlgorithmException {
+        var hash = MessageDigest.getInstance("MD5").digest(uri.toString().getBytes(StandardCharsets.UTF_8));
+        return new File(context.getCacheDir(), String.format("%032x", new BigInteger(1, hash)));
+    }
+
+    private static void download(URI uri, OutputStream outputStream) throws IOException {
         var connection = (HttpURLConnection)uri.toURL().openConnection();
         connection.setConnectTimeout(10_000);
         connection.setReadTimeout(30_000);
-        var byteArrayOutputStream = new ByteArrayOutputStream();
-        try {
-            var bufferedInputStream = new BufferedInputStream(connection.getInputStream(), 8192);
-            try (bufferedInputStream) {
-                var buffer = new byte[8192];
-                var bytesRead = 0;
-                while ((bytesRead = bufferedInputStream.read(buffer, 0, buffer.length)) != -1) {
-                    byteArrayOutputStream.write(buffer, 0, bytesRead);
-                }
-            }
+        try (var inputStream = connection.getInputStream()) {
+            var buffer = new byte[8192];
+            var bytesRead = 0;
+            while ((bytesRead = inputStream.read(buffer)) != -1)
+                outputStream.write(buffer, 0, bytesRead);
         } finally {
             connection.disconnect();
         }
-        var data = byteArrayOutputStream.toByteArray();
-
-        // Save data to cache, via a temporary file so other fetches never read a half written file
-        if (isSavedToCache) {
-            var tempFile = File.createTempFile(urlHash, null, context.getCacheDir());
-            try (var fileOutputStream = new FileOutputStream(tempFile)) {
-                fileOutputStream.write(data);
-            }
-            if (!tempFile.renameTo(cacheFile))
-                tempFile.delete();
-        }
-        return data;
     }
 }

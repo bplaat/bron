@@ -12,6 +12,7 @@ import java.util.Objects;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.function.Function;
 
 import android.animation.ValueAnimator;
 import android.content.Context;
@@ -22,6 +23,7 @@ import android.graphics.drawable.ColorDrawable;
 import android.net.Uri;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.ParcelFileDescriptor;
 import android.util.Log;
 import android.util.LruCache;
 import android.view.animation.AccelerateDecelerateInterpolator;
@@ -233,22 +235,36 @@ public class FetchImageTask {
     }
 
     public Bitmap fetchImage(URI uri) throws Exception {
-        var options = new BitmapFactory.Options();
-        options.inPreferredConfig = isTransparent ? Bitmap.Config.ARGB_8888 : Bitmap.Config.RGB_565;
-        @Nullable Bitmap image;
         // The application context, so a running fetch doesn't keep a closed activity alive
         var appContext = context.getApplicationContext();
+        @Nullable Bitmap image;
         if ("content".equals(uri.getScheme())) {
-            try (var inputStream = appContext.getContentResolver().openInputStream(Uri.parse(uri.toString()))) {
-                image = BitmapFactory.decodeStream(inputStream, null, options);
+            try (var file = appContext.getContentResolver().openFileDescriptor(Uri.parse(uri.toString()), "r")) {
+                image = decodeFile(Objects.requireNonNull(file));
+            }
+        } else if (isSavedToCache || (isLoadedFomCache && FetchDataTask.getCacheFile(appContext, uri).exists())) {
+            var cacheFile = FetchDataTask.fetchFile(appContext, uri, isLoadedFomCache);
+            try (var file = ParcelFileDescriptor.open(cacheFile, ParcelFileDescriptor.MODE_READ_ONLY)) {
+                image = decodeFile(file);
             }
         } else {
-            var data = FetchDataTask.fetchData(appContext, uri, isLoadedFomCache, isSavedToCache);
-            image = BitmapFactory.decodeByteArray(data, 0, data.length, options);
+            var data = FetchDataTask.fetchData(appContext, uri, false, false);
+            image = decode(options -> BitmapFactory.decodeByteArray(data, 0, data.length, options));
         }
         if (image == null)
             throw new IOException("Can't decode image");
         return image;
+    }
+
+    // Decodes directly from the file, so the compressed image isn't copied to the Java heap
+    private @Nullable Bitmap decodeFile(ParcelFileDescriptor file) {
+        return decode(options -> BitmapFactory.decodeFileDescriptor(file.getFileDescriptor(), null, options));
+    }
+
+    private @Nullable Bitmap decode(Function<BitmapFactory.Options, @Nullable Bitmap> decoder) {
+        var options = new BitmapFactory.Options();
+        options.inPreferredConfig = isTransparent ? Bitmap.Config.ARGB_8888 : Bitmap.Config.RGB_565;
+        return decoder.apply(options);
     }
 
     public void onLoad(Bitmap image, long startTime) {
