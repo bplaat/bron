@@ -13,11 +13,8 @@ import android.content.res.Configuration;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.PowerManager;
-import android.view.ViewGroup;
 import androidx.activity.ComponentActivity;
 import androidx.activity.EdgeToEdge;
-import androidx.core.view.ViewCompat;
-import androidx.core.view.WindowInsetsCompat;
 
 import nl.plaatsoft.bassietest.Settings;
 
@@ -58,19 +55,5 @@ public abstract class BaseActivity extends ComponentActivity {
     protected void onCreate(@Nullable Bundle savedInstanceState) {
         EdgeToEdge.enable(this);
         super.onCreate(savedInstanceState);
-    }
-
-    // MARK: Window insets
-    protected void useWindowInsets(ViewGroup... scrollViews) {
-        ViewCompat.setOnApplyWindowInsetsListener(getWindow().getDecorView(), (view, windowInsets) -> {
-            var insets = windowInsets.getInsets(WindowInsetsCompat.Type.systemBars()
-                | WindowInsetsCompat.Type.displayCutout() | WindowInsetsCompat.Type.ime());
-            view.setPadding(insets.left, insets.top, insets.right, scrollViews.length > 0 ? 0 : insets.bottom);
-            for (var scrollView : scrollViews) {
-                scrollView.setClipToPadding(false);
-                scrollView.setPaddingRelative(0, 0, 0, insets.bottom);
-            }
-            return windowInsets;
-        });
     }
 }

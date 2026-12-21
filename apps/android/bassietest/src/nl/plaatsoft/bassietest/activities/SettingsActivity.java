@@ -16,6 +16,7 @@ import android.util.Log;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import nl.plaatsoft.android.material.EdgeToEdgeUtils;
 import nl.plaatsoft.bassietest.R;
 
 import org.jspecify.annotations.Nullable;
@@ -30,7 +31,7 @@ public class SettingsActivity extends BaseActivity {
     public void onCreate(@Nullable Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_settings);
-        useWindowInsets(findViewById(R.id.settings_scroll));
+        EdgeToEdgeUtils.applyWindowInsets(getWindow(), findViewById(R.id.settings_scroll));
 
         // Back button
         findViewById(R.id.settings_back_button).setOnClickListener(view -> finish());

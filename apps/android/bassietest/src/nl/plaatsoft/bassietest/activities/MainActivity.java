@@ -29,6 +29,7 @@ import nl.plaatsoft.android.alerts.RatingAlert;
 import nl.plaatsoft.android.alerts.UpdateAlert;
 import nl.plaatsoft.android.fetch.FetchDataTask;
 import nl.plaatsoft.android.fetch.FetchImageTask;
+import nl.plaatsoft.android.material.EdgeToEdgeUtils;
 import nl.plaatsoft.bassietest.R;
 
 import org.json.JSONException;
@@ -59,7 +60,8 @@ public class MainActivity extends BaseActivity implements PopupMenu.OnMenuItemCl
         getOnBackPressedDispatcher().addCallback(this, backCallback);
         setContentView(R.layout.activity_main);
         pageSwitcher = findViewById(R.id.main_page_switcher);
-        useWindowInsets(findViewById(R.id.main_landing_page), findViewById(R.id.main_data_page));
+        EdgeToEdgeUtils.applyWindowInsets(
+            getWindow(), findViewById(R.id.main_landing_page), findViewById(R.id.main_data_page));
 
         // Options menu button
         findViewById(R.id.main_options_menu_button).setOnClickListener(view -> {
