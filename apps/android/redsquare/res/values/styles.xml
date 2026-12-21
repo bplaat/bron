@@ -65,6 +65,11 @@
         <item name="android:layout_marginBottom">0dp</item>
     </style>
 
+    <style name="MenuTonalButton" parent="MenuButton">
+        <item name="android:background">@drawable/m3_btn_tonal_background</item>
+        <item name="android:textColor">@color/primary_text_color</item>
+    </style>
+
     <style name="MenuButtons">
         <item name="android:layout_width">match_parent</item>
         <item name="android:layout_height">wrap_content</item>

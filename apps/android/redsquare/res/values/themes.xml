@@ -3,6 +3,7 @@
     <style name="Theme.App" parent="Theme.Material3.DayNight.NoActionBar">
         <item name="colorPrimary">@color/accent_color</item>
         <item name="colorOnPrimary">@color/on_accent_color</item>
+        <item name="colorSecondaryContainer">@color/selected_color</item>
         <item name="colorSurface">@color/background_color</item>
         <item name="colorOnSurface">@color/primary_text_color</item>
         <item name="colorOnSurfaceVariant">@color/secondary_text_color</item>

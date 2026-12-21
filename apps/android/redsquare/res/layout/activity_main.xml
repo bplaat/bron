@@ -17,21 +17,21 @@
                 <LinearLayout style="@style/MenuColumnStart">
                     <Button android:id="@+id/menu_local_highscore_button"
                         android:text="@string/menu_local_highscore_button"
-                        style="@style/MenuButton" />
+                        style="@style/MenuTonalButton" />
 
                     <Button android:id="@+id/menu_global_highscore_button"
                         android:text="@string/menu_global_highscore_button"
-                        style="@style/MenuButton" />
+                        style="@style/MenuTonalButton" />
                 </LinearLayout>
 
                 <LinearLayout style="@style/MenuColumnEnd">
                     <Button android:id="@+id/menu_help_button"
                         android:text="@string/menu_help_button"
-                        style="@style/MenuButton" />
+                        style="@style/MenuTonalButton" />
 
                     <Button android:id="@+id/menu_settings_button"
                         android:text="@string/menu_settings_button"
-                        style="@style/MenuButton" />
+                        style="@style/MenuTonalButton" />
                 </LinearLayout>
             </LinearLayout>
         </LinearLayout>
