@@ -331,6 +331,10 @@ pub(crate) fn generate_android_dex_tasks(bobje: &Bobje, executor: &mut ExecutorB
 
     inputs.extend(external_jar_outputs(bobje));
 
+    // Pass the classes in a file, those of large dependencies don't fit in the arguments of a command
+    let classes_list = format!("{}/classes.txt", bobje.out_dir());
+    let find_command = format!("find {classes_dir} -name '*.class' > {classes_list}");
+
     // Compile classes.dex with r8 task
     if bobje.profile == Profile::Release {
         // Write proguard config file, R8 keeps the classes that the manifest and used layouts
@@ -375,10 +379,10 @@ pub(crate) fn generate_android_dex_tasks(bobje: &Bobje, executor: &mut ExecutorB
         for rules in aar_rules {
             r8_command.push(format!("--pg-conf {rules}"));
         }
-        r8_command.push(format!("$(find {classes_dir} -name '*.class')"));
+        r8_command.push(format!("@{classes_list}"));
         inputs.extend([linked_apk, proguard_config_path]);
         executor.add_task_cmd(
-            r8_command.join(" "),
+            format!("{find_command} && {}", r8_command.join(" ")),
             inputs,
             vec![
                 format!("{}/classes.dex", bobje.out_dir()),
@@ -409,10 +413,10 @@ pub(crate) fn generate_android_dex_tasks(bobje: &Bobje, executor: &mut ExecutorB
             format!("--min-api {}", vars.android_metadata.min_sdk_version),
             format!("--lib {}", vars.platform_jar),
             format!("--output {}", bobje.out_dir()),
-            format!("$(find {classes_dir} -name '*.class')"),
+            format!("@{classes_list}"),
         ];
         executor.add_task_cmd(
-            d8_command.join(" "),
+            format!("{find_command} && {}", d8_command.join(" ")),
             inputs,
             vec![format!("{}/classes.dex", bobje.out_dir())],
         );
