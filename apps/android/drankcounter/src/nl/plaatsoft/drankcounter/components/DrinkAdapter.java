@@ -6,10 +6,12 @@
 
 package nl.plaatsoft.drankcounter.components;
 
-import java.text.SimpleDateFormat;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.time.ZonedDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
-import java.util.Calendar;
-import java.util.Date;
 import java.util.List;
 import java.util.Locale;
 
@@ -65,9 +67,8 @@ public class DrinkAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> 
 
     private final Context context;
     private final DrinkDatabaseHelper dbHelper;
-    private final SimpleDateFormat dayKeyFormat;
-    private final SimpleDateFormat dayDisplayFormat;
-    private final SimpleDateFormat timeFormat;
+    private final DateTimeFormatter dayDisplayFormat;
+    private final DateTimeFormatter timeFormat;
     private final String todayLabel;
     private final String yesterdayLabel;
     private final List<Object> items = new ArrayList<>();
@@ -78,9 +79,8 @@ public class DrinkAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> 
         this.dbHelper = dbHelper;
         var settings = new Settings(context);
         var locale = getLocaleFromSettings(settings);
-        this.dayKeyFormat = new SimpleDateFormat("yyyyMMdd", Locale.getDefault());
-        this.dayDisplayFormat = new SimpleDateFormat("d MMMM", locale);
-        this.timeFormat = new SimpleDateFormat("HH:mm", locale);
+        this.dayDisplayFormat = DateTimeFormatter.ofPattern("d MMMM", locale);
+        this.timeFormat = DateTimeFormatter.ofPattern("HH:mm", locale);
         this.todayLabel = context.getString(R.string.day_header_today);
         this.yesterdayLabel = context.getString(R.string.day_header_yesterday);
     }
@@ -97,26 +97,27 @@ public class DrinkAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> 
         this.onDeleteListener = listener;
     }
 
+    private static ZonedDateTime createdAt(Drink drink) {
+        return Instant.ofEpochSecond(drink.createdAt()).atZone(ZoneId.systemDefault());
+    }
+
     public void setDrinks(List<Drink> drinks) {
         items.clear();
-        var today = dayKeyFormat.format(new Date());
-        var cal = Calendar.getInstance();
-        cal.add(Calendar.DAY_OF_YEAR, -1);
-        var yesterday = dayKeyFormat.format(cal.getTime());
+        var today = LocalDate.now(ZoneId.systemDefault());
+        var yesterday = today.minusDays(1);
 
-        String lastDayKey = null;
+        LocalDate lastDay = null;
         for (var drink : drinks) {
-            var date = new Date(drink.createdAt() * 1000);
-            var dayKey = dayKeyFormat.format(date);
-            if (!dayKey.equals(lastDayKey)) {
-                if (dayKey.equals(today)) {
+            var day = createdAt(drink).toLocalDate();
+            if (!day.equals(lastDay)) {
+                if (day.equals(today)) {
                     items.add(todayLabel);
-                } else if (dayKey.equals(yesterday)) {
+                } else if (day.equals(yesterday)) {
                     items.add(yesterdayLabel);
                 } else {
-                    items.add(dayDisplayFormat.format(date));
+                    items.add(dayDisplayFormat.format(day));
                 }
-                lastDayKey = dayKey;
+                lastDay = day;
             }
             items.add(drink);
         }
@@ -171,7 +172,7 @@ public class DrinkAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> 
     private void bindDrink(DrinkViewHolder drinkHolder, Drink drink) {
         drinkHolder.icon.setImageResource(getIconResource(drink.type()));
         drinkHolder.type.setText(getTypeString(drink.type()));
-        drinkHolder.time.setText(timeFormat.format(new Date(drink.createdAt() * 1000)));
+        drinkHolder.time.setText(timeFormat.format(createdAt(drink)));
         drinkHolder.menuButton.setOnClickListener(view -> {
             var menu = new PopupMenu(context, view, Gravity.END);
             menu.getMenuInflater().inflate(R.menu.item_drink_options, menu.getMenu());
