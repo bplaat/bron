@@ -19,8 +19,6 @@ import androidx.core.view.WindowInsetsCompat;
 
 import nl.plaatsoft.rfidviewer.Settings;
 
-import org.jspecify.annotations.Nullable;
-
 public abstract class BaseActivity extends ComponentActivity {
     protected @SuppressWarnings({"null", "NullAway.Init"}) Settings settings;
 
@@ -53,16 +51,14 @@ public abstract class BaseActivity extends ComponentActivity {
     }
 
     // MARK: Window insets
-    protected void useWindowInsets(@Nullable ViewGroup... scrollViews) {
+    protected void useWindowInsets(ViewGroup... scrollViews) {
         ViewCompat.setOnApplyWindowInsetsListener(getWindow().getDecorView(), (view, windowInsets) -> {
             var insets = windowInsets.getInsets(WindowInsetsCompat.Type.systemBars()
                 | WindowInsetsCompat.Type.displayCutout() | WindowInsetsCompat.Type.ime());
             view.setPadding(insets.left, insets.top, insets.right, scrollViews.length > 0 ? 0 : insets.bottom);
             for (var scrollView : scrollViews) {
-                if (scrollView != null) {
-                    scrollView.setClipToPadding(false);
-                    scrollView.setPaddingRelative(0, 0, 0, insets.bottom);
-                }
+                scrollView.setClipToPadding(false);
+                scrollView.setPaddingRelative(0, 0, 0, insets.bottom);
             }
             return windowInsets;
         });
