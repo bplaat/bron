@@ -91,15 +91,25 @@ Java projects need a JDK, and Kotlin projects also need `kotlinc`. Android build
 JDK 17 (or JDK 21 as a fallback) and `ANDROID_HOME` pointing to an SDK installation
 with platform 37, build-tools 37, command-line tools, and platform-tools.
 
-Bob downloads and extracts dependency JARs and adds DEX files to APKs in Rust;
-`wget`, `zip`, and `unzip` are not required. Maven Central downloads try
-`repo.maven.apache.org` first, then `repo1.maven.org`, with up to three attempts per
-host, backoff, connection/read/write timeouts, and bounded redirects.
+Maven dependencies are declared with their coordinates:
 
-Downloaded JARs are checked for ZIP integrity, including entry CRCs, before being
-stored atomically in the cache. Downloads use a lock per artifact, reuse valid
-cached JARs, and replace corrupt ones. Cache filenames include a hash of the source
-URL or local path to keep different artifacts separate.
+```toml
+[dependencies]
+activity = { maven = "androidx.activity:activity:1.13.1" }
+recyclerview = { maven = "androidx.recyclerview:recyclerview:1.4.0" }
+```
+
+Bob resolves the transitive dependencies from the POM files, picking the highest
+requested version of each artifact. Android libraries come from Google Maven, all
+others from Maven Central. AAR libraries bring their classes, resources, assets,
+consumer R8 rules, and manifest, which bob merges into the manifest of the app.
+Bob stops when an AAR needs a higher `min_sdk_version` than the app. Native libraries
+(`jni`) and nested JARs (`libs`) in AARs are not supported.
+
+Bob downloads and extracts dependencies and adds DEX files to APKs in Rust; `wget`,
+`zip`, and `unzip` are not required. Downloads are tried up to three times with
+backoff, are checked for ZIP integrity before being cached, and use a lock per
+artifact, so valid cached files are reused and corrupt ones replaced.
 
 ## License
 

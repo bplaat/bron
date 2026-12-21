@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: MIT
  */
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::process::exit;
 
@@ -22,6 +22,7 @@ use crate::tasks::cx::{
     generate_asm_tasks, generate_c_tasks, generate_cpp_tasks, generate_cx_test_main,
     generate_ld_cunit_tests, generate_ld_tasks, generate_objc_tasks, generate_objcpp_tasks,
 };
+use crate::tasks::jvm::maven::{self, Aar, Artifact, Coordinate};
 use crate::tasks::jvm::{
     detect_jar, detect_java_kotlin, detect_kotlin, download_extract_jar_tasks, generate_jar_tasks,
     generate_javac_kotlinc_tasks,
@@ -64,6 +65,7 @@ pub(crate) struct Bobje {
     pub manifest_dir: String,
     pub manifest: Manifest,
     pub jar: Option<JarDependency>,
+    pub aar: Option<Aar>,
     pub source_files: Vec<String>,
     /// Classpath entries that tasks of the build generate, also inputs of the compile tasks
     pub generated_classpath: Vec<String>,
@@ -77,35 +79,22 @@ impl Bobje {
         executor: &mut ExecutorBuilder,
         is_main: bool,
     ) -> Self {
-        // MARK: Read manifest
-        let manifest_path = format!("{manifest_dir}/bob.toml");
-        let mut manifest: Manifest =
-            basic_toml::from_str(&fs::read_to_string(&manifest_path).unwrap_or_else(|err| {
-                eprintln!("Can't read {manifest_path} file: {err}");
-                exit(1);
-            }))
-            .unwrap_or_else(|err| {
-                eprintln!("Can't parse {manifest_path} file: {err}");
-                exit(1);
-            });
-        let source_files = index_files(&format!("{manifest_dir}/src/"));
+        // Resolve the Maven dependencies of all packages together, so each artifact gets one
+        // version
+        let mut roots = Vec::new();
+        collect_maven_roots(args, manifest_dir, &mut HashSet::new(), &mut roots);
+        let artifacts = maven::resolve(&roots);
+        Self::with_artifacts(args, manifest_dir, executor, is_main, &artifacts)
+    }
 
-        // Merge platform specific build config
-        if cfg!(target_os = "macos")
-            && let Some(macos_build) = &manifest.build.macos
-        {
-            manifest.build.merge(*macos_build.clone());
-        }
-        if cfg!(target_os = "linux")
-            && let Some(linux_build) = &manifest.build.linux
-        {
-            manifest.build.merge(*linux_build.clone());
-        }
-        if cfg!(windows)
-            && let Some(windows_build) = &manifest.build.windows
-        {
-            manifest.build.merge(*windows_build.clone());
-        }
+    fn with_artifacts(
+        args: &Args,
+        manifest_dir: &str,
+        executor: &mut ExecutorBuilder,
+        is_main: bool,
+        artifacts: &[Artifact],
+    ) -> Self {
+        let (manifest, source_files) = read_manifest(args, manifest_dir);
 
         // Build target triple
         let target = args
@@ -113,77 +102,17 @@ impl Bobje {
             .clone()
             .or_else(|| manifest.build.target.clone());
 
-        // MARK: Auto dependencies
-        // Add libSystem dep when Cx on macOS
-        if cfg!(target_os = "macos") && detect_cx(&source_files) {
-            manifest.dependencies.insert(
-                "libsystem".to_string(),
-                Dependency::Library {
-                    library: "System".to_string(),
-                },
-            );
-        }
-        // Add Foundation framework dep when using Objective-C
-        if detect_objc(&source_files) || detect_objcpp(&source_files) {
-            manifest.dependencies.insert(
-                "foundation".to_string(),
-                Dependency::Framework {
-                    framework: "Foundation".to_string(),
-                },
-            );
-        }
-
-        // Add Kotlin stdlib when Kotlin is used
-        if detect_kotlin(&source_files) {
-            // Manual dependency in https://repo.maven.apache.org/maven2/org/jetbrains/kotlin/kotlin-stdlib/2.0.0/kotlin-stdlib-2.0.0.pom
-            // FIXME: Automatically resolve maven dependency trees by fetching and parsing pom.xml
-            manifest.dependencies.insert(
-                "kotlin-stdlib".to_string(),
-                Dependency::Maven {
-                    maven: "org.jetbrains.kotlin:kotlin-stdlib:2.0.0".to_string(),
-                },
-            );
-            manifest.dependencies.insert(
-                "jetbrains-annotations".to_string(),
-                Dependency::Maven {
-                    maven: "org.jetbrains:annotations:13.0".to_string(),
-                },
-            );
-        }
-
-        // Add test libraries dependencies
-        if args.profile == Profile::Test {
-            if detect_cx(&source_files) {
-                manifest.dependencies.insert(
-                    "cunit".to_string(),
-                    Dependency::PkgConfig {
-                        pkg_config: "cunit".to_string(),
-                    },
-                );
-            }
-            if detect_java_kotlin(&source_files) {
-                // https://repo.maven.apache.org/maven2/junit/junit/4.13.2/junit-4.13.2.pom
-                manifest.dependencies.insert(
-                    "junit".to_string(),
-                    Dependency::Maven {
-                        maven: "junit:junit:4.13.2".to_string(),
-                    },
-                );
-                manifest.dependencies.insert(
-                    "hamcrest".to_string(),
-                    Dependency::Maven {
-                        maven: "org.hamcrest:hamcrest-core:1.3".to_string(),
-                    },
-                );
-            }
-        }
-
         // MARK: Build dependencies
         let mut dependencies = HashMap::new();
         for (dep_name, dep) in &manifest.dependencies {
             if let Dependency::Path { path } = &dep {
-                let dep_bobje =
-                    Bobje::new(args, &format!("{manifest_dir}/{path}"), executor, false);
+                let dep_bobje = Bobje::with_artifacts(
+                    args,
+                    &format!("{manifest_dir}/{path}"),
+                    executor,
+                    false,
+                    artifacts,
+                );
                 if !dep_bobje.r#type.is_library() {
                     eprintln!("Dependency '{dep_name}' in {path} is not a library");
                     exit(1);
@@ -192,37 +121,26 @@ impl Bobje {
             }
 
             if let Dependency::Jar { jar } = &dep {
-                let dep_bobje = Bobje::new_external_jar(args, dep_name, jar, executor);
+                let dep_bobje =
+                    Bobje::new_external(args, dep_name, &jar.version, Some(jar), None, executor);
                 dependencies.insert(dep_bobje.name.clone(), dep_bobje);
             }
-
-            if let Dependency::Maven { maven } = &dep {
-                let mut parts = maven.split(':');
-                let package = parts.next().expect("Can't parse maven string").to_string();
-                let name = parts.next().expect("Can't parse maven string").to_string();
-                let version = parts.next().expect("Can't parse maven string").to_string();
-
-                // NOTE: Fix for kotlin stdlib package
-                let package_override = if package == "org.jetbrains.kotlin" {
-                    Some("kotlin".to_string())
-                } else {
-                    None
-                };
-
-                let url = format!(
-                    "https://repo.maven.apache.org/maven2/{}/{name}/{version}/{name}-{version}.jar",
-                    package.replace(".", "/")
-                );
-                let jar = JarDependency {
-                    package,
-                    package_override,
-                    version,
-                    path: None,
-                    url: Some(url),
-                };
-                let dep_bobje = Bobje::new_external_jar(args, dep_name, &jar, executor);
-                dependencies.insert(dep_bobje.name.clone(), dep_bobje);
-            }
+        }
+        for artifact in artifacts {
+            let jar = artifact.jar.as_ref().map(|path| JarDependency {
+                version: artifact.coordinate.version.clone(),
+                path: Some(path.clone()),
+                url: None,
+            });
+            let dep_bobje = Bobje::new_external(
+                args,
+                &artifact.coordinate.key(),
+                &artifact.coordinate.version,
+                jar.as_ref(),
+                artifact.aar.clone(),
+                executor,
+            );
+            dependencies.insert(dep_bobje.name.clone(), dep_bobje);
         }
 
         // MARK: Generate tasks
@@ -243,6 +161,7 @@ impl Bobje {
             manifest_dir: manifest_dir.to_string(),
             manifest,
             jar: None,
+            aar: None,
             source_files,
             generated_classpath: Vec::new(),
             dependencies,
@@ -323,10 +242,12 @@ impl Bobje {
         bobje
     }
 
-    fn new_external_jar(
+    fn new_external(
         args: &Args,
         name: &str,
-        jar: &JarDependency,
+        version: &str,
+        jar: Option<&JarDependency>,
+        aar: Option<Aar>,
         executor: &mut ExecutorBuilder,
     ) -> Self {
         let bobje = Self {
@@ -335,16 +256,19 @@ impl Bobje {
             is_main: false,
             r#type: PackageType::ExternalJar,
             name: name.to_string(),
-            version: jar.version.clone(),
+            version: version.to_string(),
             target: args.target.clone(),
             manifest_dir: "".to_string(),
             manifest: Manifest::default(),
-            jar: Some(jar.clone()),
+            jar: jar.cloned(),
+            aar,
             source_files: vec![],
             generated_classpath: Vec::new(),
             dependencies: HashMap::new(),
         };
-        download_extract_jar_tasks(&bobje, executor, jar);
+        if let Some(jar) = jar {
+            download_extract_jar_tasks(&bobje, executor, jar);
+        }
         bobje
     }
 
@@ -357,6 +281,118 @@ impl Bobje {
             format!("{}/{}/{}", self.target_dir, target, self.profile)
         } else {
             self.out_dir()
+        }
+    }
+}
+
+// MARK: Manifest
+/// Reads the manifest of a package with its platform build config and automatic dependencies
+fn read_manifest(args: &Args, manifest_dir: &str) -> (Manifest, Vec<String>) {
+    let manifest_path = format!("{manifest_dir}/bob.toml");
+    let mut manifest: Manifest =
+        basic_toml::from_str(&fs::read_to_string(&manifest_path).unwrap_or_else(|err| {
+            eprintln!("Can't read {manifest_path} file: {err}");
+            exit(1);
+        }))
+        .unwrap_or_else(|err| {
+            eprintln!("Can't parse {manifest_path} file: {err}");
+            exit(1);
+        });
+    let source_files = index_files(&format!("{manifest_dir}/src/"));
+
+    // Merge platform specific build config
+    if cfg!(target_os = "macos")
+        && let Some(macos_build) = &manifest.build.macos
+    {
+        manifest.build.merge(*macos_build.clone());
+    }
+    if cfg!(target_os = "linux")
+        && let Some(linux_build) = &manifest.build.linux
+    {
+        manifest.build.merge(*linux_build.clone());
+    }
+    if cfg!(windows)
+        && let Some(windows_build) = &manifest.build.windows
+    {
+        manifest.build.merge(*windows_build.clone());
+    }
+
+    // MARK: Auto dependencies
+    let mut add = |name: &str, dependency: Dependency| {
+        manifest.dependencies.insert(name.to_string(), dependency);
+    };
+    // Add libSystem dep when Cx on macOS
+    if cfg!(target_os = "macos") && detect_cx(&source_files) {
+        add(
+            "libsystem",
+            Dependency::Library {
+                library: "System".to_string(),
+            },
+        );
+    }
+    // Add Foundation framework dep when using Objective-C
+    if detect_objc(&source_files) || detect_objcpp(&source_files) {
+        add(
+            "foundation",
+            Dependency::Framework {
+                framework: "Foundation".to_string(),
+            },
+        );
+    }
+    // Add Kotlin stdlib when Kotlin is used
+    if detect_kotlin(&source_files) {
+        add(
+            "kotlin-stdlib",
+            Dependency::Maven {
+                maven: "org.jetbrains.kotlin:kotlin-stdlib:2.0.0".to_string(),
+            },
+        );
+    }
+    // Add test libraries dependencies
+    if args.profile == Profile::Test {
+        if detect_cx(&source_files) {
+            add(
+                "cunit",
+                Dependency::PkgConfig {
+                    pkg_config: "cunit".to_string(),
+                },
+            );
+        }
+        if detect_java_kotlin(&source_files) {
+            add(
+                "junit",
+                Dependency::Maven {
+                    maven: "junit:junit:4.13.2".to_string(),
+                },
+            );
+        }
+    }
+    (manifest, source_files)
+}
+
+/// Collects the Maven dependencies of a package and the libraries it depends on
+fn collect_maven_roots(
+    args: &Args,
+    manifest_dir: &str,
+    visited: &mut HashSet<String>,
+    roots: &mut Vec<Coordinate>,
+) {
+    if !visited.insert(manifest_dir.to_string()) {
+        return;
+    }
+    let (manifest, _) = read_manifest(args, manifest_dir);
+    for dependency in manifest.dependencies.values() {
+        match dependency {
+            Dependency::Maven { maven } => {
+                roots.push(Coordinate::parse(maven).unwrap_or_else(|error| {
+                    eprintln!("{error} in {manifest_dir}/bob.toml");
+                    exit(1);
+                }));
+            }
+            Dependency::Path { path } => {
+                collect_maven_roots(args, &format!("{manifest_dir}/{path}"), visited, roots);
+            }
+            _ => {}
         }
     }
 }

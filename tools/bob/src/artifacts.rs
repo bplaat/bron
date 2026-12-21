@@ -6,7 +6,7 @@
 
 use std::fs::{File, OpenOptions};
 use std::io::{self, Cursor, Read};
-use std::path::{Component, Path};
+use std::path::{Component, Path, PathBuf};
 use std::time::Duration;
 use std::{fs, thread};
 
@@ -27,6 +27,22 @@ pub(crate) fn valid_jar(path: &str) -> bool {
 }
 
 pub(crate) fn download_jar(url: &str, destination: &str, lock_file: &str) -> io::Result<()> {
+    download_cached(url, destination, lock_file, |bytes| {
+        validate_jar(Cursor::new(bytes))
+    })
+}
+
+/// Downloads `url` to `destination` once, holding `lock_file` so concurrent builds share it, a
+/// cached file that `validate` rejects is downloaded again
+pub(crate) fn download_cached(
+    url: &str,
+    destination: &str,
+    lock_file: &str,
+    validate: impl Fn(&[u8]) -> io::Result<()>,
+) -> io::Result<()> {
+    if let Some(parent) = Path::new(destination).parent() {
+        fs::create_dir_all(parent)?;
+    }
     let lock = OpenOptions::new()
         .read(true)
         .write(true)
@@ -34,16 +50,17 @@ pub(crate) fn download_jar(url: &str, destination: &str, lock_file: &str) -> io:
         .truncate(false)
         .open(lock_file)?;
     lock.lock()?;
-    if valid_jar(destination) {
+    if fs::read(destination).is_ok_and(|bytes| validate(&bytes).is_ok()) {
         return Ok(());
     }
-    let bytes = download(url).map_err(|error| io::Error::other(format!("{url}: {error}")))?;
+    let bytes =
+        download(url, &validate).map_err(|error| io::Error::other(format!("{url}: {error}")))?;
     fs::write(destination, bytes)
 }
 
 // Maven Central's CDN now and then fails a request for an artifact it has, even with a 404, so a
 // download is tried a few times before it fails
-fn download(url: &str) -> io::Result<Vec<u8>> {
+fn download(url: &str, validate: impl Fn(&[u8]) -> io::Result<()>) -> io::Result<Vec<u8>> {
     const ATTEMPTS: u32 = 3;
     const PAUSE: Duration = if cfg!(test) {
         Duration::from_millis(10)
@@ -52,7 +69,7 @@ fn download(url: &str) -> io::Result<Vec<u8>> {
     };
     let mut attempt = 1;
     loop {
-        match download_once(url) {
+        match download_once(url, &validate) {
             Err(_) if attempt < ATTEMPTS => {
                 thread::sleep(PAUSE * attempt);
                 attempt += 1;
@@ -62,13 +79,13 @@ fn download(url: &str) -> io::Result<Vec<u8>> {
     }
 }
 
-fn download_once(url: &str) -> io::Result<Vec<u8>> {
+fn download_once(url: &str, validate: impl Fn(&[u8]) -> io::Result<()>) -> io::Result<Vec<u8>> {
     let response = fetch(url)?;
     let status = response.status as u16;
     if status != 200 {
         return Err(io::Error::other(format!("HTTP {status}")));
     }
-    validate_jar(Cursor::new(&response.body))?;
+    validate(&response.body)?;
     Ok(response.body)
 }
 
@@ -84,26 +101,77 @@ fn fetch(url: &str) -> io::Result<Response> {
         .map_err(io::Error::other)
 }
 
-pub(crate) fn extract_jar(source: &str, destination: &str) -> io::Result<()> {
+/// Extracts the classes of a JAR to `destination` and writes the R8 rules it ships to `rules`
+pub(crate) fn extract_jar(source: &str, destination: &str, rules: &str) -> io::Result<()> {
     let mut archive = ZipArchive::new(File::open(source)?).map_err(io::Error::other)?;
+    let mut rules_text = String::new();
     for index in 0..archive.len() {
         let mut entry = archive.by_index(index).map_err(io::Error::other)?;
-        let name = entry.name();
-        if name.starts_with("META-INF/") || !name.ends_with(".class") {
+        let name = entry.name().to_string();
+        if is_r8_rules(&name) {
+            entry.read_to_string(&mut rules_text)?;
+            rules_text.push('\n');
             continue;
         }
-        if name.contains(['\\', ':'])
-            || Path::new(name)
-                .components()
-                .any(|part| !matches!(part, Component::Normal(_)))
+        // Kotlin finds top-level functions with the module files in META-INF
+        let kotlin_module = name.starts_with("META-INF/")
+            && !name[9..].contains('/')
+            && name.ends_with(".kotlin_module");
+        if !kotlin_module
+            && (name.starts_with("META-INF/")
+                || !name.ends_with(".class")
+                || name.ends_with("module-info.class"))
         {
-            return Err(io::Error::other(format!("unsafe JAR entry: {name}")));
+            continue;
         }
-        let path = Path::new(destination).join(name);
+        let path = safe_entry_path(destination, &name)?;
         fs::create_dir_all(path.parent().expect("class file has a parent"))?;
         io::copy(&mut entry, &mut File::create(path)?)?;
     }
+    if let Some(parent) = Path::new(rules).parent() {
+        fs::create_dir_all(parent)?;
+    }
+    fs::write(rules, rules_text)
+}
+
+// The R8 rules a JAR ships for its consumers, without those for older R8 versions
+fn is_r8_rules(name: &str) -> bool {
+    let Some(file) = name.strip_suffix(".pro") else {
+        return false;
+    };
+    match file.rsplit_once('/').map(|(dir, _)| dir) {
+        Some("META-INF/proguard" | "META-INF/com.android.tools/r8") => true,
+        Some(dir) => dir
+            .strip_prefix("META-INF/com.android.tools/r8-from-")
+            .is_some_and(|range| !range.contains("-upto-")),
+        None => false,
+    }
+}
+
+/// Extracts every entry of a ZIP archive to `destination`
+pub(crate) fn extract_all(source: &str, destination: &str) -> io::Result<()> {
+    let mut archive = ZipArchive::new(File::open(source)?).map_err(io::Error::other)?;
+    for index in 0..archive.len() {
+        let mut entry = archive.by_index(index).map_err(io::Error::other)?;
+        if entry.is_dir() {
+            continue;
+        }
+        let path = safe_entry_path(destination, entry.name())?;
+        fs::create_dir_all(path.parent().expect("file has a parent"))?;
+        io::copy(&mut entry, &mut File::create(path)?)?;
+    }
     Ok(())
+}
+
+fn safe_entry_path(destination: &str, name: &str) -> io::Result<PathBuf> {
+    if name.contains(['\\', ':'])
+        || Path::new(name)
+            .components()
+            .any(|part| !matches!(part, Component::Normal(_)))
+    {
+        return Err(io::Error::other(format!("unsafe archive entry: {name}")));
+    }
+    Ok(Path::new(destination).join(name))
 }
 
 pub(crate) fn add_dex(source: &str, dex: &str, destination: &str) -> io::Result<()> {
@@ -184,6 +252,10 @@ mod tests {
         (url, handle)
     }
 
+    fn validate_jar_bytes(bytes: &[u8]) -> io::Result<()> {
+        validate_jar(Cursor::new(bytes))
+    }
+
     fn download_to(directory: &Path, url: &str) -> io::Result<()> {
         download_jar(
             url,
@@ -209,7 +281,7 @@ mod tests {
             b"HTTP/1.1 302 Found\r\nLocation: /actual.jar\r\nContent-Length: 0\r\n\r\n".to_vec(),
             response("200 OK", &jar()),
         ]);
-        assert_eq!(download(&url).unwrap(), jar());
+        assert_eq!(download(&url, validate_jar_bytes).unwrap(), jar());
         let requests = server.join().unwrap();
         assert_eq!(requests.len(), 2);
         assert!(requests[1].starts_with("GET /actual.jar "));
@@ -221,7 +293,7 @@ mod tests {
             response("404 Not Found", b"missing"),
             response("200 OK", &jar()),
         ]);
-        assert_eq!(download(&url).unwrap(), jar());
+        assert_eq!(download(&url, validate_jar_bytes).unwrap(), jar());
         assert_eq!(server.join().unwrap().len(), 2);
     }
 
@@ -274,7 +346,13 @@ mod tests {
         let source = directory.join("source.jar");
         fs::write(&source, bytes.into_inner()).unwrap();
         let classes = directory.join("classes");
-        extract_jar(source.to_str().unwrap(), classes.to_str().unwrap()).unwrap();
+        let rules = directory.join("rules.pro");
+        extract_jar(
+            source.to_str().unwrap(),
+            classes.to_str().unwrap(),
+            rules.to_str().unwrap(),
+        )
+        .unwrap();
         assert_eq!(
             fs::read(classes.join("example/Test.class")).unwrap(),
             b"bytecode"
@@ -296,6 +374,49 @@ mod tests {
         let mut data = Vec::new();
         archive.by_index(3).unwrap().read_to_end(&mut data).unwrap();
         assert_eq!(data, b"dex");
+    }
+
+    #[test]
+    fn extracts_rules_for_current_r8_and_skips_module_info() {
+        let temp = tempfile::tempdir().unwrap();
+        let directory = temp.path();
+        let mut bytes = Cursor::new(jar());
+        for (name, data) in [
+            ("META-INF/proguard/a.pro", "-keep class A"),
+            ("META-INF/com.android.tools/r8/b.pro", "-keep class B"),
+            (
+                "META-INF/com.android.tools/r8-from-1.6.0/c.pro",
+                "-keep class C",
+            ),
+            (
+                "META-INF/com.android.tools/r8-upto-1.6.0/d.pro",
+                "-keep class D",
+            ),
+            ("META-INF/com.android.tools/proguard/e.pro", "-keep class E"),
+            ("module-info.class", "module"),
+            ("META-INF/library.kotlin_module", "kotlin"),
+        ] {
+            zip::append_file(&mut bytes, name, data.as_bytes()).unwrap();
+        }
+        let source = directory.join("source.jar");
+        fs::write(&source, bytes.into_inner()).unwrap();
+        let rules = directory.join("rules.pro");
+        extract_jar(
+            source.to_str().unwrap(),
+            directory.join("classes").to_str().unwrap(),
+            rules.to_str().unwrap(),
+        )
+        .unwrap();
+        assert_eq!(
+            fs::read_to_string(rules).unwrap(),
+            "-keep class A\n-keep class B\n-keep class C\n"
+        );
+        assert!(!directory.join("classes/module-info.class").exists());
+        assert!(
+            directory
+                .join("classes/META-INF/library.kotlin_module")
+                .exists()
+        );
     }
 
     #[test]
@@ -324,7 +445,8 @@ mod tests {
         assert!(
             extract_jar(
                 source.to_str().unwrap(),
-                directory.join("classes").to_str().unwrap()
+                directory.join("classes").to_str().unwrap(),
+                directory.join("rules.pro").to_str().unwrap()
             )
             .is_err()
         );

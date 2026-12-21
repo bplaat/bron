@@ -20,6 +20,7 @@ use threadpool::ThreadPool;
 
 use crate::artifacts::{add_dex, download_jar, extract_jar, valid_jar};
 use crate::log::{Log, LogEntry};
+use crate::tasks::android::manifest_merge::merge_manifests;
 
 // MARK: Task
 #[derive(Debug, Clone)]
@@ -36,7 +37,13 @@ pub(crate) enum TaskAction {
     Phony(String),
     Copy(String, String),
     Download(String, String, String),
-    ExtractJar(String, String),
+    ExtractJar(String, String, String),
+    MergeManifest {
+        app: String,
+        libraries: Vec<String>,
+        application_id: String,
+        output: String,
+    },
     AddDex(String, String, String),
     Command(String),
     Multiple(Vec<TaskAction>),
@@ -227,12 +234,32 @@ impl TaskAction {
                 });
                 format!("download {url} to {destination}")
             }
-            TaskAction::ExtractJar(source, destination) => {
-                extract_jar(source, destination).unwrap_or_else(|error| {
+            TaskAction::ExtractJar(source, destination, rules) => {
+                extract_jar(source, destination, rules).unwrap_or_else(|error| {
                     eprintln!("Failed to extract {source}: {error}");
                     exit(1);
                 });
                 format!("extract classes from {source} to {destination}")
+            }
+            TaskAction::MergeManifest {
+                app,
+                libraries,
+                application_id,
+                output,
+            } => {
+                let read = |path: &String| {
+                    fs::read_to_string(path).unwrap_or_else(|error| {
+                        eprintln!("Can't read {path}: {error}");
+                        exit(1);
+                    })
+                };
+                let libraries = libraries.iter().map(read).collect::<Vec<_>>();
+                let merged = merge_manifests(&read(app), &libraries, application_id);
+                fs::write(output, merged).unwrap_or_else(|error| {
+                    eprintln!("Can't write {output}: {error}");
+                    exit(1);
+                });
+                format!("merge manifests into {output}")
             }
             TaskAction::AddDex(source, dex, destination) => {
                 add_dex(source, dex, destination).unwrap_or_else(|error| {

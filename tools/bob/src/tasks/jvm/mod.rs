@@ -19,6 +19,8 @@ use crate::executor::{ExecutorBuilder, TaskAction};
 use crate::manifest::JarDependency;
 use crate::utils::cache_dir;
 
+pub(crate) mod maven;
+
 const CLASSPATH_SEPARATOR: &str = if cfg!(windows) { ";" } else { ":" };
 
 // MARK: Java/Kotlin tasks
@@ -93,19 +95,7 @@ pub(crate) fn generate_javac_kotlinc_tasks(bobje: &Bobje, executor: &mut Executo
                 }
             }
         }
-        for dependency_bobje in bobje.dependencies.values() {
-            if dependency_bobje.r#type.is_external_jar() {
-                let jar = dependency_bobje.jar.as_ref().expect("Should be some");
-                inputs.push(format!(
-                    "{}/{}",
-                    classes_dir,
-                    jar.package_override
-                        .as_ref()
-                        .unwrap_or(&jar.package)
-                        .replace('.', "/")
-                ));
-            }
-        }
+        inputs.extend(external_jar_outputs(bobje));
 
         let mut actions = Vec::new();
 
@@ -214,45 +204,70 @@ pub(crate) fn download_extract_jar_tasks(
     executor: &mut ExecutorBuilder,
     jar: &JarDependency,
 ) {
-    // Add download task
-    let cache_dir = cache_dir();
-    let source = jar.url.as_deref().or(jar.path.as_deref()).unwrap_or("");
-    let mut cache_key = String::new();
-    for byte in Sha1::digest(source.as_bytes()) {
-        write!(&mut cache_key, "{byte:02x}").expect("write cache key");
-    }
-    let downloaded_jar = format!(
-        "{}/jar-cache/{cache_key}-{}-{}.jar",
-        cache_dir.display(),
-        bobje.name,
-        bobje.version
-    );
-    let lock_file = format!("{downloaded_jar}.lock");
-    if let Some(path) = &jar.path {
-        executor.add_task_cp(path.clone(), downloaded_jar.clone());
-    }
-    if let Some(url) = &jar.url {
-        executor.add_task(
-            TaskAction::Download(url.clone(), downloaded_jar.clone(), lock_file),
-            vec![],
-            vec![downloaded_jar.clone()],
-        );
-    }
+    // Add download task for a JAR from a URL, a local JAR is extracted in place
+    let source = match (&jar.url, &jar.path) {
+        (Some(url), _) => {
+            let mut cache_key = String::new();
+            for byte in Sha1::digest(url.as_bytes()) {
+                write!(&mut cache_key, "{byte:02x}").expect("write cache key");
+            }
+            let downloaded_jar = format!(
+                "{}/jar-cache/{cache_key}-{}-{}.jar",
+                cache_dir().display(),
+                bobje.name,
+                bobje.version
+            );
+            executor.add_task(
+                TaskAction::Download(
+                    url.clone(),
+                    downloaded_jar.clone(),
+                    format!("{downloaded_jar}.lock"),
+                ),
+                vec![],
+                vec![downloaded_jar.clone()],
+            );
+            downloaded_jar
+        }
+        (None, Some(path)) => path.clone(),
+        (None, None) => {
+            eprintln!("JAR dependency '{}' needs a path or url", bobje.name);
+            exit(1);
+        }
+    };
 
-    // Add extract task
-    let classes_dir = format!("{}/classes", bobje.out_dir());
+    // Add extract task, which writes the R8 rules of the JAR as its output
+    let rules = jar_rules_path(bobje);
     executor.add_task(
-        TaskAction::ExtractJar(downloaded_jar.clone(), classes_dir.clone()),
-        vec![downloaded_jar],
-        vec![format!(
-            "{}/{}",
-            classes_dir,
-            jar.package_override
-                .as_ref()
-                .unwrap_or(&jar.package)
-                .replace('.', "/")
-        )],
+        TaskAction::ExtractJar(
+            source.clone(),
+            format!("{}/classes", bobje.out_dir()),
+            rules.clone(),
+        ),
+        vec![source],
+        vec![rules],
     );
+}
+
+/// The R8 rules file that the extract task of an external JAR writes
+pub(crate) fn jar_rules_path(bobje: &Bobje) -> String {
+    format!(
+        "{}/jars/{}-{}.pro",
+        bobje.out_dir(),
+        bobje.name.replace([':', '/', '\\'], "-"),
+        bobje.version
+    )
+}
+
+/// The outputs of the extract tasks of the external JARs of a package
+pub(crate) fn external_jar_outputs(bobje: &Bobje) -> Vec<String> {
+    let mut outputs = bobje
+        .dependencies
+        .values()
+        .filter(|dependency| dependency.r#type.is_external_jar() && dependency.jar.is_some())
+        .map(jar_rules_path)
+        .collect::<Vec<_>>();
+    outputs.sort();
+    outputs
 }
 
 pub(crate) fn generate_jar_tasks(bobje: &Bobje, executor: &mut ExecutorBuilder) {

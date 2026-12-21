@@ -198,8 +198,6 @@ pub(crate) enum Dependency {
 
 #[derive(Clone, Deserialize)]
 pub(crate) struct JarDependency {
-    pub package: String,
-    pub package_override: Option<String>,
     pub version: String,
     pub path: Option<String>,
     pub url: Option<String>,
