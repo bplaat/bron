@@ -42,6 +42,27 @@ fn cargo_install_path(path: &str) -> Result<()> {
 const ERROR_CANCELLED: i32 = 1223;
 
 /// The signed APK of a bob release build: `target/release/<name>-<version>.apk`.
+// An app signed with another key can't be updated, so it is uninstalled with its data first
+fn install_apk(adb: &Path, device: &str, apk: &Path) -> Result<()> {
+    let install = || {
+        let mut command = Command::new(adb);
+        command.args(["-s", device, "install", "-r"]).arg(apk);
+        command
+    };
+    let output = install().output()?;
+    if output.status.success() {
+        return Ok(());
+    }
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    let package = stderr
+        .split_once("Existing package ")
+        .and_then(|(_, rest)| rest.split_whitespace().next())
+        .filter(|_| stderr.contains("INSTALL_FAILED_UPDATE_INCOMPATIBLE"))
+        .with_context(|| format!("failed to install {} on {device}\n{stderr}", apk.display()))?;
+    run(Command::new(adb).args(["-s", device, "uninstall", package]))?;
+    run(&mut install())
+}
+
 fn bob_release_apk(app: &Path) -> Result<PathBuf> {
     let manifest = fs::read_to_string(app.join("bob.toml"))?;
     // The [package] table comes first, so its keys are the first matches
@@ -364,11 +385,14 @@ impl Xtask {
 
         let adb = build_utils::android::adb();
         let output = capture(Command::new(&adb).arg("devices"))?;
-        let device = String::from_utf8_lossy(&output.stdout)
+        let devices: Vec<_> = String::from_utf8_lossy(&output.stdout)
             .lines()
             .skip(1)
-            .find_map(|line| line.strip_suffix("\tdevice").map(str::to_owned))
-            .context("no Android device connected, start an emulator or connect a device")?;
+            .filter_map(|line| line.strip_suffix("\tdevice").map(str::to_owned))
+            .collect();
+        if devices.is_empty() {
+            bail!("no Android device connected, start an emulator or connect a device");
+        }
 
         self.build_bundles(&apps, &["--android"])?;
         let mut apks = apps
@@ -384,11 +408,11 @@ impl Xtask {
                 apks.push(bob_release_apk(&app)?);
             }
         }
-        for apk in apks {
-            run(Command::new(&adb)
-                .args(["-s", &device, "install", "-r"])
-                .arg(&apk))?;
-            println!("Installed {}", apk.display());
+        for device in &devices {
+            for apk in &apks {
+                install_apk(&adb, device, apk)?;
+                println!("Installed {} on {device}", apk.display());
+            }
         }
         Ok(())
     }

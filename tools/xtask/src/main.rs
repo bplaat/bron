@@ -155,7 +155,7 @@ impl Xtask {
         println!("  install [name]   Install all applications or only the named package");
         println!("  install-ios [name]        Install iOS applications on the booted simulators");
         println!(
-            "  install-android [name]    Install Android bundles and bob apps on the first adb device"
+            "  install-android [name]    Install Android bundles and bob apps on all adb devices"
         );
         println!("  install-wii [name]        Install Wii programs on the connected SD card");
         println!("  install-wiiu [name]       Install Wii U programs on the connected SD card");
