@@ -12,8 +12,9 @@ use crate::manifest::{FileTypeIcon, Manifest, ShellExtensionMetadata, WindowsMet
 // https://learn.microsoft.com/en-us/windows/msix/package/unsigned-package
 const UNSIGNED_PUBLISHER_OID: &str = "OID.2.25.311729368913984317654407730594956997722=1";
 
-// Unsigned packages are only supported on Windows 11
-const MIN_OS_VERSION: &str = "10.0.22000.0";
+// Windows 10 version 2004, the first with the uap10 packagedClassicApp runtime behavior,
+// older versions skip the file type logos of the ignorable desktop7 namespace
+const MIN_OS_VERSION: &str = "10.0.19041.0";
 const MAX_OS_VERSION_TESTED: &str = "10.0.26100.0";
 
 // The extension namespaces of the manifest elements, by prefix
