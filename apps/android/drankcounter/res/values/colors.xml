@@ -1,13 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="ic_launcher_background_color">#D32F2F</color>
-    <color name="primary_color">#fff</color>
-    <color name="accent_color">#D32F2F</color>
-    <color name="background_color">#fff</color>
-    <color name="primary_text_color">#111</color>
-    <color name="secondary_text_color">#777</color>
-    <color name="icon_color">#333</color>
-    <color name="loading_background_color">#ddd</color>
-    <color name="section_header_background_color">#F0F0F0</color>
-    <color name="widget_background_color">#FFFFFF</color>
+    <color name="ic_launcher_background_color">#d32f2f</color>
+    <color name="background_color">#fdfafa</color>
+    <color name="surface_color">#f5eeee</color>
+    <color name="selected_color">#ffdad6</color>
+    <color name="accent_color">#c62828</color>
+    <color name="primary_text_color">#201a1a</color>
+    <color name="secondary_text_color">#5d5252</color>
+    <color name="loading_color">#eae1e0</color>
+    <color name="icon_color">#4c4342</color>
 </resources>
