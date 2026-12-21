@@ -1,115 +1,116 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     style="@style/Fill">
-    <LinearLayout style="@style/ActionBar">
+    <nl.plaatsoft.android.material.AppBarLayout
+        style="@style/Widget.Material3.AppBarLayout">
         <ImageButton android:id="@+id/settings_back_button"
             android:src="@drawable/ic_arrow_left"
             android:contentDescription="@string/app_bar_back_button"
-            style="@style/ActionBarIconButton" />
+            style="@style/Widget.Material3.Button.IconButton" />
 
         <TextView android:text="@string/settings_title_label"
-            style="@style/ActionBarTitle" />
-    </LinearLayout>
+            style="@style/Widget.Material3.Toolbar.Title" />
+    </nl.plaatsoft.android.material.AppBarLayout>
 
     <ScrollView android:id="@+id/settings_scroll"
         style="@style/Flex">
-        <LinearLayout style="@style/List">
+        <LinearLayout style="@style/Widget.Material3.List">
             <TextView android:text="@string/settings_display_label"
-                style="@style/ListItemSubtitle" />
+                style="@style/Widget.Material3.ListSubheader" />
 
-            <LinearLayout style="@style/ListGroup">
+            <LinearLayout style="@style/Widget.Material3.ListGroup">
                 <!-- Currency button -->
                 <LinearLayout android:id="@+id/settings_currency_button"
-                    style="@style/ListItemButton">
+                    style="@style/Widget.Material3.ListItem.Button">
                     <ImageView android:src="@drawable/ic_cash_multiple"
-                        style="@style/ListItemButtonIcon" />
+                        style="@style/Widget.Material3.ListItem.Icon" />
 
                     <TextView android:text="@string/settings_currency_button"
-                        style="@style/ListItemButtonLabel" />
+                        style="@style/Widget.Material3.ListItem.Label" />
 
                     <TextView android:id="@+id/settings_currency_label"
-                        style="@style/ListItemButtonMeta" />
+                        style="@style/Widget.Material3.ListItem.TrailingText" />
                 </LinearLayout>
 
                 <!-- Language button -->
                 <LinearLayout android:id="@+id/settings_language_button"
-                    style="@style/ListItemButton">
+                    style="@style/Widget.Material3.ListItem.Button">
                     <ImageView android:src="@drawable/ic_web"
-                        style="@style/ListItemButtonIcon" />
+                        style="@style/Widget.Material3.ListItem.Icon" />
 
                     <TextView android:text="@string/settings_language_button"
-                        style="@style/ListItemButtonLabel" />
+                        style="@style/Widget.Material3.ListItem.Label" />
 
                     <TextView android:id="@+id/settings_language_label"
-                        style="@style/ListItemButtonMeta" />
+                        style="@style/Widget.Material3.ListItem.TrailingText" />
                 </LinearLayout>
 
                 <!-- Theme button -->
                 <LinearLayout android:id="@+id/settings_theme_button"
-                    style="@style/ListItemButton">
+                    style="@style/Widget.Material3.ListItem.Button">
                     <ImageView android:src="@drawable/ic_invert_colors"
-                        style="@style/ListItemButtonIcon" />
+                        style="@style/Widget.Material3.ListItem.Icon" />
 
                     <TextView android:text="@string/settings_theme_button"
-                        style="@style/ListItemButtonLabel" />
+                        style="@style/Widget.Material3.ListItem.Label" />
 
                     <TextView android:id="@+id/settings_theme_label"
-                        style="@style/ListItemButtonMeta" />
+                        style="@style/Widget.Material3.ListItem.TrailingText" />
                 </LinearLayout>
             </LinearLayout>
 
             <TextView android:text="@string/settings_information_label"
-                style="@style/ListItemSubtitle" />
+                style="@style/Widget.Material3.ListSubheader" />
 
-            <LinearLayout style="@style/ListGroup">
+            <LinearLayout style="@style/Widget.Material3.ListGroup">
                 <!-- Version button -->
                 <LinearLayout android:id="@+id/settings_version_button"
-                    style="@style/ListItemButton">
+                    style="@style/Widget.Material3.ListItem.Button">
                     <ImageView android:src="@drawable/ic_information"
-                        style="@style/ListItemButtonIcon" />
+                        style="@style/Widget.Material3.ListItem.Icon" />
 
                     <TextView android:text="@string/settings_version_button"
-                        style="@style/ListItemButtonLabel" />
+                        style="@style/Widget.Material3.ListItem.Label" />
 
                     <TextView android:id="@+id/settings_version_label"
-                        style="@style/ListItemButtonMeta" />
+                        style="@style/Widget.Material3.ListItem.TrailingText" />
                 </LinearLayout>
 
                 <!-- Rate button -->
                 <LinearLayout android:id="@+id/settings_rate_button"
-                    style="@style/ListItemButton">
+                    style="@style/Widget.Material3.ListItem.Button">
                     <ImageView android:src="@drawable/ic_star"
-                        style="@style/ListItemButtonIcon" />
+                        style="@style/Widget.Material3.ListItem.Icon" />
 
                     <TextView android:text="@string/settings_rate_button"
-                        style="@style/ListItemButtonLabel" />
+                        style="@style/Widget.Material3.ListItem.Label" />
                 </LinearLayout>
 
                 <!-- Share button -->
                 <LinearLayout android:id="@+id/settings_share_button"
-                    style="@style/ListItemButton">
+                    style="@style/Widget.Material3.ListItem.Button">
                     <ImageView android:src="@drawable/ic_share_variant"
-                        style="@style/ListItemButtonIcon" />
+                        style="@style/Widget.Material3.ListItem.Icon" />
 
                     <TextView android:text="@string/settings_share_button"
-                        style="@style/ListItemButtonLabel" />
+                        style="@style/Widget.Material3.ListItem.Label" />
                 </LinearLayout>
 
                 <!-- About button -->
                 <LinearLayout android:id="@+id/settings_about_button"
-                    style="@style/ListItemButton">
+                    style="@style/Widget.Material3.ListItem.Button">
                     <ImageView android:src="@drawable/ic_account_supervisor"
-                        style="@style/ListItemButtonIcon" />
+                        style="@style/Widget.Material3.ListItem.Icon" />
 
                     <TextView android:text="@string/settings_about_button"
-                        style="@style/ListItemButtonLabel" />
+                        style="@style/Widget.Material3.ListItem.Label" />
                 </LinearLayout>
             </LinearLayout>
 
             <!-- Footer button -->
             <TextView android:id="@+id/settings_footer_button"
                 android:text="@string/settings_footer_button"
-                style="@style/ListItemFooter" />
+                style="@style/Widget.Material3.ListFooter" />
         </LinearLayout>
     </ScrollView>
 </LinearLayout>

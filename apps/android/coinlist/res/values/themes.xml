@@ -1,51 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="Theme.AppBase" parent="@android:style/Theme.Material.Light.NoActionBar">
-        <!-- When available give system bars a light foreground color -->
-        <item name="android:windowLightStatusBar">true</item>
-        <item name="android:windowLightNavigationBar">true</item>
-    </style>
-
-    <style name="Theme.App" parent="Theme.AppBase">
-        <!-- Disable force dark we provide our own dark theme -->
-        <item name="android:forceDarkAllowed">false</item>
-
-        <item name="android:windowBackground">@color/background_color</item>
-        <item name="android:colorPrimary">@color/background_color</item>
-        <item name="android:colorPrimaryDark">@color/background_color</item>
-        <item name="android:colorAccent">@color/accent_color</item>
-        <item name="android:textColor">@color/primary_text_color</item>
-        <item name="android:overlapAnchor">true</item>
-        <item name="android:popupMenuStyle">@style/PopupMenu</item>
-        <item name="android:alertDialogTheme">@style/Theme.App.Dialog</item>
-    </style>
-
-    <style name="Theme.App.Dialog" parent="@android:style/ThemeOverlay.Material.Dialog.Alert">
-        <item name="android:colorBackground">@color/surface_color</item>
-        <item name="android:dialogCornerRadius">28dp</item>
-        <item name="android:windowTitleStyle">@style/DialogTitle</item>
-        <item name="android:buttonBarButtonStyle">@style/DialogButton</item>
-    </style>
-
-    <style name="DialogTitle">
-        <item name="android:fontFamily">sans-serif</item>
-        <item name="android:textColor">@color/primary_text_color</item>
-        <item name="android:textSize">24sp</item>
-        <item name="android:maxLines">2</item>
-        <item name="android:ellipsize">end</item>
-    </style>
-
-    <style name="DialogButton" parent="@android:style/Widget.Material.Button.Borderless">
-        <item name="android:minWidth">64dp</item>
-        <item name="android:minHeight">40dp</item>
-        <item name="android:paddingLeft">12dp</item>
-        <item name="android:paddingRight">12dp</item>
-        <item name="android:background">@drawable/button_text_background</item>
-        <item name="android:textAllCaps">false</item>
-        <item name="android:textColor">@color/accent_color</item>
-    </style>
-
-    <style name="PopupMenu" parent="@android:style/Widget.Material.PopupMenu">
-        <item name="android:popupBackground">@drawable/popup_background</item>
+    <style name="Theme.App" parent="Theme.Material3.DayNight.NoActionBar">
+        <item name="colorPrimary">@color/accent_color</item>
+        <item name="colorSurface">@color/background_color</item>
+        <item name="colorOnSurface">@color/primary_text_color</item>
+        <item name="colorOnSurfaceVariant">@color/secondary_text_color</item>
+        <item name="colorSurfaceContainer">@color/surface_color</item>
+        <item name="colorSurfaceContainerHighest">@color/loading_color</item>
     </style>
 </resources>

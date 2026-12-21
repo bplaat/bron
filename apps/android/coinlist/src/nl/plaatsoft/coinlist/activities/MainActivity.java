@@ -35,6 +35,7 @@ import androidx.swiperefreshlayout.widget.SwipeRefreshLayout;
 
 import nl.plaatsoft.android.alerts.UpdateAlert;
 import nl.plaatsoft.android.fetch.FetchDataTask;
+import nl.plaatsoft.android.material.EdgeToEdgeUtils;
 import nl.plaatsoft.coinlist.R;
 import nl.plaatsoft.coinlist.components.CoinsAdapter;
 import nl.plaatsoft.coinlist.components.GlobalInfoAdapter;
@@ -72,7 +73,7 @@ public class MainActivity extends BaseActivity implements PopupMenu.OnMenuItemCl
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_main);
         RecyclerView coinsList = findViewById(R.id.main_coins_list);
-        useWindowInsets(coinsList);
+        EdgeToEdgeUtils.applyWindowInsets(getWindow(), coinsList);
 
         // Starred button
         starredOnly = settings.getStarredOnly();
