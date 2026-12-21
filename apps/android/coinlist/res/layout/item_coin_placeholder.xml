@@ -1,10 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    style="@style/CoinItemPlaceholder">
-    <View style="@style/CoinItemPlaceholderIcon" />
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content">
+    <nl.plaatsoft.android.material.MaxWidthLinearLayout
+        style="@style/CoinItemPlaceholder">
+        <View style="@style/CoinItemPlaceholderIcon" />
 
-    <LinearLayout style="@style/CoinItemInfo">
-        <View style="@style/CoinItemPlaceholderName" />
-        <View style="@style/CoinItemPlaceholderMeta" />
-    </LinearLayout>
-</LinearLayout>
+        <LinearLayout style="@style/CoinItemInfo">
+            <View style="@style/CoinItemPlaceholderName" />
+            <View style="@style/CoinItemPlaceholderMeta" />
+        </LinearLayout>
+    </nl.plaatsoft.android.material.MaxWidthLinearLayout>
+</FrameLayout>

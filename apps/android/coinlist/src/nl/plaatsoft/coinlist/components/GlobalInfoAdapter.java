@@ -24,12 +24,14 @@ import org.jspecify.annotations.Nullable;
 
 public class GlobalInfoAdapter extends RecyclerView.Adapter<GlobalInfoAdapter.ViewHolder> {
     static class ViewHolder extends RecyclerView.ViewHolder {
+        private final View content;
         private final TextView marketCap;
         private final TextView volume;
         private final TextView dominance;
 
         ViewHolder(View view) {
             super(view);
+            content = view.findViewById(R.id.global_info);
             marketCap = view.findViewById(R.id.global_info_market_cap);
             volume = view.findViewById(R.id.global_info_volume);
             dominance = view.findViewById(R.id.global_info_dominance);
@@ -63,7 +65,7 @@ public class GlobalInfoAdapter extends RecyclerView.Adapter<GlobalInfoAdapter.Vi
 
     @Override
     public void onBindViewHolder(ViewHolder holder, int position) {
-        holder.itemView.setOnClickListener(view -> onClick.run());
+        holder.content.setOnClickListener(view -> onClick.run());
 
         var background = data == null ? R.drawable.placeholder_background : 0;
         holder.marketCap.setBackgroundResource(background);

@@ -44,6 +44,7 @@ public class CoinsAdapter extends ListAdapter<Coin, RecyclerView.ViewHolder> {
     }
 
     private static class CoinViewHolder extends RecyclerView.ViewHolder {
+        private final View content;
         private final ImageView icon;
         private final TextView name;
         private final TextView price;
@@ -54,6 +55,7 @@ public class CoinsAdapter extends ListAdapter<Coin, RecyclerView.ViewHolder> {
 
         CoinViewHolder(View view) {
             super(view);
+            content = view.findViewById(R.id.coin_item);
             icon = view.findViewById(R.id.coin_icon);
             name = view.findViewById(R.id.coin_name);
             price = view.findViewById(R.id.coin_price);
@@ -110,6 +112,6 @@ public class CoinsAdapter extends ListAdapter<Coin, RecyclerView.ViewHolder> {
         holder.starButton.setSelected(coin.starred());
         holder.starButton.setContentDescription(context.getString(R.string.main_star_button, coin.name()));
         holder.starButton.setOnClickListener(view -> onStarClick.accept(coin));
-        holder.itemView.setOnClickListener(view -> onCoinClick.accept(coin));
+        holder.content.setOnClickListener(view -> onCoinClick.accept(coin));
     }
 }

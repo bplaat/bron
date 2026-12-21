@@ -1,32 +1,37 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    style="@style/CoinItem">
-    <ImageView android:id="@+id/coin_icon"
-        style="@style/CoinItemIcon" />
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content">
+    <nl.plaatsoft.android.material.MaxWidthLinearLayout
+        android:id="@+id/coin_item"
+        style="@style/CoinItem">
+        <ImageView android:id="@+id/coin_icon"
+            style="@style/CoinItemIcon" />
 
-    <LinearLayout style="@style/CoinItemInfo">
-        <LinearLayout style="@style/CoinItemRow">
-            <TextView android:id="@+id/coin_name"
-                style="@style/CoinItemName" />
+        <LinearLayout style="@style/CoinItemInfo">
+            <LinearLayout style="@style/CoinItemRow">
+                <TextView android:id="@+id/coin_name"
+                    style="@style/CoinItemName" />
 
-            <TextView android:id="@+id/coin_price"
-                style="@style/CoinItemPrice" />
+                <TextView android:id="@+id/coin_price"
+                    style="@style/CoinItemPrice" />
+            </LinearLayout>
+
+            <LinearLayout style="@style/CoinItemRow">
+                <TextView android:id="@+id/coin_rank"
+                    style="@style/CoinItemMeta" />
+
+                <TextView android:id="@+id/coin_change"
+                    style="@style/CoinItemMeta" />
+
+                <TextView android:id="@+id/coin_stat"
+                    style="@style/CoinItemStat" />
+            </LinearLayout>
         </LinearLayout>
 
-        <LinearLayout style="@style/CoinItemRow">
-            <TextView android:id="@+id/coin_rank"
-                style="@style/CoinItemMeta" />
-
-            <TextView android:id="@+id/coin_change"
-                style="@style/CoinItemMeta" />
-
-            <TextView android:id="@+id/coin_stat"
-                style="@style/CoinItemStat" />
-        </LinearLayout>
-    </LinearLayout>
-
-    <ImageButton android:id="@+id/coin_star_button"
-        android:src="@drawable/star_button"
-        android:tint="@color/star_button"
-        style="@style/CoinItemStarButton" />
-</LinearLayout>
+        <ImageButton android:id="@+id/coin_star_button"
+            android:src="@drawable/star_button"
+            android:tint="@color/star_button"
+            style="@style/CoinItemStarButton" />
+    </nl.plaatsoft.android.material.MaxWidthLinearLayout>
+</FrameLayout>

@@ -1,12 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    style="@style/GlobalInfo">
-    <TextView android:id="@+id/global_info_market_cap"
-        style="@style/GlobalInfoMarketCap" />
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content">
+    <nl.plaatsoft.android.material.MaxWidthLinearLayout
+        android:id="@+id/global_info"
+        style="@style/GlobalInfo">
+        <TextView android:id="@+id/global_info_market_cap"
+            style="@style/GlobalInfoMarketCap" />
 
-    <TextView android:id="@+id/global_info_volume"
-        style="@style/GlobalInfoLabel" />
+        <TextView android:id="@+id/global_info_volume"
+            style="@style/GlobalInfoLabel" />
 
-    <TextView android:id="@+id/global_info_dominance"
-        style="@style/GlobalInfoLabel" />
-</LinearLayout>
+        <TextView android:id="@+id/global_info_dominance"
+            style="@style/GlobalInfoLabel" />
+    </nl.plaatsoft.android.material.MaxWidthLinearLayout>
+</FrameLayout>
