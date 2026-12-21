@@ -46,7 +46,7 @@ public class GamePage extends View {
     private final String levelLabelString;
     private @Nullable OnEventListener onEventListener;
 
-    @SuppressWarnings({"this-escape", "null"})
+    @SuppressWarnings({"this-escape", "null", "NullAway.Init"})
     public GamePage(Context context, @Nullable AttributeSet attrs) {
         super(context, attrs);
 
@@ -84,7 +84,7 @@ public class GamePage extends View {
         random = new Random(startTime);
 
         var redsquareSize = 60;
-        redsquare = new RedSquare(((width - redsquareSize) / 2) * scale, ((height - redsquareSize) / 2) * scale,
+        redsquare = new RedSquare((width - redsquareSize) / 2f * scale, (height - redsquareSize) / 2f * scale,
             redsquareSize * scale, redsquareSize * scale);
 
         blueSquares = new BlueSquare[4];
@@ -120,6 +120,7 @@ public class GamePage extends View {
             onEventListener.onGameover(score, seconds, level);
     }
 
+    @Override
     protected void onDraw(@SuppressWarnings("null") Canvas canvas) {
         if (!started)
             return;
@@ -167,7 +168,7 @@ public class GamePage extends View {
 
         paint.setTextAlign(Paint.Align.CENTER);
         var seconds = (int)((System.currentTimeMillis() - startTime) / 1000);
-        canvas.drawText(String.format(timeLabelString, seconds / 60, seconds % 60), (width / 2) * scale,
+        canvas.drawText(String.format(timeLabelString, seconds / 60, seconds % 60), width / 2f * scale,
             (textPadding + 8) * scale, paint);
 
         paint.setTextAlign(Paint.Align.RIGHT);
@@ -180,6 +181,7 @@ public class GamePage extends View {
         }
     }
 
+    @Override
     public boolean onTouchEvent(@SuppressWarnings("null") MotionEvent event) {
         if (!started)
             return false;

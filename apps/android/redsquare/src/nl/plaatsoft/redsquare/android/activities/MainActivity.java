@@ -46,11 +46,12 @@ import org.jspecify.annotations.Nullable;
 public class MainActivity extends BaseActivity {
     private static final String ABOUT_WEBSITE_URL = "https://bplaat.nl/";
 
-    private @SuppressWarnings("null") String versionName;
+    private String versionName = "";
     private @SuppressWarnings("null") RelativeLayout menuPage;
     private @SuppressWarnings("null") GamePage gamePage;
     private @SuppressWarnings("null") LinearLayout settingsPage;
 
+    @Override
     public void onCreate(@Nullable Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
@@ -76,7 +77,7 @@ public class MainActivity extends BaseActivity {
             Log.e(getPackageName(), "Can't get app version", exception);
         }
         findViewById(R.id.menu_about_label).setOnClickListener(view -> {
-            startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://bplaat.nl/")));
+            startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(ABOUT_WEBSITE_URL)));
         });
 
         // Game page
@@ -354,6 +355,8 @@ public class MainActivity extends BaseActivity {
         super.onPause();
     }
 
+    // The method with a Charset needs Android 13
+    @SuppressWarnings("JdkObsolete")
     private @Nullable String uriEncode(String value) {
         try {
             return URLEncoder.encode(value, StandardCharsets.UTF_8.name());

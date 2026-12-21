@@ -6,6 +6,8 @@
 
 package nl.plaatsoft.redsquare.android;
 
+import java.util.Objects;
+
 import android.app.LocaleManager;
 import android.content.Context;
 import android.content.SharedPreferences;
@@ -75,7 +77,7 @@ public class Settings {
 
     // Name
     public String getName() {
-        return prefs.getString("name", "Anonymous");
+        return Objects.requireNonNull(prefs.getString("name", "Anonymous"));
     }
 
     public void setName(String name) {

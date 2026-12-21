@@ -6,6 +6,8 @@
 
 package nl.plaatsoft.redsquare.android.models;
 
+import java.util.Map;
+
 import org.json.JSONException;
 import org.json.JSONObject;
 import org.jspecify.annotations.Nullable;
@@ -30,14 +32,6 @@ public record Score(long id, String name, int time, int score, int level) {
     }
 
     public JSONObject toJSON() {
-        var json = new JSONObject();
-        try {
-            json.put("id", id);
-            json.put("name", name);
-            json.put("time", time);
-            json.put("score", score);
-            json.put("level", level);
-        } catch (JSONException exception) {}
-        return json;
+        return new JSONObject(Map.of("id", id, "name", name, "time", time, "score", score, "level", level));
     }
 }

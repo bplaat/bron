@@ -13,6 +13,7 @@ public class Random extends java.util.Random {
         super(seed);
     }
 
+    @Override
     public int nextInt(int min, int max) {
         return nextInt(max - min + 1) + min;
     }

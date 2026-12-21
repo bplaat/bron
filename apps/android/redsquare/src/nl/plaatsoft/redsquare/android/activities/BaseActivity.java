@@ -17,7 +17,7 @@ import android.os.PowerManager;
 import nl.plaatsoft.redsquare.android.Settings;
 
 public abstract class BaseActivity extends Activity {
-    protected @SuppressWarnings("null") Settings settings;
+    protected @SuppressWarnings({"null", "NullAway.Init"}) Settings settings;
 
     @Override
     public void attachBaseContext(@SuppressWarnings("null") Context context) {
