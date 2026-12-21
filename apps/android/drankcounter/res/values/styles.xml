@@ -245,6 +245,7 @@
         <item name="android:orientation">horizontal</item>
         <item name="android:gravity">center</item>
         <item name="android:padding">4dp</item>
+        <item name="android:background">@drawable/button_text_background</item>
     </style>
 
     <style name="WidgetDrinkButtonIcon">
