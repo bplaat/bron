@@ -4,18 +4,21 @@
  * SPDX-License-Identifier: MIT
  */
 
-//! AAudio backend, the stream converts the format, rate and channels.
+//! AAudio backend, the stream converts the format, rate and channels. Output streams play as game
+//! sound effects from API level 28, like the iOS ambient session. A disconnected stream reopens on
+//! the new default device.
 
 #![allow(unsafe_code)]
 
+use std::cell::UnsafeCell;
 use std::ffi::{CStr, c_void};
-use std::ptr;
-use std::sync::Mutex;
+use std::sync::{Arc, LazyLock, Mutex, MutexGuard, PoisonError};
+use std::{ptr, thread};
 
 use crate::{Callback, Direction, Error, ErrorCallback, ErrorKind, SampleRate, StreamConfig};
 
 mod sys {
-    use std::ffi::{c_char, c_void};
+    use std::ffi::{c_char, c_int, c_void};
 
     pub(super) type DataCallback = unsafe extern "C" fn(
         stream: *mut c_void,
@@ -25,11 +28,16 @@ mod sys {
     ) -> i32;
     pub(super) type ErrorCallback =
         unsafe extern "C" fn(stream: *mut c_void, user_data: *mut c_void, error: i32);
+    pub(super) type SetAttribute = unsafe extern "C" fn(builder: *mut c_void, value: i32);
+
+    pub(super) const RTLD_NOW: c_int = 2;
 
     pub(super) const AAUDIO_DIRECTION_OUTPUT: i32 = 0;
     pub(super) const AAUDIO_DIRECTION_INPUT: i32 = 1;
     pub(super) const AAUDIO_FORMAT_PCM_FLOAT: i32 = 2;
     pub(super) const AAUDIO_PERFORMANCE_MODE_LOW_LATENCY: i32 = 12;
+    pub(super) const AAUDIO_USAGE_GAME: i32 = 14;
+    pub(super) const AAUDIO_CONTENT_TYPE_SONIFICATION: i32 = 4;
     pub(super) const AAUDIO_CALLBACK_RESULT_CONTINUE: i32 = 0;
     pub(super) const AAUDIO_ERROR_DISCONNECTED: i32 = -899;
     pub(super) const AAUDIO_ERROR_ILLEGAL_ARGUMENT: i32 = -898;
@@ -38,6 +46,11 @@ mod sys {
     pub(super) const AAUDIO_ERROR_INVALID_FORMAT: i32 = -883;
     pub(super) const AAUDIO_ERROR_NO_SERVICE: i32 = -881;
     pub(super) const AAUDIO_ERROR_INVALID_RATE: i32 = -880;
+
+    unsafe extern "C" {
+        pub(super) fn dlopen(path: *const c_char, flags: c_int) -> *mut c_void;
+        pub(super) fn dlsym(library: *mut c_void, name: *const c_char) -> *mut c_void;
+    }
 
     #[link(name = "aaudio")]
     unsafe extern "C" {
@@ -70,6 +83,26 @@ mod sys {
         pub(super) fn AAudioStream_close(stream: *mut c_void) -> i32;
     }
 }
+
+/// AAudioStreamBuilder_setUsage and setContentType, linking them would fail before API level 28
+static SET_ATTRIBUTES: LazyLock<Option<(sys::SetAttribute, sys::SetAttribute)>> =
+    LazyLock::new(|| {
+        // SAFETY: the linked AAudio library is already loaded, the symbols have the setter signature.
+        unsafe {
+            let library = sys::dlopen(c"libaaudio.so".as_ptr(), sys::RTLD_NOW);
+            if library.is_null() {
+                return None;
+            }
+            let usage = sys::dlsym(library, c"AAudioStreamBuilder_setUsage".as_ptr());
+            let content_type = sys::dlsym(library, c"AAudioStreamBuilder_setContentType".as_ptr());
+            (!usage.is_null() && !content_type.is_null()).then(|| {
+                (
+                    std::mem::transmute::<*mut c_void, sys::SetAttribute>(usage),
+                    std::mem::transmute::<*mut c_void, sys::SetAttribute>(content_type),
+                )
+            })
+        }
+    });
 
 fn error(result: i32) -> Error {
     // SAFETY: AAudio_convertResultToText returns a static NUL-terminated string for any result.
@@ -119,6 +152,12 @@ impl Builder {
                 builder.0,
                 sys::AAUDIO_PERFORMANCE_MODE_LOW_LATENCY,
             );
+            if direction == Direction::Output
+                && let Some((set_usage, set_content_type)) = *SET_ATTRIBUTES
+            {
+                set_usage(builder.0, sys::AAUDIO_USAGE_GAME);
+                set_content_type(builder.0, sys::AAUDIO_CONTENT_TYPE_SONIFICATION);
+            }
         }
         Ok(builder)
     }
@@ -163,27 +202,25 @@ impl Device {
         callback: Callback,
         error: ErrorCallback,
     ) -> Result<Stream, Error> {
-        let builder = Builder::new(callback.direction())?;
-        let callbacks = Box::into_raw(Box::new(Callbacks {
-            data: callback,
+        let shared = Arc::new(Shared {
+            direction: callback.direction(),
+            sample_rate: config.sample_rate as i32,
+            channels: config.channels as i32,
+            data: UnsafeCell::new(callback),
             error: Mutex::new(error),
-            channels: config.channels as usize,
-        }));
-        let mut stream = Stream {
-            stream: ptr::null_mut(),
-            callbacks,
-        };
-        // SAFETY: the builder is live and the callbacks stay alive until the stream is closed.
-        unsafe {
-            sys::AAudioStreamBuilder_setFormat(builder.0, sys::AAUDIO_FORMAT_PCM_FLOAT);
-            sys::AAudioStreamBuilder_setChannelCount(builder.0, config.channels as i32);
-            sys::AAudioStreamBuilder_setSampleRate(builder.0, config.sample_rate as i32);
-            sys::AAudioStreamBuilder_setDataCallback(builder.0, data_callback, callbacks.cast());
-            sys::AAudioStreamBuilder_setErrorCallback(builder.0, error_callback, callbacks.cast());
-        }
-        stream.stream = builder.open()?;
+            state: Mutex::new(State {
+                stream: ptr::null_mut(),
+                playing: false,
+                closed: false,
+            }),
+        });
+        let raw = shared.open()?;
+        shared.lock().stream = raw;
         // SAFETY: the stream is open.
-        if unsafe { sys::AAudioStream_getChannelCount(stream.stream) } != config.channels as i32 {
+        let channels = unsafe { sys::AAudioStream_getChannelCount(raw) };
+        // Dropping the stream on an error closes it
+        let stream = Stream(shared);
+        if channels != stream.0.channels {
             return Err(Error::new(ErrorKind::UnsupportedConfig));
         }
         Ok(stream)
@@ -191,10 +228,78 @@ impl Device {
 }
 
 // MARK: Stream
-struct Callbacks {
-    data: Callback,
+/// The stream state shared with the AAudio callbacks, which reopen a disconnected stream
+struct Shared {
+    direction: Direction,
+    sample_rate: i32,
+    channels: i32,
+    /// Only used by the data callback, the stream is closed before a new one opens
+    data: UnsafeCell<Callback>,
     error: Mutex<ErrorCallback>,
-    channels: usize,
+    state: Mutex<State>,
+}
+
+struct State {
+    /// Null after a failed reopen
+    stream: *mut c_void,
+    playing: bool,
+    closed: bool,
+}
+
+// SAFETY: the data callback is only used by one AAudio callback thread at a time, the other
+// fields are behind mutexes and AAudio stream functions are thread-safe.
+unsafe impl Send for Shared {}
+// SAFETY: the same reasons permit shared references.
+unsafe impl Sync for Shared {}
+
+impl Shared {
+    fn lock(&self) -> MutexGuard<'_, State> {
+        self.state.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn open(&self) -> Result<*mut c_void, Error> {
+        let builder = Builder::new(self.direction)?;
+        let user_data = ptr::from_ref(self).cast_mut().cast();
+        // SAFETY: the builder is live and the shared state outlives the streams it opens.
+        unsafe {
+            sys::AAudioStreamBuilder_setFormat(builder.0, sys::AAUDIO_FORMAT_PCM_FLOAT);
+            sys::AAudioStreamBuilder_setChannelCount(builder.0, self.channels);
+            sys::AAudioStreamBuilder_setSampleRate(builder.0, self.sample_rate);
+            sys::AAudioStreamBuilder_setDataCallback(builder.0, data_callback, user_data);
+            sys::AAudioStreamBuilder_setErrorCallback(builder.0, error_callback, user_data);
+        }
+        builder.open()
+    }
+
+    fn report(&self, error: Error) {
+        if let Ok(mut callback) = self.error.lock() {
+            callback(error);
+        }
+    }
+
+    /// Replaces a disconnected stream with one on the new default device, like the other
+    /// backends follow the default device
+    fn reopen(&self, disconnected: *mut c_void) {
+        let mut state = self.lock();
+        if state.closed || state.stream != disconnected {
+            return;
+        }
+        // SAFETY: the stream is open, closing it ends its callbacks before the new stream starts.
+        unsafe { sys::AAudioStream_close(disconnected) };
+        state.stream = ptr::null_mut();
+        let result = self.open().and_then(|stream| {
+            state.stream = stream;
+            if state.playing {
+                // SAFETY: the stream is open.
+                check(unsafe { sys::AAudioStream_requestStart(stream) })?;
+            }
+            Ok(())
+        });
+        drop(state);
+        if let Err(error) = result {
+            self.report(error);
+        }
+    }
 }
 
 unsafe extern "C" fn data_callback(
@@ -203,12 +308,12 @@ unsafe extern "C" fn data_callback(
     audio_data: *mut c_void,
     frame_count: i32,
 ) -> i32 {
-    // SAFETY: data callbacks run one at a time and only use the data callback, the error callback
-    // is only borrowed by the error thread. The audio data holds `frame_count` interleaved frames.
+    // SAFETY: the shared state outlives its streams and only one stream calls the data callback.
+    // The audio data holds `frame_count` interleaved frames.
     unsafe {
-        let callbacks = user_data.cast::<Callbacks>();
-        let length = frame_count as usize * (*callbacks).channels;
-        match &mut (*callbacks).data {
+        let shared = &*user_data.cast::<Shared>();
+        let length = frame_count as usize * shared.channels as usize;
+        match &mut *shared.data.get() {
             Callback::Input(data) => {
                 data(std::slice::from_raw_parts(audio_data.cast(), length));
             }
@@ -220,46 +325,70 @@ unsafe extern "C" fn data_callback(
     sys::AAUDIO_CALLBACK_RESULT_CONTINUE
 }
 
-unsafe extern "C" fn error_callback(_stream: *mut c_void, user_data: *mut c_void, result: i32) {
-    // SAFETY: the error callback is only used behind its mutex.
-    let callbacks = unsafe { &(*user_data.cast::<Callbacks>()).error };
-    if let Ok(mut callback) = callbacks.lock() {
-        callback(error(result));
+unsafe extern "C" fn error_callback(stream: *mut c_void, user_data: *mut c_void, result: i32) {
+    let shared = user_data.cast_const().cast::<Shared>();
+    if result == sys::AAUDIO_ERROR_DISCONNECTED {
+        // A stream can't be closed from its own error callback, so a thread reopens it.
+        // SAFETY: the Stream holds a reference to the shared state until its stream is closed,
+        // which waits for this callback, so the thread can take another reference.
+        let shared = unsafe {
+            Arc::increment_strong_count(shared);
+            Arc::from_raw(shared)
+        };
+        let stream = SendPtr(stream);
+        thread::spawn(move || {
+            let stream = stream;
+            shared.reopen(stream.0);
+        });
+    } else {
+        // SAFETY: the shared state outlives its streams.
+        unsafe { (*shared).report(error(result)) };
     }
 }
 
-pub(crate) struct Stream {
-    stream: *mut c_void,
-    callbacks: *mut Callbacks,
-}
+/// A stream pointer moved to the reopen thread
+struct SendPtr(*mut c_void);
 
-// SAFETY: AAudio stream functions are thread-safe and the callbacks are only used by the stream.
-unsafe impl Send for Stream {}
-// SAFETY: the same AAudio thread-safety permits shared references.
-unsafe impl Sync for Stream {}
+// SAFETY: AAudio stream functions are thread-safe.
+unsafe impl Send for SendPtr {}
+
+pub(crate) struct Stream(Arc<Shared>);
 
 impl Stream {
     pub(crate) fn play(&self) -> Result<(), Error> {
+        let mut state = self.0.lock();
+        if state.stream.is_null() {
+            return Err(Error::new(ErrorKind::DeviceNotAvailable));
+        }
         // SAFETY: the stream is open.
-        check(unsafe { sys::AAudioStream_requestStart(self.stream) })
+        check(unsafe { sys::AAudioStream_requestStart(state.stream) })?;
+        state.playing = true;
+        Ok(())
     }
 
     /// Stops the stream, input streams can't be paused
     pub(crate) fn pause(&self) -> Result<(), Error> {
+        let mut state = self.0.lock();
+        state.playing = false;
+        if state.stream.is_null() {
+            return Ok(());
+        }
         // SAFETY: the stream is open.
-        check(unsafe { sys::AAudioStream_requestStop(self.stream) })
+        check(unsafe { sys::AAudioStream_requestStop(state.stream) })
     }
 }
 
 impl Drop for Stream {
     fn drop(&mut self) {
-        // SAFETY: closing the stream stops its callbacks, so they can be freed after.
-        unsafe {
-            if !self.stream.is_null() {
-                sys::AAudioStream_requestStop(self.stream);
-                sys::AAudioStream_close(self.stream);
+        let mut state = self.0.lock();
+        state.closed = true;
+        if !state.stream.is_null() {
+            // SAFETY: the stream is open, closing it stops its callbacks.
+            unsafe {
+                sys::AAudioStream_requestStop(state.stream);
+                sys::AAudioStream_close(state.stream);
             }
-            drop(Box::from_raw(self.callbacks));
+            state.stream = ptr::null_mut();
         }
     }
 }

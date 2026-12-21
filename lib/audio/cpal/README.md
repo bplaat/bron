@@ -31,6 +31,11 @@ buffer size is a hint that some backends don't follow.
 On macOS and iOS the error callback is never called, an input queue records silence when microphone
 access is denied. On iOS a stream activates the shared audio session: output only streams use the
 ambient category that mixes with other apps, input streams switch to the play and record category.
+On Android output streams play as game sound effects from API level 28, earlier levels use the
+media defaults.
+
+Streams follow the default device, except on ALSA and WinMM: a removed device or a new default
+device moves the stream to it. On iOS starting a stream activates the audio session again after an interruption like a call.
 
 ### Linux
 

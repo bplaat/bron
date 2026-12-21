@@ -269,6 +269,10 @@ mod platform {
     ) -> Result<(), Error> {
         Ok(())
     }
+
+    pub(super) const fn reactivate_session() -> Result<(), Error> {
+        Ok(())
+    }
 }
 
 // MARK: iOS
@@ -351,10 +355,17 @@ mod platform {
             // The buffer duration is only a preference, the session may pick another one
             let duration = config.buffer_frames() as f64 / config.sample_rate as f64;
             let _: Bool = msg_send![session, setPreferredIOBufferDuration: duration, error: error];
-            let active: Bool = msg_send![session, setActive: Bool::YES, error: error];
-            if !active.as_bool() {
-                return Err(session_error("Can't activate the audio session"));
-            }
+        }
+        reactivate_session()
+    }
+
+    /// Interruptions like calls deactivate the session, so starting a stream activates it again
+    pub(super) fn reactivate_session() -> Result<(), Error> {
+        // SAFETY: the session is a valid AVAudioSession.
+        let active: Bool =
+            unsafe { msg_send![session(), setActive: Bool::YES, error: ptr::null_mut::<c_void>()] };
+        if !active.as_bool() {
+            return Err(session_error("Can't activate the audio session"));
         }
         Ok(())
     }
@@ -399,6 +410,7 @@ pub(crate) enum Stream {
 
 impl Stream {
     pub(crate) fn play(&self) -> Result<(), Error> {
+        platform::reactivate_session()?;
         match self {
             // SAFETY: the queue is live.
             Self::Queue(queue) => check(unsafe { sys::AudioQueueStart(queue.queue, ptr::null()) }),

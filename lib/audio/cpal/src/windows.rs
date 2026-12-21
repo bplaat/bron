@@ -10,6 +10,7 @@
 
 use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
 use std::ptr;
+use std::time::{Duration, Instant};
 
 use windows_core::raw::ComPtr;
 
@@ -136,6 +137,8 @@ mod sys {
             *const c_void,
             *mut *mut c_void,
         ) -> HResult,
+        pub(super) OpenPropertyStore: usize,
+        pub(super) GetId: unsafe extern "system" fn(*mut IMMDevice, *mut *mut u16) -> HResult,
     }
 
     #[repr(C)]
@@ -278,8 +281,8 @@ unsafe fn service<T>(
     }
 }
 
-/// Activates an audio client on the default endpoint of the direction, COM must be initialized
-fn audio_client(direction: Direction) -> Result<ComPtr<sys::IAudioClient>, Error> {
+/// Gets the default endpoint of the direction, COM must be initialized
+fn default_endpoint(direction: Direction) -> Result<ComPtr<sys::IMMDevice>, Error> {
     let flow = match direction {
         Direction::Input => sys::E_CAPTURE,
         Direction::Output => sys::E_RENDER,
@@ -295,14 +298,34 @@ fn audio_client(direction: Direction) -> Result<ComPtr<sys::IAudioClient>, Error
                 object.cast(),
             )
         })?;
-        let device = create::<sys::IMMDevice>(|object| {
+        create(|object: *mut *mut sys::IMMDevice| {
             ((*enumerator.vtbl).GetDefaultAudioEndpoint)(
                 enumerator.as_ptr(),
                 flow,
                 sys::E_CONSOLE,
                 object.cast(),
             )
-        })?;
+        })
+    }
+}
+
+/// The endpoint ID string, it identifies the device across activations
+fn endpoint_id(device: &ComPtr<sys::IMMDevice>) -> Result<Vec<u16>, Error> {
+    let mut id = ptr::null_mut();
+    // SAFETY: the device is live, the returned NUL-terminated string is freed with CoTaskMemFree.
+    unsafe {
+        check(((*device.vtbl).GetId)(device.as_ptr(), &mut id))?;
+        let length = (0..).take_while(|&index| *id.add(index) != 0).count();
+        let copy = std::slice::from_raw_parts(id, length).to_vec();
+        sys::CoTaskMemFree(id.cast());
+        Ok(copy)
+    }
+}
+
+/// Activates an audio client on the endpoint
+fn audio_client(device: &ComPtr<sys::IMMDevice>) -> Result<ComPtr<sys::IAudioClient>, Error> {
+    // SAFETY: the device is live and the client is written to its output pointer.
+    unsafe {
         create(|object: *mut *mut sys::IAudioClient| {
             ((*device.vtbl).Activate)(
                 device.as_ptr(),
@@ -320,7 +343,10 @@ pub(crate) struct Device(Direction);
 
 pub(crate) fn default_device(direction: Direction) -> Option<Device> {
     init_mta().ok()?;
-    audio_client(direction).ok().map(|_| Device(direction))
+    default_endpoint(direction)
+        .and_then(|device| audio_client(&device))
+        .ok()
+        .map(|_| Device(direction))
 }
 
 pub(crate) type Stream = blocking::Stream;
@@ -329,7 +355,7 @@ impl Device {
     /// The sample rate of the shared mode mix format
     pub(crate) fn default_sample_rate(&self) -> Result<SampleRate, Error> {
         init_mta()?;
-        let client = audio_client(self.0)?;
+        let client = audio_client(&default_endpoint(self.0)?)?;
         let mut format = ptr::null_mut();
         // SAFETY: the client is live, the returned format is freed with CoTaskMemFree.
         unsafe {
@@ -353,23 +379,28 @@ impl Device {
 }
 
 // MARK: Stream
+/// How often the stream checks whether the default device changed
+const DEFAULT_DEVICE_CHECK: Duration = Duration::from_secs(1);
+
 enum Service {
-    Capture(ComPtr<sys::IAudioCaptureClient>, InputCallback, Vec<f32>),
-    Render(ComPtr<sys::IAudioRenderClient>, OutputCallback),
+    Capture(ComPtr<sys::IAudioCaptureClient>),
+    Render(ComPtr<sys::IAudioRenderClient>),
 }
 
-struct Wasapi {
+/// An initialized audio client on the default endpoint
+struct Client {
     service: Service,
     client: ComPtr<sys::IAudioClient>,
     event: OwnedHandle,
     buffer_frames: u32,
-    channels: usize,
+    device_id: Vec<u16>,
 }
 
-impl Wasapi {
-    fn open(config: &StreamConfig, callback: Callback) -> Result<Self, Error> {
-        init_mta()?;
-        let client = audio_client(callback.direction())?;
+impl Client {
+    fn open(config: &StreamConfig, direction: Direction) -> Result<Self, Error> {
+        let device = default_endpoint(direction)?;
+        let device_id = endpoint_id(&device)?;
+        let client = audio_client(&device)?;
 
         let block_align = config.channels * size_of::<f32>() as u16;
         let format = sys::WaveFormatExtensible {
@@ -429,21 +460,88 @@ impl Wasapi {
 
         // SAFETY: The client is initialized and each IID matches the variant's interface.
         let service = unsafe {
-            match callback {
-                Callback::Input(data) => service(&client, &sys::IID_IAUDIO_CAPTURE_CLIENT)
-                    .map(|capture| Service::Capture(capture, data, Vec::new())),
-                Callback::Output(data) => service(&client, &sys::IID_IAUDIO_RENDER_CLIENT)
-                    .map(|render| Service::Render(render, data)),
+            match direction {
+                Direction::Input => {
+                    service(&client, &sys::IID_IAUDIO_CAPTURE_CLIENT).map(Service::Capture)
+                }
+                Direction::Output => {
+                    service(&client, &sys::IID_IAUDIO_RENDER_CLIENT).map(Service::Render)
+                }
             }
-        };
-        let service = service?;
+        }?;
         Ok(Self {
             service,
             client,
             event,
             buffer_frames,
-            channels: config.channels as usize,
+            device_id,
         })
+    }
+
+    fn start(&self) -> Result<(), Error> {
+        // SAFETY: the client is initialized.
+        check(unsafe { ((*self.client.vtbl).Start)(self.client.as_ptr()) })
+    }
+
+    /// Stops and discards the buffered audio
+    fn stop(&self) -> Result<(), Error> {
+        // SAFETY: The owned interface keeps its vtable live.
+        let vtable = unsafe { &*self.client.vtbl };
+        // SAFETY: the client is initialized.
+        unsafe {
+            check((vtable.Stop)(self.client.as_ptr()))?;
+            check((vtable.Reset)(self.client.as_ptr()))
+        }
+    }
+}
+
+/// A WASAPI stream, it follows the default device like the other backends
+struct Wasapi {
+    client: Client,
+    callback: Callback,
+    samples: Vec<f32>,
+    config: StreamConfig,
+    checked: Instant,
+}
+
+impl Wasapi {
+    fn open(config: &StreamConfig, callback: Callback) -> Result<Self, Error> {
+        init_mta()?;
+        Ok(Self {
+            client: Client::open(config, callback.direction())?,
+            callback,
+            samples: Vec::new(),
+            config: *config,
+            checked: Instant::now(),
+        })
+    }
+
+    /// Replaces the client with one on the current default device
+    fn reconnect(&mut self, start: bool) -> Result<(), Error> {
+        self.client = Client::open(&self.config, self.callback.direction())?;
+        if start {
+            self.client.start()?;
+        }
+        Ok(())
+    }
+
+    /// Reconnects when the device of the client was removed
+    fn recover(&mut self, result: Result<(), Error>, start: bool) -> Result<(), Error> {
+        match result {
+            Err(err) if err.kind() == ErrorKind::DeviceNotAvailable => self.reconnect(start),
+            result => result,
+        }
+    }
+
+    /// Whether another device became the default, WASAPI clients stay on their device
+    fn default_changed(&mut self) -> bool {
+        if self.checked.elapsed() < DEFAULT_DEVICE_CHECK {
+            return false;
+        }
+        self.checked = Instant::now();
+        default_endpoint(self.callback.direction())
+            .and_then(|device| endpoint_id(&device))
+            .is_ok_and(|id| id != self.client.device_id)
     }
 
     /// Plays the frames the client has room for
@@ -528,7 +626,7 @@ impl Wasapi {
     }
 }
 
-impl Drop for Wasapi {
+impl Drop for Client {
     fn drop(&mut self) {
         // SAFETY: the client is live, its event closes after it is released.
         unsafe { ((*self.client.vtbl).Stop)(self.client.as_ptr()) };
@@ -537,39 +635,39 @@ impl Drop for Wasapi {
 
 impl Transfer for Wasapi {
     fn start(&mut self) -> Result<(), Error> {
-        // SAFETY: the client is initialized.
-        check(unsafe { ((*self.client.vtbl).Start)(self.client.as_ptr()) })
+        let result = self.client.start();
+        self.recover(result, true)
     }
 
-    /// Stops and discards the buffered audio
     fn stop(&mut self) -> Result<(), Error> {
-        // SAFETY: The owned interface keeps its vtable live.
-        let vtable = unsafe { &*self.client.vtbl };
-        // SAFETY: the client is initialized.
-        unsafe {
-            check((vtable.Stop)(self.client.as_ptr()))?;
-            check((vtable.Reset)(self.client.as_ptr()))
-        }
+        let result = self.client.stop();
+        self.recover(result, false)
     }
 
     fn transfer(&mut self) -> Result<(), Error> {
+        if self.default_changed() {
+            return self.reconnect(true);
+        }
         // SAFETY: the event is open, a timeout lets the stream thread see state changes.
-        if unsafe { sys::WaitForSingleObject(self.event.as_raw_handle(), WAIT_MILLISECONDS) }
+        if unsafe { sys::WaitForSingleObject(self.client.event.as_raw_handle(), WAIT_MILLISECONDS) }
             != sys::WAIT_OBJECT_0
         {
             return Ok(());
         }
-        match &mut self.service {
-            Service::Capture(capture, data, samples) => {
-                Self::capture(capture, data, samples, self.channels)
+        let channels = self.config.channels as usize;
+        let result = match (&self.client.service, &mut self.callback) {
+            (Service::Capture(capture), Callback::Input(data)) => {
+                Self::capture(capture, data, &mut self.samples, channels)
             }
-            Service::Render(render, data) => Self::render(
-                &self.client,
+            (Service::Render(render), Callback::Output(data)) => Self::render(
+                &self.client.client,
                 render,
                 data,
-                self.buffer_frames,
-                self.channels,
+                self.client.buffer_frames,
+                channels,
             ),
-        }
+            _ => unreachable!("the service matches the callback direction"),
+        };
+        self.recover(result, true)
     }
 }
