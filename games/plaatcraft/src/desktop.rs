@@ -1999,7 +1999,11 @@ pub(crate) fn main() {
                 // Touch screens pause when the app goes to the background.
                 if game.touch.is_some() {
                     game.pause();
+                    game.sounds.set_paused(true);
                 }
+            }
+            Event::Window(id, WindowEvent::Focus) if id == window_id => {
+                game.sounds.set_paused(false);
             }
             Event::Window(
                 id,

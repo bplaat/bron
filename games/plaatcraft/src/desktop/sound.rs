@@ -58,6 +58,21 @@ impl Sounds {
         sounds
     }
 
+    /// Stops the audio output while the app is in the background
+    pub(crate) fn set_paused(&self, paused: bool) {
+        let Some(audio) = &self.mixer.audio else {
+            return;
+        };
+        let result = if paused {
+            audio.pause()
+        } else {
+            audio.resume()
+        };
+        if let Err(error) = result {
+            eprintln!("Pause audio: {error}");
+        }
+    }
+
     /// Sets the master volume from the volume setting
     pub(crate) fn apply(&self, settings: &Settings) {
         if let Some(audio) = &self.mixer.audio {
