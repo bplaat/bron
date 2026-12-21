@@ -6,52 +6,67 @@
 
 package nl.plaatsoft.nos.android.views;
 
-import android.content.Context;
+import java.util.List;
+import java.util.function.Consumer;
+
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
-import android.widget.ArrayAdapter;
 import android.widget.ImageView;
 import android.widget.TextView;
+import androidx.recyclerview.widget.RecyclerView;
 
-import nl.plaatsoft.android.compat.ContextCompat;
 import nl.plaatsoft.android.fetch.FetchImageTask;
 import nl.plaatsoft.nos.android.R;
 import nl.plaatsoft.nos.android.models.Article;
 
-public class ArticlesAdapter extends ArrayAdapter<Article> {
-    private static class ViewHolder {
-        public ImageView articleItemImage;
-        public TextView articleItemTitleLabel;
+public class ArticlesAdapter extends RecyclerView.Adapter<ArticlesAdapter.ViewHolder> {
+    static class ViewHolder extends RecyclerView.ViewHolder {
+        private final ImageView image;
+        private final TextView title;
+
+        ViewHolder(View view) {
+            super(view);
+            image = view.findViewById(R.id.article_item_image);
+            title = view.findViewById(R.id.article_item_title_label);
+        }
     }
 
-    public ArticlesAdapter(Context context) {
-        super(context, 0);
+    private final Consumer<Article> onArticleClick;
+    private List<Article> articles = List.of();
+
+    public ArticlesAdapter(Consumer<Article> onArticleClick) {
+        this.onArticleClick = onArticleClick;
+        // Restore the scroll position once the articles are fetched
+        setStateRestorationPolicy(StateRestorationPolicy.PREVENT_WHEN_EMPTY);
     }
 
-    public View getView(int position, View convertView, ViewGroup parent) {
-        ViewHolder viewHolder;
-        if (convertView == null) {
-            convertView = LayoutInflater.from(getContext()).inflate(R.layout.item_article, parent, false);
-            viewHolder = new ViewHolder();
-            viewHolder.articleItemImage = (ImageView)convertView.findViewById(R.id.article_item_image);
-            viewHolder.articleItemTitleLabel = (TextView)convertView.findViewById(R.id.article_item_title_label);
-            convertView.setTag(viewHolder);
-        } else {
-            viewHolder = (ViewHolder)convertView.getTag();
-        }
+    public void setArticles(List<Article> articles) {
+        this.articles = articles;
+        notifyDataSetChanged();
+    }
 
-        if (position < 0 || position >= getCount()) {
-            return convertView;
-        }
-        var article = getItem(position);
-        FetchImageTask.with(getContext())
+    @Override
+    public int getItemCount() {
+        return articles.size();
+    }
+
+    @Override
+    public ViewHolder onCreateViewHolder(ViewGroup parent, int viewType) {
+        return new ViewHolder(LayoutInflater.from(parent.getContext()).inflate(R.layout.item_article, parent, false));
+    }
+
+    @Override
+    public void onBindViewHolder(ViewHolder holder, int position) {
+        var article = articles.get(position);
+        var context = holder.itemView.getContext();
+        FetchImageTask.with(context)
             .load(article.imageUrl())
             .fadeIn()
-            .loadingColor(ContextCompat.getColor(getContext(), R.color.loading_color))
-            .into(viewHolder.articleItemImage)
+            .loadingColor(context.getColor(R.color.loading_color))
+            .into(holder.image)
             .fetch();
-        viewHolder.articleItemTitleLabel.setText(article.title());
-        return convertView;
+        holder.title.setText(article.title());
+        holder.itemView.setOnClickListener(view -> onArticleClick.accept(article));
     }
 }

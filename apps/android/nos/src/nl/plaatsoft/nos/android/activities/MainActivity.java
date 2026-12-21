@@ -22,16 +22,17 @@ import android.os.Looper;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.MenuItem;
-import android.view.View;
-import android.widget.AdapterView;
 import android.widget.Button;
-import android.widget.GridView;
 import android.widget.ImageButton;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.PopupMenu;
 import android.widget.TextView;
 import android.widget.ViewFlipper;
+import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.contract.ActivityResultContracts;
+import androidx.recyclerview.widget.GridLayoutManager;
+import androidx.recyclerview.widget.RecyclerView;
 
 import nl.plaatsoft.android.alerts.UpdateAlert;
 import nl.plaatsoft.android.fetch.FetchDataTask;
@@ -44,9 +45,10 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 public class MainActivity extends BaseActivity implements PopupMenu.OnMenuItemClickListener {
-    private static record Tab(String url, String title, GridView groupView, LinearLayout button) {}
+    private final ActivityResultLauncher<Intent> settingsLauncher =
+        registerForActivityResult(new ActivityResultContracts.StartActivityForResult(), result -> onSettingsClosed());
 
-    private static final int SETTINGS_REQUEST_CODE = 1;
+    private static record Tab(String url, String title, RecyclerView articlesList, LinearLayout button) {}
 
     private final Handler handler = new Handler(Looper.getMainLooper());
     private int oldLanguage = -1;
@@ -67,7 +69,7 @@ public class MainActivity extends BaseActivity implements PopupMenu.OnMenuItemCl
 
         findViewById(R.id.main_refresh_button).setOnClickListener(view -> {
             for (var tab : tabs) {
-                var articlesAdapter = (ArticlesAdapter)tab.groupView.getAdapter();
+                var articlesAdapter = (ArticlesAdapter)tab.articlesList.getAdapter();
                 fetchNewsData(tab.url, false, articlesAdapter);
             }
         });
@@ -94,15 +96,12 @@ public class MainActivity extends BaseActivity implements PopupMenu.OnMenuItemCl
 
         for (var i = 0; i < tabs.size(); i++) {
             var tab = tabs.get(i);
-            var articlesAdapter = new ArticlesAdapter(this);
+            var articlesAdapter = new ArticlesAdapter(
+                article -> startActivity(new Intent(this, ArticleActivity.class).putExtra("article", article)));
             var display = getResources().getDisplayMetrics();
-            tab.groupView.setNumColumns(Math.min(Math.max(1, display.widthPixels / (int)(240 * display.density)), 4));
-            tab.groupView.setAdapter(articlesAdapter);
-            tab.groupView.setOnItemClickListener((AdapterView<?> parent, View view, int position, long id) -> {
-                var intent = new Intent(this, ArticleActivity.class);
-                intent.putExtra("article", articlesAdapter.getItem(position));
-                startActivity(intent);
-            });
+            var columns = Math.min(Math.max(1, display.widthPixels / (int)(240 * display.density)), 4);
+            tab.articlesList.setLayoutManager(new GridLayoutManager(this, columns));
+            tab.articlesList.setAdapter(articlesAdapter);
             tab.button.setTag(i);
             tab.button.setOnClickListener(view -> openTab((int)view.getTag(), true));
             fetchNewsData(tab.url, true, articlesAdapter);
@@ -121,23 +120,19 @@ public class MainActivity extends BaseActivity implements PopupMenu.OnMenuItemCl
         if (item.getItemId() == R.id.menu_options_settings) {
             oldLanguage = settings.getLanguage();
             oldTheme = settings.getTheme();
-            startActivityForResult(new Intent(this, SettingsActivity.class), SETTINGS_REQUEST_CODE);
+            settingsLauncher.launch(new Intent(this, SettingsActivity.class));
             return true;
         }
         return false;
     }
 
-    @Override
-    public void onActivityResult(int requestCode, int resultCode, @SuppressWarnings("null") Intent data) {
-        // When settings activity is closed check for restart
-        if (requestCode == SETTINGS_REQUEST_CODE) {
-            if (oldLanguage != -1 && oldTheme != -1) {
-                var languageChanged =
-                    Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU && oldLanguage != settings.getLanguage();
-                var themeChanged = oldTheme != settings.getTheme();
-                if (languageChanged || themeChanged) {
-                    handler.post(() -> recreate());
-                }
+    private void onSettingsClosed() {
+        if (oldLanguage != -1 && oldTheme != -1) {
+            var languageChanged =
+                Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU && oldLanguage != settings.getLanguage();
+            var themeChanged = oldTheme != settings.getTheme();
+            if (languageChanged || themeChanged) {
+                handler.post(() -> recreate());
             }
         }
     }
@@ -145,28 +140,13 @@ public class MainActivity extends BaseActivity implements PopupMenu.OnMenuItemCl
     @Override
     public void onSaveInstanceState(Bundle savedInstanceState) {
         super.onSaveInstanceState(savedInstanceState);
-
-        var openTabIndex = viewFlipper.getDisplayedChild();
-        savedInstanceState.putInt("openTab", openTabIndex);
-
-        var currentGroupView = tabs.get(openTabIndex).groupView;
-        var firstChild = currentGroupView.getChildAt(0);
-        var offset = (firstChild == null) ? 0 : firstChild.getTop() - currentGroupView.getPaddingTop();
-        savedInstanceState.putInt("listScrollIndex", currentGroupView.getFirstVisiblePosition());
-        savedInstanceState.putInt("listScrollOffset", offset);
+        savedInstanceState.putInt("openTab", viewFlipper.getDisplayedChild());
     }
 
     @Override
     public void onRestoreInstanceState(Bundle savedInstanceState) {
         super.onRestoreInstanceState(savedInstanceState);
-
-        var openTabIndex = savedInstanceState.getInt("openTab");
-        openTab(openTabIndex, false);
-
-        var currentGroupView = tabs.get(openTabIndex).groupView;
-        int index = savedInstanceState.getInt("listScrollIndex", 0);
-        int offset = savedInstanceState.getInt("listScrollOffset", 0);
-        handler.post(() -> currentGroupView.setSelectionFromTop(index, offset));
+        openTab(savedInstanceState.getInt("openTab"), false);
     }
 
     @Override
@@ -216,11 +196,7 @@ public class MainActivity extends BaseActivity implements PopupMenu.OnMenuItemCl
             .saveToCache(true)
             .then(data -> {
                 try {
-                    var articles = RssParser.parse(data);
-                    articlesAdapter.clear();
-                    for (var article : articles) {
-                        articlesAdapter.add(article);
-                    }
+                    articlesAdapter.setArticles(RssParser.parse(data));
                 } catch (Exception exception) {
                     exception.printStackTrace();
                 }

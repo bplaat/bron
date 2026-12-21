@@ -18,19 +18,19 @@
     <ViewFlipper android:id="@+id/main_view_flipper"
         android:inAnimation="@anim/fade_in"
         style="@style/Flex">
-        <GridView android:id="@+id/main_latest_articles_list"
+        <androidx.recyclerview.widget.RecyclerView android:id="@+id/main_latest_articles_list"
             style="@style/ArticleList" />
 
-        <GridView android:id="@+id/main_economy_articles_list"
+        <androidx.recyclerview.widget.RecyclerView android:id="@+id/main_economy_articles_list"
             style="@style/ArticleList" />
 
-        <GridView android:id="@+id/main_politics_articles_list"
+        <androidx.recyclerview.widget.RecyclerView android:id="@+id/main_politics_articles_list"
             style="@style/ArticleList" />
 
-        <GridView android:id="@+id/main_tech_articles_list"
+        <androidx.recyclerview.widget.RecyclerView android:id="@+id/main_tech_articles_list"
             style="@style/ArticleList" />
 
-        <GridView android:id="@+id/main_sports_articles_list"
+        <androidx.recyclerview.widget.RecyclerView android:id="@+id/main_sports_articles_list"
             style="@style/ArticleList" />
     </ViewFlipper>
 

@@ -21,9 +21,8 @@ import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
+import androidx.core.content.IntentCompat;
 
-import nl.plaatsoft.android.compat.ContextCompat;
-import nl.plaatsoft.android.compat.IntentCompat;
 import nl.plaatsoft.android.fetch.FetchImageTask;
 import nl.plaatsoft.nos.android.HtmlParser;
 import nl.plaatsoft.nos.android.R;
@@ -60,7 +59,7 @@ public class ArticleActivity extends BaseActivity {
         FetchImageTask.with(this)
             .load(article.imageUrl())
             .fadeIn()
-            .loadingColor(ContextCompat.getColor(this, R.color.loading_color))
+            .loadingColor(getColor(R.color.loading_color))
             .into(articleImage)
             .fetch();
 
@@ -84,7 +83,7 @@ public class ArticleActivity extends BaseActivity {
             new SpannableStringBuilder(getString(R.string.article_date_label, article.date().split(" \\+")[0]) + "\n");
         dateSpannable.setSpan(
             new StyleSpan(Typeface.ITALIC), 0, dateSpannable.length() - 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-        dateSpannable.setSpan(new ForegroundColorSpan(ContextCompat.getColor(this, R.color.secondary_text_color)), 0,
+        dateSpannable.setSpan(new ForegroundColorSpan(getColor(R.color.secondary_text_color)), 0,
             dateSpannable.length() - 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         spannable.append(dateSpannable);
 
