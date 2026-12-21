@@ -3,6 +3,9 @@ package com.example.popup;
 import android.app.AlertDialog;
 import android.content.Context;
 
+import org.jspecify.annotations.NullMarked;
+
+@NullMarked
 public class Popup {
     private final Context context;
     private final String text;

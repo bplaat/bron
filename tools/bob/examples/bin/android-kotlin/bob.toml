@@ -4,4 +4,6 @@ id = "com.example.hello"
 version = "0.1.0"
 
 [dependencies]
+activity = { maven = "androidx.activity:activity:1.13.1" }
 popup = { path = "../../lib/android-kotlin-lib" }
+recyclerview = { maven = "androidx.recyclerview:recyclerview:1.4.0" }
