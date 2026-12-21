@@ -32,17 +32,16 @@ public abstract class BaseActivity extends ComponentActivity {
     }
 
     @Override
-    public void attachBaseContext(@SuppressWarnings("null") Context context) {
+    protected void attachBaseContext(@SuppressWarnings("null") Context context) {
+        super.attachBaseContext(context);
         settings = new Settings(context);
-        var language = settings.getLanguage();
-        var theme = settings.getTheme();
 
-        // Update configuration
-        var configuration = new Configuration(context.getResources().getConfiguration());
-
+        // Only set the values that differ from the system configuration
+        var configuration = new Configuration();
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+            var language = settings.getLanguage();
             if (language == Settings.LANGUAGE_ENGLISH)
-                configuration.setLocale(Locale.forLanguageTag("en"));
+                configuration.setLocale(Locale.ENGLISH);
             if (language == Settings.LANGUAGE_DUTCH)
                 configuration.setLocale(Locale.forLanguageTag("nl"));
             // Android formats dates in the default locale
@@ -51,26 +50,17 @@ public abstract class BaseActivity extends ComponentActivity {
                     : configuration.getLocales().get(0));
         }
 
-        if (theme == Settings.THEME_LIGHT && !forceDarkMode()) {
-            configuration.uiMode |= Configuration.UI_MODE_NIGHT_NO;
-            configuration.uiMode &= ~Configuration.UI_MODE_NIGHT_YES;
+        // Android 9 and lower have no system dark mode, follow the battery saver instead
+        var theme = forceDarkMode() ? Settings.THEME_DARK : settings.getTheme();
+        if (theme == Settings.THEME_SYSTEM && Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+            theme = context.getSystemService(PowerManager.class).isPowerSaveMode() ? Settings.THEME_DARK
+                                                                                   : Settings.THEME_LIGHT;
         }
-        if (theme == Settings.THEME_DARK || forceDarkMode()) {
-            configuration.uiMode |= Configuration.UI_MODE_NIGHT_YES;
-            configuration.uiMode &= ~Configuration.UI_MODE_NIGHT_NO;
+        if (theme != Settings.THEME_SYSTEM) {
+            configuration.uiMode =
+                theme == Settings.THEME_DARK ? Configuration.UI_MODE_NIGHT_YES : Configuration.UI_MODE_NIGHT_NO;
         }
-        // Set dark mode on when in battery saver mode
-        if (theme == Settings.THEME_SYSTEM && Build.VERSION.SDK_INT < Build.VERSION_CODES.Q && !forceDarkMode()) {
-            if (((PowerManager)context.getSystemService(Context.POWER_SERVICE)).isPowerSaveMode()) {
-                configuration.uiMode |= Configuration.UI_MODE_NIGHT_YES;
-                configuration.uiMode &= ~Configuration.UI_MODE_NIGHT_NO;
-            } else {
-                configuration.uiMode |= Configuration.UI_MODE_NIGHT_NO;
-                configuration.uiMode &= ~Configuration.UI_MODE_NIGHT_YES;
-            }
-        }
-
-        super.attachBaseContext(context.createConfigurationContext(configuration));
+        applyOverrideConfiguration(configuration);
     }
 
     // MARK: Back button

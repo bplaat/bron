@@ -25,47 +25,31 @@ public abstract class BaseActivity extends ComponentActivity {
     protected @SuppressWarnings({"null", "NullAway.Init"}) Settings settings;
 
     @Override
-    public void attachBaseContext(@SuppressWarnings("null") Context context) {
-        settings = new Settings(context);
-        var language = settings.getLanguage();
-        var theme = settings.getTheme();
-
-        // Update configuration when different from system defaults
-        var needsLanguageOverride =
-            language != Settings.LANGUAGE_SYSTEM && Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU;
-        var needsThemeOverride = theme != Settings.THEME_SYSTEM;
-        var needsBatterySaverOverride = theme == Settings.THEME_SYSTEM && Build.VERSION.SDK_INT < Build.VERSION_CODES.Q;
-        if (needsLanguageOverride || needsThemeOverride || needsBatterySaverOverride) {
-            var configuration = new Configuration(context.getResources().getConfiguration());
-            if (needsLanguageOverride) {
-                if (language == Settings.LANGUAGE_ENGLISH)
-                    configuration.setLocale(Locale.forLanguageTag("en"));
-                if (language == Settings.LANGUAGE_DUTCH)
-                    configuration.setLocale(Locale.forLanguageTag("nl"));
-            }
-            if (needsThemeOverride) {
-                if (theme == Settings.THEME_LIGHT) {
-                    configuration.uiMode |= Configuration.UI_MODE_NIGHT_NO;
-                    configuration.uiMode &= ~Configuration.UI_MODE_NIGHT_YES;
-                }
-                if (theme == Settings.THEME_DARK) {
-                    configuration.uiMode |= Configuration.UI_MODE_NIGHT_YES;
-                    configuration.uiMode &= ~Configuration.UI_MODE_NIGHT_NO;
-                }
-            }
-            if (needsBatterySaverOverride) {
-                if (((PowerManager)context.getSystemService(Context.POWER_SERVICE)).isPowerSaveMode()) {
-                    configuration.uiMode |= Configuration.UI_MODE_NIGHT_YES;
-                    configuration.uiMode &= ~Configuration.UI_MODE_NIGHT_NO;
-                } else {
-                    configuration.uiMode |= Configuration.UI_MODE_NIGHT_NO;
-                    configuration.uiMode &= ~Configuration.UI_MODE_NIGHT_YES;
-                }
-            }
-            super.attachBaseContext(context.createConfigurationContext(configuration));
-            return;
-        }
+    protected void attachBaseContext(@SuppressWarnings("null") Context context) {
         super.attachBaseContext(context);
+        settings = new Settings(context);
+
+        // Only set the values that differ from the system configuration
+        var configuration = new Configuration();
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+            var language = settings.getLanguage();
+            if (language == Settings.LANGUAGE_ENGLISH)
+                configuration.setLocale(Locale.ENGLISH);
+            if (language == Settings.LANGUAGE_DUTCH)
+                configuration.setLocale(Locale.forLanguageTag("nl"));
+        }
+
+        // Android 9 and lower have no system dark mode, follow the battery saver instead
+        var theme = settings.getTheme();
+        if (theme == Settings.THEME_SYSTEM && Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+            theme = context.getSystemService(PowerManager.class).isPowerSaveMode() ? Settings.THEME_DARK
+                                                                                   : Settings.THEME_LIGHT;
+        }
+        if (theme != Settings.THEME_SYSTEM) {
+            configuration.uiMode =
+                theme == Settings.THEME_DARK ? Configuration.UI_MODE_NIGHT_YES : Configuration.UI_MODE_NIGHT_NO;
+        }
+        applyOverrideConfiguration(configuration);
     }
 
     // MARK: Window insets
