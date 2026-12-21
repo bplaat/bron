@@ -1,15 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
     style="@style/Fill">
-    <LinearLayout style="@style/ActionBar">
+    <nl.plaatsoft.android.material.AppBarLayout
+        style="@style/Widget.Material3.AppBarLayout">
         <TextView android:id="@+id/main_title_label"
-            style="@style/ActionBarTitle" />
+            style="@style/Widget.Material3.Toolbar.Title" />
 
         <ImageButton android:id="@+id/main_options_button"
             android:src="@drawable/ic_dots_vertical"
             android:contentDescription="@string/app_bar_options_button"
-            style="@style/ActionBarIconButton" />
-    </LinearLayout>
+            style="@style/Widget.Material3.Button.IconButton" />
+    </nl.plaatsoft.android.material.AppBarLayout>
 
     <!-- Main content -->
     <androidx.swiperefreshlayout.widget.SwipeRefreshLayout android:id="@+id/main_swipe_refresh"
@@ -34,52 +36,9 @@
         </ViewFlipper>
     </androidx.swiperefreshlayout.widget.SwipeRefreshLayout>
 
-    <!-- Bottom Bar -->
-    <LinearLayout android:id="@+id/main_bottom_bar"
-        style="@style/BottomBar">
-        <LinearLayout android:id="@+id/main_latest_button"
-            style="@style/BottomBarItem">
-            <ImageView android:src="@drawable/ic_clock_outline"
-                style="@style/BottomBarItemIcon" />
-
-            <TextView android:text="@string/main_latest_button"
-                style="@style/BottomBarItemLabel" />
-        </LinearLayout>
-
-        <LinearLayout android:id="@+id/main_economy_button"
-            style="@style/BottomBarItem">
-            <ImageView android:src="@drawable/ic_coin_outline"
-                style="@style/BottomBarItemIcon" />
-
-            <TextView android:text="@string/main_economy_button"
-                style="@style/BottomBarItemLabel" />
-        </LinearLayout>
-
-        <LinearLayout android:id="@+id/main_politics_button"
-            style="@style/BottomBarItem">
-            <ImageView android:src="@drawable/ic_bank"
-                style="@style/BottomBarItemIcon" />
-
-            <TextView android:text="@string/main_politics_button"
-                style="@style/BottomBarItemLabel" />
-        </LinearLayout>
-
-        <LinearLayout android:id="@+id/main_tech_button"
-            style="@style/BottomBarItem">
-            <ImageView android:src="@drawable/ic_chip"
-                style="@style/BottomBarItemIcon" />
-
-            <TextView android:text="@string/main_tech_button"
-                style="@style/BottomBarItemLabel" />
-        </LinearLayout>
-
-        <LinearLayout android:id="@+id/main_sports_button"
-            style="@style/BottomBarItem">
-            <ImageView android:src="@drawable/ic_basketball"
-                style="@style/BottomBarItemIcon" />
-
-            <TextView android:text="@string/main_sports_button"
-                style="@style/BottomBarItemLabel" />
-        </LinearLayout>
-    </LinearLayout>
+    <!-- Bottom navigation -->
+    <nl.plaatsoft.android.material.BottomNavigationView
+        android:id="@+id/main_bottom_navigation"
+        app:menu="@menu/main_navigation"
+        style="@style/Widget.Material3.BottomNavigationView" />
 </LinearLayout>

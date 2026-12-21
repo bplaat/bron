@@ -26,6 +26,7 @@ import android.widget.TextView;
 import androidx.core.content.IntentCompat;
 
 import nl.plaatsoft.android.fetch.FetchImageTask;
+import nl.plaatsoft.android.material.EdgeToEdgeUtils;
 import nl.plaatsoft.nos.android.HtmlParser;
 import nl.plaatsoft.nos.android.R;
 import nl.plaatsoft.nos.android.models.Article;
@@ -42,7 +43,7 @@ public class ArticleActivity extends BaseActivity {
         var scroll = (ScrollView)findViewById(R.id.article_scroll);
         if (savedInstanceState == null)
             scroll.post(() -> scroll.scrollTo(0, 0));
-        useWindowInsets(scroll);
+        EdgeToEdgeUtils.applyWindowInsets(getWindow(), scroll);
 
         var article = Objects.requireNonNull(IntentCompat.getSerializableExtra(getIntent(), "article", Article.class));
 

@@ -26,7 +26,6 @@ import android.view.MenuItem;
 import android.widget.Button;
 import android.widget.ImageButton;
 import android.widget.ImageView;
-import android.widget.LinearLayout;
 import android.widget.PopupMenu;
 import android.widget.TextView;
 import android.widget.ViewFlipper;
@@ -39,6 +38,8 @@ import androidx.swiperefreshlayout.widget.SwipeRefreshLayout;
 
 import nl.plaatsoft.android.alerts.UpdateAlert;
 import nl.plaatsoft.android.fetch.FetchDataTask;
+import nl.plaatsoft.android.material.BottomNavigationView;
+import nl.plaatsoft.android.material.EdgeToEdgeUtils;
 import nl.plaatsoft.nos.android.R;
 import nl.plaatsoft.nos.android.RssParser;
 import nl.plaatsoft.nos.android.models.Article;
@@ -58,7 +59,7 @@ public class MainActivity extends BaseActivity implements PopupMenu.OnMenuItemCl
         }
     };
 
-    private static record Tab(String url, String title, RecyclerView articlesList, LinearLayout button) {}
+    private static record Tab(String url, String title, RecyclerView articlesList, int itemId) {}
 
     private final Handler handler = new Handler(Looper.getMainLooper());
     private int oldLanguage = -1;
@@ -67,6 +68,7 @@ public class MainActivity extends BaseActivity implements PopupMenu.OnMenuItemCl
     private TextView titleLabel;
     private SwipeRefreshLayout swipeRefresh;
     private ViewFlipper viewFlipper;
+    private BottomNavigationView bottomNavigation;
     private ArrayList<Tab> tabs;
 
     @Override
@@ -74,7 +76,8 @@ public class MainActivity extends BaseActivity implements PopupMenu.OnMenuItemCl
         super.onCreate(savedInstanceState);
         getOnBackPressedDispatcher().addCallback(this, backCallback);
         setContentView(R.layout.activity_main);
-        useWindowInsets(findViewById(R.id.main_bottom_bar));
+        bottomNavigation = findViewById(R.id.main_bottom_navigation);
+        EdgeToEdgeUtils.applyWindowInsets(getWindow(), bottomNavigation);
 
         // App bar
         titleLabel = findViewById(R.id.main_title_label);
@@ -98,27 +101,31 @@ public class MainActivity extends BaseActivity implements PopupMenu.OnMenuItemCl
         // Init tabs
         tabs = new ArrayList<>();
         tabs.add(new Tab("https://feeds.nos.nl/nosnieuwsalgemeen", getString(R.string.main_latest_title),
-            findViewById(R.id.main_latest_articles_list), findViewById(R.id.main_latest_button)));
+            findViewById(R.id.main_latest_articles_list), R.id.main_latest_button));
         tabs.add(new Tab("https://feeds.nos.nl/nosnieuwseconomie", getString(R.string.main_economy_title),
-            findViewById(R.id.main_economy_articles_list), findViewById(R.id.main_economy_button)));
+            findViewById(R.id.main_economy_articles_list), R.id.main_economy_button));
         tabs.add(new Tab("https://feeds.nos.nl/nosnieuwspolitiek", getString(R.string.main_politics_title),
-            findViewById(R.id.main_politics_articles_list), findViewById(R.id.main_politics_button)));
+            findViewById(R.id.main_politics_articles_list), R.id.main_politics_button));
         tabs.add(new Tab("https://feeds.nos.nl/nosnieuwstech", getString(R.string.main_tech_title),
-            findViewById(R.id.main_tech_articles_list), findViewById(R.id.main_tech_button)));
+            findViewById(R.id.main_tech_articles_list), R.id.main_tech_button));
         tabs.add(new Tab("https://feeds.nos.nl/nossportalgemeen", getString(R.string.main_sports_title),
-            findViewById(R.id.main_sports_articles_list), findViewById(R.id.main_sports_button)));
+            findViewById(R.id.main_sports_articles_list), R.id.main_sports_button));
 
-        for (var i = 0; i < tabs.size(); i++) {
-            var tab = tabs.get(i);
+        for (var tab : tabs) {
             var display = getResources().getDisplayMetrics();
             var columns = Math.min(Math.max(1, display.widthPixels / (int)(240 * display.density)), 4);
             tab.articlesList.setLayoutManager(new GridLayoutManager(this, columns));
             tab.articlesList.setAdapter(new ArticlesAdapter(columns == 1,
                 article -> startActivity(new Intent(this, ArticleActivity.class).putExtra("article", article))));
-            tab.button.setTag(i);
-            tab.button.setOnClickListener(view -> openTab((int)view.getTag(), true));
             fetchNewsData(tab, true);
         }
+
+        bottomNavigation.setOnItemSelectedListener(item -> {
+            for (var i = 0; i < tabs.size(); i++) {
+                if (tabs.get(i).itemId == item.getItemId())
+                    openTab(i, true);
+            }
+        });
 
         openTab(0, false);
 
@@ -176,8 +183,7 @@ public class MainActivity extends BaseActivity implements PopupMenu.OnMenuItemCl
         if (!withAnimation)
             viewFlipper.setInAnimation(inAnim);
 
-        for (var i = 0; i < tabs.size(); i++)
-            tabs.get(i).button.setSelected(i == index);
+        bottomNavigation.setSelectedItemId(tab.itemId);
 
         backCallback.setEnabled(index != 0);
     }

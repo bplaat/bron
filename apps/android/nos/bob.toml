@@ -8,6 +8,7 @@ activity = { maven = "androidx.activity:activity:1.13.1" }
 alerts = { path = "../../../lib/android/alerts" }
 fetch = { path = "../../../lib/android/fetch" }
 jspecify = { maven = "org.jspecify:jspecify:1.0.0" }
+material = { path = "../../../lib/android/material" }
 recyclerview = { maven = "androidx.recyclerview:recyclerview:1.4.0" }
 swiperefreshlayout = { maven = "androidx.swiperefreshlayout:swiperefreshlayout:1.2.0" }
 

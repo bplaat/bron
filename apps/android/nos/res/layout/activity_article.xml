@@ -1,19 +1,20 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     style="@style/Fill">
-    <LinearLayout style="@style/ActionBar">
+    <nl.plaatsoft.android.material.AppBarLayout
+        style="@style/Widget.Material3.AppBarLayout">
         <ImageButton android:id="@+id/article_back_button"
             android:src="@drawable/ic_arrow_left"
             android:contentDescription="@string/app_bar_back_button"
-            style="@style/ActionBarIconButton" />
+            style="@style/Widget.Material3.Button.IconButton" />
 
         <View style="@style/Flex" />
 
         <ImageButton android:id="@+id/activity_share_button"
             android:src="@drawable/ic_share_variant"
             android:contentDescription="@string/article_share_button"
-            style="@style/ActionBarIconButton" />
-    </LinearLayout>
+            style="@style/Widget.Material3.Button.IconButton" />
+    </nl.plaatsoft.android.material.AppBarLayout>
 
     <ScrollView android:id="@+id/article_scroll"
         style="@style/Flex">

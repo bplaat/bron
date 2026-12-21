@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<menu xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:id="@+id/main_latest_button"
+        android:icon="@drawable/ic_clock_outline"
+        android:title="@string/main_latest_button" />
+    <item android:id="@+id/main_economy_button"
+        android:icon="@drawable/ic_coin_outline"
+        android:title="@string/main_economy_button" />
+    <item android:id="@+id/main_politics_button"
+        android:icon="@drawable/ic_bank"
+        android:title="@string/main_politics_button" />
+    <item android:id="@+id/main_tech_button"
+        android:icon="@drawable/ic_chip"
+        android:title="@string/main_tech_button" />
+    <item android:id="@+id/main_sports_button"
+        android:icon="@drawable/ic_basketball"
+        android:title="@string/main_sports_button" />
+</menu>

@@ -12,6 +12,7 @@ import android.os.Bundle;
 import android.view.ViewGroup;
 
 import nl.plaatsoft.android.fetch.FetchImageTask;
+import nl.plaatsoft.android.material.EdgeToEdgeUtils;
 import nl.plaatsoft.nos.android.R;
 
 import org.jspecify.annotations.Nullable;
@@ -26,7 +27,7 @@ public class ImageActivity extends BaseActivity {
     public void onCreate(@Nullable Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_image);
-        useWindowInsets(new @Nullable ViewGroup[] {null});
+        EdgeToEdgeUtils.applyWindowInsets(getWindow(), new @Nullable ViewGroup[] {null});
 
         findViewById(R.id.image_back_button).setOnClickListener(view -> { finish(); });
 
