@@ -1,0 +1,36 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Bastiaan van der Plaat <bastiaan.v.d.plaat@gmail.com>
+Date: Mon, 21 Dec 2026 17:12:54 +0100
+Subject: [PATCH] Check the connect state when macOS repeats a connect with
+ EADDRINUSE
+
+---
+ Source/Core/Core/IOS/Network/Socket.cpp | 15 +++++++++++++++
+ 1 file changed, 15 insertions(+)
+
+diff --git a/Source/Core/Core/IOS/Network/Socket.cpp b/Source/Core/Core/IOS/Network/Socket.cpp
+index 98e2cb2..911a0d5 100644
+--- a/Source/Core/Core/IOS/Network/Socket.cpp
++++ b/Source/Core/Core/IOS/Network/Socket.cpp
+@@ -306,6 +306,21 @@ void WiiSocket::Update(bool read, bool write, bool except)
+ 
+         const int ret = connect(fd, (sockaddr*)&local_name, sizeof(local_name));
+         ReturnValue = m_socket_manager.GetNetErrorCode(ret, "SO_CONNECT", false);
++        // macOS fails a repeated connect with EADDRINUSE instead of EALREADY or EISCONN
++        if (ReturnValue == -SO_EADDRINUSE && connecting_state == ConnectingState::Connecting)
++        {
++          switch (GetConnectingState())
++          {
++          case ConnectingState::Connecting:
++            ReturnValue = -SO_EALREADY;
++            break;
++          case ConnectingState::Connected:
++            ReturnValue = -SO_EISCONN;
++            break;
++          default:
++            break;
++          }
++        }
+         UpdateConnectingState(ReturnValue);
+ 
+         INFO_LOG_FMT(IOS_NET, "IOCTL_SO_CONNECT ({:08x}, {}:{}) = {}", wii_fd,
