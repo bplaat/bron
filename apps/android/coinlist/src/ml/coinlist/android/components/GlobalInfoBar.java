@@ -10,7 +10,6 @@ import static nl.plaatsoft.android.react.Unit.*;
 
 import android.view.Gravity;
 
-import nl.plaatsoft.android.compat.ContextCompat;
 import nl.plaatsoft.android.react.*;
 
 import org.jspecify.annotations.Nullable;
@@ -52,9 +51,9 @@ public class GlobalInfoBar {
                 new Text("").modifier(loadingRow().margin(dp(0)));
             } else {
                 var changeColor = data.marketCapChange() > 0
-                    ? ContextCompat.getColor(context, R.color.positive_color)
-                    : (data.marketCapChange() < 0 ? ContextCompat.getColor(context, R.color.negative_color)
-                                                  : ContextCompat.getColor(context, R.color.secondary_text_color));
+                    ? context.getColor(R.color.positive_color)
+                    : (data.marketCapChange() < 0 ? context.getColor(R.color.negative_color)
+                                                  : context.getColor(R.color.secondary_text_color));
 
                 new Row(() -> {
                     new Text(context.getString(

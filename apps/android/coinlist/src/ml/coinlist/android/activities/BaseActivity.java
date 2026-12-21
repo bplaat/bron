@@ -13,13 +13,10 @@ import android.content.Context;
 import android.content.res.Configuration;
 import android.os.Build;
 import android.os.PowerManager;
-import android.view.ViewGroup;
-
-import nl.plaatsoft.android.compat.CompatActivity;
 
 import ml.coinlist.android.Settings;
 
-public abstract class BaseActivity extends CompatActivity {
+public abstract class BaseActivity extends Activity {
     protected @SuppressWarnings("null") Settings settings;
 
     @Override

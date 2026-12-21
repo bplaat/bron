@@ -14,7 +14,6 @@ import android.util.Log;
 import android.view.Gravity;
 import android.widget.ImageView;
 
-import nl.plaatsoft.android.compat.ContextCompat;
 import nl.plaatsoft.android.react.*;
 
 import org.json.JSONException;
@@ -65,7 +64,7 @@ public class CoinItem {
             new Image(coin.imageUrl())
                 .scaleType(ImageView.ScaleType.CENTER_CROP)
                 .transparent()
-                .loadingColor(ContextCompat.getColor(context, R.color.loading_background_color))
+                .loadingColor(context.getColor(R.color.loading_background_color))
                 .modifier(coinIcon());
 
             new Column(() -> {
@@ -83,9 +82,9 @@ public class CoinItem {
                                 .textColor(R.color.secondary_text_color)
                                 .margin(dp(0), dp(4), dp(0), dp(0)));
                     var changeColor = coin.priceChange() > 0
-                        ? ContextCompat.getColor(context, R.color.positive_color)
-                        : (coin.priceChange() < 0 ? ContextCompat.getColor(context, R.color.negative_color)
-                                                  : ContextCompat.getColor(context, R.color.secondary_text_color));
+                        ? context.getColor(R.color.positive_color)
+                        : (coin.priceChange() < 0 ? context.getColor(R.color.negative_color)
+                                                  : context.getColor(R.color.secondary_text_color));
                     new Text(Formatters.changePercent(coin.priceChange()))
                         .modifier(Modifier.of()
                                 .fontSize(sp(12))
