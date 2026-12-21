@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
     style="@style/Fill">
     <LinearLayout style="@style/ActionBar">
         <ImageButton android:id="@+id/search_back_button"
@@ -36,7 +37,8 @@
         </ScrollView>
 
         <!-- Results Page -->
-        <ListView android:id="@+id/search_results_page"
+        <androidx.recyclerview.widget.RecyclerView android:id="@+id/search_results_page"
+            app:layoutManager="LinearLayoutManager"
             android:visibility="gone"
             style="@style/Fill" />
 

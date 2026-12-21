@@ -21,8 +21,6 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
-import nl.plaatsoft.android.compat.ContextCompat;
-import nl.plaatsoft.android.compat.TypefaceSpanCompat;
 import nl.plaatsoft.bible.R;
 import nl.plaatsoft.bible.models.SongWithText;
 
@@ -69,7 +67,7 @@ public class SongView extends ScrollView {
         var spannable = new SpannableStringBuilder();
 
         var titleSpannable = new SpannableString(song.number() + ". " + song.title() + "\n");
-        titleSpannable.setSpan(new TypefaceSpanCompat(Typeface.create(typeface, Typeface.BOLD)), 0,
+        titleSpannable.setSpan(new CustomTypefaceSpan(Typeface.create(typeface, Typeface.BOLD)), 0,
             titleSpannable.length(), Spannable.SPAN_EXCLUSIVE_EXCLUSIVE);
         spannable.append(titleSpannable);
 
@@ -89,8 +87,7 @@ public class SongView extends ScrollView {
         spannable.append(linebreakSpannable);
 
         var copyrightSpannable = new SpannableString(song.copyright());
-        copyrightSpannable.setSpan(
-            new ForegroundColorSpan(ContextCompat.getColor(getContext(), R.color.secondary_text_color)), 0,
+        copyrightSpannable.setSpan(new ForegroundColorSpan(getContext().getColor(R.color.secondary_text_color)), 0,
             copyrightSpannable.length(), Spannable.SPAN_EXCLUSIVE_EXCLUSIVE);
         copyrightSpannable.setSpan(
             new RelativeSizeSpan(0.85f), 0, copyrightSpannable.length(), Spannable.SPAN_EXCLUSIVE_EXCLUSIVE);

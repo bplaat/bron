@@ -24,9 +24,12 @@ import android.widget.LinearLayout;
 import android.widget.PopupMenu;
 import android.widget.ScrollView;
 import android.widget.TextView;
+import androidx.activity.result.ActivityResult;
+import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.contract.ActivityResultContracts;
+import androidx.core.content.IntentCompat;
 
 import nl.plaatsoft.android.alerts.UpdateAlert;
-import nl.plaatsoft.android.compat.IntentCompat;
 import nl.plaatsoft.bible.R;
 import nl.plaatsoft.bible.Settings;
 import nl.plaatsoft.bible.models.Bible;
@@ -50,8 +53,10 @@ import nl.plaatsoft.bible.views.SongsDialogBuilder;
 import org.jspecify.annotations.Nullable;
 
 public class MainActivity extends BaseActivity implements PopupMenu.OnMenuItemClickListener {
-    private static final int SEARCH_REQUEST_CODE = 0;
-    private static final int SETTINGS_REQUEST_CODE = 1;
+    private final ActivityResultLauncher<Intent> searchLauncher =
+        registerForActivityResult(new ActivityResultContracts.StartActivityForResult(), this::onSearchClosed);
+    private final ActivityResultLauncher<Intent> settingsLauncher =
+        registerForActivityResult(new ActivityResultContracts.StartActivityForResult(), result -> onSettingsClosed());
 
     // Views
     private @SuppressWarnings("null") DrawerLayout drawer;
@@ -140,7 +145,7 @@ public class MainActivity extends BaseActivity implements PopupMenu.OnMenuItemCl
 
         // Search button
         findViewById(R.id.main_search_button).setOnClickListener(view -> {
-            startActivityForResult(new Intent(this, SearchActivity.class), SEARCH_REQUEST_CODE);
+            searchLauncher.launch(new Intent(this, SearchActivity.class));
         });
 
         // Options menu button
@@ -338,41 +343,36 @@ public class MainActivity extends BaseActivity implements PopupMenu.OnMenuItemCl
             oldFont = settings.getFont();
             oldLanguage = settings.getLanguage();
             oldTheme = settings.getTheme();
-            startActivityForResult(new Intent(this, SettingsActivity.class), SETTINGS_REQUEST_CODE);
+            settingsLauncher.launch(new Intent(this, SettingsActivity.class));
             return true;
         }
         return false;
     }
 
-    @Override
-    public void onActivityResult(int requestCode, int resultCode, @SuppressWarnings("null") Intent data) {
-        // When search activity is closed check open selected book / chapter verse
-        if (requestCode == SEARCH_REQUEST_CODE) {
-            if (resultCode == RESULT_OK) {
-                if (openType == Settings.OPEN_TYPE_BIBLE) {
-                    var book = IntentCompat.getSerializableExtra(data, SearchActivity.BOOK, Book.class);
-                    var chapter = IntentCompat.getSerializableExtra(data, SearchActivity.CHAPTER, Chapter.class);
-                    openChapter(book, chapter, 0, data.getIntExtra(SearchActivity.HIGHLIGHT_VERSE, -1));
-                }
-                if (openType == Settings.OPEN_TYPE_SONG_BUNDLE)
-                    openSong(IntentCompat.getSerializableExtra(data, SearchActivity.SONG, Song.class));
+    private void onSearchClosed(ActivityResult result) {
+        var data = result.getData();
+        if (result.getResultCode() == RESULT_OK && data != null) {
+            if (openType == Settings.OPEN_TYPE_BIBLE) {
+                var book = IntentCompat.getSerializableExtra(data, SearchActivity.BOOK, Book.class);
+                var chapter = IntentCompat.getSerializableExtra(data, SearchActivity.CHAPTER, Chapter.class);
+                openChapter(book, chapter, 0, data.getIntExtra(SearchActivity.HIGHLIGHT_VERSE, -1));
             }
-            return;
+            if (openType == Settings.OPEN_TYPE_SONG_BUNDLE)
+                openSong(IntentCompat.getSerializableExtra(data, SearchActivity.SONG, Song.class));
         }
+    }
 
-        // When settings activity is closed check for restarts
-        if (requestCode == SETTINGS_REQUEST_CODE) {
-            if (oldFont != settings.getFont()) {
-                chapterPage.setTypeface(settings.getFontTypeface());
-                songPage.setTypeface(settings.getFontTypeface());
-                openFromSettings();
-            }
-            var languageChanged =
-                Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU && oldLanguage != settings.getLanguage();
-            var themeChanged = oldTheme != settings.getTheme();
-            if (languageChanged || themeChanged)
-                handler.post(() -> recreate());
+    private void onSettingsClosed() {
+        if (oldFont != settings.getFont()) {
+            chapterPage.setTypeface(settings.getFontTypeface());
+            songPage.setTypeface(settings.getFontTypeface());
+            openFromSettings();
         }
+        var languageChanged =
+            Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU && oldLanguage != settings.getLanguage();
+        var themeChanged = oldTheme != settings.getTheme();
+        if (languageChanged || themeChanged)
+            handler.post(() -> recreate());
     }
 
     @Override

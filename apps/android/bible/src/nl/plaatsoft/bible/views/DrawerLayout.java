@@ -14,7 +14,6 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.view.animation.DecelerateInterpolator;
 
-import nl.plaatsoft.android.compat.ContextCompat;
 import nl.plaatsoft.bible.R;
 
 import org.jspecify.annotations.Nullable;
@@ -74,8 +73,8 @@ public class DrawerLayout extends ViewGroup implements View.OnClickListener {
         setVisibility(View.VISIBLE);
         post(() -> {
             var animationDuration = (long)getResources().getInteger(R.integer.animation_duration);
-            var colorAnimation = ValueAnimator.ofArgb(
-                Color.TRANSPARENT, ContextCompat.getColor(getContext(), R.color.drawer_overlay_background_color));
+            var colorAnimation =
+                ValueAnimator.ofArgb(Color.TRANSPARENT, getContext().getColor(R.color.drawer_overlay_background_color));
             colorAnimation.setDuration(animationDuration);
             colorAnimation.setInterpolator(new DecelerateInterpolator());
             colorAnimation.addUpdateListener(animator -> setBackgroundColor((int)animator.getAnimatedValue()));
@@ -93,8 +92,8 @@ public class DrawerLayout extends ViewGroup implements View.OnClickListener {
     public void close() {
         isOpen = false;
         var animationDuration = (long)getResources().getInteger(R.integer.animation_duration);
-        var colorAnimation = ValueAnimator.ofArgb(
-            ContextCompat.getColor(getContext(), R.color.drawer_overlay_background_color), Color.TRANSPARENT);
+        var colorAnimation =
+            ValueAnimator.ofArgb(getContext().getColor(R.color.drawer_overlay_background_color), Color.TRANSPARENT);
         colorAnimation.setDuration(animationDuration);
         colorAnimation.setInterpolator(new DecelerateInterpolator());
         colorAnimation.addUpdateListener(animator -> setBackgroundColor((int)animator.getAnimatedValue()));

@@ -6,9 +6,9 @@
 
 package nl.plaatsoft.bible.views;
 
-import java.util.Objects;
+import java.util.List;
+import java.util.function.Consumer;
 
-import android.content.Context;
 import android.graphics.Typeface;
 import android.text.Spannable;
 import android.text.SpannableString;
@@ -18,69 +18,76 @@ import android.text.style.RelativeSizeSpan;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
-import android.widget.ArrayAdapter;
 import android.widget.TextView;
+import androidx.recyclerview.widget.RecyclerView;
 
-import nl.plaatsoft.android.compat.ContextCompat;
 import nl.plaatsoft.bible.R;
 import nl.plaatsoft.bible.models.SearchVerse;
 
-import org.jspecify.annotations.Nullable;
+public class SearchVerseAdapter extends RecyclerView.Adapter<SearchVerseAdapter.ViewHolder> {
+    static class ViewHolder extends RecyclerView.ViewHolder {
+        private final TextView contents;
+        private final TextView bookChapter;
 
-public class SearchVerseAdapter extends ArrayAdapter<SearchVerse> {
-    private static record ViewHolder(TextView contents, TextView bookChapter) {}
+        ViewHolder(View view) {
+            super(view);
+            contents = view.findViewById(R.id.search_verse_contents);
+            bookChapter = view.findViewById(R.id.search_verse_book_chapter);
+        }
+    }
 
+    private final Typeface verseTypeface;
+    private final Consumer<SearchVerse> onVerseClick;
     private String searchQuery = "";
-    private Typeface verseTypeface = Typeface.create(Typeface.SERIF, Typeface.NORMAL);
+    private List<SearchVerse> searchVerses = List.of();
 
-    public SearchVerseAdapter(Context context) {
-        super(context, 0);
+    public SearchVerseAdapter(Typeface verseTypeface, Consumer<SearchVerse> onVerseClick) {
+        this.verseTypeface = verseTypeface;
+        this.onVerseClick = onVerseClick;
     }
 
-    public void setSearchQuery(String searchQuery) {
+    public void setSearchVerses(String searchQuery, List<SearchVerse> searchVerses) {
         this.searchQuery = searchQuery;
-    }
-
-    public void setVerseTypeface(Typeface versTypeface) {
-        this.verseTypeface = versTypeface;
+        this.searchVerses = searchVerses;
+        notifyDataSetChanged();
     }
 
     @Override
-    public View getView(int position, @Nullable View convertView, @Nullable ViewGroup parent) {
-        ViewHolder viewHolder;
-        if (convertView == null) {
-            convertView = Objects.requireNonNull(
-                LayoutInflater.from(getContext()).inflate(R.layout.item_search_verse, parent, false));
-            viewHolder = new ViewHolder(convertView.findViewById(R.id.search_verse_contents),
-                convertView.findViewById(R.id.search_verse_book_chapter));
-            convertView.setTag(viewHolder);
-        } else {
-            viewHolder = (ViewHolder)convertView.getTag();
-        }
+    public int getItemCount() {
+        return searchVerses.size();
+    }
 
-        var searchVerse = getItem(position);
+    @Override
+    public ViewHolder onCreateViewHolder(ViewGroup parent, int viewType) {
+        return new ViewHolder(
+            LayoutInflater.from(parent.getContext()).inflate(R.layout.item_search_verse, parent, false));
+    }
+
+    @Override
+    public void onBindViewHolder(ViewHolder holder, int position) {
+        var searchVerse = searchVerses.get(position);
+        var context = holder.itemView.getContext();
 
         var verseContents = searchVerse.verse().isSubtitle()
             ? searchVerse.verse().text()
             : searchVerse.verse().number() + " " + searchVerse.verse().text();
         var span = new SpannableString(verseContents);
         if (!searchVerse.verse().isSubtitle()) {
-            span.setSpan(new ForegroundColorSpan(ContextCompat.getColor(getContext(), R.color.secondary_text_color)), 0,
+            span.setSpan(new ForegroundColorSpan(context.getColor(R.color.secondary_text_color)), 0,
                 searchVerse.verse().number().length(), Spannable.SPAN_EXCLUSIVE_EXCLUSIVE);
             span.setSpan(new RelativeSizeSpan(0.75f), 0, searchVerse.verse().number().length(),
                 Spannable.SPAN_EXCLUSIVE_EXCLUSIVE);
         }
         var highlightStart = verseContents.toLowerCase().indexOf(searchQuery.toLowerCase());
-        span.setSpan(new BackgroundColorSpan(ContextCompat.getColor(getContext(), R.color.highlight_text_color)),
-            highlightStart, highlightStart + searchQuery.length(), Spannable.SPAN_EXCLUSIVE_EXCLUSIVE);
+        span.setSpan(new BackgroundColorSpan(context.getColor(R.color.highlight_text_color)), highlightStart,
+            highlightStart + searchQuery.length(), Spannable.SPAN_EXCLUSIVE_EXCLUSIVE);
 
-        viewHolder.contents.setTypeface(
+        holder.contents.setTypeface(
             searchVerse.verse().isSubtitle() ? Typeface.create(verseTypeface, Typeface.BOLD) : verseTypeface);
-        viewHolder.contents.setLineSpacing(0, searchVerse.verse().isSubtitle() ? 1.0f : 1.2f);
-        viewHolder.contents.setText(span);
+        holder.contents.setLineSpacing(0, searchVerse.verse().isSubtitle() ? 1.0f : 1.2f);
+        holder.contents.setText(span);
 
-        viewHolder.bookChapter.setText(searchVerse.book().name() + " " + searchVerse.chapter().number());
-
-        return convertView;
+        holder.bookChapter.setText(searchVerse.book().name() + " " + searchVerse.chapter().number());
+        holder.itemView.setOnClickListener(view -> onVerseClick.accept(searchVerse));
     }
 }

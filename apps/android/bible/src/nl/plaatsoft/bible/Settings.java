@@ -13,8 +13,6 @@ import android.graphics.Typeface;
 import android.os.Build;
 import android.os.LocaleList;
 
-import nl.plaatsoft.android.compat.ContextCompat;
-
 public class Settings {
     private final Context context;
     private final SharedPreferences prefs;
@@ -139,8 +137,9 @@ public class Settings {
 
     // Open bible
     private String getBibleDefault() {
-        var languages = ContextCompat.getLanguages(context);
-        for (var language : languages) {
+        var locales = context.getResources().getConfiguration().getLocales();
+        for (var i = 0; i < locales.size(); i++) {
+            var language = locales.get(i).getLanguage();
             if (language.equals("nl"))
                 return "bibles/nbv21.bible";
             if (language.equals("de"))

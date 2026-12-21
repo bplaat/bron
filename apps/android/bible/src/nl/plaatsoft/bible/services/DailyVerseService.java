@@ -21,7 +21,6 @@ import android.app.job.JobService;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
-import android.os.Build;
 import android.util.Log;
 
 import nl.plaatsoft.bible.R;
@@ -75,7 +74,6 @@ public class DailyVerseService extends JobService {
         return false;
     }
 
-    @SuppressWarnings("deprecation")
     private void showDailyVerseNotification() {
         var settings = new Settings(this);
         var biblePath = settings.getOpenBible();
@@ -120,29 +118,17 @@ public class DailyVerseService extends JobService {
                 this, 0, intent, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
 
             var notificationManager = (NotificationManager)getSystemService(NOTIFICATION_SERVICE);
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                notificationManager.createNotificationChannel(new NotificationChannel(NOTIFICATION_CHANNEL_ID,
-                    getString(R.string.notification_channel_name), NotificationManager.IMPORTANCE_DEFAULT));
-                notificationManager.notify(NOTIFICATION_ID,
-                    new Notification.Builder(this, NOTIFICATION_CHANNEL_ID)
-                        .setSmallIcon(R.drawable.ic_book_cross)
-                        .setContentTitle(title)
-                        .setContentText(text)
-                        .setStyle(new Notification.BigTextStyle().bigText(text))
-                        .setContentIntent(pendingIntent)
-                        .setAutoCancel(true)
-                        .build());
-            } else {
-                notificationManager.notify(NOTIFICATION_ID,
-                    new Notification.Builder(this)
-                        .setSmallIcon(R.drawable.ic_book_cross)
-                        .setContentTitle(title)
-                        .setContentText(text)
-                        .setStyle(new Notification.BigTextStyle().bigText(text))
-                        .setContentIntent(pendingIntent)
-                        .setAutoCancel(true)
-                        .build());
-            }
+            notificationManager.createNotificationChannel(new NotificationChannel(NOTIFICATION_CHANNEL_ID,
+                getString(R.string.notification_channel_name), NotificationManager.IMPORTANCE_DEFAULT));
+            notificationManager.notify(NOTIFICATION_ID,
+                new Notification.Builder(this, NOTIFICATION_CHANNEL_ID)
+                    .setSmallIcon(R.drawable.ic_book_cross)
+                    .setContentTitle(title)
+                    .setContentText(text)
+                    .setStyle(new Notification.BigTextStyle().bigText(text))
+                    .setContentIntent(pendingIntent)
+                    .setAutoCancel(true)
+                    .build());
         } catch (Exception exception) {
             Log.e(getPackageName(), "Can't show daily verse notification", exception);
         }

@@ -6,16 +6,16 @@
 
 package nl.plaatsoft.bible.activities;
 
-import java.util.Objects;
-
 import android.app.Activity;
+import android.content.Intent;
 import android.os.Bundle;
 import android.text.Editable;
 import android.text.TextWatcher;
 import android.view.View;
 import android.widget.EditText;
-import android.widget.ListView;
 import android.widget.ScrollView;
+import androidx.recyclerview.widget.DividerItemDecoration;
+import androidx.recyclerview.widget.RecyclerView;
 
 import nl.plaatsoft.bible.R;
 import nl.plaatsoft.bible.Settings;
@@ -34,7 +34,7 @@ public class SearchActivity extends BaseActivity implements TextWatcher {
 
     // Views
     private @SuppressWarnings("null") ScrollView startPage;
-    private @SuppressWarnings("null") ListView resultsPage;
+    private @SuppressWarnings("null") RecyclerView resultsPage;
     private @SuppressWarnings("null") ScrollView emptyPage;
     private @SuppressWarnings("null") EditText searchInput;
 
@@ -65,32 +65,26 @@ public class SearchActivity extends BaseActivity implements TextWatcher {
         searchInput.addTextChangedListener(this);
 
         // Results list
+        resultsPage.addItemDecoration(new DividerItemDecoration(this, DividerItemDecoration.VERTICAL));
         var openType = settings.getOpenType();
         if (openType == Settings.OPEN_TYPE_BIBLE) {
-            searchVerseAdapter = new SearchVerseAdapter(this);
-            searchVerseAdapter.setVerseTypeface(settings.getFontTypeface());
+            searchVerseAdapter = new SearchVerseAdapter(settings.getFontTypeface(),
+                searchVerse
+                -> finishWithResult(getIntent()
+                        .putExtra(BOOK, searchVerse.book())
+                        .putExtra(CHAPTER, searchVerse.chapter())
+                        .putExtra(HIGHLIGHT_VERSE, searchVerse.verse().id())));
             resultsPage.setAdapter(searchVerseAdapter);
-            resultsPage.setOnItemClickListener((adapterView, view, position, id) -> {
-                var searchVerse = Objects.requireNonNull(searchVerseAdapter).getItem(position);
-                var intent = getIntent();
-                intent.putExtra(BOOK, searchVerse.book());
-                intent.putExtra(CHAPTER, searchVerse.chapter());
-                intent.putExtra(HIGHLIGHT_VERSE, searchVerse.verse().id());
-                setResult(Activity.RESULT_OK, intent);
-                finish();
-            });
         }
         if (openType == Settings.OPEN_TYPE_SONG_BUNDLE) {
-            songAdapter = new SongAdapter(this);
+            songAdapter = new SongAdapter(song -> finishWithResult(getIntent().putExtra(SONG, song)));
             resultsPage.setAdapter(songAdapter);
-            resultsPage.setOnItemClickListener((adapterView, view, position, id) -> {
-                var song = Objects.requireNonNull(songAdapter).getItem(position);
-                var intent = getIntent();
-                intent.putExtra(SONG, song);
-                setResult(Activity.RESULT_OK, intent);
-                finish();
-            });
         }
+    }
+
+    private void finishWithResult(Intent intent) {
+        setResult(Activity.RESULT_OK, intent);
+        finish();
     }
 
     @Override
@@ -104,10 +98,7 @@ public class SearchActivity extends BaseActivity implements TextWatcher {
         if (searchVerseAdapter != null) {
             var verses = bibleService.searchVerses(this, settings.getOpenBible(), searchQuery, 25);
             if (verses.size() > 0) {
-                var searchVerseAdapter = Objects.requireNonNull(this.searchVerseAdapter);
-                searchVerseAdapter.setSearchQuery(searchQuery);
-                searchVerseAdapter.clear();
-                searchVerseAdapter.addAll(verses);
+                searchVerseAdapter.setSearchVerses(searchQuery, verses);
                 openPage(resultsPage);
             } else {
                 openPage(emptyPage);
@@ -117,10 +108,7 @@ public class SearchActivity extends BaseActivity implements TextWatcher {
         if (songAdapter != null) {
             var songs = songBundleService.searchSongs(this, settings.getOpenSongBundle(), searchQuery, 25);
             if (songs.size() > 0) {
-                var songAdapter = Objects.requireNonNull(this.songAdapter);
-                songAdapter.setSearchQuery(searchQuery);
-                songAdapter.clear();
-                songAdapter.addAll(songs);
+                songAdapter.setSongs(searchQuery, songs);
                 openPage(resultsPage);
             } else {
                 openPage(emptyPage);

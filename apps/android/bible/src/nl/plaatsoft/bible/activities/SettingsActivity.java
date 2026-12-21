@@ -21,6 +21,8 @@ import android.widget.LinearLayout;
 import android.widget.Switch;
 import android.widget.TextView;
 import android.widget.Toast;
+import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.contract.ActivityResultContracts;
 
 import nl.plaatsoft.bible.R;
 import nl.plaatsoft.bible.Settings;
@@ -31,6 +33,12 @@ import org.jspecify.annotations.Nullable;
 public class SettingsActivity extends BaseActivity {
     public static final String STORE_PAGE_URL = "https://github.com/bplaat/bron/tree/master/apps/android/bible";
     private static final String ABOUT_WEBSITE_URL = "https://bplaat.nl/";
+
+    private final ActivityResultLauncher<String> notificationPermissionLauncher =
+        registerForActivityResult(new ActivityResultContracts.RequestPermission(), granted -> {
+            if (granted)
+                ((Switch)findViewById(R.id.settings_daily_notification_switch)).setChecked(true);
+        });
 
     private int font;
     private int versionButtonClickCounter = 0;
@@ -128,7 +136,7 @@ public class SettingsActivity extends BaseActivity {
                 if (checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)
                     != PackageManager.PERMISSION_GRANTED) {
                     buttonView.setChecked(false);
-                    requestPermissions(new String[] {android.Manifest.permission.POST_NOTIFICATIONS}, 0);
+                    notificationPermissionLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS);
                     return;
                 }
             }
@@ -188,13 +196,5 @@ public class SettingsActivity extends BaseActivity {
         findViewById(R.id.settings_footer_button).setOnClickListener(view -> {
             startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(ABOUT_WEBSITE_URL)));
         });
-    }
-
-    @Override
-    public void onRequestPermissionsResult(
-        int requestCode, @SuppressWarnings("null") String[] permissions, @SuppressWarnings("null") int[] grantResults) {
-        if (grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
-            ((Switch)findViewById(R.id.settings_daily_notification_switch)).setChecked(true);
-        }
     }
 }

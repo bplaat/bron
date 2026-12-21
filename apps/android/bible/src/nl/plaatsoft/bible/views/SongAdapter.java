@@ -6,59 +6,65 @@
 
 package nl.plaatsoft.bible.views;
 
-import java.util.Objects;
+import java.util.List;
+import java.util.function.Consumer;
 
-import android.content.Context;
 import android.text.Spannable;
 import android.text.SpannableString;
 import android.text.style.BackgroundColorSpan;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
-import android.widget.ArrayAdapter;
 import android.widget.TextView;
+import androidx.recyclerview.widget.RecyclerView;
 
-import nl.plaatsoft.android.compat.ContextCompat;
 import nl.plaatsoft.bible.R;
 import nl.plaatsoft.bible.models.Song;
 
-import org.jspecify.annotations.Nullable;
+public class SongAdapter extends RecyclerView.Adapter<SongAdapter.ViewHolder> {
+    static class ViewHolder extends RecyclerView.ViewHolder {
+        private final TextView name;
 
-public class SongAdapter extends ArrayAdapter<Song> {
-    private static record ViewHolder(TextView name) {}
-
-    private String searchQuery = "";
-
-    public SongAdapter(Context context) {
-        super(context, 0);
+        ViewHolder(View view) {
+            super(view);
+            name = view.findViewById(R.id.song_name);
+        }
     }
 
-    public void setSearchQuery(String searchQuery) {
+    private final Consumer<Song> onSongClick;
+    private String searchQuery = "";
+    private List<Song> songs = List.of();
+
+    public SongAdapter(Consumer<Song> onSongClick) {
+        this.onSongClick = onSongClick;
+    }
+
+    public void setSongs(String searchQuery, List<Song> songs) {
         this.searchQuery = searchQuery;
+        this.songs = songs;
+        notifyDataSetChanged();
     }
 
     @Override
-    public View getView(int position, @Nullable View convertView, @Nullable ViewGroup parent) {
-        ViewHolder viewHolder;
-        if (convertView == null) {
-            convertView =
-                Objects.requireNonNull(LayoutInflater.from(getContext()).inflate(R.layout.item_song, parent, false));
-            viewHolder = new ViewHolder(convertView.findViewById(R.id.song_name));
-            convertView.setTag(viewHolder);
-        } else {
-            viewHolder = (ViewHolder)convertView.getTag();
-        }
+    public int getItemCount() {
+        return songs.size();
+    }
 
-        var song = getItem(position);
+    @Override
+    public ViewHolder onCreateViewHolder(ViewGroup parent, int viewType) {
+        return new ViewHolder(LayoutInflater.from(parent.getContext()).inflate(R.layout.item_song, parent, false));
+    }
 
+    @Override
+    public void onBindViewHolder(ViewHolder holder, int position) {
+        var song = songs.get(position);
         var songName = song.number() + ". " + song.title();
         var span = new SpannableString(songName);
         var highlightStart = songName.toLowerCase().indexOf(searchQuery.toLowerCase());
         if (highlightStart != -1)
-            span.setSpan(new BackgroundColorSpan(ContextCompat.getColor(getContext(), R.color.highlight_text_color)),
+            span.setSpan(new BackgroundColorSpan(holder.itemView.getContext().getColor(R.color.highlight_text_color)),
                 highlightStart, highlightStart + searchQuery.length(), Spannable.SPAN_EXCLUSIVE_EXCLUSIVE);
-        viewHolder.name.setText(span);
-
-        return convertView;
+        holder.name.setText(span);
+        holder.itemView.setOnClickListener(view -> onSongClick.accept(song));
     }
 }

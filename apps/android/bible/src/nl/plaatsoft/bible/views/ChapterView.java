@@ -23,8 +23,6 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
-import nl.plaatsoft.android.compat.ContextCompat;
-import nl.plaatsoft.android.compat.TypefaceSpanCompat;
 import nl.plaatsoft.bible.R;
 import nl.plaatsoft.bible.models.ChapterWithVerses;
 
@@ -77,7 +75,7 @@ public class ChapterView extends ScrollView {
             // Add subtitle
             if (verse.isSubtitle()) {
                 var subtitleSpannable = new SpannableString(verse.text() + "\n");
-                subtitleSpannable.setSpan(new TypefaceSpanCompat(Typeface.create(typeface, Typeface.BOLD)), 0,
+                subtitleSpannable.setSpan(new CustomTypefaceSpan(Typeface.create(typeface, Typeface.BOLD)), 0,
                     subtitleSpannable.length(), Spannable.SPAN_EXCLUSIVE_EXCLUSIVE);
                 spannable.append(subtitleSpannable);
 
@@ -94,15 +92,13 @@ public class ChapterView extends ScrollView {
                 spannable.append(" ");
 
             var verseSpannable = new SpannableString(verse.number() + " " + verse.text());
-            verseSpannable.setSpan(
-                new ForegroundColorSpan(ContextCompat.getColor(getContext(), R.color.secondary_text_color)), 0,
+            verseSpannable.setSpan(new ForegroundColorSpan(getContext().getColor(R.color.secondary_text_color)), 0,
                 verse.number().length(), Spannable.SPAN_EXCLUSIVE_EXCLUSIVE);
             verseSpannable.setSpan(
                 new RelativeSizeSpan(0.75f), 0, verse.number().length(), Spannable.SPAN_EXCLUSIVE_EXCLUSIVE);
             if (verse.id() == highlightVerseId) {
                 scrollToOffset[0] = spannable.length();
-                verseSpannable.setSpan(
-                    new BackgroundColorSpan(ContextCompat.getColor(getContext(), R.color.highlight_text_color)), 0,
+                verseSpannable.setSpan(new BackgroundColorSpan(getContext().getColor(R.color.highlight_text_color)), 0,
                     verseSpannable.length(), Spannable.SPAN_EXCLUSIVE_EXCLUSIVE);
             }
             spannable.append(verseSpannable);
