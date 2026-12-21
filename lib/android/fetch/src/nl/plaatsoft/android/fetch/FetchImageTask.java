@@ -63,6 +63,7 @@ public class FetchImageTask {
     private @Nullable String url;
     private boolean isTransparent = false;
     private boolean isFadedIn = false;
+    private int width = 0;
     private int loadingColor = Color.TRANSPARENT;
     private int animationDuration = 200;
     private boolean isLoadedFomCache = true;
@@ -98,6 +99,13 @@ public class FetchImageTask {
 
     public FetchImageTask fadeIn() {
         this.isFadedIn = true;
+        return this;
+    }
+
+    // Decodes a large image smaller to save memory, but never narrower than this width in pixels. A width that isn't
+    // positive, like MATCH_PARENT, keeps the full size.
+    public FetchImageTask width(int width) {
+        this.width = width;
         return this;
     }
 
@@ -195,7 +203,8 @@ public class FetchImageTask {
             imageView.setImageAlpha(255);
         }
 
-        var cached = isLoadedFomCache ? bitmapCache.get(url) : null;
+        var cacheKey = width > 0 ? url + "#" + width : url;
+        var cached = isLoadedFomCache ? bitmapCache.get(cacheKey) : null;
         if (cached != null) {
             onLoad(cached, startTime);
             return this;
@@ -212,7 +221,7 @@ public class FetchImageTask {
             try {
                 var image = fetchImage(new URI(Objects.requireNonNull(url)));
                 if (isSavedToCache)
-                    bitmapCache.put(url, image);
+                    bitmapCache.put(cacheKey, image);
                 handler.post(() -> {
                     if (!isCancelled)
                         onLoad(image, startTime);
@@ -264,6 +273,12 @@ public class FetchImageTask {
     private @Nullable Bitmap decode(Function<BitmapFactory.Options, @Nullable Bitmap> decoder) {
         var options = new BitmapFactory.Options();
         options.inPreferredConfig = isTransparent ? Bitmap.Config.ARGB_8888 : Bitmap.Config.RGB_565;
+        if (width > 0) {
+            options.inJustDecodeBounds = true;
+            var unused = decoder.apply(options);
+            options.inJustDecodeBounds = false;
+            options.inSampleSize = Math.max(options.outWidth / width, 1);
+        }
         return decoder.apply(options);
     }
 
