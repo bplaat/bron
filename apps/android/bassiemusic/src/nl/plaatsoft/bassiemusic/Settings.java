@@ -113,11 +113,11 @@ public class Settings {
     }
 
     // Playing music position
-    public int getPlayingMusicPosition() {
+    public long getPlayingMusicPosition() {
         return prefs.getInt("playing_music_position", 0);
     }
 
-    public void setPlayingMusicPosition(int playingMusicPosition) {
-        prefs.edit().putInt("playing_music_position", playingMusicPosition).apply();
+    public void setPlayingMusicPosition(long playingMusicPosition) {
+        prefs.edit().putInt("playing_music_position", (int)playingMusicPosition).apply();
     }
 }

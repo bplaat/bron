@@ -15,6 +15,10 @@
         name="main_empty_description_label">BassieMusic kan geen muziekbestanden op uw apparaat vinden, misschien moet u wat muziek van uw computer naar uw apparaat overbrengen</string>
     <string name="main_empty_hero_button">Herlaad muziek</string>
 
+    <!-- Playback service -->
+    <string name="playback_seek_back_button">10 seconden terugspoelen</string>
+    <string name="playback_seek_forward_button">10 seconden vooruitspoelen</string>
+
     <!-- Search activity -->
     <string name="search_input_hint">Zoeken</string>
 

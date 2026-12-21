@@ -17,6 +17,10 @@
         name="main_empty_description_label">BassieMusic can\'t find any music files on your device, maybe you need to transfer some music from your computer to your device</string>
     <string name="main_empty_hero_button">Refresh music</string>
 
+    <!-- Playback service -->
+    <string name="playback_seek_back_button">Rewind 10 seconds</string>
+    <string name="playback_seek_forward_button">Fast forward 10 seconds</string>
+
     <!-- Search activity -->
     <string name="search_input_hint">Search</string>
 

@@ -15,6 +15,8 @@ import android.content.Context;
 import android.net.Uri;
 import android.os.Build;
 import android.provider.MediaStore;
+import androidx.media3.common.MediaItem;
+import androidx.media3.common.MediaMetadata;
 
 public class Music {
     private final long id;
@@ -68,6 +70,23 @@ public class Music {
 
     public Uri getContentUri() {
         return contentUri;
+    }
+
+    public MediaItem toMediaItem() {
+        return new MediaItem.Builder()
+            .setMediaId(Long.toString(id))
+            .setUri(contentUri)
+            .setMediaMetadata(new MediaMetadata.Builder()
+                    .setMediaType(MediaMetadata.MEDIA_TYPE_MUSIC)
+                    .setIsPlayable(true)
+                    .setIsBrowsable(false)
+                    .setTitle(title)
+                    .setArtist(String.join(", ", artists))
+                    .setAlbumTitle(album)
+                    .setArtworkUri(coverUri)
+                    .setDurationMs(duration)
+                    .build())
+            .build();
     }
 
     public static String formatDuration(long ms) {
