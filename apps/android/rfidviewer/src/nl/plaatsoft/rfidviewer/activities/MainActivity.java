@@ -7,6 +7,7 @@
 package nl.plaatsoft.rfidviewer.activities;
 
 import java.util.Arrays;
+import java.util.Objects;
 
 import android.app.PendingIntent;
 import android.content.Intent;
@@ -145,7 +146,7 @@ public class MainActivity extends BaseActivity implements PopupMenu.OnMenuItemCl
 
         // Handle new incoming RFID tag messages
         if (NfcAdapter.ACTION_TECH_DISCOVERED.equals(intent.getAction())) {
-            var tag = IntentCompat.getParcelableExtra(intent, NfcAdapter.EXTRA_TAG, Tag.class);
+            var tag = Objects.requireNonNull(IntentCompat.getParcelableExtra(intent, NfcAdapter.EXTRA_TAG, Tag.class));
 
             // Create an output string add uid line
             var sb = new StringBuilder();

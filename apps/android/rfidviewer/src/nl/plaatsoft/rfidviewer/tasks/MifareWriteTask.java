@@ -36,7 +36,8 @@ public class MifareWriteTask {
         }
     }
 
-    private static record PendingWrite(int blockIndex, byte[] data){};
+    @SuppressWarnings("ArrayRecordComponent")
+    private static record PendingWrite(int blockIndex, byte[] data) {}
 
     private static final Handler handler = new Handler(Looper.getMainLooper());
     private static final Executor executor = Executors.newFixedThreadPool(1);
