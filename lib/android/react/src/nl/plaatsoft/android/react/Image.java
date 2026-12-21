@@ -26,6 +26,8 @@ public class Image {
     public Image(int drawableRes) {
         var c = BuildContext.current();
         ref = c.slot(ImageView.class, () -> new ImageView(c.getContext()));
+        // A pending fetch of a previous url would replace the drawable
+        FetchImageTask.cancel(ref);
         ref.setTag(TAG_URL, null);
         var last = (Integer)ref.getTag(TAG_DRAWABLE_RES);
         if (last == null || last != drawableRes) {
