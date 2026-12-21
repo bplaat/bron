@@ -157,7 +157,7 @@
 
     <!-- Article item -->
     <style name="ArticleItem">
-        <item name="android:background">?android:attr/selectableItemBackground</item>
+        <item name="android:background">@drawable/list_item_background</item>
         <item name="android:layout_width">match_parent</item>
         <item name="android:layout_height">wrap_content</item>
         <item name="android:orientation">horizontal</item>
@@ -204,7 +204,8 @@
     <!-- Featured article item -->
     <style name="FeaturedArticleItem" parent="ArticleItem">
         <item name="android:orientation">vertical</item>
-        <item name="android:paddingTop">4dp</item>
+        <item name="android:background">@drawable/featured_article_item_background</item>
+        <item name="android:paddingTop">8dp</item>
     </style>
 
     <style name="FeaturedArticleItemImage">

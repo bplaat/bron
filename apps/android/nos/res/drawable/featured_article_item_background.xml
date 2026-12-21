@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ripple xmlns:android="http://schemas.android.com/apk/res/android"
+    android:color="?android:attr/colorControlHighlight">
+    <item android:id="@android:id/mask"
+        android:left="8dp" android:right="8dp">
+        <shape>
+            <solid android:color="#fff" />
+            <corners android:radius="36dp" />
+        </shape>
+    </item>
+</ripple>
