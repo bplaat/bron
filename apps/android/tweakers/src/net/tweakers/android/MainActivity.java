@@ -21,13 +21,23 @@ import android.webkit.WebResourceResponse;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.LinearLayout;
+import androidx.activity.ComponentActivity;
+import androidx.activity.OnBackPressedCallback;
+import androidx.core.view.ViewCompat;
+import androidx.core.view.WindowInsetsCompat;
 
 import nl.plaatsoft.android.alerts.UpdateAlert;
-import nl.plaatsoft.android.compat.CompatActivity;
 
 import org.jspecify.annotations.Nullable;
 
-public class MainActivity extends CompatActivity {
+public class MainActivity extends ComponentActivity {
+    private final OnBackPressedCallback backCallback = new OnBackPressedCallback(false) {
+        @Override
+        public void handleOnBackPressed() {
+            if (webviewPage.canGoBack())
+                webviewPage.goBack();
+        }
+    };
     private @SuppressWarnings("null") WebView webviewPage;
     private @SuppressWarnings("null") LinearLayout disconnectedPage;
 
@@ -36,7 +46,17 @@ public class MainActivity extends CompatActivity {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_main);
         webviewPage = findViewById(R.id.main_webview_page);
-        useWindowInsets(webviewPage);
+        getOnBackPressedDispatcher().addCallback(this, backCallback);
+
+        // Keep the content out of the system bars, the webview scrolls under the navigation bar
+        ViewCompat.setOnApplyWindowInsetsListener(getWindow().getDecorView(), (view, windowInsets) -> {
+            var insets = windowInsets.getInsets(WindowInsetsCompat.Type.systemBars()
+                | WindowInsetsCompat.Type.displayCutout() | WindowInsetsCompat.Type.ime());
+            view.setPadding(insets.left, insets.top, insets.right, 0);
+            webviewPage.setClipToPadding(false);
+            webviewPage.setPaddingRelative(0, 0, 0, insets.bottom);
+            return windowInsets;
+        });
 
         // Webview page
         webviewPage.setBackgroundColor(Color.TRANSPARENT);
@@ -159,20 +179,8 @@ public class MainActivity extends CompatActivity {
             webviewPage.loadUrl(intent.getDataString());
     }
 
-    @Override
-    protected boolean shouldBackOverride() {
-        if (disconnectedPage.getVisibility() == View.VISIBLE)
-            return false;
-        if (Uri.parse(webviewPage.getUrl()).getPath().equals("/"))
-            return false;
-        if (webviewPage.canGoBack())
-            return true;
-        return false;
-    }
-
-    @Override
-    protected void onBack() {
-        if (webviewPage.canGoBack())
-            webviewPage.goBack();
+    private void updateBackListener() {
+        backCallback.setEnabled(disconnectedPage.getVisibility() != View.VISIBLE
+            && !Uri.parse(webviewPage.getUrl()).getPath().equals("/") && webviewPage.canGoBack());
     }
 }
