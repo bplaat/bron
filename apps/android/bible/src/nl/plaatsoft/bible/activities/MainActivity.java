@@ -9,6 +9,7 @@ package nl.plaatsoft.bible.activities;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.stream.Collectors;
 
 import android.app.AlertDialog;
 import android.content.Intent;
@@ -51,9 +52,8 @@ import nl.plaatsoft.bible.services.DailyVerseService;
 import nl.plaatsoft.bible.services.SongBundleService;
 import nl.plaatsoft.bible.views.BooksDialogBuilder;
 import nl.plaatsoft.bible.views.ChapterPagesAdapter;
-import nl.plaatsoft.bible.views.ChaptersDialogBuilder;
+import nl.plaatsoft.bible.views.IndexDialogBuilder;
 import nl.plaatsoft.bible.views.SongPagesAdapter;
-import nl.plaatsoft.bible.views.SongsDialogBuilder;
 
 import org.jspecify.annotations.Nullable;
 
@@ -149,17 +149,27 @@ public class MainActivity extends BaseActivity implements PopupMenu.OnMenuItemCl
             if (openType == Settings.OPEN_TYPE_BIBLE) {
                 if (openChapter == null)
                     return;
-                dialog = new ChaptersDialogBuilder(this, Objects.requireNonNull(openBook).chapters(),
-                    Objects.requireNonNull(openChapter).number(), chapter -> {
+                var book = Objects.requireNonNull(openBook);
+                var chapters = book.chapters();
+                var activePosition = -1;
+                for (var i = 0; i < chapters.size(); i++) {
+                    if (chapters.get(i).number() == Objects.requireNonNull(openChapter).number())
+                        activePosition = i;
+                }
+                dialog = new IndexDialogBuilder(this, R.string.main_chapter_alert_title_label,
+                    chapters.stream().map(chapter -> String.valueOf(chapter.number())).collect(Collectors.toList()),
+                    activePosition, position -> {
                         Objects.requireNonNull(dialog).dismiss();
-                        openChapter(Objects.requireNonNull(openBook).key(), chapter.number());
+                        openChapter(book.key(), chapters.get(position).number());
                     }).show();
             }
             if (openType == Settings.OPEN_TYPE_SONG_BUNDLE) {
-                dialog = new SongsDialogBuilder(this, Objects.requireNonNull(openSongBundle).songs(),
-                    Objects.requireNonNull(openSong).number(), song -> {
+                var songs = Objects.requireNonNull(openSongBundle).songs();
+                dialog = new IndexDialogBuilder(this, R.string.main_song_alert_title_label,
+                    songs.stream().map(Song::number).collect(Collectors.toList()),
+                    songPagesAdapter.indexOf(Objects.requireNonNull(openSong).number()), position -> {
                         Objects.requireNonNull(dialog).dismiss();
-                        openSong(song.number(), 0);
+                        openSong(songs.get(position).number(), 0);
                     }).show();
             }
         });

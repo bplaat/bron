@@ -51,8 +51,13 @@ public class BooksDialogBuilder extends AlertDialog.Builder {
                 bookButton.setOnClickListener(view -> onResultListener.onResult(book));
                 booksFlowLayout.addView(bookButton);
 
-                if (book.key().equals(currentBookKey))
-                    root.post(() -> root.scrollTo(0, bookButton.getTop()));
+                // Center the active book, its top is relative to the row of its testament
+                if (book.key().equals(currentBookKey)) {
+                    root.post(()
+                                  -> root.scrollTo(0,
+                                      list.getTop() + booksFlowLayout.getTop() + bookButton.getTop()
+                                          - (root.getHeight() - bookButton.getHeight()) / 2));
+                }
             }
         }
     }

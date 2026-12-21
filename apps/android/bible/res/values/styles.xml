@@ -331,13 +331,19 @@
 
     <!-- Index Dialog -->
     <style name="IndexDialog">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
         <item name="android:paddingTop">16dp</item>
-        <item name="android:paddingLeft">8dp</item>
-        <item name="android:paddingRight">8dp</item>
+        <item name="android:paddingLeft">16dp</item>
+        <item name="android:paddingRight">16dp</item>
         <item name="android:paddingBottom">16dp</item>
+        <item name="android:scrollbarStyle">outsideOverlay</item>
+        <item name="android:scrollbars">vertical</item>
     </style>
 
     <style name="IndexDialogButton">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">@dimen/index_dialog_item_height</item>
         <item name="android:textSize">18sp</item>
         <item name="android:gravity">center</item>
         <item name="android:background">@drawable/button_text_background</item>
