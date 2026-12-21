@@ -34,6 +34,7 @@ import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.recyclerview.widget.GridLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
+import androidx.swiperefreshlayout.widget.SwipeRefreshLayout;
 
 import nl.plaatsoft.android.alerts.UpdateAlert;
 import nl.plaatsoft.android.fetch.FetchDataTask;
@@ -57,6 +58,7 @@ public class MainActivity extends BaseActivity implements PopupMenu.OnMenuItemCl
     private int oldTheme = -1;
 
     private TextView titleLabel;
+    private SwipeRefreshLayout swipeRefresh;
     private ViewFlipper viewFlipper;
     private ArrayList<Tab> tabs;
 
@@ -70,12 +72,13 @@ public class MainActivity extends BaseActivity implements PopupMenu.OnMenuItemCl
         titleLabel = findViewById(R.id.main_title_label);
         viewFlipper = findViewById(R.id.main_view_flipper);
 
-        findViewById(R.id.main_refresh_button).setOnClickListener(view -> {
-            for (var tab : tabs) {
-                var articlesAdapter = (ArticlesAdapter)Objects.requireNonNull(tab.articlesList.getAdapter());
-                fetchNewsData(tab.url, false, articlesAdapter);
-            }
-        });
+        // Pull to refresh
+        swipeRefresh = findViewById(R.id.main_swipe_refresh);
+        swipeRefresh.setColorSchemeResources(R.color.accent_color);
+        swipeRefresh.setProgressBackgroundColorSchemeResource(R.color.surface_color);
+        swipeRefresh.setOnChildScrollUpCallback(
+            (parent, child) -> tabs.get(viewFlipper.getDisplayedChild()).articlesList.canScrollVertically(-1));
+        swipeRefresh.setOnRefreshListener(() -> fetchNewsData(tabs.get(viewFlipper.getDisplayedChild()), false));
 
         findViewById(R.id.main_options_button).setOnClickListener(view -> {
             var optionsMenu = new PopupMenu(this, view, Gravity.TOP | Gravity.RIGHT);
@@ -99,15 +102,14 @@ public class MainActivity extends BaseActivity implements PopupMenu.OnMenuItemCl
 
         for (var i = 0; i < tabs.size(); i++) {
             var tab = tabs.get(i);
-            var articlesAdapter = new ArticlesAdapter(
-                article -> startActivity(new Intent(this, ArticleActivity.class).putExtra("article", article)));
             var display = getResources().getDisplayMetrics();
             var columns = Math.min(Math.max(1, display.widthPixels / (int)(240 * display.density)), 4);
             tab.articlesList.setLayoutManager(new GridLayoutManager(this, columns));
-            tab.articlesList.setAdapter(articlesAdapter);
+            tab.articlesList.setAdapter(new ArticlesAdapter(
+                article -> startActivity(new Intent(this, ArticleActivity.class).putExtra("article", article))));
             tab.button.setTag(i);
             tab.button.setOnClickListener(view -> openTab((int)view.getTag(), true));
-            fetchNewsData(tab.url, true, articlesAdapter);
+            fetchNewsData(tab, true);
         }
 
         openTab(0, false);
@@ -184,18 +186,26 @@ public class MainActivity extends BaseActivity implements PopupMenu.OnMenuItemCl
         updateBackListener();
     }
 
-    private void fetchNewsData(String rssUrl, boolean loadFromCache, ArticlesAdapter articlesAdapter) {
+    private void fetchNewsData(Tab tab, boolean loadFromCache) {
         FetchDataTask.with(this)
-            .load(rssUrl)
+            .load(tab.url)
             .loadFromCache(loadFromCache)
             .saveToCache(true)
-            .then(data -> {
-                try {
-                    articlesAdapter.setArticles(RssParser.parse(data));
-                } catch (Exception exception) {
-                    Log.e(getPackageName(), "Can't parse articles", exception);
-                }
-            })
+            .then(
+                data
+                -> {
+                    swipeRefresh.setRefreshing(false);
+                    try {
+                        var articlesAdapter = (ArticlesAdapter)Objects.requireNonNull(tab.articlesList.getAdapter());
+                        articlesAdapter.setArticles(RssParser.parse(data));
+                    } catch (Exception exception) {
+                        Log.e(getPackageName(), "Can't parse articles", exception);
+                    }
+                },
+                exception -> {
+                    swipeRefresh.setRefreshing(false);
+                    Log.e(getPackageName(), "Can't fetch articles", exception);
+                })
             .fetch();
     }
 }

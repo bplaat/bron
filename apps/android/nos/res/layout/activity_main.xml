@@ -5,34 +5,33 @@
         <TextView android:id="@+id/main_title_label"
             style="@style/ActionBarTitle" />
 
-        <ImageButton android:id="@+id/main_refresh_button"
-            android:src="@drawable/ic_refresh"
-            style="@style/ActionBarIconButton" />
-
         <ImageButton android:id="@+id/main_options_button"
             android:src="@drawable/ic_dots_vertical"
             style="@style/ActionBarIconButton" />
     </LinearLayout>
 
     <!-- Main content -->
-    <ViewFlipper android:id="@+id/main_view_flipper"
-        android:inAnimation="@anim/fade_in"
+    <androidx.swiperefreshlayout.widget.SwipeRefreshLayout android:id="@+id/main_swipe_refresh"
         style="@style/Flex">
-        <androidx.recyclerview.widget.RecyclerView android:id="@+id/main_latest_articles_list"
-            style="@style/ArticleList" />
+        <ViewFlipper android:id="@+id/main_view_flipper"
+            android:inAnimation="@anim/fade_in"
+            style="@style/Fill">
+            <androidx.recyclerview.widget.RecyclerView android:id="@+id/main_latest_articles_list"
+                style="@style/ArticleList" />
 
-        <androidx.recyclerview.widget.RecyclerView android:id="@+id/main_economy_articles_list"
-            style="@style/ArticleList" />
+            <androidx.recyclerview.widget.RecyclerView android:id="@+id/main_economy_articles_list"
+                style="@style/ArticleList" />
 
-        <androidx.recyclerview.widget.RecyclerView android:id="@+id/main_politics_articles_list"
-            style="@style/ArticleList" />
+            <androidx.recyclerview.widget.RecyclerView android:id="@+id/main_politics_articles_list"
+                style="@style/ArticleList" />
 
-        <androidx.recyclerview.widget.RecyclerView android:id="@+id/main_tech_articles_list"
-            style="@style/ArticleList" />
+            <androidx.recyclerview.widget.RecyclerView android:id="@+id/main_tech_articles_list"
+                style="@style/ArticleList" />
 
-        <androidx.recyclerview.widget.RecyclerView android:id="@+id/main_sports_articles_list"
-            style="@style/ArticleList" />
-    </ViewFlipper>
+            <androidx.recyclerview.widget.RecyclerView android:id="@+id/main_sports_articles_list"
+                style="@style/ArticleList" />
+        </ViewFlipper>
+    </androidx.swiperefreshlayout.widget.SwipeRefreshLayout>
 
     <!-- Bottom Bar -->
     <LinearLayout android:id="@+id/main_bottom_bar"
