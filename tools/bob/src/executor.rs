@@ -54,78 +54,55 @@ pub(crate) enum TaskAction {
 }
 
 impl Task {
-    // The log entry of what the task does, a different command or removed input runs it again
-    fn definition(&self) -> LogEntry {
-        let mut inputs = self.inputs.clone();
+    /// The log entry with the action and the state of the inputs, which each task has for itself
+    /// because tasks can share inputs. Returns `None` when an input doesn't exist.
+    fn state(&self, log: &Log) -> Option<LogEntry> {
+        let mut inputs = self.inputs.iter().collect::<Vec<_>>();
         inputs.sort();
-        LogEntry {
+        let mut state = format!("{:?}", self.action);
+        for input in inputs {
+            let metadata = fs::metadata(input).ok()?;
+            if metadata.is_dir() {
+                // The last time that a task made the directory
+                let mtime = log.get(input).map_or_else(
+                    || {
+                        metadata
+                            .modified()
+                            .expect("Failed to get modified time")
+                            .duration_since(SystemTime::UNIX_EPOCH)
+                            .expect("Time went backwards")
+                    },
+                    |entry| entry.mtime,
+                );
+                state.push_str(&format!("\n{input} {mtime:?}"));
+            } else {
+                let hash = Sha1::digest(fs::read(input).unwrap_or_else(|_| {
+                    eprintln!("Can't read input file: {input}");
+                    exit(1)
+                }));
+                state.push_str(&format!("\n{input} {hash:?}"));
+            }
+        }
+        Some(LogEntry {
             path: format!("task:{}", self.outputs.join(",")),
             mtime: Duration::ZERO,
-            hash: Some(Sha1::digest(format!("{:?} {inputs:?}", self.action))),
-        }
+            hash: Some(Sha1::digest(state)),
+        })
     }
 
-    fn have_inputs_change(&self, log: &Log) -> bool {
+    fn needs_run(&self, log: &Log) -> bool {
         if let TaskAction::Download(_, destination, _) = &self.action
             && !valid_jar(destination)
         {
             return true;
         }
-
-        let definition = self.definition();
-        if log
-            .get(&definition.path)
-            .is_none_or(|entry| entry.hash != definition.hash)
-        {
-            return true;
-        }
-
-        // Check if inputs have changed
-        for input in &self.inputs {
-            // Get input modified time
-            let metadata = match fs::metadata(input) {
-                Ok(metadata) => metadata,
-                Err(_) => return true,
-            };
-            let mtime = metadata
-                .modified()
-                .expect("Failed to get modified time")
-                .duration_since(SystemTime::UNIX_EPOCH)
-                .expect("Time went backwards");
-
-            // Get input hash
-            let hash = if !metadata.is_dir() {
-                // Calculate input hash
-                let buffer = fs::read(input).unwrap_or_else(|_| {
-                    eprintln!("Can't read input file: {input}");
-                    exit(1)
-                });
-                if !buffer.is_empty() {
-                    Some(Sha1::digest(buffer))
-                } else {
-                    None
-                }
-            } else {
-                None
-            };
-
-            // Check if the input has changed
-            if log
-                .get(input)
-                .is_none_or(|entry| entry.mtime != mtime || entry.hash != hash)
-            {
-                return true;
-            }
-        }
-
-        // Check if outputs are missing
-        for output in &self.outputs {
-            if !Path::new(output).exists() {
-                return true;
-            }
-        }
-
-        false
+        self.outputs
+            .iter()
+            .any(|output| !Path::new(output).exists())
+            || self.state(log).is_none_or(|state| {
+                log.get(&state.path)
+                    .is_none_or(|entry| entry.hash != state.hash)
+            })
     }
 
     fn execute(
@@ -135,49 +112,13 @@ impl Task {
         total_tasks: usize,
         pretty_print: bool,
     ) {
-        // Update log entries of inputs
-        {
-            let mut log: std::sync::MutexGuard<'_, Log> = log.lock().expect("Could not lock mutex");
-            for input in &self.inputs {
-                // Get input modified time
-                let metadata = fs::metadata(input).unwrap_or_else(|_| {
-                    eprintln!("Can't open input file: {input}");
-                    exit(1)
-                });
-                let mtime = metadata
-                    .modified()
-                    .expect("Failed to get modified time")
-                    .duration_since(SystemTime::UNIX_EPOCH)
-                    .expect("Time went backwards");
-
-                // Get input hash
-                let hash = if !metadata.is_dir() {
-                    // Calculate input hash
-                    let buffer = fs::read(input).unwrap_or_else(|_| {
-                        eprintln!("Can't read input file: {input}");
-                        exit(1)
-                    });
-                    if !buffer.is_empty() {
-                        Some(Sha1::digest(buffer))
-                    } else {
-                        None
-                    }
-                } else {
-                    None
-                };
-
-                if log
-                    .get(input)
-                    .is_none_or(|entry| entry.mtime != mtime || entry.hash != hash)
-                {
-                    log.add(LogEntry {
-                        path: input.clone(),
-                        mtime,
-                        hash,
-                    });
-                }
-            }
-        }
+        // Get the state before running, so inputs that change meanwhile run the task again
+        let state = self
+            .state(&log.lock().expect("Could not lock mutex"))
+            .unwrap_or_else(|| {
+                eprintln!("Can't open the input files of: {}", self.outputs.join(" "));
+                exit(1)
+            });
 
         // Create output directories
         for output in &self.outputs {
@@ -212,7 +153,7 @@ impl Task {
         // Update log entries of the task and its output dirs
         {
             let mut log = log.lock().expect("Could not lock mutex");
-            log.add(self.definition());
+            log.add(state);
             for output in &self.outputs {
                 let metadata = fs::metadata(output).unwrap_or_else(|_| {
                     eprintln!("Can't open output file: {output}");
@@ -223,8 +164,7 @@ impl Task {
                         path: output.clone(),
                         mtime: SystemTime::now()
                             .duration_since(SystemTime::UNIX_EPOCH)
-                            .expect("Time went backwards")
-                            - Duration::from_nanos(1),
+                            .expect("Time went backwards"),
                         hash: None,
                     });
                 }
@@ -518,7 +458,7 @@ impl Executor {
                 return true;
             }
 
-            let mut inputs_changed = task.have_inputs_change(log);
+            let mut inputs_changed = task.needs_run(log);
             for input in &task.inputs {
                 for other_task in all_tasks {
                     if other_task.outputs.contains(input) {
@@ -698,6 +638,27 @@ mod tests {
 
         assert_eq!(fs::read(destination).expect("read existing download"), jar);
         assert!(lock_file.exists());
+    }
+
+    #[test]
+    fn runs_every_task_with_a_changed_input_in_separate_builds() {
+        let temp = tempfile::tempdir().expect("create test directory");
+        let path = |name: &str| temp.path().join(name).to_string_lossy().into_owned();
+        let planned_tasks = |output: &str| {
+            let mut executor = ExecutorBuilder::new();
+            executor.add_task_cp(path("input"), path(output));
+            let mut executor = executor.build(&path("bob.log"));
+            let planned_tasks = executor.total_tasks();
+            executor.execute(false, Some(1));
+            planned_tasks
+        };
+
+        fs::write(path("input"), b"old").expect("write input");
+        assert_eq!((planned_tasks("debug"), planned_tasks("release")), (1, 1));
+        assert_eq!((planned_tasks("debug"), planned_tasks("release")), (0, 0));
+        fs::write(path("input"), b"new").expect("write input");
+        assert_eq!((planned_tasks("debug"), planned_tasks("release")), (1, 1));
+        assert_eq!(fs::read(path("release")).expect("read output"), b"new");
     }
 
     #[test]
