@@ -27,9 +27,9 @@ import android.widget.SeekBar;
 import android.widget.TextSwitcher;
 import android.widget.TextView;
 
+import nl.plaatsoft.android.fetch.FetchImageTask;
 import nl.plaatsoft.bassiemusic.R;
 import nl.plaatsoft.bassiemusic.models.Music;
-import nl.plaatsoft.bassiemusic.tasks.FetchCoverTask;
 
 import org.jspecify.annotations.Nullable;
 
@@ -171,10 +171,11 @@ public class MusicPlayer extends LinearLayout {
         var infoDurationLabel = (TextSwitcher)findViewById(R.id.music_player_info_duration_label);
         mediaPlayer.setOnPreparedListener((MediaPlayer mediaPlayer) -> {
             // Update info texts
-            FetchCoverTask.with(getContext())
-                .fromMusic(Objects.requireNonNull(playingMusic))
+            FetchImageTask.with(getContext())
+                .load(Objects.requireNonNull(playingMusic).getCoverUri().toString())
                 .fadeIn()
                 .into(infoCoverImage)
+                .then(image -> {}, exception -> {})
                 .fetch();
 
             var newTitleLabel = Objects.requireNonNull(playingMusic).getTitle();

@@ -18,9 +18,9 @@ import android.widget.ImageView;
 import android.widget.TextView;
 import androidx.recyclerview.widget.RecyclerView;
 
+import nl.plaatsoft.android.fetch.FetchImageTask;
 import nl.plaatsoft.bassiemusic.R;
 import nl.plaatsoft.bassiemusic.models.Music;
-import nl.plaatsoft.bassiemusic.tasks.FetchCoverTask;
 
 public class MusicAdapter extends RecyclerView.Adapter<MusicAdapter.ViewHolder> {
     private static final Object SELECTION_CHANGED = new Object();
@@ -88,7 +88,13 @@ public class MusicAdapter extends RecyclerView.Adapter<MusicAdapter.ViewHolder> 
         var context = holder.itemView.getContext();
 
         holder.position.setText(String.valueOf(musicItem.getPosition()));
-        FetchCoverTask.with(context).fromMusic(musicItem).fadeIn().into(holder.cover).fetch();
+        // Music without album art keeps an empty cover
+        FetchImageTask.with(context)
+            .load(musicItem.getCoverUri().toString())
+            .fadeIn()
+            .into(holder.cover)
+            .then(image -> {}, exception -> {})
+            .fetch();
         holder.title.setText(musicItem.getTitle());
 
         var artists = String.join(", ", musicItem.getArtists());
