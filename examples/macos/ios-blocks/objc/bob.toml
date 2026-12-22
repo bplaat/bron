@@ -1,0 +1,21 @@
+[package]
+name = "blocks"
+id = "nl.bplaat.Blocks"
+version = "0.1.0"
+
+[build]
+cflags = "--embed-dir=src/assets"
+
+[dependencies]
+coregraphics = { framework = "CoreGraphics" }
+imageio = { framework = "ImageIO" }
+metal = { framework = "Metal" }
+quartzcore = { framework = "QuartzCore" }
+uikit = { framework = "UIKit" }
+
+[bundle]
+name = "Blocks"
+copyright = "Copyright © 2024-2026 Bastiaan van der Plaat"
+
+[bundle.ios]
+info_plist = "Info.plist"

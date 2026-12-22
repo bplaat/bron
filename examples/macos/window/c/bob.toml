@@ -1,0 +1,17 @@
+[package]
+name = "bassietest"
+id = "nl.bplaat.BassieTest"
+version = "0.1.0"
+
+[build]
+cflags = "-Wno-cast-function-type-mismatch"
+
+[dependencies]
+cocoa = { framework = "Cocoa" }
+
+[bundle]
+name = "BassieTest"
+copyright = "Copyright © 2022-2026 Bastiaan van der Plaat"
+
+[bundle.macos]
+entitlements = { "com.apple.security.app-sandbox" = true }

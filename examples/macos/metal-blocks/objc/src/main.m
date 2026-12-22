@@ -10,10 +10,6 @@
 
 #include <time.h>
 
-static const unsigned char embeddedMetallib[] = {
-#embed "default.metallib"
-};
-
 // The display may drop to this rate to save power when it needs to.
 static const float MinimumFramesPerSecond = 30.0f;
 
@@ -217,11 +213,9 @@ static id<MTLTexture> load_materials(id<MTLDevice> device, id<MTLCommandQueue> c
     }
 
     NSError* error = nil;
-    dispatch_data_t libraryData =
-        dispatch_data_create(embeddedMetallib, sizeof(embeddedMetallib), dispatch_get_main_queue(), ^{});
-    id<MTLLibrary> library = [device newLibraryWithData:libraryData error:&error];
+    id<MTLLibrary> library = [device newDefaultLibrary];
     if (library == nil) {
-        NSLog(@"Could not load Metal library: %@", error);
+        NSLog(@"Could not load Metal library");
         return nil;
     }
 
@@ -457,7 +451,7 @@ static id<MTLTexture> load_materials(id<MTLDevice> device, id<MTLCommandQueue> c
     // Escape quits as well, through a hidden menu item instead of a window subclass.
     NSMenuItem* escapeItem = [[NSMenuItem alloc] initWithTitle:@"Quit Blocks"
                                                         action:@selector(terminate:)
-                                                 keyEquivalent:@"\e"];
+                                                 keyEquivalent:@"\x1b"];
     escapeItem.keyEquivalentModifierMask = 0;
     escapeItem.hidden = YES;
     escapeItem.allowsKeyEquivalentWhenHidden = YES;

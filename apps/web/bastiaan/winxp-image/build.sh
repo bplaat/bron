@@ -36,7 +36,9 @@ for dir in software/*/; do [ ! -f "$dir/Makefile" ] || make -s -C "$dir"; done
 release=$PWD/$root/target/$target/release
 miniblink=$PWD/${CARGO_BUILD_BUILD_DIR:-$root/target/cargo-build/winxp}/$target/release/miniblink.dll
 redsquare=$PWD/$root/examples/windows/redsquare
-make -C "$redsquare" redsquare-x86.exe
+cargo run --quiet --locked --manifest-path "$root/Cargo.toml" -p bob -- build --release -C "$redsquare" \
+    --target i686-pc-windows-gnu
+redsquare_exe=$redsquare/target/i686-pc-windows-gnu/release/redsquare.exe
 # Usage: installer <software folder> <installer.nsi> <app exe> [makensis defines]
 installer() {
     dir=$1 nsi=$2 app=$3
@@ -49,7 +51,7 @@ installer frogger "$root/games/frogger/meta/windows/installer.nsi" "$release/fro
 installer game2048 "$root/games/game2048/meta/windows/installer.nsi" "$release/game2048.exe" -DMINIBLINK="$miniblink"
 installer imageview "$root/apps/desktop/imageview/meta/windows/installer.nsi" "$release/imageview.exe" \
     -DSHELL_DLL="$release/imageview_windows_shell.dll"
-installer redsquare "$redsquare/installer.nsi" "$redsquare/redsquare-x86.exe"
+installer redsquare "$redsquare/installer.nsi" "$redsquare_exe"
 
 # 1. Unattended Windows install in QEMU
 if [ ! -f out/install.img ]; then
@@ -93,7 +95,7 @@ clone out/disk.img out/site.img
     "$release/reversi.exe=Reversi/reversi.exe" "$release/frogger.exe=Frogger/frogger.exe" \
     "$release/game2048.exe=2048/game2048.exe" "$miniblink=2048/miniblink.dll" \
     "$release/imageview.exe=ImageView/imageview.exe" \
-    "$release/imageview_windows_shell.dll=ImageView/imageview-shell.dll" "$redsquare/redsquare-x86.exe=RedSquare/redsquare.exe"
+    "$release/imageview_windows_shell.dll=ImageView/imageview-shell.dll" "$redsquare_exe=RedSquare/redsquare.exe"
 
 # 5. Streamed disk chunks, only the changed ones, the desktop snapshot and the boot screen for the site
 ./make-state.mjs out/site.img ../web/public/winxp

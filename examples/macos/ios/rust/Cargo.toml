@@ -3,6 +3,11 @@ name = "bassietest"
 version = "0.1.0"
 edition = "2024"
 
+[package.metadata.bob.bundle]
+name = "BassieTest"
+identifier = "nl.bplaat.BassieTest"
+copyright = "Copyright © 2024-2026 Bastiaan van der Plaat"
+
 [lints.rust]
 unsafe_op_in_unsafe_fn = "deny"
 

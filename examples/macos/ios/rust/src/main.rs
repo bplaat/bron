@@ -4,13 +4,13 @@
  * SPDX-License-Identifier: MIT
  */
 
-use std::cell::{OnceCell, RefCell};
+use std::cell::RefCell;
 use std::env;
 use std::ffi::{CString, c_char};
 use std::ptr::null_mut;
 
 use objc2::rc::{Allocated, Retained, autoreleasepool};
-use objc2::runtime::{AnyObject as Object, Bool};
+use objc2::runtime::{AnyClass, AnyObject as Object};
 use objc2::{class, define_class, msg_send};
 use objc2_core_foundation::{CGRect, cfstr};
 
@@ -79,50 +79,50 @@ impl ViewController {
 }
 
 // MARK: AppDelegate
+define_class!(
+    #[unsafe(super(UIResponder))]
+    #[name = "AppDelegate"]
+    struct AppDelegate;
+);
+
+// MARK: SceneDelegate
 #[derive(Default)]
-struct AppDelegateIvars {
-    window: OnceCell<Retained<Object>>,
+struct SceneDelegateIvars {
+    window: RefCell<Option<Retained<Object>>>,
 }
 
 define_class!(
-    #[unsafe(super(NSObject))]
-    #[name = "AppDelegate"]
-    #[ivars = AppDelegateIvars]
-    struct AppDelegate;
+    #[unsafe(super(UIResponder))]
+    #[name = "SceneDelegate"]
+    #[ivars = SceneDelegateIvars]
+    struct SceneDelegate;
 
-    impl AppDelegate {
+    impl SceneDelegate {
         #[unsafe(method_id(init))]
         fn _init(this: Allocated<Self>) -> Option<Retained<Self>> {
-            unsafe { msg_send![super(this.set_ivars(AppDelegateIvars::default())), init] }
+            unsafe { msg_send![super(this.set_ivars(SceneDelegateIvars::default())), init] }
         }
 
-        #[unsafe(method(application:didFinishLaunchingWithOptions:))]
-        fn _application_did_finish_launching(&self, app: &Object, options: *mut Object) -> Bool {
-            self.application_did_finish_launching(app, options)
+        #[unsafe(method(scene:willConnectToSession:options:))]
+        fn _scene_will_connect(&self, scene: &Object, _session: &Object, _options: &Object) {
+            self.scene_will_connect(scene);
         }
     }
 );
 
-impl AppDelegate {
-    fn application_did_finish_launching(&self, _app: &Object, _options: *mut Object) -> Bool {
+impl SceneDelegate {
+    fn scene_will_connect(&self, scene: &Object) {
         unsafe {
-            let main_screen: Retained<Object> = msg_send![class!(UIScreen), mainScreen];
-            let main_screen_bounds: CGRect = msg_send![&main_screen, bounds];
             let window: Allocated<Object> = msg_send![class!(UIWindow), alloc];
-            let window: Retained<Object> = msg_send![window, initWithFrame:main_screen_bounds];
+            let window: Retained<Object> = msg_send![window, initWithWindowScene:scene];
             let _: () =
                 msg_send![&window, setOverrideUserInterfaceStyle:UI_USER_INTERFACE_STYLE_DARK];
             let view_controller: Retained<ViewController> = msg_send![class!(ViewController), new];
             let _: () = msg_send![&window, setRootViewController:&*view_controller];
             let _: () = msg_send![&window, makeKeyAndVisible];
-            if self.ivars().window.set(window).is_err() {
-                eprintln!("Application delegate was already initialized");
-                return Bool::NO;
-            }
-
+            self.ivars().window.replace(Some(window));
             NSLog(cfstr!("Hello iOS!"));
         }
-        Bool::YES
     }
 }
 
@@ -131,6 +131,10 @@ fn main() {
     // Register classes
     let _ = ViewController::class();
     let _ = AppDelegate::class();
+    unsafe {
+        let protocol = objc2::ffi::objc_getProtocol(c"UIWindowSceneDelegate".as_ptr());
+        objc2::ffi::class_addProtocol(SceneDelegate::class().cast::<AnyClass>(), protocol);
+    }
 
     // Start application
     let app_delegate_name = cfstr!("AppDelegate");

@@ -10,10 +10,6 @@
 
 #include <time.h>
 
-static const unsigned char embeddedMetallib[] = {
-#embed "default.metallib"
-};
-
 static const vector_float3 skyColor = {0.18f, 0.33f, 0.62f};
 
 // The corners of a unit cube, four per face in the order world.h numbers them.
@@ -216,11 +212,9 @@ static id<MTLTexture> load_materials(id<MTLDevice> device, id<MTLCommandQueue> c
     }
 
     NSError* error = nil;
-    dispatch_data_t libraryData =
-        dispatch_data_create(embeddedMetallib, sizeof(embeddedMetallib), dispatch_get_main_queue(), ^{});
-    id<MTLLibrary> library = [device newLibraryWithData:libraryData error:&error];
+    id<MTLLibrary> library = [device newDefaultLibrary];
     if (library == nil) {
-        NSLog(@"Could not load Metal library: %@", error);
+        NSLog(@"Could not load Metal library");
         return nil;
     }
 

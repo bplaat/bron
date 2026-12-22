@@ -25,20 +25,28 @@
 @end
 
 // MARK: AppDelegate
-@interface AppDelegate : NSObject <UIApplicationDelegate>
-@property(strong, nonatomic) UIWindow* window;
+@interface AppDelegate : UIResponder <UIApplicationDelegate>
 @end
 
 @implementation AppDelegate
+@end
 
-- (BOOL)application:(UIApplication*)application didFinishLaunchingWithOptions:(NSDictionary*)launchOptions {
-    _window = [[UIWindow alloc] initWithFrame:[UIScreen mainScreen].bounds];
+// MARK: SceneDelegate
+@interface SceneDelegate : UIResponder <UIWindowSceneDelegate>
+@property(strong, nonatomic) UIWindow* window;
+@end
+
+@implementation SceneDelegate
+
+- (void)scene:(UIScene*)scene willConnectToSession:(UISceneSession*)session options:(UISceneConnectionOptions*)options {
+    (void)session;
+    (void)options;
+    _window = [[UIWindow alloc] initWithWindowScene:(UIWindowScene*)scene];
     _window.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
     _window.rootViewController = [ViewController new];
     [_window makeKeyAndVisible];
 
     NSLog(@"Hello iOS!");
-    return YES;
 }
 
 @end

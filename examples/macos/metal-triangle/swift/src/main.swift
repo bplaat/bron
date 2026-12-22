@@ -15,14 +15,13 @@ private final class Renderer: NSObject, CALayerDelegate {
     init?(layer: CAMetalLayer) {
         guard let device = layer.device,
             let commandQueue = device.makeCommandQueue(),
-            let libraryURL = Bundle.main.url(forResource: "default", withExtension: "metallib")
+            let library = device.makeDefaultLibrary()
         else {
             NSLog("Could not initialize Metal")
             return nil
         }
 
         do {
-            let library = try device.makeLibrary(URL: libraryURL)
             let descriptor = MTLRenderPipelineDescriptor()
             descriptor.vertexFunction = library.makeFunction(name: "vertex_main")
             descriptor.fragmentFunction = library.makeFunction(name: "fragment_main")

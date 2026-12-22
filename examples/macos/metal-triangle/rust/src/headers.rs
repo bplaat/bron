@@ -69,13 +69,3 @@ unsafe extern "C" {
 
 #[link(name = "QuartzCore", kind = "framework")]
 unsafe extern "C" {}
-
-#[link(name = "System")]
-unsafe extern "C" {
-    pub(crate) fn dispatch_data_create(
-        buffer: *const c_void,
-        size: usize,
-        queue: *mut c_void,
-        destructor: *mut c_void,
-    ) -> *mut Object;
-}

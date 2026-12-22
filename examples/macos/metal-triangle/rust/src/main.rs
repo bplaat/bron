@@ -20,12 +20,9 @@ use crate::headers::{
     MTLClearColor, MTLCreateSystemDefaultDevice, NS_APPLICATION_ACTIVATION_POLICY_REGULAR,
     NS_BACKING_STORE_BUFFERED, NS_WINDOW_STYLE_MASK_CLOSABLE, NS_WINDOW_STYLE_MASK_MINIATURIZABLE,
     NS_WINDOW_STYLE_MASK_RESIZABLE, NS_WINDOW_STYLE_MASK_TITLED, NSApp, NSAppearanceNameDarkAqua,
-    dispatch_data_create,
 };
 
 mod headers;
-
-static EMBEDDED_METALLIB: &[u8] = include_bytes!("../target/default.metallib");
 
 #[repr(C, align(16))]
 struct Vertex {
@@ -90,20 +87,9 @@ impl Renderer {
                 eprintln!("Metal layer has no device");
                 return false;
             };
-            let library_data = Retained::from_raw(dispatch_data_create(
-                EMBEDDED_METALLIB.as_ptr().cast::<c_void>(),
-                EMBEDDED_METALLIB.len(),
-                null_mut(),
-                null_mut(),
-            ));
-            let Some(library_data) = library_data else {
-                eprintln!("Could not create Metal library data");
-                return false;
-            };
-            let mut library_error: *mut Object = null_mut();
-            let library: Option<Retained<Object>> = msg_send![&device, newLibraryWithData:&*library_data, error:(&raw mut library_error).cast::<c_void>()];
+            let library: Option<Retained<Object>> = msg_send![&device, newDefaultLibrary];
             let Some(library) = library else {
-                eprintln!("Could not load Metal library: {library_error:?}");
+                eprintln!("Could not load Metal library");
                 return false;
             };
 

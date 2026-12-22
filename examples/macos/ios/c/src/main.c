@@ -14,19 +14,16 @@ typedef long NSInteger;
 // Objective-C BOOL is C bool on arm64 and signed char on x86_64.
 #if __OBJC_BOOL_IS_BOOL
 typedef bool BOOL;
-#define OBJC_BOOL_ENCODING "B"
 #else
 typedef signed char BOOL;
-#define OBJC_BOOL_ENCODING "c"
 #endif
-
-#define YES ((BOOL)1)
-#define NO ((BOOL)0)
 
 extern Class objc_getClass(const char* name);
 extern Class objc_allocateClassPair(Class superclass, const char* name, size_t extraBytes);
 extern BOOL class_addIvar(Class cls, const char* name, size_t size, uint8_t alignment, const char* types);
 extern BOOL class_addMethod(Class cls, SEL name, IMP imp, const char* types);
+extern BOOL class_addProtocol(Class cls, id protocol);
+extern id objc_getProtocol(const char* name);
 extern void objc_registerClassPair(Class cls);
 extern SEL sel_registerName(const char* name);
 extern void objc_msgSend(void);
@@ -50,7 +47,7 @@ extern void objc_autoreleasePoolPop(void* pool);
 #define msg_void_id ((void (*)(id, SEL, id))objc_msgSend)
 #define msg_void_integer ((void (*)(id, SEL, NSInteger))objc_msgSend)
 #define msg_void_rect ((void (*)(id, SEL, NSRect))objc_msgSend)
-#define msg_init_rect ((id (*)(id, SEL, NSRect))objc_msgSend)
+#define msg_init_id ((id (*)(id, SEL, id))objc_msgSend)
 #define msg_cls ((id (*)(Class, SEL))objc_msgSend)
 #define msg_cls_double ((id (*)(Class, SEL, double))objc_msgSend)
 #define msg_cls_double_double_double_double ((id (*)(Class, SEL, double, double, double, double))objc_msgSend)
@@ -129,14 +126,13 @@ void view_controller_dealloc(id self, SEL cmd) {
     msg_super_void(&(struct objc_super){self, cls("UIViewController")}, sel("dealloc"));
 }
 
-// MARK: AppDelegate
-BOOL app_delegate_application_did_finish_launching_with_options(id self, SEL cmd, id application, id launch_options) {
+// MARK: SceneDelegate
+void scene_delegate_scene_will_connect_to_session(id self, SEL cmd, id scene, id session, id options) {
     (void)cmd;
-    (void)application;
-    (void)launch_options;
+    (void)session;
+    (void)options;
 
-    id window = msg_init_rect(msg_cls(cls("UIWindow"), sel("alloc")), sel("initWithFrame:"),
-                              msg_ret_rect(msg_id0(cls("UIScreen"), sel("mainScreen")), sel("bounds")));
+    id window = msg_init_id(msg_cls(cls("UIWindow"), sel("alloc")), sel("initWithWindowScene:"), scene);
     id old_window = NULL;
     object_getInstanceVariable(self, "_window", (void**)&old_window);
     if (old_window != NULL) {
@@ -150,17 +146,16 @@ BOOL app_delegate_application_did_finish_launching_with_options(id self, SEL cmd
     msg_void(window, sel("makeKeyAndVisible"));
 
     NSLog((id)CFSTR("Hello iOS!\n"));
-    return YES;
 }
 
-void app_delegate_dealloc(id self, SEL cmd) {
+void scene_delegate_dealloc(id self, SEL cmd) {
     (void)cmd;
     id window = NULL;
     object_getInstanceVariable(self, "_window", (void**)&window);
     if (window != NULL) {
         msg_void(window, sel("release"));
     }
-    msg_super_void(&(struct objc_super){self, cls("NSObject")}, sel("dealloc"));
+    msg_super_void(&(struct objc_super){self, cls("UIResponder")}, sel("dealloc"));
 }
 
 // MARK: Main
@@ -176,12 +171,16 @@ int main(int argc, char** argv) {
     class_addMethod(ViewController, sel("dealloc"), (IMP)view_controller_dealloc, "v@:");
     objc_registerClassPair(ViewController);
 
-    Class AppDelegate = objc_allocateClassPair(cls("NSObject"), "AppDelegate", 0);
-    class_addIvar(AppDelegate, "_window", sizeof(id), (uint8_t)__builtin_ctzll(_Alignof(id)), "@");
-    class_addMethod(AppDelegate, sel("application:didFinishLaunchingWithOptions:"),
-                    (IMP)app_delegate_application_did_finish_launching_with_options, OBJC_BOOL_ENCODING "@:@@");
-    class_addMethod(AppDelegate, sel("dealloc"), (IMP)app_delegate_dealloc, "v@:");
+    Class AppDelegate = objc_allocateClassPair(cls("UIResponder"), "AppDelegate", 0);
     objc_registerClassPair(AppDelegate);
+
+    Class SceneDelegate = objc_allocateClassPair(cls("UIResponder"), "SceneDelegate", 0);
+    class_addProtocol(SceneDelegate, objc_getProtocol("UIWindowSceneDelegate"));
+    class_addIvar(SceneDelegate, "_window", sizeof(id), (uint8_t)__builtin_ctzll(_Alignof(id)), "@");
+    class_addMethod(SceneDelegate, sel("scene:willConnectToSession:options:"),
+                    (IMP)scene_delegate_scene_will_connect_to_session, "v@:@@@");
+    class_addMethod(SceneDelegate, sel("dealloc"), (IMP)scene_delegate_dealloc, "v@:");
+    objc_registerClassPair(SceneDelegate);
 
     // Start application
     int result = UIApplicationMain(argc, argv, NULL, (id)CFSTR("AppDelegate"));

@@ -4,10 +4,6 @@
 
 #import "shader_types.h"
 
-static const unsigned char embeddedMetallib[] = {
-#embed "default.metallib"
-};
-
 static const Vertex vertices[] = {
     {.position = {0.0f, 0.75f}, .color = {1.0f, 0.1f, 0.1f, 1.0f}},
     {.position = {-0.7f, -0.6f}, .color = {0.1f, 1.0f, 0.2f, 1.0f}},
@@ -31,11 +27,9 @@ static const Vertex vertices[] = {
 
     id<MTLDevice> device = layer.device;
     NSError* error = nil;
-    dispatch_data_t libraryData =
-        dispatch_data_create(embeddedMetallib, sizeof(embeddedMetallib), dispatch_get_main_queue(), ^{});
-    id<MTLLibrary> library = [device newLibraryWithData:libraryData error:&error];
+    id<MTLLibrary> library = [device newDefaultLibrary];
     if (library == nil) {
-        NSLog(@"Could not load Metal library: %@", error);
+        NSLog(@"Could not load Metal library");
         return nil;
     }
 

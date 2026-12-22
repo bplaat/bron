@@ -1,0 +1,8 @@
+[package]
+name = "redsquare"
+id = "nl.bplaat.RedSquare"
+version = "1.0.0"
+
+[build]
+target = "x86_64-pc-windows-gnu"
+nasm_flags = "-f bin" # NASM writes the whole executable, without a linker

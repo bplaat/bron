@@ -13,13 +13,14 @@ nasm -DWIN64 -f bin hello.asm -o hello-x64.exe
 
 Run the executables on Windows or with Wine.
 
-To build all examples with NASM and Make, run:
+To build all examples, run:
 
 ```sh
 ./build.sh
 ```
 
-To build only RedSquare for x86 and x64, run `make -C redsquare`.
+RedSquare is built with [bob](../../tools/bob): run `bob build` in its directory for x64, or
+`bob build --target i686-pc-windows-gnu` for x86.
 
 ## License
 

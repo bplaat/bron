@@ -7,8 +7,8 @@ Apple APIs in C, Objective-C, Rust, Swift and SwiftUI.
 ## Layout
 
 - `alert/` contains minimal macOS `NSAlert` applications in assembly, C,
-  Objective-C, Rust, and Swift. The assembly version writes its complete x86_64
-  Mach-O executable directly with NASM instead of using the system linker.
+  Objective-C, Rust, and Swift. The assembly version calls Cocoa through the
+  Objective-C runtime, for both arm64 and x86_64.
 - `window/` contains complete macOS window applications. The C version calls
   Cocoa through the Objective-C runtime, while the other versions use their
   language's usual Cocoa bindings. The Rust example also demonstrates a small
@@ -44,8 +44,10 @@ Apple APIs in C, Objective-C, Rust, Swift and SwiftUI.
 - Rust and the required Apple targets for the Rust examples
 - The iOS Simulator SDK to build the iOS examples, and a booted simulator to run them
 
-Run `make` to build, `make run` to launch, and `make clean` to remove build
-outputs inside an example directory.
+The examples are built with [bob](../../tools/bob), run `bob run` inside an example directory
+to build and launch it, or `bob run --ios` for the iOS ones. The `hello-*.s` and
+`portable-executable/` files write their whole executable without a linker, run `./build.sh` to
+assemble them.
 
 ## License
 

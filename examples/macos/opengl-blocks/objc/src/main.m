@@ -402,7 +402,7 @@ static GLuint load_materials(void) {
     // Escape quits as well, through a hidden menu item instead of a window subclass.
     NSMenuItem* escapeItem = [[NSMenuItem alloc] initWithTitle:@"Quit Blocks"
                                                         action:@selector(terminate:)
-                                                 keyEquivalent:@"\e"];
+                                                 keyEquivalent:@"\x1b"];
     escapeItem.keyEquivalentModifierMask = 0;
     escapeItem.hidden = YES;
     escapeItem.allowsKeyEquivalentWhenHidden = YES;

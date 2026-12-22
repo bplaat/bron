@@ -1,0 +1,11 @@
+[package]
+name = "bassietest"
+id = "nl.bplaat.BassieTest"
+version = "0.1.0"
+
+[dependencies]
+uikit = { framework = "UIKit" }
+
+[bundle]
+name = "BassieTest"
+copyright = "Copyright © 2024-2026 Bastiaan van der Plaat"

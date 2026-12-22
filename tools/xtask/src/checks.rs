@@ -447,7 +447,32 @@ impl Xtask {
 
     pub(crate) fn check_macos_examples(&self) -> Result<()> {
         println!("Building macOS application examples...");
-        run(Command::new("sh").args(["examples/macos/build.sh", "native"]))
+        let bob = self.build_bob()?;
+        for example in self.macos_examples()? {
+            run(Command::new(&bob).args(["build", "-C"]).arg(example))?;
+        }
+        Ok(())
+    }
+
+    /// The folders of the examples that bob builds, the ones for iOS need an SDK that is optional
+    fn macos_examples(&self) -> Result<Vec<PathBuf>> {
+        let mut examples = Vec::new();
+        for topic in fs::read_dir(self.root.join("examples/macos"))? {
+            let topic = topic?;
+            if !topic.file_type()?.is_dir()
+                || topic.file_name().display().to_string().starts_with("ios")
+            {
+                continue;
+            }
+            for example in fs::read_dir(topic.path())? {
+                let example = example?.path();
+                if example.join("bob.toml").is_file() || example.join("Cargo.toml").is_file() {
+                    examples.push(example);
+                }
+            }
+        }
+        examples.sort();
+        Ok(examples)
     }
 
     // Builds the Android apps with bob, which check-rust tests

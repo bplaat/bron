@@ -90,15 +90,6 @@ typedef const void* CFStringRef;
 
 #define CFSTR(c_string) ((CFStringRef)__builtin___CFStringMakeConstantString("" c_string ""))
 
-// MARK: libdispatch headers
-typedef void* dispatch_data_t;
-typedef void* dispatch_queue_t;
-typedef void (*dispatch_function_t)(void* context);
-
-extern dispatch_data_t dispatch_data_create(const void* buffer, size_t size, dispatch_queue_t queue,
-                                            dispatch_function_t destructor);
-extern void dispatch_release(void* object);
-
 // MARK: Cocoa and Metal headers
 typedef struct NSSize {
     double width;
@@ -136,10 +127,6 @@ typedef struct MTLClearColor {
 #define MTLGPUFamilyMetal3 5001
 #define MTLGPUFamilyMetal4 5002
 
-static const unsigned char embedded_metallib[] = {
-#embed "default.metallib"
-};
-
 static const Vertex vertices[] = {
     {.position = {0.0f, 0.75f}, .color = {1.0f, 0.1f, 0.1f, 1.0f}},
     {.position = {-0.7f, -0.6f}, .color = {0.1f, 1.0f, 0.2f, 1.0f}},
@@ -173,19 +160,11 @@ bool renderer_configure(id self, id layer) {
     id fragment_function = NULL;
     id pipeline_state = NULL;
     id command_queue = NULL;
-    dispatch_data_t library_data = NULL;
     bool success = false;
 
-    library_data = dispatch_data_create(embedded_metallib, sizeof(embedded_metallib), NULL, NULL);
-    if (library_data == NULL) {
-        print_error("Could not create Metal library data", NULL);
-        goto cleanup;
-    }
-
-    id error = NULL;
-    library = msg_id_id_id_ptr(device, sel("newLibraryWithData:error:"), (id)library_data, &error);
+    library = msg_id0(device, sel("newDefaultLibrary"));
     if (library == NULL) {
-        print_error("Could not load Metal library", error);
+        print_error("Could not load Metal library", NULL);
         goto cleanup;
     }
 
@@ -203,7 +182,7 @@ bool renderer_configure(id self, id layer) {
     id color_attachment = msg_id_uint(color_attachments, sel("objectAtIndexedSubscript:"), 0);
     msg_void_uint(color_attachment, sel("setPixelFormat:"), msg_ret_uint(layer, sel("pixelFormat")));
 
-    error = NULL;
+    id error = NULL;
     pipeline_state =
         msg_id_id_id_ptr(device, sel("newRenderPipelineStateWithDescriptor:error:"), pipeline_descriptor, &error);
     if (pipeline_state == NULL) {
@@ -224,9 +203,6 @@ bool renderer_configure(id self, id layer) {
     success = true;
 
 cleanup:
-    if (library_data != NULL) {
-        dispatch_release(library_data);
-    }
     if (command_queue != NULL) {
         msg_void(command_queue, sel("release"));
     }

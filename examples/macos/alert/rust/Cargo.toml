@@ -3,6 +3,14 @@ name = "alert"
 version = "0.1.0"
 edition = "2024"
 
+[package.metadata.bob.bundle]
+name = "Alert"
+identifier = "nl.bplaat.Alert"
+copyright = "Copyright © 2022-2026 Bastiaan van der Plaat"
+
+[package.metadata.bob.bundle.macos]
+entitlements = { "com.apple.security.app-sandbox" = true }
+
 [lints.rust]
 unsafe_op_in_unsafe_fn = "deny"
 

@@ -3,6 +3,14 @@ name = "triangle"
 version = "0.1.0"
 edition = "2024"
 
+[package.metadata.bob.bundle]
+name = "OpenGL Triangle"
+identifier = "nl.bplaat.Triangle"
+copyright = "Copyright © 2026 Bastiaan van der Plaat"
+
+[package.metadata.bob.bundle.macos]
+entitlements = { "com.apple.security.app-sandbox" = true }
+
 [lints.rust]
 unsafe_op_in_unsafe_fn = "deny"
 
