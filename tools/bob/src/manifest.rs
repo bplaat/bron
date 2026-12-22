@@ -138,6 +138,8 @@ pub(crate) struct IosMetadata {
 #[serde(deny_unknown_fields)]
 pub(crate) struct WindowsMetadata {
     pub assets: String,
+    /// An AppxManifest.xml that replaces the generated one
+    pub manifest: Option<String>,
     /// The icon of the executable, which is resource 1
     pub icon: Option<String>,
     /// More icons for the executable by their resource id

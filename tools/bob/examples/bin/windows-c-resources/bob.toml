@@ -1,7 +1,6 @@
 [package]
 name = "hello"
 version = "0.1.0"
-authors = ["Bastiaan van der Plaat"]
 
 [dependencies]
 user32 = { library = "user32" }
@@ -11,3 +10,4 @@ name = "Hello Resources"
 
 [bundle.windows]
 assets = "assets"
+manifest = "AppxManifest.xml"

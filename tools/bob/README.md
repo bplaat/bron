@@ -289,6 +289,7 @@ assets_dir = "android/assets"
 
 [bundle.windows]
 assets = "windows" # required, with the logos
+manifest = "windows/AppxManifest.xml" # replaces the generated one
 icon = "windows/icon.ico" # the icon of the executable
 icons = { 2 = "windows/document.ico" } # more icons by their resource id
 sandbox = true # run in an AppContainer
@@ -324,7 +325,9 @@ You get an `.msixbundle` for both x64 and ARM64. The `assets` folder needs a `Sq
 
 With a `[bundle.windows]` table your executable also gets the name, version and copyright of your app, its icons, and a manifest for sharp text on every screen and modern controls. This also works for a normal `bob build`. Rust projects do this in their `build.rs`, so `icon` and `icons` are only for a `bob.toml`.
 
-Do you want menus, dialogs or your own version information? Put a `.rc` file in your `src` folder, with the icons and manifests that it uses. It then replaces everything that bob generates for the executable, and you don't need a `[bundle.windows]` table for it, see [windows-c-resources](examples/bin/windows-c-resources).
+Do you want menus, dialogs or your own version information? Put a `.rc` file in your `src` folder, with the icons and manifests that it uses. It then replaces everything that bob generates for the executable, and you don't need a `[bundle.windows]` table for it.
+
+You can also write your own `AppxManifest.xml` with `manifest`. Use `@VERSION@` and `@ARCHITECTURE@` in the `Identity`, bob fills them in for every package. Settings like `sandbox`, `capabilities` and `windows_app_sdk` do nothing then, because they are only for the generated one. You can start with the one in `target/bundle/<package>/msix/x64`. See [windows-c-resources](examples/bin/windows-c-resources) for both.
 
 The package isn't signed, but you can install it from an administrator PowerShell on Windows 11:
 

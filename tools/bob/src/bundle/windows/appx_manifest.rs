@@ -311,18 +311,25 @@ pub(crate) fn appx_manifest(
     package + &xml
 }
 
-// MakeAppx /r derives the neutral resource manifest from this main-package template.
-pub(crate) fn asset_manifest_template(
-    version: &str,
-    bundle: &BundleMetadata,
-    publisher: &str,
-    executable: &str,
-    revision: u16,
-) -> String {
-    appx_manifest(version, bundle, publisher, executable, "neutral", revision)
-        .replace("    xmlns:uap=", "    xmlns:uap6=\"http://schemas.microsoft.com/appx/manifest/uap/windows10/6\"\n    xmlns:uap=")
-        .replace("IgnorableNamespaces=\"uap ", "IgnorableNamespaces=\"uap6 uap ")
-        .replace("    <Properties>", "    <Properties>\n        <uap6:AllowExecution>false</uap6:AllowExecution>")
+/// Fills in a custom manifest, only bob knows the version and architecture of each package.
+pub(crate) fn custom_manifest(contents: &str, version: &str, arch: &str, revision: u16) -> String {
+    for name in ["@VERSION@", "@ARCHITECTURE@"] {
+        assert!(
+            contents.contains(name),
+            "The custom AppxManifest.xml must have {name} in its Identity"
+        );
+    }
+    contents
+        .replace("@VERSION@", &package_version(version, revision))
+        .replace("@ARCHITECTURE@", arch)
+}
+
+/// MakeAppx /r derives the neutral resource manifest from this main-package template.
+pub(crate) fn asset_manifest_template(manifest: &str) -> String {
+    manifest.replace(
+        "<Properties>",
+        "<Properties>\n        <uap6:AllowExecution xmlns:uap6=\"http://schemas.microsoft.com/appx/manifest/uap/windows10/6\">false</uap6:AllowExecution>",
+    )
 }
 
 fn capability_namespace(capability: &str) -> &'static str {
@@ -418,7 +425,14 @@ version = "1.2.3"
             "x64",
             7,
         );
-        let asset = asset_manifest_template("1.2.3", &bundle, "Example & Publisher", "game.exe", 7);
+        let asset = asset_manifest_template(&appx_manifest(
+            "1.2.3",
+            &bundle,
+            "Example & Publisher",
+            "game.exe",
+            "neutral",
+            7,
+        ));
         for expected in [
             "Name=\"nl.bplaat.example-game\"",
             "Version=\"1.2.3.7\"",
@@ -428,13 +442,21 @@ version = "1.2.3"
             assert!(asset.contains(expected));
         }
         assert!(asset.contains("ProcessorArchitecture=\"neutral\""));
-        assert!(asset.contains("<uap6:AllowExecution>false</uap6:AllowExecution>"));
+        assert!(asset.contains(">false</uap6:AllowExecution>"));
         assert!(
             asset.contains(
                 "xmlns:uap6=\"http://schemas.microsoft.com/appx/manifest/uap/windows10/6\""
             )
         );
         assert!(!main.contains("AllowExecution"));
+    }
+
+    #[test]
+    fn fills_in_a_custom_manifest() {
+        assert_eq!(
+            custom_manifest("@VERSION@ @ARCHITECTURE@ @OTHER@", "1.2.3", "x64", 7),
+            "1.2.3.7 x64 @OTHER@"
+        );
     }
 
     #[test]

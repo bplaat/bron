@@ -10,9 +10,11 @@ use std::path::Path;
 use crate::args::Args;
 use crate::bobje::Bobje;
 use crate::bundle::App;
-use crate::bundle::support::remove_path_if_exists;
+use crate::bundle::support::{fail, remove_path_if_exists};
 pub(crate) use crate::bundle::windows::appx_manifest::package_version;
-use crate::bundle::windows::appx_manifest::{appx_manifest, shell_extension_library};
+use crate::bundle::windows::appx_manifest::{
+    appx_manifest, asset_manifest_template, custom_manifest, shell_extension_library,
+};
 use crate::bundle::windows::publisher::publisher_name;
 use crate::executor::ExecutorBuilder;
 use crate::manifest::{FileTypeIcon, LibraryType};
@@ -60,7 +62,18 @@ pub(crate) fn bundle(app: &App, shell_libraries: &[String]) {
     let target_dir = &app.dir;
     let windows = bundle.windows.clone().unwrap_or_default();
     let executable = format!("{}.exe", app.package);
-    let publisher = publisher_name(app.authors);
+    let custom = windows.manifest.as_ref().map(|path| {
+        let path = app.path(path);
+        fs::read_to_string(&path)
+            .unwrap_or_else(|error| fail(&format!("Can't read {path}: {error}")))
+    });
+    let manifest = |arch: &str, revision: u16| match &custom {
+        Some(custom) => custom_manifest(custom, app.version, arch, revision),
+        None => {
+            let publisher = publisher_name(app.authors);
+            appx_manifest(app.version, bundle, &publisher, &executable, arch, revision)
+        }
+    };
     let asset_directory = app.path(&windows.assets);
     let mut logos = logo_files(&asset_directory);
     for file_type in windows.file_types.as_deref().unwrap_or_default() {
@@ -142,11 +155,8 @@ pub(crate) fn bundle(app: &App, shell_libraries: &[String]) {
             fs::copy(format!("{asset_directory}/{logo}"), destination)
                 .unwrap_or_else(|error| panic!("Failed to copy {asset_directory}/{logo}: {error}"));
         }
-        fs::write(
-            format!("{layout}/AppxManifest.xml"),
-            appx_manifest(app.version, bundle, &publisher, &executable, arch, 0),
-        )
-        .expect("Failed to write AppxManifest.xml");
+        fs::write(format!("{layout}/AppxManifest.xml"), manifest(arch, 0))
+            .expect("Failed to write AppxManifest.xml");
     }
 
     let shared_layout = Path::new(&msix_dir).join("shared");
@@ -160,7 +170,7 @@ pub(crate) fn bundle(app: &App, shell_libraries: &[String]) {
     if !shared_files.is_empty() {
         fs::write(
             shared_layout.join("AppxManifest.xml"),
-            appx_manifest::asset_manifest_template(app.version, bundle, &publisher, &executable, 0),
+            asset_manifest_template(&manifest("neutral", 0)),
         )
         .expect("Failed to write shared asset manifest template");
     }
@@ -179,7 +189,7 @@ pub(crate) fn bundle(app: &App, shell_libraries: &[String]) {
         let layout = format!("{msix_dir}/{arch}");
         fs::write(
             format!("{layout}/AppxManifest.xml"),
-            appx_manifest(app.version, bundle, &publisher, &executable, arch, revision),
+            manifest(arch, revision),
         )
         .expect("Failed to write AppxManifest.xml");
         sdk::make_pri(&format!("{msix_dir}/priconfig.xml"), &layout);
@@ -191,13 +201,7 @@ pub(crate) fn bundle(app: &App, shell_libraries: &[String]) {
         let mapping = shared_layout.join("mapping.txt");
         fs::write(
             &template,
-            appx_manifest::asset_manifest_template(
-                app.version,
-                bundle,
-                &publisher,
-                &executable,
-                revision,
-            ),
+            asset_manifest_template(&manifest("neutral", revision)),
         )
         .expect("Failed to write shared asset manifest template");
         fs::write(
