@@ -49,6 +49,7 @@ import {
     type User,
 } from '../../../src-gen/api.ts';
 import { AdminLayout } from '../../components/admin-layout.tsx';
+import { AppIcon } from '../../components/app-icon.tsx';
 import { MemberPicker } from '../../components/member-picker.tsx';
 import {
     createApp,
@@ -258,8 +259,11 @@ export function AdminApps() {
                                 {apps.map((app) => (
                                     <tr key={app.id}>
                                         <td>
-                                            <span class="cell-name-text">{app.name}</span>{' '}
-                                            <span class="has-text-subtle">{app.slug}</span>
+                                            <div class="cell-name">
+                                                <AppIcon app={app} size="tiny" />
+                                                <span class="cell-name-text">{app.name}</span>
+                                                <span class="has-text-subtle">{app.slug}</span>
+                                            </div>
                                         </td>
                                         <td class="col-hide-sm">
                                             <Badge accent={app.kind === 'oidc'}>

@@ -16,6 +16,11 @@
     height: 2.5rem;
     border-radius: 0.5rem;
 }
+.app-icon.is-tiny {
+    width: 2rem;
+    height: 2rem;
+    border-radius: 0.375rem;
+}
 .app-icon.is-letter {
     display: flex;
     align-items: center;
@@ -27,4 +32,7 @@
 }
 .app-icon.is-letter.is-small {
     font-size: 1.125rem;
+}
+.app-icon.is-letter.is-tiny {
+    font-size: 0.875rem;
 }

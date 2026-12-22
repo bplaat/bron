@@ -61,7 +61,7 @@ export function ConnectedApps() {
                     <div class="list">
                         {apps.map((app) => (
                             <Card key={app.id} class="item-card" padded={false}>
-                                <AppIcon app={app} small />
+                                <AppIcon app={app} size="small" />
                                 <div class="item-card-body">
                                     <div class="item-card-head">
                                         <p class="item-card-name">{app.name}</p>

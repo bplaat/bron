@@ -42,7 +42,10 @@ test.describe('Admin', () => {
         await expect(page.getByLabel('Client secret')).not.toHaveValue('');
         await expect(page.getByLabel('Issuer')).toHaveValue(new URL(page.url()).origin);
         await page.getByRole('button', { name: 'Done' }).click();
-        await expect(page.getByRole('cell', { name: /E2E Created/ })).toBeVisible();
+        // Apps without an uploaded icon show their first letter
+        const cell = page.getByRole('cell', { name: /E2E Created/ });
+        await expect(cell).toBeVisible();
+        await expect(cell.locator('.app-icon')).toHaveText('E');
     });
 
     test('shows the events', async ({ page }) => {
