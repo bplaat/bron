@@ -84,7 +84,7 @@ pub fn command_stdout(command: &str, args: &[&str]) -> Option<String> {
 }
 
 /// Appends a nonempty path unless it is already present.
-pub fn push_unique(paths: &mut Vec<PathBuf>, path: PathBuf) {
+fn push_unique(paths: &mut Vec<PathBuf>, path: PathBuf) {
     if !path.as_os_str().is_empty() && !paths.iter().any(|existing| existing == &path) {
         paths.push(path);
     }
