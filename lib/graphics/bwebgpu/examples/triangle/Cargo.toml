@@ -7,10 +7,11 @@ edition.workspace = true
 license.workspace = true
 repository.workspace = true
 
-[package.metadata.bundle]
+[package.metadata.bob.bundle]
 name = "bwebgpu Triangle"
 
-[package.metadata.bundle.web]
+[package.metadata.bob.bundle.web]
+public_dir = "meta/web"
 
 [lints]
 workspace = true

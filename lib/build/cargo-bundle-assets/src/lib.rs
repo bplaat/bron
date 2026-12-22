@@ -36,7 +36,7 @@ pub fn read(collection: &str, name: &str, metadata: &[u8]) -> io::Result<Embedde
     let data = android::read(&relative)?;
     #[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
     let data = {
-        // cargo-bundle injects the declared paths. Finish loading before Wasm starts.
+        // bob injects the declared paths. Finish loading before Wasm starts.
         #[wasm_bindgen::prelude::wasm_bindgen(inline_js = "
 const assets = new Map();
 await Promise.all(

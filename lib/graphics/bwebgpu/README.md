@@ -114,7 +114,7 @@ See [bwebgpu-triangle](examples/triangle),
 From the workspace root on macOS, build, install and launch the blocks example with:
 
 ```sh
-cargo run -p cargo-bundle -- bundle --path lib/graphics/bwebgpu/examples/blocks --ios --run
+cargo run -p bob -- run -C lib/graphics/bwebgpu/examples/blocks --ios
 ```
 
 This requires the Xcode iOS Simulator SDK and runtime, the Metal compiler, and the
@@ -126,7 +126,7 @@ From the workspace root, build, install and launch the blocks example on the con
 device or emulator with:
 
 ```sh
-cargo run -p cargo-bundle -- bundle --path lib/graphics/bwebgpu/examples/blocks --android --run
+cargo run -p bob -- run -C lib/graphics/bwebgpu/examples/blocks --android
 ```
 
 The surface covers the whole window, also under the system bars, so `surface.size()` is

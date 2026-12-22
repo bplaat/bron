@@ -1,6 +1,6 @@
 # cargo-bundle-assets
 
-A simple way to use assets in an app that is bundled with cargo-bundle. It has the same `get()`,
+A simple way to use assets in an app that is packaged by [bob](../../../tools/bob). It has the same `get()`,
 `iter()` and `file.data` as the `rust-embed` crate in this repo, and you don't need a build script.
 
 ```rust,ignore
@@ -16,7 +16,7 @@ let bytes = &file.data;
 
 Ordinary `cargo build`, `cargo run`, and `cargo test` embed the files, including
 release builds. These executables can be moved and run without the source tree.
-`cargo-bundle` sets `CARGO_BUNDLE`: these builds contain collection metadata
+`bob` sets `CARGO_BUNDLE`: these builds contain collection metadata
 instead of file payloads. The tool copies each declared file into the app's
 resources at `Contents/Resources/<hash>/` on macOS and `assets/<hash>/` on
 iOS, a shared neutral MSIX asset package at `Assets/<hash>/`, or shared APK
@@ -25,7 +25,7 @@ directly without extraction. No asset catalogs or custom pack files are created.
 Windows automatically folds the shared asset package into the selected architecture
 package, so the runtime uses the same executable-relative asset paths.
 
-On the web, `cargo bundle --web` copies collections to `assets/<hash>/` alongside
+On the web, `bob build --web` copies collections to `assets/<hash>/` alongside
 the Wasm file. The generated JavaScript module preloads all declared files into
 memory before the app starts. Use the same synchronous API as on desktop.
 Ordinary Wasm builds still embed the files.
@@ -48,5 +48,5 @@ packages with an existing build script can emit
 `println!("cargo:rerun-if-changed=assets");` to watch the collection directory,
 as Plaatcraft does. Otherwise, after adding a new asset, touch the source
 containing the derive (or clean that package) before an ordinary Cargo build.
-`cargo-bundle` refreshes collection membership before building. Files and folders reached through symlinks are
+`bob` refreshes collection membership before building. Files and folders reached through symlinks are
 rejected to avoid including resources outside the declared collection.

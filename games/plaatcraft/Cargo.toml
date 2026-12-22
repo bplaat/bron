@@ -6,24 +6,26 @@ edition.workspace = true
 license.workspace = true
 repository.workspace = true
 
-[package.metadata.bundle]
+[package.metadata.bob.bundle]
 name = "PlaatCraft"
 identifier = "nl.bplaat.PlaatCraft"
 copyright = "Copyright (c) 2026 Bastiaan van der Plaat"
 icon = "meta/apple/icon.icon"
 
-[package.metadata.bundle.macos]
+[package.metadata.bob.bundle.macos]
 info_plist = "meta/apple/macos/Info.plist"
 
-[package.metadata.bundle.windows]
+[package.metadata.bob.bundle.windows]
 assets = "meta/windows"
 # Win32 pointer lock needs window-station access unavailable in AppContainer.
 sandbox = false
 
-[package.metadata.bundle.ios]
+[package.metadata.bob.bundle.ios]
 info_plist = "meta/apple/ios/Info.plist"
 
-[package.metadata.bundle.android]
+[package.metadata.bob.bundle.android]
+manifest = "meta/android/AndroidManifest.xml"
+resources_dir = "meta/android/res"
 
 [lints]
 workspace = true

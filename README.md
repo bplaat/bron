@@ -102,9 +102,8 @@ Various websites, the deployed ones are listed on [bron.bplaat.nl](https://bron.
 
 ### Tools
 
-- [bob](tools/bob) A simple build system for my projects, because I like the simplicity of Cargo
+- [bob](tools/bob) A simple build system for my projects, because I like the simplicity of Cargo, that also packages Rust apps for macOS, iOS, Windows, Android and the web
 - [ccontinue](tools/ccontinue) A transpiler that translates an OOP extension for the C programming language back to C
-- [cargo-bundle](tools/cargo-bundle) A simple Cargo plugin that builds macOS and iOS app bundles, Windows MSIX packages, Android APKs and static websites
 - [nds-toolchain](tools/nds-toolchain/) An LLVM-based Nintendo DS toolchain with picolibc and a test ROM
 - [wii-toolchain](tools/wii-toolchain/) An LLVM-based Wii toolchain with Rust `std`, picolibc, libogc, the [gxtexconv](tools/wii-toolchain/crates/gxtexconv) texture converter, and Dolphin emulator tests
 - [wiiu-toolchain](tools/wiiu-toolchain/) An LLVM-based Wii U toolchain with Rust `std`, picolibc, wut, libwhb, decaf-emu's shader assembler, and the [gtxconv](tools/wiiu-toolchain/crates/gtxconv) texture converter
@@ -221,7 +220,7 @@ Most of these libraries are intended primarily for personal use, but can still b
 
 **Build**
 
-- [cargo-bundle-assets](lib/build/cargo-bundle-assets) Embed assets in standalone binaries or load files packaged by cargo-bundle
+- [cargo-bundle-assets](lib/build/cargo-bundle-assets) Embed assets in standalone binaries or load files packaged by bob
 - [openapi-generator](lib/build/openapi-generator) A simple OpenAPI code generator
 - [rust-embed](lib/build/rust-embed) A minimal replacement for the [rust-embed](https://crates.io/crates/rust-embed) crate
 - [rust-embed-impl](lib/build/rust-embed-impl) A minimal replacement for the [rust-embed-impl](https://crates.io/crates/rust-embed-impl) crate
@@ -291,7 +290,7 @@ Most of these libraries are intended primarily for personal use, but can still b
     cargo xtask coverage
     ```
 
-- To build GitHub Pages in `target/pages`, install the Wasm target, `wasm-bindgen-cli` and Binaryen for `wasm-opt`. The build combines the PlaatUI showcase and all apps with a `[package.metadata.bundle.web]` table. See [cargo-bundle](tools/cargo-bundle#web) to build one app independently.
+- To build GitHub Pages in `target/pages`, install the Wasm target, `wasm-bindgen-cli` and Binaryen for `wasm-opt`. The build combines the PlaatUI showcase and all apps with a `[package.metadata.bob.bundle.web]` table. See [bob](tools/bob#web) to build one app independently.
 
     ```sh
     rustup target add wasm32-unknown-unknown
@@ -349,7 +348,7 @@ I want to write an app once and run it on macOS, Windows, Linux, iOS and Android
 
 **3. Simple build tools for projects with multiple languages**
 
-My projects use a mix of Rust, C, Java, Kotlin and TypeScript, and most build systems make that way too complex. [bob](tools/bob) is my own simple build system, because I like the simplicity of Cargo, and it builds all my [Android apps](apps/android). [cargo-bundle](tools/cargo-bundle) turns Rust projects into macOS, iOS, Windows, Android and web apps, and [xtask](tools/xtask) runs all the other tasks of this repo.
+My projects use a mix of Rust, C, Java, Kotlin and TypeScript, and most build systems make that way too complex. [bob](tools/bob) is my own simple build system, because I like the simplicity of Cargo, it builds all my [Android apps](apps/android) and turns Rust projects into macOS, iOS, Windows, Android and web apps, and [xtask](tools/xtask) runs all the other tasks of this repo.
 
 **4. Modern code on old hardware**
 

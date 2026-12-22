@@ -23,12 +23,11 @@ From the workspace root:
 cargo run --release -p plaatcraft
 ```
 
-Package it with [cargo-bundle](../../tools/cargo-bundle) for macOS, iOS, Android, or
-Windows, add `--run` to install and start it:
+Package it with [bob](../../tools/bob) for macOS, iOS, Android, or Windows, or install and start it:
 
 ```sh
-cargo bundle --path games/plaatcraft --ios --run
-cargo bundle --path games/plaatcraft --android --run
+bob run -C games/plaatcraft --ios
+bob run -C games/plaatcraft --android
 ```
 
 ## Multiplayer

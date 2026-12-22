@@ -33,9 +33,9 @@ sizes 64, 96, 128, and 256 px use the regular `.svg` artwork.
 The `com.apple.security.app-sandbox` entitlement is not used because SQLite databases can require
 access to accompanying `*-shm` and `*-wal` files next to the selected `.db` file.
 
-For stable Keychain authorization across rebuilds, bundles use the first valid system code-signing
-identity. Set `CODESIGN_IDENTITY` or `package.metadata.bundle.signing_identity` to select one
-explicitly. Ad-hoc signing remains the fallback when no certificate is available.
+Bundles are ad-hoc signed by default, so macOS can ask for Keychain access again after a rebuild.
+For stable Keychain authorization, set `signing_identity` in
+`[package.metadata.bob.bundle.macos]` to one of your code-signing certificates.
 
 ## License
 

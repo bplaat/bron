@@ -7,10 +7,10 @@ edition.workspace = true
 license.workspace = true
 repository.workspace = true
 
-[package.metadata.bundle]
+[package.metadata.bob.bundle]
 name = "Baksteen"
 
-[package.metadata.bundle.web]
+[package.metadata.bob.bundle.web]
 public_dir = "public"
 
 [lib]

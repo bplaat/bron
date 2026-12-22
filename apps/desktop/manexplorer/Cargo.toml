@@ -9,14 +9,15 @@ repository.workspace = true
 [package.metadata]
 platforms = ["macos", "linux"]
 
-[package.metadata.bundle]
+[package.metadata.bob.bundle]
 name = "ManExplorer"
 identifier = "nl.bplaat.ManExplorer"
 copyright = "Copyright © 2025 Bastiaan van der Plaat"
 
-[package.metadata.bundle.macos]
+[package.metadata.bob.bundle.macos]
 icon = "meta/macos/icon.icon"
-entitlements = "meta/macos/Entitlements.plist"
+entitlements."com.apple.security.app-sandbox" = true
+entitlements."com.apple.security.network.client" = true
 
 [lints]
 workspace = true

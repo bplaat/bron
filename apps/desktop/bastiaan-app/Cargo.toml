@@ -6,15 +6,15 @@ edition.workspace = true
 license.workspace = true
 repository.workspace = true
 
-[package.metadata.bundle]
+[package.metadata.bob.bundle]
 name = "Bastiaan"
 identifier = "nl.bplaat.Bastiaan"
 copyright = "Copyright (c) 2026 Bastiaan van der Plaat"
 
-[package.metadata.bundle.macos]
+[package.metadata.bob.bundle.macos]
 icon = "meta/macos/icon.icon"
 
-[package.metadata.bundle.windows]
+[package.metadata.bob.bundle.windows]
 assets = "meta/windows"
 
 [lints]

@@ -14,7 +14,7 @@ the build scripts that use them.
 frontend sources, runs the npm script and copies `dist` to `OUT_DIR` in a folder with the name of the
 frontend. Pass `build-debug` or `build-release` from your build script, depending on the build profile.
 
-cargo-bundle and xtask also use the Android module.
+bob and xtask also use the Android module.
 
 ## Android
 

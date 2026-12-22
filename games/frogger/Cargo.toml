@@ -7,26 +7,29 @@ edition.workspace = true
 license.workspace = true
 repository.workspace = true
 
-[package.metadata.bundle]
+[package.metadata.bob.bundle]
 name = "Frogger"
 identifier = "nl.bplaat.frogger"
 copyright = "Copyright (c) 2026 Bastiaan van der Plaat"
 icon = "meta/apple/icon.icon"
 
-[package.metadata.bundle.macos]
+[package.metadata.bob.bundle.macos]
 info_plist = "meta/apple/macos/Info.plist"
-entitlements = "meta/apple/macos/Entitlements.plist"
+entitlements = { "com.apple.security.app-sandbox" = true }
 
-[package.metadata.bundle.windows]
+[package.metadata.bob.bundle.windows]
 assets = "meta/windows"
 sandbox = true
 
-[package.metadata.bundle.ios]
+[package.metadata.bob.bundle.ios]
 info_plist = "meta/apple/ios/Info.plist"
 
-[package.metadata.bundle.android]
+[package.metadata.bob.bundle.android]
+manifest = "meta/android/AndroidManifest.xml"
+resources_dir = "meta/android/res"
 
-[package.metadata.bundle.web]
+[package.metadata.bob.bundle.web]
+public_dir = "meta/web"
 
 [lints]
 workspace = true

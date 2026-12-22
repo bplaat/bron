@@ -10,12 +10,12 @@ repository.workspace = true
 [package.metadata]
 platforms = ["windows"]
 
-[package.metadata.bundle]
+[package.metadata.bob.bundle]
 name = "Binman"
 identifier = "nl.bplaat.Binman"
 copyright = "Copyright © 2026 Bastiaan van der Plaat"
 
-[package.metadata.bundle.windows]
+[package.metadata.bob.bundle.windows]
 assets = "meta/windows"
 virtualization = false
 capabilities = ["allowElevation"]

@@ -63,6 +63,13 @@ fn install_apk(adb: &Path, device: &str, apk: &Path) -> Result<()> {
     run(&mut install())
 }
 
+fn bob_release(bob: &Path, project: &Path, args: &[&str]) -> Result<()> {
+    run(Command::new(bob)
+        .args(["build", "--release", "-C"])
+        .arg(project)
+        .args(args))
+}
+
 fn bob_release_apk(app: &Path) -> Result<PathBuf> {
     let manifest = fs::read_to_string(app.join("bob.toml"))?;
     // The [package] table comes first, so its keys are the first matches
@@ -130,8 +137,9 @@ impl Xtask {
         let pages = self.root.join("target/pages");
         let apps = web_apps(&self.cargo_metadata()?)?;
         self.ensure_npm_deps()?;
+        let bob = self.build_bob()?;
         for app in &apps {
-            self.build_app_bundle(&app.directory, &["--web"])?;
+            bob_release(&bob, &app.directory, &["--web"])?;
         }
         run(Command::new(npm_program(self.os)).args([
             "run",
@@ -179,28 +187,14 @@ impl Xtask {
     }
 
     fn build_bundles(&self, apps: &[InstallableApp], args: &[&str]) -> Result<()> {
+        if apps.is_empty() {
+            return Ok(());
+        }
+        let bob = self.build_bob()?;
         for app in apps {
-            self.build_app_bundle(&app.directory, args)?;
+            bob_release(&bob, &app.directory, args)?;
         }
         Ok(())
-    }
-
-    fn build_app_bundle(&self, directory: &Path, args: &[&str]) -> Result<()> {
-        // Run the workspace version, `cargo bundle` could pick a stale cargo-bundle from PATH
-        run(Command::new("cargo")
-            .args([
-                "run",
-                "--release",
-                "--quiet",
-                "--locked",
-                "-p",
-                "cargo-bundle",
-                "--",
-                "bundle",
-            ])
-            .args(args)
-            .arg("--path")
-            .arg(directory))
     }
 
     pub(crate) fn install(&self, selected: Option<&str>) -> Result<()> {
@@ -402,9 +396,7 @@ impl Xtask {
         if !bob_apps.is_empty() {
             let bob = self.build_bob()?;
             for app in bob_apps {
-                run(Command::new(&bob)
-                    .args(["build", "--release", "-C"])
-                    .arg(&app))?;
+                bob_release(&bob, &app, &[])?;
                 apks.push(bob_release_apk(&app)?);
             }
         }
@@ -508,7 +500,7 @@ function Install-Bundle($Path) {{
             if !has_target_kind(package, &["bin"]) || is_example {
                 continue;
             }
-            let bundle = package.pointer("/metadata/bundle");
+            let bundle = package.pointer("/metadata/bob/bundle");
             let uses_windowing = package
                 .get("dependencies")
                 .and_then(Value::as_array)

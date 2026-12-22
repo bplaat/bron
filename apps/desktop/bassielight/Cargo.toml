@@ -6,16 +6,19 @@ edition.workspace = true
 license.workspace = true
 repository.workspace = true
 
-[package.metadata.bundle]
+[package.metadata.bob.bundle]
 name = "BassieLight"
 identifier = "nl.bplaat.BassieLight"
 copyright = "Copyright © 2025 Bastiaan van der Plaat"
 
-[package.metadata.bundle.macos]
+[package.metadata.bob.bundle.macos]
 icon = "meta/macos/icon.icon"
-entitlements = "meta/macos/Entitlements.plist"
+entitlements."com.apple.security.app-sandbox" = true
+entitlements."com.apple.security.network.client" = true
+entitlements."com.apple.security.network.server" = true
+entitlements."com.apple.security.device.usb" = true
 
-[package.metadata.bundle.windows]
+[package.metadata.bob.bundle.windows]
 assets = "meta/windows"
 
 [lints]

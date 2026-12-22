@@ -154,7 +154,7 @@ pub(crate) const fn unknown<T: Interfaces<N>, const N: usize, const I: usize>() 
     }
 }
 
-/// Runs a COM method, a panic must not unwind into the caller. cargo-bundle builds this library
+/// Runs a COM method, a panic must not unwind into the caller. bob builds this library
 /// with unwinding panics, the workspace release profile aborts.
 pub(crate) fn guard(method: impl FnOnce() -> HRESULT) -> HRESULT {
     catch_unwind(AssertUnwindSafe(method)).unwrap_or(E_FAIL)

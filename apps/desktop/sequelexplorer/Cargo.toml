@@ -6,17 +6,17 @@ edition.workspace = true
 license.workspace = true
 repository.workspace = true
 
-[package.metadata.bundle]
+[package.metadata.bob.bundle]
 name = "Sequel Explorer"
 identifier = "nl.bplaat.SequelExplorer"
 copyright = "Copyright © 2026 Bastiaan van der Plaat"
 
-[package.metadata.bundle.macos]
+[package.metadata.bob.bundle.macos]
 icon = "meta/macos/icon.icon"
 info_plist = "meta/macos/Info.plist"
 hardened_runtime = true
 
-[package.metadata.bundle.windows]
+[package.metadata.bob.bundle.windows]
 assets = "meta/windows"
 file_types = [{ name = "SQLite Database", extensions = ["db"], icon = 2 }]
 

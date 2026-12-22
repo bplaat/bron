@@ -67,7 +67,7 @@ impl Drop for Runtime {
     }
 }
 
-// The oldest Windows App SDK release ImageView supports, cargo-bundle writes the same
+// The oldest Windows App SDK release ImageView supports, bob writes the same
 // dependency into the MSIX manifest.
 const FRAMEWORK_FAMILY: &[u16] = w!("Microsoft.WindowsAppRuntime.2_8wekyb3d8bbwe");
 const MIN_VERSION: u64 = 2 << 48;

@@ -187,7 +187,7 @@ sudo dnf install gtk3
 
 ## Android
 
-Build an APK with [cargo-bundle](../../../tools/cargo-bundle) `--android`. The app runs
+Build an APK with [bob](../../../tools/bob) `--android`. The app runs
 in the framework `android.app.NativeActivity`, so the APK needs no Java code. Android 8.0
 (API 26) is the minimum.
 

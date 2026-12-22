@@ -20,9 +20,9 @@ pub(crate) struct InstallableApp {
     pub(crate) name: String,
     pub(crate) bundle_name: String,
     pub(crate) identifier: String,
-    /// Has a [package.metadata.bundle.ios] table
+    /// Has a [package.metadata.bob.bundle.ios] table
     pub(crate) ios: bool,
-    /// Has a [package.metadata.bundle.android] table
+    /// Has a [package.metadata.bob.bundle.android] table
     pub(crate) android: bool,
 }
 
@@ -88,7 +88,7 @@ pub(crate) fn platform_exclude_paths(
         .collect()
 }
 
-/// An app with a [package.metadata.bundle.web] table, which the pages run in the browser.
+/// An app with a [package.metadata.bob.bundle.web] table, which the pages run in the browser.
 pub(crate) struct WebApp {
     pub(crate) description: String,
     pub(crate) package: String,
@@ -100,7 +100,7 @@ pub(crate) fn web_apps(metadata: &Value) -> Result<Vec<WebApp>> {
     packages(metadata)?
         .iter()
         .filter_map(|package| {
-            let bundle = package.pointer("/metadata/bundle")?;
+            let bundle = package.pointer("/metadata/bob/bundle")?;
             bundle.get("web")?;
             Some((package, bundle))
         })
@@ -319,11 +319,11 @@ mod tests {
     #[test]
     fn web_apps_include_libraries_and_binaries_with_web_metadata() -> Result<()> {
         let metadata = json!({"packages": [
-            {"name": "native", "metadata": {"bundle": {"android": {}}}},
+            {"name": "native", "metadata": {"bob": {"bundle": {"android": {}}}}},
             {"name": "demo", "manifest_path": "demo/Cargo.toml", "targets": [{"kind": ["cdylib"]}],
-             "metadata": {"bundle": {"name": "Demo", "web": {"public_dir": "public"}}}},
+             "metadata": {"bob": {"bundle": {"name": "Demo", "web": {"public_dir": "public"}}}}},
             {"name": "game", "manifest_path": "game/Cargo.toml", "targets": [{"kind": ["bin"]}],
-             "description": "A game", "metadata": {"bundle": {"web": {}}}}
+             "description": "A game", "metadata": {"bob": {"bundle": {"web": {}}}}}
         ]});
         let apps = web_apps(&metadata)?;
         assert_eq!(apps.len(), 2);
