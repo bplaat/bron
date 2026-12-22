@@ -77,6 +77,7 @@ public class MainActivity extends BaseActivity implements PopupMenu.OnMenuItemCl
     private @SuppressWarnings({"null", "NullAway.Init"}) TextView title;
     private @SuppressWarnings({"null", "NullAway.Init"}) EditText searchInput;
     private @SuppressWarnings({"null", "NullAway.Init"}) ImageButton searchButton;
+    private @SuppressWarnings({"null", "NullAway.Init"}) RecyclerView accountsList;
     private @SuppressWarnings({"null", "NullAway.Init"}) View groupsScroll;
     private @SuppressWarnings({"null", "NullAway.Init"}) LinearLayout groupsList;
     private @SuppressWarnings({"null", "NullAway.Init"}) View emptyPage;
@@ -95,7 +96,7 @@ public class MainActivity extends BaseActivity implements PopupMenu.OnMenuItemCl
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_main);
         vault = Vault.get(this);
-        RecyclerView accountsList = findViewById(R.id.main_accounts_list);
+        accountsList = findViewById(R.id.main_accounts_list);
         EdgeToEdgeUtils.applyWindowInsets(getWindow(), accountsList);
 
         // Search
@@ -276,12 +277,17 @@ public class MainActivity extends BaseActivity implements PopupMenu.OnMenuItemCl
         }
         chip.setOnClickListener(view -> {
             groupId = id;
-            updateAccounts();
+            updateAccounts(() -> accountsList.scrollToPosition(0));
         });
         groupsList.addView(chip);
     }
 
     private void updateAccounts() {
+        updateAccounts(null);
+    }
+
+    /// Show the accounts of the selected group that match the search query, onShown runs once they are in the list
+    private void updateAccounts(@Nullable Runnable onShown) {
         updateGroups();
         swipeRefresh.setEnabled(vault.isConnected());
         var query = searchInput.getText().toString().trim();
@@ -290,7 +296,7 @@ public class MainActivity extends BaseActivity implements PopupMenu.OnMenuItemCl
                            .filter(account -> groupId == null || groupId.equals(account.groupId))
                            .filter(account -> query.isEmpty() || account.matches(query))
                            .toList();
-        accountsAdapter.submitList(accounts);
+        accountsAdapter.submitList(accounts, onShown);
         var isFiltered = !query.isEmpty() || groupId != null;
         emptyPage.setVisibility(accounts.isEmpty() ? View.VISIBLE : View.GONE);
         emptyTitle.setText(isFiltered ? R.string.main_empty_search_title_label : R.string.main_empty_title_label);

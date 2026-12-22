@@ -1,13 +1,24 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- App bar -->
-    <style name="Widget.Material3.AppBarLayout" parent="">
+    <style name="Widget.Material3.AppBarLayout" parent="Widget.Material3.Toolbar">
+        <item name="android:background">@drawable/m3_appbar_background</item>
+    </style>
+
+    <!-- An app bar with more rows under its toolbar, which all change color together -->
+    <style name="Widget.Material3.AppBarLayout.Vertical" parent="">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:orientation">vertical</item>
+        <item name="android:background">@drawable/m3_appbar_background</item>
+    </style>
+
+    <style name="Widget.Material3.Toolbar" parent="">
         <item name="android:layout_width">match_parent</item>
         <item name="android:layout_height">64dp</item>
         <item name="android:gravity">center_vertical</item>
         <item name="android:paddingLeft">4dp</item>
         <item name="android:paddingRight">4dp</item>
-        <item name="android:background">@drawable/m3_appbar_background</item>
     </style>
 
     <style name="Widget.Material3.Toolbar.Title" parent="">
