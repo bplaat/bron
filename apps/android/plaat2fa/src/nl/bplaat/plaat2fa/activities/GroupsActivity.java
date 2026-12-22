@@ -21,11 +21,11 @@ import android.widget.PopupMenu;
 import android.widget.TextView;
 import androidx.recyclerview.widget.RecyclerView;
 
-import nl.plaatsoft.android.material.EdgeToEdgeUtils;
 import nl.bplaat.plaat2fa.R;
 import nl.bplaat.plaat2fa.Sync;
 import nl.bplaat.plaat2fa.Vault;
 import nl.bplaat.plaat2fa.models.Group;
+import nl.plaatsoft.android.material.EdgeToEdgeUtils;
 
 import org.jspecify.annotations.Nullable;
 

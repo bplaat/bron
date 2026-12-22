@@ -17,8 +17,8 @@ import android.app.AlertDialog;
 import android.net.Uri;
 import android.view.View;
 
-import nl.plaatsoft.android.material.Snackbar;
 import nl.bplaat.plaat2fa.models.Account;
+import nl.plaatsoft.android.material.Snackbar;
 
 import org.json.JSONException;
 import org.json.JSONObject;

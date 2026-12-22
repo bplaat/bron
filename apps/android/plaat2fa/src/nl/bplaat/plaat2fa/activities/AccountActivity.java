@@ -22,13 +22,13 @@ import android.widget.TextView;
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
 
-import nl.plaatsoft.android.material.EdgeToEdgeUtils;
 import nl.bplaat.plaat2fa.Native;
 import nl.bplaat.plaat2fa.R;
 import nl.bplaat.plaat2fa.Sync;
 import nl.bplaat.plaat2fa.Vault;
 import nl.bplaat.plaat2fa.components.AccountIcon;
 import nl.bplaat.plaat2fa.models.Account;
+import nl.plaatsoft.android.material.EdgeToEdgeUtils;
 
 import org.jspecify.annotations.Nullable;
 

@@ -25,14 +25,14 @@ import android.widget.Toast;
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
 
-import nl.plaatsoft.android.fetch.FetchDataTask;
-import nl.plaatsoft.android.material.EdgeToEdgeUtils;
-import nl.plaatsoft.android.material.Snackbar;
 import nl.bplaat.plaat2fa.Importer;
 import nl.bplaat.plaat2fa.Native;
 import nl.bplaat.plaat2fa.R;
 import nl.bplaat.plaat2fa.Sync;
 import nl.bplaat.plaat2fa.Vault;
+import nl.plaatsoft.android.fetch.FetchDataTask;
+import nl.plaatsoft.android.material.EdgeToEdgeUtils;
+import nl.plaatsoft.android.material.Snackbar;
 
 import org.json.JSONArray;
 import org.json.JSONException;

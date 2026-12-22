@@ -24,12 +24,12 @@ import android.widget.EditText;
 import android.widget.TextView;
 import androidx.activity.OnBackPressedCallback;
 
-import nl.plaatsoft.android.fetch.FetchDataTask;
-import nl.plaatsoft.android.fetch.FetchException;
-import nl.plaatsoft.android.material.EdgeToEdgeUtils;
 import nl.bplaat.plaat2fa.R;
 import nl.bplaat.plaat2fa.Sync;
 import nl.bplaat.plaat2fa.Vault;
+import nl.plaatsoft.android.fetch.FetchDataTask;
+import nl.plaatsoft.android.fetch.FetchException;
+import nl.plaatsoft.android.material.EdgeToEdgeUtils;
 
 import org.json.JSONException;
 import org.json.JSONObject;

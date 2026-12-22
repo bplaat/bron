@@ -37,9 +37,6 @@ import androidx.core.view.WindowInsetsCompat;
 import androidx.recyclerview.widget.RecyclerView;
 import androidx.swiperefreshlayout.widget.SwipeRefreshLayout;
 
-import nl.plaatsoft.android.alerts.UpdateAlert;
-import nl.plaatsoft.android.material.EdgeToEdgeUtils;
-import nl.plaatsoft.android.material.Snackbar;
 import nl.bplaat.plaat2fa.Importer;
 import nl.bplaat.plaat2fa.Native;
 import nl.bplaat.plaat2fa.R;
@@ -47,6 +44,9 @@ import nl.bplaat.plaat2fa.Sync;
 import nl.bplaat.plaat2fa.Vault;
 import nl.bplaat.plaat2fa.components.AccountsAdapter;
 import nl.bplaat.plaat2fa.models.Account;
+import nl.plaatsoft.android.alerts.UpdateAlert;
+import nl.plaatsoft.android.material.EdgeToEdgeUtils;
+import nl.plaatsoft.android.material.Snackbar;
 
 import org.jspecify.annotations.Nullable;
 
