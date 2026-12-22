@@ -65,7 +65,6 @@ fn download_verified(path: &Path, url: &str, expected_sha256: &str) -> Vec<u8> {
 
 /// Places MiniBlink next to the executables, which load it from their own folder.
 fn install_miniblink() {
-    println!("cargo::rerun-if-env-changed=BWEBVIEW_MINIBLINK_ARCHIVE");
     let out = PathBuf::from(env::var_os("OUT_DIR").expect("OUT_DIR not set"));
     let dll = out.join("miniblink.dll");
     if !dll.is_file() {
@@ -84,14 +83,10 @@ fn install_miniblink() {
 fn extract_miniblink(dll: &Path) {
     // Downloaded once to the repository's .cache/downloads/bwebview/miniblink/<sha256>/, which
     // outlives target/
-    let archive = env::var_os("BWEBVIEW_MINIBLINK_ARCHIVE")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| {
-            Path::new(env!("CARGO_MANIFEST_DIR"))
-                .join("../../../.cache/downloads/bwebview/miniblink")
-                .join(MINIBLINK_ARCHIVE_SHA256)
-                .join("miniblink-20231115.zip")
-        });
+    let archive = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../../.cache/downloads/bwebview/miniblink")
+        .join(MINIBLINK_ARCHIVE_SHA256)
+        .join("miniblink-20231115.zip");
     let bytes = download_verified(
         &archive,
         "https://github.com/weolar/miniblink49/releases/download/2023.11.15/miniblink-20231115.zip",
