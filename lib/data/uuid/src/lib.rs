@@ -16,7 +16,7 @@ use core::str::FromStr;
 
 // MARK: Uuid
 /// UUID
-#[derive(Clone, Copy, Eq, PartialEq)]
+#[derive(Clone, Copy, Eq, Hash, PartialEq)]
 pub struct Uuid([u8; 16]);
 
 impl Uuid {
