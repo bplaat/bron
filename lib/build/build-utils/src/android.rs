@@ -250,6 +250,15 @@ fn find_jdk_home(version: u32) -> Option<PathBuf> {
         path.join(format!("bin/java{}", env::consts::EXE_SUFFIX))
             .exists()
     };
+    // CI runners like GitHub Actions point to their JDKs with JAVA_HOME_21_X64
+    let prefix = format!("JAVA_HOME_{version}_");
+    let runner_jdk = env::vars_os()
+        .filter(|(name, _)| name.to_str().is_some_and(|name| name.starts_with(&prefix)))
+        .map(|(_, home)| PathBuf::from(home))
+        .find(|home| has_java(home));
+    if runner_jdk.is_some() {
+        return runner_jdk;
+    }
     if cfg!(target_os = "macos") {
         // The java_home utility resolves installed JDKs by version
         let output = Command::new("/usr/libexec/java_home")
