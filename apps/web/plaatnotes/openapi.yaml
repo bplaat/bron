@@ -894,7 +894,7 @@ paths:
         '403':
           description: Forbidden
         '404':
-          description: Note not found
+          description: Note or reassigned user not found
     delete:
       tags: [Notes]
       summary: Delete a note by ID
@@ -1343,7 +1343,7 @@ components:
         userId:
           type: string
           format: uuid
-          description: Admin only; reassign note to a different user
+          description: Admin only; reassign note to a different user, which must exist
         title:
           type: string
           minLength: 1

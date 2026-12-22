@@ -132,6 +132,9 @@ pub(crate) fn notes_update(req: &Request, ctx: &Context) -> Result<Response> {
         if user.role != UserRole::Admin {
             return Ok(Response::with_status(Status::Forbidden));
         }
+        if crate::controllers::users::get_user(new_user_id, ctx)?.is_none() {
+            return not_found(req, ctx);
+        }
         note.user_id = new_user_id;
     }
 
@@ -995,6 +998,26 @@ mod test {
         assert_eq!(res.status, Status::Ok);
         let updated_note = serde_json::from_slice::<api::Note>(&res.body).unwrap();
         assert_eq!(updated_note.user_id, user2.id);
+    }
+
+    #[test]
+    fn test_notes_update_admin_reassign_unknown_user() {
+        let ctx = Context::with_test_database().expect("Can't create test database");
+        let router = router(ctx.clone());
+        let (_admin, admin_token) = create_test_user_with_session_and_role(&ctx, UserRole::Admin);
+        let (user, _) = create_test_user_with_session(&ctx);
+        let note = insert_test_note(&ctx, user.id, Some("Title"), "content");
+
+        let res = router.handle(
+            &Request::put(format!("http://localhost/api/notes/{}", note.id))
+                .header("Authorization", format!("Bearer {admin_token}"))
+                .header("Content-Type", "application/json")
+                .body(format!(
+                    r#"{{"userId":"{}","body":"content","isPinned":false,"isArchived":false,"isTrashed":false}}"#,
+                    Uuid::now_v7()
+                )),
+        );
+        assert_eq!(res.status, Status::NotFound);
     }
 
     #[test]
