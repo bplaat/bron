@@ -20,6 +20,8 @@ use crate::command::{Cmd, split_flags};
 use crate::executor::ExecutorBuilder;
 use crate::manifest::{Dependency, LibraryType};
 use crate::target::Os;
+use crate::tasks::nasm::{is_nasm, is_nasm_executable, nasm_args, nasm_inputs};
+use crate::tasks::swift::{detect_swift, swift_object_path, swift_runtime_flags};
 use crate::utils::{canonicalize, write_file_when_different};
 
 // MARK: Cx vars
@@ -46,7 +48,7 @@ impl CxVars {
             target_flags.push(format!("--target={}", target.clang()));
         }
         if os == Os::Ios {
-            target_flags.extend(["-isysroot".to_string(), ios_sdk_path()]);
+            target_flags.extend(["-isysroot".to_string(), sdk_path(os)]);
         }
 
         // Asflags
@@ -168,13 +170,23 @@ fn dependency_libs(bobje: &Bobje) -> Vec<String> {
     libs
 }
 
-fn ios_sdk_path() -> String {
+/// The SDK of macOS or the iOS Simulator
+pub(crate) fn sdk_path(os: Os) -> String {
+    let sdk = if os == Os::Ios {
+        "iphonesimulator"
+    } else {
+        "macosx"
+    };
+    xcrun(&["-sdk", sdk, "--show-sdk-path"])
+}
+
+pub(crate) fn xcrun(args: &[&str]) -> String {
     let output = Command::new("xcrun")
-        .args(["-sdk", "iphonesimulator", "--show-sdk-path"])
+        .args(args)
         .output()
         .expect("Failed to execute xcrun");
     if !output.status.success() {
-        eprintln!("Can't find the iOS Simulator SDK, install Xcode");
+        eprintln!("xcrun {} failed, install Xcode", args.join(" "));
         exit(1);
     }
     String::from_utf8_lossy(&output.stdout).trim().to_string()
@@ -250,8 +262,11 @@ pub(crate) fn dependency_headers(bobje: &Bobje) -> Vec<String> {
     headers
 }
 
-fn is_source(source_file: &str) -> bool {
-    matches!(extension(source_file), "s" | "S" | "c" | "cpp" | "m" | "mm")
+pub(crate) fn is_source(source_file: &str) -> bool {
+    matches!(
+        extension(source_file),
+        "s" | "S" | "asm" | "c" | "cpp" | "m" | "mm"
+    )
 }
 
 fn is_cpp(source_file: &str) -> bool {
@@ -277,6 +292,20 @@ pub(crate) fn generate_cx_tasks(
     let vars = CxVars::new(bobje);
     let dependency_headers = dependency_headers(bobje);
     for source_file in bobje.source_files.iter().filter(|path| is_source(path)) {
+        if is_nasm(source_file) {
+            let args = nasm_args(bobje, source_file);
+            let output = if is_nasm_executable(bobje) {
+                bobje.binary_path()
+            } else {
+                get_object_path(bobje, source_file)
+            };
+            executor.add_task_cmd(
+                Cmd::new("nasm").args(&args).args(["-o", &output]),
+                nasm_inputs(&args),
+                vec![output],
+            );
+            continue;
+        }
         let compiler = if is_cpp(source_file) {
             &vars.cxx
         } else {
@@ -317,7 +346,7 @@ pub(crate) struct NativeLinks {
     /// A library comes before the libraries it uses
     pub libraries: Vec<String>,
     contains_cpp: bool,
-    /// The system libraries of Rust crates
+    /// The system libraries of Rust crates and Swift
     native_libs: Vec<String>,
 }
 
@@ -333,9 +362,13 @@ impl NativeLinks {
 
     fn visit(&mut self, bobje: &Bobje) {
         self.contains_cpp |= bobje.source_files.iter().any(|path| is_cpp(path));
-        for library in &bobje.native_libs {
-            if !self.native_libs.contains(library) || library == "-framework" {
-                self.native_libs.push(library.clone());
+        let mut native_libs = bobje.native_libs.clone();
+        if detect_swift(&bobje.source_files) {
+            native_libs.extend(swift_runtime_flags(bobje.os()));
+        }
+        for library in native_libs {
+            if !self.native_libs.contains(&library) || library == "-framework" {
+                self.native_libs.push(library);
             }
         }
         for dependency in bobje.dependencies.values() {
@@ -401,6 +434,9 @@ fn rpath_flag(os: Os) -> Option<String> {
 }
 
 pub(crate) fn generate_ld_tasks(bobje: &Bobje, executor: &mut ExecutorBuilder) {
+    if is_nasm_executable(bobje) {
+        return;
+    }
     let os = bobje.os();
     let vars = CxVars::new(bobje);
     let mut links = NativeLinks::new(bobje);
@@ -419,7 +455,10 @@ pub(crate) fn generate_ld_tasks(bobje: &Bobje, executor: &mut ExecutorBuilder) {
             || path.ends_with("/src-gen/test_main.c")
             || test_files.iter().any(|file| file.source_file == **path)
     });
-    let objects = get_objects(&sources);
+    let mut objects = get_objects(&sources);
+    if detect_swift(&bobje.source_files) {
+        objects.push(swift_object_path(bobje));
+    }
     if !untested.is_empty() {
         let path = format!(
             "{}/lib{}-untested.a",
@@ -556,10 +595,8 @@ fn find_included_header_files(bobje: &Bobje, source_file: &str) -> Vec<String> {
         if let Ok(contents) = fs::read_to_string(source_file) {
             for cap in re.captures_iter(&contents) {
                 let header_path = cap[1].trim_start_matches("../");
-                if let Some(full_path) = bobje
-                    .source_files
-                    .iter()
-                    .find(|f| f.ends_with(header_path))
+                if let Some(full_path) =
+                    bobje.source_files.iter().find(|f| f.ends_with(header_path))
                     && visited.insert(full_path.clone())
                 {
                     included_files.push(full_path.clone());

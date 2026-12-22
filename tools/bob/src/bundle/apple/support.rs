@@ -8,8 +8,8 @@ use std::fs;
 use std::path::Path;
 use std::process::{Command, exit};
 
-use crate::bundle::Binary;
-use crate::bundle::support::{copy_file, fail};
+use crate::bundle::support::{copy_file, fail, remove_path_if_exists};
+use crate::bundle::{App, Binary};
 use crate::command::Cmd;
 use crate::executor::ExecutorBuilder;
 use crate::manifest::Entitlements;
@@ -169,6 +169,62 @@ pub(crate) fn add_icon_task(
         vec![format!("{output_dir}/Assets.car"), partial_plist],
     );
 }
+
+/// Adds the tasks that compile the Metal shaders of the app to one library
+pub(crate) fn add_metal_tasks(
+    app: &App,
+    executor: &mut ExecutorBuilder,
+    output_dir: &str,
+    sdk: &str,
+    minimum_os: &str,
+) {
+    let library = format!("{output_dir}/{METAL_LIBRARY}");
+    let sources = index_files(&app.path("src/"));
+    let is_shader = |path: &&String| path.ends_with(".metal");
+    let headers = sources.iter().filter(|path| path.ends_with(".h"));
+    let headers = headers.cloned().collect::<Vec<_>>();
+    let version_flag = if sdk == "macosx" {
+        "-mmacosx-version-min"
+    } else {
+        "-mios-simulator-version-min"
+    };
+    let mut objects = Vec::new();
+    for (index, source) in sources.iter().filter(is_shader).enumerate() {
+        let object = format!("{output_dir}/{index}.air");
+        executor.add_task_cmd(
+            Cmd::new("xcrun")
+                .args(["-sdk", sdk, "metal"])
+                .arg(format!("{version_flag}={minimum_os}"))
+                .args(["-c", source, "-o", &object]),
+            [vec![source.clone()], headers.clone()].concat(),
+            vec![object.clone()],
+        );
+        objects.push(object);
+    }
+    if objects.is_empty() {
+        remove_path_if_exists(&library);
+        return;
+    }
+    executor.add_task_cmd(
+        Cmd::new("xcrun")
+            .args(["-sdk", sdk, "metallib"])
+            .args(&objects)
+            .args(["-o", &library]),
+        objects,
+        vec![library],
+    );
+}
+
+/// Copies the Metal shaders of the app, when it has them
+pub(crate) fn copy_metal_library(output_dir: &str, destination: &str) {
+    let library = format!("{output_dir}/{METAL_LIBRARY}");
+    if Path::new(&library).exists() {
+        copy_file(&library, &format!("{destination}/{METAL_LIBRARY}"));
+    }
+}
+
+/// The library that `newDefaultLibrary` loads
+const METAL_LIBRARY: &str = "default.metallib";
 
 /// The keys that actool wants in the Info.plist
 pub(crate) const PARTIAL_PLIST: &str = "partial.plist";

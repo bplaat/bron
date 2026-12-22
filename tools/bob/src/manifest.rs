@@ -281,6 +281,8 @@ pub(crate) struct Build {
     /// Check the nullness of Java code with NullAway in Error Prone, enabled by default
     pub nullaway: Option<bool>,
     pub kotlinc_flags: String,
+    pub swiftc_flags: String,
+    pub nasm_flags: String,
     pub classpath: Vec<String>,
 }
 
@@ -327,6 +329,12 @@ impl Build {
         }
         if !other_build.kotlinc_flags.is_empty() {
             self.kotlinc_flags = other_build.kotlinc_flags;
+        }
+        if !other_build.swiftc_flags.is_empty() {
+            self.swiftc_flags = other_build.swiftc_flags;
+        }
+        if !other_build.nasm_flags.is_empty() {
+            self.nasm_flags = other_build.nasm_flags;
         }
         if !other_build.classpath.is_empty() {
             self.classpath = other_build.classpath;

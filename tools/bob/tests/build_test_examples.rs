@@ -46,7 +46,7 @@ fn test_example(dir: &str) {
 fn expected_output(name: &str) -> &'static [&'static str] {
     match name {
         "asm" => &["assembler!"],
-        "c-asm-interop" => &["Hello add 3!"],
+        "c-asm-interop" | "c-nasm-interop" => &["Hello add 3!"],
         "c-rust-interop" => &["Hello Bastiaan from Rust!", "Hello add 7!"],
         "c-sqlite" => &["- ID: 1, Name: Alice, Age: 30"],
         "c-with-tests" => &["Hello add 3!", "Hello sub 3!", "Hello mul 12!"],
@@ -58,8 +58,9 @@ fn expected_output(name: &str) -> &'static [&'static str] {
         "java-native-interop" => &["Hello add 7 from Rust!", "Hello multiply 12 from C!"],
         "kotlin-java-interop" => &["Hello, my name is Alice", "House name is My House!"],
         "kotlin-with-tests" => &["2 + 2 = 4", "Miauw said Mittens!", "Woof said Rover!"],
-        "objc" | "objcpp" => &["Miauw said Whiskers!"],
+        "swift" | "objc" | "objcpp" => &["Miauw said Whiskers!"],
         "objcpp-cpp-interop" => &["Miauw said Mittens!", "Woof said Rover!"],
+        "swift-c-interop" => &["Hello mul 12 from C!"],
         "rust-c-cpp-interop" => &["Hello mul 12 from C!", "Hello 9 letters from C++!"],
         _ => &[],
     }

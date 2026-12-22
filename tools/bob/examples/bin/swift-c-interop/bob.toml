@@ -1,0 +1,9 @@
+[package]
+name = "hello"
+version = "0.1.0"
+
+[build]
+swiftc_flags = "-import-objc-header src/bridge.h"
+
+[dependencies]
+mul = { path = "../../lib/c-lib-with-tests" }

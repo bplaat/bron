@@ -11,8 +11,8 @@ use copy_dir::copy_dir;
 use serde::Deserialize;
 
 use super::support::{
-    AD_HOC, PARTIAL_PLIST, add_icon_task, bundle_info, codesign, copy_binaries, entitlements_path,
-    merge_custom_info,
+    AD_HOC, PARTIAL_PLIST, add_icon_task, add_metal_tasks, bundle_info, codesign, copy_binaries,
+    copy_metal_library, entitlements_path, merge_custom_info,
 };
 use crate::bobje::Bobje;
 use crate::bundle::support::{copy_file, fail, remove_path_if_exists};
@@ -20,7 +20,7 @@ use crate::bundle::{App, IOS_VERSION, assets};
 use crate::executor::ExecutorBuilder;
 use crate::utils::{canonicalize, index_files, short_hash};
 
-/// Adds the build of the icon
+/// Adds the builds of the icon and shaders
 pub(crate) fn prepare(app: &App, executor: &mut ExecutorBuilder) {
     if let Some(icon) = &app.bundle.icon {
         add_icon_task(
@@ -32,6 +32,13 @@ pub(crate) fn prepare(app: &App, executor: &mut ExecutorBuilder) {
             IOS_VERSION,
         );
     }
+    add_metal_tasks(
+        app,
+        executor,
+        &format!("{}/ios/metal", app.dir),
+        "iphonesimulator",
+        IOS_VERSION,
+    );
 }
 
 /// The linker flag that adds the entitlements to the program, just like Xcode does. The simulator
@@ -65,6 +72,7 @@ pub(crate) fn bundle(app: &App) {
         copy_dir(app.path(resources_dir), &path).expect("Can't copy the resources directory");
     }
     copy_binaries(&app.binaries, &bundle.name, &path);
+    copy_metal_library(&format!("{}/ios/metal", app.dir), &path);
     assets::copy(format!("{path}/{}", bundle.name), format!("{path}/assets"));
 
     let mut info = bundle_info(&bundle.name, &bundle.identifier, app.version, "APPL");

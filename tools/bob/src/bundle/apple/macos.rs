@@ -10,8 +10,8 @@ use std::process::{Command, exit};
 use copy_dir::copy_dir;
 
 use super::support::{
-    AD_HOC, add_icon_task, bundle_info, codesign, copy_binaries, entitlements_path, icon_name,
-    merge_custom_info,
+    AD_HOC, add_icon_task, add_metal_tasks, bundle_info, codesign, copy_binaries,
+    copy_metal_library, entitlements_path, icon_name, merge_custom_info,
 };
 use crate::bundle::support::{check_file_name, copy_file, remove_path_if_exists};
 use crate::bundle::{App, Binary, assets};
@@ -41,6 +41,13 @@ pub(crate) fn prepare(app: &App, executor: &mut ExecutorBuilder) -> Vec<Vec<Bina
             macos.minimal_os_version(),
         );
     }
+    add_metal_tasks(
+        app,
+        executor,
+        &format!("{}/metal", app.dir),
+        "macosx",
+        macos.minimal_os_version(),
+    );
     let build = |extension: &AppexMetadata| {
         check_file_name(&extension.name, "The app extension name");
         app.binaries
@@ -95,6 +102,7 @@ pub(crate) fn bundle(app: &App, extensions: &[Vec<Binary>]) {
             &format!("{resources}/Assets.car"),
         );
     }
+    copy_metal_library(&format!("{}/metal", app.dir), &resources);
     info.insert("NSHighResolutionCapable".into(), true.into());
     merge_custom_info(
         &mut info,

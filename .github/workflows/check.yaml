@@ -92,7 +92,7 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y binaryen libcunit1-dev libgtk-3-dev libsecret-1-0 libwebkit2gtk-4.1-dev
+          sudo apt-get install -y binaryen libcunit1-dev libgtk-3-dev libsecret-1-0 libwebkit2gtk-4.1-dev nasm
 
       - name: Install packages (macos)
         if: runner.os == 'macOS'

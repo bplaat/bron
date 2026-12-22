@@ -28,6 +28,7 @@ use crate::tasks::jvm::{
     detect_jar, detect_java_kotlin, detect_kotlin, download_extract_jar_tasks, generate_jar_tasks,
     generate_javac_kotlinc_tasks, generate_jni_tasks,
 };
+use crate::tasks::swift::{detect_swift, generate_swift_task};
 use crate::tasks::template::{detect_template, process_templates};
 use crate::utils::index_files;
 
@@ -266,6 +267,9 @@ impl Bobje {
             if detect_template(&bobje.source_files) {
                 process_templates(bobje, executor);
             }
+            if detect_swift(&bobje.source_files) {
+                generate_swift_task(bobje, executor);
+            }
             if bobje.is_native() && bobje.krate.is_none() {
                 if bobje.is_main && bobje.profile == Profile::Test {
                     generate_cx_test_main(bobje);
@@ -347,11 +351,10 @@ impl Bobje {
         bobje
     }
 
-    /// Whether the package is a Rust, C, C++ or Objective-C program or library. The C sources of a
-    /// Java or Kotlin package are the library of its native methods instead.
+    /// Whether the package is a Rust, C, C++, Objective-C or Swift program or library. The C sources
+    /// of a Java or Kotlin package are the library of its native methods instead.
     pub(crate) fn is_native(&self) -> bool {
-        self.krate.is_some()
-            || (detect_cx(&self.source_files) && !detect_java_kotlin(&self.source_files))
+        self.krate.is_some() || detect_native(&self.source_files)
     }
 
     /// Whether a Java or Kotlin package has native methods
@@ -520,9 +523,13 @@ fn join(dir: &str, path: &str) -> String {
     Path::new(dir).join(path).display().to_string()
 }
 
+fn detect_native(source_files: &[String]) -> bool {
+    (detect_cx(source_files) || detect_swift(source_files)) && !detect_java_kotlin(source_files)
+}
+
 fn is_native_package(args: &Args, manifest_dir: &str) -> bool {
     let (_, source_files, krate) = read_manifest(args, manifest_dir, false);
-    krate.is_some() || (detect_cx(&source_files) && !detect_java_kotlin(&source_files))
+    krate.is_some() || detect_native(&source_files)
 }
 
 /// Collects the Maven dependencies of a package and the libraries it depends on

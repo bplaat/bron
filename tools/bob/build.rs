@@ -39,9 +39,16 @@ fn main() {
             continue;
         }
 
+        // NASM is only for x86 computers
+        if !cfg!(target_arch = "x86_64") && dir_name.contains("nasm") {
+            continue;
+        }
+
         if env::var("CI").is_ok() {
-            // FIXME: Skip Objective-C tests on non macOS GitHub runners
-            if !cfg!(target_os = "macos") && dir_name.contains("objc") {
+            // FIXME: Skip Objective-C and Swift tests on non macOS GitHub runners
+            if !cfg!(target_os = "macos")
+                && (dir_name.contains("objc") || dir_name.contains("swift"))
+            {
                 continue;
             }
 
