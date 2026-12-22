@@ -10,7 +10,7 @@ use std::thread::sleep;
 use std::time::Duration;
 use std::{env, fs};
 
-use build_utils::android::{Jdk, Sdk, java_major_version};
+use build_utils::android::Sdk;
 
 use crate::Bobje;
 use crate::args::Profile;
@@ -20,12 +20,15 @@ use crate::manifest::AndroidMetadata;
 use crate::target::Target;
 use crate::tasks::jvm::maven::Aar;
 use crate::tasks::jvm::{
-    external_jar_dirs, external_jar_outputs, find_modules, get_class_name, jdk_bin,
+    external_jar_dirs, external_jar_outputs, find_modules, get_class_name, jdk, jdk_bin,
 };
 use crate::utils::{index_files, write_file_when_different};
 
 pub(crate) mod manifest_merge;
 pub(crate) mod xml;
+
+/// The Java version of the code of Android apps, newer APIs are missing on older phones
+pub(crate) const JAVA_VERSION: &str = "17";
 
 // MARK: Android vars
 struct AndroidVars {
@@ -69,29 +72,10 @@ pub(crate) fn setup_environment(sdk: &Sdk, command_line_tools: Option<PathBuf>) 
     path.extend([sdk.build_tools.clone(), sdk.home.join("platform-tools")]);
     path.extend(env::split_paths(&env::var_os("PATH").unwrap_or_default()));
     let path = env::join_paths(path).expect("Can't join paths");
-    let java_home = find_android_java_home();
     // SAFETY: This runs during single-threaded setup, so there are no concurrent environment reads or writes anywhere in the process.
     unsafe {
         env::set_var("PATH", path);
-        if let Some(java_home) = java_home {
-            env::set_var("JAVA_HOME", java_home);
-        }
-    }
-}
-
-fn find_android_java_home() -> Option<PathBuf> {
-    let current_version = java_major_version(jdk_bin("java"));
-    if current_version == Some(17) {
-        return None;
-    }
-    match Jdk::find() {
-        Ok(jdk) => Some(jdk.home().to_path_buf()),
-        Err(error) => {
-            if current_version != Some(21) {
-                eprintln!("Warning: {error}, Android build may fail");
-            }
-            None
-        }
+        env::set_var("JAVA_HOME", jdk().home());
     }
 }
 
@@ -267,7 +251,7 @@ pub(crate) fn generate_android_res_tasks(bobje: &mut Bobje, executor: &mut Execu
             .collect::<Vec<_>>();
         actions.push(TaskAction::Command(
             Cmd::new(jdk_bin("javac"))
-                .args(["-d", &r_classes_dir])
+                .args(["--release", JAVA_VERSION, "-d", &r_classes_dir])
                 .args(&r_java_paths),
         ));
         link_outputs.extend(r_java_paths.iter().map(|path| {

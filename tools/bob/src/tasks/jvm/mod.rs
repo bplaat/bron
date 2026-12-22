@@ -6,8 +6,9 @@
 
 use std::collections::{BTreeMap, HashMap};
 use std::fmt::Write;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::{Command, exit};
+use std::sync::LazyLock;
 use std::{env, fs};
 
 use build_utils::android::Jdk;
@@ -21,7 +22,7 @@ use crate::bobje::{NativeLibrary, PackageType};
 use crate::command::{Cmd, split_flags};
 use crate::executor::{ExecutorBuilder, TaskAction};
 use crate::manifest::{JarDependency, LibraryType};
-use crate::tasks::android::{android_abis, detect_android};
+use crate::tasks::android::{self, android_abis, detect_android};
 use crate::tasks::cx::{copy_cx_headers, detect_cx, generate_cx_tasks, generate_ld_tasks};
 use crate::utils::cache_dir;
 
@@ -50,6 +51,7 @@ pub(crate) fn generate_javac_kotlinc_tasks(bobje: &Bobje, executor: &mut Executo
     let modules = find_modules(bobje);
     let module_deps = find_dependencies(&modules);
 
+    let is_android = detect_android(bobje);
     let errorprone = if detect_java(&bobje.source_files) {
         ErrorProne::new(bobje)
     } else {
@@ -62,6 +64,13 @@ pub(crate) fn generate_javac_kotlinc_tasks(bobje: &Bobje, executor: &mut Executo
             |errorprone| errorprone.javac.clone(),
         )
         .args(["-Xlint", "-Werror"])
+        .args(
+            is_android
+                // Activities always register their callbacks with `this` in the constructor
+                .then_some(["--release", android::JAVA_VERSION, "-Xlint:-this-escape"])
+                .into_iter()
+                .flatten(),
+        )
         .args((bobje.profile == Profile::Debug).then_some("-g"))
         .args(split_flags(&bobje.manifest.build.javac_flags));
     // The headers of the native methods for the C sources of the package
@@ -72,6 +81,7 @@ pub(crate) fn generate_javac_kotlinc_tasks(bobje: &Bobje, executor: &mut Executo
     };
     let kotlinc = Cmd::new("kotlinc")
         .args(["-no-reflect", "-Werror"])
+        .args(is_android.then(|| format!("-Xjdk-release={}", android::JAVA_VERSION)))
         .args(split_flags(&bobje.manifest.build.kotlinc_flags));
 
     let mut classpath = bobje.generated_classpath.clone();
@@ -192,7 +202,7 @@ pub(crate) fn generate_jni_tasks(bobje: &mut Bobje, executor: &mut ExecutorBuild
             .map(|(abi, target)| (abi, Some(target)))
             .to_vec()
     } else {
-        let include_dir = jdk_home().join("include");
+        let include_dir = jdk().home().join("include");
         let os = match env::consts::OS {
             "macos" => "darwin",
             "windows" => "win32",
@@ -388,7 +398,7 @@ pub(crate) fn generate_jar_tasks(bobje: &Bobje, executor: &mut ExecutorBuilder) 
     // Minify names and tree shake classes with ProGuard
     let optimized_classes_dir = format!("{classes_dir}-optimized");
     if bobje.profile == Profile::Release {
-        let java_home = env::var("JAVA_HOME").expect("$JAVA_HOME not set");
+        let java_base = jdk().home().join("jmods/java.base.jmod");
         let mut keeps = vec![format!(
             "public class {} {{ public static void main(java.lang.String[]); }}",
             main_class
@@ -404,7 +414,7 @@ pub(crate) fn generate_jar_tasks(bobje: &Bobje, executor: &mut ExecutorBuilder) 
         command = command
             .args(["-outjars", &optimized_classes_dir])
             .arg("-libraryjars")
-            .arg(format!("{java_home}/jmods/java.base.jmod"));
+            .arg(java_base.display().to_string());
         for keep in &keeps {
             command = command.args(["-keep", keep]);
         }
@@ -460,20 +470,19 @@ pub(crate) fn run_jar(bobje: &Bobje) -> ! {
 }
 
 // MARK: Utils
-pub(crate) fn jdk_bin(bin: &str) -> String {
-    env::var("JAVA_HOME")
-        .map(|home| format!("{home}/bin/{bin}{}", env::consts::EXE_SUFFIX))
-        .unwrap_or_else(|_| bin.to_string())
-}
-
-fn jdk_home() -> PathBuf {
-    env::var_os("JAVA_HOME")
-        .map(PathBuf::from)
-        .or_else(|| Jdk::find().ok().map(|jdk| jdk.home().to_path_buf()))
-        .unwrap_or_else(|| {
-            eprintln!("Can't find a JDK, set $JAVA_HOME");
+/// The JDK of all commands of the build
+pub(crate) fn jdk() -> &'static Jdk {
+    static JDK: LazyLock<Jdk> = LazyLock::new(|| {
+        Jdk::find().unwrap_or_else(|error| {
+            eprintln!("{error}");
             exit(1);
         })
+    });
+    &JDK
+}
+
+pub(crate) fn jdk_bin(bin: &str) -> String {
+    jdk().tool(bin).display().to_string()
 }
 
 pub(crate) fn get_class_name(source_file: &str) -> String {

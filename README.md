@@ -320,14 +320,14 @@ Most of these libraries are intended primarily for personal use, but can still b
     cargo xtask install-ios
     ```
 
-- To build the Android applications and bob apps in release mode and install them on all connected adb devices and emulators, replacing apps signed with another key, with the Android SDK, NDK and JDK 17 or 21 installed:
+- To build the Android applications and bob apps in release mode and install them on all connected adb devices and emulators, replacing apps signed with another key, with the Android SDK, NDK and JDK 21 or newer installed:
 
     ```sh
     rustup target add armv7-linux-androideabi aarch64-linux-android x86_64-linux-android
     cargo xtask install-android
     ```
 
-- To build the Android apps with [bob](tools/bob), with the Android SDK and JDK 17 installed:
+- To build the Android apps with [bob](tools/bob), with the Android SDK and JDK 21 or newer installed:
 
     ```sh
     cargo xtask check-android

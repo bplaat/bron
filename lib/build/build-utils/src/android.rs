@@ -183,39 +183,27 @@ fn newest_platform(sdk: &Path) -> Option<(u32, PathBuf)> {
 }
 
 // MARK: JDK
-/// A JDK supported by the Android build tools.
+/// The oldest JDK that the Java tools run on, Error Prone sets this limit.
+const MIN_JDK_VERSION: u32 = 21;
+
+/// A JDK supported by the Java and Android build tools.
 pub struct Jdk {
     home: PathBuf,
 }
 
 impl Jdk {
-    /// Use JAVA_HOME when it is JDK 17, else an installed JDK 17, else JDK 21.
+    /// Use JAVA_HOME when it is JDK 21 or newer, else an installed JDK 21 or 25.
     pub fn find() -> Result<Self, String> {
-        Self::find_version(&[17, 21])
-    }
-
-    /// Find a JDK with one of the major versions, in order of preference.
-    pub fn find_version(versions: &[u32]) -> Result<Self, String> {
-        let java_home = env::var_os("JAVA_HOME").map(PathBuf::from);
-        let java_home_version = java_home
-            .as_ref()
-            .and_then(|home| java_major_version(home.join("bin/java")));
-        versions
-            .iter()
-            .find_map(|&version| {
-                if java_home_version == Some(version) {
-                    java_home.clone()
-                } else {
-                    find_jdk_home(version)
-                }
+        env::var_os("JAVA_HOME")
+            .map(PathBuf::from)
+            .filter(|home| {
+                java_major_version(home.join("bin/java"))
+                    .is_some_and(|version| version >= MIN_JDK_VERSION)
             })
+            .or_else(|| [MIN_JDK_VERSION, 25].into_iter().find_map(find_jdk_home))
             .map(|home| Self { home })
             .ok_or_else(|| {
-                let versions = versions.iter().map(u32::to_string).collect::<Vec<_>>();
-                format!(
-                    "JDK {} not found, install one or set JAVA_HOME",
-                    versions.join(" or ")
-                )
+                format!("JDK {MIN_JDK_VERSION} or newer not found, install it or set JAVA_HOME")
             })
     }
 
@@ -249,8 +237,8 @@ impl Jdk {
 }
 
 /// Read the major version reported by a Java executable.
-pub fn java_major_version(java: impl AsRef<OsStr>) -> Option<u32> {
-    // java -version writes to stderr: openjdk version "17.0.1" ...
+fn java_major_version(java: impl AsRef<OsStr>) -> Option<u32> {
+    // java -version writes to stderr: openjdk version "21.0.1" ...
     let output = Command::new(java).arg("-version").output().ok()?;
     let stderr = String::from_utf8_lossy(&output.stderr);
     let version = stderr.split('"').nth(1)?;
