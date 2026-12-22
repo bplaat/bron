@@ -1,9 +1,11 @@
 [package]
 name = "v86-guest"
 version = "0.1.0"
+authors = ["Bastiaan van der Plaat <bastiaan.v.d.plaat@gmail.com>"]
 edition = "2024"
 license = "MIT"
 publish = false
+repository = "https://github.com/bplaat/bron"
 
 # The v86 guest integration for Windows XP, separate from the main Cargo workspace: the programs
 # build with tools/winxp-toolchain/bin/cargo, the drivers with tools/winxp-toolchain/bin/cargo-driver

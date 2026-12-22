@@ -1,7 +1,11 @@
 [package]
 name = "canvas"
 version = "0.1.0"
+authors = ["Bastiaan van der Plaat <bastiaan.v.d.plaat@gmail.com>"]
 edition = "2024"
+license = "MIT"
+publish = false
+repository = "https://github.com/bplaat/bron"
 
 [dependencies]
 image = { path = "../../../../lib/graphics/image", default-features = false, features = ["png"] }

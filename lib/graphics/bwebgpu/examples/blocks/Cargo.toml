@@ -5,6 +5,7 @@ description = "Renders a 64x64x64 blocks diorama with bwebgpu"
 authors.workspace = true
 edition.workspace = true
 license.workspace = true
+publish.workspace = true
 repository.workspace = true
 
 [package.metadata.bob.bundle]

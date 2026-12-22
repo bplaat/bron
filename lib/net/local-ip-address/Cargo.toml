@@ -4,6 +4,7 @@ version = "0.6.15+patch"
 authors.workspace = true
 edition.workspace = true
 license.workspace = true
+publish.workspace = true
 repository.workspace = true
 
 [lints]

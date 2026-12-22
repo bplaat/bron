@@ -1,9 +1,11 @@
 [package]
 name = "winxp-toolchain-test-dll"
 version = "0.1.0"
+authors = ["Bastiaan van der Plaat <bastiaan.v.d.plaat@gmail.com>"]
 edition = "2024"
 license = "MIT"
 publish = false
+repository = "https://github.com/bplaat/bron"
 
 # Built with the Windows XP toolchain, separate from the main Cargo workspace
 [workspace]

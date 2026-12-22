@@ -5,6 +5,7 @@ description = "Draws a rotating textured cube with bwebgpu"
 authors.workspace = true
 edition.workspace = true
 license.workspace = true
+publish.workspace = true
 repository.workspace = true
 
 [package.metadata.bob.bundle]
