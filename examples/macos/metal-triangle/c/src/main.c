@@ -74,17 +74,6 @@ extern void objc_autoreleasePoolPop(void* pool);
 #define msg_ret_cstr ((const char* (*)(id, SEL))objc_msgSend)
 #define msg_super_void ((void (*)(struct objc_super*, SEL))objc_msgSendSuper)
 
-#ifdef __arm64__
-#define msg_ret_rect ((NSRect (*)(id, SEL))objc_msgSend)
-#else
-#define msg_ret_rect(object, selector)                                               \
-    ({                                                                               \
-        NSRect result;                                                               \
-        ((void (*)(NSRect*, id, SEL))objc_msgSend_stret)(&result, object, selector); \
-        result;                                                                      \
-    })
-#endif
-
 // MARK: CoreFoundation headers
 typedef const void* CFStringRef;
 
@@ -102,6 +91,16 @@ typedef struct NSRect {
     double width;
     double height;
 } NSRect;
+
+#ifdef __arm64__
+#define msg_ret_rect ((NSRect (*)(id, SEL))objc_msgSend)
+#else
+static NSRect msg_ret_rect(id object, SEL selector) {
+    NSRect result;
+    ((void (*)(NSRect*, id, SEL))objc_msgSend_stret)(&result, object, selector);
+    return result;
+}
+#endif
 
 typedef struct MTLClearColor {
     double red;
