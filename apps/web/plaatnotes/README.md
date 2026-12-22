@@ -33,6 +33,8 @@ When `OIDC_ADMIN_GROUP` is set, every OIDC login sets the role from the `groups`
 the group become admin, others become normal users and lose their sessions when demoted. The roles
 of linked users can then only be changed in the provider. When the provider sends no `groups` claim
 the role is left unchanged. The group name must match exactly, otherwise every admin is demoted.
+Set `ADMIN_SEED=false` to skip creating the `ADMIN_EMAIL` admin account on first start, so all
+admins come from the group.
 
 In [Authentik](https://goauthentik.io/) create an OAuth2/OpenID Provider with client type
 _Confidential_, redirect URI `{SERVER_ORIGIN}/auth/callback` and the `openid`, `email` and `profile`

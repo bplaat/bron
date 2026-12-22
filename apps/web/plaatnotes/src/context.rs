@@ -46,7 +46,15 @@ impl Context {
         log::info!("Running database migrations...");
         run_migrations!(database, "src/migrations")?;
         let auth_config = AuthConfig::from_env(&server_origin)?;
-        database_seed(&database, auth_config.password_enabled)?;
+        let admin_seed = match std::env::var("ADMIN_SEED") {
+            Ok(value) => value
+                .parse()
+                .with_context(|| format!("invalid ADMIN_SEED: {value}"))?,
+            Err(_) => true,
+        };
+        if admin_seed {
+            database_seed(&database, auth_config.password_enabled)?;
+        }
         Ok(Self {
             auth_config: Arc::new(auth_config),
             server_origin,
