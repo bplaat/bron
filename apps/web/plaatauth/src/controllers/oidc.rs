@@ -795,7 +795,8 @@ fn user_claims(
             user.email_verified_at.is_some().into(),
         );
     }
-    if scopes.contains(&"groups") {
+    // Many apps only ask for profile and read groups for their admin role, so it brings them too
+    if scopes.contains(&"groups") || scopes.contains(&"profile") {
         let groups = ctx
             .database
             .query::<String>(
@@ -1232,7 +1233,7 @@ mod test {
         let (user, token) = user_with_access(&ctx, &client);
         insert_test_group(&ctx, "admins", &[user.id]);
 
-        let code = get_code(&router, &client, &token, "%20groups&nonce=n-0S6_WzA2Mj");
+        let code = get_code(&router, &client, &token, "&nonce=n-0S6_WzA2Mj");
         let res = token_request(
             &router,
             &client,

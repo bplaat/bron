@@ -67,8 +67,8 @@ clients only need it and their credentials:
 - Redirect URIs are matched exactly, custom schemes like `app.immich:///oauth-callback` are allowed for native apps
 - Only the `code` response type and the `S256` PKCE method are supported, public clients must use PKCE
 - Clients authenticate with `client_secret_basic` or `client_secret_post`
-- Scopes: `openid`, `profile` (`name`, `preferred_username`), `email` (`email`, `email_verified`), `groups`
-  (`groups`) and `offline_access` for a refresh token
+- Scopes: `openid`, `profile` (`name`, `preferred_username`, `groups`), `email` (`email`, `email_verified`),
+  `groups` (`groups`, for apps that don't want the profile) and `offline_access` for a refresh token
 - The subject is a stable user id, or the username for apps that link accounts by username
 - Access tokens are valid for 1 hour, refresh tokens for 30 days and rotate on every use. Reusing an authorization
   code or refresh token revokes all tokens of its login, and tokens stop working when the user loses access
@@ -88,9 +88,19 @@ labels:
 
 Users without a session on the host are sent to log in at PlaatAuth and come back with a one-time code, which
 `/.plaatauth/callback` on the host exchanges for a host-only session cookie. A state cookie on the host ties the code
-to the browser that started the login, so a callback link from somebody else doesn't work. `/.plaatauth/logout` on the host ends
-that session. Access is checked on every request, and the session ends with the PlaatAuth session it came from.
-The app gets the user in the `X-PlaatAuth-*` headers, which replace any headers the browser sent with those names.
+to the browser that started the login, so a callback link from somebody else doesn't work. `/.plaatauth/logout` on
+the host ends that session. Access is checked on every request, and the session ends with the PlaatAuth session it
+came from. The app gets the user in the `X-PlaatAuth-*` headers, which replace any headers the browser sent with
+those names. Routes of the host that skip the middleware, like an API with its own login, must strip those headers
+themselves:
+
+```yaml
+labels:
+    - traefik.http.middlewares.plaatauth-strip.headers.customrequestheaders.X-PlaatAuth-Username=
+    - traefik.http.middlewares.plaatauth-strip.headers.customrequestheaders.X-PlaatAuth-Email=
+    - traefik.http.middlewares.plaatauth-strip.headers.customrequestheaders.X-PlaatAuth-Name=
+    - traefik.http.middlewares.plaatauth-strip.headers.customrequestheaders.X-PlaatAuth-Groups=
+```
 
 ## Import from Authentik
 

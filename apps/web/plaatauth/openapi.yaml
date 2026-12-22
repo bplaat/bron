@@ -77,7 +77,7 @@ paths:
         - name: scope
           in: query
           required: true
-          description: Space separated, `openid` is required, also `profile`, `email`, `groups` and `offline_access`
+          description: Space separated, `openid` is required, also `profile` (with the groups), `email`, `groups` and `offline_access`
           schema: { type: string }
         - { name: state, in: query, schema: { type: string } }
         - { name: nonce, in: query, schema: { type: string } }
