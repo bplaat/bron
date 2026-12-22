@@ -1,0 +1,30 @@
+/*
+ * Copyright (c) 2026 Bastiaan van der Plaat
+ *
+ * SPDX-License-Identifier: MIT
+ */
+
+.app-icon {
+    width: 3.5rem;
+    height: 3.5rem;
+    border-radius: 0.75rem;
+    object-fit: contain;
+    flex-shrink: 0;
+}
+.app-icon.is-small {
+    width: 2.5rem;
+    height: 2.5rem;
+    border-radius: 0.5rem;
+}
+.app-icon.is-letter {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1.5rem;
+    font-weight: 500;
+    background-color: var(--color-badge-background);
+    color: var(--color-accent-text);
+}
+.app-icon.is-letter.is-small {
+    font-size: 1.125rem;
+}

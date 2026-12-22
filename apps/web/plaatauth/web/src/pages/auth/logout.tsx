@@ -1,0 +1,65 @@
+/*
+ * Copyright (c) 2026 Bastiaan van der Plaat
+ *
+ * SPDX-License-Identifier: MIT
+ */
+
+import { Button, IconText, LogoutIcon, SecondaryButton } from 'plaatui';
+import { useEffect, useState } from 'preact/hooks';
+import { useLocation, useSearch } from 'wouter-preact';
+import { AuthLayout } from '../../components/auth-layout.tsx';
+import { $authUser, logout } from '../../services/auth.service.ts';
+import { t } from '../../services/i18n.service.ts';
+
+// Logout confirmation for apps that end the session, the server checks where it may return to
+export function AuthLogout() {
+    const [, navigate] = useLocation();
+    const params = new URLSearchParams(useSearch());
+    const [loading, setLoading] = useState(false);
+    const [done, setDone] = useState(false);
+
+    useEffect(() => {
+        document.title = `PlaatAuth - ${t('page.logout')}`;
+    }, []);
+
+    async function handleLogout() {
+        setLoading(true);
+        const redirectUrl = await logout({
+            clientId: params.get('client_id') ?? undefined,
+            postLogoutRedirectUri: params.get('post_logout_redirect_uri') ?? undefined,
+            state: params.get('state') ?? undefined,
+        });
+        if (redirectUrl) {
+            window.location.assign(redirectUrl);
+        } else {
+            setLoading(false);
+            setDone(true);
+        }
+    }
+
+    if (!$authUser.value || done) {
+        return (
+            <AuthLayout>
+                <p class="login-message">{t('logout.done')}</p>
+                <div class="login-actions">
+                    <Button onClick={() => navigate('/login', { replace: true })}>{t('logout.login_again')}</Button>
+                </div>
+            </AuthLayout>
+        );
+    }
+
+    return (
+        <AuthLayout>
+            <p class="login-message">{t('logout.confirm', $authUser.value.name)}</p>
+            <div class="login-actions">
+                <SecondaryButton onClick={() => navigate('/', { replace: true })}>{t('dialog.cancel')}</SecondaryButton>
+                <Button onClick={handleLogout} disabled={loading}>
+                    <IconText>
+                        <LogoutIcon class="is-sm" />
+                        {t('nav.logout')}
+                    </IconText>
+                </Button>
+            </div>
+        </AuthLayout>
+    );
+}

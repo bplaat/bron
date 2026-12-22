@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
+    <defs>
+        <linearGradient id="background" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0" stop-color="#3b82f6" />
+            <stop offset="1" stop-color="#1d4ed8" />
+        </linearGradient>
+        <linearGradient id="glyph" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" stop-color="#2563eb" />
+            <stop offset="1" stop-color="#1e40af" />
+        </linearGradient>
+    </defs>
+
+    <path fill="url(#background)"
+        d="M12.912 0C16.45022 0 19.55323 0.12812 21.71255 2.28745C23.87188 4.44677 24 7.54978 24 11.088L24 12.912C24 16.45022 23.87188 19.55323 21.71255 21.71255C19.55323 23.87188 16.45022 24 12.912 24L11.088 24C7.54978 24 4.44677 23.87188 2.28745 21.71255C0.12812 19.55323 0 16.45022 0 12.912L0 11.088C0 7.54978 0.12812 4.44677 2.28745 2.28745C4.44677 0.12812 7.54978 0 11.088 0Z" />
+    <g transform="translate(4.08, 4.08) scale(0.66)">
+        <path fill="#fff" d="M12,1L3,5V11C3,16.55 6.84,21.74 12,23C17.16,21.74 21,16.55 21,11V5L12,1Z" />
+        <circle fill="url(#glyph)" cx="12" cy="9.2" r="2.9" />
+        <path fill="url(#glyph)"
+            d="M6.9,16.9C8,14.9 9.9,13.8 12,13.8C14.1,13.8 16,14.9 17.1,16.9C15.9,18.8 14.1,20.2 12,20.9C9.9,20.2 8.1,18.8 6.9,16.9Z" />
+    </g>
+</svg>

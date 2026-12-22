@@ -1,0 +1,14 @@
+/*
+ * Copyright (c) 2026 Bastiaan van der Plaat
+ *
+ * SPDX-License-Identifier: MIT
+ */
+
+.qr-code {
+    display: block;
+    width: 12rem;
+    height: 12rem;
+    margin: 0 auto 1rem;
+    border-radius: 0.5rem;
+    shape-rendering: crispEdges;
+}

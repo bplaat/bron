@@ -1,0 +1,88 @@
+/*
+ * Copyright (c) 2026 Bastiaan van der Plaat
+ *
+ * SPDX-License-Identifier: MIT
+ */
+
+/* PlaatAuth blue accent */
+:root {
+    --color-accent-background: #2563eb;
+    --color-accent-background-hover: #1d4ed8;
+    --color-accent-fg: #ffffff;
+    --color-accent-text: #1d4ed8;
+    --color-highlight: #3b82f6;
+    --color-accent-soft-background: #eff6ff;
+    --color-badge-background: #dbeafe;
+    --color-focus-ring: rgba(37, 99, 235, 0.5);
+}
+html.dark {
+    --color-accent-background: rgba(29, 78, 216, 0.45);
+    --color-accent-background-hover: rgba(29, 78, 216, 0.65);
+    --color-accent-fg: #dbeafe;
+    --color-accent-text: #93c5fd;
+    --color-highlight: #60a5fa;
+    --color-accent-soft-background: rgba(29, 78, 216, 0.3);
+    --color-badge-background: rgba(29, 78, 216, 0.4);
+    --color-focus-ring: rgba(96, 165, 250, 0.5);
+}
+
+.sentinel {
+    height: 0.25rem;
+}
+
+/* PlaatAuth table composition */
+.table .cell-actions {
+    text-align: right;
+}
+.table .cell-name {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+}
+.table .cell-name-text {
+    font-weight: 500;
+    color: var(--color-text);
+}
+.table-actions {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 0.25rem;
+}
+.col-hide-sm,
+.col-hide-md,
+.col-hide-lg {
+    display: none;
+}
+@media (min-width: 640px) {
+    .col-hide-sm {
+        display: table-cell;
+    }
+}
+@media (min-width: 768px) {
+    .col-hide-md {
+        display: table-cell;
+    }
+}
+@media (min-width: 1024px) {
+    .col-hide-lg {
+        display: table-cell;
+    }
+}
+
+.code-block {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 0.875rem;
+    word-break: break-all;
+    padding: 0.75rem;
+    border-radius: 0.5rem;
+    background-color: var(--color-background);
+    border: 1px solid var(--color-border);
+    color: var(--color-text);
+}
+.recovery-codes {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 0.25rem 1rem;
+    margin-bottom: 1rem;
+}

@@ -445,6 +445,7 @@ impl Xtask {
                 Job::new("bastiaan", [bastiaan]),
                 server_job("plaatnotes"),
                 server_job("plaat2fa"),
+                server_job("plaatauth"),
             ],
             &self.log_dir("check-e2e"),
         )

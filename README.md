@@ -100,6 +100,9 @@ Various websites, the deployed ones are listed on [bron.bplaat.nl](https://bron.
 </tr>
 <tr>
 <td width="50%" valign="top"><a href="apps/web/plaat2fa"><img align="left" src="apps/web/plaat2fa/docs/images/icon-squircle.png" alt="Plaat2FA icon" width="52" height="52"/></a><a href="apps/web/plaat2fa"><b>Plaat2FA</b></a><br/><sub>A self-hosted two-factor authentication (2FA) app with mass import and export</sub></td>
+<td width="50%" valign="top"><a href="apps/web/plaatauth"><img align="left" src="apps/web/plaatauth/docs/images/icon-squircle.png" alt="PlaatAuth icon" width="52" height="52"/></a><a href="apps/web/plaatauth"><b>PlaatAuth</b></a><br/><sub>A minimal self-hosted OpenID Connect and forward auth server for all your apps</sub></td>
+</tr>
+<tr>
 <td width="50%" valign="top"><a href="apps/web/plaatnotes"><img align="left" src="apps/web/plaatnotes/docs/images/icon-squircle.png" alt="PlaatNotes icon" width="52" height="52"/></a><a href="apps/web/plaatnotes"><b>PlaatNotes</b></a><br/><sub>A self-hosted note-taking web app with rich Markdown support</sub></td>
 </tr>
 </table>

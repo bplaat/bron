@@ -1,0 +1,1507 @@
+openapi: 3.0.0
+info:
+  title: PlaatAuth API
+  description: |
+    A small self-hosted OpenID Connect provider with forward auth.
+
+    The `/api` routes are used by the PlaatAuth web app. They authenticate with the HttpOnly
+    session cookie and every POST, PUT and DELETE request needs the `X-Requested-With: PlaatAuth`
+    header, which other sites can't send without a CORS preflight that PlaatAuth never allows.
+  version: 0.1.0
+
+servers:
+  - url: http://localhost:8080
+
+tags:
+  - name: Misc
+  - name: OIDC
+    description: OpenID Connect provider, the issuer is `SERVER_ORIGIN`
+  - name: Forward auth
+  - name: Auth
+  - name: Account
+  - name: Apps
+  - name: Admin
+
+paths:
+  # MARK: Misc
+  /api:
+    get:
+      tags: [Misc]
+      summary: Home route
+      responses:
+        '200':
+          description: Name and version of the API
+          content:
+            text/plain:
+              schema:
+                type: string
+
+  # MARK: OIDC
+  /.well-known/openid-configuration:
+    get:
+      tags: [OIDC]
+      summary: OpenID Connect discovery document
+      responses:
+        '200':
+          description: Discovery document, the issuer is `SERVER_ORIGIN`
+          content:
+            application/json:
+              schema:
+                type: object
+
+  /oauth/jwks:
+    get:
+      tags: [OIDC]
+      summary: Public keys that sign the ID tokens
+      responses:
+        '200':
+          description: JSON Web Key Set with RS256 keys
+          content:
+            application/json:
+              schema:
+                type: object
+
+  /oauth/authorize:
+    get:
+      tags: [OIDC]
+      summary: Start an authorization with the Authorization Code flow
+      description: |
+        Redirects to the login page when there is no session, to the denied page when the user may
+        not use the app, and else back to the client with a one-time code. Only `response_type=code`
+        is supported. PKCE is required for public clients and only `S256` is accepted. Errors about
+        the client or redirect URI are shown and never redirected.
+      parameters:
+        - { name: client_id, in: query, required: true, schema: { type: string } }
+        - { name: redirect_uri, in: query, required: true, schema: { type: string } }
+        - { name: response_type, in: query, required: true, schema: { type: string, enum: [code] } }
+        - name: scope
+          in: query
+          required: true
+          description: Space separated, `openid` is required, also `profile`, `email`, `groups` and `offline_access`
+          schema: { type: string }
+        - { name: state, in: query, schema: { type: string } }
+        - { name: nonce, in: query, schema: { type: string } }
+        - { name: code_challenge, in: query, schema: { type: string } }
+        - { name: code_challenge_method, in: query, schema: { type: string, enum: [S256] } }
+        - { name: prompt, in: query, schema: { type: string, enum: [none, login, consent] } }
+        - { name: max_age, in: query, schema: { type: integer } }
+      responses:
+        '302':
+          description: Redirect to the client, the login page or the denied page
+        '400':
+          description: Unknown client or redirect URI
+    post:
+      tags: [OIDC]
+      summary: Start an authorization with form parameters
+      requestBody:
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+      responses:
+        '302':
+          description: Same as the GET request
+
+  /oauth/token:
+    post:
+      tags: [OIDC]
+      summary: Exchange an authorization code or refresh token for tokens
+      description: |
+        Confidential clients authenticate with `client_secret_basic` or `client_secret_post`.
+        Refresh tokens are only issued for the `offline_access` scope and rotate on every use, using
+        a rotated refresh token again revokes all tokens of its grant. Using an authorization code
+        twice also revokes all tokens issued for it.
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              properties:
+                grant_type: { type: string, enum: [authorization_code, refresh_token] }
+                code: { type: string }
+                redirect_uri: { type: string }
+                code_verifier: { type: string }
+                refresh_token: { type: string }
+                client_id: { type: string }
+                client_secret: { type: string }
+              required: [grant_type]
+      responses:
+        '200':
+          description: Tokens
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  access_token: { type: string }
+                  token_type: { type: string, enum: [Bearer] }
+                  expires_in: { type: integer }
+                  id_token: { type: string }
+                  refresh_token: { type: string }
+                  scope: { type: string }
+        '400':
+          description: OAuth error like `invalid_grant`
+        '401':
+          description: Client authentication failed (`invalid_client`)
+
+  /oauth/userinfo:
+    get:
+      tags: [OIDC]
+      summary: Claims of the user of an access token
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Claims for the granted scopes
+          content:
+            application/json:
+              schema:
+                type: object
+        '401':
+          description: Missing, expired or revoked access token
+    post:
+      tags: [OIDC]
+      summary: Claims of the user of an access token
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Claims for the granted scopes
+
+  /oauth/revoke:
+    post:
+      tags: [OIDC]
+      summary: Revoke an access or refresh token (RFC 7009)
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              properties:
+                token: { type: string }
+                client_id: { type: string }
+                client_secret: { type: string }
+              required: [token]
+      responses:
+        '200':
+          description: Revoked, also for unknown tokens
+        '401':
+          description: Client authentication failed
+
+  /oauth/logout:
+    get:
+      tags: [OIDC]
+      summary: RP-initiated logout
+      description: |
+        Redirects to the logout page, which asks the user before ending the session. The app comes
+        from `client_id` or the audience of `id_token_hint`. A `post_logout_redirect_uri` is only
+        followed when it has the origin of a registered redirect URI of that app.
+      parameters:
+        - { name: client_id, in: query, schema: { type: string } }
+        - { name: id_token_hint, in: query, schema: { type: string } }
+        - { name: post_logout_redirect_uri, in: query, schema: { type: string } }
+        - { name: state, in: query, schema: { type: string } }
+      responses:
+        '302':
+          description: Redirect to the logout page, or without a session to the app
+        '400':
+          description: The `post_logout_redirect_uri` is not on an origin of the app
+    post:
+      tags: [OIDC]
+      summary: RP-initiated logout with form parameters
+      requestBody:
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+      responses:
+        '302':
+          description: Same as the GET request
+
+  # MARK: Forward auth
+  /forward-auth/traefik:
+    get:
+      tags: [Forward auth]
+      summary: Check a request for the Traefik forwardAuth middleware
+      description: |
+        Only requests from `TRUSTED_PROXIES` are answered. The protected host comes from
+        `X-Forwarded-Host` and must be a forward auth app. Requests to
+        `/.plaatauth/callback` on that host finish a login and `/.plaatauth/logout` ends it.
+      responses:
+        '200':
+          description: |
+            Allowed, with the `X-PlaatAuth-Username`, `X-PlaatAuth-Email`, `X-PlaatAuth-Name`
+            and `X-PlaatAuth-Groups` headers for the protected app
+        '302':
+          description: Redirect to log in, or back to the requested page after a login
+        '401':
+          description: Not logged in, for requests that can't follow a redirect
+        '403':
+          description: Unknown host, request not from a trusted proxy or user may not use the app
+
+  /forward-auth/start:
+    get:
+      tags: [Forward auth]
+      summary: Log in to a forward auth app
+      parameters:
+        - { name: host, in: query, required: true, schema: { type: string } }
+        - { name: path, in: query, schema: { type: string } }
+      responses:
+        '302':
+          description: Redirect to the login page, the denied page or back to the protected host
+
+  # MARK: Auth
+  /api/auth/login:
+    post:
+      tags: [Auth]
+      summary: Log in with a username or email and password
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginBody'
+      responses:
+        '200':
+          description: Logged in with the session cookie set, or a second factor is needed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LoginResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          description: Invalid login or password, or the user is disabled
+        '429':
+          description: Too many login attempts
+
+  /api/auth/login/mfa:
+    post:
+      tags: [Auth]
+      summary: Finish a login with a TOTP or recovery code
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginMfaBody'
+      responses:
+        '200':
+          description: Logged in with the session cookie set
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LoginResponse'
+        '401':
+          description: Invalid code or expired login
+        '429':
+          description: Too many login attempts
+
+  /api/auth/verify-email:
+    post:
+      tags: [Auth]
+      summary: Verify an email address with the token of a verification link
+      description: |
+        Works without a session, the token proves access to the mailbox. The address is only
+        verified while the user still has the address the link was sent to.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VerifyEmailBody'
+      responses:
+        '204':
+          description: Email verified
+        '400':
+          $ref: '#/components/responses/BadRequest'
+
+  /api/auth/session:
+    get:
+      tags: [Auth]
+      summary: The user and session of the session cookie
+      security:
+        - CookieAuth: []
+      responses:
+        '200':
+          description: Current user and session
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SessionResponse'
+        '401':
+          description: Not logged in
+
+  /api/auth/logout:
+    post:
+      tags: [Auth]
+      summary: End the session, optionally for an RP-initiated logout
+      security:
+        - CookieAuth: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LogoutBody'
+      responses:
+        '200':
+          description: Logged out, with the checked URL to return to the app
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LogoutResponse'
+
+  # MARK: Account
+  /api/account:
+    put:
+      tags: [Account]
+      summary: Update the own profile
+      description: |
+        A new email only replaces the current one once the link mailed to it is opened, so it needs
+        mail to be set up and is limited to one link a minute. The response has the current email.
+      security:
+        - CookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AccountUpdateBody'
+      responses:
+        '200':
+          description: Updated user
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+
+  /api/account/change-password:
+    post:
+      tags: [Account]
+      summary: Change the own password, this ends all other sessions and revokes all tokens
+      security:
+        - CookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChangePasswordBody'
+      responses:
+        '204':
+          description: Password changed
+        '400':
+          $ref: '#/components/responses/BadRequest'
+
+  /api/account/mfa/setup:
+    post:
+      tags: [Account]
+      summary: Start TOTP setup, the secret is used once enabled with a code
+      security:
+        - CookieAuth: []
+      responses:
+        '200':
+          description: New TOTP secret
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MfaSetupResponse'
+        '409':
+          description: TOTP is already enabled
+
+  /api/account/mfa/enable:
+    post:
+      tags: [Account]
+      summary: Enable TOTP with a code of the new secret
+      security:
+        - CookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MfaEnableBody'
+      responses:
+        '200':
+          description: TOTP enabled, with new recovery codes shown once
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RecoveryCodesResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+
+  /api/account/mfa/disable:
+    post:
+      tags: [Account]
+      summary: Disable TOTP
+      security:
+        - CookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PasswordBody'
+      responses:
+        '204':
+          description: TOTP disabled
+        '400':
+          $ref: '#/components/responses/BadRequest'
+
+  /api/account/mfa/recovery-codes:
+    post:
+      tags: [Account]
+      summary: Replace the recovery codes
+      security:
+        - CookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PasswordBody'
+      responses:
+        '200':
+          description: New recovery codes shown once
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RecoveryCodesResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+
+  /api/account/verify-email:
+    post:
+      tags: [Account]
+      summary: Mail a link that verifies the own email address
+      security:
+        - CookieAuth: []
+      responses:
+        '204':
+          description: Link sent, valid for 24 hours
+        '409':
+          description: Email already verified
+        '429':
+          description: A link was sent less than a minute ago
+        '503':
+          description: Mail is not set up
+
+  /api/account/apps:
+    get:
+      tags: [Account]
+      summary: The apps the user is signed in to
+      description: OIDC apps with tokens and forward auth apps with a session on their host
+      security:
+        - CookieAuth: []
+      responses:
+        '200':
+          description: Apps, last used first
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ConnectedApp'
+
+  /api/account/apps/{appId}:
+    delete:
+      tags: [Account]
+      summary: Sign out of an app
+      description: Revokes the tokens and forward auth sessions of the user for the app
+      security:
+        - CookieAuth: []
+      parameters:
+        - $ref: '#/components/parameters/AppId'
+      responses:
+        '204':
+          description: Signed out of the app
+        '404':
+          description: No such app
+
+  /api/account/sessions:
+    get:
+      tags: [Account]
+      summary: The own active sessions
+      security:
+        - CookieAuth: []
+      responses:
+        '200':
+          description: Sessions, newest first
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Session'
+
+  /api/account/sessions/{sessionId}:
+    delete:
+      tags: [Account]
+      summary: End an own session
+      security:
+        - CookieAuth: []
+      parameters:
+        - $ref: '#/components/parameters/SessionId'
+      responses:
+        '204':
+          description: Session ended
+        '404':
+          description: No such session of this user
+
+  # MARK: Apps
+  /api/apps:
+    get:
+      tags: [Apps]
+      summary: The apps the user may use
+      security:
+        - CookieAuth: []
+      responses:
+        '200':
+          description: Apps sorted by category and name
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/LauncherApp'
+
+  /api/apps/{appId}/icon:
+    get:
+      tags: [Apps]
+      summary: The icon of an app
+      security:
+        - CookieAuth: []
+      parameters:
+        - $ref: '#/components/parameters/AppId'
+      responses:
+        '200':
+          description: PNG or JPEG icon
+        '404':
+          description: No app or no icon
+
+  # MARK: Admin
+  /api/admin/users:
+    get:
+      tags: [Admin]
+      summary: List all users
+      security:
+        - CookieAuth: []
+      responses:
+        '200':
+          description: Users sorted by username
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/User'
+        '403':
+          description: Not an admin
+    post:
+      tags: [Admin]
+      summary: Create a user
+      security:
+        - CookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UserBody'
+      responses:
+        '200':
+          description: Created user
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+
+  /api/admin/users/{userId}:
+    put:
+      tags: [Admin]
+      summary: Update a user, disabling ends its sessions and revokes its tokens
+      security:
+        - CookieAuth: []
+      parameters:
+        - $ref: '#/components/parameters/UserId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UserBody'
+      responses:
+        '200':
+          description: Updated user
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          description: No such user
+    delete:
+      tags: [Admin]
+      summary: Delete a user
+      security:
+        - CookieAuth: []
+      parameters:
+        - $ref: '#/components/parameters/UserId'
+      responses:
+        '204':
+          description: User deleted
+        '400':
+          description: Admins can't delete themselves
+        '404':
+          description: No such user
+
+  /api/admin/users/{userId}/mfa:
+    delete:
+      tags: [Admin]
+      summary: Turn off TOTP of a user who lost their device
+      security:
+        - CookieAuth: []
+      parameters:
+        - $ref: '#/components/parameters/UserId'
+      responses:
+        '204':
+          description: TOTP turned off
+        '404':
+          description: No such user
+
+  /api/admin/groups:
+    get:
+      tags: [Admin]
+      summary: List all groups
+      security:
+        - CookieAuth: []
+      responses:
+        '200':
+          description: Groups sorted by name
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Group'
+    post:
+      tags: [Admin]
+      summary: Create a group
+      security:
+        - CookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GroupBody'
+      responses:
+        '200':
+          description: Created group
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Group'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          description: A member user doesn't exist
+
+  /api/admin/groups/{groupId}:
+    put:
+      tags: [Admin]
+      summary: Update a group and its members
+      security:
+        - CookieAuth: []
+      parameters:
+        - $ref: '#/components/parameters/GroupId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GroupBody'
+      responses:
+        '200':
+          description: Updated group
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Group'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          description: No such group, or a member user doesn't exist
+    delete:
+      tags: [Admin]
+      summary: Delete a group
+      security:
+        - CookieAuth: []
+      parameters:
+        - $ref: '#/components/parameters/GroupId'
+      responses:
+        '204':
+          description: Group deleted
+        '404':
+          description: No such group
+
+  /api/admin/apps:
+    get:
+      tags: [Admin]
+      summary: List all apps
+      security:
+        - CookieAuth: []
+      responses:
+        '200':
+          description: Apps sorted by name
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/App'
+    post:
+      tags: [Admin]
+      summary: Create an app, a confidential OIDC client gets a secret shown once
+      security:
+        - CookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AppBody'
+      responses:
+        '200':
+          description: Created app
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AppSecretResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          description: A bound group or user doesn't exist
+
+  /api/admin/apps/{appId}:
+    put:
+      tags: [Admin]
+      summary: Update an app
+      security:
+        - CookieAuth: []
+      parameters:
+        - $ref: '#/components/parameters/AppId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AppBody'
+      responses:
+        '200':
+          description: Updated app, with a new secret when it became a confidential client
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AppSecretResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          description: No such app, or a bound group or user doesn't exist
+    delete:
+      tags: [Admin]
+      summary: Delete an app and revoke its tokens
+      security:
+        - CookieAuth: []
+      parameters:
+        - $ref: '#/components/parameters/AppId'
+      responses:
+        '204':
+          description: App deleted
+        '404':
+          description: No such app
+
+  /api/admin/apps/{appId}/secret:
+    post:
+      tags: [Admin]
+      summary: Give a confidential OIDC client a new secret and revoke its tokens
+      security:
+        - CookieAuth: []
+      parameters:
+        - $ref: '#/components/parameters/AppId'
+      responses:
+        '200':
+          description: App with the new secret shown once
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AppSecretResponse'
+        '400':
+          description: Not a confidential OIDC client
+        '404':
+          description: No such app
+
+  /api/admin/apps/{appId}/icon:
+    put:
+      tags: [Admin]
+      summary: Set or remove the icon of an app
+      security:
+        - CookieAuth: []
+      parameters:
+        - $ref: '#/components/parameters/AppId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AppIconBody'
+      responses:
+        '200':
+          description: Updated app
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/App'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          description: No such app
+
+  /api/admin/events:
+    get:
+      tags: [Admin]
+      summary: List the audit log
+      security:
+        - CookieAuth: []
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: Events, newest first
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EventIndexResponse'
+
+components:
+  # MARK: Security
+  securitySchemes:
+    CookieAuth:
+      type: apiKey
+      in: cookie
+      name: __Host-plaatauth_session
+      description: Named `plaatauth_session` when `SERVER_ORIGIN` is not HTTPS
+    BearerAuth:
+      type: http
+      scheme: bearer
+
+  # MARK: Parameters
+  parameters:
+    UserId:
+      name: userId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    GroupId:
+      name: groupId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    AppId:
+      name: appId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    SessionId:
+      name: sessionId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    Page:
+      name: page
+      in: query
+      schema:
+        type: integer
+        minimum: 1
+        default: 1
+    Limit:
+      name: limit
+      in: query
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 50
+
+  # MARK: Responses
+  responses:
+    BadRequest:
+      description: Invalid request, validation errors return a Report
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Report'
+
+  # MARK: Schemas
+  schemas:
+    Report:
+      type: object
+      description: Validation errors per field
+      additionalProperties:
+        type: array
+        items:
+          type: string
+
+    Pagination:
+      type: object
+      properties:
+        page:
+          type: integer
+        limit:
+          type: integer
+        total:
+          type: integer
+      required: [page, limit, total]
+
+    UserRole:
+      type: string
+      enum: [normal, admin]
+
+    UserTheme:
+      type: string
+      enum: [system, light, dark]
+
+    User:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        username:
+          type: string
+        email:
+          type: string
+        emailVerified:
+          type: boolean
+        name:
+          type: string
+        subject:
+          type: string
+          description: Stable OIDC subject of the user
+        role:
+          $ref: '#/components/schemas/UserRole'
+        active:
+          type: boolean
+        theme:
+          $ref: '#/components/schemas/UserTheme'
+        language:
+          type: string
+        mfaEnabled:
+          type: boolean
+        hasPassword:
+          type: boolean
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+      required:
+        - id
+        - username
+        - email
+        - emailVerified
+        - name
+        - subject
+        - role
+        - active
+        - theme
+        - language
+        - mfaEnabled
+        - hasPassword
+        - createdAt
+        - updatedAt
+
+    Session:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        ipAddress:
+          type: string
+        clientName:
+          type: string
+        clientVersion:
+          type: string
+        clientOs:
+          type: string
+        mfa:
+          type: boolean
+          description: Whether the login used a second factor
+        expiresAt:
+          type: string
+          format: date-time
+        createdAt:
+          type: string
+          format: date-time
+      required: [id, ipAddress, mfa, expiresAt, createdAt]
+
+    Group:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        userIds:
+          type: array
+          items:
+            type: string
+            format: uuid
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+      required: [id, name, userIds, createdAt, updatedAt]
+
+    AppKind:
+      type: string
+      enum: [oidc, forward_auth]
+
+    SubjectMode:
+      type: string
+      description: The `sub` claim of an OIDC app, the stable user subject or the username
+      enum: [user_id, username]
+
+    App:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        slug:
+          type: string
+        name:
+          type: string
+        kind:
+          $ref: '#/components/schemas/AppKind'
+        launchUrl:
+          type: string
+        category:
+          type: string
+        hasIcon:
+          type: boolean
+        clientId:
+          type: string
+        publicClient:
+          type: boolean
+        redirectUris:
+          type: array
+          items:
+            type: string
+        subjectMode:
+          $ref: '#/components/schemas/SubjectMode'
+        host:
+          type: string
+        groupIds:
+          type: array
+          items:
+            type: string
+            format: uuid
+        userIds:
+          type: array
+          items:
+            type: string
+            format: uuid
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+      required:
+        - id
+        - slug
+        - name
+        - kind
+        - hasIcon
+        - publicClient
+        - redirectUris
+        - subjectMode
+        - groupIds
+        - userIds
+        - createdAt
+        - updatedAt
+
+    LauncherApp:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        launchUrl:
+          type: string
+        category:
+          type: string
+        hasIcon:
+          type: boolean
+      required: [id, name, hasIcon]
+
+    EventKind:
+      type: string
+      enum:
+        - login
+        - login_failed
+        - mfa_failed
+        - logout
+        - password_changed
+        - mfa_enabled
+        - mfa_disabled
+        - recovery_code_used
+        - app_authorized
+        - access_denied
+        - token_reuse
+        - email_verified
+        - app_revoked
+
+    Event:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        kind:
+          $ref: '#/components/schemas/EventKind'
+        userId:
+          type: string
+          format: uuid
+        username:
+          type: string
+        appId:
+          type: string
+          format: uuid
+        appName:
+          type: string
+        ipAddress:
+          type: string
+        detail:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+      required: [id, kind, ipAddress, createdAt]
+
+    LoginBody:
+      type: object
+      properties:
+        login:
+          type: string
+          minLength: 1
+          maxLength: 255
+          description: Username or email
+        password:
+          type: string
+          minLength: 1
+          maxLength: 128
+      required: [login, password]
+
+    LoginMfaBody:
+      type: object
+      properties:
+        mfaToken:
+          type: string
+          maxLength: 64
+        code:
+          type: string
+          minLength: 1
+          maxLength: 32
+          description: A TOTP code or a recovery code
+      required: [mfaToken, code]
+
+    LoginResponse:
+      type: object
+      properties:
+        user:
+          $ref: '#/components/schemas/User'
+        mfaToken:
+          type: string
+          description: Set when the login needs a second factor
+      required: []
+
+    SessionResponse:
+      type: object
+      properties:
+        user:
+          $ref: '#/components/schemas/User'
+        session:
+          $ref: '#/components/schemas/Session'
+        mailEnabled:
+          type: boolean
+          description: Whether this server can send verification mails
+      required: [user, session, mailEnabled]
+
+    LogoutBody:
+      type: object
+      properties:
+        clientId:
+          type: string
+          maxLength: 128
+          description: Client ID of the app that started the logout
+        postLogoutRedirectUri:
+          type: string
+          maxLength: 2048
+        state:
+          type: string
+          maxLength: 512
+
+    LogoutResponse:
+      type: object
+      properties:
+        redirectUrl:
+          type: string
+
+    AccountUpdateBody:
+      type: object
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 128
+        email:
+          type: string
+          format: email
+          maxLength: 255
+        theme:
+          $ref: '#/components/schemas/UserTheme'
+        language:
+          type: string
+          description: Language code, en or nl
+          maxLength: 2
+      required: [name, email, theme, language]
+
+    ChangePasswordBody:
+      type: object
+      properties:
+        currentPassword:
+          type: string
+          minLength: 1
+          maxLength: 128
+        newPassword:
+          type: string
+          minLength: 8
+          maxLength: 128
+          description: Needs an uppercase and lowercase letter, a digit and a special character
+      required: [currentPassword, newPassword]
+
+    PasswordBody:
+      type: object
+      properties:
+        password:
+          type: string
+          minLength: 1
+          maxLength: 128
+      required: [password]
+
+    MfaSetupResponse:
+      type: object
+      properties:
+        secret:
+          type: string
+        uri:
+          type: string
+          description: otpauth URI for a QR code
+      required: [secret, uri]
+
+    VerifyEmailBody:
+      type: object
+      properties:
+        token:
+          type: string
+          minLength: 1
+          maxLength: 128
+      required: [token]
+
+    ConnectedApp:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        kind:
+          $ref: '#/components/schemas/AppKind'
+        hasIcon:
+          type: boolean
+        scope:
+          type: string
+          description: Granted scopes of an OIDC app
+        firstUsedAt:
+          type: string
+          format: date-time
+        lastUsedAt:
+          type: string
+          format: date-time
+      required: [id, name, kind, hasIcon, firstUsedAt, lastUsedAt]
+
+    MfaEnableBody:
+      type: object
+      properties:
+        code:
+          type: string
+          minLength: 6
+          maxLength: 6
+      required: [code]
+
+    RecoveryCodesResponse:
+      type: object
+      properties:
+        codes:
+          type: array
+          items:
+            type: string
+      required: [codes]
+
+    UserBody:
+      type: object
+      properties:
+        username:
+          type: string
+          minLength: 1
+          maxLength: 64
+          pattern: '^[A-Za-z0-9._@-]+$'
+        email:
+          type: string
+          format: email
+          maxLength: 255
+        emailVerified:
+          type: boolean
+          description: A new or changed address that is not verified gets a verification link when mail is set up
+        name:
+          type: string
+          minLength: 1
+          maxLength: 128
+        password:
+          type: string
+          minLength: 8
+          maxLength: 128
+          description: Omit to keep the password, new users without one can't log in yet
+        role:
+          $ref: '#/components/schemas/UserRole'
+        active:
+          type: boolean
+      required: [username, email, emailVerified, name, role, active]
+
+    GroupBody:
+      type: object
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 64
+        userIds:
+          type: array
+          items:
+            type: string
+            format: uuid
+      required: [name, userIds]
+
+    AppBody:
+      type: object
+      properties:
+        slug:
+          type: string
+          minLength: 1
+          maxLength: 64
+          pattern: '^[a-z0-9-]+$'
+        name:
+          type: string
+          minLength: 1
+          maxLength: 128
+        kind:
+          $ref: '#/components/schemas/AppKind'
+        launchUrl:
+          type: string
+          format: uri
+          maxLength: 2048
+        category:
+          type: string
+          maxLength: 64
+        publicClient:
+          type: boolean
+        redirectUris:
+          type: array
+          maxItems: 16
+          description: Exact absolute redirect URIs of an OIDC app, without fragment
+          items:
+            type: string
+            maxLength: 2048
+        subjectMode:
+          $ref: '#/components/schemas/SubjectMode'
+        host:
+          type: string
+          description: Required for forward auth apps
+          maxLength: 253
+        groupIds:
+          type: array
+          items:
+            type: string
+            format: uuid
+        userIds:
+          type: array
+          items:
+            type: string
+            format: uuid
+      required: [slug, name, kind, publicClient, redirectUris, subjectMode, groupIds, userIds]
+
+    AppSecretResponse:
+      type: object
+      properties:
+        app:
+          $ref: '#/components/schemas/App'
+        clientSecret:
+          type: string
+          description: Only set when a new secret was made, it is not stored and shown once
+      required: [app]
+
+    AppIconBody:
+      type: object
+      properties:
+        icon:
+          type: string
+          maxLength: 400000
+          description: PNG or JPEG data URL of at most 256 KiB, omit to remove the icon
+
+    EventIndexResponse:
+      type: object
+      properties:
+        pagination:
+          $ref: '#/components/schemas/Pagination'
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/Event'
+      required: [pagination, data]

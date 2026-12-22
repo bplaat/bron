@@ -1343,6 +1343,43 @@ dependencies = [
 ]
 
 [[package]]
+name = "plaatauth"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "base64",
+ "bsql",
+ "build-utils",
+ "dotenvy",
+ "from_derive",
+ "getrandom 0.4.4+patch",
+ "graviola",
+ "jiff",
+ "log",
+ "mime_guess",
+ "openapi-generator",
+ "otp",
+ "pbkdf2",
+ "rust-embed",
+ "rustls",
+ "rustls-graviola",
+ "rustls-platform-verifier",
+ "serde",
+ "serde_json",
+ "serde_urlencoded",
+ "sha2",
+ "simple-useragent",
+ "simple_logger",
+ "small-http",
+ "small-router",
+ "subtle",
+ "url",
+ "uuid",
+ "validate",
+ "zeroize",
+]
+
+[[package]]
 name = "plaatcraft"
 version = "0.2.0"
 dependencies = [
