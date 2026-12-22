@@ -185,7 +185,9 @@ Without a bundle table `bob run` just starts your main class. Add an empty `[bun
 ```toml
 [bundle.jar]
 main_class = "com.example.hello.Main" # optional, bob finds it for you
+manifest = "MANIFEST.MF" # replaces the generated one, with your own Main-Class
 proguard_keep = ["class com.example.hello.Plugin { <init>(); }"]
+proguard_rules = "rules.pro" # a file with more ProGuard rules
 ```
 
 ## Android apps
@@ -224,6 +226,7 @@ key_alias = "android"
 keystore_password = "android"
 key_password = "android"
 proguard_keep = []
+# proguard_rules = "rules.pro" # a file with more ProGuard rules
 ```
 
 A release build removes all the unused code and resources, so the APKs are really small. Code that is only used by name is also removed, keep it like this:

@@ -395,6 +395,11 @@ pub(crate) fn generate_android_dex_tasks(bobje: &Bobje, executor: &mut ExecutorB
         for rules in external_jar_outputs(bobje).into_iter().chain(aar_rules) {
             r8_command = r8_command.args(["--pg-conf", &rules]);
         }
+        if let Some(rules) = &vars.android_metadata.proguard_rules {
+            let rules = format!("{}/{rules}", bobje.manifest_dir);
+            r8_command = r8_command.args(["--pg-conf", &rules]);
+            inputs.push(rules);
+        }
         r8_command = r8_command.args([services.clone(), format!("@{classes_list}")]);
         inputs.extend([linked_apk, proguard_config_path]);
         executor.add_task(

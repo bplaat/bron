@@ -182,7 +182,11 @@ pub(crate) enum FileTypeIcon {
 #[serde(default, deny_unknown_fields)]
 pub(crate) struct JarMetadata {
     pub main_class: Option<String>,
+    /// A MANIFEST.MF that replaces the generated one
+    pub manifest: Option<String>,
     pub proguard_keep: Vec<String>,
+    /// A file with more ProGuard rules
+    pub proguard_rules: Option<String>,
 }
 
 #[derive(Clone, Deserialize)]
@@ -200,6 +204,8 @@ pub(crate) struct AndroidMetadata {
     pub resources_dir: Option<String>,
     pub assets_dir: Option<String>,
     pub proguard_keep: Vec<String>,
+    /// A file with more ProGuard rules
+    pub proguard_rules: Option<String>,
 }
 
 impl Default for AndroidMetadata {
@@ -216,6 +222,7 @@ impl Default for AndroidMetadata {
             resources_dir: None,
             assets_dir: None,
             proguard_keep: Vec::new(),
+            proguard_rules: None,
         }
     }
 }

@@ -392,6 +392,13 @@ pub(crate) fn generate_jar_tasks(bobje: &Bobje, executor: &mut ExecutorBuilder) 
             })
         });
 
+    let project_path = |path: &String| format!("{}/{path}", bobje.manifest_dir);
+    let jar = bobje.manifest.jar();
+    let manifest = jar.and_then(|jar| jar.manifest.as_ref()).map(project_path);
+    let rules = jar
+        .and_then(|jar| jar.proguard_rules.as_ref())
+        .map(project_path);
+
     let mut classes_dirs = vec![classes_dir.clone()];
     classes_dirs.extend(external_jar_dirs(bobje));
 
@@ -418,6 +425,9 @@ pub(crate) fn generate_jar_tasks(bobje: &Bobje, executor: &mut ExecutorBuilder) 
         for keep in &keeps {
             command = command.args(["-keep", keep]);
         }
+        if let Some(rules) = &rules {
+            command = command.args(["-include", rules]);
+        }
         command = command.args([
             "-keepclasseswithmembernames",
             "class * { native <methods>; }",
@@ -427,6 +437,7 @@ pub(crate) fn generate_jar_tasks(bobje: &Bobje, executor: &mut ExecutorBuilder) 
             modules
                 .iter()
                 .map(|module| format!("{}/{}", classes_dir, module.name.replace('.', "/")))
+                .chain(rules)
                 .collect::<Vec<_>>(),
             vec![optimized_classes_dir.clone()],
         );
@@ -434,25 +445,26 @@ pub(crate) fn generate_jar_tasks(bobje: &Bobje, executor: &mut ExecutorBuilder) 
 
     // Build JAR file
     let jar_file = format!("{}/{}-{}.jar", bobje.out_dir(), bobje.name, bobje.version);
-    let mut command = Cmd::new(jdk_bin("jar")).args(["cfe", &jar_file, &main_class]);
+    let mut command = Cmd::new(jdk_bin("jar")).args(match &manifest {
+        Some(manifest) => ["cfm", &jar_file, manifest],
+        None => ["cfe", &jar_file, &main_class],
+    });
     if bobje.profile == Profile::Release {
         classes_dirs = vec![optimized_classes_dir.clone()];
     }
     for dir in &classes_dirs {
         command = command.args(["-C", dir, "."]);
     }
-    executor.add_task_cmd(
-        command,
-        if bobje.profile == Profile::Release {
-            vec![optimized_classes_dir]
-        } else {
-            modules
-                .iter()
-                .map(|module| format!("{}/{}", classes_dir, module.name.replace('.', "/")))
-                .collect::<Vec<_>>()
-        },
-        vec![jar_file],
-    );
+    let mut inputs = if bobje.profile == Profile::Release {
+        vec![optimized_classes_dir]
+    } else {
+        modules
+            .iter()
+            .map(|module| format!("{}/{}", classes_dir, module.name.replace('.', "/")))
+            .collect::<Vec<_>>()
+    };
+    inputs.extend(manifest);
+    executor.add_task_cmd(command, inputs, vec![jar_file]);
 }
 
 pub(crate) fn run_jar(bobje: &Bobje) -> ! {
