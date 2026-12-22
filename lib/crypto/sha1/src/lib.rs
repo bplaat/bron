@@ -12,6 +12,7 @@
 #![cfg_attr(not(any(test, feature = "std")), no_std)]
 
 /// SHA-1 hasher
+#[derive(Clone)]
 pub struct Sha1 {
     state: [u32; 5],
     buffer: [u8; 64],
