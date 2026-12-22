@@ -223,9 +223,12 @@ fn finish_login(
         ),
         session,
     )?;
+    // Traefik resolves a relative location against the address of PlaatAuth, so it is absolute
+    let scheme = if secure { "https" } else { "http" };
+    let host = app.host.as_deref().unwrap_or_default();
     Ok(with_cookie(
         with_cookie(
-            redirect(auth_code.redirect_uri),
+            redirect(format!("{scheme}://{host}{}", auth_code.redirect_uri)),
             set_cookie(
                 proxy_cookie_name(secure),
                 &token,
@@ -464,7 +467,10 @@ mod test {
         // The callback sets the host cookie and returns to the page
         let callback_uri = callback(&start);
         let res = traefik(&router, &callback_uri, Some(&state_cookie));
-        assert_eq!(res.headers.get("Location"), Some("/movies?page=2"));
+        assert_eq!(
+            res.headers.get("Location"),
+            Some("https://radarr.example.com/movies?page=2")
+        );
         let proxy_token = set_cookie_value(&res, "__Host-plaatauth_proxy");
         assert!(res.headers.get_all("Set-Cookie").any(|cookie| {
             cookie.starts_with("__Host-plaatauth_proxy=") && cookie.contains("Secure")
