@@ -4,14 +4,14 @@
  * SPDX-License-Identifier: MIT
  */
 
-//! SHA-256 throughput and call overhead benchmarks.
+//! SHA-256 and SHA-512 throughput and call overhead benchmarks.
 
 #![allow(missing_docs)]
 
 use std::hint::black_box;
 
 use criterion::{BenchmarkId, Criterion, Throughput, criterion_group, criterion_main};
-use sha2::Sha256;
+use sha2::{Sha256, Sha512};
 
 fn hash(c: &mut Criterion) {
     let backend = if cfg!(all(
@@ -49,6 +49,16 @@ fn hash(c: &mut Criterion) {
                 }
                 black_box(hasher.finalize());
             });
+        });
+    }
+    group.finish();
+
+    let mut group = c.benchmark_group(format!("sha512_{backend}"));
+    for size in [0, 111, 112, 127, 128, 129, 1024, 1024 * 1024] {
+        let input = vec![0x5a; size];
+        group.throughput(Throughput::Bytes(size as u64));
+        group.bench_with_input(BenchmarkId::new("digest", size), &input, |b, input| {
+            b.iter(|| black_box(Sha512::digest(black_box(input))));
         });
     }
     group.finish();
