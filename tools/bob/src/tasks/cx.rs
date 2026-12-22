@@ -20,6 +20,7 @@ use crate::command::{Cmd, split_flags};
 use crate::executor::ExecutorBuilder;
 use crate::manifest::{Dependency, LibraryType};
 use crate::target::Os;
+use crate::tasks::cargo::library_tests_path;
 use crate::tasks::nasm::{is_nasm, is_nasm_executable, nasm_args, nasm_inputs};
 use crate::tasks::swift::{detect_swift, swift_object_path, swift_runtime_flags};
 use crate::tasks::windows_resource::generate_resource_tasks;
@@ -30,7 +31,6 @@ struct CxVars {
     asflags: Vec<String>,
     cflags: Vec<String>,
     ldflags: Vec<String>,
-    libs: Vec<String>,
     cc: String,
     cxx: String,
     ar: String,
@@ -100,8 +100,6 @@ impl CxVars {
         }
 
         // Libs
-        let mut libs = vec![format!("-L{out_dir}")];
-        libs.extend(dependency_libs(bobje));
         for dependency in bobje.manifest.dependencies.values() {
             if let Dependency::PkgConfig { pkg_config } = dependency {
                 cflags.extend(run_pkg_config("--cflags", pkg_config));
@@ -131,7 +129,6 @@ impl CxVars {
             asflags,
             cflags,
             ldflags,
-            libs,
             cc: tool("gcc", "clang"),
             cxx: tool("g++", "clang++"),
             ar: tool("ar", "llvm-ar"),
@@ -347,7 +344,7 @@ pub(crate) struct NativeLinks {
     /// A library comes before the libraries it uses
     pub libraries: Vec<String>,
     contains_cpp: bool,
-    /// The system libraries of Rust crates and Swift
+    /// The system libraries of the packages, their Rust crates and Swift
     native_libs: Vec<String>,
 }
 
@@ -367,11 +364,8 @@ impl NativeLinks {
         if detect_swift(&bobje.source_files) {
             native_libs.extend(swift_runtime_flags(bobje.os()));
         }
-        for library in native_libs {
-            if !self.native_libs.contains(&library) || library == "-framework" {
-                self.native_libs.push(library);
-            }
-        }
+        native_libs.extend(dependency_libs(bobje));
+        self.add_native_libs(native_libs);
         for dependency in bobje.dependencies.values() {
             if let PackageType::Library { r#type } = dependency.r#type
                 && dependency.is_native()
@@ -391,11 +385,25 @@ impl NativeLinks {
         }
     }
 
+    // Adds each library once, a framework has its name in the next flag
+    fn add_native_libs(&mut self, flags: Vec<String>) {
+        let mut flags = flags.into_iter();
+        while let Some(flag) = flags.next() {
+            let mut library = vec![flag];
+            if library[0] == "-framework" {
+                library.extend(flags.next());
+            }
+            let mut added = self.native_libs.windows(library.len());
+            if !added.any(|added| added == library) {
+                self.native_libs.extend(library);
+            }
+        }
+    }
+
     /// The flags after the libraries for a C compiler that links a crate
     pub(crate) fn linker_flags(&self, bobje: &Bobje) -> Vec<String> {
         let os = bobje.os();
         let mut flags = self.native_libs.clone();
-        flags.extend(dependency_libs(bobje));
         if self.contains_cpp {
             flags.extend(split_flags(match os {
                 Os::Macos | Os::Ios => "-lc++",
@@ -497,7 +505,7 @@ pub(crate) fn generate_ld_tasks(bobje: &Bobje, executor: &mut ExecutorBuilder) {
         .filter(|path| path.ends_with(".a"))
         .cloned()
         .collect::<Vec<_>>();
-    libs.extend(vars.libs.iter().cloned());
+    libs.push(format!("-L{}", bobje.out_dir_with_target()));
     libs.extend(links.dynamic_libraries().filter_map(|path| {
         let (_, name) = path.strip_suffix(os.dll_suffix())?.rsplit_once("/lib")?;
         Some(format!("-l{name}"))
@@ -554,12 +562,20 @@ pub(crate) fn generate_ld_tasks(bobje: &Bobje, executor: &mut ExecutorBuilder) {
 
 /// Runs the program or the tests of a package
 pub(crate) fn run_binary(bobje: &Bobje) -> ! {
-    let path = bobje.binary_path();
-    let status = Command::new(&path).status().unwrap_or_else(|error| {
-        eprintln!("Can't run {path}: {error}");
-        exit(1);
-    });
-    exit(status.code().unwrap_or(1))
+    let mut code = 0;
+    for path in library_tests_path(bobje)
+        .into_iter()
+        .chain([bobje.binary_path()])
+    {
+        let status = Command::new(&path).status().unwrap_or_else(|error| {
+            eprintln!("Can't run {path}: {error}");
+            exit(1);
+        });
+        if !status.success() {
+            code = status.code().unwrap_or(1);
+        }
+    }
+    exit(code)
 }
 
 // MARK: Utils
@@ -711,4 +727,21 @@ pub(crate) fn generate_cx_test_main(bobje: &mut Bobje) {
     let dest = format!("{}/src-gen/test_main.c", bobje.out_dir_with_target());
     write_file_when_different(&dest, &s).expect("Can't write src-gen/test_main.c");
     bobje.source_files.push(dest);
+}
+
+// MARK: Tests
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn adds_each_system_library_once() {
+        let mut links = NativeLinks::default();
+        links.add_native_libs(split_flags("-framework A -lz -framework B -framework A"));
+        links.add_native_libs(split_flags("-lz -framework B"));
+        assert_eq!(
+            links.native_libs,
+            split_flags("-framework A -lz -framework B")
+        );
+    }
 }

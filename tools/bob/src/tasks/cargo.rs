@@ -245,6 +245,7 @@ pub(crate) fn run_cargo(args: &Args) -> ! {
     if let Some(target) = &args.target {
         command.args(["--target", &target.triple]);
     }
+    command.args(["--target-dir", &args.target_dir]);
     if let Some(count) = args.thread_count {
         command.args(["--jobs", &count.to_string()]);
     }
@@ -410,6 +411,25 @@ fn copy_artifact(source: &str, destination: &str) {
 }
 
 // MARK: Tasks
+/// The arguments of Cargo and rustc for the dynamic library of a crate
+fn dynamic_library_args(bobje: &Bobje) -> (Vec<String>, Vec<String>) {
+    // The program that loads it must be able to survive a panic
+    let mut cargo_args = split_flags("--lib --crate-type cdylib --config");
+    cargo_args.push("profile.release.panic=\"unwind\"".to_string());
+    let rustc_args = if bobje.os() == Os::Android {
+        split_flags("-C strip=symbols -C link-arg=-Wl,-z,max-page-size=16384")
+    } else if bobje.os().is_apple() {
+        let name = format!("lib{}{}", bobje.name, bobje.os().dll_suffix());
+        vec![
+            "-C".to_string(),
+            format!("link-arg=-Wl,-install_name,@rpath/{name}"),
+        ]
+    } else {
+        Vec::new()
+    };
+    (cargo_args, rustc_args)
+}
+
 /// Builds the library of a crate for the packages that depend on it
 pub(crate) fn build_crate_library(bobje: &mut Bobje, r#type: LibraryType) {
     // The test profile would build the tests of the crate
@@ -429,26 +449,14 @@ pub(crate) fn build_crate_library(bobje: &mut Bobje, r#type: LibraryType) {
         LibraryType::Static => ".a",
         LibraryType::Dynamic => bobje.os().dll_suffix(),
     };
-    command.arg("--lib");
     match r#type {
         LibraryType::Static => {
-            command.args(["--crate-type", "staticlib"]);
+            command.args(["--lib", "--crate-type", "staticlib"]);
             command.args(["--", "--print", "native-static-libs"]);
         }
         LibraryType::Dynamic => {
-            // The program that loads it must be able to survive a panic
-            command.args(["--config", "profile.release.panic=\"unwind\""]);
-            command.args(["--crate-type", "cdylib", "--"]);
-            if bobje.os() == Os::Android {
-                command
-                    .args(["-C", "strip=symbols"])
-                    .args(["-C", "link-arg=-Wl,-z,max-page-size=16384"]);
-            } else if bobje.os().is_apple() {
-                command.arg("-C").arg(format!(
-                    "link-arg=-Wl,-install_name,@rpath/lib{}{suffix}",
-                    bobje.name
-                ));
-            }
+            let (cargo_args, rustc_args) = dynamic_library_args(bobje);
+            command.args(cargo_args).arg("--").args(rustc_args);
         }
     }
     let (artifact, mut native_libs) = run(&mut command, &bobje.manifest_dir, Some(suffix));
@@ -467,22 +475,38 @@ pub(crate) fn build_crate_library(bobje: &mut Bobje, r#type: LibraryType) {
     bobje.native_libs = native_libs;
 }
 
-/// The build of the executable of a crate with the libraries of the packages it depends on
+/// The build of a program, the tests or the dynamic library of a crate with the libraries of the
+/// packages it depends on
 #[derive(Debug, Clone)]
 pub(crate) struct CrateBuild {
     dir: String,
     profile: Profile,
     target: Option<Target>,
     is_app: bool,
-    /// The program, or `None` for the library
-    binary: Option<String>,
+    cargo_args: Vec<String>,
+    rustc_args: Vec<String>,
     libraries: Vec<String>,
     flags: Vec<String>,
     staging_dir: String,
+    /// The end of the name of the artifact, or `None` for an executable
+    suffix: Option<&'static str>,
     output: String,
 }
 
-/// Adds the task that builds the executable or tests of the main package
+/// The tests of the library of a crate that also has a program with tests
+pub(crate) fn library_tests_path(bobje: &Bobje) -> Option<String> {
+    let krate = bobje.krate.as_ref()?;
+    (bobje.profile == Profile::Test && krate.has_library && bobje.r#type.is_binary()).then(|| {
+        format!(
+            "{}/test_lib{}{}",
+            bobje.out_dir_with_target(),
+            bobje.name,
+            bobje.os().exe_suffix()
+        )
+    })
+}
+
+/// Adds the task that builds the executable, tests or dynamic library of a crate
 pub(crate) fn generate_crate_task(bobje: &Bobje, executor: &mut ExecutorBuilder) {
     let links = NativeLinks::new(bobje);
     let krate = bobje.krate.as_ref().expect("package is a crate");
@@ -490,29 +514,53 @@ pub(crate) fn generate_crate_task(bobje: &Bobje, executor: &mut ExecutorBuilder)
     if bobje.is_app && bobje.os() == Os::Android {
         flags.extend(android_app_flags(bobje));
     }
-    let build = CrateBuild {
+    let staging_dir = format!("{}/crate-libs/{}", bobje.out_dir_with_target(), bobje.name);
+    let mut build = CrateBuild {
         dir: bobje.manifest_dir.clone(),
         profile: bobje.profile,
         target: bobje.target.clone(),
         is_app: bobje.is_app,
-        binary: krate.binary.clone().filter(|_| bobje.r#type.is_binary()),
-        libraries: links.libraries.clone(),
+        cargo_args: vec!["--lib".to_string()],
+        rustc_args: Vec::new(),
+        libraries: links.libraries,
         flags,
-        staging_dir: format!("{}/crate-libs/{}", bobje.out_dir_with_target(), bobje.name),
+        staging_dir,
+        suffix: (bobje.os() == Os::Web).then(|| Os::Web.exe_suffix()),
         output: bobje.binary_path(),
     };
-    let output = build.output.clone();
-    executor.add_task(TaskAction::Crate(build), links.libraries, vec![output]);
+    let mut add = |build: CrateBuild| {
+        let (libraries, output) = (build.libraries.clone(), build.output.clone());
+        executor.add_task(TaskAction::Crate(build), libraries, vec![output]);
+    };
+    if let Some(output) = library_tests_path(bobje) {
+        add(CrateBuild {
+            staging_dir: format!("{}-lib", build.staging_dir),
+            output,
+            ..build.clone()
+        });
+    }
+    if let Some(binary) = krate.binary.clone().filter(|_| bobje.r#type.is_binary()) {
+        build.cargo_args = vec!["--bin".to_string(), binary];
+    } else if !bobje.is_main {
+        let r#type = LibraryType::Dynamic;
+        (build.cargo_args, build.rustc_args) = dynamic_library_args(bobje);
+        // The test profile would build the tests of the crate
+        if build.profile == Profile::Test {
+            build.profile = Profile::Debug;
+        }
+        build.suffix = Some(bobje.os().dll_suffix());
+        build.output = bobje.library_path(r#type);
+    }
+    add(build);
 }
 
 impl CrateBuild {
     pub(crate) fn execute(&self) -> String {
         let mut command = cargo_rustc(&self.dir, self.profile, self.target.as_ref(), self.is_app);
-        match &self.binary {
-            Some(binary) => command.args(["--bin", binary]),
-            None => command.arg("--lib"),
-        };
-        command.arg("--");
+        command
+            .args(&self.cargo_args)
+            .arg("--")
+            .args(&self.rustc_args);
         let libraries = self.stage_libraries().unwrap_or_else(|error| {
             eprintln!("Can't copy the libraries of {}: {error}", self.dir);
             exit(1);
@@ -520,12 +568,7 @@ impl CrateBuild {
         for argument in libraries.iter().chain(&self.flags) {
             command.arg("-C").arg(format!("link-arg={argument}"));
         }
-        let suffix = self
-            .target
-            .as_ref()
-            .filter(|target| target.os() == Os::Web)
-            .map(|_| Os::Web.exe_suffix());
-        let (artifact, _) = run(&mut command, &self.dir, suffix);
+        let (artifact, _) = run(&mut command, &self.dir, self.suffix);
         copy_artifact(&artifact, &self.output);
         format!("cargo rustc {}", self.output)
     }

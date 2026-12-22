@@ -303,7 +303,13 @@ impl Bobje {
                     PackageType::Library { r#type }
                         if !bobje.is_main || bobje.profile != Profile::Test =>
                     {
-                        build_crate_library(bobje, r#type);
+                        // A static library leaves its dependencies to the package that links it
+                        if r#type == LibraryType::Dynamic && !bobje.manifest.dependencies.is_empty()
+                        {
+                            generate_crate_task(bobje, executor);
+                        } else {
+                            build_crate_library(bobje, r#type);
+                        }
                     }
                     _ => generate_crate_task(bobje, executor),
                 }
