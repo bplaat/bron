@@ -26,11 +26,11 @@ public class Snackbar {
     private final View view;
     private final int duration;
 
-    private Snackbar(ViewGroup parent, int textId, int duration) {
+    private Snackbar(ViewGroup parent, CharSequence text, int duration) {
         this.parent = parent;
         this.duration = duration;
         view = LayoutInflater.from(parent.getContext()).inflate(R.layout.m3_snackbar, parent, false);
-        ((TextView)view.findViewById(R.id.m3_snackbar_text)).setText(textId);
+        ((TextView)view.findViewById(R.id.m3_snackbar_text)).setText(text);
         ViewCompat.setOnApplyWindowInsetsListener(view, (v, windowInsets) -> {
             var insets = windowInsets.getInsets(WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.ime());
             v.setPadding(0, 0, 0, insets.bottom);
@@ -40,7 +40,12 @@ public class Snackbar {
 
     // Create a snackbar in the window of the view, the duration is in milliseconds
     public static Snackbar make(View view, int textId, int duration) {
-        return new Snackbar(view.getRootView().findViewById(android.R.id.content), textId, duration);
+        return make(view, view.getContext().getString(textId), duration);
+    }
+
+    // Create a snackbar with a text in the window of the view, the duration is in milliseconds
+    public static Snackbar make(View view, CharSequence text, int duration) {
+        return new Snackbar(view.getRootView().findViewById(android.R.id.content), text, duration);
     }
 
     public Snackbar setAction(int textId, View.OnClickListener listener) {
