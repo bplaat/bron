@@ -29,8 +29,11 @@
     font-weight: 500;
     color: var(--color-text-heading);
 }
-.help.is-danger {
+.help {
     font-size: 0.75rem;
+    color: var(--color-text-soft);
+}
+.help.is-danger {
     color: var(--color-danger);
 }
 .form-message {
