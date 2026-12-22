@@ -351,6 +351,11 @@ fn jar_dir(bobje: &Bobje) -> String {
 
 /// The outputs of the extract tasks of the external JARs of a package
 pub(crate) fn external_jar_outputs(bobje: &Bobje) -> Vec<String> {
+    [external_jar_rules(bobje), external_jar_dirs(bobje)].concat()
+}
+
+/// The R8 rules files of the external JARs of a package
+pub(crate) fn external_jar_rules(bobje: &Bobje) -> Vec<String> {
     external_jars(bobje)
         .into_iter()
         .map(jar_rules_path)

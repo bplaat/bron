@@ -21,7 +21,8 @@ use crate::manifest::AndroidMetadata;
 use crate::target::Target;
 use crate::tasks::jvm::maven::Aar;
 use crate::tasks::jvm::{
-    external_jar_dirs, external_jar_outputs, find_modules, get_class_name, jdk, jdk_bin,
+    external_jar_dirs, external_jar_outputs, external_jar_rules, find_modules, get_class_name, jdk,
+    jdk_bin,
 };
 use crate::utils::{index_files, write_file_when_different};
 
@@ -411,7 +412,7 @@ pub(crate) fn generate_android_dex_tasks(bobje: &Bobje, executor: &mut ExecutorB
             .filter_map(|dependency| dependency.aar.as_ref())
             .map(|aar| format!("{}/proguard.txt", aar.dir))
             .filter(|rules| Path::new(rules).exists());
-        for rules in external_jar_outputs(bobje).into_iter().chain(aar_rules) {
+        for rules in external_jar_rules(bobje).into_iter().chain(aar_rules) {
             r8_command = r8_command.args(["--pg-conf", &rules]);
         }
         if let Some(rules) = &vars.android_metadata.proguard_rules {

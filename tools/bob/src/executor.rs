@@ -155,6 +155,13 @@ impl Task {
             }
         }
 
+        // A task that fails halfway can leave outputs behind, so it's unfinished until it's done
+        log.lock().expect("Could not lock mutex").add(LogEntry {
+            path: state.path.clone(),
+            mtime: Duration::ZERO,
+            hash: None,
+        });
+
         // Execute command
         let line = self.action.execute();
         let current_task = task_counter.fetch_add(1, Ordering::SeqCst);

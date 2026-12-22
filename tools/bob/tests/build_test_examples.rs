@@ -6,9 +6,9 @@
 
 //! Build and test examples test
 
-use std::fs::File;
+use std::fs::{self, File};
 use std::path::Path;
-use std::process::Command;
+use std::process::{Command, Output};
 
 use zip::ZipArchive;
 
@@ -85,13 +85,40 @@ fn expected_output(name: &str) -> &'static [&'static str] {
     }
 }
 
-/// Runs bob, which must succeed, and returns what it prints
-fn assert_bob(dir: &str, args: &[&str]) -> String {
-    let output = Command::new(env!("CARGO_BIN_EXE_bob"))
+#[test]
+fn builds_again_after_a_failed_build() {
+    let temp = tempfile::tempdir().expect("create test directory");
+    let dir = temp.path().to_str().expect("test directory path");
+    let write = |path: &str, contents: &str| {
+        let path = temp.path().join(path);
+        fs::create_dir_all(path.parent().expect("file has a parent")).expect("create directory");
+        fs::write(path, contents).expect("write file");
+    };
+    let main = "package one;\n\npublic class Main {\n    public static void main(String[] args) {\n        \
+                System.out.println(\"Hello again!\");\n    }\n}\n";
+    write(
+        "bob.toml",
+        "[package]\nname = \"again\"\nversion = \"0.1.0\"\n",
+    );
+    write("src/one/Main.java", main);
+    assert_bob(dir, &["build"]);
+    write("src/one/Main.java", &main.replace("String", "Strin"));
+    assert!(!run_bob(dir, &["build"]).status.success());
+    write("src/one/Main.java", main);
+    assert!(assert_bob(dir, &["run"]).contains("Hello again!"));
+}
+
+fn run_bob(dir: &str, args: &[&str]) -> Output {
+    Command::new(env!("CARGO_BIN_EXE_bob"))
         .args(args)
         .current_dir(dir)
         .output()
-        .expect("Failed to execute bob");
+        .expect("Failed to execute bob")
+}
+
+/// Runs bob, which must succeed, and returns what it prints
+fn assert_bob(dir: &str, args: &[&str]) -> String {
+    let output = run_bob(dir, args);
     let text = [output.stdout, output.stderr]
         .map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
         .concat();
