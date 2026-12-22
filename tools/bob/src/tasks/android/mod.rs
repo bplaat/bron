@@ -594,7 +594,23 @@ pub(crate) fn generate_android_final_apk_tasks(bobje: &Bobje, executor: &mut Exe
         linked_apk_path(bobje)
     };
     let apk_with_classes = format!("{}/{}-with-classes.apk", bobje.out_dir(), bobje.name);
-    let native_libraries = native_library_entries(&bobje.all_native_libraries(), "lib");
+    let mut native_libraries = native_library_entries(&bobje.all_native_libraries(), "lib");
+    // Libraries from Maven can still have symbols that only a debugger uses. An app without native
+    // code of its own doesn't need the NDK, so then they are kept.
+    if bobje.profile == Profile::Release
+        && let Ok(ndk_bin) = Sdk::find().and_then(|sdk| sdk.ndk_bin())
+    {
+        let strip = ndk_bin.join("llvm-strip").display().to_string();
+        for (path, name) in &mut native_libraries {
+            let stripped = format!("{}/stripped/{name}", bobje.out_dir());
+            executor.add_task_cmd(
+                Cmd::new(&strip).args(["--strip-unneeded", path, "-o", &stripped]),
+                vec![path.clone()],
+                vec![stripped.clone()],
+            );
+            *path = stripped;
+        }
+    }
     let mut inputs = vec![unaligned_apk.clone()];
     inputs.extend(archives.iter().cloned());
     inputs.extend(native_libraries.iter().map(|(path, _)| path.clone()));
