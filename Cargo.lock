@@ -360,21 +360,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "cargo-bundle"
-version = "0.1.0"
-dependencies = [
- "basic-toml",
- "build-utils",
- "copy_dir",
- "plist",
- "postcard",
- "serde",
- "serde_json",
- "tempfile",
- "zip",
-]
-
-[[package]]
 name = "cargo-bundle-assets"
 version = "0.1.0"
 dependencies = [
