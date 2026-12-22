@@ -14,8 +14,8 @@
 //! shared switch and one that sends the switch's frames for it.
 //!
 //! Environment: ORIGIN, the only page origin allowed to connect (any when unset), and
-//! TRUST_PROXY=true behind a reverse proxy, the visitor's address is then the last X-Forwarded-For
-//! entry.
+//! TRUSTED_PROXIES, the comma-separated addresses of reverse proxies: for connections from them the
+//! visitor's address is the last X-Forwarded-For entry.
 
 use std::collections::HashMap;
 use std::net::IpAddr;
@@ -63,16 +63,40 @@ const fn host_ip(host: u16) -> [u8; 4] {
 
 pub(crate) struct Config {
     origin: Option<String>,
-    trust_proxy: bool,
+    trusted_proxies: Vec<IpAddr>,
 }
 
 impl Config {
     pub(crate) fn from_env() -> Self {
         Self {
             origin: env::var("ORIGIN").ok().filter(|origin| !origin.is_empty()),
-            trust_proxy: env::var("TRUST_PROXY").is_ok_and(|value| value == "true" || value == "1"),
+            trusted_proxies: env::var("TRUSTED_PROXIES")
+                .map(|value| parse_addresses(&value))
+                .unwrap_or_default(),
         }
     }
+
+    // The visitor's address: the last X-Forwarded-For entry when a trusted proxy connects
+    fn visitor_address(&self, peer: IpAddr, forwarded_for: Option<&str>) -> IpAddr {
+        self.trusted_proxies
+            .contains(&peer)
+            .then(|| forwarded_for?.rsplit(',').next()?.trim().parse().ok())
+            .flatten()
+            .unwrap_or(peer)
+    }
+}
+
+fn parse_addresses(value: &str) -> Vec<IpAddr> {
+    value
+        .split(',')
+        .map(str::trim)
+        .filter(|address| !address.is_empty())
+        .map(|address| {
+            address
+                .parse()
+                .unwrap_or_else(|_| panic!("TRUSTED_PROXIES: `{address}` is not an IP address"))
+        })
+        .collect()
 }
 
 #[derive(Clone)]
@@ -99,16 +123,10 @@ impl Relay {
         {
             return Response::with_status(Status::Forbidden);
         }
-        let forwarded = || {
-            let header = request.headers.get("X-Forwarded-For")?;
-            header.rsplit(',').next()?.trim().parse().ok()
-        };
-        let address = self
-            .config
-            .trust_proxy
-            .then(forwarded)
-            .flatten()
-            .unwrap_or_else(|| request.client_addr.ip());
+        let address = self.config.visitor_address(
+            request.client_addr.ip(),
+            request.headers.get("X-Forwarded-For"),
+        );
         let relay = self.clone();
         small_websocket::upgrade(request, move |socket| relay.connection(socket, address))
     }
@@ -525,6 +543,26 @@ mod tests {
     use std::net::Ipv4Addr;
 
     use super::*;
+
+    #[test]
+    fn forwarded_for_is_only_trusted_from_trusted_proxies() {
+        let config = Config {
+            origin: None,
+            trusted_proxies: parse_addresses(" 172.20.0.19, ::1,"),
+        };
+        let proxy: IpAddr = "172.20.0.19".parse().unwrap();
+        let other: IpAddr = "172.20.0.5".parse().unwrap();
+        let visitor: IpAddr = "203.0.113.7".parse().unwrap();
+        let header = Some("198.51.100.1, 203.0.113.7");
+        assert_eq!(config.visitor_address(proxy, header), visitor);
+        assert_eq!(
+            config.visitor_address("::1".parse().unwrap(), header),
+            visitor
+        );
+        assert_eq!(config.visitor_address(other, header), other);
+        assert_eq!(config.visitor_address(proxy, None), proxy);
+        assert_eq!(config.visitor_address(proxy, Some("garbage")), proxy);
+    }
 
     #[test]
     fn dhcp_allocates_and_reuses_the_full_subnet() {

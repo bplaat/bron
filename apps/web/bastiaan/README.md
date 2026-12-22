@@ -27,7 +27,8 @@ The Rust server serves the static files Vite builds into `web/dist` and the LAN 
 - `PORT`: the port to listen on, `8080` by default
 - `DIST_PATH`: the directory of the static files, `web/dist` by default
 - `ORIGIN`: the only page origin allowed to connect to the relay, any when unset
-- `TRUST_PROXY`: set to `true` behind a reverse proxy, the visitor's address is then the last `X-Forwarded-For` entry
+- `TRUSTED_PROXIES`: the comma-separated IP addresses of reverse proxies, for connections from them the visitor's
+  address is the last `X-Forwarded-For` entry
 
 ## License
 
