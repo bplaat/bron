@@ -10,5 +10,5 @@ jspecify = { maven = "org.jspecify:jspecify:1.0.0" }
 material = { path = "../../../lib/android/material" }
 swiperefreshlayout = { maven = "androidx.swiperefreshlayout:swiperefreshlayout:1.2.0" }
 
-[package.metadata.android]
+[bundle.android]
 key_alias = ""

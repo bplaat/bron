@@ -12,6 +12,6 @@ material = { path = "../../../lib/android/material" }
 recyclerview = { maven = "androidx.recyclerview:recyclerview:1.4.0" }
 viewpager2 = { maven = "androidx.viewpager2:viewpager2:1.1.0" }
 
-[package.metadata.android]
+[bundle.android]
 main_activity = ".activities.MainActivity"
 key_alias = ""

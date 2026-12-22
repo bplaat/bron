@@ -6,31 +6,31 @@
 
 #![doc = include_str!("../README.md")]
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::exit;
 use std::time::Instant;
 use std::{env, fs};
 
-use crate::args::{Profile, Subcommand, parse_args, subcommand_help};
-use crate::bobje::Bobje;
+use crate::args::{Platform, Subcommand, parse_args, subcommand_help};
+use crate::bobje::{Bobje, read_manifest};
 use crate::executor::ExecutorBuilder;
-use crate::tasks::android::{detect_android, run_android_apk};
-#[cfg(target_os = "macos")]
-use crate::tasks::bundle::{detect_bundle, run_bundle, sign_bundle};
-use crate::tasks::cx::{detect_cx, run_ld, run_ld_cunit_tests};
+use crate::tasks::android::{detect_android, is_android_dir, run_android_apk};
+use crate::tasks::cargo::{clean_crate, run_cargo};
+use crate::tasks::cx::run_binary;
 use crate::tasks::jvm::{detect_jar, detect_java_kotlin, run_jar, run_java_class, run_junit_tests};
-use crate::utils::{cache_dir, format_bytes, index_files};
+use crate::utils::{cache_dir, canonicalize, format_bytes, index_files};
 
 mod args;
 mod artifacts;
 mod bobje;
+mod bundle;
 mod command;
 mod executor;
 mod log;
 mod manifest;
+mod target;
 mod tasks;
 mod utils;
-mod version;
 
 // MARK: Subcommands
 fn print_dir_remove_stats(path: &str) {
@@ -84,7 +84,7 @@ fn main() {
 
     let start_time = Instant::now();
 
-    let args = parse_args();
+    let mut args = parse_args();
     if args.subcommand == Subcommand::CleanCache {
         subcommand_clean_cache();
         return;
@@ -98,22 +98,20 @@ fn main() {
         return;
     }
 
-    // Find bob.toml and change directory to its location
-    let mut bob_dir = PathBuf::from(&args.manifest_dir)
-        .canonicalize()
-        .unwrap_or_else(|_| {
-            eprintln!(
-                "Can't find or access manifest directory: {}",
-                args.manifest_dir
-            );
-            exit(1);
-        });
-    while !bob_dir.join("bob.toml").exists() {
+    // Find the bob.toml or Cargo.toml and change directory to its location
+    let mut bob_dir = canonicalize(&args.manifest_dir).unwrap_or_else(|_| {
+        eprintln!(
+            "Can't find or access manifest directory: {}",
+            args.manifest_dir
+        );
+        exit(1);
+    });
+    while !bob_dir.join("bob.toml").exists() && !bob_dir.join("Cargo.toml").exists() {
         if let Some(parent) = bob_dir.parent() {
             bob_dir = parent.to_path_buf();
         } else {
             eprintln!(
-                "Can't find bob.toml in current or any parent directory (starting from {})",
+                "Can't find bob.toml or Cargo.toml in current or any parent directory (starting from {})",
                 args.manifest_dir
             );
             exit(1);
@@ -124,9 +122,26 @@ fn main() {
     // Read .env file
     _ = dotenvy::dotenv();
 
-    // Clean build artifacts
-    if args.subcommand == Subcommand::Clean {
+    args.manifest_dir = ".".to_string();
+    let (manifest, source_files, krate) = read_manifest(&args, ".", true);
+    if args.target_dir.is_empty() {
+        args.target_dir = krate
+            .as_ref()
+            .map_or("target", |krate| &krate.target_directory)
+            .to_string();
+    }
+
+    // The target directory of a workspace is also for other projects
+    let is_shared = krate.as_ref().is_some_and(|krate| krate.is_workspace);
+    if is_shared && (args.clean_first || args.subcommand == Subcommand::Clean) {
+        let bundle_dir = format!("{}/bundle/{}", args.target_dir, manifest.package.name);
+        subcommand_clean(&bundle_dir, false);
+        clean_crate(&manifest.package.name);
+        args.clean_first = false;
+    } else if args.subcommand == Subcommand::Clean {
         subcommand_clean(&args.target_dir, true);
+    }
+    if args.subcommand == Subcommand::Clean {
         return;
     }
 
@@ -140,18 +155,37 @@ fn main() {
         fs::create_dir_all(&args.target_dir).expect("Failed to create target directory");
     }
 
+    // Java and Kotlin apps for Android are built completely by their tasks
+    let is_java = detect_java_kotlin(&source_files);
+    if is_java && args.platform == Some(Platform::Android) && is_android_dir(".") {
+        args.platform = None;
+    }
+    if is_java && args.platform.is_some() {
+        eprintln!("Java and Kotlin projects can only be packaged as a JAR or Android app");
+        exit(1);
+    }
+
+    // Package a native app
+    if !is_java && let Some(platform) = bundle::platform(&args, &manifest) {
+        bundle::bundle(&args, &manifest, platform);
+        return;
+    }
+    if args.device.is_some() || args.zip || args.dmg {
+        eprintln!("--device, --zip and --dmg are only for apps");
+        exit(1);
+    }
+
+    // A crate that only uses other crates doesn't need bob
+    if krate.is_some() && manifest.dependencies.is_empty() {
+        run_cargo(&args);
+    }
+
     // Build main bobje
     let mut executor = ExecutorBuilder::new();
     let bobje = Bobje::new(&args, ".", &mut executor, true);
     let executor = executor.build(&format!("{}/bob.log", args.target_dir));
 
     executor.execute(args.verbose, args.thread_count);
-
-    // Ad-hoc codesign the macOS bundle after it is (re)built
-    #[cfg(target_os = "macos")]
-    if executor.total_tasks() > 0 && detect_bundle(&bobje) {
-        sign_bundle(&bobje);
-    }
 
     // Show time taken
     if executor.total_tasks() > 0 && args.show_time {
@@ -165,18 +199,14 @@ fn main() {
 
     // Run build artifact
     if args.subcommand == Subcommand::Run {
-        #[cfg(target_os = "macos")]
-        if detect_bundle(&bobje) {
-            run_bundle(&bobje);
-        }
         if detect_jar(&bobje) {
             run_jar(&bobje);
         }
         if detect_android(&bobje) {
             run_android_apk(&bobje);
         }
-        if detect_cx(&bobje.source_files) {
-            run_ld(&bobje);
+        if bobje.is_native() {
+            run_binary(&bobje);
         }
         if detect_java_kotlin(&bobje.source_files) {
             run_java_class(&bobje);
@@ -186,8 +216,8 @@ fn main() {
 
     // Run unit tests
     if args.subcommand == Subcommand::Test {
-        if detect_cx(&bobje.source_files) {
-            run_ld_cunit_tests(&bobje);
+        if bobje.is_native() {
+            run_binary(&bobje);
         }
         if detect_java_kotlin(&bobje.source_files) {
             run_junit_tests(&bobje);

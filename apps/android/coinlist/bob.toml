@@ -12,6 +12,6 @@ material = { path = "../../../lib/android/material" }
 recyclerview = { maven = "androidx.recyclerview:recyclerview:1.4.0" }
 swiperefreshlayout = { maven = "androidx.swiperefreshlayout:swiperefreshlayout:1.2.0" }
 
-[package.metadata.android]
+[bundle.android]
 main_activity = ".activities.MainActivity"
 key_alias = ""

@@ -10,7 +10,7 @@ jspecify = { maven = "org.jspecify:jspecify:1.0.0" }
 material = { path = "../../../lib/android/material" }
 recyclerview = { maven = "androidx.recyclerview:recyclerview:1.4.0" }
 
-[package.metadata.android]
+[bundle.android]
 main_activity = ".activities.MainActivity"
 keystore_password = "drankcounter"
 key_password = "drankcounter"

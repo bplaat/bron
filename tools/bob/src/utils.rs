@@ -8,6 +8,8 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio, exit};
 use std::{fs, io};
 
+use sha1::Sha1;
+
 pub(crate) fn cache_dir() -> PathBuf {
     let project_dirs =
         directories::ProjectDirs::from_path(PathBuf::from("bob")).expect("Can't get dirs");
@@ -29,6 +31,14 @@ pub(crate) fn format_bytes(bytes: u64) -> String {
     }
 }
 
+/// A hash of contents for in a file name
+pub(crate) fn short_hash(contents: &[u8]) -> String {
+    Sha1::digest(contents)[..8]
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect()
+}
+
 pub(crate) fn write_file_when_different(path: &str, contents: &str) -> io::Result<()> {
     if let Ok(existing_contents) = fs::read_to_string(path)
         && existing_contents == contents
@@ -43,19 +53,15 @@ pub(crate) fn write_file_when_different(path: &str, contents: &str) -> io::Resul
     Ok(())
 }
 
-#[cfg(target_os = "macos")]
-pub(crate) fn write_bytes_when_different(path: &str, contents: &[u8]) -> io::Result<()> {
-    if let Ok(existing) = fs::read(path)
-        && existing == contents
-    {
-        return Ok(());
-    }
-
-    if let Some(parent) = Path::new(path).parent() {
-        fs::create_dir_all(parent)?;
-    }
-    fs::write(path, contents)?;
-    Ok(())
+/// The absolute path without symbolic links. On Windows it doesn't have the `\\?\` prefix, because
+/// Cargo doesn't print that and compilers can't use it.
+pub(crate) fn canonicalize(path: impl AsRef<Path>) -> io::Result<PathBuf> {
+    let path = fs::canonicalize(path)?;
+    let short = path
+        .to_str()
+        .and_then(|path| path.strip_prefix(r"\\?\"))
+        .map(PathBuf::from);
+    Ok(short.unwrap_or(path))
 }
 
 pub(crate) fn index_files(dir: &str) -> Vec<String> {
@@ -69,14 +75,16 @@ pub(crate) fn index_files(dir: &str) -> Vec<String> {
             eprintln!("Can't read directory: {dir}");
             exit(1);
         });
-        let path = entry.path();
-        if path.file_name().is_some_and(|name| name == ".DS_Store") {
+        let name = entry.file_name();
+        if name == ".DS_Store" {
             continue;
         }
-        if path.is_dir() {
-            files.extend(index_files(&path.to_string_lossy()));
+        // Paths have forward slashes on every platform
+        let path = format!("{}/{}", dir.trim_end_matches('/'), name.to_string_lossy());
+        if Path::new(&path).is_dir() {
+            files.extend(index_files(&path));
         } else {
-            files.push(path.to_string_lossy().to_string());
+            files.push(path);
         }
     }
     files

@@ -5,19 +5,22 @@
  */
 
 use std::collections::HashSet;
-use std::env::consts::{DLL_SUFFIX, EXE_SUFFIX};
+use std::env::consts::ARCH;
 use std::fmt::Write;
 use std::fs::{self};
 use std::process::{Command, exit};
 
+use build_utils::android::Sdk;
 use regex::{Regex, regex};
 
 use crate::args::Profile;
 use crate::bobje::{Bobje, PackageType};
+use crate::bundle::apple::ios::entitlements_flag;
 use crate::command::{Cmd, split_flags};
 use crate::executor::ExecutorBuilder;
 use crate::manifest::{Dependency, LibraryType};
-use crate::utils::write_file_when_different;
+use crate::target::Os;
+use crate::utils::{canonicalize, write_file_when_different};
 
 // MARK: Cx vars
 struct CxVars {
@@ -27,135 +30,196 @@ struct CxVars {
     libs: Vec<String>,
     cc: String,
     cxx: String,
-    ld: String,
     ar: String,
     strip: String,
 }
 
 impl CxVars {
     fn new(bobje: &Bobje) -> Self {
-        let use_llvm = cfg!(any(target_os = "macos", windows));
+        let os = bobje.os();
         let build = &bobje.manifest.build;
         let out_dir = bobje.out_dir_with_target();
-        let target_flag = bobje
-            .target
-            .as_ref()
-            .filter(|_| use_llvm)
-            .map(|target| format!("--target={target}"));
+        // Linux uses GCC for itself
+        let use_llvm = os != Os::Linux || cfg!(any(target_os = "macos", windows));
+        let mut target_flags = Vec::new();
+        if use_llvm && let Some(target) = &bobje.target {
+            target_flags.push(format!("--target={}", target.clang()));
+        }
+        if os == Os::Ios {
+            target_flags.extend(["-isysroot".to_string(), ios_sdk_path()]);
+        }
 
         // Asflags
         let mut asflags = split_flags(&build.asflags);
-        asflags.extend(target_flag.clone());
+        asflags.extend(target_flags.clone());
 
         // Cflags
         let mut cflags = split_flags(match bobje.profile {
             Profile::Debug => "-g -DDEBUG",
             Profile::Release => "-Os -DRELEASE",
-            Profile::Test => "-g -DDEBUG -DTEST",
+            Profile::Test if bobje.is_main => "-g -DDEBUG -DTEST",
+            Profile::Test => "-g -DDEBUG",
         });
         cflags.extend(split_flags("-Wall -Wextra -Wpedantic -Werror"));
+        let is_shared = bobje.r#type.is_library() || bobje.is_app;
+        if is_shared && !matches!(os, Os::Windows | Os::Web) {
+            cflags.push("-fPIC".to_string());
+        }
         cflags.push(format!("-I{out_dir}/include"));
-        cflags.extend(target_flag);
+        cflags.extend(target_flags.clone());
         cflags.extend(split_flags(&build.cflags));
 
         // Ldflags
         let mut ldflags = split_flags(&build.ldflags);
+        ldflags.extend(target_flags);
+        match os {
+            // Android can have 16 KB pages
+            Os::Android => ldflags.extend(split_flags(
+                "-Wl,-z,max-page-size=16384 -static-libstdc++ -s",
+            )),
+            // There is no C library, functions that are missing are imported from JavaScript
+            Os::Web => {
+                ldflags.extend(split_flags(
+                    "-nostdlib -Wl,--no-entry -Wl,--export-if-defined=main \
+                     -Wl,--allow-undefined",
+                ));
+                if bobje.profile == Profile::Release {
+                    ldflags.push("-Wl,--strip-debug".to_string());
+                }
+            }
+            _ => {}
+        }
         if let Some(entry) = &build.entry {
             ldflags.extend(["-e".to_string(), entry.clone()]);
-            if !cfg!(target_os = "macos") {
+            if !os.is_apple() {
                 ldflags.push("-nostartfiles".to_string());
             }
         }
 
         // Libs
         let mut libs = vec![format!("-L{out_dir}")];
-        if cfg!(target_os = "macos") {
-            libs.extend(["-syslibroot".to_string(), macos_sdk_path()]);
-        }
-        for dep in bobje.manifest.dependencies.values() {
-            match dep {
-                Dependency::Framework { framework } if cfg!(target_os = "macos") => {
-                    libs.extend(["-framework".to_string(), framework.clone()]);
-                }
-                Dependency::Library { library } => libs.push(format!("-l{library}")),
-                Dependency::PkgConfig { pkg_config } => {
-                    cflags.extend(run_pkg_config("--cflags", pkg_config));
-                    libs.extend(run_pkg_config("--libs", pkg_config));
-                }
-                _ => {}
+        libs.extend(dependency_libs(bobje));
+        for dependency in bobje.manifest.dependencies.values() {
+            if let Dependency::PkgConfig { pkg_config } = dependency {
+                cflags.extend(run_pkg_config("--cflags", pkg_config));
             }
         }
 
         // Find correct toolchain
         let prefix = match &bobje.target {
-            Some(target) if !use_llvm => {
-                let prefix = target.replace("-unknown-linux-gnu", "-linux-gnu");
-                if prefix == format!("{}-linux-gnu", std::env::consts::ARCH) {
-                    String::new()
-                } else {
-                    format!("{prefix}-")
-                }
+            Some(target) if !use_llvm && target.arch() != ARCH => {
+                format!(
+                    "{}-",
+                    target.triple.replace("-unknown-linux-gnu", "-linux-gnu")
+                )
             }
             _ => String::new(),
         };
-        let (cc, cxx) = if use_llvm {
-            ("clang", "clang++")
-        } else {
-            ("gcc", "g++")
+        let tool = |gcc: &str, llvm: &str| match os {
+            Os::Android => ndk_tool(llvm),
+            // The LLVM tools of Xcode have no prefix
+            _ if use_llvm && cfg!(target_os = "macos") => {
+                llvm.trim_start_matches("llvm-").to_string()
+            }
+            _ if use_llvm => llvm.to_string(),
+            _ => format!("{prefix}{gcc}"),
         };
-        let tool = |name: &str| format!("{prefix}{name}");
         Self {
             asflags,
             cflags,
             ldflags,
             libs,
-            cc: tool(cc),
-            cxx: tool(cxx),
-            ld: tool("ld"),
-            ar: tool("ar"),
-            strip: tool("strip"),
+            cc: tool("gcc", "clang"),
+            cxx: tool("g++", "clang++"),
+            ar: tool("ar", "llvm-ar"),
+            strip: tool("strip", "llvm-strip"),
         }
     }
 
+    fn archive(&self, os: Os, path: &str, objects: &[String]) -> Cmd {
+        // The ar of Xcode can't index WebAssembly, and the linker doesn't need that
+        let flags = if os == Os::Web { "rcS" } else { "rc" };
+        Cmd::new(&self.ar)
+            .args([flags, path])
+            .args(objects)
+            .replaces(path)
+    }
+
     fn linker(&self, contains_cpp: bool) -> Cmd {
-        Cmd::new(if cfg!(target_os = "macos") {
-            &self.ld
-        } else if contains_cpp {
-            &self.cxx
-        } else {
-            &self.cc
-        })
+        Cmd::new(if contains_cpp { &self.cxx } else { &self.cc })
     }
 }
 
-fn macos_sdk_path() -> String {
+/// The linker flags of the system libraries that a package depends on
+fn dependency_libs(bobje: &Bobje) -> Vec<String> {
+    let mut libs = Vec::new();
+    for dependency in bobje.manifest.dependencies.values() {
+        match dependency {
+            Dependency::Framework { framework } if bobje.os().is_apple() => {
+                libs.extend(["-framework".to_string(), framework.clone()]);
+            }
+            Dependency::Library { library } => libs.push(format!("-l{library}")),
+            Dependency::PkgConfig { pkg_config } => {
+                libs.extend(run_pkg_config("--libs", pkg_config));
+            }
+            _ => {}
+        }
+    }
+    libs
+}
+
+fn ios_sdk_path() -> String {
     let output = Command::new("xcrun")
-        .args(["-sdk", "macosx", "--show-sdk-path"])
+        .args(["-sdk", "iphonesimulator", "--show-sdk-path"])
         .output()
         .expect("Failed to execute xcrun");
     if !output.status.success() {
-        eprintln!("Can't find macOS SDK path");
+        eprintln!("Can't find the iOS Simulator SDK, install Xcode");
         exit(1);
     }
     String::from_utf8_lossy(&output.stdout).trim().to_string()
 }
 
+/// A tool of the Android NDK
+pub(crate) fn ndk_tool(name: &str) -> String {
+    Sdk::find()
+        .and_then(|sdk| sdk.ndk_bin())
+        .unwrap_or_else(|error| {
+            eprintln!("{error}");
+            exit(1);
+        })
+        .join(name)
+        .display()
+        .to_string()
+}
+
+/// The flags that link a program as the library that the NativeActivity of an app loads, of which
+/// it only calls the entry point
+pub(crate) fn android_app_flags(bobje: &Bobje) -> Vec<String> {
+    let exports = format!("{}/src-gen/exports.map", bobje.out_dir_with_target());
+    write_file_when_different(
+        &exports,
+        "{ global: ANativeActivity_onCreate; local: *; };\n",
+    )
+    .expect("Can't write exports.map");
+    let exports = canonicalize(exports).expect("exports.map exists");
+    vec![
+        "-shared".to_string(),
+        "-Wno-unused-command-line-argument".to_string(),
+        "-Wl,-z,max-page-size=16384".to_string(),
+        format!("-Wl,--version-script={}", exports.display()),
+    ]
+}
+
 // MARK: Copy headers
 pub(crate) fn copy_cx_headers(bobje: &Bobje) {
     for source_file in &bobje.source_files {
-        if source_file.ends_with(".h")
-            || source_file.ends_with(".hh")
-            || source_file.ends_with(".hpp")
-        {
+        if matches!(extension(source_file), "h" | "hh" | "hpp") {
             let dest = format!(
                 "{}/include/{}/{}",
                 bobje.out_dir_with_target(),
                 bobje.name,
-                source_file
-                    .split("src/")
-                    .nth(1)
-                    .or_else(|| source_file.split("src-gen/").nth(1))
-                    .expect("Should be some")
+                bobje.source_name(source_file)
             );
             fs::create_dir_all(dest.rsplit_once('/').expect("Should be some").0)
                 .expect("Failed to create include directory");
@@ -189,7 +253,12 @@ pub(crate) fn detect_cx(source_files: &[String]) -> bool {
     source_files.iter().any(|path| is_source(path))
 }
 
-pub(crate) fn generate_cx_tasks(bobje: &Bobje, executor: &mut ExecutorBuilder) {
+/// Compiles the sources of a package, after the tasks that generate headers
+pub(crate) fn generate_cx_tasks(
+    bobje: &Bobje,
+    generated: &[String],
+    executor: &mut ExecutorBuilder,
+) {
     let vars = CxVars::new(bobje);
     for source_file in bobje.source_files.iter().filter(|path| is_source(path)) {
         let compiler = if is_cpp(source_file) {
@@ -212,6 +281,7 @@ pub(crate) fn generate_cx_tasks(bobje: &Bobje, executor: &mut ExecutorBuilder) {
         let object_file = get_object_path(bobje, source_file);
         let mut inputs = find_included_header_files(bobje, source_file);
         inputs.push(source_file.clone());
+        inputs.extend(generated.iter().cloned());
         executor.add_task_cmd(
             Cmd::new(compiler)
                 .args(split_flags(language_flags))
@@ -224,83 +294,189 @@ pub(crate) fn generate_cx_tasks(bobje: &Bobje, executor: &mut ExecutorBuilder) {
 }
 
 // MARK: Linker tasks
-pub(crate) fn generate_ld_tasks(bobje: &Bobje, executor: &mut ExecutorBuilder) {
-    fn visit_libraries(bobje: &Bobje, libraries: &mut Vec<String>, contains_cpp: &mut bool) {
-        for dependency_bobje in bobje.dependencies.values() {
-            visit_libraries(dependency_bobje, libraries, contains_cpp);
-            if let PackageType::Library { r#type } = dependency_bobje.r#type {
-                libraries.push(library_path(dependency_bobje, r#type));
-            }
+/// The libraries of the packages that a package depends on
+#[derive(Default)]
+pub(crate) struct NativeLinks {
+    /// A library comes before the libraries it uses
+    pub libraries: Vec<String>,
+    contains_cpp: bool,
+    /// The system libraries of Rust crates
+    native_libs: Vec<String>,
+}
+
+impl NativeLinks {
+    pub(crate) fn new(bobje: &Bobje) -> Self {
+        let mut links = Self::default();
+        links.visit(bobje);
+        if bobje.is_app && bobje.os() == Os::Ios {
+            links.native_libs.extend(entitlements_flag(bobje));
         }
-        *contains_cpp |= bobje.source_files.iter().any(|path| is_cpp(path));
+        links
     }
 
-    let vars = CxVars::new(bobje);
-    let objects = bobje
-        .source_files
-        .iter()
-        .filter(|path| is_source(path))
-        .map(|path| get_object_path(bobje, path))
-        .collect::<Vec<_>>();
-    let mut libraries = Vec::new();
-    let mut contains_cpp = false;
-    visit_libraries(bobje, &mut libraries, &mut contains_cpp);
-    let inputs = [objects.clone(), libraries.clone()].concat();
-
-    // Link library
-    if let PackageType::Library { r#type } = bobje.r#type {
-        let path = library_path(bobje, r#type);
-        let command = match r#type {
-            LibraryType::Static => Cmd::new(&vars.ar).args(["rc", &path]).args(objects),
-            LibraryType::Dynamic => {
-                let command = vars
-                    .linker(contains_cpp)
-                    .arg(if cfg!(target_os = "macos") {
-                        "-dylib"
-                    } else {
-                        "-shared"
-                    })
-                    .args(&vars.ldflags)
-                    .args(objects)
-                    .args(&vars.libs);
-                if cfg!(target_os = "macos") {
-                    command
-                        .arg("-install_name")
-                        .arg(format!("@rpath/lib{}{DLL_SUFFIX}", bobje.name))
-                } else {
-                    command
-                }
-                .args(["-o", &path])
+    fn visit(&mut self, bobje: &Bobje) {
+        self.contains_cpp |= bobje.source_files.iter().any(|path| is_cpp(path));
+        for library in &bobje.native_libs {
+            if !self.native_libs.contains(library) || library == "-framework" {
+                self.native_libs.push(library.clone());
             }
-        };
-        executor.add_task_cmd(command, inputs, vec![path]);
+        }
+        for dependency in bobje.dependencies.values() {
+            if let PackageType::Library { r#type } = dependency.r#type
+                && dependency.is_native()
+            {
+                if r#type == LibraryType::Dynamic && dependency.os() == Os::Windows {
+                    eprintln!(
+                        "{} is a dynamic library, on Windows bob can only link static libraries",
+                        dependency.name
+                    );
+                    exit(1);
+                }
+                let path = dependency.library_path(r#type);
+                self.libraries.retain(|library| *library != path);
+                self.libraries.push(path);
+                self.visit(dependency);
+            }
+        }
+    }
+
+    /// The flags after the libraries for a C compiler that links a crate
+    pub(crate) fn linker_flags(&self, bobje: &Bobje) -> Vec<String> {
+        let os = bobje.os();
+        let mut flags = self.native_libs.clone();
+        flags.extend(dependency_libs(bobje));
+        if self.contains_cpp {
+            flags.extend(split_flags(match os {
+                Os::Macos | Os::Ios => "-lc++",
+                Os::Android => "-lc++_static -lc++abi",
+                Os::Linux => "-lstdc++",
+                Os::Windows | Os::Web => "",
+            }));
+        }
+        if self.dynamic_libraries().next().is_some() {
+            flags.extend(rpath_flag(os));
+        }
+        // Rust runs the Windows linker without a C compiler
+        if os == Os::Windows {
+            for flag in &mut flags {
+                if let Some(name) = flag.strip_prefix("-l") {
+                    *flag = format!("{name}.lib");
+                } else if let Some(option) = flag.strip_prefix("-Wl,") {
+                    *flag = option.to_string();
+                }
+            }
+        }
+        flags
+    }
+
+    pub(crate) fn dynamic_libraries(&self) -> impl Iterator<Item = &String> {
+        self.libraries.iter().filter(|path| !path.ends_with(".a"))
+    }
+}
+
+/// Finds dynamic libraries next to the program
+fn rpath_flag(os: Os) -> Option<String> {
+    match os {
+        Os::Macos | Os::Ios => Some("-Wl,-rpath,@executable_path".to_string()),
+        Os::Linux => Some("-Wl,-rpath,$ORIGIN".to_string()),
+        Os::Android | Os::Windows | Os::Web => None,
+    }
+}
+
+pub(crate) fn generate_ld_tasks(bobje: &Bobje, executor: &mut ExecutorBuilder) {
+    let os = bobje.os();
+    let vars = CxVars::new(bobje);
+    let mut links = NativeLinks::new(bobje);
+    let is_test = bobje.is_main && bobje.profile == Profile::Test;
+    let get_objects = |source_files: &[&String]| {
+        source_files
+            .iter()
+            .map(|path| get_object_path(bobje, path))
+            .collect::<Vec<_>>()
+    };
+    let sources = bobje.source_files.iter().filter(|path| is_source(path));
+    // The other files of a test are in a library, so the main function of the program isn't linked
+    let test_files = find_test_functions(bobje);
+    let (sources, untested) = sources.partition::<Vec<_>, _>(|path| {
+        !is_test
+            || path.ends_with("/src-gen/test_main.c")
+            || test_files.iter().any(|file| file.source_file == **path)
+    });
+    let objects = get_objects(&sources);
+    if !untested.is_empty() {
+        let path = format!(
+            "{}/lib{}-untested.a",
+            bobje.out_dir_with_target(),
+            bobje.name
+        );
+        let objects = get_objects(&untested);
+        executor.add_task_cmd(
+            vars.archive(os, &path, &objects),
+            objects,
+            vec![path.clone()],
+        );
+        links.libraries.insert(0, path);
+    }
+    let inputs = [objects.clone(), links.libraries.clone()].concat();
+
+    // A static library leaves its dependencies to the package that links it
+    if let PackageType::Library {
+        r#type: r#type @ LibraryType::Static,
+    } = bobje.r#type
+        && !is_test
+    {
+        let path = bobje.library_path(r#type);
+        executor.add_task_cmd(vars.archive(os, &path, &objects), inputs, vec![path]);
         return;
     }
 
-    // Link executable, dynamic libraries are linked by their name
-    let mut command = vars
-        .linker(contains_cpp)
-        .args(&vars.ldflags)
-        .args(objects)
-        .args(libraries.iter().filter(|path| path.ends_with(".a")))
-        .args(&vars.libs)
-        .args(libraries.iter().filter_map(|path| {
-            let (_, name) = path.strip_suffix(DLL_SUFFIX)?.rsplit_once("/lib")?;
-            Some(format!("-l{name}"))
-        }));
-    if cfg!(target_os = "macos") {
-        if contains_cpp {
-            command = command.arg("-lc++");
-        }
-        command = command.args(["-rpath", "@executable_path"]);
-    } else {
-        command = command.arg("-Wl,-rpath=$ORIGIN");
+    // Dynamic libraries are linked by their name
+    let mut libs = links
+        .libraries
+        .iter()
+        .filter(|path| path.ends_with(".a"))
+        .cloned()
+        .collect::<Vec<_>>();
+    libs.extend(vars.libs.iter().cloned());
+    libs.extend(links.dynamic_libraries().filter_map(|path| {
+        let (_, name) = path.strip_suffix(os.dll_suffix())?.rsplit_once("/lib")?;
+        Some(format!("-l{name}"))
+    }));
+    libs.extend(links.native_libs.iter().cloned());
+    let mut command = vars.linker(links.contains_cpp).args(&vars.ldflags);
+
+    // Link dynamic library
+    if let PackageType::Library { r#type } = bobje.r#type
+        && !is_test
+    {
+        let path = bobje.library_path(r#type);
+        command = if os.is_apple() {
+            command.args(["-dynamiclib", "-install_name"]).arg(format!(
+                "@rpath/lib{}{}",
+                bobje.name,
+                os.dll_suffix()
+            ))
+        } else {
+            command.arg("-shared")
+        };
+        executor.add_task_cmd(
+            command.args(objects).args(libs).args(["-o", &path]),
+            inputs,
+            vec![path],
+        );
+        return;
     }
 
-    let executable = format!("{}/{}", bobje.out_dir_with_target(), bobje.name);
-    let path = format!("{executable}{EXE_SUFFIX}");
-    if bobje.profile == Profile::Release {
-        let unstripped_path = format!("{executable}-unstripped{EXE_SUFFIX}");
+    // Link executable
+    command = command.args(objects).args(libs).args(rpath_flag(os));
+    if bobje.is_app && os == Os::Android {
+        command = command
+            .args(android_app_flags(bobje))
+            .args(["-landroid", "-llog"]);
+    }
+    let path = bobje.binary_path();
+    if bobje.profile == Profile::Release && matches!(os, Os::Macos | Os::Ios | Os::Linux) {
+        let unstripped_path = format!("{path}-unstripped");
         executor.add_task_cmd(
             command.args(["-o", &unstripped_path]),
             inputs,
@@ -316,78 +492,24 @@ pub(crate) fn generate_ld_tasks(bobje: &Bobje, executor: &mut ExecutorBuilder) {
     }
 }
 
-fn library_path(bobje: &Bobje, r#type: LibraryType) -> String {
-    let suffix = match r#type {
-        LibraryType::Static => ".a",
-        LibraryType::Dynamic => DLL_SUFFIX,
-    };
-    format!("{}/lib{}{suffix}", bobje.out_dir_with_target(), bobje.name)
-}
-
-pub(crate) fn generate_ld_cunit_tests(bobje: &Bobje, executor: &mut ExecutorBuilder) {
-    let vars = CxVars::new(bobje);
-    let source_files = find_test_functions(bobje)
-        .into_iter()
-        .map(|test_function| test_function.source_file)
-        .collect::<Vec<_>>();
-    let contains_cpp = source_files.iter().any(|path| is_cpp(path));
-    let objects = source_files
-        .iter()
-        .map(|path| get_object_path(bobje, path))
-        .collect::<Vec<_>>();
-
-    // Link test executable
-    let mut command = vars
-        .linker(contains_cpp)
-        .args(&vars.ldflags)
-        .args(&objects)
-        .args(&vars.libs);
-    if cfg!(target_os = "macos") && contains_cpp {
-        command = command.arg("-lc++");
-    }
-    let path = format!(
-        "{}/test_{}{EXE_SUFFIX}",
-        bobje.out_dir_with_target(),
-        bobje.name
-    );
-    executor.add_task_cmd(command.args(["-o", &path]), objects, vec![path]);
-}
-
-pub(crate) fn run_ld(bobje: &Bobje) -> ! {
-    let status = Command::new(format!(
-        "{}/{}{}",
-        bobje.out_dir_with_target(),
-        bobje.name,
-        EXE_SUFFIX
-    ))
-    .status()
-    .expect("Failed to execute executable");
-    exit(status.code().unwrap_or(1))
-}
-
-pub(crate) fn run_ld_cunit_tests(bobje: &Bobje) -> ! {
-    let status = Command::new(format!(
-        "{}/test_{}{}",
-        bobje.out_dir_with_target(),
-        bobje.name,
-        EXE_SUFFIX
-    ))
-    .status()
-    .expect("Failed to execute executable");
+/// Runs the program or the tests of a package
+pub(crate) fn run_binary(bobje: &Bobje) -> ! {
+    let path = bobje.binary_path();
+    let status = Command::new(&path).status().unwrap_or_else(|error| {
+        eprintln!("Can't run {path}: {error}");
+        exit(1);
+    });
     exit(status.code().unwrap_or(1))
 }
 
 // MARK: Utils
 // The object file has the full name of its source file, because sources can differ in extension only
 fn get_object_path(bobje: &Bobje, source_file: &str) -> String {
-    let (_, path) = source_file
-        .split_once("src/")
-        .or_else(|| source_file.split_once("src-gen/"))
-        .expect("Should be some");
     format!(
-        "{}/objects/{}/{path}.o",
+        "{}/objects/{}/{}.o",
         bobje.out_dir_with_target(),
-        bobje.name
+        bobje.name,
+        bobje.source_name(source_file)
     )
 }
 
@@ -490,18 +612,9 @@ pub(crate) fn generate_cx_test_main(bobje: &mut Bobje) {
     for test_function in &test_functions {
         let module_name_suite = format!(
             "{}_suite",
-            test_function
-                .source_file
-                .split("src/")
-                .nth(1)
-                .expect("Should be some")
-                .trim_end_matches(".s")
-                .trim_end_matches(".S")
-                .trim_end_matches(".c")
-                .trim_end_matches(".cpp")
-                .trim_end_matches(".m")
-                .trim_end_matches(".mm")
-                .replace(['/', '\\'], "_")
+            bobje
+                .source_name(&test_function.source_file)
+                .replace(|char: char| !char.is_ascii_alphanumeric(), "_")
         );
         _ = writeln!(
             s,
@@ -533,7 +646,7 @@ pub(crate) fn generate_cx_test_main(bobje: &mut Bobje) {
     }}
 
     CU_cleanup_registry();
-    return CU_get_error();
+    return number_of_failures == 0 ? CU_get_error() : EXIT_FAILURE;
 }}"#
     );
 

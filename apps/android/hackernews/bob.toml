@@ -11,5 +11,5 @@ material = { path = "../../../lib/android/material" }
 swiperefreshlayout = { maven = "androidx.swiperefreshlayout:swiperefreshlayout:1.2.0" }
 webkit = { maven = "androidx.webkit:webkit:1.18.0" }
 
-[package.metadata.android]
+[bundle.android]
 key_alias = ""

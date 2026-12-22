@@ -6,19 +6,23 @@
 
 use std::collections::{BTreeMap, HashMap};
 use std::fmt::Write;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::{Command, exit};
 use std::{env, fs};
 
+use build_utils::android::Jdk;
 use regex::{Regex, regex};
 use sha1::Sha1;
 
 use self::errorprone::ErrorProne;
 use crate::Bobje;
 use crate::args::Profile;
+use crate::bobje::{NativeLibrary, PackageType};
 use crate::command::{Cmd, split_flags};
 use crate::executor::{ExecutorBuilder, TaskAction};
-use crate::manifest::JarDependency;
+use crate::manifest::{JarDependency, LibraryType};
+use crate::tasks::android::{android_abis, detect_android};
+use crate::tasks::cx::{copy_cx_headers, detect_cx, generate_cx_tasks, generate_ld_tasks};
 use crate::utils::cache_dir;
 
 mod errorprone;
@@ -60,6 +64,12 @@ pub(crate) fn generate_javac_kotlinc_tasks(bobje: &Bobje, executor: &mut Executo
         .args(["-Xlint", "-Werror"])
         .args((bobje.profile == Profile::Debug).then_some("-g"))
         .args(split_flags(&bobje.manifest.build.javac_flags));
+    // The headers of the native methods for the C sources of the package
+    let javac = if detect_cx(&bobje.source_files) {
+        javac.args(["-h", &jni_headers_dir(bobje)])
+    } else {
+        javac
+    };
     let kotlinc = Cmd::new("kotlinc")
         .args(["-no-reflect", "-Werror"])
         .args(split_flags(&bobje.manifest.build.kotlinc_flags));
@@ -164,9 +174,73 @@ pub(crate) fn generate_javac_kotlinc_tasks(bobje: &Bobje, executor: &mut Executo
     }
 }
 
+// MARK: JNI tasks
+fn jni_headers_dir(bobje: &Bobje) -> String {
+    format!("{}/jni-headers", bobje.out_dir())
+}
+
+/// Builds the C sources of a Java or Kotlin package as the library of its native methods
+pub(crate) fn generate_jni_tasks(bobje: &mut Bobje, executor: &mut ExecutorBuilder) {
+    let classes_dir = format!("{}/classes", bobje.out_dir());
+    let generated = find_modules(bobje)
+        .iter()
+        .map(|module| format!("{classes_dir}/{}", module.name.replace('.', "/")))
+        .collect::<Vec<_>>();
+    let mut include_dirs = vec![jni_headers_dir(bobje)];
+    let targets = if detect_android(bobje) {
+        android_abis(bobje.manifest.android().min_sdk_version)
+            .map(|(abi, target)| (abi, Some(target)))
+            .to_vec()
+    } else {
+        let include_dir = jdk_home().join("include");
+        let os = match env::consts::OS {
+            "macos" => "darwin",
+            "windows" => "win32",
+            os => os,
+        };
+        include_dirs.push(include_dir.display().to_string());
+        include_dirs.push(include_dir.join(os).display().to_string());
+        vec![("", bobje.target.clone())]
+    };
+    for (abi, target) in targets {
+        let r#type = LibraryType::Dynamic;
+        let mut library = bobje.clone();
+        library.target = target;
+        library.r#type = PackageType::Library { r#type };
+        for dir in &include_dirs {
+            library
+                .manifest
+                .build
+                .cflags
+                .push_str(&format!(" \"-I{dir}\""));
+        }
+        copy_cx_headers(&library);
+        generate_cx_tasks(&library, &generated, executor);
+        generate_ld_tasks(&library, executor);
+        bobje.native_libraries.push(NativeLibrary {
+            abi: abi.to_string(),
+            path: library.library_path(r#type),
+        });
+    }
+}
+
+// A Java command that finds the native libraries of the package
+fn java_command(bobje: &Bobje) -> Command {
+    let mut command = Command::new(jdk_bin("java"));
+    if let Some((dir, _)) = bobje
+        .native_libraries
+        .first()
+        .and_then(|library| library.path.rsplit_once('/'))
+    {
+        command
+            .arg(format!("-Djava.library.path={dir}"))
+            .arg("--enable-native-access=ALL-UNNAMED");
+    }
+    command
+}
+
 pub(crate) fn run_java_class(bobje: &Bobje) -> ! {
-    let java_bin = jdk_bin("java");
-    let status = Command::new(&java_bin)
+    let status = java_command(bobje)
         .arg("-cp")
         .arg(runtime_classpath(bobje))
         .arg(find_main_class(bobje).unwrap_or_else(|| {
@@ -179,8 +253,7 @@ pub(crate) fn run_java_class(bobje: &Bobje) -> ! {
 }
 
 pub(crate) fn run_junit_tests(bobje: &Bobje) -> ! {
-    let java_bin = jdk_bin("java");
-    let mut cmd = Command::new(&java_bin);
+    let mut cmd = java_command(bobje);
     cmd.arg("-cp")
         .arg(runtime_classpath(bobje))
         .arg("org.junit.runner.JUnitCore");
@@ -201,8 +274,8 @@ fn runtime_classpath(bobje: &Bobje) -> String {
 }
 
 // MARK: Jar tasks
-pub(crate) const fn detect_jar(bobje: &Bobje) -> bool {
-    bobje.manifest.package.metadata.jar.is_some()
+pub(crate) fn detect_jar(bobje: &Bobje) -> bool {
+    bobje.manifest.jar().is_some()
 }
 
 pub(crate) fn download_extract_jar_tasks(
@@ -300,10 +373,7 @@ pub(crate) fn generate_jar_tasks(bobje: &Bobje, executor: &mut ExecutorBuilder) 
 
     let main_class = bobje
         .manifest
-        .package
-        .metadata
-        .jar
-        .as_ref()
+        .jar()
         .and_then(|jar| jar.main_class.clone())
         .unwrap_or_else(|| {
             find_main_class(bobje).unwrap_or_else(|| {
@@ -323,7 +393,7 @@ pub(crate) fn generate_jar_tasks(bobje: &Bobje, executor: &mut ExecutorBuilder) 
             "public class {} {{ public static void main(java.lang.String[]); }}",
             main_class
         )];
-        if let Some(jar) = bobje.manifest.package.metadata.jar.as_ref() {
+        if let Some(jar) = bobje.manifest.jar() {
             keeps.extend(jar.proguard_keep.clone());
         }
 
@@ -338,6 +408,10 @@ pub(crate) fn generate_jar_tasks(bobje: &Bobje, executor: &mut ExecutorBuilder) 
         for keep in &keeps {
             command = command.args(["-keep", keep]);
         }
+        command = command.args([
+            "-keepclasseswithmembernames",
+            "class * { native <methods>; }",
+        ]);
         executor.add_task_cmd(
             command,
             modules
@@ -372,7 +446,7 @@ pub(crate) fn generate_jar_tasks(bobje: &Bobje, executor: &mut ExecutorBuilder) 
 }
 
 pub(crate) fn run_jar(bobje: &Bobje) -> ! {
-    let status = Command::new("java")
+    let status = java_command(bobje)
         .arg("-jar")
         .arg(format!(
             "{}/{}-{}.jar",
@@ -390,6 +464,16 @@ pub(crate) fn jdk_bin(bin: &str) -> String {
     env::var("JAVA_HOME")
         .map(|home| format!("{home}/bin/{bin}{}", env::consts::EXE_SUFFIX))
         .unwrap_or_else(|_| bin.to_string())
+}
+
+fn jdk_home() -> PathBuf {
+    env::var_os("JAVA_HOME")
+        .map(PathBuf::from)
+        .or_else(|| Jdk::find().ok().map(|jdk| jdk.home().to_path_buf()))
+        .unwrap_or_else(|| {
+            eprintln!("Can't find a JDK, set $JAVA_HOME");
+            exit(1);
+        })
 }
 
 pub(crate) fn get_class_name(source_file: &str) -> String {

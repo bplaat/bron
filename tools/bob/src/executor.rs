@@ -25,6 +25,7 @@ use crate::artifacts::{
 use crate::command::Cmd;
 use crate::log::{Log, LogEntry};
 use crate::tasks::android::manifest_merge::merge_manifests;
+use crate::tasks::cargo::CrateBuild;
 
 // MARK: Task
 #[derive(Debug, Clone)]
@@ -57,13 +58,19 @@ pub(crate) enum TaskAction {
         list: String,
         services: String,
     },
-    /// An APK, the archives with the files to add, and the new APK
-    AddToApk(String, Vec<String>, String),
+    /// Adds the files of archives and uncompressed files with their names to an APK
+    AddToApk {
+        source: String,
+        archives: Vec<String>,
+        files: Vec<(String, String)>,
+        destination: String,
+    },
     /// Files and directories with their names in the ZIP archive, and the archive
     Zip(Vec<(String, String)>, String),
     /// Replaces a directory with the contents of a ZIP archive
     Unzip(String, String),
     Command(Cmd),
+    Crate(CrateBuild),
     Multiple(Vec<TaskAction>),
 }
 
@@ -105,6 +112,10 @@ impl Task {
     }
 
     fn needs_run(&self, log: &Log) -> bool {
+        // Cargo knows itself what changed
+        if matches!(self.action, TaskAction::Crate(_)) {
+            return true;
+        }
         if let TaskAction::Download(_, destination, _) = &self.action
             && !valid_jar(destination)
         {
@@ -265,9 +276,19 @@ impl TaskAction {
                 });
                 format!("list classes in {list}")
             }
-            TaskAction::AddToApk(source, archives, destination) => {
-                let names = archives.join(" ");
-                add_to_apk(source, archives, destination).unwrap_or_else(|error| {
+            TaskAction::AddToApk {
+                source,
+                archives,
+                files,
+                destination,
+            } => {
+                let names = archives
+                    .iter()
+                    .chain(files.iter().map(|(file, _)| file))
+                    .cloned()
+                    .collect::<Vec<_>>()
+                    .join(" ");
+                add_to_apk(source, archives, files, destination).unwrap_or_else(|error| {
                     eprintln!("Failed to add {names} to {source}: {error}");
                     exit(1);
                 });
@@ -293,6 +314,7 @@ impl TaskAction {
                 command.run();
                 command.to_string()
             }
+            TaskAction::Crate(build) => build.execute(),
             TaskAction::Multiple(actions) => {
                 let mut lines = Vec::new();
                 for action in actions {
@@ -337,7 +359,7 @@ impl ExecutorBuilder {
         self.add_task(TaskAction::Command(command), inputs, outputs);
     }
 
-    #[cfg(any(target_os = "macos", test))]
+    #[cfg(test)]
     pub(crate) fn add_task_cp(&mut self, src: String, dst: String) {
         self.add_task(
             TaskAction::Copy(src.clone(), dst.clone()),
@@ -383,7 +405,9 @@ impl<'a> Planner<'a> {
             visited: HashMap::new(),
             planned: Vec::new(),
         };
-        planner.visit(tasks.len().checked_sub(1).expect("No tasks to execute"));
+        for index in 0..tasks.len() {
+            planner.visit(index);
+        }
         planner.planned
     }
 
@@ -610,7 +634,7 @@ mod tests {
             }
         }
         let executor = executor.build(&path("bob.log"));
-        assert_eq!(executor.total_tasks(), 127);
+        assert_eq!(executor.total_tasks(), 128);
         executor.execute(false, Some(2));
         assert!(Path::new(&path("b64")).exists());
     }

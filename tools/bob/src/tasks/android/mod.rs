@@ -5,23 +5,27 @@
  */
 
 use std::path::{Path, PathBuf};
-use std::process::{Command, exit};
+use std::process::{Command, Output, exit};
+use std::thread::sleep;
+use std::time::Duration;
 use std::{env, fs};
 
 use build_utils::android::{Jdk, Sdk, java_major_version};
 
+use crate::Bobje;
+use crate::args::Profile;
 use crate::command::Cmd;
 use crate::executor::{ExecutorBuilder, TaskAction};
 use crate::manifest::AndroidMetadata;
+use crate::target::Target;
 use crate::tasks::jvm::maven::Aar;
 use crate::tasks::jvm::{
     external_jar_dirs, external_jar_outputs, find_modules, get_class_name, jdk_bin,
 };
 use crate::utils::{index_files, write_file_when_different};
-use crate::version::Version;
-use crate::{Bobje, Profile};
 
 pub(crate) mod manifest_merge;
+pub(crate) mod xml;
 
 // MARK: Android vars
 struct AndroidVars {
@@ -31,19 +35,12 @@ struct AndroidVars {
 }
 
 impl AndroidVars {
-    #[allow(unsafe_code)]
     fn new(bobje: &Bobje) -> Self {
         let id = bobje.manifest.package.id.as_ref().unwrap_or_else(|| {
             eprintln!("Manifest package id is required");
             exit(1);
         });
-        let android_metadata = bobje
-            .manifest
-            .package
-            .metadata
-            .android
-            .clone()
-            .unwrap_or_default();
+        let android_metadata = bobje.manifest.android();
         let sdk = Sdk::find_for_api(u32::from(android_metadata.target_sdk_version)).unwrap_or_else(
             |error| {
                 eprintln!("{error}");
@@ -55,25 +52,29 @@ impl AndroidVars {
             exit(1);
         });
 
-        if let Some(java_home) = find_android_java_home() {
-            // SAFETY: This runs during single-threaded setup, so there are no concurrent environment reads or writes anywhere in the process.
-            unsafe { env::set_var("JAVA_HOME", java_home) };
-        }
-
-        // Extend current path
-        let mut path =
-            env::split_paths(&env::var("PATH").expect("Can't read $PATH")).collect::<Vec<_>>();
-        path.insert(0, command_line_tools);
-        path.insert(1, sdk.build_tools);
-        path.insert(2, sdk.home.join("platform-tools"));
-        let new_path_str = env::join_paths(&path).expect("Can't join paths");
-        // SAFETY: This runs during single-threaded setup, so there are no concurrent environment reads or writes anywhere in the process.
-        unsafe { env::set_var("PATH", new_path_str) };
+        setup_environment(&sdk, Some(command_line_tools));
 
         Self {
             id: id.clone(),
             android_metadata,
             platform_jar: sdk.platform_jar.display().to_string(),
+        }
+    }
+}
+
+/// Finds the Android tools and their JDK for all commands of the build
+#[allow(unsafe_code)]
+pub(crate) fn setup_environment(sdk: &Sdk, command_line_tools: Option<PathBuf>) {
+    let mut path = command_line_tools.into_iter().collect::<Vec<_>>();
+    path.extend([sdk.build_tools.clone(), sdk.home.join("platform-tools")]);
+    path.extend(env::split_paths(&env::var_os("PATH").unwrap_or_default()));
+    let path = env::join_paths(path).expect("Can't join paths");
+    let java_home = find_android_java_home();
+    // SAFETY: This runs during single-threaded setup, so there are no concurrent environment reads or writes anywhere in the process.
+    unsafe {
+        env::set_var("PATH", path);
+        if let Some(java_home) = java_home {
+            env::set_var("JAVA_HOME", java_home);
         }
     }
 }
@@ -95,7 +96,21 @@ fn find_android_java_home() -> Option<PathBuf> {
 }
 
 pub(crate) fn detect_android(bobje: &Bobje) -> bool {
-    Path::new(&format!("{}/AndroidManifest.xml", bobje.manifest_dir)).exists()
+    is_android_dir(&bobje.manifest_dir)
+}
+
+pub(crate) fn is_android_dir(dir: &str) -> bool {
+    Path::new(&format!("{dir}/AndroidManifest.xml")).exists()
+}
+
+// MARK: Android native libraries
+/// The ABIs of an app with native libraries and the targets that build them
+pub(crate) fn android_abis(min_sdk_version: u16) -> [(&'static str, Target); 2] {
+    [
+        ("arm64-v8a", "aarch64-linux-android"),
+        ("x86_64", "x86_64-linux-android"),
+    ]
+    .map(|(abi, triple)| (abi, Target::new(triple, min_sdk_version)))
 }
 
 // MARK: Android resources
@@ -183,6 +198,16 @@ pub(crate) fn generate_android_res_tasks(bobje: &mut Bobje, executor: &mut Execu
     // Merge the manifests of the libraries into the manifest of the app
     let mut manifest = format!("{}/AndroidManifest.xml", bobje.manifest_dir);
     if !is_library {
+        // Android then uses the libraries in the APK instead of a copy
+        if bobje.has_native_code() {
+            let native_manifest = format!("{}/native/AndroidManifest.xml", bobje.out_dir());
+            write_file_when_different(
+                &native_manifest,
+                r#"<manifest><application android:extractNativeLibs="false" /></manifest>"#,
+            )
+            .expect("Can't write the manifest for native libraries");
+            library_manifests.push(native_manifest);
+        }
         let merged_manifest = format!("{}/AndroidManifest.xml", bobje.out_dir());
         let mut merge_inputs = vec![manifest.clone()];
         merge_inputs.extend(library_manifests.iter().cloned());
@@ -205,7 +230,7 @@ pub(crate) fn generate_android_res_tasks(bobje: &mut Bobje, executor: &mut Execu
     link_command = link_command
         .args(["--manifest", &manifest, "--java", &src_gen_dir])
         .args(["--version-name", &bobje.version, "--version-code"])
-        .arg(parse_version_to_code(&bobje.version).to_string())
+        .arg(version_code(&bobje.version).to_string())
         .arg("--min-sdk-version")
         .arg(vars.android_metadata.min_sdk_version.to_string())
         .arg("--target-sdk-version")
@@ -263,14 +288,22 @@ fn r_classes_dir(bobje: &Bobje) -> String {
 fn res_dir(bobje: &Bobje, vars: &AndroidVars) -> String {
     format!(
         "{}/{}",
-        bobje.manifest_dir, vars.android_metadata.resources_dir
+        bobje.manifest_dir,
+        vars.android_metadata
+            .resources_dir
+            .as_deref()
+            .unwrap_or("res")
     )
 }
 
 fn assets_dir(bobje: &Bobje, vars: &AndroidVars) -> String {
     format!(
         "{}/{}",
-        bobje.manifest_dir, vars.android_metadata.assets_dir
+        bobje.manifest_dir,
+        vars.android_metadata
+            .assets_dir
+            .as_deref()
+            .unwrap_or("assets")
     )
 }
 
@@ -346,10 +379,8 @@ pub(crate) fn generate_android_dex_tasks(bobje: &Bobje, executor: &mut ExecutorB
         // Write proguard config file, R8 keeps the classes that the manifest and used layouts
         // reference itself
         let mut proguard_config = include_str!("rules.pro").to_string();
-        if let Some(android) = bobje.manifest.package.metadata.android.as_ref() {
-            for keep in &android.proguard_keep {
-                proguard_config.push_str(&format!("-keep {keep}\n"));
-            }
+        for keep in &vars.android_metadata.proguard_keep {
+            proguard_config.push_str(&format!("-keep {keep}\n"));
         }
         let proguard_config_path = format!("{}/proguard.cfg", bobje.out_dir());
         write_file_when_different(&proguard_config_path, &proguard_config)
@@ -538,46 +569,6 @@ pub(crate) fn generate_aar_unpack_task(bobje: &Bobje, executor: &mut ExecutorBui
 pub(crate) fn generate_android_final_apk_tasks(bobje: &Bobje, executor: &mut ExecutorBuilder) {
     let vars = AndroidVars::new(bobje);
 
-    // Copy dummy keystore if it doesn't exist
-    let global_debug_key_store = env::home_dir()
-        .expect("Can't find home dir")
-        .join(".android")
-        .join("debug.keystore");
-    let keystore_configured = fs::metadata(&vars.android_metadata.keystore_file).is_ok();
-    if !keystore_configured && fs::metadata(&global_debug_key_store).is_err() {
-        fs::create_dir_all(
-            global_debug_key_store
-                .parent()
-                .expect("Can't get parent dir"),
-        )
-        .expect("Can't create .android dir");
-
-        let status = Command::new("keytool")
-            .arg("-genkey")
-            .arg("-v")
-            .arg("-keystore")
-            .arg(&global_debug_key_store)
-            .arg("-storepass")
-            .arg("android")
-            .arg("-alias")
-            .arg("androiddebugkey")
-            .arg("-keypass")
-            .arg("android")
-            .arg("-dname")
-            .arg("CN=Android Debug,O=Android,C=US")
-            .arg("-keyalg")
-            .arg("RSA")
-            .arg("-keysize")
-            .arg("4096")
-            .arg("-validity")
-            .arg("10000")
-            .status()
-            .expect("Failed to generate debug keystore");
-        if !status.success() {
-            exit(status.code().unwrap_or(1));
-        }
-    }
-
     // Add the DEX files and services to the APK, R8 already writes the services that are used with
     // the DEX files
     let mut archives = vec![dex_zip_path(bobje)];
@@ -590,151 +581,187 @@ pub(crate) fn generate_android_final_apk_tasks(bobje: &Bobje, executor: &mut Exe
         linked_apk_path(bobje)
     };
     let apk_with_classes = format!("{}/{}-with-classes.apk", bobje.out_dir(), bobje.name);
+    let native_libraries = bobje
+        .native_libraries
+        .iter()
+        .map(|library| {
+            let file_name = library.path.rsplit('/').next().unwrap_or_default();
+            let name = format!("lib/{}/{file_name}", library.abi);
+            (library.path.clone(), name)
+        })
+        .collect::<Vec<_>>();
+    let mut inputs = vec![unaligned_apk.clone()];
+    inputs.extend(archives.iter().cloned());
+    inputs.extend(native_libraries.iter().map(|(path, _)| path.clone()));
     executor.add_task(
-        TaskAction::AddToApk(
-            unaligned_apk.clone(),
-            archives.clone(),
-            apk_with_classes.clone(),
-        ),
-        [vec![unaligned_apk], archives].concat(),
+        TaskAction::AddToApk {
+            source: unaligned_apk,
+            archives,
+            files: native_libraries,
+            destination: apk_with_classes.clone(),
+        },
+        inputs,
         vec![apk_with_classes.clone()],
     );
 
     // zipalign, with the slower but smaller Zopfli compression for releases
     let unsigned_apk = format!("{}/{}-unsigned.apk", bobje.out_dir(), bobje.name);
     executor.add_task_cmd(
-        Cmd::new("zipalign")
-            .arg("-f")
-            .args((bobje.profile == Profile::Release).then_some("-z"))
-            .args(["-p", "4", &apk_with_classes, &unsigned_apk]),
+        zipalign_command(
+            &apk_with_classes,
+            &unsigned_apk,
+            bobje.profile == Profile::Release,
+        ),
         vec![apk_with_classes.clone()],
         vec![unsigned_apk.clone()],
     );
+    let signed_apk = signed_apk_path(bobje);
+    executor.add_task_cmd(
+        sign_command(&unsigned_apk, &signed_apk, &vars.android_metadata),
+        vec![unsigned_apk],
+        vec![signed_apk],
+    );
+}
 
-    // apksigner, Android 7 and later don't need the v1 signature with its META-INF files
-    let signed_apk = format!("{}/{}-{}.apk", bobje.out_dir(), bobje.name, bobje.version);
-    let android = &vars.android_metadata;
-    let (keystore, key_alias, keystore_password, key_password) = if keystore_configured {
-        (
-            android.keystore_file.clone(),
-            android.key_alias.as_str(),
-            android.keystore_password.as_str(),
-            android.key_password.as_str(),
-        )
-    } else {
-        (
-            global_debug_key_store.display().to_string(),
-            "androiddebugkey",
-            "android",
-            "android",
-        )
-    };
-    let mut apksigner_cmd = Cmd::new("apksigner")
+fn signed_apk_path(bobje: &Bobje) -> String {
+    format!("{}/{}-{}.apk", bobje.out_dir(), bobje.name, bobje.version)
+}
+
+/// Aligns the files in an APK, native libraries for devices with 16 KB pages
+pub(crate) fn zipalign_command(source: &str, destination: &str, small: bool) -> Cmd {
+    Cmd::new("zipalign")
+        .arg("-f")
+        // The slower but smaller Zopfli compression
+        .args(small.then_some("-z"))
+        .args(["-P", "16", "4", source, destination])
+}
+
+/// Signs an APK with the keystore of the package, or else with the debug keystore
+pub(crate) fn sign_command(source: &str, destination: &str, android: &AndroidMetadata) -> Cmd {
+    let (keystore, key_alias, keystore_password, key_password) =
+        if Path::new(&android.keystore_file).exists() {
+            (
+                android.keystore_file.clone(),
+                android.key_alias.as_str(),
+                android.keystore_password.as_str(),
+                android.key_password.as_str(),
+            )
+        } else {
+            (debug_keystore(), "androiddebugkey", "android", "android")
+        };
+    // Android 7 and later don't need the v1 signature with its META-INF files
+    let mut command = Cmd::new("apksigner")
+        // Lets its Conscrypt load a native library without warnings of JDK 24 and newer
+        .arg("-J-enable-native-access=ALL-UNNAMED")
         .args(["sign", "--min-sdk-version"])
         .arg(android.min_sdk_version.to_string())
         .arg("--v1-signing-enabled")
         .arg((android.min_sdk_version < 24).to_string())
         .args(["--v4-signing-enabled", "false", "--ks", &keystore]);
     if !key_alias.is_empty() {
-        apksigner_cmd = apksigner_cmd.args(["--ks-key-alias", key_alias]);
+        command = command.args(["--ks-key-alias", key_alias]);
     }
-    apksigner_cmd = apksigner_cmd
+    command
         .args(["--ks-pass", "env:BOB_KEYSTORE_PASSWORD"])
         .args(["--key-pass", "env:BOB_KEY_PASSWORD"])
         .secret("BOB_KEYSTORE_PASSWORD", keystore_password)
         .secret("BOB_KEY_PASSWORD", key_password)
-        .args(["--in", &unsigned_apk, "--out", &signed_apk]);
-    executor.add_task_cmd(
-        apksigner_cmd,
-        vec![unsigned_apk.clone()],
-        vec![signed_apk.clone()],
-    );
+        .args(["--in", source, "--out", destination])
 }
 
+// The debug keystore that all Android tools share, created like Android Studio does when missing
+fn debug_keystore() -> String {
+    let keystore = env::home_dir()
+        .expect("Can't find home dir")
+        .join(".android/debug.keystore");
+    let path = keystore.display().to_string();
+    if !keystore.exists() {
+        fs::create_dir_all(keystore.parent().expect("keystore has a parent"))
+            .expect("Can't create .android dir");
+        Cmd::new(jdk_bin("keytool"))
+            .args(["-genkeypair", "-keystore", &path, "-storepass", "android"])
+            .args(["-alias", "androiddebugkey", "-keypass", "android"])
+            .args(["-dname", "CN=Android Debug,O=Android,C=US"])
+            .args(["-keyalg", "RSA", "-keysize", "2048", "-validity", "10000"])
+            .run();
+    }
+    path
+}
+
+// MARK: Run
 pub(crate) fn run_android_apk(bobje: &Bobje) -> ! {
     let vars = AndroidVars::new(bobje);
+    install_and_run(
+        &signed_apk_path(bobje),
+        &vars.id,
+        &vars.android_metadata.main_activity,
+    )
+}
 
-    // Try to install the APK
-    let output = Command::new("adb")
-        .arg("install")
-        .arg("-r")
-        .arg(format!(
-            "{}/{}-{}.apk",
-            bobje.out_dir(),
-            bobje.name,
-            bobje.version
-        ))
-        .output()
-        .expect("Failed to execute adb");
-
-    // When app signature doesn't match, uninstall and try again
+/// Installs and starts an app on the connected device and follows its logs
+pub(crate) fn install_and_run(apk: &str, id: &str, activity: &str) -> ! {
+    let fail = |message: &str, output: &Output| -> ! {
+        eprintln!("{message}:\n{}", String::from_utf8_lossy(&output.stderr));
+        exit(1);
+    };
+    let mut output = adb(&["install", "-r", apk]);
+    // An app that is signed with a different key must be uninstalled first
+    if String::from_utf8_lossy(&output.stderr).contains("INSTALL_FAILED_UPDATE_INCOMPATIBLE") {
+        adb(&["uninstall", id]);
+        output = adb(&["install", "-r", apk]);
+    }
     if !output.status.success() {
-        let stderr = String::from_utf8_lossy(&output.stderr);
-        if stderr.contains("INSTALL_FAILED_UPDATE_INCOMPATIBLE") {
-            Command::new("adb")
-                .arg("uninstall")
-                .arg(&vars.id)
-                .status()
-                .expect("Failed to execute adb");
+        fail("Can't install the app", &output);
+    }
 
-            let status = Command::new("adb")
-                .arg("install")
-                .arg("-r")
-                .arg(format!(
-                    "{}/{}-{}.apk",
-                    bobje.out_dir(),
-                    bobje.name,
-                    bobje.version
-                ))
-                .status()
-                .expect("Failed to execute adb");
-            if !status.success() {
-                exit(status.code().unwrap_or(1));
+    let component = format!("{id}/{activity}");
+    let output = adb(&["shell", "am", "start", "-S", "-W", "-n", &component]);
+    if !output.status.success() {
+        fail("Can't start the app", &output);
+    }
+    let pid = (0..50)
+        .find_map(|_| {
+            let output = adb(&["shell", "pidof", id]);
+            let pid = String::from_utf8_lossy(&output.stdout).trim().to_string();
+            if pid.is_empty() {
+                sleep(Duration::from_millis(100));
             }
-        } else {
-            exit(output.status.code().unwrap_or(1));
-        }
-    }
-
-    // Clear logcat logs, before launching so startup logs and crashes are kept
-    let status = Command::new("adb")
-        .arg("logcat")
-        .arg("-c")
-        .status()
-        .expect("Failed to execute adb logcat");
-    if !status.success() {
-        exit(status.code().unwrap_or(1));
-    }
-
-    // Launch the Main Activity
-    let status = Command::new("adb")
-        .arg("shell")
-        .arg("am")
-        .arg("start")
-        .arg("-n")
-        .arg(format!(
-            "{}/{}",
-            vars.id, vars.android_metadata.main_activity
-        ))
-        .status()
-        .expect("Failed to execute adb");
-    if !status.success() {
-        exit(status.code().unwrap_or(1));
-    }
-
-    // Start logcat with app filter
-    let status = Command::new("adb")
-        .arg("logcat")
-        .arg(format!("{}:* *:S", bobje.name))
+            (!pid.is_empty()).then_some(pid)
+        })
+        .unwrap_or_else(|| {
+            eprintln!("The app exited right after starting");
+            exit(1);
+        });
+    let status = Command::new(build_utils::android::adb())
+        .args(["logcat", &format!("--pid={pid}")])
         .status()
         .expect("Failed to execute adb logcat");
     exit(status.code().unwrap_or(1))
 }
 
+pub(crate) fn adb(args: &[&str]) -> Output {
+    Command::new(build_utils::android::adb())
+        .args(args)
+        .output()
+        .unwrap_or_else(|error| {
+            eprintln!("Can't run adb: {error}");
+            exit(1);
+        })
+}
+
 // MARK: Utils
-fn parse_version_to_code(version: &str) -> u32 {
-    let version = Version::parse(version).expect("Can't parse numeric version");
-    (version.major as u32) * 1_000_000 + (version.minor as u32) * 1_000 + (version.patch as u32)
+/// A version code that increases with a `major.minor.patch` version, without its pre-release and
+/// build metadata
+pub(crate) fn version_code(version: &str) -> u32 {
+    let release = version.split(['-', '+']).next().unwrap_or(version);
+    let mut parts = release.split('.').map(|part| {
+        part.parse::<u32>().unwrap_or_else(|_| {
+            eprintln!("Version {version} must be major.minor.patch");
+            exit(1);
+        })
+    });
+    let mut part = || parts.next().unwrap_or(0).min(999);
+    part() * 1_000_000 + part() * 1_000 + part()
 }
 
 // MARK: Tests

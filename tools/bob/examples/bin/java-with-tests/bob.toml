@@ -2,7 +2,7 @@
 name = "hello"
 version = "0.1.0"
 
-[package.metadata.jar]
+[bundle.jar]
 
 [dependencies]
 animals = { path = "../../lib/java-lib-with-tests" }

@@ -6,5 +6,8 @@ version = "0.1.0"
 [dependencies]
 cocoa = { framework = "Cocoa" }
 
-[package.metadata.bundle]
+[bundle]
 copyright = "Copyright © 2026 Bastiaan van der Plaat"
+
+[bundle.macos]
+entitlements = { "com.apple.security.app-sandbox" = true }

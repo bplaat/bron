@@ -9,23 +9,24 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::exit;
 
-use crate::args::{Args, Profile};
+use crate::args::{Args, Platform, Profile};
 use crate::executor::ExecutorBuilder;
 use crate::manifest::{Dependency, JarDependency, LibraryType, Manifest};
+use crate::target::{Os, Target};
 use crate::tasks::android::{
-    detect_android, generate_aar_tasks, generate_aar_unpack_task, generate_android_dex_tasks,
-    generate_android_final_apk_tasks, generate_android_res_tasks, link_android_classpath,
+    android_abis, detect_android, generate_aar_tasks, generate_aar_unpack_task,
+    generate_android_dex_tasks, generate_android_final_apk_tasks, generate_android_res_tasks,
+    is_android_dir, link_android_classpath,
 };
-#[cfg(target_os = "macos")]
-use crate::tasks::bundle::{bundle_is_lipo, detect_bundle, generate_bundle_tasks};
+use crate::tasks::cargo::{Crate, build_crate_library, generate_crate_task};
 use crate::tasks::cx::{
     copy_cx_headers, detect_cx, detect_objc, generate_cx_tasks, generate_cx_test_main,
-    generate_ld_cunit_tests, generate_ld_tasks,
+    generate_ld_tasks,
 };
 use crate::tasks::jvm::maven::{self, Aar, Artifact, Coordinate};
 use crate::tasks::jvm::{
     detect_jar, detect_java_kotlin, detect_kotlin, download_extract_jar_tasks, generate_jar_tasks,
-    generate_javac_kotlinc_tasks,
+    generate_javac_kotlinc_tasks, generate_jni_tasks,
 };
 use crate::tasks::template::{detect_template, process_templates};
 use crate::utils::index_files;
@@ -61,7 +62,9 @@ pub(crate) struct Bobje {
     pub r#type: PackageType,
     pub name: String,
     pub version: String,
-    pub target: Option<String>,
+    pub target: Option<Target>,
+    /// Whether the package is a part of a packaged app
+    pub is_app: bool,
     pub manifest_dir: String,
     pub manifest: Manifest,
     pub jar: Option<JarDependency>,
@@ -70,6 +73,19 @@ pub(crate) struct Bobje {
     /// Classpath entries that tasks of the build generate, also inputs of the compile tasks
     pub generated_classpath: Vec<String>,
     pub dependencies: BTreeMap<String, Bobje>,
+    /// The Rust crate of the package
+    pub krate: Option<Crate>,
+    /// The system libraries that the static library of the crate needs
+    pub native_libs: Vec<String>,
+    /// The dynamic libraries for the native methods of a Java or Kotlin package
+    pub native_libraries: Vec<NativeLibrary>,
+}
+
+#[derive(Clone)]
+pub(crate) struct NativeLibrary {
+    /// The ABI of an Android library
+    pub abi: String,
+    pub path: String,
 }
 
 impl Bobje {
@@ -90,7 +106,19 @@ impl Bobje {
             &mut roots,
         );
         let artifacts = maven::resolve(&roots);
-        Self::with_artifacts(args, manifest_dir, executor, is_main, &artifacts)
+        Self::with_artifacts(args, manifest_dir, executor, is_main, &artifacts, None)
+    }
+
+    /// The dynamic library of a native package
+    pub(crate) fn dynamic_library(
+        args: &Args,
+        manifest_dir: &str,
+        executor: &mut ExecutorBuilder,
+    ) -> Self {
+        let r#type = Some(LibraryType::Dynamic);
+        let library = Self::with_artifacts(args, manifest_dir, executor, false, &[], r#type);
+        library.check_library();
+        library
     }
 
     fn with_artifacts(
@@ -99,30 +127,56 @@ impl Bobje {
         executor: &mut ExecutorBuilder,
         is_main: bool,
         artifacts: &[Artifact],
+        library_type: Option<LibraryType>,
     ) -> Self {
-        let (manifest, source_files) = read_manifest(args, manifest_dir);
+        let (manifest, source_files, krate) = read_manifest(args, manifest_dir, is_main);
 
-        // Build target triple
+        // Build target
         let target = args
             .target
             .clone()
-            .or_else(|| manifest.build.target.clone());
+            .or_else(|| manifest.build.target.as_deref().map(Target::parse));
 
         // MARK: Build dependencies
         let mut dependencies = BTreeMap::new();
+        let mut native_libraries = Vec::new();
         for (dep_name, dep) in &manifest.dependencies {
-            if let Dependency::Path { path } = &dep {
+            // Java and Kotlin load native packages as dynamic libraries
+            if let Dependency::Path { path } = &dep
+                && detect_java_kotlin(&source_files)
+                && is_native_package(args, &join(manifest_dir, path))
+            {
+                let targets = if is_android_dir(manifest_dir) {
+                    android_abis(manifest.android().min_sdk_version)
+                        .map(|(abi, target)| (abi, Some(target)))
+                        .to_vec()
+                } else {
+                    vec![("", target.clone())]
+                };
+                for (abi, target) in targets {
+                    let library = Bobje::dynamic_library(
+                        &Args {
+                            target,
+                            ..args.clone()
+                        },
+                        &join(manifest_dir, path),
+                        executor,
+                    );
+                    native_libraries.push(NativeLibrary {
+                        abi: abi.to_string(),
+                        path: library.library_path(LibraryType::Dynamic),
+                    });
+                }
+            } else if let Dependency::Path { path } = &dep {
                 let dep_bobje = Bobje::with_artifacts(
                     args,
-                    &format!("{manifest_dir}/{path}"),
+                    &join(manifest_dir, path),
                     executor,
                     false,
                     artifacts,
+                    None,
                 );
-                if !dep_bobje.r#type.is_library() {
-                    eprintln!("Dependency '{dep_name}' in {path} is not a library");
-                    exit(1);
-                }
+                dep_bobje.check_library();
                 // An Android library is used as the AAR it builds, just like one from Maven
                 let dep_bobje = if detect_android(&dep_bobje) {
                     let aar = generate_aar_unpack_task(&dep_bobje, executor);
@@ -181,7 +235,7 @@ impl Bobje {
             is_main,
             r#type: if let Some(library) = &manifest.library {
                 PackageType::Library {
-                    r#type: library.r#type,
+                    r#type: library_type.unwrap_or(library.r#type),
                 }
             } else {
                 PackageType::Binary
@@ -189,6 +243,7 @@ impl Bobje {
             name: manifest.package.name.clone(),
             version: manifest.package.version.clone(),
             target,
+            is_app: args.platform.is_some(),
             manifest_dir: manifest_dir.to_string(),
             manifest,
             jar: None,
@@ -196,18 +251,27 @@ impl Bobje {
             source_files,
             generated_classpath: Vec::new(),
             dependencies,
+            krate,
+            native_libs: Vec::new(),
+            native_libraries,
         };
+        if bobje.has_native_code() && bobje.r#type.is_library() && detect_android(&bobje) {
+            eprintln!(
+                "Native code in the Android library {manifest_dir} is not supported, add it to the app"
+            );
+            exit(1);
+        }
 
         let mut visit_bobje = |bobje: &mut Bobje| {
             if detect_template(&bobje.source_files) {
                 process_templates(bobje, executor);
             }
-            if bobje.is_main && bobje.profile == Profile::Test && detect_cx(&bobje.source_files) {
-                generate_cx_test_main(bobje);
-            }
-            if detect_cx(&bobje.source_files) {
+            if bobje.is_native() && bobje.krate.is_none() {
+                if bobje.is_main && bobje.profile == Profile::Test {
+                    generate_cx_test_main(bobje);
+                }
                 copy_cx_headers(bobje);
-                generate_cx_tasks(bobje, executor);
+                generate_cx_tasks(bobje, &[], executor);
             }
             if detect_android(bobje) {
                 generate_android_res_tasks(bobje, executor);
@@ -218,12 +282,19 @@ impl Bobje {
                 }
                 generate_javac_kotlinc_tasks(bobje, executor);
             }
-            if detect_cx(&bobje.source_files) {
-                if bobje.profile == Profile::Test {
-                    generate_ld_cunit_tests(bobje, executor);
-                } else {
-                    generate_ld_tasks(bobje, executor);
+            if bobje.krate.is_some() {
+                match bobje.r#type {
+                    PackageType::Library { r#type }
+                        if !bobje.is_main || bobje.profile != Profile::Test =>
+                    {
+                        build_crate_library(bobje, r#type);
+                    }
+                    _ => generate_crate_task(bobje, executor),
                 }
+            } else if bobje.is_native() {
+                generate_ld_tasks(bobje, executor);
+            } else if detect_cx(&bobje.source_files) {
+                generate_jni_tasks(bobje, executor);
             }
             if bobje.r#type.is_binary() {
                 if detect_android(bobje) {
@@ -238,26 +309,7 @@ impl Bobje {
             }
         };
 
-        cfg_select! {
-            target_os = "macos" => {
-                if bobje.r#type.is_binary() && detect_bundle(&bobje) && bundle_is_lipo(&bobje) {
-                    let mut bobje_x86_64 = bobje.clone();
-                    bobje_x86_64.target = Some("x86_64-apple-darwin".to_string());
-                    visit_bobje(&mut bobje_x86_64);
-
-                    let mut bobje_aarch64 = bobje.clone();
-                    bobje_aarch64.target = Some("aarch64-apple-darwin".to_string());
-                    visit_bobje(&mut bobje_aarch64);
-                } else {
-                    visit_bobje(&mut bobje);
-                }
-                if bobje.r#type.is_binary() && detect_bundle(&bobje) {
-                    generate_bundle_tasks(&bobje, executor);
-                }
-            }
-            _ => visit_bobje(&mut bobje),
-        }
-
+        visit_bobje(&mut bobje);
         bobje
     }
 
@@ -277,6 +329,7 @@ impl Bobje {
             name: name.to_string(),
             version: version.to_string(),
             target: args.target.clone(),
+            is_app: false,
             manifest_dir: "".to_string(),
             manifest: Manifest::default(),
             jar: jar.cloned(),
@@ -284,11 +337,38 @@ impl Bobje {
             source_files: vec![],
             generated_classpath: Vec::new(),
             dependencies: BTreeMap::new(),
+            krate: None,
+            native_libs: Vec::new(),
+            native_libraries: Vec::new(),
         };
         if let Some(jar) = jar {
             download_extract_jar_tasks(&bobje, executor, jar);
         }
         bobje
+    }
+
+    /// Whether the package is a Rust, C, C++ or Objective-C program or library. The C sources of a
+    /// Java or Kotlin package are the library of its native methods instead.
+    pub(crate) fn is_native(&self) -> bool {
+        self.krate.is_some()
+            || (detect_cx(&self.source_files) && !detect_java_kotlin(&self.source_files))
+    }
+
+    /// Whether a Java or Kotlin package has native methods
+    pub(crate) fn has_native_code(&self) -> bool {
+        !self.native_libraries.is_empty()
+            || (detect_cx(&self.source_files) && detect_java_kotlin(&self.source_files))
+    }
+
+    fn check_library(&self) {
+        if !self.r#type.is_library() {
+            eprintln!("{} is a dependency but not a library", self.manifest_dir);
+            exit(1);
+        }
+    }
+
+    pub(crate) fn os(&self) -> Os {
+        self.target.as_ref().map_or(Os::HOST, Target::os)
     }
 
     /// The directory that all packages of the build share
@@ -308,58 +388,94 @@ impl Bobje {
 
     pub(crate) fn out_dir_with_target(&self) -> String {
         if let Some(target) = &self.target {
-            format!("{}/{}/{}", self.target_dir, target, self.profile)
+            format!("{}/{}/{}", self.target_dir, target.triple, self.profile)
         } else {
             self.out_dir()
         }
     }
+
+    /// The program or tests of a native package
+    pub(crate) fn binary_path(&self) -> String {
+        let (prefix, suffix) = match self.os() {
+            _ if self.profile == Profile::Test => ("test_", self.os().exe_suffix()),
+            Os::Android if self.is_app => ("lib", ".so"),
+            os => ("", os.exe_suffix()),
+        };
+        format!(
+            "{}/{prefix}{}{suffix}",
+            self.out_dir_with_target(),
+            self.name
+        )
+    }
+
+    pub(crate) fn library_path(&self, r#type: LibraryType) -> String {
+        let suffix = match r#type {
+            LibraryType::Static => ".a",
+            LibraryType::Dynamic => self.os().dll_suffix(),
+        };
+        format!("{}/lib{}{suffix}", self.out_dir_with_target(), self.name)
+    }
+
+    /// The name of a source file relative to the sources or generated sources
+    pub(crate) fn source_name<'a>(&self, source_file: &'a str) -> &'a str {
+        source_file
+            .strip_prefix(&format!("{}/src/", self.manifest_dir))
+            .or_else(|| {
+                source_file.strip_prefix(&format!("{}/src-gen/", self.out_dir_with_target()))
+            })
+            .expect("source file is in a source directory")
+    }
 }
 
 // MARK: Manifest
-/// Reads the manifest of a package with its platform build config and automatic dependencies
-fn read_manifest(args: &Args, manifest_dir: &str) -> (Manifest, Vec<String>) {
+/// Reads the bob.toml or Cargo.toml of a package with its platform build config and automatic
+/// dependencies
+pub(crate) fn read_manifest(
+    args: &Args,
+    manifest_dir: &str,
+    is_main: bool,
+) -> (Manifest, Vec<String>, Option<Crate>) {
     let manifest_path = format!("{manifest_dir}/bob.toml");
-    let mut manifest: Manifest =
-        basic_toml::from_str(&fs::read_to_string(&manifest_path).unwrap_or_else(|err| {
+    let krate = Crate::read(manifest_dir);
+    if krate.is_some() && Path::new(&manifest_path).exists() {
+        eprintln!(
+            "{manifest_dir} has a bob.toml and a Cargo.toml, move the settings of bob to \
+             [package.metadata.bob] in the Cargo.toml"
+        );
+        exit(1);
+    }
+    let mut manifest: Manifest = match &krate {
+        Some(krate) => krate.manifest(is_main),
+        None => basic_toml::from_str(&fs::read_to_string(&manifest_path).unwrap_or_else(|err| {
             eprintln!("Can't read {manifest_path} file: {err}");
             exit(1);
         }))
         .unwrap_or_else(|err| {
             eprintln!("Can't parse {manifest_path} file: {err}");
             exit(1);
-        });
-    let source_files = index_files(&format!("{manifest_dir}/src/"));
+        }),
+    };
+    // JavaScript calls the functions of a web app, so a library is one too
+    if is_main && args.platform == Some(Platform::Web) {
+        manifest.library = None;
+    }
+    // Cargo builds all sources of a crate
+    let source_files = if krate.is_some() {
+        Vec::new()
+    } else {
+        index_files(&format!("{manifest_dir}/src/"))
+    };
 
-    // Merge platform specific build config
-    if cfg!(target_os = "macos")
-        && let Some(macos_build) = &manifest.build.macos
-    {
-        manifest.build.merge(*macos_build.clone());
-    }
-    if cfg!(target_os = "linux")
-        && let Some(linux_build) = &manifest.build.linux
-    {
-        manifest.build.merge(*linux_build.clone());
-    }
-    if cfg!(windows)
-        && let Some(windows_build) = &manifest.build.windows
-    {
-        manifest.build.merge(*windows_build.clone());
-    }
+    manifest.build.merge_os(match &args.target {
+        Some(target) => target.os(),
+        None if is_android_dir(manifest_dir) => Os::Android,
+        None => Os::HOST,
+    });
 
     // MARK: Auto dependencies
     let mut add = |name: &str, dependency: Dependency| {
         manifest.dependencies.insert(name.to_string(), dependency);
     };
-    // Add libSystem dep when Cx on macOS
-    if cfg!(target_os = "macos") && detect_cx(&source_files) {
-        add(
-            "libsystem",
-            Dependency::Library {
-                library: "System".to_string(),
-            },
-        );
-    }
     // Add Foundation framework dep when using Objective-C
     if detect_objc(&source_files) {
         add(
@@ -380,7 +496,7 @@ fn read_manifest(args: &Args, manifest_dir: &str) -> (Manifest, Vec<String>) {
     }
     // Add test libraries dependencies
     if args.profile == Profile::Test {
-        if detect_cx(&source_files) {
+        if is_main && detect_cx(&source_files) && !detect_java_kotlin(&source_files) {
             add(
                 "cunit",
                 Dependency::PkgConfig {
@@ -397,7 +513,16 @@ fn read_manifest(args: &Args, manifest_dir: &str) -> (Manifest, Vec<String>) {
             );
         }
     }
-    (manifest, source_files)
+    (manifest, source_files, krate)
+}
+
+fn join(dir: &str, path: &str) -> String {
+    Path::new(dir).join(path).display().to_string()
+}
+
+fn is_native_package(args: &Args, manifest_dir: &str) -> bool {
+    let (_, source_files, krate) = read_manifest(args, manifest_dir, false);
+    krate.is_some() || (detect_cx(&source_files) && !detect_java_kotlin(&source_files))
 }
 
 /// Collects the Maven dependencies of a package and the libraries it depends on
@@ -422,12 +547,12 @@ fn collect_maven_roots(
         return;
     }
     path.push(dir);
-    let (manifest, _) = read_manifest(args, manifest_dir);
+    let (manifest, _, _) = read_manifest(args, manifest_dir, false);
     for dependency in manifest.dependencies.values() {
         match dependency {
             Dependency::Maven { maven } => {
                 roots.push(Coordinate::parse(maven).unwrap_or_else(|error| {
-                    eprintln!("{error} in {manifest_dir}/bob.toml");
+                    eprintln!("{error} in the manifest of {manifest_dir}");
                     exit(1);
                 }));
             }
@@ -436,7 +561,7 @@ fn collect_maven_roots(
             } => {
                 collect_maven_roots(
                     args,
-                    &format!("{manifest_dir}/{dependency_path}"),
+                    &join(manifest_dir, dependency_path),
                     path,
                     visited,
                     roots,

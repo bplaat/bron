@@ -8,6 +8,8 @@ use std::env;
 use std::fmt::{self, Display, Formatter};
 use std::process::exit;
 
+use crate::target::Target;
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Subcommand {
     Build,
@@ -19,7 +21,7 @@ pub(crate) enum Subcommand {
     Version,
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Profile {
     Debug,
     Release,
@@ -36,16 +38,49 @@ impl Display for Profile {
     }
 }
 
+/// A platform to package an app for
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Platform {
+    Macos,
+    Windows,
+    Ios,
+    Android,
+    Web,
+}
+
+#[derive(Clone)]
 pub(crate) struct Args {
     pub subcommand: Subcommand,
     pub manifest_dir: String,
+    /// Empty for the default of the project
     pub target_dir: String,
     pub profile: Profile,
-    pub target: Option<String>,
+    pub target: Option<Target>,
     pub verbose: bool,
     pub thread_count: Option<usize>,
     pub clean_first: bool,
     pub show_time: bool,
+    pub platform: Option<Platform>,
+    pub device: Option<String>,
+    pub zip: bool,
+    pub dmg: bool,
+}
+
+impl Args {
+    pub(crate) fn is_run(&self) -> bool {
+        self.subcommand == Subcommand::Run
+    }
+
+    fn set_platform(&mut self, platform: Platform) {
+        if self
+            .platform
+            .replace(platform)
+            .is_some_and(|other| other != platform)
+        {
+            eprintln!("Choose only one of --ios, --android or --web");
+            exit(1);
+        }
+    }
 }
 
 impl Default for Args {
@@ -53,13 +88,17 @@ impl Default for Args {
         Args {
             subcommand: Subcommand::Help,
             manifest_dir: ".".to_string(),
-            target_dir: "target".to_string(),
+            target_dir: String::new(),
             profile: Profile::Debug,
             target: None,
             verbose: false,
             thread_count: None,
             clean_first: false,
             show_time: false,
+            platform: None,
+            device: None,
+            zip: false,
+            dmg: false,
         }
     }
 }
@@ -100,7 +139,8 @@ pub(crate) fn parse_args() -> Args {
                 args.target_dir = args_iter.next().expect("Invalid argument");
             }
             "--target" => {
-                args.target = Some(args_iter.next().expect("Invalid argument"));
+                let target = args_iter.next().expect("Invalid argument");
+                args.target = Some(Target::parse(&target));
             }
             "-r" | "--release" => args.profile = Profile::Release,
             "-v" | "--verbose" => args.verbose = true,
@@ -108,6 +148,12 @@ pub(crate) fn parse_args() -> Args {
             "-j" | "--jobs" | "--thread-count" => {
                 args.thread_count = args_iter.next().and_then(|s| s.parse::<usize>().ok());
             }
+            "--ios" => args.set_platform(Platform::Ios),
+            "--android" => args.set_platform(Platform::Android),
+            "--web" => args.set_platform(Platform::Web),
+            "--device" => args.device = Some(args_iter.next().expect("Invalid argument")),
+            "--zip" => args.zip = true,
+            "--dmg" => args.dmg = true,
             _ => {
                 eprintln!("Unknown argument: {arg}");
                 exit(1);
@@ -129,7 +175,15 @@ Options:
   -v, --verbose                         Print verbose output
   --target <target>                     Build for the specified target (e.g., x86_64-unknown-linux-gnu)
   -1, --single-threaded                 Run tasks single threaded
-  -j, --jobs, --thread-count <count>    Use <count> threads for building (default: number of available cores)"
+  -j, --jobs, --thread-count <count>    Use <count> threads for building (default: number of available cores)
+
+Options for apps:
+  --ios                                 Build an iOS app for the simulator
+  --android                             Build an Android APK
+  --web                                 Build a static website
+  --device <name-or-UDID>               Select the simulator for running with --ios
+  --zip                                 Also create a zip archive of the macOS app
+  --dmg                                 Also create a DMG installer of the macOS app"
     );
 
     println!(

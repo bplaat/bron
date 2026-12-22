@@ -31,10 +31,7 @@ pub(crate) fn process_templates(bobje: &mut Bobje, _executor: &mut ExecutorBuild
         let dest = format!(
             "{}/src-gen/{}",
             bobje.out_dir_with_target(),
-            path.rsplit("src/")
-                .next()
-                .expect("Can't get file stem")
-                .trim_end_matches(".in")
+            bobje.source_name(&path).trim_end_matches(".in")
         );
         write_file_when_different(&dest, &processed).expect("Can't write processed template");
         bobje.source_files.push(dest);

@@ -5,7 +5,9 @@
  */
 
 use std::fmt::{self, Debug, Display, Formatter};
-use std::process::{Command, Stdio, exit};
+use std::fs;
+use std::io::ErrorKind;
+use std::process::{Command, Output, exit};
 
 /// A command of a task that runs without a shell, so its arguments can have any character
 #[derive(Clone)]
@@ -13,6 +15,7 @@ pub(crate) struct Cmd {
     args: Vec<String>,
     env: Vec<(String, String)>,
     quiet: bool,
+    replaces: Option<String>,
 }
 
 impl Cmd {
@@ -21,6 +24,7 @@ impl Cmd {
             args: vec![program.into()],
             env: Vec::new(),
             quiet: false,
+            replaces: None,
         }
     }
 
@@ -40,24 +44,57 @@ impl Cmd {
         self
     }
 
-    /// Hides the output of the command
+    /// Hides the output of the command, unless it fails
     pub(crate) const fn quiet(mut self) -> Self {
         self.quiet = true;
         self
     }
 
+    /// Removes a file first, for commands that add to a file that already exists
+    pub(crate) fn replaces(mut self, path: &str) -> Self {
+        self.replaces = Some(path.to_owned());
+        self
+    }
+
     pub(crate) fn run(&self) {
+        if let Some(path) = &self.replaces
+            && let Err(error) = fs::remove_file(path)
+            && error.kind() != ErrorKind::NotFound
+        {
+            eprintln!("Can't remove {path}: {error}");
+            exit(1);
+        }
         let mut command = Command::new(&self.args[0]);
         command.args(&self.args[1..]);
         command.envs(self.env.iter().map(|(name, value)| (name, value)));
-        if self.quiet {
-            command.stdout(Stdio::null());
+        let output = if self.quiet {
+            command.output()
+        } else {
+            command.status().map(|status| Output {
+                status,
+                stdout: Vec::new(),
+                stderr: Vec::new(),
+            })
         }
-        let status = command.status().unwrap_or_else(|error| {
-            eprintln!("Failed to execute command: {self}: {error}");
+        .unwrap_or_else(|error| {
+            if error.kind() == ErrorKind::NotFound {
+                eprintln!(
+                    "Can't find {}, see the requirements in the README of bob",
+                    self.args[0]
+                );
+            } else {
+                eprintln!("Failed to execute command: {self}: {error}");
+            }
             exit(1)
         });
-        if !status.success() {
+        // The errors of quiet commands can be on both
+        if self.quiet {
+            eprint!("{}", String::from_utf8_lossy(&output.stderr));
+            if !output.status.success() {
+                eprint!("{}", String::from_utf8_lossy(&output.stdout));
+            }
+        }
+        if !output.status.success() {
             eprintln!("Command failed: {self}");
             exit(1);
         }

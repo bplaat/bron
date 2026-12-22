@@ -6,7 +6,10 @@ version = "0.1.0"
 [dependencies]
 cocoa = { framework = "Cocoa" }
 
-[package.metadata.bundle]
-iconset = "icons/icon.iconset"
+[bundle]
 resources_dir = "res"
 copyright = "Copyright © 2025 Bastiaan van der Plaat"
+
+[bundle.macos]
+entitlements = { "com.apple.security.app-sandbox" = true }
+iconset = "icons/icon.iconset"

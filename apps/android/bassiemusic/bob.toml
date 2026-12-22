@@ -13,7 +13,7 @@ media3-exoplayer = { maven = "androidx.media3:media3-exoplayer:1.11.2" }
 media3-session = { maven = "androidx.media3:media3-session:1.11.2" }
 recyclerview = { maven = "androidx.recyclerview:recyclerview:1.4.0" }
 
-[package.metadata.android]
+[bundle.android]
 main_activity = ".activities.MainActivity"
 key_alias = ""
 keystore_password = "bassiemusic"

@@ -286,7 +286,12 @@ pub(crate) fn list_classes(
 
 /// Adds the files of ZIP archives to an APK: the DEX files, D8 and R8 write multiple when the
 /// classes don't fit in one file, and the services
-pub(crate) fn add_to_apk(source: &str, archives: &[String], destination: &str) -> io::Result<()> {
+pub(crate) fn add_to_apk(
+    source: &str,
+    archives: &[String],
+    files: &[(String, String)],
+    destination: &str,
+) -> io::Result<()> {
     fs::copy(source, destination)?;
     let mut file = OpenOptions::new()
         .read(true)
@@ -300,6 +305,10 @@ pub(crate) fn add_to_apk(source: &str, archives: &[String], destination: &str) -
             entry.read_to_end(&mut data)?;
             zip::append_file(&mut file, entry.name(), &data).map_err(io::Error::other)?;
         }
+    }
+    // Android maps native libraries directly from the APK when they aren't compressed
+    for (path, name) in files {
+        zip::append_stored_file(&mut file, name, &fs::read(path)?).map_err(io::Error::other)?;
     }
     Ok(())
 }
@@ -548,6 +557,7 @@ mod tests {
         add_to_apk(
             source.to_str().unwrap(),
             &[dex.to_str().unwrap().to_owned()],
+            &[],
             apk.to_str().unwrap(),
         )
         .unwrap();

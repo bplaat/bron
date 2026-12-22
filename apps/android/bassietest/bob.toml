@@ -10,6 +10,6 @@ fetch = { path = "../../../lib/android/fetch" }
 jspecify = { maven = "org.jspecify:jspecify:1.0.0" }
 material = { path = "../../../lib/android/material" }
 
-[package.metadata.android]
+[bundle.android]
 main_activity = ".activities.MainActivity"
 key_alias = ""
