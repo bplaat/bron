@@ -4,22 +4,19 @@
 
 A simple build system for my projects, because I really like the simplicity of Cargo and I detest all the other build systems :^)
 
-## Supported project types
+I use a lot of languages and I want to run my stuff everywhere, but I hate the complexity of Gradle, CMake, Xcode projects and MSBuild. With bob every project is just a folder with a small manifest file and a `src` folder. You type `bob run` and it works, in every language and for every platform.
 
-- Clang/GCC languages (C, C++, Objective-C, Objective-C++, Assembly)
-- JVM languages (Java, Kotlin)
-- Android (Java, Kotlin, XML)
+## What can it do?
 
-### Supported package types
+- Build C, C++, Objective-C, Objective-C++, Swift, Assembly (Clang, GCC or NASM), Java, Kotlin and Rust projects
+- Mix these languages, for example a Java app that uses a Rust library
+- Package your program as an app for macOS, iOS, Android, Windows and the web
+- Build Android apps and libraries without Gradle, with small release APKs
+- Download Maven dependencies with everything they need
+- Run unit tests with CUnit, JUnit and `cargo test`
+- Only build what is changed, on all your CPU cores
 
-- Java Archive (.jar)
-- macOS bundle (.app)
-- Android APK (.apk)
-
-### Supported unit test libraries
-
-- CUnit (C, C++, Objective-C, Objective-C++)
-- JUnit (Java, Kotlin)
+It can't do everything, and that is on purpose. There are no build scripts, plugins or workspaces in bob, one folder is one project.
 
 ## Getting Started
 
@@ -55,6 +52,21 @@ A simple build system for my projects, because I really like the simplicity of C
     bob run
     ```
 
+All files in `src` are built automatically, so you never have to list them.
+
+### Commands
+
+| Command                    | What it does                             |
+| -------------------------- | ---------------------------------------- |
+| `bob build`                | Build the project                        |
+| `bob run`                  | Build and run the project                |
+| `bob test`                 | Build and run the unit tests             |
+| `bob clean`                | Remove everything that is built          |
+| `bob rebuild/rerun/retest` | The same, but clean first                |
+| `bob clean-cache`          | Remove the downloaded Maven dependencies |
+
+Builds are debug builds by default, add `-r` for a release build. Use `-C <dir>` for a project in another folder, and see `bob help` for all the options.
+
 ### Running C unit tests
 
 - You can create unit tests inline in your C code, for example if you have this function:
@@ -83,23 +95,104 @@ A simple build system for my projects, because I really like the simplicity of C
     bob test
     ```
 
-- This will also print the CUnit test report
+For Java and Kotlin you create JUnit test classes next to your code, see [java-with-tests](examples/bin/java-with-tests). For Rust it just runs `cargo test`.
 
-### Checking Java code
+## The manifest
 
-- Java code is checked with [Error Prone](https://errorprone.info/) and [NullAway](https://github.com/uber/NullAway), this needs JDK 21 or newer. To disable them:
+The manifest says who compiles your project. A folder with a `bob.toml` is built by bob, and a folder with a `Cargo.toml` is a Rust project that is built by Cargo. You can't have both in one folder.
 
-    ```toml
-    [build]
-    errorprone = false
-    nullaway = false
-    ```
+Rust projects don't need anything special. When you want to use something from bob, you put the same tables in your `Cargo.toml` with `package.metadata.bob.` in front:
 
-### Creating an Android app
+| In a `bob.toml`  | In a `Cargo.toml`                     | What is it?                       |
+| ---------------- | ------------------------------------- | --------------------------------- |
+| `[dependencies]` | `[package.metadata.bob.dependencies]` | Other projects that bob builds    |
+| `[bundle]`       | `[package.metadata.bob.bundle]`       | How your app is packaged          |
+| `[bundle.ios]`   | `[package.metadata.bob.bundle.ios]`   | Settings for one of the platforms |
 
-- Install JDK 17 and the Android SDK with platform 37, build-tools 37, the command-line tools and platform-tools, and set `ANDROID_HOME`. For Kotlin you also need `kotlinc`
+When you make a typo in a key you get an error, instead of a setting that silently does nothing.
 
-- Create a `bob.toml` manifest file, Maven dependencies are downloaded with everything they need:
+### Dependencies
+
+```toml
+[dependencies]
+engine = { path = "../engine" } # another project, in any language
+sqlite3 = { pkg-config = "sqlite3" } # a library that pkg-config knows
+user32 = { library = "user32" } # a library of the system
+cocoa = { framework = "Cocoa" } # a macOS or iOS framework
+activity = { maven = "androidx.activity:activity:1.13.1" } # a Maven package
+mylib = { jar = { version = "1.0.0", path = "libs/mylib.jar" } } # or a url
+```
+
+A project that is used by others is a library, you create one with an empty `[lib]` table. C libraries are static by default, add `type = "dylib"` for a dynamic one.
+
+### Build settings
+
+You mostly don't need these, but you can change how your code is compiled:
+
+```toml
+[build]
+cflags = "-DFANCY" # also asflags, nasm_flags, ldflags, swiftc_flags, javac_flags and kotlinc_flags
+entry = "_start" # for when you don't want main
+errorprone = false # turn off the extra checks for Java code
+nullaway = false # or only the null checks
+
+[build.linux] # replaces settings for macos, linux, windows, ios, android or web
+ldflags = "-lm"
+```
+
+### Assembly
+
+The `.s` and `.S` files are for Clang or GCC, the `.asm` files are for [NASM](https://nasm.us/). NASM only works for x86 computers, on others you choose one with `--target` or `target` in `[build]`. With `nasm_flags = "-f bin"` NASM writes the whole Windows program itself without a linker, so you can build it on every computer, see [RedSquare](../../examples/windows/redsquare). For 64-bit Windows `WIN64` is defined.
+
+### Templates and secrets
+
+I don't want API keys in git, so bob reads the `.env` file of your project. In a source file that ends with `.in`, like `secrets.h.in`, every `@API_KEY@` is replaced with that variable. See [objc-bundle-xstreaks](examples/bin/objc-bundle-xstreaks) for how I use it.
+
+## Mixing languages
+
+This is my favorite part :^) Just add a `path` dependency to the other project, bob builds everything in the right order and links it together.
+
+C that uses Rust, in the `bob.toml` of the C project:
+
+```toml
+[dependencies]
+rust-lib = { path = "../rust-lib" } # has a Cargo.toml
+```
+
+Or Rust that uses C, in the `Cargo.toml` of the Rust project:
+
+```toml
+[package.metadata.bob.dependencies]
+mul = { path = "../mul" } # has a bob.toml
+```
+
+Build this last one with `bob` and not with `cargo build`, because Cargo doesn't know your C code.
+
+The languages talk with each other through C functions, and you write the declarations yourself:
+
+```rust
+unsafe extern "C" {
+    safe fn mul(a: c_int, b: c_int) -> c_int;
+}
+```
+
+Swift can call C directly, you only need a header that includes the ones of your C project, see [swift-c-interop](examples/bin/swift-c-interop). The other way around you mark a Swift function with `@_cdecl("name")`. For Java and Kotlin these are JNI functions. The native projects become dynamic libraries that you load with `System.loadLibrary`, also in an Android app. You can even put a C file next to your Java files, that becomes a library with the name of your project.
+
+## Java and Kotlin programs
+
+Without a bundle table `bob run` just starts your main class. Add an empty `[bundle.jar]` table to get one `.jar` file with all your dependencies in it. In a release build the unused code is removed, so keep the code that is only used by name:
+
+```toml
+[bundle.jar]
+main_class = "com.example.hello.Main" # optional, bob finds it for you
+proguard_keep = ["class com.example.hello.Plugin { <init>(); }"]
+```
+
+## Android apps
+
+This is why I started with this, I think an Android app should be as simple as this:
+
+- Create a `bob.toml` manifest file:
 
     ```toml
     [package]
@@ -109,65 +202,230 @@ A simple build system for my projects, because I really like the simplicity of C
 
     [dependencies]
     activity = { maven = "androidx.activity:activity:1.13.1" }
-    recyclerview = { maven = "androidx.recyclerview:recyclerview:1.4.0" }
     ```
 
-- Create an `AndroidManifest.xml`, your code in `src/` and your resources in `res/`, see the [Java](examples/bin/android-java) and [Kotlin](examples/bin/android-kotlin) examples
+- Create an `AndroidManifest.xml`, your Java or Kotlin code in `src` and your resources in `res`, see [android-java](examples/bin/android-java) and [android-kotlin](examples/bin/android-kotlin)
 
-- Then run `bob` to build, install and run the app on your device:
+- Connect your phone or start an emulator, and then build, install and run the app:
 
     ```sh
     bob run
     ```
 
-### Creating an Android library
+All settings are optional, these are the defaults:
 
-- Create a `bob.toml` with an empty `[lib]` table, and an `AndroidManifest.xml`, `src/` and `res/` like an app:
+```toml
+[bundle.android]
+min_sdk_version = 26
+target_sdk_version = 37
+main_activity = ".MainActivity"
+keystore_file = "keystore.jks" # signs with the Android debug key when it doesn't exist
+key_alias = "android"
+keystore_password = "android"
+key_password = "android"
+proguard_keep = []
+```
 
-    ```toml
-    [package]
-    name = "popup"
-    id = "com.example.popup"
-    version = "0.1.0"
+A release build removes all the unused code and resources, so the APKs are really small. Code that is only used by name is also removed, keep it like this:
 
-    [lib]
-    ```
+```toml
+[bundle.android]
+proguard_keep = ["class com.example.hello.Plugin { <init>(); }"]
+```
 
-- Then run `bob build` to build `target/debug/popup-0.1.0.aar`
+The names in the stack traces of a release build are shortened, you can read them again with `retrace target/release/mapping.txt stacktrace.txt`.
 
-- Or use the library in an app, `bob` then builds and uses its AAR automatically:
+### Android libraries
 
-    ```toml
-    [dependencies]
-    popup = { path = "../popup" }
-    ```
+Add an empty `[lib]` table to make an Android library. `bob build` then creates an `.aar` file, but in your own apps you just use it as a `path` dependency.
 
-### Making a small release APK
+## Apps for every platform
 
-- Build a release, this removes all unused code and resources:
+Every program in Rust, C, C++, Objective-C or Swift can be an app. Add a `[bundle]` table with at least a name:
 
-    ```sh
-    bob build --release
-    ```
+```toml
+[bundle]
+name = "Hello"
+```
 
-- Classes and resources that are only used by name are also removed. Use `R` for resources, and keep classes like this:
+And then choose your platform:
 
-    ```toml
-    [package.metadata.android]
-    proguard_keep = ["class com.example.hello.Plugin { <init>(); }"]
-    ```
+| Command             | What you get                                                                          |
+| ------------------- | ------------------------------------------------------------------------------------- |
+| `bob run`           | A macOS app, on Linux and Windows a normal executable                                 |
+| `bob run --ios`     | An iOS app in the simulator                                                           |
+| `bob run --android` | An Android app on your phone or emulator                                              |
+| `bob build --web`   | A folder with a website, always a release build                                       |
+| `bob build -r`      | On macOS a universal app, on Windows an MSIX when there is a `[bundle.windows]` table |
 
-- Names in stack traces are shortened, read them with:
+You find the apps in `target/bundle/<package>/`. These are all the settings, almost everything is optional. In a `Cargo.toml` they start with `package.metadata.bob.`:
 
-    ```sh
-    retrace target/release/mapping.txt stacktrace.txt
-    ```
+```toml
+[bundle]
+name = "Hello" # defaults to the name of the package
+identifier = "com.example.Hello" # defaults to the id of the package or nl.bplaat.<name>
+copyright = "Copyright (c) 2026 Bob"
+icon = "icon.icon" # Icon Composer icon for macOS and iOS
+resources_dir = "resources" # for macOS and iOS
+info_plist = "Info.plist" # merged into the Info.plist of macOS and iOS
 
-### Limitations
+[bundle.macos]
+minimal_os_version = "11.0"
+lipo = true # build for both Intel and Apple silicon
+icon = "macos.icon" # or an iconset or icns
+info_plist = "macos/Info.plist"
+entitlements = { "com.apple.security.app-sandbox" = true } # or the path of a plist file
+hardened_runtime = true # defaults to true when there are entitlements
+signing_identity = "Apple Development: Bob (TEAMID)"
 
-- Native libraries (`jni/`) and nested JARs (`libs/`) in Android libraries (.aar) are not supported
+[bundle.ios]
+info_plist = "ios/Info.plist"
+entitlements.aps-environment = "development" # text and lists work too
+
+[bundle.android]
+manifest = "android/AndroidManifest.xml" # merged into the generated manifest
+resources_dir = "android/res" # a mipmap/ic_launcher becomes the icon
+assets_dir = "android/assets"
+
+[bundle.windows]
+assets = "windows" # required, with the logos
+sandbox = true # run in an AppContainer
+capabilities = ["internetClient"]
+file_types = [{ name = "Hello Document", extensions = ["hello"], icon = 2 }]
+windows_app_sdk = "2.0" # when you use WinUI 3
+
+[bundle.web]
+public_dir = "public" # required, with your index.html
+```
+
+### macOS
+
+Apps are signed ad-hoc, so macOS sees every build as a new app and asks for all permissions again. That is annoying, so set `signing_identity` to your own certificate. You find your certificates with `security find-identity -v -p codesigning`.
+
+Add `--zip` or `--dmg` to a build to also get a file that you can share. App extensions, like for Quick Look, are also possible with `[[bundle.macos.appex]]`, see [ImageView](../../apps/desktop/imageview/Cargo.toml).
+
+### Metal shaders
+
+The `.metal` files in your `src` folder are compiled to one library in your macOS or iOS app, that you load with `newDefaultLibrary`. This works in every language, see [metal-triangle](../../examples/macos/metal-triangle).
+
+### iOS
+
+This only works in the simulator, I don't have support for real devices. It uses the simulator that is open or starts one, or you choose one with `--device "iPhone 17"`. Apps need iOS 15 or newer and support all orientations by default, you can change that in your own `Info.plist`.
+
+### Android without Java
+
+A native app is an APK without any Java code, it uses the `NativeActivity` of Android. Your program needs an `ANativeActivity_onCreate` function, see [android-c](examples/bin/android-c). In Rust my [bwindow](../../lib/ui/bwindow) library does this for you. The dashes in your identifier become underscores, because Android doesn't allow them.
+
+### Windows
+
+You get an `.msixbundle` for both x64 and ARM64. The `assets` folder needs a `Square44x44Logo.png`, `Square150x150Logo.png` and `StoreLogo.png`, and you can add variants like `Square44x44Logo.scale-200.png`. The number of a file type icon is the id of an icon resource in your executable, or use the path of an icon in the `assets` folder.
+
+The package isn't signed, but you can install it from an administrator PowerShell on Windows 11:
+
+```powershell
+Add-AppxPackage -Path Hello.msixbundle -AllowUnsigned -ForceUpdateFromAnyVersion
+```
+
+Thumbnails and previews in File Explorer are possible with a `[bundle.windows.shell_extension]` table, see [ImageView](../../apps/desktop/imageview/Cargo.toml).
+
+### Web
+
+Your code becomes WebAssembly. bob copies your `public_dir` and puts a `<package>.js` file next to it, that you import in your `index.html`:
+
+```js
+import init from './plasma.js';
+
+const { memory, start, draw } = await init({
+    env: {
+        set_status(text, length) {},
+    },
+});
+start();
+```
+
+You give it the functions that your C code declares but doesn't define, and you get back everything that has `__attribute__((export_name("draw")))`. JavaScript calls your code, so a web app can just be a library with a `[lib]` table, but a program with a `main` also works. There is no C library on the web, so you don't have `printf` or `malloc`. See [web-c](examples/bin/web-c) for a small example.
+
+Rust programs that use `wasm-bindgen` work too, bob then creates and minifies the JavaScript with it. Open the website with an HTTP server, because browsers don't load WebAssembly from a file.
+
+### Files in your app
+
+Rust apps can put their files in the app with [cargo-bundle-assets](../../lib/build/cargo-bundle-assets). With a normal `cargo run` they are embedded in the executable, and in an app bob copies them to the right place of every platform.
+
+## What do you need to install?
+
+Only the tools for what you build:
+
+| For                                    | Tools                                                                            |
+| -------------------------------------- | -------------------------------------------------------------------------------- |
+| Rust                                   | [rustup](https://rustup.rs/), and `rustup target add` for other platforms        |
+| C, C++, Objective-C and Swift on macOS | Xcode Command Line Tools                                                         |
+| C and C++ on Linux                     | GCC                                                                              |
+| C and C++ on Windows                   | LLVM (`clang`, `lld-link`, `llvm-ar`) and the Visual Studio Build Tools for C++  |
+| Assembly in `.asm` files               | NASM                                                                             |
+| C and C++ unit tests                   | CUnit and `pkg-config`                                                           |
+| Java and Kotlin                        | JDK 21 or newer, and `kotlinc` for Kotlin                                        |
+| macOS apps                             | Xcode, when you have an Icon Composer icon                                       |
+| iOS apps                               | Xcode with an iOS Simulator                                                      |
+| Metal shaders                          | Xcode with the Metal Toolchain                                                   |
+| Android apps                           | Android SDK with platform 37, JDK 21 or newer, and the NDK for native code       |
+| Windows apps                           | Windows SDK, and the x64 and ARM64 build tools of Visual Studio                  |
+| Web apps                               | Binaryen                                                                         |
+| Web apps in C and C++                  | LLVM (`clang`, `wasm-ld`), on macOS only `brew install lld`                      |
+| Web apps in Rust with wasm-bindgen     | `wasm-bindgen-cli` with the version of your `Cargo.lock`, and `esbuild` from npm |
+
+I use GCC on Linux and Clang everywhere else, also on Windows. That way the same flags work on every platform, the Microsoft compiler does everything differently so I don't support it.
+
+## How I use it
+
+bob is made for [this monorepo](../../README.md), so there is a lot of real code that uses it:
+
+- All my [Android apps](../../apps/android), like [BassieMusic](../../apps/android/bassiemusic), are Java projects with a `bob.toml`. They share a few [Android libraries](../../lib/android)
+- My [desktop apps](../../apps/desktop) and [games](../../games) are Rust projects with a bundle table in their `Cargo.toml`. For example [Reversi](../../games/reversi/Cargo.toml) is one Rust project that runs on macOS, iOS, Android, Windows (even XP) and the web
+- [xtask](../xtask) runs the big tasks of the repo and calls bob for every project
+
+So from the root of the repo I do things like this:
+
+```sh
+bob run -C apps/android/bassiemusic # one of my Android apps
+bob run -C games/reversi --ios # a game in the iOS Simulator
+cargo xtask build-bundle # package all my apps
+cargo xtask build-pages # the website with all the web apps
+cargo xtask install # build and install my apps on this computer
+cargo xtask install-android # and on my phone
+```
+
+After a change to bob you install it again with `cargo install --path tools/bob`.
+
+## Examples
+
+There is a small example for everything, the tests of bob build them all and check what they print:
+
+| For             | Examples                                                                                                                                                                                                                                                                        |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Assembly        | [asm](examples/bin/asm), [c-asm-interop](examples/bin/c-asm-interop), [c-nasm-interop](examples/bin/c-nasm-interop), [RedSquare](../../examples/windows/redsquare)                                                                                                              |
+| C               | [c-with-tests](examples/bin/c-with-tests), [c-sqlite](examples/bin/c-sqlite), [c-x11](examples/bin/c-x11)                                                                                                                                                                       |
+| C++             | [cpp-with-tests](examples/bin/cpp-with-tests), [cpp-c-interop](examples/bin/cpp-c-interop)                                                                                                                                                                                      |
+| Objective-C     | [objc](examples/bin/objc), [objc-c-interop](examples/bin/objc-c-interop)                                                                                                                                                                                                        |
+| Objective-C++   | [objcpp](examples/bin/objcpp), [objcpp-c-interop](examples/bin/objcpp-c-interop), [objcpp-cpp-interop](examples/bin/objcpp-cpp-interop)                                                                                                                                         |
+| Swift           | [swift](examples/bin/swift), [swift-c-interop](examples/bin/swift-c-interop)                                                                                                                                                                                                    |
+| Rust            | [rust-c-cpp-interop](examples/bin/rust-c-cpp-interop), [c-rust-interop](examples/bin/c-rust-interop)                                                                                                                                                                            |
+| Java and Kotlin | [java-with-tests](examples/bin/java-with-tests), [kotlin-with-tests](examples/bin/kotlin-with-tests), [java-kotlin-interop](examples/bin/java-kotlin-interop), [kotlin-java-interop](examples/bin/kotlin-java-interop), [java-native-interop](examples/bin/java-native-interop) |
+| macOS apps      | [objc-bundle-window](examples/bin/objc-bundle-window), [objc-bundle-alert](examples/bin/objc-bundle-alert), [objc-bundle-xstreaks](examples/bin/objc-bundle-xstreaks), [my macOS examples](../../examples/macos)                                                                |
+| iOS apps        | [ios-objc](examples/bin/ios-objc)                                                                                                                                                                                                                                               |
+| Android apps    | [android-java](examples/bin/android-java), [android-kotlin](examples/bin/android-kotlin), [android-c](examples/bin/android-c), [android-native-interop](examples/bin/android-native-interop)                                                                                    |
+| Windows apps    | [windows-c](examples/bin/windows-c)                                                                                                                                                                                                                                             |
+| Web apps        | [web-c](examples/bin/web-c)                                                                                                                                                                                                                                                     |
+
+The libraries that they use are in [examples/lib](examples/lib).
+
+## What doesn't work
+
+- Swift only works for macOS and iOS, and `bob test` can't test it
+- Java and Kotlin projects can only become a JAR or an Android app
+- On Windows you can only link static C and C++ libraries of other projects
+- Android libraries with native code (`jni/`) or JARs inside them (`libs/`) are not supported, and their baseline profiles are ignored
 - The `tools:` attributes in an `AndroidManifest.xml`, like `tools:node="remove"`, are ignored
-- The baseline profiles of Android libraries are not added to the APK
+- Android apps can't be built on Windows when they are native
 
 ## License
 
