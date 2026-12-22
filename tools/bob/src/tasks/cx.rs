@@ -214,7 +214,7 @@ pub(crate) fn android_app_flags(bobje: &Bobje) -> Vec<String> {
 // MARK: Copy headers
 pub(crate) fn copy_cx_headers(bobje: &Bobje) {
     for source_file in &bobje.source_files {
-        if matches!(extension(source_file), "h" | "hh" | "hpp") {
+        if is_header(source_file) {
             let dest = format!(
                 "{}/include/{}/{}",
                 bobje.out_dir_with_target(),
@@ -233,6 +233,21 @@ fn extension(source_file: &str) -> &str {
     source_file
         .rsplit_once('.')
         .map_or("", |(_, extension)| extension)
+}
+
+fn is_header(source_file: &str) -> bool {
+    matches!(extension(source_file), "h" | "hh" | "hpp")
+}
+
+/// The headers of all packages that a package depends on
+pub(crate) fn dependency_headers(bobje: &Bobje) -> Vec<String> {
+    let mut headers = Vec::new();
+    for dependency in bobje.dependencies.values() {
+        let sources = dependency.source_files.iter();
+        headers.extend(sources.filter(|path| is_header(path)).cloned());
+        headers.extend(dependency_headers(dependency));
+    }
+    headers
 }
 
 fn is_source(source_file: &str) -> bool {
@@ -260,6 +275,7 @@ pub(crate) fn generate_cx_tasks(
     executor: &mut ExecutorBuilder,
 ) {
     let vars = CxVars::new(bobje);
+    let dependency_headers = dependency_headers(bobje);
     for source_file in bobje.source_files.iter().filter(|path| is_source(path)) {
         let compiler = if is_cpp(source_file) {
             &vars.cxx
@@ -281,6 +297,7 @@ pub(crate) fn generate_cx_tasks(
         let object_file = get_object_path(bobje, source_file);
         let mut inputs = find_included_header_files(bobje, source_file);
         inputs.push(source_file.clone());
+        inputs.extend(dependency_headers.iter().cloned());
         inputs.extend(generated.iter().cloned());
         executor.add_task_cmd(
             Cmd::new(compiler)
@@ -538,11 +555,11 @@ fn find_included_header_files(bobje: &Bobje, source_file: &str) -> Vec<String> {
         let mut included_files = Vec::new();
         if let Ok(contents) = fs::read_to_string(source_file) {
             for cap in re.captures_iter(&contents) {
-                let header_path = cap[1].to_string();
+                let header_path = cap[1].trim_start_matches("../");
                 if let Some(full_path) = bobje
                     .source_files
                     .iter()
-                    .find(|f| f.ends_with(&header_path))
+                    .find(|f| f.ends_with(header_path))
                     && visited.insert(full_path.clone())
                 {
                     included_files.push(full_path.clone());
@@ -552,7 +569,7 @@ fn find_included_header_files(bobje: &Bobje, source_file: &str) -> Vec<String> {
         }
         included_files
     }
-    let re = regex!(r#"#include\s+"([^"]+)""#);
+    let re = regex!(r#"#(?:include|import|embed)\s+"([^"]+)""#);
     let mut visited = HashSet::new();
     visit_file(bobje, source_file, &mut visited, re)
 }
