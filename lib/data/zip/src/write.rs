@@ -12,7 +12,8 @@ use crate::{
 };
 
 /// Appends a file to a single-disk, non-ZIP64 archive, preserving existing entries verbatim.
-/// Returns an error if the name already exists. The reader must also support writing and seeking.
+/// The new file replaces the directory, which is written again after it, so programs that read the
+/// archive from the start find all files. Returns an error if the name already exists. The reader must also support writing and seeking.
 pub fn append_file<R: Read + Write + Seek>(
     reader: R,
     name: &str,
@@ -77,7 +78,8 @@ fn append<R: Read + Write + Seek>(
     let mut directory = vec![0; end.offset - end.directory_offset];
     reader.seek(SeekFrom::Start(end.directory_offset as u64))?;
     reader.read_exact(&mut directory)?;
-    let offset = u32::try_from(length).map_err(|_| ZipError::InvalidZip("archive too large"))?;
+    let offset = u32::try_from(end.directory_offset)
+        .map_err(|_| ZipError::InvalidZip("archive too large"))?;
     let compressed = compress.then(|| deflate::compress(data, deflate::Level::Default));
     let (method, payload) = match &compressed {
         Some(compressed) if compressed.len() < data.len() => (8u16, compressed.as_slice()),
@@ -97,7 +99,7 @@ fn append<R: Read + Write + Seek>(
     header.extend_from_slice(&0u16.to_le_bytes());
 
     let new_directory_offset =
-        length + 4 + header.len() as u64 + name.len() as u64 + payload.len() as u64;
+        u64::from(offset) + 4 + header.len() as u64 + name.len() as u64 + payload.len() as u64;
     let new_directory_size = directory.len() as u64 + 46 + name.len() as u64;
     if new_directory_offset + new_directory_size + 22 + (comment.len() - 2) as u64
         > MAX_ARCHIVE_SIZE as u64
@@ -108,7 +110,7 @@ fn append<R: Read + Write + Seek>(
         .map_err(|_| ZipError::InvalidZip("archive too large"))?;
     let new_directory_size = u32::try_from(new_directory_size)
         .map_err(|_| ZipError::InvalidZip("directory too large"))?;
-    reader.seek(SeekFrom::End(0))?;
+    reader.seek(SeekFrom::Start(offset.into()))?;
     reader.write_all(b"PK\x03\x04")?;
     reader.write_all(&header)?;
     reader.write_all(name.as_bytes())?;
@@ -147,8 +149,17 @@ mod tests {
         let data = vec![42; 4096];
         append_file(&mut archive, "resources.bin", &data).unwrap();
         let original = archive.get_ref().clone();
+        let files = ZipArchive::new(Cursor::new(&original))
+            .unwrap()
+            .end
+            .directory_offset;
         append_file(&mut archive, "classes.dex", b"dex").unwrap();
-        assert!(archive.get_ref().starts_with(&original));
+        let bytes = archive.get_ref();
+        assert!(bytes.starts_with(b"PK\x03\x04"));
+        assert!(bytes.starts_with(&original[..files]));
+        assert_eq!(&bytes[files..files + 4], b"PK\x03\x04");
+        let ends = bytes.windows(4).filter(|bytes| *bytes == b"PK\x05\x06");
+        assert_eq!(ends.count(), 1);
         archive.set_position(0);
         let mut reader = ZipArchive::new(&mut archive).unwrap();
         assert_eq!(reader.len(), 2);
