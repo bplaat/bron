@@ -216,6 +216,10 @@ pub fn parse_otpauth_uri(uri: &str) -> Result<Account> {
             _ => {}
         }
     }
+    // Steam writes its Steam Guard secrets as plain TOTP URIs with issuer Steam
+    if account.otp_type == OtpType::Totp && account.service.eq_ignore_ascii_case("Steam") {
+        account.otp_type = OtpType::Steam;
+    }
     if account.otp_type == OtpType::Steam {
         account.digits = STEAM_DIGITS;
     }
@@ -392,6 +396,13 @@ mod test {
                 .unwrap();
         assert_eq!(account.otp_type, OtpType::Steam);
         assert_eq!(account.digits, STEAM_DIGITS);
+
+        let account =
+            parse_otpauth_uri("otpauth://totp/Steam:gaben?secret=JBSWY3DPEHPK3PXP&issuer=Steam")
+                .unwrap();
+        assert_eq!(account.otp_type, OtpType::Steam);
+        assert_eq!(account.digits, STEAM_DIGITS);
+        assert_eq!(account.account, "gaben");
 
         assert!(parse_otpauth_uri("https://example.com").is_err());
         assert!(parse_otpauth_uri("otpauth://totp/Example?secret=!!!").is_err());
