@@ -290,12 +290,12 @@ Most of these libraries are intended primarily for personal use, but can still b
     cargo xtask coverage
     ```
 
-- To build GitHub Pages in `target/pages`, install the Wasm target, `wasm-bindgen-cli` and Binaryen for `wasm-opt`. The build combines the PlaatUI showcase and all apps with a `[package.metadata.bob.bundle.web]` table. See [bob](tools/bob#web) to build one app independently.
+- To build GitHub Pages in `target/pages`, install the Wasm target, `wasm-bindgen-cli`, Binaryen for `wasm-opt` and LLVM with LLD for the C code. The build combines the PlaatUI showcase, the bob [web-c](tools/bob/examples/bin/web-c) example and all apps with a `[package.metadata.bob.bundle.web]` table. See [bob](tools/bob#web) to build one app independently.
 
     ```sh
     rustup target add wasm32-unknown-unknown
     cargo binstall -y --locked wasm-bindgen-cli --version 0.2.130
-    brew install binaryen # or: sudo apt install binaryen
+    brew install binaryen llvm lld # or: sudo apt install binaryen clang lld
     cargo xtask build-pages
     ```
 

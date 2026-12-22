@@ -141,6 +141,8 @@ impl Xtask {
         for app in &apps {
             bob_release(&bob, &app.directory, &["--web"])?;
         }
+        let plasma = self.root.join("tools/bob/examples/bin/web-c");
+        bob_release(&bob, &plasma, &["--web"])?;
         run(Command::new(npm_program(self.os)).args([
             "run",
             "build-release",
@@ -153,10 +155,18 @@ impl Xtask {
             &self.root.join("lib/ui/plaatui/examples/showcase/dist"),
             &pages.join("plaatui"),
         )?;
+        copy_directory(
+            &plasma.join("target/bundle/plasma/web"),
+            &pages.join("plasma"),
+        )?;
         let mut links = BTreeMap::new();
         links.insert(
             "plaatui",
             page_link("plaatui", "PlaatUI", "A showcase of all PlaatUI components"),
+        );
+        links.insert(
+            "plasma",
+            page_link("plasma", "Plasma", "A plasma effect made with C and Rust"),
         );
         for app in &apps {
             copy_directory(
