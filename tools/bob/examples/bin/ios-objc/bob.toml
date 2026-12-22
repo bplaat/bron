@@ -1,0 +1,12 @@
+[package]
+name = "hello"
+id = "com.example.HelloObjC"
+version = "0.1.0"
+
+[dependencies]
+uikit = { framework = "UIKit" }
+
+[bundle]
+name = "Hello"
+
+[bundle.ios]

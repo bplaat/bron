@@ -1,0 +1,37 @@
+<!--
+    Copyright (c) 2026 Bastiaan van der Plaat
+
+    SPDX-License-Identifier: MIT
+-->
+<!doctype html>
+<html lang="en">
+    <head>
+        <meta charset="UTF-8" />
+        <title>Plasma</title>
+    </head>
+    <body>
+        <p id="status"></p>
+        <canvas id="canvas" width="256" height="256"></canvas>
+        <script type="module">
+            import init from './plasma.js';
+
+            const { memory, start, draw } = await init({
+                env: {
+                    set_status(text, length) {
+                        const bytes = new Uint8Array(memory.buffer, text, length);
+                        document.getElementById('status').textContent = new TextDecoder().decode(bytes);
+                    },
+                },
+            });
+            start();
+
+            const context = document.getElementById('canvas').getContext('2d');
+            function frame(time) {
+                const pixels = new Uint8ClampedArray(memory.buffer, draw(time / 10), 256 * 256 * 4);
+                context.putImageData(new ImageData(pixels, 256, 256), 0, 0);
+                requestAnimationFrame(frame);
+            }
+            requestAnimationFrame(frame);
+        </script>
+    </body>
+</html>

@@ -1,0 +1,8 @@
+[package]
+name = "hello"
+id = "com.example.hello"
+version = "0.1.0"
+
+[dependencies]
+jspecify = { maven = "org.jspecify:jspecify:1.0.0" }
+rust-jni-lib = { path = "../../lib/rust-jni-lib" }

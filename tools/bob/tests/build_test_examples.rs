@@ -6,6 +6,78 @@
 
 //! Build and test examples test
 
-#![cfg(not(windows))]
+use std::path::Path;
+use std::process::Command;
 
 include!(concat!(env!("OUT_DIR"), "/generated_tests.rs"));
+
+fn test_example(dir: &str) {
+    let name = Path::new(dir)
+        .file_name()
+        .and_then(|name| name.to_str())
+        .expect("example has a name");
+
+    // Apps for other platforms than the computer itself
+    let platform: &[&str] = match name {
+        "android-c" => &["--android"],
+        "ios-objc" => &["--ios"],
+        "web-c" => &["--web"],
+        "windows-c" => &["--release"],
+        _ => &[],
+    };
+    assert_bob(dir, &[&["rebuild"], platform].concat());
+
+    // Programs that print something and stop
+    let expected = expected_output(name);
+    if !expected.is_empty() {
+        let output = assert_bob(dir, &["run"]);
+        for line in expected {
+            assert!(
+                output.contains(line),
+                "{name} didn't print {line:?}:\n{output}"
+            );
+        }
+    }
+    if name.contains("-with-tests") || name == "rust-c-cpp-interop" {
+        assert_bob(dir, &["retest"]);
+    }
+}
+
+fn expected_output(name: &str) -> &'static [&'static str] {
+    match name {
+        "asm" => &["assembler!"],
+        "c-asm-interop" => &["Hello add 3!"],
+        "c-rust-interop" => &["Hello Bastiaan from Rust!", "Hello add 7!"],
+        "c-sqlite" => &["- ID: 1, Name: Alice, Age: 30"],
+        "c-with-tests" => &["Hello add 3!", "Hello sub 3!", "Hello mul 12!"],
+        "cpp-c-interop" | "objcpp-c-interop" => &["Hello Bastiaan!", "Hello mul 12!"],
+        "objc-c-interop" => &["Hello mul 12!"],
+        "cpp-with-tests" | "java-kotlin-interop" | "java-with-tests" => {
+            &["Hello Bastiaan!", "Miauw said Mittens!", "Woof said Rover!"]
+        }
+        "java-native-interop" => &["Hello add 7 from Rust!", "Hello multiply 12 from C!"],
+        "kotlin-java-interop" => &["Hello, my name is Alice", "House name is My House!"],
+        "kotlin-with-tests" => &["2 + 2 = 4", "Miauw said Mittens!", "Woof said Rover!"],
+        "objc" | "objcpp" => &["Miauw said Whiskers!"],
+        "objcpp-cpp-interop" => &["Miauw said Mittens!", "Woof said Rover!"],
+        "rust-c-cpp-interop" => &["Hello mul 12 from C!", "Hello 9 letters from C++!"],
+        _ => &[],
+    }
+}
+
+/// Runs bob, which must succeed, and returns what it prints
+fn assert_bob(dir: &str, args: &[&str]) -> String {
+    let output = Command::new(env!("CARGO_BIN_EXE_bob"))
+        .args(args)
+        .current_dir(dir)
+        .output()
+        .expect("Failed to execute bob");
+    let text = [output.stdout, output.stderr]
+        .map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
+        .concat();
+    assert!(
+        output.status.success(),
+        "bob {args:?} failed in {dir}:\n{text}"
+    );
+    text
+}

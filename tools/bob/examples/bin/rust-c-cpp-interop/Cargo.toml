@@ -1,0 +1,11 @@
+[package]
+name = "hello"
+version = "0.1.0"
+edition = "2024"
+
+[package.metadata.bob.dependencies]
+cpp-lib = { path = "../../lib/cpp-lib" }
+mul = { path = "../../lib/c-lib-with-tests" }
+
+[package.metadata.bob.bundle]
+name = "Interop"

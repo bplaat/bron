@@ -1,0 +1,15 @@
+[package]
+name = "hello"
+id = "com.example.HelloWindows"
+version = "0.1.0"
+authors = ["Bastiaan van der Plaat"]
+
+[dependencies]
+gdi32 = { library = "gdi32" }
+user32 = { library = "user32" }
+
+[bundle]
+name = "Hello Windows"
+
+[bundle.windows]
+assets = "assets"

@@ -92,16 +92,20 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y libcunit1-dev libgtk-3-dev libsecret-1-0 libwebkit2gtk-4.1-dev
+          sudo apt-get install -y binaryen libcunit1-dev libgtk-3-dev libsecret-1-0 libwebkit2gtk-4.1-dev
 
       - name: Install packages (macos)
         if: runner.os == 'macOS'
         run: |
-          brew install cunit nasm
+          brew install binaryen cunit lld nasm
           xcrun --find metal >/dev/null 2>&1 || xcodebuild -downloadComponent MetalToolchain
 
       - name: Install nightly Rust
         run: rustup toolchain install ${{ env.RUST_NIGHTLY }} --profile minimal --component rust-src --component rustfmt
+
+      - name: Install Android and web Rust targets
+        if: runner.os != 'Windows'
+        run: rustup target add aarch64-linux-android x86_64-linux-android wasm32-unknown-unknown
 
       - uses: Swatinem/rust-cache@v2.9.3
         env:

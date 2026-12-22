@@ -29,71 +29,34 @@ fn main() {
     }
 
     for entry in example_dirs {
-        let dir_name = entry
-            .split('/')
-            .next_back()
-            .expect("Failed to get last part of path")
-            .to_string();
+        let dir_name = Path::new(&entry)
+            .file_name()
+            .and_then(|name| name.to_str())
+            .expect("Failed to get last part of path");
+
+        // Windows apps can only be built on Windows, and there only those are tested
+        if cfg!(windows) != dir_name.starts_with("windows") {
+            continue;
+        }
 
         if env::var("CI").is_ok() {
             // FIXME: Skip Objective-C tests on non macOS GitHub runners
-            if !cfg!(target_os = "macos") && dir_name.starts_with("objc") {
+            if !cfg!(target_os = "macos") && dir_name.contains("objc") {
                 continue;
             }
 
             // FIXME: Skip Android tests on Linux aarch64 GitHub runner
             if cfg!(target_os = "linux")
                 && cfg!(target_arch = "aarch64")
-                && dir_name.starts_with("android")
+                && dir_name.contains("android")
             {
                 continue;
             }
         }
 
         test_code.push_str(&format!(
-            r#"
-#[test]
-fn test_bob_{}() {{
-    // Rebuild example
-    let output = std::process::Command::new(env!("CARGO_BIN_EXE_bob"))
-        .arg("rebuild")
-        .current_dir("{}")
-        .output()
-        .expect("Failed to execute bob rebuild command");
-    if !output.status.success() {{
-        let stdout = String::from_utf8_lossy(&output.stdout);
-        let stderr = String::from_utf8_lossy(&output.stderr);
-        panic!(
-            "Failed to rebuild example {}:\nstdout: {{stdout}}\nstderr: {{stderr}}",
-        );
-    }}
-    {}
-}}
-"#,
+            "#[test]\nfn test_bob_{}() {{\n    test_example({entry:?});\n}}\n",
             dir_name.replace('-', "_"),
-            entry,
-            dir_name,
-            if dir_name.contains("-with-tests") {
-                format!(
-                    r#"
-    // Retest example
-    let output = std::process::Command::new(env!("CARGO_BIN_EXE_bob"))
-        .arg("retest")
-        .current_dir("{entry}")
-        .output()
-        .expect("Failed to execute bob test command");
-    if !output.status.success() {{
-        let stdout = String::from_utf8_lossy(&output.stdout);
-        let stderr = String::from_utf8_lossy(&output.stderr);
-        panic!(
-            "Failed to test example {dir_name}:\nstdout: {{stdout}}\nstderr: {{stderr}}",
-        );
-    }}
-    "#
-                )
-            } else {
-                "".to_string()
-            }
         ));
     }
 

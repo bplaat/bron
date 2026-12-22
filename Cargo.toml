@@ -23,6 +23,7 @@ exclude = [
     "lib/android",
     "lib/ui/plaatui",
     "lib/ui/plaatui/examples/showcase",
+    "tools/bob/examples",
     "tools/nds-toolchain",
     "tools/wii-toolchain",
     "tools/wiiu-toolchain",

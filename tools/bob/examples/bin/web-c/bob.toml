@@ -1,0 +1,14 @@
+[package]
+name = "plasma"
+version = "0.1.0"
+
+[lib]
+
+[dependencies]
+rust-lib = { path = "../../lib/rust-lib" }
+
+[bundle]
+name = "Plasma"
+
+[bundle.web]
+public_dir = "public"

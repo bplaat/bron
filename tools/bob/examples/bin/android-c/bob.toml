@@ -1,0 +1,9 @@
+[package]
+name = "hello"
+id = "com.example.hellonative"
+version = "0.1.0"
+
+[bundle]
+name = "Hello Native"
+
+[bundle.android]
