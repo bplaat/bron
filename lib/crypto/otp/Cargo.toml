@@ -1,0 +1,18 @@
+[package]
+name = "otp"
+version = "0.1.0"
+authors.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+anyhow = "1.0"
+hmac = "0.13.0"
+serde = { version = "1.0", features = ["derive"] }
+sha1 = "0.11.0"
+sha2 = "0.11.3"
