@@ -111,21 +111,35 @@ pub(crate) fn bundle(app: &App, extensions: &[Vec<Binary>]) {
         macos.info_plist.as_deref(),
     );
     write_info(info, &contents);
-    copy_binaries(&app.binaries, &bundle.name, &format!("{contents}/MacOS"));
+    let identity = macos.signing_identity.as_deref().unwrap_or(AD_HOC);
+    copy_binaries(
+        &app.binaries,
+        &bundle.name,
+        &format!("{contents}/MacOS"),
+        identity,
+    );
     assets::copy(format!("{contents}/MacOS/{}", bundle.name), &resources);
 
-    let identity = macos.signing_identity.as_deref().unwrap_or(AD_HOC);
+    // The hardened runtime only loads libraries of the same developer, which ad-hoc signatures lack
+    let can_harden = |binaries: &[Binary]| identity != AD_HOC || binaries[0].libraries.is_empty();
     let dir = &app.args.manifest_dir;
     for (extension, binaries) in macos.appex.iter().flatten().zip(extensions) {
         let path = format!("{contents}/PlugIns/{}.appex", extension.name);
-        bundle_extension(app, extension, binaries, &path);
+        bundle_extension(app, extension, binaries, &path, identity);
         let entitlements = extension.entitlements.as_ref();
         let entitlements = entitlements_path(dir, entitlements, &app.dir, &extension.name);
-        codesign(&path, identity, entitlements.as_deref(), true);
+        codesign(
+            &path,
+            identity,
+            entitlements.as_deref(),
+            can_harden(binaries),
+        );
     }
 
     let entitlements = entitlements_path(dir, macos.entitlements.as_ref(), &app.dir, &bundle.name);
-    let hardened_runtime = macos.hardened_runtime.unwrap_or(entitlements.is_some());
+    let hardened_runtime = macos
+        .hardened_runtime
+        .unwrap_or(entitlements.is_some() && can_harden(&app.binaries));
     codesign(&path, identity, entitlements.as_deref(), hardened_runtime);
 
     if app.args.zip {
@@ -145,10 +159,21 @@ pub(crate) fn bundle(app: &App, extensions: &[Vec<Binary>]) {
     }
 }
 
-fn bundle_extension(app: &App, extension: &AppexMetadata, binaries: &[Binary], path: &str) {
+fn bundle_extension(
+    app: &App,
+    extension: &AppexMetadata,
+    binaries: &[Binary],
+    path: &str,
+    identity: &str,
+) {
     let contents = format!("{path}/Contents");
     let executable = format!("{contents}/MacOS/{}", extension.name);
-    copy_binaries(binaries, &extension.name, &format!("{contents}/MacOS"));
+    copy_binaries(
+        binaries,
+        &extension.name,
+        &format!("{contents}/MacOS"),
+        identity,
+    );
     assets::copy(executable, format!("{contents}/Resources"));
     let mut info = bundle_info(&extension.name, &extension.identifier, app.version, "XPC!");
     info.insert(

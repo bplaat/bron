@@ -281,7 +281,7 @@ lipo = true # build for both Intel and Apple silicon
 icon = "macos.icon" # or an iconset or icns
 info_plist = "macos/Info.plist"
 entitlements = { "com.apple.security.app-sandbox" = true } # or the path of a plist file
-hardened_runtime = true # defaults to true when there are entitlements
+hardened_runtime = true # defaults to true when there are entitlements, except for dynamic libraries without a signing_identity
 signing_identity = "Apple Development: Bob (TEAMID)"
 
 [bundle.ios]

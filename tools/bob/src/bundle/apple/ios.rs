@@ -71,7 +71,7 @@ pub(crate) fn bundle(app: &App) {
     if let Some(resources_dir) = &bundle.resources_dir {
         copy_dir(app.path(resources_dir), &path).expect("Can't copy the resources directory");
     }
-    copy_binaries(&app.binaries, &bundle.name, &path);
+    copy_binaries(&app.binaries, &bundle.name, &path, AD_HOC);
     copy_metal_library(&format!("{}/ios/metal", app.dir), &path);
     assets::copy(format!("{path}/{}", bundle.name), format!("{path}/assets"));
 

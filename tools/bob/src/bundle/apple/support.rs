@@ -108,7 +108,7 @@ pub(crate) fn merge_custom_info(
 
 /// Combines the programs of all architectures, with the dynamic libraries that they need, in a
 /// directory of the app
-pub(crate) fn copy_binaries(binaries: &[Binary], name: &str, destination: &str) {
+pub(crate) fn copy_binaries(binaries: &[Binary], name: &str, destination: &str, identity: &str) {
     fs::create_dir_all(destination).expect("Can't create the directory for the executable");
     let combine = |files: Vec<&String>, output: String| match files[..] {
         [file] => copy_file(file, &output),
@@ -128,7 +128,7 @@ pub(crate) fn copy_binaries(binaries: &[Binary], name: &str, destination: &str) 
                 .collect(),
             output.clone(),
         );
-        codesign(&output, AD_HOC, None, false);
+        codesign(&output, identity, None, false);
     }
     combine(
         binaries.iter().map(|binary| &binary.path).collect(),
