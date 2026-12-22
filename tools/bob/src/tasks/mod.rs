@@ -11,3 +11,4 @@ pub(crate) mod jvm;
 pub(crate) mod nasm;
 pub(crate) mod swift;
 pub(crate) mod template;
+pub(crate) mod windows_resource;

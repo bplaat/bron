@@ -10,6 +10,8 @@ user32 = { library = "user32" }
 
 [bundle]
 name = "Hello Windows"
+copyright = "Copyright (c) 2026 Bastiaan van der Plaat"
 
 [bundle.windows]
 assets = "assets"
+icon = "assets/icon.ico"

@@ -289,6 +289,8 @@ assets_dir = "android/assets"
 
 [bundle.windows]
 assets = "windows" # required, with the logos
+icon = "windows/icon.ico" # the icon of the executable
+icons = { 2 = "windows/document.ico" } # more icons by their resource id
 sandbox = true # run in an AppContainer
 capabilities = ["internetClient"]
 file_types = [{ name = "Hello Document", extensions = ["hello"], icon = 2 }]
@@ -319,6 +321,10 @@ A native app is an APK without any Java code, it uses the `NativeActivity` of An
 ### Windows
 
 You get an `.msixbundle` for both x64 and ARM64. The `assets` folder needs a `Square44x44Logo.png`, `Square150x150Logo.png` and `StoreLogo.png`, and you can add variants like `Square44x44Logo.scale-200.png`. The number of a file type icon is the id of an icon resource in your executable, or use the path of an icon in the `assets` folder.
+
+With a `[bundle.windows]` table your executable also gets the name, version and copyright of your app, its icons, and a manifest for sharp text on every screen and modern controls. This also works for a normal `bob build`. Rust projects do this in their `build.rs`, so `icon` and `icons` are only for a `bob.toml`.
+
+Do you want menus, dialogs or your own version information? Put a `.rc` file in your `src` folder, with the icons and manifests that it uses. It then replaces everything that bob generates for the executable, and you don't need a `[bundle.windows]` table for it, see [windows-c-resources](examples/bin/windows-c-resources).
 
 The package isn't signed, but you can install it from an administrator PowerShell on Windows 11:
 
@@ -355,23 +361,23 @@ Rust apps can put their files in the app with [cargo-bundle-assets](../../lib/bu
 
 Only the tools for what you build:
 
-| For                                    | Tools                                                                            |
-| -------------------------------------- | -------------------------------------------------------------------------------- |
-| Rust                                   | [rustup](https://rustup.rs/), and `rustup target add` for other platforms        |
-| C, C++, Objective-C and Swift on macOS | Xcode Command Line Tools                                                         |
-| C and C++ on Linux                     | GCC                                                                              |
-| C and C++ on Windows                   | LLVM (`clang`, `lld-link`, `llvm-ar`) and the Visual Studio Build Tools for C++  |
-| Assembly in `.asm` files               | NASM                                                                             |
-| C and C++ unit tests                   | CUnit and `pkg-config`                                                           |
-| Java and Kotlin                        | JDK 21 or newer, and `kotlinc` for Kotlin                                        |
-| macOS apps                             | Xcode, when you have an Icon Composer icon                                       |
-| iOS apps                               | Xcode with an iOS Simulator                                                      |
-| Metal shaders                          | Xcode with the Metal Toolchain                                                   |
-| Android apps                           | Android SDK with platform 37, JDK 21 or newer, and the NDK for native code       |
-| Windows apps                           | Windows SDK, and the x64 and ARM64 build tools of Visual Studio                  |
-| Web apps                               | Binaryen                                                                         |
-| Web apps in C and C++                  | LLVM (`clang`, `wasm-ld`), on macOS only `brew install lld`                      |
-| Web apps in Rust with wasm-bindgen     | `wasm-bindgen-cli` with the version of your `Cargo.lock`, and `esbuild` from npm |
+| For                                    | Tools                                                                                      |
+| -------------------------------------- | ------------------------------------------------------------------------------------------ |
+| Rust                                   | [rustup](https://rustup.rs/), and `rustup target add` for other platforms                  |
+| C, C++, Objective-C and Swift on macOS | Xcode Command Line Tools                                                                   |
+| C and C++ on Linux                     | GCC                                                                                        |
+| C and C++ on Windows                   | LLVM (`clang`, `lld-link`, `llvm-ar`, `llvm-rc`) and the Visual Studio Build Tools for C++ |
+| Assembly in `.asm` files               | NASM                                                                                       |
+| C and C++ unit tests                   | CUnit and `pkg-config`                                                                     |
+| Java and Kotlin                        | JDK 21 or newer, and `kotlinc` for Kotlin                                                  |
+| macOS apps                             | Xcode, when you have an Icon Composer icon                                                 |
+| iOS apps                               | Xcode with an iOS Simulator                                                                |
+| Metal shaders                          | Xcode with the Metal Toolchain                                                             |
+| Android apps                           | Android SDK with platform 37, JDK 21 or newer, and the NDK for native code                 |
+| Windows apps                           | Windows SDK, and the x64 and ARM64 build tools of Visual Studio                            |
+| Web apps                               | Binaryen                                                                                   |
+| Web apps in C and C++                  | LLVM (`clang`, `wasm-ld`), on macOS only `brew install lld`                                |
+| Web apps in Rust with wasm-bindgen     | `wasm-bindgen-cli` with the version of your `Cargo.lock`, and `esbuild` from npm           |
 
 I use GCC on Linux and Clang everywhere else, also on Windows. That way the same flags work on every platform, the Microsoft compiler does everything differently so I don't support it.
 
@@ -413,7 +419,7 @@ There is a small example for everything, the tests of bob build them all and che
 | macOS apps      | [objc-bundle-window](examples/bin/objc-bundle-window), [objc-bundle-alert](examples/bin/objc-bundle-alert), [objc-bundle-xstreaks](examples/bin/objc-bundle-xstreaks), [my macOS examples](../../examples/macos)                                                                |
 | iOS apps        | [ios-objc](examples/bin/ios-objc)                                                                                                                                                                                                                                               |
 | Android apps    | [android-java](examples/bin/android-java), [android-kotlin](examples/bin/android-kotlin), [android-c](examples/bin/android-c), [android-native-interop](examples/bin/android-native-interop)                                                                                    |
-| Windows apps    | [windows-c](examples/bin/windows-c)                                                                                                                                                                                                                                             |
+| Windows apps    | [windows-c](examples/bin/windows-c), [windows-c-resources](examples/bin/windows-c-resources)                                                                                                                                                                                    |
 | Web apps        | [web-c](examples/bin/web-c)                                                                                                                                                                                                                                                     |
 
 The libraries that they use are in [examples/lib](examples/lib).

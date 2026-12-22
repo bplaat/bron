@@ -138,6 +138,11 @@ pub(crate) struct IosMetadata {
 #[serde(deny_unknown_fields)]
 pub(crate) struct WindowsMetadata {
     pub assets: String,
+    /// The icon of the executable, which is resource 1
+    pub icon: Option<String>,
+    /// More icons for the executable by their resource id
+    #[serde(default)]
+    pub icons: BTreeMap<String, String>,
     pub sandbox: Option<bool>,
     pub virtualization: Option<bool>,
     pub capabilities: Option<Vec<String>>,

@@ -29,20 +29,22 @@ pub fn compile_application(
         .set("FileDescription", description)
         .set("LegalCopyright", copyright)
         .set_icon(icon)
-        .set_manifest(&minify_xml(&application_manifest(
+        .set_manifest(&application_manifest(
             name,
             &version,
             &env::var("CARGO_CFG_TARGET_VENDOR").expect("CARGO_CFG_TARGET_VENDOR not set"),
-        )));
+        ));
     for &(path, id) in extra_icons {
         resources.set_icon_with_id(path, id);
     }
     resources.compile()
 }
 
+/// Creates the minified manifest of an application with a version of three numbers.
+///
 /// Declares support for XP+, Windows 7+ or Windows 10+ according to the target vendor.
 /// Windows XP ignores the compatibility section; later versions use their supportedOS entry.
-fn application_manifest(name: &str, version: &str, vendor: &str) -> String {
+pub fn application_manifest(name: &str, version: &str, vendor: &str) -> String {
     let windows_vista = if vendor == "winxp" {
         r#"
             <!-- Windows Vista -->
@@ -67,7 +69,7 @@ fn application_manifest(name: &str, version: &str, vendor: &str) -> String {
         .replace('>', "&gt;")
         .replace('"', "&quot;")
         .replace('\'', "&apos;");
-    format!(
+    minify_xml(&format!(
         r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <assembly xmlns="urn:schemas-microsoft-com:asm.v1" xmlns:asmv3="urn:schemas-microsoft-com:asm.v3" manifestVersion="1.0">
     <assemblyIdentity type="win32" name="{name}" version="{version}.0" processorArchitecture="*"/>
@@ -97,7 +99,7 @@ fn application_manifest(name: &str, version: &str, vendor: &str) -> String {
     </trustInfo>
 </assembly>
 "#
-    )
+    ))
 }
 
 /// Drops comments and the whitespace between and inside tags.
@@ -171,10 +173,9 @@ mod tests {
     #[test]
     fn minified_manifest_keeps_all_settings() {
         let manifest = application_manifest("App", "1.0.0", "winxp");
-        let minified = minify_xml(&manifest);
-        assert!(!minified.contains('\n') && !minified.contains("<!--"));
-        assert!(minified.contains("<dpiAwareness xmlns=\"http://schemas.microsoft.com/SMI/2016/WindowsSettings\">PerMonitorV2, PerMonitor</dpiAwareness>"));
-        assert_eq!(minified.matches("<supportedOS ").count(), 5);
+        assert!(!manifest.contains('\n') && !manifest.contains("<!--"));
+        assert!(manifest.contains("<dpiAwareness xmlns=\"http://schemas.microsoft.com/SMI/2016/WindowsSettings\">PerMonitorV2, PerMonitor</dpiAwareness>"));
+        assert_eq!(manifest.matches("<supportedOS ").count(), 5);
     }
 
     #[test]

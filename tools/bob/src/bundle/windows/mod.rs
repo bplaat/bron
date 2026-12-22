@@ -11,9 +11,8 @@ use crate::args::Args;
 use crate::bobje::Bobje;
 use crate::bundle::App;
 use crate::bundle::support::remove_path_if_exists;
-use crate::bundle::windows::appx_manifest::{
-    appx_manifest, package_version, shell_extension_library,
-};
+pub(crate) use crate::bundle::windows::appx_manifest::package_version;
+use crate::bundle::windows::appx_manifest::{appx_manifest, shell_extension_library};
 use crate::bundle::windows::publisher::publisher_name;
 use crate::executor::ExecutorBuilder;
 use crate::manifest::{FileTypeIcon, LibraryType};

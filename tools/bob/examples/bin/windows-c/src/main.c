@@ -32,6 +32,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous, PWSTR arguments, int
     WNDCLASSW window_class = {
         .lpfnWndProc = window_proc,
         .hInstance = instance,
+        .hIcon = LoadIconW(instance, MAKEINTRESOURCEW(1)),
         .hCursor = LoadCursorW(NULL, IDC_ARROW),
         .hbrBackground = GetSysColorBrush(COLOR_WINDOW),
         .lpszClassName = L"hello",

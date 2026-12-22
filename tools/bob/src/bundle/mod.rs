@@ -22,7 +22,7 @@ pub(crate) mod apple;
 pub(crate) mod assets;
 mod support;
 mod web;
-mod windows;
+pub(crate) mod windows;
 
 pub(crate) struct App<'a> {
     pub args: &'a Args,

@@ -22,6 +22,7 @@ use crate::manifest::{Dependency, LibraryType};
 use crate::target::Os;
 use crate::tasks::nasm::{is_nasm, is_nasm_executable, nasm_args, nasm_inputs};
 use crate::tasks::swift::{detect_swift, swift_object_path, swift_runtime_flags};
+use crate::tasks::windows_resource::generate_resource_tasks;
 use crate::utils::{canonicalize, write_file_when_different};
 
 // MARK: Cx vars
@@ -458,6 +459,9 @@ pub(crate) fn generate_ld_tasks(bobje: &Bobje, executor: &mut ExecutorBuilder) {
     let mut objects = get_objects(&sources);
     if detect_swift(&bobje.source_files) {
         objects.push(swift_object_path(bobje));
+    }
+    if os == Os::Windows && bobje.r#type.is_binary() && !is_test {
+        objects.extend(generate_resource_tasks(bobje, executor));
     }
     if !untested.is_empty() {
         let path = format!(

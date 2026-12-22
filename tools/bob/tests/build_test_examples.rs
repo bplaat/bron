@@ -22,7 +22,7 @@ fn test_example(dir: &str) {
         "android-c" => &["--android"],
         "ios-objc" => &["--ios"],
         "web-c" => &["--web"],
-        "windows-c" => &["--release"],
+        "windows-c" | "windows-c-resources" => &["--release"],
         _ => &[],
     };
     assert_bob(dir, &[&["rebuild"], platform].concat());
