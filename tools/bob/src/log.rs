@@ -20,38 +20,30 @@ pub(crate) struct LogEntry {
 impl FromStr for LogEntry {
     type Err = String;
     fn from_str(s: &str) -> Result<Self, Self::Err> {
-        let parts: Vec<&str> = s.split(' ').collect();
-        if parts.len() != 3 && parts.len() != 4 {
-            return Err("Invalid log entry format".to_string());
-        }
-
-        let path = parts[0].to_string();
-
-        let mtime_secs = parts[1]
-            .parse::<u64>()
-            .map_err(|_| "Invalid modified time".to_string())?;
-        let mtime_nanos = parts[2]
-            .parse::<u32>()
-            .map_err(|_| "Invalid modified time".to_string())?;
-
-        let hash = if parts.len() == 4 {
-            let hash_str = parts[3];
-            if hash_str.len() != 40 {
-                return Err("Invalid hash format".to_string());
-            }
+        // The path is first and can have spaces
+        let error = || "Invalid log entry format".to_string();
+        let (rest, last) = s.rsplit_once(' ').ok_or_else(error)?;
+        let (rest, hash) = if last.len() == 40 {
             let mut hash = [0u8; 20];
             for (i, byte) in hash.iter_mut().enumerate() {
-                *byte = u8::from_str_radix(&hash_str[i * 2..i * 2 + 2], 16)
-                    .map_err(|_| "Invalid hash format".to_string())?;
+                *byte = last
+                    .get(i * 2..i * 2 + 2)
+                    .and_then(|hex| u8::from_str_radix(hex, 16).ok())
+                    .ok_or_else(error)?;
             }
-            Some(hash)
+            (rest, Some(hash))
         } else {
-            None
+            (s, None)
         };
+        let (rest, nanos) = rest.rsplit_once(' ').ok_or_else(error)?;
+        let (path, secs) = rest.rsplit_once(' ').ok_or_else(error)?;
 
         Ok(LogEntry {
-            path,
-            mtime: Duration::new(mtime_secs, mtime_nanos),
+            path: path.to_string(),
+            mtime: Duration::new(
+                secs.parse().map_err(|_| error())?,
+                nanos.parse().map_err(|_| error())?,
+            ),
             hash,
         })
     }
@@ -118,5 +110,28 @@ impl Log {
     pub(crate) fn add(&mut self, entry: LogEntry) {
         writeln!(self.file, "{entry}").unwrap_or_else(|_| panic!("Can't write to file"));
         self.entries.push(entry);
+    }
+}
+
+// MARK: Tests
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parses_the_entries_it_writes() {
+        for hash in [None, Some([7; 20])] {
+            let line = LogEntry {
+                path: "task:target/my file.o".to_string(),
+                mtime: Duration::new(12, 34),
+                hash,
+            }
+            .to_string();
+            let entry = line.parse::<LogEntry>().unwrap();
+            assert_eq!(entry.path, "task:target/my file.o");
+            assert_eq!(entry.mtime, Duration::new(12, 34));
+            assert_eq!(entry.hash, hash);
+        }
+        assert!("target/file 12".parse::<LogEntry>().is_err());
     }
 }

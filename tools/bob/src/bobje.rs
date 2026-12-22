@@ -6,6 +6,7 @@
 
 use std::collections::{BTreeMap, HashSet};
 use std::fs;
+use std::path::{Path, PathBuf};
 use std::process::exit;
 
 use crate::args::{Args, Profile};
@@ -18,9 +19,8 @@ use crate::tasks::android::{
 #[cfg(target_os = "macos")]
 use crate::tasks::bundle::{bundle_is_lipo, detect_bundle, generate_bundle_tasks};
 use crate::tasks::cx::{
-    copy_cx_headers, detect_asm, detect_c, detect_cpp, detect_cx, detect_objc, detect_objcpp,
-    generate_asm_tasks, generate_c_tasks, generate_cpp_tasks, generate_cx_test_main,
-    generate_ld_cunit_tests, generate_ld_tasks, generate_objc_tasks, generate_objcpp_tasks,
+    copy_cx_headers, detect_cx, detect_objc, generate_cx_tasks, generate_cx_test_main,
+    generate_ld_cunit_tests, generate_ld_tasks,
 };
 use crate::tasks::jvm::maven::{self, Aar, Artifact, Coordinate};
 use crate::tasks::jvm::{
@@ -82,7 +82,13 @@ impl Bobje {
         // Resolve the Maven dependencies of all packages together, so each artifact gets one
         // version
         let mut roots = Vec::new();
-        collect_maven_roots(args, manifest_dir, &mut HashSet::new(), &mut roots);
+        collect_maven_roots(
+            args,
+            manifest_dir,
+            &mut Vec::new(),
+            &mut HashSet::new(),
+            &mut roots,
+        );
         let artifacts = maven::resolve(&roots);
         Self::with_artifacts(args, manifest_dir, executor, is_main, &artifacts)
     }
@@ -200,22 +206,8 @@ impl Bobje {
                 generate_cx_test_main(bobje);
             }
             if detect_cx(&bobje.source_files) {
-                copy_cx_headers(bobje, executor);
-            }
-            if detect_asm(&bobje.source_files) {
-                generate_asm_tasks(bobje, executor);
-            }
-            if detect_c(&bobje.source_files) {
-                generate_c_tasks(bobje, executor);
-            }
-            if detect_cpp(&bobje.source_files) {
-                generate_cpp_tasks(bobje, executor);
-            }
-            if detect_objc(&bobje.source_files) {
-                generate_objc_tasks(bobje, executor);
-            }
-            if detect_objcpp(&bobje.source_files) {
-                generate_objcpp_tasks(bobje, executor);
+                copy_cx_headers(bobje);
+                generate_cx_tasks(bobje, executor);
             }
             if detect_android(bobje) {
                 generate_android_res_tasks(bobje, executor);
@@ -369,7 +361,7 @@ fn read_manifest(args: &Args, manifest_dir: &str) -> (Manifest, Vec<String>) {
         );
     }
     // Add Foundation framework dep when using Objective-C
-    if detect_objc(&source_files) || detect_objcpp(&source_files) {
+    if detect_objc(&source_files) {
         add(
             "foundation",
             Dependency::Framework {
@@ -412,12 +404,24 @@ fn read_manifest(args: &Args, manifest_dir: &str) -> (Manifest, Vec<String>) {
 fn collect_maven_roots(
     args: &Args,
     manifest_dir: &str,
-    visited: &mut HashSet<String>,
+    path: &mut Vec<PathBuf>,
+    visited: &mut HashSet<PathBuf>,
     roots: &mut Vec<Coordinate>,
 ) {
-    if !visited.insert(manifest_dir.to_string()) {
+    let dir = Path::new(manifest_dir)
+        .canonicalize()
+        .unwrap_or_else(|error| {
+            eprintln!("Can't find {manifest_dir}: {error}");
+            exit(1);
+        });
+    if path.contains(&dir) {
+        eprintln!("Package {} depends on itself", dir.display());
+        exit(1);
+    }
+    if !visited.insert(dir.clone()) {
         return;
     }
+    path.push(dir);
     let (manifest, _) = read_manifest(args, manifest_dir);
     for dependency in manifest.dependencies.values() {
         match dependency {
@@ -427,10 +431,19 @@ fn collect_maven_roots(
                     exit(1);
                 }));
             }
-            Dependency::Path { path } => {
-                collect_maven_roots(args, &format!("{manifest_dir}/{path}"), visited, roots);
+            Dependency::Path {
+                path: dependency_path,
+            } => {
+                collect_maven_roots(
+                    args,
+                    &format!("{manifest_dir}/{dependency_path}"),
+                    path,
+                    visited,
+                    roots,
+                );
             }
             _ => {}
         }
     }
+    path.pop();
 }

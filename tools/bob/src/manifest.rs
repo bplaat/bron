@@ -9,7 +9,7 @@ use std::collections::BTreeMap;
 use serde::Deserialize;
 
 #[derive(Default, Clone, Deserialize)]
-#[serde(default)]
+#[serde(default, deny_unknown_fields)]
 pub(crate) struct Manifest {
     pub package: Package,
     #[serde(rename = "lib")]
@@ -20,7 +20,7 @@ pub(crate) struct Manifest {
 
 // MARK: Package
 #[derive(Default, Clone, Deserialize)]
-#[serde(default)]
+#[serde(default, deny_unknown_fields)]
 pub(crate) struct Package {
     pub name: String,
     pub id: Option<String>,
@@ -29,7 +29,7 @@ pub(crate) struct Package {
 }
 
 #[derive(Default, Clone, Deserialize)]
-#[serde(default)]
+#[serde(default, deny_unknown_fields)]
 pub(crate) struct PackageMetadata {
     pub bundle: Option<BundleMetadata>,
     pub jar: Option<JarMetadata>,
@@ -37,7 +37,7 @@ pub(crate) struct PackageMetadata {
 }
 
 #[derive(Clone, Deserialize)]
-#[serde(default)]
+#[serde(default, deny_unknown_fields)]
 pub(crate) struct BundleMetadata {
     pub copyright: Option<String>,
     pub minimal_os_version: String,
@@ -69,14 +69,14 @@ impl Default for BundleMetadata {
 }
 
 #[derive(Default, Clone, Deserialize)]
-#[serde(default)]
+#[serde(default, deny_unknown_fields)]
 pub(crate) struct JarMetadata {
     pub main_class: Option<String>,
     pub proguard_keep: Vec<String>,
 }
 
 #[derive(Clone, Deserialize)]
-#[serde(default)]
+#[serde(default, deny_unknown_fields)]
 pub(crate) struct AndroidMetadata {
     pub min_sdk_version: u16,
     pub target_sdk_version: u16,
@@ -118,14 +118,14 @@ pub(crate) enum LibraryType {
 }
 
 #[derive(Default, Clone, Deserialize)]
-#[serde(default)]
+#[serde(default, deny_unknown_fields)]
 pub(crate) struct Library {
     pub r#type: LibraryType,
 }
 
 // MARK: Build
 #[derive(Default, Clone, Deserialize)]
-#[serde(default)]
+#[serde(default, deny_unknown_fields)]
 pub(crate) struct Build {
     // Platform specific
     pub macos: Option<Box<Build>>,
@@ -183,7 +183,7 @@ impl Build {
 
 // MARK: Dependencies
 #[derive(Clone, Deserialize)]
-#[serde(untagged)]
+#[serde(untagged, deny_unknown_fields)]
 pub(crate) enum Dependency {
     Path {
         path: String,
@@ -207,8 +207,29 @@ pub(crate) enum Dependency {
 }
 
 #[derive(Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub(crate) struct JarDependency {
     pub version: String,
     pub path: Option<String>,
     pub url: Option<String>,
+}
+
+// MARK: Tests
+#[cfg(test)]
+mod tests {
+    use super::Manifest;
+
+    #[test]
+    fn rejects_unknown_keys() {
+        let package = "[package]\nname = \"a\"\nversion = \"0.1.0\"\n";
+        assert!(basic_toml::from_str::<Manifest>(package).is_ok());
+        for typo in [
+            "[buidl]\n",
+            "[build]\nclfags = \"-O3\"\n",
+            "[package.metadata.android]\nmin_sdk = 26\n",
+            "[dependencies]\na = { maven = \"a:b:1\", pth = \"../a\" }\n",
+        ] {
+            assert!(basic_toml::from_str::<Manifest>(&format!("{package}{typo}")).is_err());
+        }
+    }
 }

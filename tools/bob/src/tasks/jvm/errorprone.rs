@@ -14,6 +14,7 @@ use build_utils::android::{Jdk, java_major_version};
 use super::maven::{self, Coordinate};
 use super::{CLASSPATH_SEPARATOR, get_module_name, jdk_bin};
 use crate::Bobje;
+use crate::command::Cmd;
 use crate::utils::write_file_when_different;
 
 const ERROR_PRONE: &str = "com.google.errorprone:error_prone_core:2.53.0";
@@ -37,7 +38,7 @@ const JAVAC_OPENS: [&str; 2] = ["code", "comp"];
 
 /// A javac command that runs Error Prone, and the file with its arguments
 pub(super) struct ErrorProne {
-    pub javac: String,
+    pub javac: Cmd,
     pub args_path: String,
 }
 
@@ -87,18 +88,17 @@ impl ErrorProne {
         write_file_when_different(&args_path, &args_file(&args))
             .expect("Can't write Error Prone arguments");
 
-        let mut javac = vec![javac_bin];
+        let mut javac = Cmd::new(javac_bin);
         for (flag, packages) in [
             ("add-exports", JAVAC_EXPORTS.as_slice()),
             ("add-opens", JAVAC_OPENS.as_slice()),
         ] {
-            javac.extend(packages.iter().map(|package| {
+            javac = javac.args(packages.iter().map(|package| {
                 format!("-J--{flag}=jdk.compiler/com.sun.tools.javac.{package}=ALL-UNNAMED")
             }));
         }
-        javac.push(format!("@{args_path}"));
         Some(Self {
-            javac: javac.join(" "),
+            javac: javac.arg(format!("@{args_path}")),
             args_path,
         })
     }

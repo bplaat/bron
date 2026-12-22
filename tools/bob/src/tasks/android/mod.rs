@@ -10,6 +10,7 @@ use std::{env, fs};
 
 use build_utils::android::{Jdk, Sdk, java_major_version};
 
+use crate::command::Cmd;
 use crate::executor::{ExecutorBuilder, TaskAction};
 use crate::manifest::AndroidMetadata;
 use crate::tasks::jvm::maven::Aar;
@@ -103,14 +104,11 @@ pub(crate) fn detect_android(bobje: &Bobje) -> bool {
 pub(crate) fn generate_android_res_tasks(bobje: &mut Bobje, executor: &mut ExecutorBuilder) {
     let vars = AndroidVars::new(bobje);
     let is_library = bobje.r#type.is_library();
-    let no_crunch = if bobje.profile == Profile::Release {
-        ""
-    } else {
-        "--no-crunch "
-    };
+    let no_crunch = (bobje.profile != Profile::Release).then_some("--no-crunch");
 
     // Non-final ids keep the references to resources in the code, so R8 sees which ones are used
-    let mut link_command = vec!["aapt2 link --auto-add-overlay --non-final-ids".to_string()];
+    let mut link_command =
+        Cmd::new("aapt2").args(["link", "--auto-add-overlay", "--non-final-ids"]);
     let mut link_inputs = Vec::new();
     let mut r_packages = Vec::new();
     let mut library_manifests = Vec::new();
@@ -133,7 +131,7 @@ pub(crate) fn generate_android_res_tasks(bobje: &mut Bobje, executor: &mut Execu
         }
         let manifest = format!("{}/AndroidManifest.xml", aar.dir);
         if aar.has_assets {
-            link_command.push(format!("-A {}/assets", aar.dir));
+            link_command = link_command.args(["-A", &format!("{}/assets", aar.dir)]);
             link_inputs.push(manifest.clone());
         }
         if aar.has_res {
@@ -143,16 +141,18 @@ pub(crate) fn generate_android_res_tasks(bobje: &mut Bobje, executor: &mut Execu
                 dependency.name.replace(':', "-")
             );
             executor.add_task_cmd(
-                format!(
-                    "aapt2 compile {no_crunch}--dir {}/res -o {compiled_res}",
-                    aar.dir
-                ),
+                Cmd::new("aapt2").arg("compile").args(no_crunch).args([
+                    "--dir",
+                    &format!("{}/res", aar.dir),
+                    "-o",
+                    &compiled_res,
+                ]),
                 vec![manifest.clone()],
                 vec![compiled_res.clone()],
             );
-            link_command.push(format!("-R {compiled_res}"));
+            link_command =
+                link_command.args(["-R", &compiled_res, "--extra-packages", &aar.package]);
             link_inputs.push(compiled_res);
-            link_command.push(format!("--extra-packages {}", aar.package));
             r_packages.push(aar.package.clone());
         }
         library_manifests.push(manifest);
@@ -162,25 +162,21 @@ pub(crate) fn generate_android_res_tasks(bobje: &mut Bobje, executor: &mut Execu
     let assets_dir = assets_dir(bobje, &vars);
     if Path::new(&assets_dir).exists() {
         link_inputs.extend(index_files(&assets_dir));
-        link_command.push(format!("-A {assets_dir}"));
+        link_command = link_command.args(["-A", &assets_dir]);
     }
     let compiled_res_dir = format!("{}/res", bobje.out_dir());
     for (res_file, compiled_res_file) in
         compiled_res_files(&res_dir(bobje, &vars), &compiled_res_dir)
     {
         executor.add_task_cmd(
-            format!(
-                "aapt2 compile {}{res_file} -o {compiled_res_dir}",
-                if res_file.contains(".png") {
-                    no_crunch
-                } else {
-                    ""
-                }
-            ),
+            Cmd::new("aapt2")
+                .arg("compile")
+                .args(no_crunch.filter(|_| res_file.contains(".png")))
+                .args([&res_file, "-o", &compiled_res_dir]),
             vec![res_file],
             vec![compiled_res_file.clone()],
         );
-        link_command.push(format!("-R {compiled_res_file}"));
+        link_command = link_command.args(["-R", &compiled_res_file]);
         link_inputs.push(compiled_res_file);
     }
 
@@ -206,31 +202,21 @@ pub(crate) fn generate_android_res_tasks(bobje: &mut Bobje, executor: &mut Execu
 
     let linked_apk = linked_apk_path(bobje);
     let src_gen_dir = format!("{}/src-gen", bobje.out_dir());
-    link_command.extend([
-        format!("--manifest {manifest}"),
-        format!("--java {src_gen_dir}"),
-        format!("--version-name {}", bobje.version),
-        format!("--version-code {}", parse_version_to_code(&bobje.version)),
-        format!(
-            "--min-sdk-version {}",
-            vars.android_metadata.min_sdk_version
-        ),
-        format!(
-            "--target-sdk-version {}",
-            vars.android_metadata.target_sdk_version
-        ),
-        format!("-I {}", vars.platform_jar),
-        format!("-o {linked_apk}"),
-    ]);
-    // R8 shrinks resources in the proto format
-    link_command.push(
-        if bobje.profile == Profile::Release {
+    link_command = link_command
+        .args(["--manifest", &manifest, "--java", &src_gen_dir])
+        .args(["--version-name", &bobje.version, "--version-code"])
+        .arg(parse_version_to_code(&bobje.version).to_string())
+        .arg("--min-sdk-version")
+        .arg(vars.android_metadata.min_sdk_version.to_string())
+        .arg("--target-sdk-version")
+        .arg(vars.android_metadata.target_sdk_version.to_string())
+        .args(["-I", &vars.platform_jar, "-o", &linked_apk])
+        // R8 shrinks resources in the proto format
+        .arg(if bobje.profile == Profile::Release {
             "--proto-format"
         } else {
             "--debug-mode"
-        }
-        .to_string(),
-    );
+        });
     let mut link_outputs = vec![linked_apk];
 
     // An app compiles its own R class with its sources, a library keeps all R classes out of its AAR
@@ -238,7 +224,7 @@ pub(crate) fn generate_android_res_tasks(bobje: &mut Bobje, executor: &mut Execu
     let r_java_path = |package: &str| format!("{src_gen_dir}/{}/R.java", package.replace('.', "/"));
     if is_library {
         let r_txt = r_txt_path(bobje);
-        link_command.push(format!("--output-text-symbols {r_txt}"));
+        link_command = link_command.args(["--output-text-symbols", &r_txt]);
         link_outputs.push(r_txt);
         r_packages.push(vars.id);
     } else {
@@ -246,7 +232,7 @@ pub(crate) fn generate_android_res_tasks(bobje: &mut Bobje, executor: &mut Execu
         link_outputs.push(r_java_path.clone());
         bobje.source_files.push(r_java_path);
     }
-    let mut actions = vec![TaskAction::Command(link_command.join(" "))];
+    let mut actions = vec![TaskAction::Command(link_command)];
     if !r_packages.is_empty() {
         link_outputs.push(r_classes_dir.clone());
         bobje.generated_classpath.push(r_classes_dir.clone());
@@ -254,11 +240,11 @@ pub(crate) fn generate_android_res_tasks(bobje: &mut Bobje, executor: &mut Execu
             .iter()
             .map(|package| r_java_path(package))
             .collect::<Vec<_>>();
-        actions.push(TaskAction::Command(format!(
-            "{} -d {r_classes_dir} {}",
-            jdk_bin("javac"),
-            r_java_paths.join(" ")
-        )));
+        actions.push(TaskAction::Command(
+            Cmd::new(jdk_bin("javac"))
+                .args(["-d", &r_classes_dir])
+                .args(&r_java_paths),
+        ));
         link_outputs.extend(r_java_paths.iter().map(|path| {
             format!(
                 "{r_classes_dir}/{}.class",
@@ -372,40 +358,32 @@ pub(crate) fn generate_android_dex_tasks(bobje: &Bobje, executor: &mut ExecutorB
         // Add r8 task, which also removes the resources that the remaining code doesn't use
         let linked_apk = linked_apk_path(bobje);
         let shrunk_apk = format!("{}/{}-shrunk.apk", bobje.out_dir(), bobje.name);
-        let mut r8_command = vec![
-            "r8".to_string(),
-            "--release".to_string(),
-            "--dex".to_string(),
-            format!("--min-api {}", vars.android_metadata.min_sdk_version),
-            format!("--lib {}", vars.platform_jar),
-            format!("--output {}", dex_zip_path(bobje)),
-            format!("--pg-conf {proguard_config_path}"),
-            format!("--android-resources {linked_apk} {shrunk_apk}"),
+        let mut r8_command = Cmd::new("r8")
+            .args(["--release", "--dex", "--min-api"])
+            .arg(vars.android_metadata.min_sdk_version.to_string())
+            .args(["--lib", &vars.platform_jar])
+            .args(["--output", &dex_zip_path(bobje)])
+            .args(["--pg-conf", &proguard_config_path])
+            .args(["--android-resources", &linked_apk, &shrunk_apk])
             // The mapping to read stack traces, without it R8 keeps larger line tables in the DEX
-            format!("--pg-map-output {}/mapping.txt", bobje.out_dir()),
+            .arg("--pg-map-output")
+            .arg(format!("{}/mapping.txt", bobje.out_dir()))
             // Don't list the rules of dependencies that match nothing
-            "--map-diagnostics info none".to_string(),
-        ];
+            .args(["--map-diagnostics", "info", "none"]);
         // The R8 rules that the dependencies ship for their consumers
-        for rules in external_jar_outputs(bobje) {
-            r8_command.push(format!("--pg-conf {rules}"));
-        }
         let aar_rules = bobje
             .dependencies
             .values()
             .filter_map(|dependency| dependency.aar.as_ref())
             .map(|aar| format!("{}/proguard.txt", aar.dir))
             .filter(|rules| Path::new(rules).exists());
-        for rules in aar_rules {
-            r8_command.push(format!("--pg-conf {rules}"));
+        for rules in external_jar_outputs(bobje).into_iter().chain(aar_rules) {
+            r8_command = r8_command.args(["--pg-conf", &rules]);
         }
-        r8_command.extend([services.clone(), format!("@{classes_list}")]);
+        r8_command = r8_command.args([services.clone(), format!("@{classes_list}")]);
         inputs.extend([linked_apk, proguard_config_path]);
         executor.add_task(
-            TaskAction::Multiple(vec![
-                list_classes,
-                TaskAction::Command(r8_command.join(" ")),
-            ]),
+            TaskAction::Multiple(vec![list_classes, TaskAction::Command(r8_command)]),
             inputs,
             vec![dex_zip_path(bobje), shrunk_apk.clone(), services],
         );
@@ -415,11 +393,18 @@ pub(crate) fn generate_android_dex_tasks(bobje: &Bobje, executor: &mut ExecutorB
         let optimized_apk = optimized_apk_path(bobje);
         executor.add_task(
             TaskAction::Multiple(vec![
-                TaskAction::Command(format!("aapt2 convert -o {binary_apk} {shrunk_apk}")),
-                TaskAction::Command(format!(
-                    "aapt2 optimize --collapse-resource-names --deduplicate-entry-values \
-                    --shorten-resource-paths -o {optimized_apk} {binary_apk}"
-                )),
+                TaskAction::Command(Cmd::new("aapt2").args([
+                    "convert",
+                    "-o",
+                    &binary_apk,
+                    &shrunk_apk,
+                ])),
+                TaskAction::Command(
+                    Cmd::new("aapt2")
+                        .args(["optimize", "--collapse-resource-names"])
+                        .args(["--deduplicate-entry-values", "--shorten-resource-paths"])
+                        .args(["-o", &optimized_apk, &binary_apk]),
+                ),
             ]),
             vec![shrunk_apk],
             vec![optimized_apk],
@@ -427,19 +412,14 @@ pub(crate) fn generate_android_dex_tasks(bobje: &Bobje, executor: &mut ExecutorB
     }
     // Compile classes.dex with d8 task
     else {
-        let d8_command = [
-            "d8".to_string(),
-            "--debug".to_string(),
-            format!("--min-api {}", vars.android_metadata.min_sdk_version),
-            format!("--lib {}", vars.platform_jar),
-            format!("--output {}", dex_zip_path(bobje)),
-            format!("@{classes_list}"),
-        ];
+        let d8_command = Cmd::new("d8")
+            .args(["--debug", "--min-api"])
+            .arg(vars.android_metadata.min_sdk_version.to_string())
+            .args(["--lib", &vars.platform_jar])
+            .args(["--output", &dex_zip_path(bobje)])
+            .arg(format!("@{classes_list}"));
         executor.add_task(
-            TaskAction::Multiple(vec![
-                list_classes,
-                TaskAction::Command(d8_command.join(" ")),
-            ]),
+            TaskAction::Multiple(vec![list_classes, TaskAction::Command(d8_command)]),
             inputs,
             vec![dex_zip_path(bobje), services],
         );
@@ -623,47 +603,47 @@ pub(crate) fn generate_android_final_apk_tasks(bobje: &Bobje, executor: &mut Exe
     // zipalign, with the slower but smaller Zopfli compression for releases
     let unsigned_apk = format!("{}/{}-unsigned.apk", bobje.out_dir(), bobje.name);
     executor.add_task_cmd(
-        format!(
-            "zipalign -f {}-p 4 {apk_with_classes} {unsigned_apk}",
-            if bobje.profile == Profile::Release {
-                "-z "
-            } else {
-                ""
-            }
-        ),
+        Cmd::new("zipalign")
+            .arg("-f")
+            .args((bobje.profile == Profile::Release).then_some("-z"))
+            .args(["-p", "4", &apk_with_classes, &unsigned_apk]),
         vec![apk_with_classes.clone()],
         vec![unsigned_apk.clone()],
     );
 
     // apksigner, Android 7 and later don't need the v1 signature with its META-INF files
     let signed_apk = format!("{}/{}-{}.apk", bobje.out_dir(), bobje.name, bobje.version);
-    let mut apksigner_cmd = format!(
-        "apksigner sign --min-sdk-version {} --v1-signing-enabled {} --v4-signing-enabled false --ks {} ",
-        vars.android_metadata.min_sdk_version,
-        vars.android_metadata.min_sdk_version < 24,
-        if keystore_configured {
-            vars.android_metadata.keystore_file.clone()
-        } else {
-            global_debug_key_store.display().to_string()
-        }
-    );
-    if keystore_configured {
-        if !vars.android_metadata.key_alias.is_empty() {
-            apksigner_cmd.push_str(&format!(
-                "--ks-key-alias {} ",
-                vars.android_metadata.key_alias
-            ));
-        }
-        apksigner_cmd.push_str(&format!(
-            "--ks-pass pass:{} --key-pass pass:{} ",
-            vars.android_metadata.keystore_password, vars.android_metadata.key_password
-        ));
+    let android = &vars.android_metadata;
+    let (keystore, key_alias, keystore_password, key_password) = if keystore_configured {
+        (
+            android.keystore_file.clone(),
+            android.key_alias.as_str(),
+            android.keystore_password.as_str(),
+            android.key_password.as_str(),
+        )
     } else {
-        apksigner_cmd.push_str(
-            "--ks-key-alias androiddebugkey --ks-pass pass:android --key-pass pass:android ",
-        );
+        (
+            global_debug_key_store.display().to_string(),
+            "androiddebugkey",
+            "android",
+            "android",
+        )
+    };
+    let mut apksigner_cmd = Cmd::new("apksigner")
+        .args(["sign", "--min-sdk-version"])
+        .arg(android.min_sdk_version.to_string())
+        .arg("--v1-signing-enabled")
+        .arg((android.min_sdk_version < 24).to_string())
+        .args(["--v4-signing-enabled", "false", "--ks", &keystore]);
+    if !key_alias.is_empty() {
+        apksigner_cmd = apksigner_cmd.args(["--ks-key-alias", key_alias]);
     }
-    apksigner_cmd.push_str(&format!("--in {unsigned_apk} --out {signed_apk}"));
+    apksigner_cmd = apksigner_cmd
+        .args(["--ks-pass", "env:BOB_KEYSTORE_PASSWORD"])
+        .args(["--key-pass", "env:BOB_KEY_PASSWORD"])
+        .secret("BOB_KEYSTORE_PASSWORD", keystore_password)
+        .secret("BOB_KEY_PASSWORD", key_password)
+        .args(["--in", &unsigned_apk, "--out", &signed_apk]);
     executor.add_task_cmd(
         apksigner_cmd,
         vec![unsigned_apk.clone()],

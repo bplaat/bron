@@ -24,6 +24,7 @@ use crate::utils::{cache_dir, format_bytes, index_files};
 mod args;
 mod artifacts;
 mod bobje;
+mod command;
 mod executor;
 mod log;
 mod manifest;
@@ -136,13 +137,13 @@ fn main() {
 
     // Check target directory
     if !Path::new(&args.target_dir).exists() {
-        fs::create_dir(&args.target_dir).expect("Failed to create target directory");
+        fs::create_dir_all(&args.target_dir).expect("Failed to create target directory");
     }
 
     // Build main bobje
     let mut executor = ExecutorBuilder::new();
     let bobje = Bobje::new(&args, ".", &mut executor, true);
-    let mut executor = executor.build(&format!("{}/bob.log", args.target_dir));
+    let executor = executor.build(&format!("{}/bob.log", args.target_dir));
 
     executor.execute(args.verbose, args.thread_count);
 

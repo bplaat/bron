@@ -10,6 +10,7 @@ use std::process::{Command, exit};
 
 use crate::Bobje;
 use crate::args::Profile;
+use crate::command::Cmd;
 use crate::executor::ExecutorBuilder;
 use crate::manifest::BundleMetadata;
 use crate::utils::{index_files, write_bytes_when_different};
@@ -65,12 +66,9 @@ pub(crate) fn generate_bundle_tasks(bobje: &Bobje, executor: &mut ExecutorBuilde
             .to_str()
             .expect("Invalid UTF-8 sequence");
         executor.add_task_cmd(
-            format!(
-                "iconutil -c icns {} -o {}/{}.icns",
-                iconset,
-                bobje.out_dir(),
-                icon_name
-            ),
+            Cmd::new("iconutil")
+                .args(["-c", "icns", iconset, "-o"])
+                .arg(format!("{}/{icon_name}.icns", bobje.out_dir())),
             vec![iconset.clone()],
             vec![format!("{}/{}.icns", bobje.out_dir(), icon_name)],
         );
@@ -110,13 +108,16 @@ pub(crate) fn generate_bundle_tasks(bobje: &Bobje, executor: &mut ExecutorBuilde
         let icon_abs = cwd.join(icon).to_string_lossy().into_owned();
         let out_abs = cwd.join(bobje.out_dir()).to_string_lossy().into_owned();
         executor.add_task_cmd(
-            format!(
-                "actool {icon_abs} --compile {out_abs} --platform macosx \
-                --minimum-deployment-target {} \
-                --target-device mac --app-icon {icon_name} --include-all-app-icons \
-                --output-partial-info-plist {out_abs}/src-gen/partial.plist > /dev/null",
-                bundle_metadata.minimal_os_version
-            ),
+            Cmd::new("actool")
+                .args([&icon_abs, "--compile", &out_abs, "--platform", "macosx"])
+                .args([
+                    "--minimum-deployment-target",
+                    &bundle_metadata.minimal_os_version,
+                ])
+                .args(["--target-device", "mac", "--app-icon", icon_name])
+                .args(["--include-all-app-icons", "--output-partial-info-plist"])
+                .arg(format!("{out_abs}/src-gen/partial.plist"))
+                .quiet(),
             vec![icon.clone()],
             vec![
                 format!("{}/Assets.car", bobje.out_dir()),
@@ -179,13 +180,9 @@ pub(crate) fn generate_bundle_tasks(bobje: &Bobje, executor: &mut ExecutorBuilde
             bobje.target_dir, bobje.profile, bobje.name,
         );
         executor.add_task_cmd(
-            format!(
-                "lipo -create {} {} -output {}/{}",
-                x86_64,
-                aarch64,
-                bobje.out_dir(),
-                bobje.name
-            ),
+            Cmd::new("lipo")
+                .args(["-create", &x86_64, &aarch64, "-output"])
+                .arg(format!("{}/{}", bobje.out_dir(), bobje.name)),
             vec![x86_64, aarch64],
             vec![format!("{}/{}", bobje.out_dir(), bobje.name)],
         );

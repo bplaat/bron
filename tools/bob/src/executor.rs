@@ -6,12 +6,12 @@
 
 #![allow(unused_variables)]
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::io::{self, IsTerminal};
 use std::path::Path;
-use std::process::{Command, exit};
+use std::process::exit;
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, SystemTime};
 use std::{env, fs, thread};
 
@@ -22,13 +22,13 @@ use crate::artifacts::{
     add_to_apk, create_classes_jar, create_zip, download_jar, extract_all, extract_jar,
     list_classes, remove_package_classes, valid_jar,
 };
+use crate::command::Cmd;
 use crate::log::{Log, LogEntry};
 use crate::tasks::android::manifest_merge::merge_manifests;
 
 // MARK: Task
 #[derive(Debug, Clone)]
 pub(crate) struct Task {
-    id: usize,
     action: TaskAction,
     inputs: Vec<String>,
     outputs: Vec<String>,
@@ -63,7 +63,7 @@ pub(crate) enum TaskAction {
     Zip(Vec<(String, String)>, String),
     /// Replaces a directory with the contents of a ZIP archive
     Unzip(String, String),
-    Command(String),
+    Command(Cmd),
     Multiple(Vec<TaskAction>),
 }
 
@@ -290,21 +290,8 @@ impl TaskAction {
                 format!("unzip {source} to {destination}")
             }
             TaskAction::Command(command) => {
-                let status = if cfg!(windows) {
-                    let parts = command.split(' ').collect::<Vec<_>>();
-                    Command::new(parts[0]).args(&parts[1..]).status()
-                } else {
-                    Command::new("sh").arg("-c").arg(command).status()
-                }
-                .unwrap_or_else(|_| {
-                    eprintln!("Failed to execute command: {command}");
-                    exit(1)
-                });
-                if !status.success() {
-                    eprintln!("Command failed: {command}");
-                    exit(1);
-                }
-                command.clone()
+                command.run();
+                command.to_string()
             }
             TaskAction::Multiple(actions) => {
                 let mut lines = Vec::new();
@@ -319,16 +306,12 @@ impl TaskAction {
 
 // MARK: ExecutorBuilder
 pub(crate) struct ExecutorBuilder {
-    tasks_id_counter: usize,
     tasks: Vec<Task>,
 }
 
 impl ExecutorBuilder {
     pub(crate) const fn new() -> Self {
-        Self {
-            tasks_id_counter: 0,
-            tasks: Vec::new(),
-        }
+        Self { tasks: Vec::new() }
     }
 
     pub(crate) fn add_task(
@@ -339,12 +322,10 @@ impl ExecutorBuilder {
     ) {
         if !self.tasks.iter().any(|task| task.outputs == outputs) {
             self.tasks.push(Task {
-                id: self.tasks_id_counter,
                 action,
                 inputs,
                 outputs,
             });
-            self.tasks_id_counter += 1;
         }
     }
 
@@ -352,12 +333,7 @@ impl ExecutorBuilder {
         self.add_task(TaskAction::Phony(outputs.join(" ")), inputs, outputs);
     }
 
-    pub(crate) fn add_task_cmd(
-        &mut self,
-        command: String,
-        inputs: Vec<String>,
-        outputs: Vec<String>,
-    ) {
+    pub(crate) fn add_task_cmd(&mut self, command: Cmd, inputs: Vec<String>, outputs: Vec<String>) {
         self.add_task(TaskAction::Command(command), inputs, outputs);
     }
 
@@ -371,159 +347,104 @@ impl ExecutorBuilder {
     }
 
     pub(crate) fn build(self, log_path: &str) -> Executor {
-        Executor::new(self.tasks, log_path)
+        Executor::new(&self.tasks, log_path)
     }
 }
 
-// MARK: Circular Dependency Detection
-fn detect_circular_dependencies(tasks: &[Task]) {
-    for task in tasks {
-        let mut visited = HashSet::new();
-        let mut rec_stack = HashSet::new();
-        if has_cycle(task, tasks, &mut visited, &mut rec_stack) {
-            // Build the cycle path for error reporting
-            let mut cycle_path = Vec::new();
-            let mut current_stack = HashSet::new();
-            find_cycle_path(task, tasks, &mut current_stack, &mut cycle_path);
+// MARK: Planner
+/// Finds the tasks that need to run, in the order of their dependencies
+struct Planner<'a> {
+    tasks: &'a [Task],
+    /// The index of the task that makes an output
+    producers: HashMap<&'a str, usize>,
+    log: &'a Log,
+    /// The tasks that are being visited, to detect cycles
+    path: Vec<usize>,
+    /// Whether a visited task needs to run
+    visited: HashMap<usize, bool>,
+    planned: Vec<PlannedTask>,
+}
 
-            eprintln!("Circular dependency in tasks detected!\n");
-            eprintln!("Problematic tasks:");
-            for task_id in &cycle_path {
-                for t in tasks {
-                    if t.id == *task_id {
-                        eprintln!(
-                            "  Task {}: inputs={:?}, outputs={:?}",
-                            t.id, t.inputs, t.outputs
-                        );
-                    }
-                }
-            }
-            eprintln!("\nDependency cycle:");
-            for (i, task_id) in cycle_path.iter().enumerate() {
-                for t in tasks {
-                    if t.id == *task_id {
-                        eprint!("  Task {} (outputs: {:?})", t.id, t.outputs);
-                        if i < cycle_path.len() - 1 {
-                            eprintln!(" →");
-                        } else {
-                            eprintln!(" → [CYCLE]");
-                        }
-                    }
-                }
+impl<'a> Planner<'a> {
+    fn plan(tasks: &'a [Task], log: &'a Log) -> Vec<PlannedTask> {
+        let mut planner = Self {
+            tasks,
+            producers: tasks
+                .iter()
+                .enumerate()
+                .flat_map(|(index, task)| {
+                    task.outputs
+                        .iter()
+                        .map(move |output| (output.as_str(), index))
+                })
+                .collect(),
+            log,
+            path: Vec::new(),
+            visited: HashMap::new(),
+            planned: Vec::new(),
+        };
+        planner.visit(tasks.len().checked_sub(1).expect("No tasks to execute"));
+        planner.planned
+    }
+
+    // Returns whether the task needs to run, a task that runs changes all tasks that depend on it
+    fn visit(&mut self, index: usize) -> bool {
+        if let Some(needs_run) = self.visited.get(&index) {
+            return *needs_run;
+        }
+        if let Some(start) = self.path.iter().position(|other| *other == index) {
+            eprintln!("Circular dependency in tasks detected:");
+            for index in &self.path[start..] {
+                eprintln!("  {}", self.tasks[*index].outputs.join(" "));
             }
             exit(1);
         }
+
+        self.path.push(index);
+        let task = &self.tasks[index];
+        let mut dependencies = task
+            .inputs
+            .iter()
+            .filter_map(|input| self.producers.get(input.as_str()).copied())
+            .collect::<Vec<_>>();
+        dependencies.sort_unstable();
+        dependencies.dedup();
+        dependencies.retain(|dependency| self.visit(*dependency));
+        self.path.pop();
+
+        let needs_run = !dependencies.is_empty() || task.needs_run(self.log);
+        if needs_run {
+            self.planned.push(PlannedTask {
+                index,
+                task: task.clone(),
+                dependencies,
+            });
+        }
+        self.visited.insert(index, needs_run);
+        needs_run
     }
 }
 
-fn has_cycle(
-    task: &Task,
-    all_tasks: &[Task],
-    visited: &mut HashSet<usize>,
-    rec_stack: &mut HashSet<usize>,
-) -> bool {
-    visited.insert(task.id);
-    rec_stack.insert(task.id);
-
-    for input in &task.inputs {
-        for other_task in all_tasks {
-            if other_task.outputs.contains(input) {
-                if !visited.contains(&other_task.id) {
-                    if has_cycle(other_task, all_tasks, visited, rec_stack) {
-                        return true;
-                    }
-                } else if rec_stack.contains(&other_task.id) {
-                    return true;
-                }
-            }
-        }
-    }
-
-    rec_stack.remove(&task.id);
-    false
-}
-
-fn find_cycle_path(
-    task: &Task,
-    all_tasks: &[Task],
-    current_stack: &mut HashSet<usize>,
-    cycle_path: &mut Vec<usize>,
-) -> bool {
-    current_stack.insert(task.id);
-    cycle_path.push(task.id);
-
-    for input in &task.inputs {
-        for other_task in all_tasks {
-            if other_task.outputs.contains(input) {
-                if current_stack.contains(&other_task.id) {
-                    // Found the cycle, keep only the cycle part
-                    while let Some(&id) = cycle_path.first() {
-                        if id == other_task.id {
-                            break;
-                        }
-                        cycle_path.remove(0);
-                    }
-                    cycle_path.push(other_task.id);
-                    return true;
-                }
-                if find_cycle_path(other_task, all_tasks, current_stack, cycle_path) {
-                    return true;
-                }
-            }
-        }
-    }
-
-    cycle_path.pop();
-    current_stack.remove(&task.id);
-    false
+#[derive(Clone)]
+struct PlannedTask {
+    index: usize,
+    task: Task,
+    /// The indexes of the tasks that run before this one
+    dependencies: Vec<usize>,
 }
 
 // MARK: Executor
 pub(crate) struct Executor {
     log: Arc<Mutex<Log>>,
-    tasks: Vec<Task>,
+    tasks: Vec<PlannedTask>,
 }
 
 impl Executor {
-    fn new(tasks: Vec<Task>, log_path: &str) -> Self {
-        // Detect circular dependencies before processing
-        detect_circular_dependencies(&tasks);
-
-        fn visit_task(
-            task: &Task,
-            all_tasks: &[Task],
-            new_tasks: &mut Vec<Task>,
-            log: &Log,
-        ) -> bool {
-            // A task that is already planned changes all tasks that depend on it
-            if new_tasks.iter().any(|t| t.id == task.id) {
-                return true;
-            }
-
-            let mut inputs_changed = task.needs_run(log);
-            for input in &task.inputs {
-                for other_task in all_tasks {
-                    if other_task.outputs.contains(input) {
-                        inputs_changed |= visit_task(other_task, all_tasks, new_tasks, log);
-                    }
-                }
-            }
-
-            if inputs_changed {
-                new_tasks.push(task.clone());
-            }
-            inputs_changed
-        }
-
-        // Create new task tree with all needed tasks
+    fn new(tasks: &[Task], log_path: &str) -> Self {
         let log = Log::new(log_path);
-        let mut new_tasks = Vec::new();
-        let last_task = tasks.last().expect("No tasks to execute");
-        visit_task(last_task, &tasks, &mut new_tasks, &log);
-
         Self {
+            tasks: Planner::plan(tasks, &log),
             log: Arc::new(Mutex::new(log)),
-            tasks: new_tasks,
         }
     }
 
@@ -531,100 +452,64 @@ impl Executor {
         self.tasks.len()
     }
 
-    pub(crate) fn execute(&mut self, verbose: bool, thread_count: Option<usize>) {
-        // Start execution if there is a last task
-        if let Some(last_task) = self.tasks.last() {
-            // Print task tree
-            if verbose {
-                println!("{:#?}", self.tasks);
-            }
-
-            let pretty_print = !verbose
-                && io::stdout().is_terminal()
-                && env::var_os("NO_COLOR").is_none()
-                && env::var_os("CI").is_none();
-            if pretty_print {
-                println!();
-            }
-
-            let pool = ThreadPool::new_fixed(
-                thread_count
-                    .unwrap_or_else(|| thread::available_parallelism().map_or(1, |n| n.get())),
-            );
-            self.execute_task(
-                last_task,
-                &pool,
-                Arc::new(Mutex::new(Vec::new())),
-                Arc::new(Mutex::new(Vec::new())),
-                Arc::new(AtomicUsize::new(1)),
-                pretty_print,
-            );
-            pool.join();
+    pub(crate) fn execute(&self, verbose: bool, thread_count: Option<usize>) {
+        if self.tasks.is_empty() {
+            return;
         }
-    }
-
-    fn execute_task(
-        &self,
-        task: &Task,
-        pool: &ThreadPool,
-        scheduled_task_ids: Arc<Mutex<Vec<usize>>>,
-        done_task_ids: Arc<Mutex<Vec<usize>>>,
-        task_counter: Arc<AtomicUsize>,
-        pretty_print: bool,
-    ) {
-        // Check if task is already scheduled
-        {
-            let mut scheduled_task_ids = scheduled_task_ids.lock().expect("Could not lock mutex");
-            if scheduled_task_ids.contains(&task.id) {
-                return;
-            }
-            scheduled_task_ids.push(task.id);
-        }
-
-        // Find and run dependencies
-        let mut dependency_ids = Vec::new();
-        for input in &task.inputs {
-            for other_task in &self.tasks {
-                if other_task.outputs.contains(input) {
-                    dependency_ids.push(other_task.id);
-                    self.execute_task(
-                        other_task,
-                        pool,
-                        scheduled_task_ids.clone(),
-                        done_task_ids.clone(),
-                        task_counter.clone(),
-                        pretty_print,
-                    );
-                }
+        if verbose {
+            for task in &self.tasks {
+                println!("{:#?}", task.task);
             }
         }
 
-        let task = task.clone();
-        let log = self.log.clone();
-        let task_counter: Arc<AtomicUsize> = task_counter.clone();
+        let pretty_print = !verbose
+            && io::stdout().is_terminal()
+            && env::var_os("NO_COLOR").is_none()
+            && env::var_os("CI").is_none();
+        if pretty_print {
+            println!();
+        }
+
+        // The tasks start in the order of their dependencies, so a thread that waits for one never
+        // blocks it
+        let pool = ThreadPool::new_fixed(
+            thread_count.unwrap_or_else(|| thread::available_parallelism().map_or(1, |n| n.get())),
+        );
+        let done = Arc::new((Mutex::new(HashSet::new()), Condvar::new()));
+        let task_counter = Arc::new(AtomicUsize::new(1));
         let total_tasks = self.tasks.len();
-        pool.execute(move || {
-            // Wait for dependencies to finish
-            if !dependency_ids.is_empty() {
-                while {
-                    let done_task_ids = done_task_ids.lock().expect("Could not lock mutex");
-                    !dependency_ids
-                        .iter()
-                        .all(|dep_id| done_task_ids.contains(dep_id))
-                } {
-                    thread::yield_now();
-                }
-            }
+        for planned in self.tasks.iter().cloned() {
+            let log = self.log.clone();
+            let done = done.clone();
+            let task_counter = task_counter.clone();
+            pool.execute(move || {
+                let (done_tasks, changed) = &*done;
+                drop(
+                    changed
+                        .wait_while(
+                            done_tasks.lock().expect("Could not lock mutex"),
+                            |done_tasks| {
+                                !planned
+                                    .dependencies
+                                    .iter()
+                                    .all(|dependency| done_tasks.contains(dependency))
+                            },
+                        )
+                        .expect("Could not lock mutex"),
+                );
 
-            // Execute task
-            task.execute(log, task_counter, total_tasks, pretty_print);
+                planned
+                    .task
+                    .execute(log, task_counter, total_tasks, pretty_print);
 
-            // Mark task as done
-            {
-                let mut done_ids = done_task_ids.lock().expect("Could not lock mutex");
-                done_ids.push(task.id);
-            }
-        });
+                done_tasks
+                    .lock()
+                    .expect("Could not lock mutex")
+                    .insert(planned.index);
+                changed.notify_all();
+            });
+        }
+        pool.join();
     }
 }
 
@@ -689,7 +574,7 @@ mod tests {
         let planned_tasks = |output: &str| {
             let mut executor = ExecutorBuilder::new();
             executor.add_task_cp(path("input"), path(output));
-            let mut executor = executor.build(&path("bob.log"));
+            let executor = executor.build(&path("bob.log"));
             let planned_tasks = executor.total_tasks();
             executor.execute(false, Some(1));
             planned_tasks
@@ -701,6 +586,33 @@ mod tests {
         fs::write(path("input"), b"new").expect("write input");
         assert_eq!((planned_tasks("debug"), planned_tasks("release")), (1, 1));
         assert_eq!(fs::read(path("release")).expect("read output"), b"new");
+    }
+
+    #[test]
+    fn visits_shared_dependencies_once() {
+        // Without remembering visited tasks this takes 2^64 visits
+        let temp = tempfile::tempdir().expect("create test directory");
+        let path = |name: &str| temp.path().join(name).to_string_lossy().into_owned();
+        fs::write(path("0"), b"").expect("write input");
+        let mut executor = ExecutorBuilder::new();
+        for layer in 0..64 {
+            for side in ["a", "b"] {
+                let inputs = if layer == 0 {
+                    vec![path("0")]
+                } else {
+                    vec![path(&format!("a{layer}")), path(&format!("b{layer}"))]
+                };
+                executor.add_task(
+                    TaskAction::Copy(path("0"), path(&format!("{side}{}", layer + 1))),
+                    inputs,
+                    vec![path(&format!("{side}{}", layer + 1))],
+                );
+            }
+        }
+        let executor = executor.build(&path("bob.log"));
+        assert_eq!(executor.total_tasks(), 127);
+        executor.execute(false, Some(2));
+        assert!(Path::new(&path("b64")).exists());
     }
 
     #[test]
@@ -716,7 +628,7 @@ mod tests {
                 inputs.iter().map(|input| path(input)).collect(),
                 vec![path("output")],
             );
-            let mut executor = executor.build(&path("bob.log"));
+            let executor = executor.build(&path("bob.log"));
             let planned_tasks = executor.total_tasks();
             executor.execute(false, Some(1));
             planned_tasks

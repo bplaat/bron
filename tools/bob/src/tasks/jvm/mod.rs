@@ -16,6 +16,7 @@ use sha1::Sha1;
 use self::errorprone::ErrorProne;
 use crate::Bobje;
 use crate::args::Profile;
+use crate::command::{Cmd, split_flags};
 use crate::executor::{ExecutorBuilder, TaskAction};
 use crate::manifest::JarDependency;
 use crate::utils::cache_dir;
@@ -52,22 +53,16 @@ pub(crate) fn generate_javac_kotlinc_tasks(bobje: &Bobje, executor: &mut Executo
     };
     let javac = errorprone
         .as_ref()
-        .map_or_else(|| jdk_bin("javac"), |errorprone| errorprone.javac.clone());
-
-    let mut javac_flags = "-Xlint -Werror".to_string();
-    if bobje.profile == Profile::Debug {
-        javac_flags.push_str(" -g");
-    }
-    if !bobje.manifest.build.javac_flags.is_empty() {
-        javac_flags.push(' ');
-        javac_flags.push_str(&bobje.manifest.build.javac_flags);
-    }
-
-    let mut kotlinc_flags = "-no-reflect -Werror".to_string();
-    if !bobje.manifest.build.kotlinc_flags.is_empty() {
-        kotlinc_flags.push(' ');
-        kotlinc_flags.push_str(&bobje.manifest.build.kotlinc_flags);
-    }
+        .map_or_else(
+            || Cmd::new(jdk_bin("javac")),
+            |errorprone| errorprone.javac.clone(),
+        )
+        .args(["-Xlint", "-Werror"])
+        .args((bobje.profile == Profile::Debug).then_some("-g"))
+        .args(split_flags(&bobje.manifest.build.javac_flags));
+    let kotlinc = Cmd::new("kotlinc")
+        .args(["-no-reflect", "-Werror"])
+        .args(split_flags(&bobje.manifest.build.kotlinc_flags));
 
     let mut classpath = bobje.generated_classpath.clone();
     classpath.extend(external_jar_dirs(bobje));
@@ -118,13 +113,12 @@ pub(crate) fn generate_javac_kotlinc_tasks(bobje: &Bobje, executor: &mut Executo
                     .iter()
                     .map(|errorprone| errorprone.args_path.clone()),
             );
-            actions.push(TaskAction::Command(format!(
-                "{javac} {} -cp {} -d {} {}",
-                javac_flags,
-                classpath,
-                classes_dir,
-                java_files.join(" ")
-            )));
+            actions.push(TaskAction::Command(
+                javac
+                    .clone()
+                    .args(["-cp", &classpath, "-d", &classes_dir])
+                    .args(java_files),
+            ));
         }
 
         // Kotlinc
@@ -135,13 +129,12 @@ pub(crate) fn generate_javac_kotlinc_tasks(bobje: &Bobje, executor: &mut Executo
             .cloned()
             .collect::<Vec<_>>();
         if !kotlin_files.is_empty() {
-            actions.push(TaskAction::Command(format!(
-                "kotlinc {} -cp {} -d {} {}",
-                kotlinc_flags,
-                classpath,
-                classes_dir,
-                kotlin_files.join(" ")
-            )));
+            actions.push(TaskAction::Command(
+                kotlinc
+                    .clone()
+                    .args(["-cp", &classpath, "-d", &classes_dir])
+                    .args(kotlin_files),
+            ));
         }
 
         executor.add_task(TaskAction::Multiple(actions), inputs, vec![module_dir]);
@@ -334,22 +327,19 @@ pub(crate) fn generate_jar_tasks(bobje: &Bobje, executor: &mut ExecutorBuilder) 
             keeps.extend(jar.proguard_keep.clone());
         }
 
+        let mut command = Cmd::new("proguard").quiet();
+        for dir in &classes_dirs {
+            command = command.args(["-injars", &format!("{dir}(!META-INF/**)")]);
+        }
+        command = command
+            .args(["-outjars", &optimized_classes_dir])
+            .arg("-libraryjars")
+            .arg(format!("{java_home}/jmods/java.base.jmod"));
+        for keep in &keeps {
+            command = command.args(["-keep", keep]);
+        }
         executor.add_task_cmd(
-            format!(
-                "proguard {} -outjars {} -libraryjars {}/jmods/java.base.jmod {} > /dev/null",
-                classes_dirs
-                    .iter()
-                    .map(|dir| format!("-injars {dir}\\(!META-INF/**\\)"))
-                    .collect::<Vec<_>>()
-                    .join(" "),
-                optimized_classes_dir,
-                java_home,
-                keeps
-                    .iter()
-                    .map(|keep| format!("-keep '{keep}'"))
-                    .collect::<Vec<_>>()
-                    .join(" ")
-            ),
+            command,
             modules
                 .iter()
                 .map(|module| format!("{}/{}", classes_dir, module.name.replace('.', "/")))
@@ -359,23 +349,16 @@ pub(crate) fn generate_jar_tasks(bobje: &Bobje, executor: &mut ExecutorBuilder) 
     }
 
     // Build JAR file
-    let jar_bin = jdk_bin("jar");
     let jar_file = format!("{}/{}-{}.jar", bobje.out_dir(), bobje.name, bobje.version);
+    let mut command = Cmd::new(jdk_bin("jar")).args(["cfe", &jar_file, &main_class]);
+    if bobje.profile == Profile::Release {
+        classes_dirs = vec![optimized_classes_dir.clone()];
+    }
+    for dir in &classes_dirs {
+        command = command.args(["-C", dir, "."]);
+    }
     executor.add_task_cmd(
-        format!(
-            "{jar_bin} cfe {} {} {}",
-            jar_file,
-            main_class,
-            if bobje.profile == Profile::Release {
-                format!("-C {optimized_classes_dir} .")
-            } else {
-                classes_dirs
-                    .iter()
-                    .map(|dir| format!("-C {dir} ."))
-                    .collect::<Vec<_>>()
-                    .join(" ")
-            }
-        ),
+        command,
         if bobje.profile == Profile::Release {
             vec![optimized_classes_dir]
         } else {
