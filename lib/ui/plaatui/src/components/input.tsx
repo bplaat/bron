@@ -14,6 +14,10 @@ export function FormInput({ class: extraClass, ...props }: JSX.IntrinsicElements
     return <input {...props} class={cx('input', extraClass)} />;
 }
 
+export function FormTextarea({ class: extraClass, ...props }: JSX.IntrinsicElements['textarea']) {
+    return <textarea {...props} class={cx('input', 'is-textarea', extraClass)} />;
+}
+
 export function FormSelect({ class: extraClass, children, ...props }: JSX.IntrinsicElements['select']) {
     return (
         <span class="select-control">

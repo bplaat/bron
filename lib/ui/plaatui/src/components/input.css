@@ -36,6 +36,11 @@
     color: var(--color-text-subtle);
     pointer-events: none;
 }
+.input.is-textarea {
+    min-height: 7rem;
+    resize: vertical;
+    font-family: var(--font-monospace);
+}
 .input::placeholder {
     color: var(--color-text-subtle);
 }

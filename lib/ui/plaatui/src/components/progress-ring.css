@@ -1,0 +1,28 @@
+/*
+ * Copyright (c) 2026 Bastiaan van der Plaat
+ *
+ * SPDX-License-Identifier: MIT
+ */
+
+/* Progress ring */
+.progress-ring {
+    width: 1.5rem;
+    height: 1.5rem;
+    flex-shrink: 0;
+    transform: rotate(-90deg);
+}
+.progress-ring circle {
+    fill: none;
+    stroke-width: 3;
+}
+.progress-ring-track {
+    stroke: var(--color-surface-2);
+}
+.progress-ring-value {
+    stroke: var(--color-highlight);
+    stroke-linecap: round;
+    transition: stroke-dashoffset 1s linear;
+}
+.progress-ring.is-warning .progress-ring-value {
+    stroke: var(--color-danger);
+}

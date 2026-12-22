@@ -12,7 +12,7 @@ test.describe('PlaatUI showcase', () => {
 
         await expect(page).toHaveTitle('PlaatUI Showcase');
         await expect(page.getByRole('heading', { name: 'PlaatUI component showcase' })).toBeVisible();
-        await expect(page.locator('.showcase-section')).toHaveCount(15);
+        await expect(page.locator('.showcase-section')).toHaveCount(18);
         await expect(page.locator('.sidebar-version')).toHaveText('v0.1.0');
         await expect(page.getByRole('heading', { name: 'Buttons' })).toBeVisible();
         await expect(page.getByRole('heading', { name: 'Icons' })).toBeVisible();
@@ -21,6 +21,23 @@ test.describe('PlaatUI showcase', () => {
         await expect(page.locator('#forms .icon-text')).toBeVisible();
         await expect(page.locator('#cards .card-title')).toHaveText('Card title');
         await expect(page.locator('#cards .card-desc')).toBeVisible();
+        await expect(page.locator('#progress .progress-ring')).toHaveCount(4);
+    });
+
+    test('toggles chips and shows toasts', async ({ page }) => {
+        await page.goto('./');
+
+        const work = page.locator('#chips').getByRole('button', { name: 'Work' });
+        await work.click();
+        await expect(work).toHaveAttribute('aria-pressed', 'true');
+        await expect(page.locator('#chips').getByRole('button', { name: 'All' })).toHaveAttribute(
+            'aria-pressed',
+            'false',
+        );
+
+        await page.getByRole('button', { name: 'Show toast' }).click();
+        await expect(page.locator('.toast')).toHaveText('Copied to clipboard');
+        await expect(page.locator('.toast')).toHaveCount(0, { timeout: 5000 });
     });
 
     test('filters and clears the component catalog', async ({ page }) => {
@@ -36,7 +53,7 @@ test.describe('PlaatUI showcase', () => {
 
         await page.locator('.navbar > .navbar-container > .navbar-search .search-clear').click();
         await expect(search).toHaveValue('');
-        await expect(page.locator('.showcase-section')).toHaveCount(15);
+        await expect(page.locator('.showcase-section')).toHaveCount(18);
     });
 
     test('persists the selected theme', async ({ page }) => {

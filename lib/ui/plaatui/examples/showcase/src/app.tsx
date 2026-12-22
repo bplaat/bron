@@ -12,6 +12,8 @@ import {
     Card,
     CardDescription,
     CardTitle,
+    Chip,
+    ChipGroup,
     CogIcon,
     ConfirmDialog,
     ContentSaveIcon,
@@ -33,6 +35,7 @@ import {
     FormMessage,
     FormRow,
     FormSelect,
+    FormTextarea,
     IconButton,
     IconText,
     LoadingText,
@@ -49,14 +52,17 @@ import {
     PageTitle,
     PencilIcon,
     PlusIcon,
+    ProgressRing,
     SearchInput,
     SecondaryButton,
     SectionLabel,
+    showToast,
     SidebarLayout,
     SidebarLink,
     SmallIconButton,
     Table,
     TextButton,
+    Toaster,
     useClickOutside,
 } from 'plaatui';
 import { type ComponentChildren } from 'preact';
@@ -156,6 +162,7 @@ export function App() {
     const [navSearch, setNavSearch] = useState('');
     const [navMenuOpen, setNavMenuOpen] = useState(false);
     const [sidebarActive, setSidebarActive] = useState('home');
+    const [chip, setChip] = useState('all');
 
     const menuRef = useClickOutside<HTMLDivElement>(menuOpen, () => setMenuOpen(false));
     const navMenuRef = useClickOutside<HTMLDivElement>(navMenuOpen, () => setNavMenuOpen(false));
@@ -248,6 +255,49 @@ export function App() {
             ),
         },
         {
+            id: 'chips',
+            label: 'Chips',
+            icon: 'folder-outline',
+            description: 'A group of toggle buttons, e.g. to filter a list.',
+            render: () => (
+                <ChipGroup>
+                    {['all', 'work', 'personal'].map((name) => (
+                        <Chip key={name} active={chip === name} onClick={() => setChip(name)}>
+                            {name[0].toUpperCase() + name.slice(1)}
+                        </Chip>
+                    ))}
+                </ChipGroup>
+            ),
+        },
+        {
+            id: 'progress',
+            label: 'Progress',
+            icon: 'progress-clock',
+            description: 'A progress ring, e.g. for a countdown, with a warning state.',
+            render: () => (
+                <div class="showcase-row">
+                    <ProgressRing value={1} />
+                    <ProgressRing value={0.66} />
+                    <ProgressRing value={0.33} />
+                    <ProgressRing value={0.1} warning />
+                </div>
+            ),
+        },
+        {
+            id: 'toasts',
+            label: 'Toasts',
+            icon: 'check-circle',
+            description: 'Short messages at the bottom of the window, a Toaster is rendered once.',
+            render: () => (
+                <div class="showcase-row">
+                    <Button onClick={() => showToast('Copied to clipboard')}>Show toast</Button>
+                    <DangerButton onClick={() => showToast('Something went wrong', { error: true })}>
+                        Show error toast
+                    </DangerButton>
+                </div>
+            ),
+        },
+        {
             id: 'inputs',
             label: 'Inputs',
             icon: 'form-textbox',
@@ -271,6 +321,7 @@ export function App() {
                         <option value="account">Account</option>
                         <option value="cog">Settings</option>
                     </FormSelect>
+                    <FormTextarea placeholder="Multiple lines of text…" />
                     <FormCheckbox label="Enable notifications" />
                 </div>
             ),
@@ -646,6 +697,7 @@ export function App() {
                     onClose={() => setConfirmOpen(false)}
                 />
             )}
+            <Toaster />
         </SidebarLayout>
     );
 }

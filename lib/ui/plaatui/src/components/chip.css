@@ -1,0 +1,36 @@
+/*
+ * Copyright (c) 2026 Bastiaan van der Plaat
+ *
+ * SPDX-License-Identifier: MIT
+ */
+
+/* Chip */
+.chip-group {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+}
+.chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.375rem;
+    padding: 0.25rem 0.875rem;
+    border: 1px solid var(--color-border);
+    border-radius: 9999px;
+    background-color: var(--color-surface);
+    color: var(--color-text-muted);
+    font-size: 0.875rem;
+    line-height: 1.25rem;
+    transition:
+        background-color 0.15s,
+        border-color 0.15s;
+}
+.chip:hover {
+    background-color: var(--color-hover);
+}
+.chip.is-active {
+    border-color: transparent;
+    background-color: var(--color-badge-background);
+    color: var(--color-accent-text);
+    font-weight: 500;
+}
