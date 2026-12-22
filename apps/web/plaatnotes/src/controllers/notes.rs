@@ -13,6 +13,7 @@ use uuid::Uuid;
 use validate::Validate;
 
 use crate::api;
+use crate::consts::{NOTE_BODY_MAX_LENGTH, NOTE_TITLE_MAX_LENGTH};
 use crate::context::{Context, DatabaseHelpers};
 use crate::controllers::{not_found, parse_body, parse_index_query, require_auth};
 use crate::models::note::{
@@ -28,9 +29,9 @@ pub(crate) fn notes_index(req: &Request, ctx: &Context) -> Result<Response> {
 #[derive(Validate, FromStruct)]
 #[from_struct(api::NoteCreateBody, only_from)]
 pub(crate) struct NoteCreateBody {
-    #[validate(length(min = 1))]
+    #[validate(length(min = 1, max = NOTE_TITLE_MAX_LENGTH))]
     pub(crate) title: Option<String>,
-    #[validate(length(min = 1))]
+    #[validate(length(min = 1, max = NOTE_BODY_MAX_LENGTH))]
     pub(crate) body: String,
     pub(crate) is_pinned: Option<bool>,
 }
@@ -39,9 +40,9 @@ pub(crate) struct NoteCreateBody {
 #[from_struct(api::NoteAdminCreateBody, only_from)]
 struct NoteAdminCreateBody {
     pub(crate) user_id: Uuid,
-    #[validate(length(min = 1))]
+    #[validate(length(min = 1, max = NOTE_TITLE_MAX_LENGTH))]
     pub(crate) title: Option<String>,
-    #[validate(length(min = 1))]
+    #[validate(length(min = 1, max = NOTE_BODY_MAX_LENGTH))]
     pub(crate) body: String,
     pub(crate) is_pinned: Option<bool>,
 }
@@ -98,9 +99,9 @@ pub(crate) fn notes_show(req: &Request, ctx: &Context) -> Result<Response> {
 #[from_struct(api::NoteUpdateBody, only_from)]
 struct NoteUpdateBody {
     user_id: Option<Uuid>,
-    #[validate(length(min = 1))]
+    #[validate(length(min = 1, max = NOTE_TITLE_MAX_LENGTH))]
     title: Option<String>,
-    #[validate(length(min = 1))]
+    #[validate(length(min = 1, max = NOTE_BODY_MAX_LENGTH))]
     body: String,
     is_pinned: bool,
     is_archived: bool,
@@ -885,6 +886,25 @@ mod test {
                 .header("Authorization", format!("Bearer {token}"))
                 .header("Content-Type", "application/json")
                 .body(r#"{"title":"Test","body":"","isPinned":false,"isArchived":false,"isTrashed":false}"#),
+        );
+        assert_eq!(res.status, Status::BadRequest);
+    }
+
+    #[test]
+    fn test_notes_update_body_too_long() {
+        let ctx = Context::with_test_database().expect("Can't create test database");
+        let router = router(ctx.clone());
+        let (user, token) = create_test_user_with_session(&ctx);
+        let note = insert_test_note(&ctx, user.id, Some("Title"), "content");
+
+        let res = router.handle(
+            &Request::put(format!("http://localhost/api/notes/{}", note.id))
+                .header("Authorization", format!("Bearer {token}"))
+                .header("Content-Type", "application/json")
+                .body(format!(
+                    r#"{{"body":"{}","isPinned":false,"isArchived":false,"isTrashed":false}}"#,
+                    "a".repeat(NOTE_BODY_MAX_LENGTH + 1)
+                )),
         );
         assert_eq!(res.status, Status::BadRequest);
     }

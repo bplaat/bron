@@ -1310,9 +1310,11 @@ components:
         title:
           type: string
           minLength: 1
+          maxLength: 1024
         body:
           type: string
           minLength: 1
+          maxLength: 131072
         isPinned:
           type: boolean
       required:
@@ -1328,9 +1330,11 @@ components:
         title:
           type: string
           minLength: 1
+          maxLength: 1024
         body:
           type: string
           minLength: 1
+          maxLength: 131072
         isPinned:
           type: boolean
       required:
@@ -1347,9 +1351,11 @@ components:
         title:
           type: string
           minLength: 1
+          maxLength: 1024
         body:
           type: string
           minLength: 1
+          maxLength: 131072
         isPinned:
           type: boolean
         isArchived:

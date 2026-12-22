@@ -11,6 +11,7 @@ use anyhow::Result;
 use jiff::Timestamp;
 use serde::Deserialize;
 
+use crate::consts::{NOTE_BODY_MAX_LENGTH, NOTE_TITLE_MAX_LENGTH};
 use crate::context::{Context, DatabaseHelpers};
 use crate::models::Note;
 
@@ -34,7 +35,10 @@ fn note_from_json(json_bytes: &[u8], user_id: uuid::Uuid) -> Option<Note> {
     let keep_note: KeepNote = serde_json::from_slice(json_bytes).ok()?;
     let title = keep_note.title.as_deref().unwrap_or("").trim().to_string();
     let body = keep_note.text_content.trim().to_string();
-    if title.is_empty() && body.is_empty() {
+    if (title.is_empty() && body.is_empty())
+        || title.len() > NOTE_TITLE_MAX_LENGTH
+        || body.len() > NOTE_BODY_MAX_LENGTH
+    {
         return None;
     }
     Some(Note {

@@ -110,6 +110,25 @@ mod test {
     }
 
     #[test]
+    fn test_imports_google_keep_skips_too_long_note() {
+        let ctx = Context::with_test_database().expect("Can't create test database");
+        let router = router(ctx.clone());
+        let (_, token) = create_test_user_with_session(&ctx);
+
+        let mut zip = std::io::Cursor::new(TWO_NOTES_ZIP.to_vec());
+        let note = format!(
+            r#"{{"title":"Long","textContent":"{}","createdTimestampUsec":0,"userEditedTimestampUsec":0}}"#,
+            "a".repeat(crate::consts::NOTE_BODY_MAX_LENGTH + 1)
+        );
+        zip::append_file(&mut zip, "Takeout/Keep/long.json", note.as_bytes()).unwrap();
+
+        let res = post_import(&router, &token, zip.get_ref());
+        assert_eq!(res.status, Status::Ok);
+        let resp = serde_json::from_slice::<api::ImportGoogleKeepResponse>(&res.body).unwrap();
+        assert_eq!(resp.count, 2);
+    }
+
+    #[test]
     fn test_imports_google_keep_empty_body() {
         let ctx = Context::with_test_database().expect("Can't create test database");
         let router = router(ctx.clone());
