@@ -124,7 +124,7 @@ fn main() {
     _ = dotenvy::dotenv();
 
     args.manifest_dir = ".".to_string();
-    let (manifest, source_files, krate) = read_manifest(&args, ".", true);
+    let (manifest, source_files, krate) = read_manifest(&args, ".", true, false);
     if args.target_dir.is_empty() {
         args.target_dir = krate
             .as_ref()

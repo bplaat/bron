@@ -141,7 +141,8 @@ impl Bobje {
         library_type: Option<LibraryType>,
         android_min_sdk: Option<u16>,
     ) -> Self {
-        let (manifest, source_files, krate) = read_manifest(args, manifest_dir, is_main);
+        let (manifest, source_files, krate) =
+            read_manifest(args, manifest_dir, is_main, android_min_sdk.is_some());
 
         // All packages of an app are built for the Android version of the app
         let android_min_sdk = android_min_sdk
@@ -461,20 +462,20 @@ impl Bobje {
     pub(crate) fn source_name<'a>(&self, source_file: &'a str) -> &'a str {
         source_file
             .strip_prefix(&format!("{}/src/", self.manifest_dir))
-            .or_else(|| {
-                source_file.strip_prefix(&format!("{}/src-gen/", self.out_dir_with_target()))
-            })
+            // The libraries of all Android ABIs share the generated sources of the package
+            .or_else(|| Some(source_file.split_once("/src-gen/")?.1))
             .expect("source file is in a source directory")
     }
 }
 
 // MARK: Manifest
 /// Reads the bob.toml or Cargo.toml of a package with its platform build config and automatic
-/// dependencies
+/// dependencies, a library in an Android app is also built for Android
 pub(crate) fn read_manifest(
     args: &Args,
     manifest_dir: &str,
     is_main: bool,
+    is_android: bool,
 ) -> (Manifest, Vec<String>, Option<Crate>) {
     let manifest_path = format!("{manifest_dir}/bob.toml");
     let krate = Crate::read(manifest_dir);
@@ -521,7 +522,7 @@ pub(crate) fn read_manifest(
 
     manifest.build.merge_os(match &args.target {
         Some(target) => target.os(),
-        None if is_android_dir(manifest_dir) => Os::Android,
+        None if is_android || is_android_dir(manifest_dir) => Os::Android,
         None => Os::HOST,
     });
 
@@ -578,7 +579,7 @@ fn detect_native(source_files: &[String]) -> bool {
 }
 
 fn is_native_package(args: &Args, manifest_dir: &str) -> bool {
-    let (_, source_files, krate) = read_manifest(args, manifest_dir, false);
+    let (_, source_files, krate) = read_manifest(args, manifest_dir, false, false);
     krate.is_some() || detect_native(&source_files)
 }
 
@@ -604,7 +605,7 @@ fn collect_maven_roots(
         return;
     }
     path.push(dir);
-    let (manifest, _, _) = read_manifest(args, manifest_dir, false);
+    let (manifest, _, _) = read_manifest(args, manifest_dir, false, false);
     for dependency in manifest.dependencies.values() {
         match dependency {
             Dependency::Maven { maven } => {

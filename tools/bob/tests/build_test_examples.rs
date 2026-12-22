@@ -56,7 +56,7 @@ fn test_example(dir: &str) {
             );
         }
     }
-    if name.contains("-with-tests") || name == "rust-c-cpp-interop" {
+    if name.contains("-with-tests") || matches!(name, "rust-c-cpp-interop" | "java-native-lib") {
         assert_bob(dir, &["retest"]);
     }
 }

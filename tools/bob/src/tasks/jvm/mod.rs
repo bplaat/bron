@@ -215,6 +215,7 @@ pub(crate) fn generate_jni_tasks(bobje: &mut Bobje, executor: &mut ExecutorBuild
     for (abi, target) in targets {
         let r#type = LibraryType::Dynamic;
         let mut library = bobje.clone();
+        library.is_main = false;
         library.target = target;
         library.r#type = PackageType::Library { r#type };
         for dir in &include_dirs {
