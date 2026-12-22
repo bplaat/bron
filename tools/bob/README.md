@@ -12,7 +12,7 @@ I use a lot of languages and I want to run my stuff everywhere, but I hate the c
 - Mix these languages, for example a Java app that uses a Rust library
 - Package your program as an app for macOS, iOS, Android, Windows and the web
 - Build Android apps and libraries without Gradle, with small release APKs
-- Download Maven dependencies with everything they need
+- Download Maven dependencies with everything they need, and projects from Git repositories
 - Run unit tests with CUnit, JUnit and `cargo test`
 - Only build what is changed, on all your CPU cores
 
@@ -56,14 +56,14 @@ All files in `src` are built automatically, so you never have to list them.
 
 ### Commands
 
-| Command                    | What it does                             |
-| -------------------------- | ---------------------------------------- |
-| `bob build`                | Build the project                        |
-| `bob run`                  | Build and run the project                |
-| `bob test`                 | Build and run the unit tests             |
-| `bob clean`                | Remove everything that is built          |
-| `bob rebuild/rerun/retest` | The same, but clean first                |
-| `bob clean-cache`          | Remove the downloaded Maven dependencies |
+| Command                    | What it does                       |
+| -------------------------- | ---------------------------------- |
+| `bob build`                | Build the project                  |
+| `bob run`                  | Build and run the project          |
+| `bob test`                 | Build and run the unit tests       |
+| `bob clean`                | Remove everything that is built    |
+| `bob rebuild/rerun/retest` | The same, but clean first          |
+| `bob clean-cache`          | Remove the downloaded dependencies |
 
 Builds are debug builds by default, add `-r` for a release build. Use `-C <dir>` for a project in another folder, and see `bob help` for all the options.
 
@@ -116,6 +116,7 @@ When you make a typo in a key you get an error, instead of a setting that silent
 ```toml
 [dependencies]
 engine = { path = "../engine" } # another project, in any language
+mul = { git = "https://github.com/bob/mul", tag = "v1.0" } # a project in a Git repository
 sqlite3 = { pkg-config = "sqlite3" } # a library that pkg-config knows
 user32 = { library = "user32" } # a library of the system
 cocoa = { framework = "Cocoa" } # a macOS or iOS framework
@@ -124,6 +125,8 @@ mylib = { jar = { version = "1.0.0", path = "libs/mylib.jar" } } # or a url
 ```
 
 A project that is used by others is a library, you create one with an empty `[lib]` table. C libraries are static by default, add `type = "dylib"` for a dynamic one.
+
+A Git dependency needs a `tag` or a `rev` with a commit, so you always get the same code and I don't need a lock file. Add a `path` when the project is in a folder of the repository. bob downloads it once, `bob clean-cache` removes it again. The project needs a `bob.toml` or `Cargo.toml`, just like your own.
 
 ### Build settings
 

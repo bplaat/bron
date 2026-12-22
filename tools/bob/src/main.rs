@@ -26,6 +26,7 @@ mod bobje;
 mod bundle;
 mod command;
 mod executor;
+mod git;
 mod log;
 mod manifest;
 mod target;

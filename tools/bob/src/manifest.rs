@@ -8,6 +8,7 @@ use std::collections::BTreeMap;
 
 use serde::Deserialize;
 
+use crate::git::GitDependency;
 use crate::target::Os;
 
 #[derive(Default, Clone, Deserialize)]
@@ -363,6 +364,7 @@ pub(crate) enum Dependency {
     Path {
         path: String,
     },
+    Git(GitDependency),
     Library {
         library: String,
     },
@@ -411,9 +413,20 @@ mod tests {
             "[bundle.macos]\nicns_file = \"a\"\n",
             "[package.metadata.bundle]\n",
             "[dependencies]\na = { maven = \"a:b:1\", pth = \"../a\" }\n",
+            "[dependencies]\na = { git = \"https://a.b/c\", brnch = \"main\" }\n",
         ] {
             assert!(parse(typo).is_err(), "{typo}");
         }
+    }
+
+    #[test]
+    fn a_git_dependency_can_have_a_path() {
+        let source = "[dependencies]\n\
+                      a = { git = \"https://a.b/c\", tag = \"v1\", path = \"d\" }\n\
+                      b = { path = \"../b\" }\n";
+        let dependencies = parse(source).unwrap().dependencies;
+        assert!(matches!(&dependencies["a"], Dependency::Git(git) if git.tag.is_some()));
+        assert!(matches!(&dependencies["b"], Dependency::Path { .. }));
     }
 
     #[test]

@@ -458,6 +458,18 @@ pub(crate) fn read_manifest(
             exit(1);
         }),
     };
+    // The checkout of a repository is a project like any other
+    for dependency in manifest.dependencies.values_mut() {
+        if let Dependency::Git(git) = dependency {
+            let path = git.checkout().unwrap_or_else(|error| {
+                eprintln!("{error}");
+                exit(1);
+            });
+            *dependency = Dependency::Path {
+                path: path.display().to_string(),
+            };
+        }
+    }
     // JavaScript calls the functions of a web app, so a library is one too
     if is_main && args.platform == Some(Platform::Web) {
         manifest.library = None;
