@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2024-2025 Bastiaan van der Plaat
+ * Copyright (c) 2024-2026 Bastiaan van der Plaat
  *
  * SPDX-License-Identifier: MIT
  */
@@ -83,7 +83,12 @@ fn schema_generate_code(
                 if prop_type == name {
                     prop_type = format!("Box<{prop_type}>");
                 }
-                let prop_name = prop_name.replace("type", "r#type");
+                // Only the keyword itself needs a raw identifier, not names like `otp_type`
+                let prop_name = if prop_name == "type" {
+                    "r#type".to_string()
+                } else {
+                    prop_name.clone()
+                };
                 let field_name = prop_name.to_snake_case();
                 if is_optional {
                     if prop_name != field_name {
