@@ -11,7 +11,7 @@
             android:importantForAccessibility="no"
             android:scaleType="fitCenter"
             android:visibility="gone"
-            style="@style/AccountItemIcon" />
+            style="@style/AccountItemImage" />
     </FrameLayout>
 
     <LinearLayout style="@style/AccountItemInfo">

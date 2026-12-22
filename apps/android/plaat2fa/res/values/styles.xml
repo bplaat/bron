@@ -108,6 +108,10 @@
         <item name="android:textSize">36sp</item>
     </style>
 
+    <style name="AccountFormImage" parent="AccountFormIcon">
+        <item name="android:background">@null</item>
+    </style>
+
     <!-- The number fields share a row, the negative margin keeps their edges in line with the fields above -->
     <style name="AccountFormNumbers">
         <item name="android:layout_width">match_parent</item>
@@ -215,6 +219,11 @@
         <item name="android:textColor">#fff</item>
         <item name="android:fontFamily">sans-serif-medium</item>
         <item name="android:textSize">18sp</item>
+    </style>
+
+    <!-- An icon image shows as it is, only the letter gets a colored background -->
+    <style name="AccountItemImage" parent="AccountItemIcon">
+        <item name="android:background">@null</item>
     </style>
 
     <style name="AccountItemInfo">

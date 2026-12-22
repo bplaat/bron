@@ -36,7 +36,7 @@
                     android:importantForAccessibility="no"
                     android:scaleType="fitCenter"
                     android:visibility="gone"
-                    style="@style/AccountFormIcon" />
+                    style="@style/AccountFormImage" />
             </FrameLayout>
 
             <nl.plaatsoft.android.material.TextInputLayout
