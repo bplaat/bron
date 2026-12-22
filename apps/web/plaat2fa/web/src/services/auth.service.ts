@@ -82,7 +82,7 @@ export function loginWithOidc() {
 }
 
 // The Android app opens this link to collect a login that it started in the browser
-const APP_LOGIN_URL = 'nl.plaatsoft.plaat2fa://oidc';
+const APP_LOGIN_URL = 'nl.bplaat.plaat2fa://oidc';
 
 export type OidcLoginResult = { type: 'success' } | { type: 'app'; url: string } | { type: 'error' | 'rejected' };
 

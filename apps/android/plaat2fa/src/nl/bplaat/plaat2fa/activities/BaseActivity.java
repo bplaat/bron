@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: MIT
  */
 
-package nl.plaatsoft.plaat2fa.activities;
+package nl.bplaat.plaat2fa.activities;
 
 import java.util.Locale;
 
@@ -27,8 +27,8 @@ import androidx.activity.EdgeToEdge;
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
 
-import nl.plaatsoft.plaat2fa.R;
-import nl.plaatsoft.plaat2fa.Settings;
+import nl.bplaat.plaat2fa.R;
+import nl.bplaat.plaat2fa.Settings;
 
 import org.jspecify.annotations.Nullable;
 

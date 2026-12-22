@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: MIT
  */
 
-package nl.plaatsoft.plaat2fa.activities;
+package nl.bplaat.plaat2fa.activities;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -28,11 +28,11 @@ import androidx.activity.result.contract.ActivityResultContracts;
 import nl.plaatsoft.android.fetch.FetchDataTask;
 import nl.plaatsoft.android.material.EdgeToEdgeUtils;
 import nl.plaatsoft.android.material.Snackbar;
-import nl.plaatsoft.plaat2fa.Importer;
-import nl.plaatsoft.plaat2fa.Native;
-import nl.plaatsoft.plaat2fa.R;
-import nl.plaatsoft.plaat2fa.Sync;
-import nl.plaatsoft.plaat2fa.Vault;
+import nl.bplaat.plaat2fa.Importer;
+import nl.bplaat.plaat2fa.Native;
+import nl.bplaat.plaat2fa.R;
+import nl.bplaat.plaat2fa.Sync;
+import nl.bplaat.plaat2fa.Vault;
 
 import org.json.JSONArray;
 import org.json.JSONException;

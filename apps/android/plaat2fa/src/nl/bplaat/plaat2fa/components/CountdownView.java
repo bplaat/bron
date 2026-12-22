@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: MIT
  */
 
-package nl.plaatsoft.plaat2fa.components;
+package nl.bplaat.plaat2fa.components;
 
 import android.content.Context;
 import android.graphics.Canvas;
@@ -13,7 +13,7 @@ import android.graphics.RectF;
 import android.util.AttributeSet;
 import android.view.View;
 
-import nl.plaatsoft.plaat2fa.R;
+import nl.bplaat.plaat2fa.R;
 
 import org.jspecify.annotations.Nullable;
 

@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: MIT
  */
 
-package nl.plaatsoft.plaat2fa.activities;
+package nl.bplaat.plaat2fa.activities;
 
 import java.io.IOException;
 import java.util.List;
@@ -23,12 +23,12 @@ import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
 
 import nl.plaatsoft.android.material.EdgeToEdgeUtils;
-import nl.plaatsoft.plaat2fa.Native;
-import nl.plaatsoft.plaat2fa.R;
-import nl.plaatsoft.plaat2fa.Sync;
-import nl.plaatsoft.plaat2fa.Vault;
-import nl.plaatsoft.plaat2fa.components.AccountIcon;
-import nl.plaatsoft.plaat2fa.models.Account;
+import nl.bplaat.plaat2fa.Native;
+import nl.bplaat.plaat2fa.R;
+import nl.bplaat.plaat2fa.Sync;
+import nl.bplaat.plaat2fa.Vault;
+import nl.bplaat.plaat2fa.components.AccountIcon;
+import nl.bplaat.plaat2fa.models.Account;
 
 import org.jspecify.annotations.Nullable;
 

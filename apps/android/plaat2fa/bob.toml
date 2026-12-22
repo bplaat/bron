@@ -1,6 +1,6 @@
 [package]
 name = "plaat2fa"
-id = "nl.plaatsoft.plaat2fa"
+id = "nl.bplaat.plaat2fa"
 version = "0.1.0"
 
 [dependencies]

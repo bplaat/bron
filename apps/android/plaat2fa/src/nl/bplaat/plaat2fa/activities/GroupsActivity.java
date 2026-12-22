@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: MIT
  */
 
-package nl.plaatsoft.plaat2fa.activities;
+package nl.bplaat.plaat2fa.activities;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -22,10 +22,10 @@ import android.widget.TextView;
 import androidx.recyclerview.widget.RecyclerView;
 
 import nl.plaatsoft.android.material.EdgeToEdgeUtils;
-import nl.plaatsoft.plaat2fa.R;
-import nl.plaatsoft.plaat2fa.Sync;
-import nl.plaatsoft.plaat2fa.Vault;
-import nl.plaatsoft.plaat2fa.models.Group;
+import nl.bplaat.plaat2fa.R;
+import nl.bplaat.plaat2fa.Sync;
+import nl.bplaat.plaat2fa.Vault;
+import nl.bplaat.plaat2fa.models.Group;
 
 import org.jspecify.annotations.Nullable;
 

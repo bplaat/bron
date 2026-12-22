@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: MIT
  */
 
-package nl.plaatsoft.plaat2fa.components;
+package nl.bplaat.plaat2fa.components;
 
 import java.util.HashMap;
 import java.util.List;
@@ -22,9 +22,9 @@ import androidx.recyclerview.widget.DiffUtil;
 import androidx.recyclerview.widget.ListAdapter;
 import androidx.recyclerview.widget.RecyclerView;
 
-import nl.plaatsoft.plaat2fa.Native;
-import nl.plaatsoft.plaat2fa.R;
-import nl.plaatsoft.plaat2fa.models.Account;
+import nl.bplaat.plaat2fa.Native;
+import nl.bplaat.plaat2fa.R;
+import nl.bplaat.plaat2fa.models.Account;
 
 import org.jspecify.annotations.Nullable;
 

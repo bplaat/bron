@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: MIT
  */
 
-package nl.plaatsoft.plaat2fa.activities;
+package nl.bplaat.plaat2fa.activities;
 
 import android.app.AlertDialog;
 import android.content.ClipData;
@@ -40,13 +40,13 @@ import androidx.swiperefreshlayout.widget.SwipeRefreshLayout;
 import nl.plaatsoft.android.alerts.UpdateAlert;
 import nl.plaatsoft.android.material.EdgeToEdgeUtils;
 import nl.plaatsoft.android.material.Snackbar;
-import nl.plaatsoft.plaat2fa.Importer;
-import nl.plaatsoft.plaat2fa.Native;
-import nl.plaatsoft.plaat2fa.R;
-import nl.plaatsoft.plaat2fa.Sync;
-import nl.plaatsoft.plaat2fa.Vault;
-import nl.plaatsoft.plaat2fa.components.AccountsAdapter;
-import nl.plaatsoft.plaat2fa.models.Account;
+import nl.bplaat.plaat2fa.Importer;
+import nl.bplaat.plaat2fa.Native;
+import nl.bplaat.plaat2fa.R;
+import nl.bplaat.plaat2fa.Sync;
+import nl.bplaat.plaat2fa.Vault;
+import nl.bplaat.plaat2fa.components.AccountsAdapter;
+import nl.bplaat.plaat2fa.models.Account;
 
 import org.jspecify.annotations.Nullable;
 

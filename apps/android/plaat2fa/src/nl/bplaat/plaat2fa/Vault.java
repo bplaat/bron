@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: MIT
  */
 
-package nl.plaatsoft.plaat2fa;
+package nl.bplaat.plaat2fa;
 
 import java.io.File;
 import java.io.FileOutputStream;
@@ -33,8 +33,8 @@ import android.security.keystore.KeyProperties;
 import android.util.AtomicFile;
 import android.util.Log;
 
-import nl.plaatsoft.plaat2fa.models.Account;
-import nl.plaatsoft.plaat2fa.models.Group;
+import nl.bplaat.plaat2fa.models.Account;
+import nl.bplaat.plaat2fa.models.Group;
 
 import org.json.JSONArray;
 import org.json.JSONException;

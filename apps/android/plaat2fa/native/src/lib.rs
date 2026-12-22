@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: MIT
  */
 
-//! The native code of the Plaat2FA Android app, the JNI methods of `nl.plaatsoft.plaat2fa.Native`
+//! The native code of the Plaat2FA Android app, the JNI methods of `nl.bplaat.plaat2fa.Native`
 
 #![allow(unsafe_code)]
 
@@ -41,7 +41,7 @@ fn parse_otp_type(value: &str) -> Result<otp::OtpType> {
 /// Implements `static native String code(String otpType, String secret, String algorithm, int digits, int period, long counter, long unixSeconds)`
 #[unsafe(no_mangle)]
 #[allow(clippy::too_many_arguments)]
-pub extern "system" fn Java_nl_plaatsoft_plaat2fa_Native_code<'local>(
+pub extern "system" fn Java_nl_bplaat_plaat2fa_Native_code<'local>(
     env: EnvUnowned<'local>,
     _class: JClass<'local>,
     otp_type: JString<'local>,
@@ -70,7 +70,7 @@ pub extern "system" fn Java_nl_plaatsoft_plaat2fa_Native_code<'local>(
 /// Implements `static native @Nullable String normalizeSecret(String secret)`, null when the
 /// secret is no valid Base32
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_nl_plaatsoft_plaat2fa_Native_normalizeSecret<'local>(
+pub extern "system" fn Java_nl_bplaat_plaat2fa_Native_normalizeSecret<'local>(
     env: EnvUnowned<'local>,
     _class: JClass<'local>,
     secret: JString<'local>,
@@ -94,7 +94,7 @@ struct Import {
 /// Implements `static native String parseImport(String content)`, returns the JSON of the
 /// format and the accounts
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_nl_plaatsoft_plaat2fa_Native_parseImport<'local>(
+pub extern "system" fn Java_nl_bplaat_plaat2fa_Native_parseImport<'local>(
     env: EnvUnowned<'local>,
     _class: JClass<'local>,
     content: JString<'local>,
@@ -115,7 +115,7 @@ struct ExportAccount {
 /// Implements `static native String exportTwofauth(String accounts, String datetime)`, the
 /// accounts are a JSON array of accounts with their id
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_nl_plaatsoft_plaat2fa_Native_exportTwofauth<'local>(
+pub extern "system" fn Java_nl_bplaat_plaat2fa_Native_exportTwofauth<'local>(
     env: EnvUnowned<'local>,
     _class: JClass<'local>,
     accounts: JString<'local>,
@@ -136,7 +136,7 @@ pub extern "system" fn Java_nl_plaatsoft_plaat2fa_Native_exportTwofauth<'local>(
 /// Implements `static native String exportOtpauth(String accounts)`, the accounts are a JSON
 /// array of accounts
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_nl_plaatsoft_plaat2fa_Native_exportOtpauth<'local>(
+pub extern "system" fn Java_nl_bplaat_plaat2fa_Native_exportOtpauth<'local>(
     env: EnvUnowned<'local>,
     _class: JClass<'local>,
     accounts: JString<'local>,
@@ -173,7 +173,7 @@ fn decode_qr(
 /// Implements `static native @Nullable String decodeQr(byte[] luma, int width, int height, int rowStride)`,
 /// null when the image has no QR code
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_nl_plaatsoft_plaat2fa_Native_decodeQr<'local>(
+pub extern "system" fn Java_nl_bplaat_plaat2fa_Native_decodeQr<'local>(
     env: EnvUnowned<'local>,
     _class: JClass<'local>,
     luma: JByteArray<'local>,

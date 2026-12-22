@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: MIT
  */
 
-package nl.plaatsoft.plaat2fa;
+package nl.bplaat.plaat2fa;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -18,7 +18,7 @@ import android.net.Uri;
 import android.view.View;
 
 import nl.plaatsoft.android.material.Snackbar;
-import nl.plaatsoft.plaat2fa.models.Account;
+import nl.bplaat.plaat2fa.models.Account;
 
 import org.json.JSONException;
 import org.json.JSONObject;

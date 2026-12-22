@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: MIT
  */
 
-package nl.plaatsoft.plaat2fa.models;
+package nl.bplaat.plaat2fa.models;
 
 import java.time.Instant;
 import java.util.UUID;

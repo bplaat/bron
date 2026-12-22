@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: MIT
  */
 
-package nl.plaatsoft.plaat2fa.activities;
+package nl.bplaat.plaat2fa.activities;
 
 import java.util.Arrays;
 import java.util.Comparator;
@@ -38,8 +38,8 @@ import androidx.activity.result.contract.ActivityResultContracts;
 
 import nl.plaatsoft.android.material.EdgeToEdgeUtils;
 import nl.plaatsoft.android.material.Snackbar;
-import nl.plaatsoft.plaat2fa.Native;
-import nl.plaatsoft.plaat2fa.R;
+import nl.bplaat.plaat2fa.Native;
+import nl.bplaat.plaat2fa.R;
 
 import org.jspecify.annotations.Nullable;
 

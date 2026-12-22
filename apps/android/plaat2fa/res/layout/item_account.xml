@@ -25,7 +25,7 @@
             style="@style/AccountItemName" />
     </LinearLayout>
 
-    <nl.plaatsoft.plaat2fa.components.CountdownView android:id="@+id/account_countdown"
+    <nl.bplaat.plaat2fa.components.CountdownView android:id="@+id/account_countdown"
         style="@style/AccountItemCountdown" />
 
     <ImageButton android:id="@+id/account_generate_button"

@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: MIT
  */
 
-package nl.plaatsoft.plaat2fa;
+package nl.bplaat.plaat2fa;
 
 import java.nio.charset.StandardCharsets;
 

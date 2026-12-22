@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: MIT
  */
 
-package nl.plaatsoft.plaat2fa.components;
+package nl.bplaat.plaat2fa.components;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
