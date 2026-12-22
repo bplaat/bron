@@ -83,7 +83,7 @@ mapping already sends the `groups` claim.
 
 ## IP Geolocation Database
 
-Plaat2FA resolves visitor IPs to city/country with a local [DB-IP City Lite](https://db-ip.com/db/download/ip-to-city-lite) database. On first startup it downloads the current month's database to `DATA_PATH`; if that fails, it uses ipinfo.io instead.
+Plaat2FA resolves visitor IPs to city/country with a local [DB-IP City Lite](https://db-ip.com/db/download/ip-to-city-lite) database. On first startup it downloads the current month's database to `DATA_PATH`; if that fails, sessions are saved without an IP location.
 
 When Plaat2FA runs behind a reverse proxy, set `TRUSTED_PROXIES` to a comma-separated list of
 proxy IP addresses. Forwarded client IP headers are ignored unless the direct connection comes from

@@ -34,7 +34,7 @@ fn try_download_mmdb(mmdb_path: &str) {
             Err(_) => log::warn!("Failed to connect to download.db-ip.com"),
         }
     }
-    log::warn!("Could not download DB-IP city lite database, will fall back to ipinfo.io");
+    log::warn!("Could not download DB-IP city lite database, sessions get no IP location");
 }
 
 pub(crate) fn run(mmdb_path: String, ctx: Context) {

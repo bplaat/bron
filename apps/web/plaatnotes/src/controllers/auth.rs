@@ -12,7 +12,6 @@ use base64::prelude::*;
 use bsql::execute_args;
 use from_derive::FromStruct;
 use jiff::Timestamp;
-use serde::Deserialize;
 use simple_useragent::UserAgentParser;
 use small_http::{Request, Response, Status};
 use uuid::Uuid;
@@ -31,13 +30,6 @@ use crate::oidc::OidcIdentity;
 static USER_AGENT_PARSER: LazyLock<UserAgentParser> = LazyLock::new(UserAgentParser::new);
 static DUMMY_PASSWORD_HASH: LazyLock<String> =
     LazyLock::new(|| crate::utils::password_hash("invalid account password"));
-
-#[derive(Deserialize)]
-struct IpInfo {
-    city: String,
-    country: String,
-    loc: String,
-}
 
 #[derive(Validate, FromStruct)]
 #[from_struct(api::LoginBody, only_from)]
@@ -223,43 +215,26 @@ pub(crate) fn create_session(req: &Request, ctx: &Context, user_id: Uuid) -> Res
     let ip_address = req
         .ip_from_trusted_proxies(&ctx.trusted_proxies)
         .to_string();
-    let (ip_latitude, ip_longitude, ip_country, ip_city) = {
-        if let Some(reader) = ctx.maxminddb_reader.get() {
-            // Use local MaxMind DB
-            match ip_address.parse::<std::net::IpAddr>() {
-                Ok(ip) => match reader.lookup(ip) {
-                    Ok(result) => match result.decode::<maxminddb::geoip2::City>() {
-                        Ok(Some(city)) => (
-                            city.location.latitude,
-                            city.location.longitude,
-                            city.country.iso_code,
-                            city.city.names.english,
-                        ),
-                        _ => (None, None, None, None),
-                    },
-                    Err(_) => (None, None, None, None),
-                },
-                Err(_) => (None, None, None, None),
-            }
-        } else {
-            // Fall back to ipinfo.io
-            match Request::get(format!("https://ipinfo.io/{ip_address}/json")).fetch() {
-                Ok(res) => {
-                    if let Ok(ip_info) = serde_json::from_slice::<IpInfo>(&res.body) {
-                        let (lat, lon) =
-                            if let Some((lat_str, lon_str)) = ip_info.loc.split_once(',') {
-                                (lat_str.parse::<f64>().ok(), lon_str.parse::<f64>().ok())
-                            } else {
-                                (None, None)
-                            };
-                        (lat, lon, Some(ip_info.country), Some(ip_info.city))
-                    } else {
-                        (None, None, None, None)
-                    }
-                }
-                Err(_) => (None, None, None, None),
-            }
-        }
+    // Look up the location of the IP address in the local DB-IP database, when it is loaded
+    let city = ctx
+        .maxminddb_reader
+        .get()
+        .zip(ip_address.parse::<std::net::IpAddr>().ok())
+        .and_then(|(reader, ip)| {
+            reader
+                .lookup(ip)
+                .ok()?
+                .decode::<maxminddb::geoip2::City>()
+                .ok()?
+        });
+    let (ip_latitude, ip_longitude, ip_country, ip_city) = match city {
+        Some(city) => (
+            city.location.latitude,
+            city.location.longitude,
+            city.country.iso_code,
+            city.city.names.english,
+        ),
+        None => (None, None, None, None),
     };
 
     // Parse User-Agent header
