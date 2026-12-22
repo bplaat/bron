@@ -153,6 +153,9 @@ enum Packaging {
 struct Pom {
     packaging: Packaging,
     dependencies: Vec<Coordinate>,
+    /// The lowest versions of other artifacts when they are also used, like those of the same
+    /// library group
+    constraints: Vec<Coordinate>,
 }
 
 fn tag<'a>(xml: &'a str, name: &str) -> Option<&'a str> {
@@ -175,8 +178,13 @@ fn remove_blocks(xml: &str, names: &[&str]) -> String {
     xml
 }
 
+/// The comment that Gradle writes in the POMs it publishes, their managed versions are constraints
+const GRADLE_MARKER: &str = "<!-- do_not_remove: published-with-gradle-metadata -->";
+const GRADLE_TAG: &str = "<gradle-metadata/>";
+
 fn clean_pom(xml: &str) -> String {
-    let xml = regex!(r"(?s)<!--.*?-->").replace_all(xml, "");
+    let xml = xml.replace(GRADLE_MARKER, GRADLE_TAG);
+    let xml = regex!(r"(?s)<!--.*?-->").replace_all(&xml, "");
     remove_blocks(&xml, &["profiles", "build", "reporting", "exclusions"])
 }
 
@@ -244,6 +252,7 @@ fn parse_pom(xml: &str, coordinate: &Coordinate, parent: Inherited) -> Result<Po
         properties,
         managed,
     } = inherit(xml, coordinate, parent);
+    let is_gradle = xml.contains(GRADLE_TAG);
     let xml = remove_blocks(xml, &["dependencyManagement"]);
     let substitute = |value: &str| -> Result<String, String> {
         let value = regex!(r"\$\{([^}]+)\}")
@@ -301,9 +310,17 @@ fn parse_pom(xml: &str, coordinate: &Coordinate, parent: Inherited) -> Result<Po
             });
         }
     }
+    let mut constraints = Vec::new();
+    if is_gradle {
+        for (key, version) in &managed {
+            let version = version_from_range(&substitute(version)?);
+            constraints.push(Coordinate::parse(&format!("{key}:{version}"))?);
+        }
+    }
     Ok(Pom {
         packaging,
         dependencies,
+        constraints,
     })
 }
 
@@ -366,7 +383,7 @@ pub(crate) fn resolve(roots: &[Coordinate]) -> Vec<Artifact> {
 
     // Visit the dependency graph until no dependency requires a higher version
     let mut poms = HashMap::<Coordinate, Pom>::new();
-    let resolved = loop {
+    let mut resolved = loop {
         let mut changed = false;
         let mut visited = HashSet::new();
         let mut resolved = Vec::new();
@@ -395,12 +412,17 @@ pub(crate) fn resolve(roots: &[Coordinate]) -> Vec<Artifact> {
                 changed |= select(&mut selected, dependency);
                 queue.push(dependency.key());
             }
+            for constraint in &pom.constraints {
+                changed |= select(&mut selected, constraint);
+            }
             resolved.push((coordinate.clone(), pom.packaging));
         }
         if !changed {
             break resolved;
         }
     };
+
+    remove_jvm_variants(&mut resolved);
 
     // Download the artifacts in parallel
     let mut artifacts = thread::scope(|scope| {
@@ -416,6 +438,21 @@ pub(crate) fn resolve(roots: &[Coordinate]) -> Vec<Artifact> {
     });
     artifacts.sort_by_key(|artifact| artifact.coordinate.key());
     artifacts
+}
+
+// A multiplatform library can be required as its JVM and its Android variant, which have the same
+// classes
+fn remove_jvm_variants(resolved: &mut Vec<(Coordinate, Packaging)>) {
+    let keys = resolved
+        .iter()
+        .map(|(coordinate, _)| coordinate.key())
+        .collect::<HashSet<_>>();
+    resolved.retain(|(coordinate, _)| {
+        coordinate
+            .key()
+            .strip_suffix("-jvm")
+            .is_none_or(|key| !keys.contains(&format!("{key}-android")))
+    });
 }
 
 // Selects the version of a dependency when it is higher than the selected one
@@ -567,6 +604,31 @@ mod tests {
                 coordinate("androidx.core:core-ktx:1.17.0"),
                 coordinate("a:managed:1"),
             ]
+        );
+        assert!(pom.constraints.is_empty());
+
+        // Only the managed versions of a POM from Gradle are constraints
+        let pom = parse_pom(
+            &clean_pom(&xml.replace("<project>", &format!("<project>{GRADLE_MARKER}"))),
+            &coordinate("androidx.core:core:1.17.0"),
+            Inherited::default(),
+        )
+        .unwrap();
+        assert_eq!(pom.constraints, [coordinate("a:managed:1")]);
+    }
+
+    #[test]
+    fn prefers_the_android_variant_of_a_library() {
+        let mut resolved = ["a:b-android:1", "a:b-jvm:1", "a:c-jvm:1"]
+            .map(|artifact| (coordinate(artifact), Packaging::Jar))
+            .to_vec();
+        remove_jvm_variants(&mut resolved);
+        assert_eq!(
+            resolved
+                .iter()
+                .map(|(coordinate, _)| coordinate)
+                .collect::<Vec<_>>(),
+            [&coordinate("a:b-android:1"), &coordinate("a:c-jvm:1")]
         );
     }
 

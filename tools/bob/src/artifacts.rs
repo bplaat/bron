@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: MIT
  */
 
+use std::collections::BTreeMap;
 use std::fs::{File, OpenOptions};
 use std::io::{self, Cursor, Read};
 use std::path::{Component, Path, PathBuf};
@@ -103,23 +104,39 @@ fn fetch(url: &str) -> io::Result<Response> {
         .map_err(io::Error::other)
 }
 
-/// Extracts the classes of a JAR to `destination` and writes the R8 rules it ships to `rules`
+/// Replaces `destination` with the classes and services of a JAR, and writes the R8 rules it ships
+/// to `rules`
 pub(crate) fn extract_jar(source: &str, destination: &str, rules: &str) -> io::Result<()> {
     let mut archive = ZipArchive::new(File::open(source)?).map_err(io::Error::other)?;
+    // The rules for all shrinkers are only used without specific ones for R8
     let mut rules_text = String::new();
+    let mut legacy_rules_text = String::new();
+    let mut has_r8_rules = false;
+    if Path::new(destination).exists() {
+        fs::remove_dir_all(destination)?;
+    }
     for index in 0..archive.len() {
         let mut entry = archive.by_index(index).map_err(io::Error::other)?;
         let name = entry.name().to_string();
-        if is_r8_rules(&name) {
-            entry.read_to_string(&mut rules_text)?;
-            rules_text.push('\n');
+        has_r8_rules |= name.starts_with("META-INF/com.android.tools/");
+        let is_legacy_rules = name.starts_with("META-INF/proguard/") && name.ends_with(".pro");
+        if is_legacy_rules || is_r8_rules(&name) {
+            let text = if is_legacy_rules {
+                &mut legacy_rules_text
+            } else {
+                &mut rules_text
+            };
+            entry.read_to_string(text)?;
+            text.push('\n');
             continue;
         }
         // Kotlin finds top-level functions with the module files in META-INF
         let kotlin_module = name.starts_with("META-INF/")
             && !name[9..].contains('/')
             && name.ends_with(".kotlin_module");
+        let service = name.starts_with(SERVICES_DIR) && !entry.is_dir();
         if !kotlin_module
+            && !service
             && (name.starts_with("META-INF/")
                 || !name.ends_with(".class")
                 || name.ends_with("module-info.class"))
@@ -130,10 +147,18 @@ pub(crate) fn extract_jar(source: &str, destination: &str, rules: &str) -> io::R
         fs::create_dir_all(path.parent().expect("class file has a parent"))?;
         io::copy(&mut entry, &mut File::create(path)?)?;
     }
+    fs::create_dir_all(destination)?;
     if let Some(parent) = Path::new(rules).parent() {
         fs::create_dir_all(parent)?;
     }
-    fs::write(rules, rules_text)
+    fs::write(
+        rules,
+        if has_r8_rules {
+            rules_text
+        } else {
+            legacy_rules_text
+        },
+    )
 }
 
 // The R8 rules a JAR ships for its consumers, without those for older R8 versions
@@ -142,7 +167,7 @@ fn is_r8_rules(name: &str) -> bool {
         return false;
     };
     match file.rsplit_once('/').map(|(dir, _)| dir) {
-        Some("META-INF/proguard" | "META-INF/com.android.tools/r8") => true,
+        Some("META-INF/com.android.tools/r8") => true,
         Some(dir) => dir
             .strip_prefix("META-INF/com.android.tools/r8-from-")
             .is_some_and(|range| !range.contains("-upto-")),
@@ -176,29 +201,118 @@ fn safe_entry_path(destination: &str, name: &str) -> io::Result<PathBuf> {
     Ok(Path::new(destination).join(name))
 }
 
-/// Adds the DEX files of a ZIP archive to an APK, D8 and R8 write multiple when the classes don't
-/// fit in one file
-pub(crate) fn add_dex(source: &str, dex_zip: &str, destination: &str) -> io::Result<()> {
+/// The files that list the implementations of an interface for `ServiceLoader`
+const SERVICES_DIR: &str = "META-INF/services/";
+
+/// The class files directly in a directory, without those of other packages
+fn package_classes(dir: &str) -> io::Result<Vec<PathBuf>> {
+    let mut paths = fs::read_dir(dir)?
+        .map(|entry| Ok(entry?.path()))
+        .collect::<io::Result<Vec<_>>>()?;
+    paths.retain(|path| {
+        path.extension()
+            .is_some_and(|extension| extension == "class")
+    });
+    paths.sort();
+    Ok(paths)
+}
+
+/// Removes the class files of a package, so those of deleted sources don't stay
+pub(crate) fn remove_package_classes(dir: &str) -> io::Result<()> {
+    if Path::new(dir).exists() {
+        for path in package_classes(dir)? {
+            fs::remove_file(path)?;
+        }
+    }
+    Ok(())
+}
+
+/// Creates a JAR of the classes of packages, which are directories in `classes_dir`
+pub(crate) fn create_classes_jar(
+    classes_dir: &str,
+    packages: &[String],
+    destination: &str,
+) -> io::Result<()> {
+    let mut entries = Vec::new();
+    for package in packages {
+        for path in package_classes(&format!("{classes_dir}/{package}"))? {
+            let path = path.to_string_lossy().into_owned();
+            let name = path[classes_dir.len()..].replace('\\', "/");
+            entries.push((path, name.trim_start_matches('/').to_owned()));
+        }
+    }
+    create_zip(&entries, destination)
+}
+
+/// Lists the class files of package directories and extracted JARs for D8 and R8, and merges the
+/// services of the JARs in a ZIP archive
+pub(crate) fn list_classes(
+    packages: &[String],
+    jars: &[String],
+    list: &str,
+    services: &str,
+) -> io::Result<()> {
+    let mut classes = String::new();
+    for package in packages {
+        for path in package_classes(package)? {
+            classes.push_str(&format!("{}\n", path.display()));
+        }
+    }
+    let mut merged = BTreeMap::<String, String>::new();
+    for jar in jars {
+        let mut files = index_files(jar);
+        files.sort();
+        for file in files {
+            let name = file[jar.len()..].replace('\\', "/");
+            let name = name.trim_start_matches('/');
+            if name.ends_with(".class") {
+                classes.push_str(&format!("{file}\n"));
+            } else if name.starts_with(SERVICES_DIR) {
+                let service = merged.entry(name.to_owned()).or_default();
+                service.push_str(&fs::read_to_string(&file)?);
+                service.push('\n');
+            }
+        }
+    }
+    fs::write(list, classes)?;
+
+    let mut archive = empty_zip();
+    for (name, implementations) in &merged {
+        zip::append_file(&mut archive, name, implementations.as_bytes())
+            .map_err(io::Error::other)?;
+    }
+    fs::write(services, archive.into_inner())
+}
+
+/// Adds the files of ZIP archives to an APK: the DEX files, D8 and R8 write multiple when the
+/// classes don't fit in one file, and the services
+pub(crate) fn add_to_apk(source: &str, archives: &[String], destination: &str) -> io::Result<()> {
     fs::copy(source, destination)?;
     let mut file = OpenOptions::new()
         .read(true)
         .write(true)
         .open(destination)?;
-    let mut archive = ZipArchive::new(File::open(dex_zip)?).map_err(io::Error::other)?;
-    for index in 0..archive.len() {
-        let mut entry = archive.by_index(index).map_err(io::Error::other)?;
-        let mut data = Vec::new();
-        entry.read_to_end(&mut data)?;
-        zip::append_file(&mut file, entry.name(), &data).map_err(io::Error::other)?;
+    for archive in archives {
+        let mut archive = ZipArchive::new(File::open(archive)?).map_err(io::Error::other)?;
+        for index in 0..archive.len() {
+            let mut entry = archive.by_index(index).map_err(io::Error::other)?;
+            let mut data = Vec::new();
+            entry.read_to_end(&mut data)?;
+            zip::append_file(&mut file, entry.name(), &data).map_err(io::Error::other)?;
+        }
     }
     Ok(())
+}
+
+// Files are appended to an empty archive
+fn empty_zip() -> Cursor<Vec<u8>> {
+    Cursor::new([b"PK\x05\x06".as_slice(), &[0; 18]].concat())
 }
 
 /// Creates a ZIP archive of files and directories with their names in the archive, the same input
 /// always gives the same archive
 pub(crate) fn create_zip(entries: &[(String, String)], destination: &str) -> io::Result<()> {
-    // Files are appended to an empty archive
-    let mut archive = Cursor::new([b"PK\x05\x06".as_slice(), &[0; 18]].concat());
+    let mut archive = empty_zip();
     let mut add = |path: &str, name: &str| {
         zip::append_file(&mut archive, name, &fs::read(path)?).map_err(io::Error::other)
     };
@@ -431,9 +545,9 @@ mod tests {
         });
         create_zip(&dex_files, dex.to_str().unwrap()).unwrap();
         let apk = directory.join("app.apk");
-        add_dex(
+        add_to_apk(
             source.to_str().unwrap(),
-            dex.to_str().unwrap(),
+            &[dex.to_str().unwrap().to_owned()],
             apk.to_str().unwrap(),
         )
         .unwrap();
@@ -482,15 +596,70 @@ mod tests {
         )
         .unwrap();
         assert_eq!(
-            fs::read_to_string(rules).unwrap(),
-            "-keep class A\n-keep class B\n-keep class C\n"
+            fs::read_to_string(&rules).unwrap(),
+            "-keep class B\n-keep class C\n"
         );
+
+        let mut bytes = Cursor::new(jar());
+        zip::append_file(&mut bytes, "META-INF/proguard/a.pro", b"-keep class A").unwrap();
+        fs::write(&source, bytes.into_inner()).unwrap();
+        extract_jar(
+            source.to_str().unwrap(),
+            directory.join("legacy").to_str().unwrap(),
+            rules.to_str().unwrap(),
+        )
+        .unwrap();
+        assert_eq!(fs::read_to_string(&rules).unwrap(), "-keep class A\n");
         assert!(!directory.join("classes/module-info.class").exists());
         assert!(
             directory
                 .join("classes/META-INF/library.kotlin_module")
                 .exists()
         );
+    }
+
+    #[test]
+    fn lists_only_current_classes_and_merges_services() {
+        let temp = tempfile::tempdir().unwrap();
+        let path = |name: &str| temp.path().join(name).to_string_lossy().into_owned();
+        let service = "META-INF/services/example.Service";
+        for (jar_name, implementation) in [("a", "example.A"), ("b", "example.B")] {
+            let mut bytes = Cursor::new(jar());
+            zip::append_file(&mut bytes, service, implementation.as_bytes()).unwrap();
+            fs::write(path("source.jar"), bytes.into_inner()).unwrap();
+            // Classes of an earlier version of the JAR are removed
+            fs::create_dir_all(path(jar_name)).unwrap();
+            fs::write(path(&format!("{jar_name}/Old.class")), b"").unwrap();
+            extract_jar(&path("source.jar"), &path(jar_name), &path("rules.pro")).unwrap();
+        }
+        fs::create_dir_all(path("classes/app/deleted")).unwrap();
+        fs::write(path("classes/app/Main.class"), b"").unwrap();
+        fs::write(path("classes/app/deleted/Old.class"), b"").unwrap();
+
+        list_classes(
+            &[path("classes/app")],
+            &[path("a"), path("b")],
+            &path("classes.txt"),
+            &path("services.jar"),
+        )
+        .unwrap();
+        let classes = fs::read_to_string(path("classes.txt")).unwrap();
+        assert_eq!(classes.lines().count(), 3);
+        assert!(classes.contains("Main.class") && !classes.contains("Old.class"));
+        extract_all(&path("services.jar"), &path("services")).unwrap();
+        assert_eq!(
+            fs::read_to_string(path(&format!("services/{service}"))).unwrap(),
+            "example.A\nexample.B\n"
+        );
+
+        create_classes_jar(&path("classes"), &["app".to_owned()], &path("classes.jar")).unwrap();
+        extract_all(&path("classes.jar"), &path("out")).unwrap();
+        assert!(Path::new(&path("out/app/Main.class")).exists());
+        assert!(!Path::new(&path("out/app/deleted")).exists());
+
+        remove_package_classes(&path("classes/app")).unwrap();
+        assert!(!Path::new(&path("classes/app/Main.class")).exists());
+        assert!(Path::new(&path("classes/app/deleted/Old.class")).exists());
     }
 
     #[test]

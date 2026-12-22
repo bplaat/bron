@@ -166,6 +166,8 @@ A simple build system for my projects, because I really like the simplicity of C
 ### Limitations
 
 - Native libraries (`jni/`) and nested JARs (`libs/`) in Android libraries (.aar) are not supported
+- The `tools:` attributes in an `AndroidManifest.xml`, like `tools:node="remove"`, are ignored
+- The baseline profiles of Android libraries are not added to the APK
 
 ## License
 

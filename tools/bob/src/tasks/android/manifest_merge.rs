@@ -91,6 +91,15 @@ fn clean(xml: &str, application_id: &str) -> String {
     xml.replace("${applicationId}", application_id)
 }
 
+// Class names that start with a dot are relative to the package of the library
+fn expand_names(library: &str) -> String {
+    let package = parse(library)
+        .first()
+        .and_then(|manifest| attribute(&manifest.text, "package"))
+        .unwrap_or_default();
+    library.replace("android:name=\".", &format!("android:name=\"{package}."))
+}
+
 fn find<'a>(elements: &'a [Element], tag: &str) -> Option<&'a Element> {
     elements.iter().find(|element| element.tag == tag)
 }
@@ -108,7 +117,7 @@ pub(crate) fn merge_manifests(app: &str, libraries: &[String], application_id: &
     let mut components = Vec::<Element>::new();
     let mut application_attributes = Vec::<(String, String)>::new();
     for library in libraries {
-        let library = clean(library, application_id);
+        let library = expand_names(&clean(library, application_id));
         let elements = parse(&library);
         let Some(manifest) = find(&elements, "manifest") else {
             continue;
@@ -291,7 +300,7 @@ mod tests {
     <application android:label="App" />
 </manifest>"#;
         assert_eq!(merge_manifests(app, &[], "id"), app);
-        let library = r#"<manifest package="lib"><application><receiver android:name="lib.Receiver" /></application></manifest>"#;
+        let library = r#"<manifest package="lib"><application><receiver android:name=".Receiver" /></application></manifest>"#;
         assert_eq!(
             merge_manifests(app, &[library.to_owned()], "id"),
             r#"<manifest xmlns:android="http://schemas.android.com/apk/res/android">

@@ -13,7 +13,9 @@ use build_utils::android::{Jdk, Sdk, java_major_version};
 use crate::executor::{ExecutorBuilder, TaskAction};
 use crate::manifest::AndroidMetadata;
 use crate::tasks::jvm::maven::Aar;
-use crate::tasks::jvm::{external_jar_outputs, find_modules, get_class_name, jdk_bin};
+use crate::tasks::jvm::{
+    external_jar_dirs, external_jar_outputs, find_modules, get_class_name, jdk_bin,
+};
 use crate::utils::{index_files, write_file_when_different};
 use crate::version::Version;
 use crate::{Bobje, Profile};
@@ -232,24 +234,22 @@ pub(crate) fn generate_android_res_tasks(bobje: &mut Bobje, executor: &mut Execu
     let mut link_outputs = vec![linked_apk];
 
     // An app compiles its own R class with its sources, a library keeps all R classes out of its AAR
+    let r_classes_dir = r_classes_dir(bobje);
     let r_java_path = |package: &str| format!("{src_gen_dir}/{}/R.java", package.replace('.', "/"));
-    let r_classes_dir = if is_library {
+    if is_library {
         let r_txt = r_txt_path(bobje);
         link_command.push(format!("--output-text-symbols {r_txt}"));
         link_outputs.push(r_txt);
         r_packages.push(vars.id);
-        let r_classes_dir = format!("{}/r-classes", bobje.out_dir());
-        link_outputs.push(r_classes_dir.clone());
-        bobje.generated_classpath.push(r_classes_dir.clone());
-        r_classes_dir
     } else {
         let r_java_path = r_java_path(&vars.id);
         link_outputs.push(r_java_path.clone());
         bobje.source_files.push(r_java_path);
-        format!("{}/classes", bobje.out_dir())
-    };
+    }
     let mut actions = vec![TaskAction::Command(link_command.join(" "))];
     if !r_packages.is_empty() {
+        link_outputs.push(r_classes_dir.clone());
+        bobje.generated_classpath.push(r_classes_dir.clone());
         let r_java_paths = r_packages
             .iter()
             .map(|package| r_java_path(package))
@@ -267,6 +267,11 @@ pub(crate) fn generate_android_res_tasks(bobje: &mut Bobje, executor: &mut Execu
         }));
     }
     executor.add_task(TaskAction::Multiple(actions), link_inputs, link_outputs);
+}
+
+/// The classes of the R classes of the libraries
+fn r_classes_dir(bobje: &Bobje) -> String {
+    format!("{}/r-classes", bobje.out_dir())
 }
 
 fn res_dir(bobje: &Bobje, vars: &AndroidVars) -> String {
@@ -322,18 +327,33 @@ pub(crate) fn link_android_classpath(bobje: &mut Bobje) {
 pub(crate) fn generate_android_dex_tasks(bobje: &Bobje, executor: &mut ExecutorBuilder) {
     let vars = AndroidVars::new(bobje);
     let classes_dir = format!("{}/classes", bobje.out_dir());
-    let modules = find_modules(bobje);
-
-    let mut inputs = modules
+    let mut packages = package_dirs(bobje)
         .iter()
-        .map(|module| format!("{}/{}", classes_dir, module.name.replace('.', "/")))
+        .map(|package| format!("{classes_dir}/{package}"))
         .collect::<Vec<_>>();
-
-    inputs.extend(external_jar_outputs(bobje));
+    packages.extend(
+        bobje
+            .dependencies
+            .values()
+            .filter_map(|dependency| dependency.aar.as_ref())
+            .filter(|aar| aar.has_res)
+            .map(|aar| format!("{}/{}", r_classes_dir(bobje), aar.package.replace('.', "/"))),
+    );
+    // Libraries can share a package name
+    packages.sort();
+    packages.dedup();
 
     // Pass the classes in a file, those of large dependencies don't fit in the arguments of a command
     let classes_list = format!("{}/classes.txt", bobje.out_dir());
-    let find_command = format!("find {classes_dir} -name '*.class' > {classes_list}");
+    let services = services_path(bobje);
+    let mut inputs = packages.clone();
+    inputs.extend(external_jar_outputs(bobje));
+    let list_classes = TaskAction::ListClasses {
+        packages,
+        jars: external_jar_dirs(bobje),
+        list: classes_list.clone(),
+        services: services.clone(),
+    };
 
     // Compile classes.dex with r8 task
     if bobje.profile == Profile::Release {
@@ -379,12 +399,15 @@ pub(crate) fn generate_android_dex_tasks(bobje: &Bobje, executor: &mut ExecutorB
         for rules in aar_rules {
             r8_command.push(format!("--pg-conf {rules}"));
         }
-        r8_command.push(format!("@{classes_list}"));
+        r8_command.extend([services.clone(), format!("@{classes_list}")]);
         inputs.extend([linked_apk, proguard_config_path]);
-        executor.add_task_cmd(
-            format!("{find_command} && {}", r8_command.join(" ")),
+        executor.add_task(
+            TaskAction::Multiple(vec![
+                list_classes,
+                TaskAction::Command(r8_command.join(" ")),
+            ]),
             inputs,
-            vec![dex_zip_path(bobje), shrunk_apk.clone()],
+            vec![dex_zip_path(bobje), shrunk_apk.clone(), services],
         );
 
         // Convert the resources to the binary format without their names and long paths
@@ -412,12 +435,28 @@ pub(crate) fn generate_android_dex_tasks(bobje: &Bobje, executor: &mut ExecutorB
             format!("--output {}", dex_zip_path(bobje)),
             format!("@{classes_list}"),
         ];
-        executor.add_task_cmd(
-            format!("{find_command} && {}", d8_command.join(" ")),
+        executor.add_task(
+            TaskAction::Multiple(vec![
+                list_classes,
+                TaskAction::Command(d8_command.join(" ")),
+            ]),
             inputs,
-            vec![dex_zip_path(bobje)],
+            vec![dex_zip_path(bobje), services],
         );
     }
+}
+
+/// The packages of the sources as directories
+fn package_dirs(bobje: &Bobje) -> Vec<String> {
+    find_modules(bobje)
+        .iter()
+        .map(|module| module.name.replace('.', "/"))
+        .collect()
+}
+
+/// The ZIP archive with the services of the dependencies
+fn services_path(bobje: &Bobje) -> String {
+    format!("{}/services.jar", bobje.out_dir())
 }
 
 /// The ZIP archive with all DEX files, so a change in any of them updates the APK
@@ -457,15 +496,14 @@ pub(crate) fn generate_aar_tasks(bobje: &Bobje, executor: &mut ExecutorBuilder) 
     let classes_dir = format!("{}/classes", bobje.out_dir());
     fs::create_dir_all(&classes_dir).expect("Failed to create classes directory");
     let classes_jar = format!("{}/classes.jar", bobje.out_dir());
+    let packages = package_dirs(bobje);
+    let inputs = packages
+        .iter()
+        .map(|package| format!("{classes_dir}/{package}"))
+        .collect();
     executor.add_task(
-        TaskAction::Zip(
-            vec![(classes_dir.clone(), String::new())],
-            classes_jar.clone(),
-        ),
-        find_modules(bobje)
-            .iter()
-            .map(|module| format!("{classes_dir}/{}", module.name.replace('.', "/")))
-            .collect(),
+        TaskAction::ClassesJar(classes_dir, packages, classes_jar.clone()),
+        inputs,
         vec![classes_jar.clone()],
     );
 
@@ -560,7 +598,12 @@ pub(crate) fn generate_android_final_apk_tasks(bobje: &Bobje, executor: &mut Exe
         }
     }
 
-    // Add classes.dex to zip
+    // Add the DEX files and services to the APK, R8 already writes the services that are used with
+    // the DEX files
+    let mut archives = vec![dex_zip_path(bobje)];
+    if bobje.profile != Profile::Release {
+        archives.push(services_path(bobje));
+    }
     let unaligned_apk = if bobje.profile == Profile::Release {
         optimized_apk_path(bobje)
     } else {
@@ -568,12 +611,12 @@ pub(crate) fn generate_android_final_apk_tasks(bobje: &Bobje, executor: &mut Exe
     };
     let apk_with_classes = format!("{}/{}-with-classes.apk", bobje.out_dir(), bobje.name);
     executor.add_task(
-        TaskAction::AddDex(
+        TaskAction::AddToApk(
             unaligned_apk.clone(),
-            dex_zip_path(bobje),
+            archives.clone(),
             apk_with_classes.clone(),
         ),
-        vec![unaligned_apk.clone(), dex_zip_path(bobje)],
+        [vec![unaligned_apk], archives].concat(),
         vec![apk_with_classes.clone()],
     );
 

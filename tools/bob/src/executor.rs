@@ -18,7 +18,10 @@ use std::{env, fs, thread};
 use sha1::Sha1;
 use threadpool::ThreadPool;
 
-use crate::artifacts::{add_dex, create_zip, download_jar, extract_all, extract_jar, valid_jar};
+use crate::artifacts::{
+    add_to_apk, create_classes_jar, create_zip, download_jar, extract_all, extract_jar,
+    list_classes, remove_package_classes, valid_jar,
+};
 use crate::log::{Log, LogEntry};
 use crate::tasks::android::manifest_merge::merge_manifests;
 
@@ -44,7 +47,18 @@ pub(crate) enum TaskAction {
         application_id: String,
         output: String,
     },
-    AddDex(String, String, String),
+    /// The class files in a package directory
+    RemoveClasses(String),
+    /// The classes directory with its packages, and the JAR
+    ClassesJar(String, Vec<String>, String),
+    ListClasses {
+        packages: Vec<String>,
+        jars: Vec<String>,
+        list: String,
+        services: String,
+    },
+    /// An APK, the archives with the files to add, and the new APK
+    AddToApk(String, Vec<String>, String),
     /// Files and directories with their names in the ZIP archive, and the archive
     Zip(Vec<(String, String)>, String),
     /// Replaces a directory with the contents of a ZIP archive
@@ -225,12 +239,39 @@ impl TaskAction {
                 });
                 format!("merge manifests into {output}")
             }
-            TaskAction::AddDex(source, dex, destination) => {
-                add_dex(source, dex, destination).unwrap_or_else(|error| {
-                    eprintln!("Failed to add {dex} to {source}: {error}");
+            TaskAction::RemoveClasses(dir) => {
+                remove_package_classes(dir).unwrap_or_else(|error| {
+                    eprintln!("Failed to remove the classes in {dir}: {error}");
                     exit(1);
                 });
-                format!("add {dex} to {destination}")
+                format!("rm {dir}/*.class")
+            }
+            TaskAction::ClassesJar(classes_dir, packages, destination) => {
+                create_classes_jar(classes_dir, packages, destination).unwrap_or_else(|error| {
+                    eprintln!("Failed to create {destination}: {error}");
+                    exit(1);
+                });
+                format!("jar {destination}")
+            }
+            TaskAction::ListClasses {
+                packages,
+                jars,
+                list,
+                services,
+            } => {
+                list_classes(packages, jars, list, services).unwrap_or_else(|error| {
+                    eprintln!("Failed to create {list}: {error}");
+                    exit(1);
+                });
+                format!("list classes in {list}")
+            }
+            TaskAction::AddToApk(source, archives, destination) => {
+                let names = archives.join(" ");
+                add_to_apk(source, archives, destination).unwrap_or_else(|error| {
+                    eprintln!("Failed to add {names} to {source}: {error}");
+                    exit(1);
+                });
+                format!("add {names} to {destination}")
             }
             TaskAction::Zip(entries, destination) => {
                 create_zip(entries, destination).unwrap_or_else(|error| {

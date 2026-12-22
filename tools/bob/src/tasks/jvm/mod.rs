@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: MIT
  */
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::fmt::Write;
 use std::path::Path;
 use std::process::{Command, exit};
@@ -69,20 +69,10 @@ pub(crate) fn generate_javac_kotlinc_tasks(bobje: &Bobje, executor: &mut Executo
         kotlinc_flags.push_str(&bobje.manifest.build.kotlinc_flags);
     }
 
-    let mut classpath = String::new();
-    for path in &bobje.generated_classpath {
-        classpath.push_str(path);
-        classpath.push_str(CLASSPATH_SEPARATOR);
-    }
-    classpath.push_str(&classes_dir);
-
-    // The classes of the external JARs
-    let shared_classes_dir = format!("{}/classes", bobje.shared_out_dir());
-    if shared_classes_dir != classes_dir {
-        fs::create_dir_all(&shared_classes_dir).expect("Failed to create classes directory");
-        classpath.push_str(CLASSPATH_SEPARATOR);
-        classpath.push_str(&shared_classes_dir);
-    }
+    let mut classpath = bobje.generated_classpath.clone();
+    classpath.extend(external_jar_dirs(bobje));
+    classpath.push(classes_dir.clone());
+    let mut classpath = classpath.join(CLASSPATH_SEPARATOR);
 
     if !bobje.manifest.build.classpath.is_empty() {
         for path in &bobje.manifest.build.classpath {
@@ -112,7 +102,8 @@ pub(crate) fn generate_javac_kotlinc_tasks(bobje: &Bobje, executor: &mut Executo
         }
         inputs.extend(external_jar_outputs(bobje));
 
-        let mut actions = Vec::new();
+        let module_dir = format!("{}/{}", classes_dir, module.name.replace('.', "/"));
+        let mut actions = vec![TaskAction::RemoveClasses(module_dir.clone())];
 
         // Javac
         let java_files = module
@@ -153,11 +144,7 @@ pub(crate) fn generate_javac_kotlinc_tasks(bobje: &Bobje, executor: &mut Executo
             )));
         }
 
-        executor.add_task(
-            TaskAction::Multiple(actions),
-            inputs,
-            vec![format!("{}/{}", classes_dir, module.name.replace('.', "/"))],
-        );
+        executor.add_task(TaskAction::Multiple(actions), inputs, vec![module_dir]);
     }
 
     // Add phony build target with all tests
@@ -188,7 +175,7 @@ pub(crate) fn run_java_class(bobje: &Bobje) -> ! {
     let java_bin = jdk_bin("java");
     let status = Command::new(&java_bin)
         .arg("-cp")
-        .arg(format!("{}/classes", bobje.out_dir()))
+        .arg(runtime_classpath(bobje))
         .arg(find_main_class(bobje).unwrap_or_else(|| {
             eprintln!("Can't find main class");
             exit(1);
@@ -202,11 +189,7 @@ pub(crate) fn run_junit_tests(bobje: &Bobje) -> ! {
     let java_bin = jdk_bin("java");
     let mut cmd = Command::new(&java_bin);
     cmd.arg("-cp")
-        .arg(format!(
-            "{}/classes{CLASSPATH_SEPARATOR}{}/classes",
-            bobje.out_dir(),
-            bobje.shared_out_dir()
-        ))
+        .arg(runtime_classpath(bobje))
         .arg("org.junit.runner.JUnitCore");
     for source_file in &bobje.source_files {
         if source_file.ends_with("Test.java") || source_file.ends_with("Test.kt") {
@@ -216,6 +199,12 @@ pub(crate) fn run_junit_tests(bobje: &Bobje) -> ! {
 
     let status = cmd.status().expect("JUnit tests failed");
     exit(status.code().unwrap_or(1))
+}
+
+fn runtime_classpath(bobje: &Bobje) -> String {
+    let mut classpath = external_jar_dirs(bobje);
+    classpath.push(format!("{}/classes", bobje.out_dir()));
+    classpath.join(CLASSPATH_SEPARATOR)
 }
 
 // MARK: Jar tasks
@@ -260,22 +249,24 @@ pub(crate) fn download_extract_jar_tasks(
     };
 
     // Add extract task, which writes the R8 rules of the JAR as its output
+    let dir = jar_dir(bobje);
     let rules = jar_rules_path(bobje);
     executor.add_task(
-        TaskAction::ExtractJar(
-            source.clone(),
-            format!("{}/classes", bobje.out_dir()),
-            rules.clone(),
-        ),
+        TaskAction::ExtractJar(source.clone(), dir.clone(), rules.clone()),
         vec![source],
-        vec![rules],
+        vec![rules, dir],
     );
 }
 
 /// The R8 rules file that the extract task of an external JAR writes
-pub(crate) fn jar_rules_path(bobje: &Bobje) -> String {
+fn jar_rules_path(bobje: &Bobje) -> String {
+    format!("{}.pro", jar_dir(bobje))
+}
+
+/// The directory with the classes of an external JAR
+fn jar_dir(bobje: &Bobje) -> String {
     format!(
-        "{}/jars/{}-{}.pro",
+        "{}/jars/{}-{}",
         bobje.out_dir(),
         bobje.name.replace([':', '/', '\\'], "-"),
         bobje.version
@@ -284,12 +275,30 @@ pub(crate) fn jar_rules_path(bobje: &Bobje) -> String {
 
 /// The outputs of the extract tasks of the external JARs of a package
 pub(crate) fn external_jar_outputs(bobje: &Bobje) -> Vec<String> {
-    bobje
-        .dependencies
-        .values()
-        .filter(|dependency| dependency.r#type.is_external_jar() && dependency.jar.is_some())
+    external_jars(bobje)
+        .into_iter()
         .map(jar_rules_path)
         .collect()
+}
+
+/// The directories with the classes of the external JARs of a package
+pub(crate) fn external_jar_dirs(bobje: &Bobje) -> Vec<String> {
+    external_jars(bobje).into_iter().map(jar_dir).collect()
+}
+
+// The external JARs of a package and the libraries it depends on
+fn external_jars(bobje: &Bobje) -> Vec<&Bobje> {
+    fn visit<'a>(bobje: &'a Bobje, jars: &mut BTreeMap<String, &'a Bobje>) {
+        for dependency in bobje.dependencies.values() {
+            if dependency.r#type.is_external_jar() && dependency.jar.is_some() {
+                jars.insert(jar_dir(dependency), dependency);
+            }
+            visit(dependency, jars);
+        }
+    }
+    let mut jars = BTreeMap::new();
+    visit(bobje, &mut jars);
+    jars.into_values().collect()
 }
 
 pub(crate) fn generate_jar_tasks(bobje: &Bobje, executor: &mut ExecutorBuilder) {
@@ -310,6 +319,9 @@ pub(crate) fn generate_jar_tasks(bobje: &Bobje, executor: &mut ExecutorBuilder) 
             })
         });
 
+    let mut classes_dirs = vec![classes_dir.clone()];
+    classes_dirs.extend(external_jar_dirs(bobje));
+
     // Minify names and tree shake classes with ProGuard
     let optimized_classes_dir = format!("{classes_dir}-optimized");
     if bobje.profile == Profile::Release {
@@ -324,8 +336,14 @@ pub(crate) fn generate_jar_tasks(bobje: &Bobje, executor: &mut ExecutorBuilder) 
 
         executor.add_task_cmd(
             format!(
-                "proguard -injars {}\\(!META-INF/**\\) -outjars {} -libraryjars {}/jmods/java.base.jmod {} > /dev/null",
-                classes_dir, optimized_classes_dir, java_home,
+                "proguard {} -outjars {} -libraryjars {}/jmods/java.base.jmod {} > /dev/null",
+                classes_dirs
+                    .iter()
+                    .map(|dir| format!("-injars {dir}\\(!META-INF/**\\)"))
+                    .collect::<Vec<_>>()
+                    .join(" "),
+                optimized_classes_dir,
+                java_home,
                 keeps
                     .iter()
                     .map(|keep| format!("-keep '{keep}'"))
@@ -345,13 +363,17 @@ pub(crate) fn generate_jar_tasks(bobje: &Bobje, executor: &mut ExecutorBuilder) 
     let jar_file = format!("{}/{}-{}.jar", bobje.out_dir(), bobje.name, bobje.version);
     executor.add_task_cmd(
         format!(
-            "{jar_bin} cfe {} {} -C {} .",
+            "{jar_bin} cfe {} {} {}",
             jar_file,
             main_class,
             if bobje.profile == Profile::Release {
-                &optimized_classes_dir
+                format!("-C {optimized_classes_dir} .")
             } else {
-                &classes_dir
+                classes_dirs
+                    .iter()
+                    .map(|dir| format!("-C {dir} ."))
+                    .collect::<Vec<_>>()
+                    .join(" ")
             }
         ),
         if bobje.profile == Profile::Release {
