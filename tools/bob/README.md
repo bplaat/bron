@@ -390,6 +390,8 @@ Only the tools for what you build:
 
 I use GCC on Linux and Clang everywhere else, also on Windows. That way the same flags work on every platform, the Microsoft compiler does everything differently so I don't support it.
 
+Like [cc-rs](https://docs.rs/cc), `CC_<target>` and `CXX_<target>` choose another compiler for a target. When your Xcode clang has no WebAssembly target, use `CC_wasm32_unknown_unknown=$(brew --prefix llvm)/bin/clang`.
+
 ## How I use it
 
 bob is made for [this monorepo](../../README.md), so there is a lot of real code that uses it:

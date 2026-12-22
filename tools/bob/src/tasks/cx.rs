@@ -5,6 +5,7 @@
  */
 
 use std::collections::HashSet;
+use std::env;
 use std::env::consts::ARCH;
 use std::fmt::Write;
 use std::fs::{self};
@@ -125,12 +126,17 @@ impl CxVars {
             _ if use_llvm => llvm.to_string(),
             _ => format!("{prefix}{gcc}"),
         };
+        // Like cc-rs, CC_<target> and CXX_<target> choose the compiler of a target
+        let target_tool = |name: &str| {
+            let target = bobje.target.as_ref()?;
+            env::var(format!("{name}_{}", target.triple.replace('-', "_"))).ok()
+        };
         Self {
             asflags,
             cflags,
             ldflags,
-            cc: tool("gcc", "clang"),
-            cxx: tool("g++", "clang++"),
+            cc: target_tool("CC").unwrap_or_else(|| tool("gcc", "clang")),
+            cxx: target_tool("CXX").unwrap_or_else(|| tool("g++", "clang++")),
             ar: tool("ar", "llvm-ar"),
             strip: tool("strip", "llvm-strip"),
         }
