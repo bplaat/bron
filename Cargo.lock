@@ -1248,6 +1248,51 @@ dependencies = [
 ]
 
 [[package]]
+name = "plaat2fa"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "base64",
+ "bsql",
+ "build-utils",
+ "dotenvy",
+ "from_derive",
+ "getrandom 0.4.4+patch",
+ "gzip",
+ "jiff",
+ "log",
+ "maxminddb",
+ "mime_guess",
+ "openapi-generator",
+ "otp",
+ "pbkdf2",
+ "plaat2fa-shared",
+ "rust-embed",
+ "serde",
+ "serde_json",
+ "serde_urlencoded",
+ "sha2",
+ "simple-useragent",
+ "simple_logger",
+ "small-http",
+ "small-router",
+ "uuid",
+ "validate",
+ "zeroize",
+]
+
+[[package]]
+name = "plaat2fa-shared"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "base64",
+ "otp",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "plaatcraft"
 version = "0.2.0"
 dependencies = [

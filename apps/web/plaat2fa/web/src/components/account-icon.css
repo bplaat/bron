@@ -1,0 +1,51 @@
+/*
+ * Copyright (c) 2026 Bastiaan van der Plaat
+ *
+ * SPDX-License-Identifier: MIT
+ */
+
+.account-icon {
+    width: 2.5rem;
+    height: 2.5rem;
+    flex-shrink: 0;
+    border-radius: 0.625rem;
+    object-fit: contain;
+}
+.account-icon.is-large {
+    width: 4rem;
+    height: 4rem;
+    border-radius: 1rem;
+    font-size: 1.75rem;
+}
+.account-icon.is-letter {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    color: #ffffff;
+    font-weight: 600;
+    font-size: 1.125rem;
+}
+.account-icon.is-color-0 {
+    background-color: #6366f1;
+}
+.account-icon.is-color-1 {
+    background-color: #0ea5e9;
+}
+.account-icon.is-color-2 {
+    background-color: #10b981;
+}
+.account-icon.is-color-3 {
+    background-color: #f59e0b;
+}
+.account-icon.is-color-4 {
+    background-color: #ef4444;
+}
+.account-icon.is-color-5 {
+    background-color: #ec4899;
+}
+.account-icon.is-color-6 {
+    background-color: #8b5cf6;
+}
+.account-icon.is-color-7 {
+    background-color: #14b8a6;
+}

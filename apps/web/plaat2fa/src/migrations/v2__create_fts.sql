@@ -1,0 +1,2 @@
+-- bsql:create_fts5_table users, first_name, last_name, email
+-- bsql:create_fts5_table sessions, ip_address, ip_country, ip_city, client_name, client_os

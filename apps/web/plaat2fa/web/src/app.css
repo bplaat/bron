@@ -1,0 +1,71 @@
+/*
+ * Copyright (c) 2026 Bastiaan van der Plaat
+ *
+ * SPDX-License-Identifier: MIT
+ */
+
+/* Plaat2FA indigo accent */
+:root {
+    --color-accent-background: #6366f1;
+    --color-accent-background-hover: #4f46e5;
+    --color-accent-fg: #ffffff;
+    --color-accent-text: #4f46e5;
+    --color-highlight: #6366f1;
+    --color-accent-soft-background: #eef2ff;
+    --color-badge-background: #e0e7ff;
+    --color-focus-ring: rgba(99, 102, 241, 0.5);
+}
+html.dark {
+    --color-accent-background: rgba(67, 56, 202, 0.45);
+    --color-accent-background-hover: rgba(67, 56, 202, 0.65);
+    --color-accent-fg: #c7d2fe;
+    --color-accent-text: #a5b4fc;
+    --color-highlight: #818cf8;
+    --color-accent-soft-background: rgba(67, 56, 202, 0.3);
+    --color-badge-background: rgba(67, 56, 202, 0.4);
+    --color-focus-ring: rgba(129, 140, 248, 0.5);
+}
+
+.sentinel {
+    height: 0.25rem;
+}
+
+/* Plaat2FA user table composition */
+.table .cell-actions {
+    text-align: right;
+}
+.table .cell-name {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+}
+.table .cell-name-text {
+    font-weight: 500;
+    color: var(--color-text);
+}
+.table-actions {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 0.25rem;
+}
+.col-hide-sm,
+.col-hide-md,
+.col-hide-lg {
+    display: none;
+}
+@media (min-width: 640px) {
+    .col-hide-sm {
+        display: table-cell;
+    }
+}
+@media (min-width: 768px) {
+    .col-hide-md {
+        display: table-cell;
+    }
+}
+@media (min-width: 1024px) {
+    .col-hide-lg {
+        display: table-cell;
+    }
+}

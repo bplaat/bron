@@ -1,0 +1,1928 @@
+openapi: 3.0.0
+info:
+  title: Plaat2FA API
+  description: A self-hosted two-factor authentication (2FA) app
+  version: 0.1.0
+
+servers:
+  - url: http://localhost:8080
+
+paths:
+  # MARK: Misc
+  /api:
+    get:
+      tags: [Misc]
+      summary: Home route
+      responses:
+        '200':
+          description: Name and version of the API
+          content:
+            text/plain:
+              schema:
+                type: string
+
+  # MARK: Auth
+  /api/auth/config:
+    get:
+      tags: [Auth]
+      summary: Get the enabled login methods
+      responses:
+        '200':
+          description: Enabled login methods
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthConfigResponse'
+
+  /api/auth/login:
+    post:
+      tags: [Auth]
+      summary: Login and create a new session
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginBody'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/LoginBody'
+      responses:
+        '200':
+          description: Login successful
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LoginResponse'
+        '400':
+          description: Invalid request. Validation errors return a Report; malformed form data returns an empty body.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Report'
+        '401':
+          description: Invalid credentials
+        '403':
+          description: Password login is disabled
+        '429':
+          description: Too many login attempts from the current IP address
+        '500':
+          description: Internal server error while verifying the stored password hash
+
+  /api/auth/oidc/authorize:
+    get:
+      tags: [Auth]
+      summary: Start an OIDC login
+      description: >
+        Redirects to the OIDC provider and sets the HttpOnly `plaat2fa_oidc_login` cookie, which
+        binds the login to this browser. The provider redirects back to `/auth/callback` with a
+        `code` and `state`, which the client posts to `/api/auth/oidc/callback`.
+      parameters:
+        - name: appChallenge
+          in: query
+          required: false
+          description: >
+            Set by the Android app that opens this login in a browser: the base64url SHA-256 hash,
+            without padding, of a random code verifier that the app keeps. The callback then hands
+            the login over to the app with an `appCode`, which the app collects at
+            `/api/auth/oidc/app-login` with its code verifier.
+          schema:
+            type: string
+            minLength: 43
+            maxLength: 43
+            pattern: '^[A-Za-z0-9_-]{43}$'
+      responses:
+        '307':
+          description: Redirect to the OIDC provider authorization endpoint
+          headers:
+            Set-Cookie:
+              description: The `plaat2fa_oidc_login` cookie, valid for 10 minutes
+              schema:
+                type: string
+        '400':
+          description: The app challenge is invalid
+        '404':
+          description: OIDC login is disabled
+        '502':
+          description: The OIDC provider can't be reached or its discovery document is invalid
+
+  /api/auth/oidc/callback:
+    post:
+      tags: [Auth]
+      summary: Finish an OIDC login and create a new session
+      description: >
+        Needs the `plaat2fa_oidc_login` cookie set by `/api/auth/oidc/authorize` in the same
+        browser, and removes it. Exchanges the authorization code with the OIDC provider. The user
+        is found by its OIDC identity, else an unlinked user with the same verified email (ignoring
+        case) is linked, else a new user is registered. When an admin group is configured the user
+        role follows the `groups` claim, and a demoted user loses all its sessions. A login that the
+        Android app started returns an `appCode` instead of a session.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OidcCallbackBody'
+      responses:
+        '200':
+          description: Login successful
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OidcCallbackResponse'
+        '400':
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Report'
+        '401':
+          description: >
+            No login was started in this browser, the state doesn't match, the login is expired,
+            or the OIDC provider rejected the login
+        '403':
+          description: >
+            The provider sent no verified email, or the user with this email is linked to another
+            identity
+        '404':
+          description: OIDC login is disabled
+        '429':
+          description: Too many login attempts from the current IP address
+
+  /api/auth/oidc/app-login:
+    post:
+      tags: [Auth]
+      summary: Collect an OIDC login for the Android app and create a new session
+      description: >
+        Collects the login that `/api/auth/oidc/callback` handed over with an `appCode`, once and
+        within 5 minutes. The code verifier must hash to the `appChallenge` the login was started
+        with, so only the app that started the login can collect it.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OidcAppLoginBody'
+      responses:
+        '200':
+          description: Login successful
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LoginResponse'
+        '400':
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Report'
+        '401':
+          description: The code is unknown, used, expired or the code verifier doesn't match
+        '404':
+          description: OIDC login is disabled
+        '429':
+          description: Too many login attempts from the current IP address
+
+  /api/auth/validate:
+    get:
+      tags: [Auth]
+      summary: Validate current session
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Session is valid
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthValidateResponse'
+        '401':
+          description: Unauthorized
+
+  /api/auth/logout:
+    post:
+      tags: [Auth]
+      summary: Logout and expire current session
+      security:
+        - BearerAuth: []
+      responses:
+        '204':
+          description: Logout successful
+        '401':
+          description: Unauthorized
+
+  # MARK: Sessions
+  /api/sessions:
+    get:
+      tags: [Sessions]
+      summary: Get all sessions (admin only)
+      description: >
+        Returns all sessions across all users. Admin only; normal users should use
+        `/users/{id}/sessions` to view their own sessions.
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/Query'
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: Sessions retrieved
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SessionIndexResponse'
+        '400':
+          description: Invalid request. Validation errors return a Report; malformed query parameters return an empty body.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Report'
+        '401':
+          description: Unauthorized
+        '403':
+          description: Forbidden (admin only)
+
+  /api/sessions/{sessionId}:
+    get:
+      tags: [Sessions]
+      summary: Get session details
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: sessionId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Session found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Session'
+        '400':
+          description: Invalid request
+        '401':
+          description: Unauthorized
+        '403':
+          description: Forbidden
+        '404':
+          description: Session not found
+    delete:
+      tags: [Sessions]
+      summary: Delete or revoke a session
+      description: Admins delete sessions permanently. Normal users revoke their own sessions by expiring them while retaining their history.
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: sessionId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '204':
+          description: Session deleted by an admin or revoked by a normal user
+        '400':
+          description: Invalid request
+        '401':
+          description: Unauthorized
+        '403':
+          description: Forbidden
+        '404':
+          description: Session not found
+
+  # MARK: Users
+  /api/users:
+    get:
+      tags: [Users]
+      summary: Get all users
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/Query'
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: A list of users
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserIndexResponse'
+        '400':
+          description: Invalid request. Validation errors return a Report; malformed query parameters return an empty body.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Report'
+        '401':
+          description: Unauthorized
+        '403':
+          description: Forbidden (admin only)
+    post:
+      tags: [Users]
+      summary: Create a new user
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UserCreateBody'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/UserCreateBody'
+      responses:
+        '201':
+          description: User created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+        '400':
+          description: Invalid request. Validation errors return a Report; malformed form data returns an empty body.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Report'
+        '401':
+          description: Unauthorized
+        '403':
+          description: Forbidden (admin only)
+
+  /api/users/{userId}:
+    get:
+      tags: [Users]
+      summary: Get a user by ID
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/UserId'
+      responses:
+        '200':
+          description: A single user
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+        '400':
+          description: Invalid request
+        '401':
+          description: Unauthorized
+        '403':
+          description: Forbidden
+        '404':
+          description: User not found
+    put:
+      tags: [Users]
+      summary: Update a user by ID
+      description: If an admin supplies a new password, all sessions for the user are revoked and retained as history.
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/UserId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UserUpdateBody'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/UserUpdateBody'
+      responses:
+        '200':
+          description: User updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+        '400':
+          description: Invalid request. Invalid path UUID returns an empty body; validation errors return a Report.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Report'
+        '401':
+          description: Unauthorized
+        '403':
+          description: Forbidden
+        '404':
+          description: User not found
+    delete:
+      tags: [Users]
+      summary: Delete a user by ID
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/UserId'
+      responses:
+        '204':
+          description: User deleted
+        '400':
+          description: Invalid request
+        '401':
+          description: Unauthorized
+        '403':
+          description: Forbidden
+        '404':
+          description: User not found
+  /api/users/{userId}/change-password:
+    post:
+      tags: [Users]
+      summary: Change user password
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/UserId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UserChangePasswordBody'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/UserChangePasswordBody'
+      responses:
+        '204':
+          description: Password changed successfully; all sessions for the user are revoked and retained as history
+        '400':
+          description: Invalid request. Invalid path UUID returns an empty body; validation errors return a Report.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Report'
+        '401':
+          description: Unauthorized or old password is incorrect
+        '403':
+          description: Forbidden, or password login is disabled
+        '404':
+          description: User not found
+        '500':
+          description: Internal server error while verifying the stored password hash
+
+  /api/users/{userId}/login:
+    post:
+      tags: [Users]
+      summary: Log in as another user (admin only)
+      description: >
+        Creates a new session for the specified user and returns its token, without requiring
+        that user's password. Intended for admins to impersonate a user for support purposes.
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/UserId'
+      responses:
+        '200':
+          description: Session created for the target user
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LoginResponse'
+        '400':
+          description: Invalid path UUID
+        '401':
+          description: Unauthorized
+        '403':
+          description: Forbidden
+        '404':
+          description: User not found
+
+  /api/users/{userId}/sessions:
+    get:
+      tags: [Users]
+      summary: Get all active sessions for a user
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/UserId'
+        - $ref: '#/components/parameters/Query'
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: A list of sessions for the user
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SessionIndexResponse'
+        '400':
+          description: Invalid request. Validation errors return a Report; malformed query parameters return an empty body.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Report'
+        '401':
+          description: Unauthorized
+        '403':
+          description: Forbidden
+        '404':
+          description: User not found
+
+  /api/users/{userId}/accounts:
+    get:
+      tags: [Users]
+      summary: Get all 2FA accounts of a user
+      description: >
+        Returns all accounts of the user ordered by position, so clients can generate the codes of
+        all accounts offline. Admins can get the accounts of any user.
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/UserId'
+      responses:
+        '200':
+          description: All accounts of the user
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AccountIndexResponse'
+        '400':
+          description: Invalid request
+        '401':
+          description: Unauthorized
+        '403':
+          description: Forbidden (user can only see their own accounts)
+        '404':
+          description: User not found
+    post:
+      tags: [Users]
+      summary: Create a new 2FA account for a user
+      description: The new account is placed last.
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/UserId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AccountCreateBody'
+      responses:
+        '201':
+          description: Account created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Account'
+        '400':
+          description: Invalid request. Validation errors return a Report.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Report'
+        '401':
+          description: Unauthorized
+        '403':
+          description: Forbidden (user can only create accounts for themselves)
+        '404':
+          description: User not found
+
+  /api/users/{userId}/accounts/batch:
+    post:
+      tags: [Users]
+      summary: Create many 2FA accounts for a user at once
+      description: >
+        Creates all accounts in one transaction, in the given order after the existing accounts.
+        Used to finish a mass import. When one account is invalid nothing is created.
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/UserId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AccountBatchCreateBody'
+      responses:
+        '200':
+          description: Accounts created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AccountBatchCreateResponse'
+        '400':
+          description: Invalid request. Validation errors return a Report with the index of the account in the keys.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Report'
+        '401':
+          description: Unauthorized
+        '403':
+          description: Forbidden (user can only create accounts for themselves)
+        '404':
+          description: User not found
+
+  /api/users/{userId}/accounts/reorder:
+    put:
+      tags: [Users]
+      summary: Reorder the 2FA accounts of a user
+      description: The given accounts come first in the given order, the other accounts keep their order after them.
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/UserId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReorderBody'
+      responses:
+        '204':
+          description: Accounts reordered
+        '400':
+          description: Invalid request
+        '401':
+          description: Unauthorized
+        '403':
+          description: Forbidden (user can only reorder their own accounts)
+        '404':
+          description: User not found
+
+  /api/users/{userId}/groups:
+    get:
+      tags: [Users]
+      summary: Get all groups of a user
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/UserId'
+      responses:
+        '200':
+          description: All groups of the user ordered by position
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GroupIndexResponse'
+        '400':
+          description: Invalid request
+        '401':
+          description: Unauthorized
+        '403':
+          description: Forbidden (user can only see their own groups)
+        '404':
+          description: User not found
+    post:
+      tags: [Users]
+      summary: Create a new group for a user
+      description: The new group is placed last.
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/UserId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GroupBody'
+      responses:
+        '201':
+          description: Group created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Group'
+        '400':
+          description: Invalid request. Validation errors return a Report.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Report'
+        '401':
+          description: Unauthorized
+        '403':
+          description: Forbidden (user can only create groups for themselves)
+        '404':
+          description: User not found
+
+  /api/users/{userId}/groups/reorder:
+    put:
+      tags: [Users]
+      summary: Reorder the groups of a user
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/UserId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReorderBody'
+      responses:
+        '204':
+          description: Groups reordered
+        '400':
+          description: Invalid request
+        '401':
+          description: Unauthorized
+        '403':
+          description: Forbidden (user can only reorder their own groups)
+        '404':
+          description: User not found
+
+  /api/users/{userId}/sync:
+    post:
+      tags: [Users]
+      summary: Two-way sync the groups and 2FA accounts of a user
+      description: >
+        Used by offline clients like the Android app. The client sends its groups, accounts and
+        deletions that changed since its last sync, for each record the newest change wins and the
+        server stores it with the server time. The response has every group, account and deletion
+        that the server changed since the `since` time, including the merged records of the
+        request, and the `syncedAt` server time to send as `since` the next time. Without `since`
+        everything is returned. Invalid records are skipped.
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/UserId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SyncBody'
+      responses:
+        '200':
+          description: The changes of the server
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SyncResponse'
+        '400':
+          description: Invalid request
+        '401':
+          description: Unauthorized
+        '403':
+          description: Forbidden (user can only sync their own accounts)
+        '404':
+          description: User not found
+
+  /api/users/{userId}/exports/2fauth:
+    get:
+      tags: [Users]
+      summary: Export all 2FA accounts of a user in the 2FAuth format
+      description: >
+        Returns a 2FAuth compatible JSON export with the secrets of all accounts, which 2FAuth and
+        Plaat2FA can import again.
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/UserId'
+      responses:
+        '200':
+          description: The 2FAuth export
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TwoFAuthExport'
+        '400':
+          description: Invalid request
+        '401':
+          description: Unauthorized
+        '403':
+          description: Forbidden (user can only export their own accounts)
+        '404':
+          description: User not found
+
+  /api/users/{userId}/exports/otpauth:
+    get:
+      tags: [Users]
+      summary: Export all 2FA accounts of a user as otpauth URIs
+      description: Returns one otpauth URI per line, which most authenticator apps can import.
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/UserId'
+      responses:
+        '200':
+          description: The otpauth URIs
+          content:
+            text/plain:
+              schema:
+                type: string
+        '400':
+          description: Invalid request
+        '401':
+          description: Unauthorized
+        '403':
+          description: Forbidden (user can only export their own accounts)
+        '404':
+          description: User not found
+
+  # MARK: Accounts
+  /api/accounts/{accountId}:
+    get:
+      tags: [Accounts]
+      summary: Get a 2FA account by ID
+      description: Admins can get any account; normal users only their own.
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/AccountId'
+      responses:
+        '200':
+          description: A single account
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Account'
+        '400':
+          description: Invalid request
+        '401':
+          description: Unauthorized
+        '403':
+          description: Forbidden
+        '404':
+          description: Account not found
+    put:
+      tags: [Accounts]
+      summary: Update a 2FA account by ID
+      description: Admins can update any account; normal users only their own.
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/AccountId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AccountCreateBody'
+      responses:
+        '200':
+          description: Account updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Account'
+        '400':
+          description: Invalid request. Validation errors return a Report.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Report'
+        '401':
+          description: Unauthorized
+        '403':
+          description: Forbidden
+        '404':
+          description: Account not found
+    delete:
+      tags: [Accounts]
+      summary: Delete a 2FA account by ID
+      description: Admins can delete any account; normal users only their own.
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/AccountId'
+      responses:
+        '204':
+          description: Account deleted
+        '400':
+          description: Invalid request
+        '401':
+          description: Unauthorized
+        '403':
+          description: Forbidden
+        '404':
+          description: Account not found
+
+  /api/accounts/{accountId}/otp:
+    post:
+      tags: [Accounts]
+      summary: Generate the current code of a 2FA account
+      description: >
+        Returns the current code. For HOTP accounts this uses the stored counter and then
+        increments it, so every call returns a new code.
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/AccountId'
+      responses:
+        '200':
+          description: The current code
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AccountOtpResponse'
+        '400':
+          description: Invalid request
+        '401':
+          description: Unauthorized
+        '403':
+          description: Forbidden
+        '404':
+          description: Account not found
+
+  # MARK: Groups
+  /api/groups/{groupId}:
+    get:
+      tags: [Groups]
+      summary: Get a group by ID
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/GroupId'
+      responses:
+        '200':
+          description: A single group
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Group'
+        '400':
+          description: Invalid request
+        '401':
+          description: Unauthorized
+        '403':
+          description: Forbidden
+        '404':
+          description: Group not found
+    put:
+      tags: [Groups]
+      summary: Rename a group by ID
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/GroupId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GroupBody'
+      responses:
+        '200':
+          description: Group updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Group'
+        '400':
+          description: Invalid request. Validation errors return a Report.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Report'
+        '401':
+          description: Unauthorized
+        '403':
+          description: Forbidden
+        '404':
+          description: Group not found
+    delete:
+      tags: [Groups]
+      summary: Delete a group by ID
+      description: The accounts in the group are kept and no longer belong to a group.
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/GroupId'
+      responses:
+        '204':
+          description: Group deleted
+        '400':
+          description: Invalid request
+        '401':
+          description: Unauthorized
+        '403':
+          description: Forbidden
+        '404':
+          description: Group not found
+
+  # MARK: Imports
+  /api/imports/parse:
+    post:
+      tags: [Imports]
+      summary: Parse a backup of another authenticator app
+      description: >
+        Detects the format and returns the accounts in it, without creating them. Supported are
+        2FAuth JSON exports, Google Authenticator export QR codes (otpauth-migration URIs) and
+        otpauth URIs, one per line. Accounts that the user
+        already has are marked as duplicate. Create the chosen accounts with the batch endpoint.
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ImportParseBody'
+      responses:
+        '200':
+          description: The parsed accounts
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ImportParseResponse'
+        '400':
+          description: Invalid request. When the content can't be parsed a Report with the reason in `content`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Report'
+        '401':
+          description: Unauthorized
+
+components:
+  # MARK: Security
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: token
+
+  # MARK: Parameters
+  parameters:
+    UserId:
+      name: userId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+
+    AccountId:
+      name: accountId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+
+    GroupId:
+      name: groupId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+
+    Query:
+      name: q
+      in: query
+      required: false
+      schema:
+        type: string
+
+    Page:
+      name: page
+      in: query
+      required: false
+      schema:
+        type: integer
+        minimum: 1
+        default: 1
+
+    Limit:
+      name: limit
+      in: query
+      required: false
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 50
+        default: 20
+
+  # MARK: Schemas
+  schemas:
+    Report:
+      type: object
+      additionalProperties:
+        type: array
+        items:
+          type: string
+
+    Pagination:
+      type: object
+      properties:
+        page:
+          type: integer
+        limit:
+          type: integer
+        total:
+          type: integer
+      required:
+        - page
+        - limit
+        - total
+
+    # MARK: Models
+    User:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        firstName:
+          type: string
+        lastName:
+          type: string
+        email:
+          type: string
+          format: email
+        theme:
+          $ref: '#/components/schemas/UserTheme'
+        language:
+          type: string
+          description: ISO 639-1 language code
+        role:
+          $ref: '#/components/schemas/UserRole'
+        oidcLinked:
+          type: boolean
+          description: Whether the user is linked to an OIDC identity
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+      required:
+        - id
+        - firstName
+        - lastName
+        - email
+        - theme
+        - language
+        - role
+        - oidcLinked
+        - createdAt
+        - updatedAt
+
+    Session:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        userId:
+          type: string
+          format: uuid
+        ip:
+          $ref: '#/components/schemas/SessionIp'
+        client:
+          $ref: '#/components/schemas/SessionClient'
+        expiresAt:
+          type: string
+          format: date-time
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+      required:
+        - id
+        - userId
+        - ip
+        - client
+        - expiresAt
+        - createdAt
+        - updatedAt
+
+    SessionIp:
+      type: object
+      properties:
+        address:
+          type: string
+          nullable: true
+        latitude:
+          type: number
+          format: double
+          nullable: true
+        longitude:
+          type: number
+          format: double
+          nullable: true
+        country:
+          type: string
+          nullable: true
+        city:
+          type: string
+          nullable: true
+
+    SessionClient:
+      type: object
+      properties:
+        name:
+          type: string
+          nullable: true
+        version:
+          type: string
+          nullable: true
+        os:
+          type: string
+          nullable: true
+
+    UserTheme:
+      type: string
+      enum: [system, light, dark]
+
+    UserRole:
+      type: string
+      enum: [normal, admin]
+
+    OtpType:
+      type: string
+      enum: [totp, hotp, steam]
+
+    OtpAlgorithm:
+      type: string
+      enum: [sha1, sha256, sha512]
+
+    Account:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        userId:
+          type: string
+          format: uuid
+        groupId:
+          type: string
+          format: uuid
+          description: The group of the account, absent when it is in no group
+        otpType:
+          $ref: '#/components/schemas/OtpType'
+        service:
+          type: string
+          description: Name of the service or issuer, e.g. GitHub
+        account:
+          type: string
+          description: Name of the account at the service, e.g. an email address, can be empty
+        secret:
+          type: string
+          description: Base32 secret
+        algorithm:
+          $ref: '#/components/schemas/OtpAlgorithm'
+        digits:
+          type: integer
+        period:
+          type: integer
+          description: Seconds a TOTP or Steam code is valid
+        counter:
+          type: integer
+          description: Counter of the next HOTP code
+        icon:
+          type: string
+          description: Icon as PNG or JPEG image data URL
+        position:
+          type: integer
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+      required:
+        - id
+        - userId
+        - otpType
+        - service
+        - account
+        - secret
+        - algorithm
+        - digits
+        - period
+        - counter
+        - position
+        - createdAt
+        - updatedAt
+
+    Group:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        userId:
+          type: string
+          format: uuid
+        name:
+          type: string
+        position:
+          type: integer
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+      required:
+        - id
+        - userId
+        - name
+        - position
+        - createdAt
+        - updatedAt
+
+    SyncGroup:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        position:
+          type: integer
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+          description: Time of the last change on the client
+      required:
+        - id
+        - name
+        - position
+        - createdAt
+        - updatedAt
+
+    SyncAccount:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        groupId:
+          type: string
+          format: uuid
+        otpType:
+          $ref: '#/components/schemas/OtpType'
+        service:
+          type: string
+        account:
+          type: string
+        secret:
+          type: string
+        algorithm:
+          $ref: '#/components/schemas/OtpAlgorithm'
+        digits:
+          type: integer
+        period:
+          type: integer
+        counter:
+          type: integer
+        icon:
+          type: string
+        position:
+          type: integer
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+          description: Time of the last change on the client
+      required:
+        - id
+        - otpType
+        - service
+        - account
+        - secret
+        - algorithm
+        - digits
+        - period
+        - counter
+        - position
+        - createdAt
+        - updatedAt
+
+    SyncDeletion:
+      type: object
+      description: A deleted group or account
+      properties:
+        id:
+          type: string
+          format: uuid
+        deletedAt:
+          type: string
+          format: date-time
+      required:
+        - id
+        - deletedAt
+
+    SyncBody:
+      type: object
+      properties:
+        since:
+          type: string
+          format: date-time
+          description: The syncedAt time of the last sync, absent for the first sync
+        groups:
+          type: array
+          items:
+            $ref: '#/components/schemas/SyncGroup'
+        accounts:
+          type: array
+          items:
+            $ref: '#/components/schemas/SyncAccount'
+        deletions:
+          type: array
+          items:
+            $ref: '#/components/schemas/SyncDeletion'
+      required:
+        - groups
+        - accounts
+        - deletions
+
+    SyncResponse:
+      type: object
+      properties:
+        syncedAt:
+          type: string
+          format: date-time
+        groups:
+          type: array
+          items:
+            $ref: '#/components/schemas/Group'
+        accounts:
+          type: array
+          items:
+            $ref: '#/components/schemas/Account'
+        deletions:
+          type: array
+          items:
+            $ref: '#/components/schemas/SyncDeletion'
+      required:
+        - syncedAt
+        - groups
+        - accounts
+        - deletions
+
+    ImportFormat:
+      type: string
+      enum: [twofauth, google_authenticator, otpauth]
+
+    ImportedAccount:
+      type: object
+      properties:
+        otpType:
+          $ref: '#/components/schemas/OtpType'
+        service:
+          type: string
+        account:
+          type: string
+        secret:
+          type: string
+        algorithm:
+          $ref: '#/components/schemas/OtpAlgorithm'
+        digits:
+          type: integer
+        period:
+          type: integer
+        counter:
+          type: integer
+        icon:
+          type: string
+          description: Icon as PNG or JPEG image data URL
+        isDuplicate:
+          type: boolean
+          description: Whether the user already has an account with the same secret
+      required:
+        - otpType
+        - service
+        - account
+        - secret
+        - algorithm
+        - digits
+        - period
+        - counter
+        - isDuplicate
+
+    TwoFAuthExport:
+      type: object
+      description: The JSON export format of 2FAuth, so the field names are snake case
+      properties:
+        app:
+          type: string
+        schema:
+          type: integer
+        datetime:
+          type: string
+          format: date-time
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/TwoFAuthExportAccount'
+      required:
+        - app
+        - schema
+        - datetime
+        - data
+
+    TwoFAuthExportAccount:
+      type: object
+      properties:
+        otp_type:
+          type: string
+          description: totp, hotp or steamtotp
+        account:
+          type: string
+        service:
+          type: string
+        icon:
+          type: string
+        icon_mime:
+          type: string
+        icon_file:
+          type: string
+          description: Base64 icon file
+        secret:
+          type: string
+        digits:
+          type: integer
+        algorithm:
+          type: string
+        period:
+          type: integer
+        counter:
+          type: integer
+        legacy_uri:
+          type: string
+      required:
+        - otp_type
+        - account
+        - service
+        - secret
+        - digits
+        - algorithm
+        - legacy_uri
+
+    # MARK: Bodies
+    LoginBody:
+      type: object
+      properties:
+        email:
+          type: string
+          format: email
+        password:
+          type: string
+          minLength: 8
+          maxLength: 128
+          pattern: "^[\\x00-\\x7F]+$"
+          description: ASCII-only password
+      required:
+        - email
+        - password
+
+    UserCreateBody:
+      type: object
+      properties:
+        firstName:
+          type: string
+          minLength: 1
+          maxLength: 128
+        lastName:
+          type: string
+          minLength: 1
+          maxLength: 128
+        email:
+          type: string
+          format: email
+          description: Must be unique across all users
+        password:
+          type: string
+          minLength: 8
+          maxLength: 128
+          pattern: "^(?=.*[A-Z])(?=.*[a-z])(?=.*[0-9])(?=.*[^A-Za-z0-9])[\\x00-\\x7F]+$"
+          description: >
+            Optional ASCII-only password that must contain uppercase, lowercase, digit, and special character.
+            Without a password the user can only log in with OIDC.
+        role:
+          $ref: '#/components/schemas/UserRole'
+      required:
+        - firstName
+        - lastName
+        - email
+        - role
+
+    UserUpdateBody:
+      type: object
+      properties:
+        firstName:
+          type: string
+          minLength: 1
+          maxLength: 128
+        lastName:
+          type: string
+          minLength: 1
+          maxLength: 128
+        email:
+          type: string
+          format: email
+          description: Must be unique across all users (or unchanged from current value)
+        password:
+          type: string
+          minLength: 8
+          maxLength: 128
+          pattern: "^(?=.*[A-Z])(?=.*[a-z])(?=.*[0-9])(?=.*[^A-Za-z0-9])[\\x00-\\x7F]+$"
+          description: >
+            Optional new ASCII-only password. Only processed when the authenticated user has the admin role;
+            silently ignored for normal users. Must contain uppercase, lowercase, digit, and special character.
+            Supplying a password revokes all sessions for the user and retains them as history. Use `/change-password` to change your own password.
+        theme:
+          $ref: '#/components/schemas/UserTheme'
+        language:
+          type: string
+        role:
+          # Only applied when the authenticated user has the admin role; ignored for normal users,
+          # and for OIDC linked users when roles come from the OIDC provider groups.
+          $ref: '#/components/schemas/UserRole'
+      required:
+        - firstName
+        - lastName
+        - email
+        - theme
+        - language
+        - role
+
+    UserChangePasswordBody:
+      type: object
+      properties:
+        oldPassword:
+          type: string
+          minLength: 8
+          maxLength: 128
+          pattern: "^[\\x00-\\x7F]+$"
+          description: Current ASCII-only password
+        newPassword:
+          type: string
+          minLength: 8
+          maxLength: 128
+          pattern: "^(?=.*[A-Z])(?=.*[a-z])(?=.*[0-9])(?=.*[^A-Za-z0-9])[\\x00-\\x7F]+$"
+          description: New ASCII-only password that must contain uppercase, lowercase, digit, and special character
+      required:
+        - oldPassword
+        - newPassword
+
+    OidcCallbackBody:
+      type: object
+      properties:
+        code:
+          type: string
+          minLength: 1
+          maxLength: 2048
+          description: Authorization code from the OIDC provider redirect
+        state:
+          type: string
+          minLength: 1
+          maxLength: 128
+          description: State from the OIDC provider redirect
+      required:
+        - code
+        - state
+
+    OidcAppLoginBody:
+      type: object
+      properties:
+        code:
+          type: string
+          minLength: 1
+          maxLength: 128
+          description: The `appCode` from the OIDC callback
+        codeVerifier:
+          type: string
+          minLength: 43
+          maxLength: 128
+          description: The code verifier whose hash is the `appChallenge` of the login
+      required:
+        - code
+        - codeVerifier
+
+    AccountCreateBody:
+      type: object
+      properties:
+        groupId:
+          type: string
+          format: uuid
+          description: The group of the account, absent for no group
+        otpType:
+          $ref: '#/components/schemas/OtpType'
+        service:
+          type: string
+          minLength: 1
+          maxLength: 128
+        account:
+          type: string
+          maxLength: 256
+        secret:
+          type: string
+          description: Base32 secret, spaces and dashes are ignored
+        algorithm:
+          $ref: '#/components/schemas/OtpAlgorithm'
+        digits:
+          type: integer
+          minimum: 5
+          maximum: 10
+          default: 6
+        period:
+          type: integer
+          minimum: 1
+          maximum: 3600
+          default: 30
+        counter:
+          type: integer
+          minimum: 0
+          default: 0
+        icon:
+          type: string
+          description: Icon as PNG or JPEG image data URL of at most 128 KiB
+      required:
+        - otpType
+        - service
+        - secret
+
+    AccountBatchCreateBody:
+      type: object
+      properties:
+        accounts:
+          type: array
+          maxItems: 1000
+          items:
+            $ref: '#/components/schemas/AccountCreateBody'
+      required:
+        - accounts
+
+    GroupBody:
+      type: object
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 64
+      required:
+        - name
+
+    ReorderBody:
+      type: object
+      properties:
+        ids:
+          type: array
+          description: Ordered list of UUIDs
+          items:
+            type: string
+            format: uuid
+      required:
+        - ids
+
+    ImportParseBody:
+      type: object
+      properties:
+        content:
+          type: string
+          description: Contents of the backup file, or otpauth and otpauth-migration URIs one per line
+      required:
+        - content
+
+    # MARK: Responses
+    AuthConfigResponse:
+      type: object
+      properties:
+        passwordEnabled:
+          type: boolean
+          description: Whether email and password login is enabled
+        oidcName:
+          type: string
+          description: Display name of the OIDC provider, only present when OIDC login is enabled
+        oidcRolesSynced:
+          type: boolean
+          description: Whether the roles of OIDC linked users come from the OIDC provider groups
+      required:
+        - passwordEnabled
+        - oidcRolesSynced
+
+    LoginResponse:
+      type: object
+      properties:
+        userId:
+          type: string
+          format: uuid
+        token:
+          type: string
+      required:
+        - userId
+        - token
+
+    OidcCallbackResponse:
+      type: object
+      description: A session for the browser, or the `appCode` of a login started by the Android app
+      properties:
+        userId:
+          type: string
+          format: uuid
+        token:
+          type: string
+        appCode:
+          type: string
+          description: Code to hand over to the Android app, which collects the login with it
+
+    AuthValidateResponse:
+      type: object
+      properties:
+        user:
+          $ref: '#/components/schemas/User'
+        session:
+          $ref: '#/components/schemas/Session'
+      required:
+        - user
+        - session
+
+    UserIndexResponse:
+      type: object
+      properties:
+        pagination:
+          $ref: '#/components/schemas/Pagination'
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/User'
+      required:
+        - pagination
+        - data
+
+    SessionIndexResponse:
+      type: object
+      properties:
+        pagination:
+          $ref: '#/components/schemas/Pagination'
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/Session'
+      required:
+        - pagination
+        - data
+
+    AccountIndexResponse:
+      type: object
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/Account'
+      required:
+        - data
+
+    AccountBatchCreateResponse:
+      type: object
+      properties:
+        count:
+          type: integer
+          description: Number of accounts created
+      required:
+        - count
+
+    AccountOtpResponse:
+      type: object
+      properties:
+        code:
+          type: string
+        expiresAt:
+          type: string
+          format: date-time
+          description: When a TOTP or Steam code expires, absent for HOTP
+        counter:
+          type: integer
+          description: The counter a HOTP code used, absent for TOTP and Steam
+      required:
+        - code
+
+    GroupIndexResponse:
+      type: object
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/Group'
+      required:
+        - data
+
+    ImportParseResponse:
+      type: object
+      properties:
+        format:
+          $ref: '#/components/schemas/ImportFormat'
+        accounts:
+          type: array
+          items:
+            $ref: '#/components/schemas/ImportedAccount'
+      required:
+        - format
+        - accounts

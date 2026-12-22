@@ -1,0 +1,27 @@
+{
+    "name": "plaat2fa",
+    "private": true,
+    "version": "0.1.0",
+    "type": "module",
+    "scripts": {
+        "dev": "vite --mode debug",
+        "build-debug": "tsc -b && vite build --mode debug --minify=false",
+        "build-release": "tsc -b && vite build --mode release",
+        "test": "npm exec --node-options=--no-deprecation -- playwright test"
+    },
+    "dependencies": {
+        "@preact/signals": "^2.12.0",
+        "jsqr": "^1.4.0",
+        "plaatui": "file:../../../../lib/ui/plaatui",
+        "preact": "^11.3.0",
+        "wouter-preact": "^3.13.0"
+    },
+    "devDependencies": {
+        "@playwright/test": "1.66.1",
+        "@preact/preset-vite": "^2.10.6",
+        "@types/node": "^26.6.12",
+        "swagger-ui-dist": "^5.36.0",
+        "typescript": "^7.1.2",
+        "vite": "^8.4.4"
+    }
+}

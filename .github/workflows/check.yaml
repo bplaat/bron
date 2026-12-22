@@ -192,7 +192,7 @@ jobs:
         if: always()
         with:
           name: E2E Tests
-          path: apps/web/bastiaan/web/test-results/junit.xml,apps/web/plaatnotes/web/test-results/junit.xml,lib/ui/plaatui/examples/showcase/test-results/junit.xml
+          path: apps/web/bastiaan/web/test-results/junit.xml,apps/web/plaatnotes/web/test-results/junit.xml,apps/web/plaat2fa/web/test-results/junit.xml,lib/ui/plaatui/examples/showcase/test-results/junit.xml
           reporter: java-junit
           fail-on-error: 'false'
 

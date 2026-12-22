@@ -1,0 +1,49 @@
+/*
+ * Copyright (c) 2026 Bastiaan van der Plaat
+ *
+ * SPDX-License-Identifier: MIT
+ */
+
+.group-create {
+    flex-direction: row;
+    gap: 0.5rem;
+    margin: 1.25rem 0;
+}
+.group-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+.group-item {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.625rem 0.75rem 0.625rem 1rem;
+}
+.group-item + .group-item {
+    border-top: 1px solid var(--color-border);
+}
+.group-item-info,
+.group-item-edit {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+}
+.group-item-info {
+    flex-direction: column;
+}
+.group-item-edit {
+    align-items: center;
+    gap: 0.25rem;
+}
+.group-item-name {
+    font-weight: 500;
+    color: var(--color-text-heading);
+}
+.group-item-count {
+    font-size: 0.8125rem;
+    color: var(--color-text-soft);
+}
+.group-item-actions {
+    display: flex;
+}

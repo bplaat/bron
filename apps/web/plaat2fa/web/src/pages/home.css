@@ -1,0 +1,23 @@
+/*
+ * Copyright (c) 2026 Bastiaan van der Plaat
+ *
+ * SPDX-License-Identifier: MIT
+ */
+
+.home-toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    margin-bottom: 1.25rem;
+}
+.account-grid-item[draggable='true'] {
+    cursor: grab;
+}
+.account-grid-item.is-dragging {
+    opacity: 0.4;
+}
+/* Room for the floating action button below the last accounts */
+.account-grid {
+    padding-bottom: 5rem;
+}

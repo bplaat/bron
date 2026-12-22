@@ -422,24 +422,29 @@ impl Xtask {
         plaatui.args(["test", "--workspace", "plaatui-showcase"]);
         let mut bastiaan = Command::new(npm);
         bastiaan.args(["run", "test:e2e", "--workspace", "bastiaan"]);
-        let mut plaatnotes_build = Command::new("cargo");
-        plaatnotes_build.args(["build", "-p", "plaatnotes", "--locked"]);
         let target_dir = self
             .cargo_metadata()?
             .get("target_directory")
             .and_then(Value::as_str)
             .map(PathBuf::from)
             .context("cargo metadata has no target directory")?;
-        let mut plaatnotes = Command::new(npm);
-        plaatnotes.args(["test", "--workspace", "plaatnotes"]).env(
-            "PLAATNOTES_SERVER",
-            target_dir.join(format!("debug/plaatnotes{}", env::consts::EXE_SUFFIX)),
-        );
+        // Server apps whose tests run against the debug build, named in the <NAME>_SERVER variable
+        let server_job = |name: &'static str| {
+            let mut build = Command::new("cargo");
+            build.args(["build", "-p", name, "--locked"]);
+            let mut test = Command::new(npm);
+            test.args(["test", "--workspace", name]).env(
+                format!("{}_SERVER", name.to_uppercase()),
+                target_dir.join(format!("debug/{name}{}", env::consts::EXE_SUFFIX)),
+            );
+            Job::new(name, [build, test])
+        };
         run_parallel(
             vec![
                 Job::new("plaatui-showcase", [plaatui]),
                 Job::new("bastiaan", [bastiaan]),
-                Job::new("plaatnotes", [plaatnotes_build, plaatnotes]),
+                server_job("plaatnotes"),
+                server_job("plaat2fa"),
             ],
             &self.log_dir("check-e2e"),
         )

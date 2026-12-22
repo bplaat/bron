@@ -139,7 +139,7 @@ impl Xtask {
         println!("  check-shared     Run platform-independent checks");
         println!("  check-rust       Format, lint, and test Rust code");
         println!("  check-android    Build the Android apps with bob");
-        println!("  check-e2e        Run PlaatNotes browser tests");
+        println!("  check-e2e        Run the browser tests");
         println!("  check-macos-examples      Build native macOS examples");
         println!(
             "  check-others     Build the Bastiaan website, examples, and games, and run console tests"
