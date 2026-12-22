@@ -98,9 +98,8 @@ paths:
         Needs the `plaatnotes_oidc_login` cookie set by `/api/auth/oidc/authorize` in the same
         browser, and removes it. Exchanges the authorization code with the OIDC provider. The user
         is found by its OIDC identity, else an unlinked user with the same verified email (ignoring
-        case) is linked, else a new user is registered when auto register is enabled. When an admin
-        group is configured the user role follows the `groups` claim, and a demoted user loses all
-        its sessions.
+        case) is linked, else a new user is registered. When an admin group is configured the user
+        role follows the `groups` claim, and a demoted user loses all its sessions.
       requestBody:
         required: true
         content:
@@ -125,7 +124,9 @@ paths:
             No login was started in this browser, the state doesn't match, the login is expired,
             or the OIDC provider rejected the login
         '403':
-          description: No user can be found, linked or registered for this identity
+          description: >
+            The provider sent no verified email, or the user with this email is linked to another
+            identity
         '404':
           description: OIDC login is disabled
         '429':

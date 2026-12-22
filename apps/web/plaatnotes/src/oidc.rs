@@ -96,7 +96,6 @@ pub(crate) const OIDC_LOGIN_COOKIE: &str = "plaatnotes_oidc_login";
 
 pub(crate) struct OidcClient {
     pub name: String,
-    pub auto_register: bool,
     pub admin_group: Option<String>,
     issuer: String,
     client_id: String,
@@ -176,12 +175,6 @@ impl OidcClient {
         log::info!("OIDC login enabled with issuer {issuer}");
         Ok(Self {
             name: env::var("OIDC_NAME").unwrap_or_else(|_| "SSO".to_string()),
-            auto_register: match env::var("OIDC_AUTO_REGISTER") {
-                Ok(value) => value
-                    .parse()
-                    .with_context(|| format!("invalid OIDC_AUTO_REGISTER: {value}"))?,
-                Err(_) => false,
-            },
             admin_group: env::var("OIDC_ADMIN_GROUP")
                 .ok()
                 .filter(|group| !group.is_empty()),
@@ -484,7 +477,6 @@ pub(crate) mod test {
     pub(crate) fn test_oidc_client() -> OidcClient {
         OidcClient {
             name: "Authentik".to_string(),
-            auto_register: false,
             admin_group: None,
             issuer: "https://auth.example.com/application/o/plaatnotes/".to_string(),
             client_id: "client".to_string(),

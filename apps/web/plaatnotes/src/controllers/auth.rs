@@ -156,7 +156,7 @@ pub(crate) fn auth_oidc_callback(req: &Request, ctx: &Context) -> Result<Respons
         return respond(Response::with_status(Status::Unauthorized));
     };
     let role = oidc.synced_role(&identity);
-    let Some(mut user) = find_or_create_oidc_user(ctx, oidc.auto_register, identity)? else {
+    let Some(mut user) = find_or_create_oidc_user(ctx, identity)? else {
         return respond(Response::with_status(Status::Forbidden));
     };
     if let Some(role) = role {
@@ -296,12 +296,8 @@ pub(crate) fn create_session(req: &Request, ctx: &Context, user_id: Uuid) -> Res
 }
 
 /// Find the user linked to the OIDC identity, link an existing user by verified email, or
-/// register a new user when allowed. Returns `None` when the identity can't log in.
-fn find_or_create_oidc_user(
-    ctx: &Context,
-    auto_register: bool,
-    identity: OidcIdentity,
-) -> Result<Option<User>> {
+/// register a new user. Returns `None` when the identity can't log in.
+fn find_or_create_oidc_user(ctx: &Context, identity: OidcIdentity) -> Result<Option<User>> {
     let find_user = |condition: &str, value: &str| -> Result<Option<User>> {
         Ok(ctx
             .database
@@ -348,10 +344,6 @@ fn find_or_create_oidc_user(
     }
 
     // Register a new user
-    if !auto_register {
-        log::warn!("OIDC login rejected: no account for {email}");
-        return Ok(None);
-    }
     let first_name = if identity.first_name.is_empty() {
         email.split('@').next().unwrap_or_default().to_string()
     } else {
@@ -617,10 +609,9 @@ mod test {
         ctx.database.insert_user(user.clone()).unwrap();
 
         // Known identities log in without email checks
-        let found =
-            find_or_create_oidc_user(&ctx, false, identity("subject", "other@example.com", false))
-                .unwrap()
-                .unwrap();
+        let found = find_or_create_oidc_user(&ctx, identity("subject", "other@example.com", false))
+            .unwrap()
+            .unwrap();
         assert_eq!(found.id, user.id);
     }
 
@@ -630,14 +621,13 @@ mod test {
         let user = insert_test_user(&ctx, "Jane", "Doe", "jane@example.com");
 
         assert!(
-            find_or_create_oidc_user(&ctx, false, identity("subject", "jane@example.com", false))
+            find_or_create_oidc_user(&ctx, identity("subject", "jane@example.com", false))
                 .unwrap()
                 .is_none()
         );
-        let linked =
-            find_or_create_oidc_user(&ctx, false, identity("subject", "jane@example.com", true))
-                .unwrap()
-                .unwrap();
+        let linked = find_or_create_oidc_user(&ctx, identity("subject", "jane@example.com", true))
+            .unwrap()
+            .unwrap();
         assert_eq!(linked.id, user.id);
         assert_eq!(
             ctx.database
@@ -652,7 +642,7 @@ mod test {
 
         // A linked user can't be taken over by another identity with the same email
         assert!(
-            find_or_create_oidc_user(&ctx, true, identity("other", "jane@example.com", true))
+            find_or_create_oidc_user(&ctx, identity("other", "jane@example.com", true))
                 .unwrap()
                 .is_none()
         );
@@ -663,10 +653,9 @@ mod test {
         let ctx = Context::with_test_database().expect("Can't create test database");
         let user = insert_test_user(&ctx, "Jane", "Doe", "jane@example.com");
 
-        let linked =
-            find_or_create_oidc_user(&ctx, false, identity("subject", "Jane@Example.com", true))
-                .unwrap()
-                .unwrap();
+        let linked = find_or_create_oidc_user(&ctx, identity("subject", "Jane@Example.com", true))
+            .unwrap()
+            .unwrap();
         assert_eq!(linked.id, user.id);
     }
 
@@ -703,18 +692,12 @@ mod test {
     }
 
     #[test]
-    fn test_oidc_user_auto_register() {
+    fn test_oidc_user_register() {
         let ctx = Context::with_test_database().expect("Can't create test database");
 
-        assert!(
-            find_or_create_oidc_user(&ctx, false, identity("subject", "jane@example.com", true))
-                .unwrap()
-                .is_none()
-        );
-        let user =
-            find_or_create_oidc_user(&ctx, true, identity("subject", "jane@example.com", true))
-                .unwrap()
-                .unwrap();
+        let user = find_or_create_oidc_user(&ctx, identity("subject", "jane@example.com", true))
+            .unwrap()
+            .unwrap();
         assert_eq!(user.first_name, "Jane");
         assert_eq!(user.email, "jane@example.com");
         assert_eq!(user.password, UNUSABLE_PASSWORD_HASH);

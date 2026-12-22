@@ -80,7 +80,7 @@ export function loginWithOidc() {
     window.location.href = '/api/auth/oidc/authorize';
 }
 
-export type OidcLoginResult = 'success' | 'error' | 'no_account';
+export type OidcLoginResult = 'success' | 'error' | 'rejected';
 
 export async function finishOidcLogin(params: OidcCallbackBody): Promise<OidcLoginResult> {
     const res = await fetch(`/api/auth/oidc/callback`, {
@@ -88,7 +88,7 @@ export async function finishOidcLogin(params: OidcCallbackBody): Promise<OidcLog
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ code: params.code, state: params.state }),
     });
-    if (res.status === 403) return 'no_account';
+    if (res.status === 403) return 'rejected';
     if (!res.ok) return 'error';
     await applyLogin(res);
     return 'success';

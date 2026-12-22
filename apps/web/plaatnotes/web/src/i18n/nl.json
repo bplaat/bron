@@ -19,7 +19,7 @@
     "login.or": "of",
     "login.oidc_submit": "Aanmelden met {0}",
     "login.oidc_error": "Aanmelden is mislukt. Probeer het opnieuw.",
-    "login.oidc_error_no_account": "Er is nog geen account voor je. Vraag een beheerder om toegang.",
+    "login.oidc_error_rejected": "Je account kan hier niet inloggen. Vraag een beheerder om hulp.",
     "login.back": "Terug naar aanmelden",
     "login.made_by": "Gemaakt door",
     "nav.admin": "Beheer",

@@ -38,7 +38,7 @@ export function AuthCallback() {
             {error ? (
                 <>
                     <div class="login-error">
-                        {t(error === 'no_account' ? 'login.oidc_error_no_account' : 'login.oidc_error')}
+                        {t(error === 'rejected' ? 'login.oidc_error_rejected' : 'login.oidc_error')}
                     </div>
                     <div class="login-oidc">
                         <Button onClick={() => navigate('/', { replace: true })}>

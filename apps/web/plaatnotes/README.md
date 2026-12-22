@@ -21,11 +21,11 @@ needs these environment variables:
 - `OIDC_ISSUER`: issuer URL of the provider, e.g. `https://auth.example.com/application/o/plaatnotes/`
 - `OIDC_CLIENT_ID` and `OIDC_CLIENT_SECRET`: the client credentials
 - `OIDC_NAME`: provider name on the login button (default `SSO`)
-- `OIDC_AUTO_REGISTER`: `true` to create an account on first login (default `false`)
 - `OIDC_ADMIN_GROUP`: provider group whose members are admins, e.g. `admins` (default unset)
 
 On first OIDC login an account is linked by its email, so the seeded `ADMIN_EMAIL` account becomes
-the OIDC admin. Without password login the seeded admin only gets a password when `ADMIN_PASSWORD`
+the OIDC admin. Other identities get a new account on first login, so access is managed in the
+provider. Without password login the seeded admin only gets a password when `ADMIN_PASSWORD`
 is set. Linking and registering require the provider to mark the email as verified. Accounts
 created without a password can only log in with OIDC.
 
