@@ -9,6 +9,7 @@
     <attr name="colorSurface" format="color" />
     <attr name="colorOnSurface" format="color" />
     <attr name="colorOnSurfaceVariant" format="color" />
+    <attr name="colorOutline" format="color" />
     <attr name="colorSurfaceContainer" format="color" />
     <attr name="colorSurfaceContainerHighest" format="color" />
     <attr name="colorSurfaceInverse" format="color" />
@@ -20,5 +21,7 @@
 
     <declare-styleable name="TextInputLayout">
         <attr name="android:hint" />
+        <attr name="labelFloatingOffset" format="dimension" />
+        <attr name="labelLayout" format="reference" />
     </declare-styleable>
 </resources>

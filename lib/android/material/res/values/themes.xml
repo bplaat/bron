@@ -13,6 +13,7 @@
         <item name="android:forceDarkAllowed">false</item>
 
         <item name="android:textColor">?attr/colorOnSurface</item>
+        <item name="android:colorBackground">?attr/colorSurface</item>
         <item name="android:windowBackground">?attr/colorSurface</item>
         <item name="android:colorPrimary">?attr/colorSurface</item>
         <item name="android:colorPrimaryDark">?attr/colorSurface</item>

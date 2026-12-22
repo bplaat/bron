@@ -189,6 +189,43 @@
         <item name="android:textSize">16sp</item>
     </style>
 
+    <!-- Outlined text field, the floating label cuts a notch in the outline -->
+    <style name="Widget.Material3.TextInputLayout.OutlinedBox">
+        <item name="android:paddingTop">8dp</item>
+        <item name="android:clipToPadding">false</item>
+        <item name="labelFloatingOffset">24dp</item>
+        <item name="labelLayout">@layout/m3_text_input_outlined_label</item>
+    </style>
+
+    <style name="Widget.Material3.TextInputEditText.OutlinedBox">
+        <item name="android:paddingTop">16dp</item>
+        <item name="android:paddingBottom">16dp</item>
+        <item name="android:background">@drawable/m3_text_input_outlined_background</item>
+    </style>
+
+    <style name="Widget.Material3.TextInputLayout.OutlinedBox.Label" parent="Widget.Material3.TextInputLayout.Label">
+        <item name="android:layout_marginLeft">12dp</item>
+        <item name="android:layout_marginRight">12dp</item>
+        <item name="android:paddingLeft">4dp</item>
+        <item name="android:paddingRight">4dp</item>
+        <item name="android:background">?android:attr/colorBackground</item>
+    </style>
+
+    <!-- Exposed dropdown menu, a read only outlined text field that opens a choice when clicked -->
+    <style name="Widget.Material3.AutoCompleteTextView.OutlinedBox"
+        parent="Widget.Material3.TextInputEditText.OutlinedBox">
+        <item name="android:paddingRight">12dp</item>
+        <item name="android:gravity">center_vertical</item>
+        <item name="android:singleLine">true</item>
+        <item name="android:ellipsize">end</item>
+        <item name="android:textColor">?attr/colorOnSurface</item>
+        <item name="android:drawableEnd">@drawable/m3_dropdown_icon</item>
+        <item name="android:drawablePadding">16dp</item>
+        <item name="android:clickable">true</item>
+        <item name="android:focusable">true</item>
+        <item name="android:foreground">?android:attr/selectableItemBackground</item>
+    </style>
+
     <!-- Snackbar -->
     <style name="Widget.Material3.Snackbar" parent="">
         <item name="android:layout_width">match_parent</item>
