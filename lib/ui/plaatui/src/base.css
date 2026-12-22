@@ -81,6 +81,11 @@ html.dark {
     --color-scrollbar-thumb-hover: rgba(255, 255, 255, 0.32);
 }
 
+/* minireset inherits box-sizing, the content of a details element would inherit content-box from its internal slot */
+details > * {
+    box-sizing: border-box;
+}
+
 /* Form controls inherit typography (minireset leaves these to the framework) */
 button,
 input,
