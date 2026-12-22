@@ -4,12 +4,12 @@
  * SPDX-License-Identifier: MIT
  */
 
-import { Button, Form, FormActions, FormField, FormInput, IconText, LoginIcon } from 'plaatui';
+import { Button, Form, FormActions, FormField, FormInput, IconText, LoginIcon, SecondaryButton } from 'plaatui';
 import { useEffect, useState } from 'preact/hooks';
 import { useLocation } from 'wouter-preact';
-import { login } from '../../services/auth.service.ts';
+import { AuthLayout } from '../../components/auth-layout.tsx';
+import { $authConfig, login, loginWithOidc } from '../../services/auth.service.ts';
 import { t } from '../../services/i18n.service.ts';
-import './login.css';
 
 export function AuthLogin() {
     const [email, setEmail] = useState('');
@@ -17,6 +17,7 @@ export function AuthLogin() {
     const [error, setError] = useState<'error' | 'rate_limited' | null>(null);
     const [loading, setLoading] = useState(false);
     const [, navigate] = useLocation();
+    const { passwordEnabled, oidcName } = $authConfig.value;
 
     useEffect(() => {
         document.title = `PlaatNotes - ${t('page.login')}`;
@@ -35,22 +36,16 @@ export function AuthLogin() {
         }
     }
 
+    const OidcButton = passwordEnabled ? SecondaryButton : Button;
     return (
-        <div class="login">
-            <div class="login-header">
-                <img src="/assets/icon.svg" alt="" />
+        <AuthLayout>
+            {error && (
+                <div class="login-error">
+                    {t(error === 'rate_limited' ? 'login.error_rate_limited' : 'login.error')}
+                </div>
+            )}
 
-                <h1 class="login-title">PlaatNotes</h1>
-                <p class="login-tagline">{t('login.tagline')}</p>
-            </div>
-
-            <div class="login-card">
-                {error && (
-                    <div class="login-error">
-                        {t(error === 'rate_limited' ? 'login.error_rate_limited' : 'login.error')}
-                    </div>
-                )}
-
+            {passwordEnabled && (
                 <Form onSubmit={handleSubmit}>
                     <FormField id="email" label={t('login.email')}>
                         <FormInput
@@ -83,14 +78,20 @@ export function AuthLogin() {
                         </Button>
                     </FormActions>
                 </Form>
-            </div>
+            )}
 
-            <p class="login-footer">
-                {t('login.made_by')}{' '}
-                <a href="https://bplaat.nl" target="_blank" rel="noopener noreferrer">
-                    Bastiaan van der Plaat
-                </a>
-            </p>
-        </div>
+            {passwordEnabled && oidcName && <div class="login-divider">{t('login.or')}</div>}
+
+            {oidcName && (
+                <div class="login-oidc">
+                    <OidcButton onClick={loginWithOidc}>
+                        <IconText>
+                            <LoginIcon class="is-sm" />
+                            {t('login.oidc_submit', oidcName)}
+                        </IconText>
+                    </OidcButton>
+                </div>
+            )}
+        </AuthLayout>
     );
 }

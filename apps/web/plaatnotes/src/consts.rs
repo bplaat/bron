@@ -32,3 +32,9 @@ pub(crate) const LOGIN_RATE_LIMIT_MAX_ATTEMPTS: u32 = 10;
 
 // Login rate limiting: window duration in seconds (15 minutes)
 pub(crate) const LOGIN_RATE_LIMIT_WINDOW_SECONDS: u64 = 15 * 60;
+
+// Stored password hash of accounts without a password (OIDC only), never matches a password
+pub(crate) const UNUSABLE_PASSWORD_HASH: &str = "!";
+
+// OIDC login: seconds a started login stays valid (10 minutes)
+pub(crate) const OIDC_LOGIN_EXPIRY_SECONDS: u64 = 10 * 60;

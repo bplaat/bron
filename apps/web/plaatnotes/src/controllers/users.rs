@@ -14,6 +14,7 @@ use validate::Validate;
 use zeroize::Zeroizing;
 
 use crate::api;
+use crate::consts::UNUSABLE_PASSWORD_HASH;
 use crate::context::{Context, DatabaseHelpers};
 use crate::controllers::auth::{create_session, verify_password};
 use crate::controllers::{not_found, parse_body, parse_body_ctx, parse_index_query, require_auth};
@@ -107,7 +108,7 @@ struct UserCreateBody {
     #[validate(email, custom(is_unique_email))]
     email: String,
     #[validate(ascii, length(min = 8, max = 128), custom(has_password_complexity_ctx))]
-    password: Zeroizing<String>,
+    password: Option<Zeroizing<String>>,
     role: UserRole,
 }
 
@@ -127,7 +128,10 @@ pub(crate) fn users_create(req: &Request, ctx: &Context) -> Result<Response> {
         first_name: body.first_name,
         last_name: body.last_name,
         email: body.email,
-        password: password_hash(&body.password),
+        password: body.password.map_or_else(
+            || UNUSABLE_PASSWORD_HASH.to_string(),
+            |password| password_hash(&password),
+        ),
         role: body.role,
         ..Default::default()
     };
@@ -210,7 +214,10 @@ pub(crate) fn users_update(req: &Request, ctx: &Context) -> Result<Response> {
     user.email = body.email;
     user.theme = body.theme;
     user.language = body.language;
-    if auth_user.role == UserRole::Admin {
+    // The role of a linked user comes from the OIDC provider groups when roles are synced
+    if auth_user.role == UserRole::Admin
+        && !(user.oidc_subject.is_some() && ctx.auth_config.roles_synced())
+    {
         user.role = body.role;
     }
     let password_changed = body.password.is_some() && auth_user.role == UserRole::Admin;
@@ -257,6 +264,9 @@ struct UserChangePasswordBody {
 
 pub(crate) fn users_change_password(req: &Request, ctx: &Context) -> Result<Response> {
     let auth_user = require_auth!(ctx);
+    if !ctx.auth_config.password_enabled {
+        return Ok(Response::with_status(Status::Forbidden));
+    }
 
     // Get user
     let user_id = match parse_user_id(req) {
@@ -486,7 +496,7 @@ pub(crate) fn get_user(user_id: Uuid, ctx: &Context) -> Result<Option<User>> {
         .transpose()?)
 }
 
-fn revoke_user_sessions(database: &Connection, user_id: Uuid) -> Result<()> {
+pub(crate) fn revoke_user_sessions(database: &Connection, user_id: Uuid) -> Result<()> {
     let now = Timestamp::now();
     execute_args!(
         database,
@@ -532,8 +542,11 @@ fn users_notes_filtered(req: &Request, ctx: &Context, filter: &str) -> Result<Re
 // MARK: Tests
 #[cfg(test)]
 mod test {
+    use std::sync::Arc;
+
     use super::*;
     use crate::models::{Note, UserRole};
+    use crate::oidc::AuthConfig;
     use crate::router;
     use crate::test_utils::{
         create_test_user_with_session, create_test_user_with_session_and_role, insert_test_note,
@@ -747,6 +760,29 @@ mod test {
     }
 
     #[test]
+    fn test_users_create_without_password() {
+        let ctx = Context::with_test_database().expect("Can't create test database");
+        let router = router(ctx.clone());
+        let (_, token) = create_test_user_with_session_and_role(&ctx, UserRole::Admin);
+
+        let res = router.handle(
+            &Request::post("http://localhost/api/users")
+                .header("Authorization", format!("Bearer {token}"))
+                .header("Content-Type", "application/json")
+                .body(
+                    r#"{"firstName":"Jane","lastName":"Smith","email":"jane@example.com","role":"normal"}"#,
+                ),
+        );
+        assert_eq!(res.status, Status::Created);
+        let user = serde_json::from_slice::<api::User>(&res.body).unwrap();
+        let stored_password = ctx
+            .database
+            .query_some::<String>("SELECT password FROM users WHERE id = ?", user.id)
+            .unwrap();
+        assert_eq!(stored_password, UNUSABLE_PASSWORD_HASH);
+    }
+
+    #[test]
     fn test_users_create_duplicate_email() {
         let ctx = Context::with_test_database().expect("Can't create test database");
         let router = router(ctx.clone());
@@ -912,6 +948,73 @@ mod test {
             .unwrap();
         assert!(pbkdf2::password_verify("NewP@ssw0rd!", &stored_user.password).unwrap());
         assert_user_session_counts(&ctx, user.id, 1, 0);
+    }
+
+    #[test]
+    fn test_users_change_password_disabled() {
+        let ctx = Context {
+            auth_config: Arc::new(AuthConfig {
+                password_enabled: false,
+                oidc: None,
+            }),
+            ..Context::with_test_database().expect("Can't create test database")
+        };
+        let router = router(ctx.clone());
+        let (user, token) = create_test_user_with_session(&ctx);
+
+        let res = router.handle(
+            &Request::post(format!(
+                "http://localhost/api/users/{}/change-password",
+                user.id
+            ))
+            .header("Authorization", format!("Bearer {token}"))
+            .header("Content-Type", "application/json")
+            .body(r#"{"oldPassword":"password123","newPassword":"NewP@ssw0rd!"}"#),
+        );
+        assert_eq!(res.status, Status::Forbidden);
+    }
+
+    #[test]
+    fn test_users_update_role_ignored_when_synced() {
+        let mut oidc = crate::oidc::test::test_oidc_client();
+        oidc.admin_group = Some("admins".to_string());
+        let ctx = Context {
+            auth_config: Arc::new(AuthConfig {
+                password_enabled: false,
+                oidc: Some(oidc),
+            }),
+            ..Context::with_test_database().expect("Can't create test database")
+        };
+        let router = router(ctx.clone());
+        let (_, token) = create_test_user_with_session_and_role(&ctx, UserRole::Admin);
+        let linked = User {
+            email: "linked@example.com".to_string(),
+            oidc_subject: Some("subject".to_string()),
+            ..Default::default()
+        };
+        ctx.database.insert_user(linked.clone()).unwrap();
+        let unlinked = insert_test_user(&ctx, "John", "Doe", "john@example.com");
+
+        let update_role = |user_id: Uuid, email: &str| {
+            let res = router.handle(
+                &Request::put(format!("http://localhost/api/users/{user_id}"))
+                    .header("Authorization", format!("Bearer {token}"))
+                    .header("Content-Type", "application/json")
+                    .body(format!(
+                        r#"{{"firstName":"A","lastName":"B","email":"{email}","theme":"system","language":"en","role":"admin"}}"#
+                    )),
+            );
+            assert_eq!(res.status, Status::Ok);
+            serde_json::from_slice::<api::User>(&res.body).unwrap().role
+        };
+        assert!(matches!(
+            update_role(linked.id, "linked@example.com"),
+            api::UserRole::Normal
+        ));
+        assert!(matches!(
+            update_role(unlinked.id, "john@example.com"),
+            api::UserRole::Admin
+        ));
     }
 
     #[test]

@@ -23,6 +23,7 @@ pub(crate) struct User {
     pub theme: UserTheme,
     pub language: String,
     pub role: UserRole,
+    pub oidc_subject: Option<String>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 }
@@ -39,6 +40,7 @@ impl Default for User {
             theme: UserTheme::System,
             language: "en".to_string(),
             role: UserRole::Normal,
+            oidc_subject: None,
             created_at: now,
             updated_at: now,
         }
@@ -55,6 +57,7 @@ impl From<User> for api::User {
             theme: user.theme.into(),
             language: user.language,
             role: user.role.into(),
+            oidc_linked: user.oidc_subject.is_some(),
             created_at: user.created_at,
             updated_at: user.updated_at,
         }
@@ -71,7 +74,7 @@ pub(crate) enum UserTheme {
 }
 
 // MARK: UserRole
-#[derive(Copy, Clone, PartialEq, Eq, FromValue, FromEnum)]
+#[derive(Copy, Clone, Debug, PartialEq, Eq, FromValue, FromEnum)]
 #[from_enum(api::UserRole)]
 pub(crate) enum UserRole {
     Normal = 0,

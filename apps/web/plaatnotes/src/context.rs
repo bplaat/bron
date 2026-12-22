@@ -15,7 +15,9 @@ use bsql::{Connection, PoolOptions, SqliteMode, run_migrations};
 use uuid::Uuid;
 use zeroize::Zeroizing;
 
+use crate::consts::UNUSABLE_PASSWORD_HASH;
 use crate::models::{Note, Session, User, UserRole};
+use crate::oidc::AuthConfig;
 use crate::utils::password_hash;
 
 // MARK: Context
@@ -29,6 +31,7 @@ pub(crate) struct Context {
     pub login_attempts: Arc<Mutex<HashMap<String, (u32, Instant)>>>,
     pub maxminddb_reader: Arc<OnceLock<maxminddb::Reader<Vec<u8>>>>,
     pub trusted_proxies: Arc<[IpAddr]>,
+    pub auth_config: Arc<AuthConfig>,
     pub is_e2e: bool,
 }
 
@@ -42,8 +45,10 @@ impl Context {
         database.enable_wal_logging()?;
         log::info!("Running database migrations...");
         run_migrations!(database, "src/migrations")?;
-        database_seed(&database)?;
+        let auth_config = AuthConfig::from_env(&server_origin)?;
+        database_seed(&database, auth_config.password_enabled)?;
         Ok(Self {
+            auth_config: Arc::new(auth_config),
             server_origin,
             database,
             auth_session: None,
@@ -71,6 +76,7 @@ impl Context {
             login_attempts: Arc::new(Mutex::new(HashMap::new())),
             maxminddb_reader: Arc::new(OnceLock::new()),
             trusted_proxies: Arc::from([]),
+            auth_config: Arc::new(AuthConfig::default()),
             is_e2e: false,
         })
     }
@@ -80,7 +86,7 @@ impl Context {
         database.execute_script("PRAGMA foreign_keys = ON")?;
         log::info!("Running database migrations...");
         run_migrations!(database, "src/migrations")?;
-        database_seed(&database)?;
+        database_seed(&database, true)?;
         Ok(Self {
             server_origin: "*".to_string(),
             database,
@@ -90,6 +96,7 @@ impl Context {
             login_attempts: Arc::new(Mutex::new(HashMap::new())),
             maxminddb_reader: Arc::new(OnceLock::new()),
             trusted_proxies: Arc::from([]),
+            auth_config: Arc::new(AuthConfig::default()),
             is_e2e: true,
         })
     }
@@ -157,18 +164,21 @@ impl DatabaseHelpers for Connection {
     }
 }
 
-fn database_seed(database: &Connection) -> Result<()> {
+fn database_seed(database: &Connection, password_enabled: bool) -> Result<()> {
     if database.query_some::<i64>("SELECT COUNT(id) FROM users", ())? == 0 {
         let admin_email =
             std::env::var("ADMIN_EMAIL").unwrap_or_else(|_| "admin@example.com".to_string());
-        let admin_password = Zeroizing::new(
-            std::env::var("ADMIN_PASSWORD").unwrap_or_else(|_| "Password123!".to_string()),
-        );
+        // Without password login the admin gets no default password, it links on OIDC login
+        let password = match std::env::var("ADMIN_PASSWORD") {
+            Ok(password) => password_hash(&Zeroizing::new(password)),
+            Err(_) if !password_enabled => UNUSABLE_PASSWORD_HASH.to_string(),
+            Err(_) => password_hash("Password123!"),
+        };
         let user = User {
             first_name: "Admin".to_string(),
             last_name: "Admin".to_string(),
             email: admin_email,
-            password: password_hash(&admin_password),
+            password,
             role: UserRole::Admin,
             ..Default::default()
         };
@@ -176,4 +186,29 @@ fn database_seed(database: &Connection) -> Result<()> {
         log::info!("Admin account created");
     }
     Ok(())
+}
+
+// MARK: Tests
+#[cfg(test)]
+mod test {
+    use super::*;
+
+    #[test]
+    fn test_database_seed_admin_password() {
+        let database = Connection::open_sqlite_memory().unwrap();
+        run_migrations!(database, "src/migrations").unwrap();
+        database_seed(&database, false).unwrap();
+        let password = database
+            .query_some::<String>("SELECT password FROM users", ())
+            .unwrap();
+        assert_eq!(password, UNUSABLE_PASSWORD_HASH);
+
+        let database = Connection::open_sqlite_memory().unwrap();
+        run_migrations!(database, "src/migrations").unwrap();
+        database_seed(&database, true).unwrap();
+        let password = database
+            .query_some::<String>("SELECT password FROM users", ())
+            .unwrap();
+        assert!(pbkdf2::password_verify("Password123!", &password).unwrap());
+    }
 }

@@ -6,9 +6,10 @@
 
 import { LoadingText } from 'plaatui';
 import { useEffect } from 'preact/hooks';
-import { Route, Switch } from 'wouter-preact';
+import { Redirect, Route, Switch, useLocation } from 'wouter-preact';
 import { AdminUsers } from './pages/admin/users.tsx';
 import { ArchivePage } from './pages/archive.tsx';
+import { AuthCallback } from './pages/auth/callback.tsx';
 import { AuthLogin } from './pages/auth/login.tsx';
 import { Home } from './pages/home.tsx';
 import { NotesShow } from './pages/notes/show.tsx';
@@ -26,6 +27,7 @@ export function App() {
     }, []);
 
     const authUser = $authUser.value;
+    const [location] = useLocation();
 
     useEffect(() => {
         if (authUser) setLanguage(authUser.language);
@@ -59,7 +61,7 @@ export function App() {
     // Render login directly when unauthenticated so no authenticated page ever
     // renders with a null user (e.g. after logout while on a protected page)
     if (authUser === null) {
-        return <AuthLogin />;
+        return location === '/auth/callback' ? <AuthCallback /> : <AuthLogin />;
     }
 
     return (
@@ -73,6 +75,9 @@ export function App() {
             <Route path="/settings/sessions" component={SettingsSessions} />
             <Route path="/settings/imports" component={SettingsImports} />
             <Route path="/admin/users" component={AdminUsers} />
+            <Route path="/auth/callback">
+                <Redirect to="/" replace />
+            </Route>
             <Route component={NotFound} />
         </Switch>
     );

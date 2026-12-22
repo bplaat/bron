@@ -36,7 +36,7 @@ import { useLocation } from 'wouter-preact';
 import { type Report, type User, type UserRole, type UserUpdateBody } from '../../../src-gen/api.ts';
 import { AdminLayout } from '../../components/admin-layout.tsx';
 import { useInfiniteScroll } from '../../hooks/use-infinite-scroll.ts';
-import { $authUser, loginAsUser } from '../../services/auth.service.ts';
+import { $authConfig, $authUser, loginAsUser } from '../../services/auth.service.ts';
 import { formatDate, t } from '../../services/i18n.service.ts';
 import { createUser, deleteUser, listUsers, updateUser } from '../../services/users.service.ts';
 import { lastNameInitial } from '../../utils.ts';
@@ -63,6 +63,7 @@ function formFromUser(user: User): UserFormState {
 export function AdminUsers() {
     const [, navigate] = useLocation();
     const authUser = $authUser.value;
+    const { passwordEnabled, oidcName, oidcRolesSynced } = $authConfig.value;
     const { items: users, loading, hasMore, sentinelRef, setItems: setUsers } = useInfiniteScroll(listUsers);
     const [dialog, setDialog] = useState<DialogMode | null>(null);
     const [form, setForm] = useState<UserFormState>(emptyForm());
@@ -104,7 +105,7 @@ export function AdminUsers() {
         setSubmitting(true);
         setReport(null);
         if (dialog!.kind === 'create') {
-            const { data: created, report: r } = await createUser(form);
+            const { data: created, report: r } = await createUser({ ...form, password: form.password || undefined });
             if (created) {
                 setUsers((us) => [...us, created]);
                 closeDialog();
@@ -151,6 +152,8 @@ export function AdminUsers() {
     }
 
     const isCreate = dialog?.kind === 'create';
+    // The role of a linked user comes from the OIDC provider groups when roles are synced
+    const roleSynced = oidcRolesSynced && dialog?.kind === 'edit' && dialog.user.oidcLinked;
 
     return (
         <AdminLayout>
@@ -287,20 +290,35 @@ export function AdminUsers() {
                             />
                         </FormField>
 
-                        <FormField id="password" label={t('admin.users.password')} error={report?.['password']?.[0]}>
-                            <FormInput
+                        {passwordEnabled && (
+                            <FormField
                                 id="password"
-                                type="password"
-                                required={isCreate}
-                                placeholder={!isCreate ? t('admin.users.password_keep') : ''}
-                                value={form.password}
-                                onInput={(e) => setForm({ ...form, password: (e.target as HTMLInputElement).value })}
-                            />
-                        </FormField>
+                                label={t('admin.users.password')}
+                                error={report?.['password']?.[0]}
+                            >
+                                <FormInput
+                                    id="password"
+                                    type="password"
+                                    required={isCreate && !oidcName}
+                                    placeholder={
+                                        isCreate
+                                            ? oidcName
+                                                ? t('admin.users.password_optional')
+                                                : ''
+                                            : t('admin.users.password_keep')
+                                    }
+                                    value={form.password}
+                                    onInput={(e) =>
+                                        setForm({ ...form, password: (e.target as HTMLInputElement).value })
+                                    }
+                                />
+                            </FormField>
+                        )}
 
                         <FormField id="role" label={t('admin.users.role')} error={report?.['role']?.[0]}>
                             <FormSelect
                                 id="role"
+                                disabled={roleSynced}
                                 value={form.role}
                                 onChange={(e) =>
                                     setForm({ ...form, role: (e.target as HTMLSelectElement).value as UserRole })
@@ -309,6 +327,7 @@ export function AdminUsers() {
                                 <option value="normal">{t('admin.users.role_normal')}</option>
                                 <option value="admin">{t('admin.users.role_admin')}</option>
                             </FormSelect>
+                            {roleSynced && <p class="help">{t('admin.users.role_synced', oidcName ?? '')}</p>}
                         </FormField>
 
                         <FormMessage type="error" message={report && t('form.errors_occurred')} />

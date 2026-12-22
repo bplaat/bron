@@ -5,13 +5,20 @@
  */
 
 import { signal } from '@preact/signals';
-import { type AuthValidateResponse, type LoginResponse, type User } from '../../src-gen/api.ts';
+import {
+    type AuthConfigResponse,
+    type AuthValidateResponse,
+    type LoginResponse,
+    type OidcCallbackBody,
+    type User,
+} from '../../src-gen/api.ts';
 
 const TOKEN_KEY = 'token';
 
 // undefined = loading, null = not authenticated, User = authenticated
 export const $authUser = signal<User | null | undefined>(undefined);
 export const $currentSessionId = signal<string | null>(null);
+export const $authConfig = signal<AuthConfigResponse>({ passwordEnabled: true, oidcRolesSynced: false });
 
 export function getToken(): string | null {
     return localStorage.getItem(TOKEN_KEY);
@@ -28,7 +35,13 @@ async function applyValidate(token: string): Promise<boolean> {
     return true;
 }
 
+async function loadAuthConfig() {
+    const res = await fetch(`/api/auth/config`);
+    if (res.ok) $authConfig.value = await res.json();
+}
+
 export async function initAuth() {
+    await loadAuthConfig();
     const token = getToken();
     if (!token) {
         $authUser.value = null;
@@ -58,19 +71,40 @@ export async function login(email: string, password: string): Promise<LoginResul
     });
     if (res.status === 429) return 'rate_limited';
     if (!res.ok) return 'error';
+    await applyLogin(res);
+    return 'success';
+}
+
+// Redirects to the OIDC provider, which redirects back to /auth/callback
+export function loginWithOidc() {
+    window.location.href = '/api/auth/oidc/authorize';
+}
+
+export type OidcLoginResult = 'success' | 'error' | 'no_account';
+
+export async function finishOidcLogin(params: OidcCallbackBody): Promise<OidcLoginResult> {
+    const res = await fetch(`/api/auth/oidc/callback`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ code: params.code, state: params.state }),
+    });
+    if (res.status === 403) return 'no_account';
+    if (!res.ok) return 'error';
+    await applyLogin(res);
+    return 'success';
+}
+
+async function applyLogin(res: Response) {
     const { token }: LoginResponse = await res.json();
     localStorage.setItem(TOKEN_KEY, token);
     await applyValidate(token);
-    return 'success';
 }
 
 // Admin only: start a session as another user (impersonation). Replaces the current session token.
 export async function loginAsUser(userId: string): Promise<boolean> {
     const res = await authFetch(`/api/users/${userId}/login`, { method: 'POST' });
     if (!res.ok) return false;
-    const { token }: LoginResponse = await res.json();
-    localStorage.setItem(TOKEN_KEY, token);
-    await applyValidate(token);
+    await applyLogin(res);
     return true;
 }
 

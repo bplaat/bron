@@ -8,7 +8,9 @@ use anyhow::Result;
 use small_http::{Request, Response, Status};
 
 use crate::Context;
-pub(crate) use crate::controllers::auth::{auth_login, auth_logout, auth_validate};
+pub(crate) use crate::controllers::auth::{
+    auth_config, auth_login, auth_logout, auth_oidc_authorize, auth_oidc_callback, auth_validate,
+};
 pub(crate) use crate::controllers::imports::imports_google_keep;
 pub(crate) use crate::controllers::notes::{
     notes_create, notes_delete, notes_index, notes_show, notes_update,

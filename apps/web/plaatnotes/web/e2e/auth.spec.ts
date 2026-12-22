@@ -15,6 +15,15 @@ test.describe('Auth', () => {
         await expect(page.getByLabel('Email')).toBeVisible();
         await expect(page.getByLabel('Password')).toBeVisible();
         await expect(page.getByRole('button', { name: 'Sign in' })).toBeVisible();
+        await expect(page.getByRole('button', { name: /Sign in with/ })).toHaveCount(0);
+    });
+
+    test('shows error on OIDC callback without code and returns to login', async ({ page }) => {
+        await page.goto('/auth/callback?state=unknown');
+        await expect(page.getByText('Signing in failed. Please try again.')).toBeVisible();
+        await page.getByRole('button', { name: 'Back to sign in' }).click();
+        await expect(page).toHaveURL('/');
+        await expect(page.getByRole('button', { name: 'Sign in' })).toBeVisible();
     });
 
     test('shows error on invalid credentials', async ({ page }) => {

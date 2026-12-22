@@ -27,6 +27,7 @@ mod controllers;
 mod imports;
 mod layers;
 mod models;
+mod oidc;
 mod tasks;
 #[cfg(test)]
 mod test_utils;
@@ -41,7 +42,10 @@ pub(crate) fn router(ctx: Context) -> Router<Context> {
         .pre_layer(layers::auth_optional_pre_layer)
         .get("/api", home)
         // Auth
+        .get("/api/auth/config", auth_config)
         .post("/api/auth/login", auth_login)
+        .get("/api/auth/oidc/authorize", auth_oidc_authorize)
+        .post("/api/auth/oidc/callback", auth_oidc_callback)
         .pre_layer(layers::spa_file_server_pre_layer);
 
     // Authed routes
@@ -148,7 +152,7 @@ fn main() {
             format!("{data_path}/database.db"),
             env::var("SERVER_ORIGIN").unwrap_or_else(|_| "*".to_string()),
         )
-        .expect("Can't open/create database")
+        .expect("Can't create context")
     };
 
     // Start task runner (also handles DB-IP database download on startup)

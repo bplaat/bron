@@ -25,7 +25,7 @@ import {
 import { useEffect, useState } from 'preact/hooks';
 import { type Report, type UserTheme } from '../../../src-gen/api.ts';
 import { SettingsLayout } from '../../components/settings-layout.tsx';
-import { $authUser } from '../../services/auth.service.ts';
+import { $authConfig, $authUser } from '../../services/auth.service.ts';
 import { t } from '../../services/i18n.service.ts';
 import { changePassword, updateUser } from '../../services/users.service.ts';
 import '../../components/list.css';
@@ -186,69 +186,74 @@ export function SettingsAccount() {
                     </Card>
 
                     {/* Change password form */}
-                    <Card>
-                        <CardTitle>{t('settings.password_heading')}</CardTitle>
-                        <Form onSubmit={handlePasswordSubmit}>
-                            <FormField
-                                id="oldPassword"
-                                label={t('settings.current_password')}
-                                error={passwordReport?.['old_password']?.[0]}
-                            >
-                                <FormInput
+                    {$authConfig.value.passwordEnabled && (
+                        <Card>
+                            <CardTitle>{t('settings.password_heading')}</CardTitle>
+                            <Form onSubmit={handlePasswordSubmit}>
+                                <FormField
                                     id="oldPassword"
-                                    type="password"
-                                    required
-                                    placeholder="••••••••"
-                                    value={oldPassword}
-                                    onInput={(e) => setOldPassword((e.target as HTMLInputElement).value)}
-                                />
-                            </FormField>
-                            <FormField
-                                id="newPassword"
-                                label={t('settings.new_password')}
-                                error={passwordReport?.['new_password']?.[0]}
-                            >
-                                <FormInput
-                                    id="newPassword"
-                                    type="password"
-                                    required
-                                    placeholder="••••••••"
-                                    value={newPassword}
-                                    onInput={(e) => setNewPassword((e.target as HTMLInputElement).value)}
-                                />
-                            </FormField>
-                            <FormField id="confirmPassword" label={t('settings.confirm_password')}>
-                                <FormInput
-                                    id="confirmPassword"
-                                    type="password"
-                                    required
-                                    placeholder="••••••••"
-                                    value={confirmPassword}
-                                    onInput={(e) => setConfirmPassword((e.target as HTMLInputElement).value)}
-                                />
-                            </FormField>
-
-                            <FormFooter>
-                                <div>
-                                    <FormMessage
-                                        type="success"
-                                        message={passwordChanged && t('settings.password_changed')}
+                                    label={t('settings.current_password')}
+                                    error={passwordReport?.['old_password']?.[0]}
+                                >
+                                    <FormInput
+                                        id="oldPassword"
+                                        type="password"
+                                        required
+                                        placeholder="••••••••"
+                                        value={oldPassword}
+                                        onInput={(e) => setOldPassword((e.target as HTMLInputElement).value)}
                                     />
-                                    <FormMessage type="error" message={passwordReport && t('form.errors_occurred')} />
-                                </div>
-                                <FormActions flush>
-                                    <Button type="submit" disabled={passwordLoading}>
-                                        <IconText>
-                                            <LockIcon class="is-sm" />
-                                            {passwordLoading
-                                                ? t('settings.changing_password')
-                                                : t('settings.change_password')}
-                                        </IconText>
-                                    </Button>
-                                </FormActions>
-                            </FormFooter>
-                        </Form>
-                    </Card>
+                                </FormField>
+                                <FormField
+                                    id="newPassword"
+                                    label={t('settings.new_password')}
+                                    error={passwordReport?.['new_password']?.[0]}
+                                >
+                                    <FormInput
+                                        id="newPassword"
+                                        type="password"
+                                        required
+                                        placeholder="••••••••"
+                                        value={newPassword}
+                                        onInput={(e) => setNewPassword((e.target as HTMLInputElement).value)}
+                                    />
+                                </FormField>
+                                <FormField id="confirmPassword" label={t('settings.confirm_password')}>
+                                    <FormInput
+                                        id="confirmPassword"
+                                        type="password"
+                                        required
+                                        placeholder="••••••••"
+                                        value={confirmPassword}
+                                        onInput={(e) => setConfirmPassword((e.target as HTMLInputElement).value)}
+                                    />
+                                </FormField>
+
+                                <FormFooter>
+                                    <div>
+                                        <FormMessage
+                                            type="success"
+                                            message={passwordChanged && t('settings.password_changed')}
+                                        />
+                                        <FormMessage
+                                            type="error"
+                                            message={passwordReport && t('form.errors_occurred')}
+                                        />
+                                    </div>
+                                    <FormActions flush>
+                                        <Button type="submit" disabled={passwordLoading}>
+                                            <IconText>
+                                                <LockIcon class="is-sm" />
+                                                {passwordLoading
+                                                    ? t('settings.changing_password')
+                                                    : t('settings.change_password')}
+                                            </IconText>
+                                        </Button>
+                                    </FormActions>
+                                </FormFooter>
+                            </Form>
+                        </Card>
+                    )}
                 </div>
             </Page>
         </SettingsLayout>

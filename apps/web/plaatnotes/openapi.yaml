@@ -22,6 +22,18 @@ paths:
                 type: string
 
   # MARK: Auth
+  /api/auth/config:
+    get:
+      tags: [Auth]
+      summary: Get the enabled login methods
+      responses:
+        '200':
+          description: Enabled login methods
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthConfigResponse'
+
   /api/auth/login:
     post:
       tags: [Auth]
@@ -50,10 +62,74 @@ paths:
                 $ref: '#/components/schemas/Report'
         '401':
           description: Invalid credentials
+        '403':
+          description: Password login is disabled
         '429':
           description: Too many login attempts from the current IP address
         '500':
           description: Internal server error while verifying the stored password hash
+
+  /api/auth/oidc/authorize:
+    get:
+      tags: [Auth]
+      summary: Start an OIDC login
+      description: >
+        Redirects to the OIDC provider and sets the HttpOnly `plaatnotes_oidc_login` cookie, which
+        binds the login to this browser. The provider redirects back to `/auth/callback` with a
+        `code` and `state`, which the client posts to `/api/auth/oidc/callback`.
+      responses:
+        '307':
+          description: Redirect to the OIDC provider authorization endpoint
+          headers:
+            Set-Cookie:
+              description: The `plaatnotes_oidc_login` cookie, valid for 10 minutes
+              schema:
+                type: string
+        '404':
+          description: OIDC login is disabled
+        '502':
+          description: The OIDC provider can't be reached or its discovery document is invalid
+
+  /api/auth/oidc/callback:
+    post:
+      tags: [Auth]
+      summary: Finish an OIDC login and create a new session
+      description: >
+        Needs the `plaatnotes_oidc_login` cookie set by `/api/auth/oidc/authorize` in the same
+        browser, and removes it. Exchanges the authorization code with the OIDC provider. The user
+        is found by its OIDC identity, else an unlinked user with the same verified email (ignoring
+        case) is linked, else a new user is registered when auto register is enabled. When an admin
+        group is configured the user role follows the `groups` claim, and a demoted user loses all
+        its sessions.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OidcCallbackBody'
+      responses:
+        '200':
+          description: Login successful
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LoginResponse'
+        '400':
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Report'
+        '401':
+          description: >
+            No login was started in this browser, the state doesn't match, the login is expired,
+            or the OIDC provider rejected the login
+        '403':
+          description: No user can be found, linked or registered for this identity
+        '404':
+          description: OIDC login is disabled
+        '429':
+          description: Too many login attempts from the current IP address
 
   /api/auth/validate:
     get:
@@ -334,7 +410,7 @@ paths:
         '401':
           description: Unauthorized or old password is incorrect
         '403':
-          description: Forbidden
+          description: Forbidden, or password login is disabled
         '404':
           description: User not found
         '500':
@@ -970,6 +1046,9 @@ components:
           description: ISO 639-1 language code
         role:
           $ref: '#/components/schemas/UserRole'
+        oidcLinked:
+          type: boolean
+          description: Whether the user is linked to an OIDC identity
         createdAt:
           type: string
           format: date-time
@@ -984,6 +1063,7 @@ components:
         - theme
         - language
         - role
+        - oidcLinked
         - createdAt
         - updatedAt
 
@@ -1136,14 +1216,15 @@ components:
           minLength: 8
           maxLength: 128
           pattern: "^(?=.*[A-Z])(?=.*[a-z])(?=.*[0-9])(?=.*[^A-Za-z0-9])[\\x00-\\x7F]+$"
-          description: ASCII-only password that must contain uppercase, lowercase, digit, and special character
+          description: >
+            Optional ASCII-only password that must contain uppercase, lowercase, digit, and special character.
+            Without a password the user can only log in with OIDC.
         role:
           $ref: '#/components/schemas/UserRole'
       required:
         - firstName
         - lastName
         - email
-        - password
         - role
 
     UserUpdateBody:
@@ -1175,7 +1256,8 @@ components:
         language:
           type: string
         role:
-          # Only applied when the authenticated user has the admin role; ignored for normal users.
+          # Only applied when the authenticated user has the admin role; ignored for normal users,
+          # and for OIDC linked users when roles come from the OIDC provider groups.
           $ref: '#/components/schemas/UserRole'
       required:
         - firstName
@@ -1203,6 +1285,23 @@ components:
       required:
         - oldPassword
         - newPassword
+
+    OidcCallbackBody:
+      type: object
+      properties:
+        code:
+          type: string
+          minLength: 1
+          maxLength: 2048
+          description: Authorization code from the OIDC provider redirect
+        state:
+          type: string
+          minLength: 1
+          maxLength: 128
+          description: State from the OIDC provider redirect
+      required:
+        - code
+        - state
 
     NoteCreateBody:
       type: object
@@ -1284,6 +1383,22 @@ components:
         - count
 
     # MARK: Responses
+    AuthConfigResponse:
+      type: object
+      properties:
+        passwordEnabled:
+          type: boolean
+          description: Whether email and password login is enabled
+        oidcName:
+          type: string
+          description: Display name of the OIDC provider, only present when OIDC login is enabled
+        oidcRolesSynced:
+          type: boolean
+          description: Whether the roles of OIDC linked users come from the OIDC provider groups
+      required:
+        - passwordEnabled
+        - oidcRolesSynced
+
     LoginResponse:
       type: object
       properties:

@@ -1307,6 +1307,7 @@ dependencies = [
  "serde",
  "serde_json",
  "serde_urlencoded",
+ "sha2",
  "simple-useragent",
  "simple_logger",
  "small-http",
