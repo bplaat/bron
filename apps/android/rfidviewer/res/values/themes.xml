@@ -6,6 +6,7 @@
         <item name="colorSurface">@color/background_color</item>
         <item name="colorOnSurface">@color/primary_text_color</item>
         <item name="colorOnSurfaceVariant">@color/secondary_text_color</item>
+        <item name="colorOutline">@color/outline_color</item>
         <item name="colorSurfaceContainer">@color/surface_color</item>
         <item name="colorSurfaceContainerHighest">@color/input_color</item>
     </style>

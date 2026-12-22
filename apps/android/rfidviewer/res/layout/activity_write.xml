@@ -22,30 +22,30 @@
 
                 <nl.plaatsoft.android.material.TextInputLayout
                     android:hint="@string/write_form_block_id_label"
-                    style="@style/Widget.Material3.TextInputLayout">
+                    style="@style/Widget.Material3.TextInputLayout.OutlinedBox">
                     <EditText android:id="@+id/write_form_block_id_input"
                         android:inputType="number"
-                        style="@style/Widget.Material3.TextInputEditText">
+                        style="@style/Widget.Material3.TextInputEditText.OutlinedBox">
                         <requestFocus />
                     </EditText>
                 </nl.plaatsoft.android.material.TextInputLayout>
 
                 <nl.plaatsoft.android.material.TextInputLayout
                     android:hint="@string/write_form_data_ascii_label"
-                    style="@style/Widget.Material3.TextInputLayout">
+                    style="@style/Widget.Material3.TextInputLayout.OutlinedBox">
                     <EditText android:id="@+id/write_form_data_ascii_input"
                         android:inputType="textMultiLine"
                         android:maxLength="16"
-                        style="@style/Widget.Material3.TextInputEditText" />
+                        style="@style/Widget.Material3.TextInputEditText.OutlinedBox" />
                 </nl.plaatsoft.android.material.TextInputLayout>
 
                 <nl.plaatsoft.android.material.TextInputLayout
                     android:hint="@string/write_form_data_hex_label"
-                    style="@style/Widget.Material3.TextInputLayout">
+                    style="@style/Widget.Material3.TextInputLayout.OutlinedBox">
                     <EditText android:id="@+id/write_form_data_hex_input"
                         android:inputType="textMultiLine"
                         android:maxLength="32"
-                        style="@style/Widget.Material3.TextInputEditText" />
+                        style="@style/Widget.Material3.TextInputEditText.OutlinedBox" />
                 </nl.plaatsoft.android.material.TextInputLayout>
 
                 <Button android:id="@+id/write_form_button"

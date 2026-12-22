@@ -8,4 +8,5 @@
     <color name="secondary_text_color">#bdc6c3</color>
     <color name="input_color">#292e2c</color>
     <color name="icon_color">#c3cbc8</color>
+    <color name="outline_color">#899390</color>
 </resources>

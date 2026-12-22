@@ -9,4 +9,5 @@
     <color name="secondary_text_color">#505856</color>
     <color name="input_color">#dfe5e3</color>
     <color name="icon_color">#414947</color>
+    <color name="outline_color">#6f7977</color>
 </resources>
