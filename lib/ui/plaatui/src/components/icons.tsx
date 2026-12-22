@@ -8,6 +8,7 @@ import {
     mdiAccount,
     mdiAccountMultiple,
     mdiAlertCircle,
+    mdiApps,
     mdiArrowLeft,
     mdiButtonCursor,
     mdiCamera,
@@ -28,6 +29,7 @@ import {
     mdiDeleteOutline,
     mdiDownload,
     mdiDrag,
+    mdiEmailOutline,
     mdiExportVariant,
     mdiEye,
     mdiEyeOff,
@@ -104,6 +106,7 @@ function createIcon(name: string, path: string) {
 export const AccountIcon = /*#__PURE__*/ createIcon('AccountIcon', mdiAccount);
 export const AccountMultipleIcon = /*#__PURE__*/ createIcon('AccountMultipleIcon', mdiAccountMultiple);
 export const AlertCircleIcon = /*#__PURE__*/ createIcon('AlertCircleIcon', mdiAlertCircle);
+export const AppsIcon = /*#__PURE__*/ createIcon('AppsIcon', mdiApps);
 export const ArrowLeftIcon = /*#__PURE__*/ createIcon('ArrowLeftIcon', mdiArrowLeft);
 export const ButtonCursorIcon = /*#__PURE__*/ createIcon('ButtonCursorIcon', mdiButtonCursor);
 export const CameraIcon = /*#__PURE__*/ createIcon('CameraIcon', mdiCamera);
@@ -124,6 +127,7 @@ export const DeleteIcon = /*#__PURE__*/ createIcon('DeleteIcon', mdiDelete);
 export const DeleteOutlineIcon = /*#__PURE__*/ createIcon('DeleteOutlineIcon', mdiDeleteOutline);
 export const DownloadIcon = /*#__PURE__*/ createIcon('DownloadIcon', mdiDownload);
 export const DragIcon = /*#__PURE__*/ createIcon('DragIcon', mdiDrag);
+export const EmailOutlineIcon = /*#__PURE__*/ createIcon('EmailOutlineIcon', mdiEmailOutline);
 export const ExportVariantIcon = /*#__PURE__*/ createIcon('ExportVariantIcon', mdiExportVariant);
 export const EyeIcon = /*#__PURE__*/ createIcon('EyeIcon', mdiEye);
 export const EyeOffIcon = /*#__PURE__*/ createIcon('EyeOffIcon', mdiEyeOff);
