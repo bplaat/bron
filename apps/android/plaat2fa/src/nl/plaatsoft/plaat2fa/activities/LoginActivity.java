@@ -16,16 +16,13 @@ import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.net.Uri;
 import android.os.Bundle;
-import android.os.Handler;
-import android.os.Looper;
-import android.text.Editable;
-import android.text.TextWatcher;
 import android.util.Log;
 import android.view.View;
 import android.view.inputmethod.EditorInfo;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.TextView;
+import androidx.activity.OnBackPressedCallback;
 
 import nl.plaatsoft.android.fetch.FetchDataTask;
 import nl.plaatsoft.android.fetch.FetchException;
@@ -41,19 +38,29 @@ import org.jspecify.annotations.Nullable;
 public class LoginActivity extends BaseActivity {
     // The callback page of the server opens this link to hand an OIDC login over to the app
     private static final String OIDC_REDIRECT_HOST = "oidc";
-    // Wait until the server URL is typed before loading its login methods
-    private static final long CONFIG_DELAY = 500;
 
-    private final Handler handler = new Handler(Looper.getMainLooper());
-    private final Runnable loadConfigRunnable = this::loadConfig;
     private @Nullable FetchDataTask configTask;
+    // The server of the methods page
+    private String serverUrl = "";
+    private final OnBackPressedCallback methodsPageCallback = new OnBackPressedCallback(false) {
+        @Override
+        public void handleOnBackPressed() {
+            showServerPage();
+        }
+    };
 
+    private @SuppressWarnings({"null", "NullAway.Init"}) TextView taglineLabel;
+    private @SuppressWarnings({"null", "NullAway.Init"}) View serverPage;
     private @SuppressWarnings({"null", "NullAway.Init"}) EditText serverInput;
+    private @SuppressWarnings({"null", "NullAway.Init"}) TextView serverErrorLabel;
+    private @SuppressWarnings({"null", "NullAway.Init"}) Button continueButton;
+    private @SuppressWarnings({"null", "NullAway.Init"}) View methodsPage;
     private @SuppressWarnings({"null", "NullAway.Init"}) EditText emailInput;
     private @SuppressWarnings({"null", "NullAway.Init"}) EditText passwordInput;
     private @SuppressWarnings({"null", "NullAway.Init"}) TextView errorLabel;
     private @SuppressWarnings({"null", "NullAway.Init"}) Button submitButton;
     private @SuppressWarnings({"null", "NullAway.Init"}) Button oidcButton;
+    private @SuppressWarnings({"null", "NullAway.Init"}) Button oidcTonalButton;
 
     @Override
     public void onCreate(@Nullable Bundle savedInstanceState) {
@@ -61,28 +68,29 @@ public class LoginActivity extends BaseActivity {
         setContentView(R.layout.activity_login);
         EdgeToEdgeUtils.applyWindowInsets(getWindow(), findViewById(R.id.login_scroll));
 
-        findViewById(R.id.login_back_button).setOnClickListener(view -> finish());
+        getOnBackPressedDispatcher().addCallback(this, methodsPageCallback);
+        findViewById(R.id.login_back_button).setOnClickListener(view -> getOnBackPressedDispatcher().onBackPressed());
+        taglineLabel = findViewById(R.id.login_tagline_label);
+        serverPage = findViewById(R.id.login_server_page);
         serverInput = findViewById(R.id.login_server_input);
+        serverErrorLabel = findViewById(R.id.login_server_error_label);
+        continueButton = findViewById(R.id.login_continue_button);
+        methodsPage = findViewById(R.id.login_methods_page);
         emailInput = findViewById(R.id.login_email_input);
         passwordInput = findViewById(R.id.login_password_input);
         errorLabel = findViewById(R.id.login_error_label);
         submitButton = findViewById(R.id.login_submit_button);
         oidcButton = findViewById(R.id.login_oidc_button);
+        oidcTonalButton = findViewById(R.id.login_oidc_tonal_button);
 
         serverInput.setText(settings.getServerUrl());
-        serverInput.addTextChangedListener(new TextWatcher() {
-            @Override
-            public void beforeTextChanged(CharSequence text, int start, int count, int after) {}
-
-            @Override
-            public void onTextChanged(CharSequence text, int start, int before, int count) {}
-
-            @Override
-            public void afterTextChanged(Editable text) {
-                handler.removeCallbacks(loadConfigRunnable);
-                handler.postDelayed(loadConfigRunnable, CONFIG_DELAY);
-            }
+        serverInput.setOnEditorActionListener((view, actionId, event) -> {
+            if (actionId != EditorInfo.IME_ACTION_GO)
+                return false;
+            loadLoginMethods();
+            return true;
         });
+        continueButton.setOnClickListener(view -> loadLoginMethods());
         passwordInput.setOnEditorActionListener((view, actionId, event) -> {
             if (actionId != EditorInfo.IME_ACTION_DONE)
                 return false;
@@ -91,7 +99,7 @@ public class LoginActivity extends BaseActivity {
         });
         submitButton.setOnClickListener(view -> login());
         oidcButton.setOnClickListener(view -> loginWithOidc());
-        loadConfig();
+        oidcTonalButton.setOnClickListener(view -> loginWithOidc());
         collectOidcLogin(getIntent());
     }
 
@@ -104,56 +112,74 @@ public class LoginActivity extends BaseActivity {
     @Override
     protected void onDestroy() {
         super.onDestroy();
-        handler.removeCallbacks(loadConfigRunnable);
         if (configTask != null)
             configTask.cancel();
     }
 
-    private String getServerUrl() {
-        var serverUrl = serverInput.getText().toString().trim().replaceAll("/+$", "");
-        if (!serverUrl.startsWith("http://") && !serverUrl.startsWith("https://"))
-            serverUrl = "https://" + serverUrl;
-        return serverUrl;
-    }
-
-    // Show the login methods that the server has enabled
-    private void loadConfig() {
-        if (configTask != null)
-            configTask.cancel();
-        if (serverInput.getText().toString().trim().isEmpty()) {
-            showLoginMethods(true, null);
+    // Ask the server which login methods it has, then show them on the methods page
+    private void loadLoginMethods() {
+        var input = serverInput.getText().toString().trim().replaceAll("/+$", "");
+        if (input.isEmpty())
             return;
-        }
+        var url = input.startsWith("http://") || input.startsWith("https://") ? input : "https://" + input;
+
+        if (configTask != null)
+            configTask.cancel();
+        continueButton.setEnabled(false);
+        serverErrorLabel.setVisibility(View.GONE);
         configTask = FetchDataTask.with(this)
-                         .load(getServerUrl() + "/api/auth/config")
+                         .load(url + "/api/auth/config")
                          .then(
                              data
                              -> {
+                                 continueButton.setEnabled(true);
                                  try {
                                      var json = new JSONObject(new String(data, StandardCharsets.UTF_8));
-                                     showLoginMethods(json.getBoolean("passwordEnabled"),
+                                     serverUrl = url;
+                                     showMethodsPage(json.getBoolean("passwordEnabled"),
                                          json.isNull("oidcName") ? null : json.getString("oidcName"));
                                  } catch (JSONException exception) {
-                                     showLoginMethods(true, null);
+                                     Log.e(getPackageName(), "Can't parse login methods", exception);
+                                     showError(R.string.login_error_server);
                                  }
                              },
-                             exception -> showLoginMethods(true, null))
+                             exception -> {
+                                 continueButton.setEnabled(true);
+                                 Log.e(getPackageName(), "Can't load login methods", exception);
+                                 showError(R.string.login_error_server);
+                             })
                          .fetch();
     }
 
-    private void showLoginMethods(boolean passwordEnabled, @Nullable String oidcName) {
+    private void showServerPage() {
+        methodsPageCallback.setEnabled(false);
+        taglineLabel.setText(R.string.login_tagline_label);
+        methodsPage.setVisibility(View.GONE);
+        serverPage.setVisibility(View.VISIBLE);
+    }
+
+    private void showMethodsPage(boolean passwordEnabled, @Nullable String oidcName) {
+        methodsPageCallback.setEnabled(true);
+        taglineLabel.setText(getString(R.string.login_server_tagline_label, Uri.parse(serverUrl).getHost()));
+        serverPage.setVisibility(View.GONE);
+        methodsPage.setVisibility(View.VISIBLE);
+        errorLabel.setVisibility(View.GONE);
+
         var passwordVisibility = passwordEnabled ? View.VISIBLE : View.GONE;
         findViewById(R.id.login_email_layout).setVisibility(passwordVisibility);
         findViewById(R.id.login_password_layout).setVisibility(passwordVisibility);
         submitButton.setVisibility(passwordVisibility);
         findViewById(R.id.login_or_label).setVisibility(passwordEnabled && oidcName != null ? View.VISIBLE : View.GONE);
-        oidcButton.setVisibility(oidcName != null ? View.VISIBLE : View.GONE);
-        if (oidcName != null)
-            oidcButton.setText(getString(R.string.login_oidc_button, oidcName));
+        oidcButton.setVisibility(oidcName != null && !passwordEnabled ? View.VISIBLE : View.GONE);
+        oidcTonalButton.setVisibility(oidcName != null && passwordEnabled ? View.VISIBLE : View.GONE);
+        if (oidcName != null) {
+            var text = getString(R.string.login_oidc_button, oidcName);
+            oidcButton.setText(text);
+            oidcTonalButton.setText(text);
+        }
     }
 
     private void login() {
-        var serverUrl = getServerUrl();
         String body;
         try {
             body = new JSONObject()
@@ -192,7 +218,6 @@ public class LoginActivity extends BaseActivity {
 
     // Log in in the browser, the server hands the login over with a code that only this verifier collects
     private void loginWithOidc() {
-        var serverUrl = getServerUrl();
         var encoder = Base64.getUrlEncoder().withoutPadding();
         var verifierBytes = new byte[32];
         new SecureRandom().nextBytes(verifierBytes);
@@ -239,26 +264,31 @@ public class LoginActivity extends BaseActivity {
         } catch (JSONException exception) {
             return;
         }
-        var serverUrl = settings.getServerUrl();
-        oidcButton.setEnabled(false);
+        var oidcServerUrl = settings.getServerUrl();
+        setOidcEnabled(false);
         errorLabel.setVisibility(View.GONE);
         FetchDataTask.with(this)
-            .load(serverUrl + "/api/auth/oidc/app-login")
+            .load(oidcServerUrl + "/api/auth/oidc/app-login")
             .method("POST")
             .header("Content-Type", "application/json")
             .body(body)
             .then(
                 data
                 -> {
-                    oidcButton.setEnabled(true);
-                    connect(serverUrl, data);
+                    setOidcEnabled(true);
+                    connect(oidcServerUrl, data);
                 },
                 exception -> {
-                    oidcButton.setEnabled(true);
+                    setOidcEnabled(true);
                     Log.e(getPackageName(), "Can't collect OIDC login", exception);
                     showError(R.string.login_error_oidc);
                 })
             .fetch();
+    }
+
+    private void setOidcEnabled(boolean enabled) {
+        oidcButton.setEnabled(enabled);
+        oidcTonalButton.setEnabled(enabled);
     }
 
     private void connect(String serverUrl, byte[] data) {
@@ -274,8 +304,10 @@ public class LoginActivity extends BaseActivity {
         }
     }
 
+    // Show the error on the page that is open
     private void showError(int textId) {
-        errorLabel.setText(textId);
-        errorLabel.setVisibility(View.VISIBLE);
+        var label = methodsPage.getVisibility() == View.VISIBLE ? errorLabel : serverErrorLabel;
+        label.setText(textId);
+        label.setVisibility(View.VISIBLE);
     }
 }

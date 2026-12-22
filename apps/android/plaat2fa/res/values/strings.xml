@@ -111,6 +111,8 @@
     <string name="login_title_label">Log in</string>
     <string name="login_tagline_label">Log in to your Plaat2FA server to sync your accounts between devices</string>
     <string name="login_server_input">Server URL</string>
+    <string name="login_continue_button">Continue</string>
+    <string name="login_server_tagline_label">Log in to %s</string>
     <string name="login_email_input">Email</string>
     <string name="login_password_input">Password</string>
     <string name="login_submit_button">Log in</string>

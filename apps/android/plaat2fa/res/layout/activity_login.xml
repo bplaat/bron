@@ -22,50 +22,72 @@
                 <TextView android:text="@string/login_title_label"
                     style="@style/LoginTitle" />
 
-                <TextView android:text="@string/login_tagline_label"
+                <TextView android:id="@+id/login_tagline_label"
+                    android:text="@string/login_tagline_label"
                     style="@style/LoginTagline" />
 
-                <nl.plaatsoft.android.material.TextInputLayout
-                    android:hint="@string/login_server_input"
-                    style="@style/Widget.Material3.TextInputLayout.OutlinedBox">
-                    <EditText android:id="@+id/login_server_input"
-                        android:inputType="textUri"
-                        android:importantForAutofill="no"
-                        style="@style/Widget.Material3.TextInputEditText.OutlinedBox" />
-                </nl.plaatsoft.android.material.TextInputLayout>
+                <!-- Server page: the server tells which login methods it has -->
+                <LinearLayout android:id="@+id/login_server_page"
+                    style="@style/LoginPage">
+                    <nl.plaatsoft.android.material.TextInputLayout
+                        android:hint="@string/login_server_input"
+                        style="@style/Widget.Material3.TextInputLayout.OutlinedBox">
+                        <EditText android:id="@+id/login_server_input"
+                            android:inputType="textUri"
+                            android:imeOptions="actionGo"
+                            android:importantForAutofill="no"
+                            style="@style/Widget.Material3.TextInputEditText.OutlinedBox" />
+                    </nl.plaatsoft.android.material.TextInputLayout>
 
-                <nl.plaatsoft.android.material.TextInputLayout android:id="@+id/login_email_layout"
-                    android:hint="@string/login_email_input"
-                    style="@style/Widget.Material3.TextInputLayout.OutlinedBox">
-                    <EditText android:id="@+id/login_email_input"
-                        android:inputType="textEmailAddress"
-                        android:autofillHints="emailAddress"
-                        style="@style/Widget.Material3.TextInputEditText.OutlinedBox" />
-                </nl.plaatsoft.android.material.TextInputLayout>
+                    <TextView android:id="@+id/login_server_error_label"
+                        style="@style/LoginError" />
 
-                <nl.plaatsoft.android.material.TextInputLayout android:id="@+id/login_password_layout"
-                    android:hint="@string/login_password_input"
-                    style="@style/Widget.Material3.TextInputLayout.OutlinedBox">
-                    <EditText android:id="@+id/login_password_input"
-                        android:inputType="textPassword"
-                        android:imeOptions="actionDone"
-                        android:autofillHints="password"
-                        style="@style/Widget.Material3.TextInputEditText.OutlinedBox" />
-                </nl.plaatsoft.android.material.TextInputLayout>
+                    <Button android:id="@+id/login_continue_button"
+                        android:text="@string/login_continue_button"
+                        style="@style/LoginButton" />
+                </LinearLayout>
 
-                <TextView android:id="@+id/login_error_label"
-                    style="@style/LoginError" />
+                <!-- Methods page: email and password, OIDC or both -->
+                <LinearLayout android:id="@+id/login_methods_page"
+                    android:visibility="gone"
+                    style="@style/LoginPage">
+                    <nl.plaatsoft.android.material.TextInputLayout android:id="@+id/login_email_layout"
+                        android:hint="@string/login_email_input"
+                        style="@style/Widget.Material3.TextInputLayout.OutlinedBox">
+                        <EditText android:id="@+id/login_email_input"
+                            android:inputType="textEmailAddress"
+                            android:autofillHints="emailAddress"
+                            style="@style/Widget.Material3.TextInputEditText.OutlinedBox" />
+                    </nl.plaatsoft.android.material.TextInputLayout>
 
-                <Button android:id="@+id/login_submit_button"
-                    android:text="@string/login_submit_button"
-                    style="@style/LoginButton" />
+                    <nl.plaatsoft.android.material.TextInputLayout android:id="@+id/login_password_layout"
+                        android:hint="@string/login_password_input"
+                        style="@style/Widget.Material3.TextInputLayout.OutlinedBox">
+                        <EditText android:id="@+id/login_password_input"
+                            android:inputType="textPassword"
+                            android:imeOptions="actionDone"
+                            android:autofillHints="password"
+                            style="@style/Widget.Material3.TextInputEditText.OutlinedBox" />
+                    </nl.plaatsoft.android.material.TextInputLayout>
 
-                <TextView android:id="@+id/login_or_label"
-                    android:text="@string/login_or_label"
-                    style="@style/LoginOr" />
+                    <TextView android:id="@+id/login_error_label"
+                        style="@style/LoginError" />
 
-                <Button android:id="@+id/login_oidc_button"
-                    style="@style/LoginOidcButton" />
+                    <Button android:id="@+id/login_submit_button"
+                        android:text="@string/login_submit_button"
+                        style="@style/LoginButton" />
+
+                    <TextView android:id="@+id/login_or_label"
+                        android:text="@string/login_or_label"
+                        style="@style/LoginOr" />
+
+                    <!-- OIDC is the main action when it's the only method, else the second one -->
+                    <Button android:id="@+id/login_oidc_button"
+                        style="@style/LoginButton" />
+
+                    <Button android:id="@+id/login_oidc_tonal_button"
+                        style="@style/LoginOidcButton" />
+                </LinearLayout>
             </nl.plaatsoft.android.material.MaxWidthLinearLayout>
         </FrameLayout>
     </ScrollView>

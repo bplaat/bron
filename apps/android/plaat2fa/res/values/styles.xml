@@ -26,6 +26,12 @@
         <item name="android:padding">24dp</item>
     </style>
 
+    <style name="LoginPage">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:orientation">vertical</item>
+    </style>
+
     <style name="LoginLogo">
         <item name="android:layout_width">72dp</item>
         <item name="android:layout_height">72dp</item>
