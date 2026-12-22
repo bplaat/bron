@@ -29,8 +29,7 @@ export function AuthCallback() {
                 navigate('/', { replace: true });
                 return;
             }
-            // The browser may block opening the app without a tap, so the button stays
-            if (result.type === 'app') window.location.href = result.url;
+            // The app is only opened with a tap, so a login started by someone else isn't handed over unseen
             setResult(result);
         });
     }, []);

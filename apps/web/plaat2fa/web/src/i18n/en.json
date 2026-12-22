@@ -17,7 +17,7 @@
     "login.oidc_error": "Signing in failed. Please try again.",
     "login.oidc_error_rejected": "Your account can't sign in here. Ask an administrator for help.",
     "login.back": "Back to sign in",
-    "login.app_message": "You're signed in. Return to the Plaat2FA app to finish.",
+    "login.app_message": "You're signed in. Only open the Plaat2FA app if you started this sign-in from it.",
     "login.app_open": "Open the Plaat2FA app",
     "login.made_by": "Made by",
     "nav.admin": "Admin",

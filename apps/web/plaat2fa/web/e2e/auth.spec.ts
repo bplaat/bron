@@ -26,13 +26,14 @@ test.describe('Auth', () => {
         await expect(page.getByRole('button', { name: 'Sign in' })).toBeVisible();
     });
 
-    test('hands an OIDC login started by the Android app over to the app', async ({ page }) => {
+    test('hands an OIDC login started by the Android app over to the app only on a tap', async ({ page }) => {
         await page.route('/api/auth/oidc/callback', (route) => route.fulfill({ json: { appCode: 'app-code' } }));
-        // Keep the page instead of leaving for the app link
-        await page.route('nl.plaatsoft.plaat2fa://**', (route) => route.abort());
         await page.goto('/auth/callback?code=code&state=state');
-        await expect(page.getByText("You're signed in. Return to the Plaat2FA app to finish.")).toBeVisible();
+        await expect(
+            page.getByText("You're signed in. Only open the Plaat2FA app if you started this sign-in from it."),
+        ).toBeVisible();
         await expect(page.getByRole('button', { name: 'Open the Plaat2FA app' })).toBeVisible();
+        await expect(page).toHaveURL('/auth/callback?code=code&state=state');
     });
 
     test('shows error on invalid credentials', async ({ page }) => {

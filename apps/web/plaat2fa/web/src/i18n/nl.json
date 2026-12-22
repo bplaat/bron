@@ -17,7 +17,7 @@
     "login.oidc_error": "Aanmelden is mislukt. Probeer het opnieuw.",
     "login.oidc_error_rejected": "Je account kan hier niet inloggen. Vraag een beheerder om hulp.",
     "login.back": "Terug naar aanmelden",
-    "login.app_message": "Je bent aangemeld. Ga terug naar de Plaat2FA-app om af te ronden.",
+    "login.app_message": "Je bent aangemeld. Open de Plaat2FA-app alleen als je deze aanmelding vanuit de app bent gestart.",
     "login.app_open": "Open de Plaat2FA-app",
     "login.made_by": "Gemaakt door",
     "nav.admin": "Beheer",
