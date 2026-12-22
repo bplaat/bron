@@ -28,6 +28,7 @@ let user = User::from(ApiUser {
 - `FromStruct` converts matching fields using `Into`
 - `FromEnum` converts identically named enum variants
 - Conversions are bidirectional by default
+- Repeat the attribute to convert to more types, for example `#[from_enum(ApiRole)]` and `#[from_enum(DbRole)]`
 - Add `only_from` or `only_into` to generate only that direction, for example `#[from_struct(ApiUser, only_from)]` or `#[from_enum(ApiRole, only_into)]`
 
 ## License

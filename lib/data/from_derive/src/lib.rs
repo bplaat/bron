@@ -24,9 +24,6 @@ pub fn from_enum_derive(input: TokenStream) -> TokenStream {
         _ => panic!("FromEnum can only be derived for enums"),
     };
 
-    let (other_name, from, into) = conversion_config(&input.attrs, "from_enum");
-
-    // Generate code
     if let Some(variant) = data
         .variants
         .iter()
@@ -37,6 +34,8 @@ pub fn from_enum_derive(input: TokenStream) -> TokenStream {
             .into();
     }
 
+    // Generate code
+    let impls = conversion_configs(&input.attrs, "from_enum").into_iter().map(|(other_name, from, into)| {
     let variants = data.variants.iter().map(|variant| {
         let variant_name = &variant.ident;
         quote! {
@@ -71,10 +70,12 @@ pub fn from_enum_derive(input: TokenStream) -> TokenStream {
             }
         }
     });
-    TokenStream::from(quote! {
+    quote! {
         #into_impl
         #from_impl
-    })
+    }
+    });
+    TokenStream::from(quote! { #(#impls)* })
 }
 
 // MARK: FromStruct
@@ -97,9 +98,8 @@ pub fn from_struct_derive(input: TokenStream) -> TokenStream {
             .into();
     }
 
-    let (other_name, from, into) = conversion_config(&input.attrs, "from_struct");
-
     // Generate code
+    let impls = conversion_configs(&input.attrs, "from_struct").into_iter().map(|(other_name, from, into)| {
     let fields_into = data.fields.iter().map(|field| {
         let field_name = &field.ident;
         quote! {
@@ -140,37 +140,46 @@ pub fn from_struct_derive(input: TokenStream) -> TokenStream {
             }
         }
     });
-    TokenStream::from(quote! {
+    quote! {
         #into_impl
         #from_impl
-    })
+    }
+    });
+    TokenStream::from(quote! { #(#impls)* })
 }
 
-fn conversion_config(attributes: &[Attribute], attribute_name: &str) -> (Path, bool, bool) {
+// Parse every conversion attribute into the other type and whether From and Into are generated
+fn conversion_configs(attributes: &[Attribute], attribute_name: &str) -> Vec<(Path, bool, bool)> {
+    let configs = attributes
+        .iter()
+        .filter(|attribute| attribute.path().is_ident(attribute_name))
+        .map(conversion_config)
+        .collect::<Vec<_>>();
+    if configs.is_empty() {
+        panic!("Missing {attribute_name} attribute");
+    }
+    configs
+}
+
+fn conversion_config(attribute: &Attribute) -> (Path, bool, bool) {
     let mut other_name = None;
     let mut only_from = false;
     let mut only_into = false;
-    for attribute in attributes {
-        if attribute.path().is_ident(attribute_name) {
-            let list = attribute
-                .parse_args_with(
-                    syn::punctuated::Punctuated::<_, syn::token::Comma>::parse_terminated,
-                )
-                .expect("Invalid attribute");
-            for item in list {
-                if let Meta::Path(path) = item {
-                    if path.is_ident("only_from") {
-                        only_from = true;
-                    } else if path.is_ident("only_into") {
-                        only_into = true;
-                    } else {
-                        other_name = Some(path);
-                    }
-                }
+    let list = attribute
+        .parse_args_with(syn::punctuated::Punctuated::<_, syn::token::Comma>::parse_terminated)
+        .expect("Invalid attribute");
+    for item in list {
+        if let Meta::Path(path) = item {
+            if path.is_ident("only_from") {
+                only_from = true;
+            } else if path.is_ident("only_into") {
+                only_into = true;
+            } else {
+                other_name = Some(path);
             }
         }
     }
-    let other_name = other_name.unwrap_or_else(|| panic!("Missing {attribute_name} attribute"));
+    let other_name = other_name.expect("Missing type in conversion attribute");
     if only_from && only_into {
         panic!("only_from and only_into cannot be combined");
     }
