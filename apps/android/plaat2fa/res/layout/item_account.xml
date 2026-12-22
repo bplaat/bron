@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    style="@style/AccountItem">
+    <FrameLayout android:layout_width="wrap_content"
+        android:layout_height="wrap_content">
+        <TextView android:id="@+id/account_letter"
+            android:importantForAccessibility="no"
+            style="@style/AccountItemIcon" />
+
+        <ImageView android:id="@+id/account_icon"
+            android:importantForAccessibility="no"
+            android:scaleType="fitCenter"
+            android:visibility="gone"
+            style="@style/AccountItemIcon" />
+    </FrameLayout>
+
+    <LinearLayout style="@style/AccountItemInfo">
+        <TextView android:id="@+id/account_service"
+            style="@style/AccountItemService" />
+
+        <TextView android:id="@+id/account_code"
+            style="@style/AccountItemCode" />
+
+        <TextView android:id="@+id/account_name"
+            style="@style/AccountItemName" />
+    </LinearLayout>
+
+    <nl.plaatsoft.plaat2fa.components.CountdownView android:id="@+id/account_countdown"
+        style="@style/AccountItemCountdown" />
+
+    <ImageButton android:id="@+id/account_generate_button"
+        android:src="@drawable/ic_refresh"
+        android:visibility="gone"
+        style="@style/AccountItemButton" />
+</LinearLayout>

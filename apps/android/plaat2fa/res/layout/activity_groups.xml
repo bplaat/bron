@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    style="@style/Fill">
+    <nl.plaatsoft.android.material.AppBarLayout
+        style="@style/Widget.Material3.AppBarLayout">
+        <ImageButton android:id="@+id/groups_back_button"
+            android:src="@drawable/ic_arrow_left"
+            android:contentDescription="@string/app_bar_back_button"
+            style="@style/Widget.Material3.Button.IconButton" />
+
+        <TextView android:text="@string/groups_title_label"
+            style="@style/Widget.Material3.Toolbar.Title" />
+
+        <ImageButton android:id="@+id/groups_add_button"
+            android:src="@drawable/ic_plus"
+            android:contentDescription="@string/groups_add_button"
+            style="@style/Widget.Material3.Button.IconButton" />
+    </nl.plaatsoft.android.material.AppBarLayout>
+
+    <FrameLayout style="@style/Flex">
+        <androidx.recyclerview.widget.RecyclerView android:id="@+id/groups_list"
+            app:layoutManager="LinearLayoutManager"
+            style="@style/Fill" />
+
+        <LinearLayout android:id="@+id/groups_empty_page"
+            android:visibility="gone"
+            style="@style/Widget.Material3.EmptyState">
+            <ImageView android:src="@drawable/ic_folder"
+                android:importantForAccessibility="no"
+                style="@style/Widget.Material3.EmptyState.Icon" />
+
+            <TextView android:text="@string/groups_empty_title_label"
+                style="@style/Widget.Material3.EmptyState.Title" />
+
+            <TextView android:text="@string/groups_empty_description_label"
+                style="@style/Widget.Material3.EmptyState.Description" />
+        </LinearLayout>
+    </FrameLayout>
+</LinearLayout>

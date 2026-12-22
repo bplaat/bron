@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<menu xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:id="@+id/menu_group_rename"
+        android:title="@string/groups_rename" />
+    <item android:id="@+id/menu_group_move_up"
+        android:title="@string/main_account_move_up" />
+    <item android:id="@+id/menu_group_move_down"
+        android:title="@string/main_account_move_down" />
+    <item android:id="@+id/menu_group_delete"
+        android:title="@string/groups_delete" />
+</menu>

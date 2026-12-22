@@ -2,6 +2,7 @@
 members = [
     "apps/*/*",
     "apps/android/bible/tools",
+    "apps/android/plaat2fa/native",
     "apps/web/plaat2fa/shared",
     "games/*",
     "lib/*/*",

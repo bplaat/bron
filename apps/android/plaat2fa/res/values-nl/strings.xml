@@ -1,0 +1,176 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- App bar -->
+    <string name="app_bar_back_button">Terug</string>
+    <string name="app_bar_options_button">Meer opties</string>
+
+    <!-- Menu options -->
+    <string name="menu_options_groups">Groepen</string>
+    <string name="menu_options_settings">Instellingen</string>
+
+    <!-- App lock -->
+    <string name="app_lock_title_label">Ontgrendel Plaat2FA</string>
+
+    <!-- Sync -->
+    <string name="sync_offline_message">Kan de server niet bereiken, synchroniseert later.</string>
+    <string name="sync_error_message">Kan niet synchroniseren met de server.</string>
+    <string name="sync_logged_out_message">Je sessie is verlopen, log opnieuw in om te synchroniseren.</string>
+
+    <!-- Main activity -->
+    <string name="main_search_button">Zoeken</string>
+    <string name="main_search_input">Zoek accounts…</string>
+    <string name="main_search_clear_button">Zoekopdracht wissen</string>
+    <string name="main_all_groups_chip">Alles</string>
+    <string name="main_add_button">Account toevoegen</string>
+    <string name="main_add_scan">QR-code scannen</string>
+    <string name="main_add_manual">Een instelsleutel invoeren</string>
+    <string name="main_generate_button">Code genereren voor %s</string>
+    <string name="main_copied_message">Code gekopieerd!</string>
+    <string name="main_account_edit">Bewerken</string>
+    <string name="main_account_move_up">Omhoog</string>
+    <string name="main_account_move_down">Omlaag</string>
+    <string name="main_empty_title_label">Nog geen accounts</string>
+    <string
+        name="main_empty_description_label">Scan een QR-code of voer een instelsleutel in met de + knop, of importeer een back-up in Instellingen.</string>
+    <string name="main_empty_search_title_label">Geen accounts gevonden</string>
+    <string name="main_empty_search_description_label">Geen accounts komen overeen met je zoekopdracht.</string>
+
+    <!-- Account activity -->
+    <string name="account_create_title_label">Account toevoegen</string>
+    <string name="account_edit_title_label">Account bewerken</string>
+    <string name="account_save_button">Opslaan</string>
+    <string name="account_delete_button">Verwijderen</string>
+    <string name="account_icon_button">Icoon</string>
+    <string name="account_icon_none">Letter</string>
+    <string name="account_icon_custom">Afbeelding</string>
+    <string name="account_icon_choose">Afbeelding kiezen</string>
+    <string name="account_icon_remove">Afbeelding verwijderen</string>
+    <string name="account_service_input">Dienst</string>
+    <string name="account_account_input">Account (optioneel)</string>
+    <string name="account_secret_input">Instelsleutel</string>
+    <string name="account_type_button">Type</string>
+    <string name="account_type_totp">Op tijd (TOTP)</string>
+    <string name="account_type_hotp">Op teller (HOTP)</string>
+    <string name="account_type_steam">Steam Guard</string>
+    <string name="account_algorithm_button">Algoritme</string>
+    <string name="account_advanced_label">Geavanceerd</string>
+    <string name="account_digits_input">Cijfers</string>
+    <string name="account_period_input">Periode (seconden)</string>
+    <string name="account_counter_input">Teller</string>
+    <string name="account_group_button">Groep</string>
+    <string name="account_group_none">Geen groep</string>
+    <string name="account_error_service">Voer de naam van de dienst in.</string>
+    <string name="account_error_secret">Dit is geen geldige instelsleutel.</string>
+    <string name="account_error_digits">Gebruik 5 tot 10 cijfers.</string>
+    <string name="account_error_period">Gebruik 1 tot 3600 seconden.</string>
+    <string name="account_error_counter">Voer een teller van 0 of meer in.</string>
+    <string name="account_error_icon">Kies een PNG- of JPEG-afbeelding van maximaal 128 KB.</string>
+    <string name="account_delete_alert_title_label">Account verwijderen?</string>
+    <string
+        name="account_delete_alert_message_label">Je kunt niet meer inloggen bij %s als tweestapsverificatie nog aan staat voor dit account.</string>
+    <string name="account_delete_alert_delete_button">Verwijderen</string>
+    <string name="account_delete_alert_cancel_button">Annuleren</string>
+
+    <!-- Groups activity -->
+    <string name="groups_title_label">Groepen</string>
+    <string name="groups_add_button">Groep toevoegen</string>
+    <string name="groups_name_input">Naam</string>
+    <string name="groups_rename">Hernoemen</string>
+    <string name="groups_delete">Verwijderen</string>
+    <string name="groups_save_button">Opslaan</string>
+    <string name="groups_cancel_button">Annuleren</string>
+    <string name="groups_accounts_label">%d accounts</string>
+    <string name="groups_empty_title_label">Nog geen groepen</string>
+    <string name="groups_empty_description_label">Groepen sorteren je accounts, bijvoorbeeld in werk en privé.</string>
+    <string name="groups_delete_alert_title_label">Groep verwijderen?</string>
+    <string name="groups_delete_alert_message_label">De accounts van %s blijven bewaard zonder groep.</string>
+
+    <!-- Scan activity -->
+    <string name="scan_title_label">QR-code scannen</string>
+    <string name="scan_hint_label">Richt de camera op de QR-code van de website of van een export</string>
+    <string name="scan_permission_message">Plaat2FA heeft de camera nodig om QR-codes te scannen.</string>
+    <string name="scan_camera_error_message">Kan de camera niet openen.</string>
+    <string name="scan_invalid_message">Deze QR-code heeft geen tweestapsaccount.</string>
+
+    <!-- Import -->
+    <string name="import_alert_title_label">%1$d accounts importeren uit %2$s?</string>
+    <string name="import_alert_duplicates_label">%d accounts die je al hebt worden overgeslagen.</string>
+    <string name="import_alert_import_button">Importeren</string>
+    <string name="import_alert_cancel_button">Annuleren</string>
+    <string name="import_nothing_message">Je hebt al deze accounts al.</string>
+    <string name="import_done_message">%d accounts geïmporteerd.</string>
+    <string name="import_added_message">%s toegevoegd.</string>
+    <string name="import_error_message">Kan niet importeren: %s</string>
+    <string name="import_format_otpauth">otpauth-links</string>
+
+    <!-- Login activity -->
+    <string name="login_title_label">Inloggen</string>
+    <string
+        name="login_tagline_label">Log in op je Plaat2FA-server om je accounts te synchroniseren tussen apparaten</string>
+    <string name="login_server_input">Server-URL</string>
+    <string name="login_email_input">E-mail</string>
+    <string name="login_password_input">Wachtwoord</string>
+    <string name="login_submit_button">Inloggen</string>
+    <string name="login_error_invalid">Ongeldig e-mailadres of wachtwoord.</string>
+    <string name="login_error_server">Kan geen verbinding maken met deze server.</string>
+    <string name="login_or_label">of</string>
+    <string name="login_oidc_button">Inloggen met %s</string>
+    <string name="login_error_oidc">Inloggen is mislukt. Probeer het opnieuw.</string>
+    <string name="login_error_browser">Er is geen browser om mee in te loggen.</string>
+
+    <!-- Settings activity -->
+    <string name="settings_title_label">Instellingen</string>
+
+    <string name="settings_sync_label">Synchronisatie</string>
+    <string name="settings_connect_button">Inloggen</string>
+    <string name="settings_server_button">Server</string>
+    <string name="settings_sync_button">Nu synchroniseren</string>
+    <string name="settings_sync_never">Nooit</string>
+    <string name="settings_synced_message">Gesynchroniseerd!</string>
+    <string name="settings_disconnect_button">Uitloggen</string>
+    <string
+        name="settings_disconnect_alert_message_label">Je accounts blijven op dit apparaat en op de server.</string>
+
+    <string name="settings_security_label">Beveiliging</string>
+    <string name="settings_app_lock_button">App-vergrendeling</string>
+    <string name="settings_app_lock_unavailable_message">Stel eerst een schermvergrendeling in op je apparaat.</string>
+
+    <string name="settings_backup_label">Back-up</string>
+    <string name="settings_import_button">Een back-up importeren</string>
+    <string name="settings_export_button">Een back-up exporteren</string>
+    <string name="settings_export_format_title_label">Exportformaat</string>
+    <string name="settings_export_format_twofauth">2FAuth JSON</string>
+    <string name="settings_export_format_otpauth">otpauth-links</string>
+    <string name="settings_export_alert_title_label">Je geheimen exporteren?</string>
+    <string
+        name="settings_export_alert_message_label">De export is niet versleuteld, iedereen met dit bestand kan je codes maken. Bewaar het op een veilige plek.</string>
+    <string name="settings_export_alert_export_button">Exporteren</string>
+    <string name="settings_exported_message">Accounts geëxporteerd.</string>
+    <string name="settings_export_error_message">Kan de export niet schrijven.</string>
+
+    <string name="settings_display_label">Weergave</string>
+    <string name="settings_language_button">Taal</string>
+    <string name="settings_language_english">English</string>
+    <string name="settings_language_dutch">Nederlands</string>
+    <string name="settings_language_system">Systeemstandaard gebruiken</string>
+
+    <string name="settings_theme_button">Thema</string>
+    <string name="settings_theme_light">Licht</string>
+    <string name="settings_theme_dark">Donker</string>
+    <string name="settings_theme_battery_saver">Ingesteld door Batterijbesparing</string>
+    <string name="settings_theme_system">Systeemstandaard gebruiken</string>
+
+    <string name="settings_information_label">Informatie</string>
+    <string name="settings_version_button">App-versie</string>
+    <string name="settings_version_message">Who, jij bent een geweldige hacker!</string>
+    <string name="settings_rate_button">Beoordeel deze app</string>
+    <string name="settings_share_button">Deel deze app</string>
+    <string name="settings_share_message">Bekijk deze coole app: %s</string>
+    <string name="settings_about_button">Over deze app</string>
+    <string name="settings_footer_button">Deze applicatie is gemaakt door Bastiaan van der Plaat</string>
+
+    <string name="settings_about_alert_title_label">Over deze app</string>
+    <string name="settings_about_alert_message_label">Deze applicatie is gemaakt door Bastiaan van der Plaat</string>
+    <string name="settings_about_alert_website_button">Website</string>
+    <string name="settings_about_alert_ok_button">OK</string>
+</resources>

@@ -1,0 +1,179 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name" translatable="false">Plaat2FA</string>
+
+    <!-- App bar -->
+    <string name="app_bar_back_button">Back</string>
+    <string name="app_bar_options_button">More options</string>
+
+    <!-- Menu options -->
+    <string name="menu_options_groups">Groups</string>
+    <string name="menu_options_settings">Settings</string>
+
+    <!-- App lock -->
+    <string name="app_lock_title_label">Unlock Plaat2FA</string>
+
+    <!-- Sync -->
+    <string name="sync_offline_message">Can\'t reach the server, syncs later.</string>
+    <string name="sync_error_message">Can\'t sync with the server.</string>
+    <string name="sync_logged_out_message">Your session expired, log in again to sync.</string>
+
+    <!-- Main activity -->
+    <string name="main_search_button">Search</string>
+    <string name="main_search_input">Search accounts…</string>
+    <string name="main_search_clear_button">Clear search</string>
+    <string name="main_all_groups_chip">All</string>
+    <string name="main_add_button">Add account</string>
+    <string name="main_add_scan">Scan QR code</string>
+    <string name="main_add_manual">Enter a setup key</string>
+    <string name="main_generate_button">Generate code for %s</string>
+    <string name="main_copied_message">Code copied!</string>
+    <string name="main_account_edit">Edit</string>
+    <string name="main_account_move_up">Move up</string>
+    <string name="main_account_move_down">Move down</string>
+    <string name="main_empty_title_label">No accounts yet</string>
+    <string
+        name="main_empty_description_label">Scan a QR code or enter a setup key with the + button, or import a backup in Settings.</string>
+    <string name="main_empty_search_title_label">No accounts found</string>
+    <string name="main_empty_search_description_label">No accounts match your search.</string>
+
+    <!-- Account activity -->
+    <string name="account_create_title_label">Add account</string>
+    <string name="account_edit_title_label">Edit account</string>
+    <string name="account_save_button">Save</string>
+    <string name="account_delete_button">Delete</string>
+    <string name="account_icon_button">Icon</string>
+    <string name="account_icon_none">Letter</string>
+    <string name="account_icon_custom">Image</string>
+    <string name="account_icon_choose">Choose image</string>
+    <string name="account_icon_remove">Remove image</string>
+    <string name="account_service_input">Service</string>
+    <string name="account_account_input">Account (optional)</string>
+    <string name="account_secret_input">Setup key</string>
+    <string name="account_type_button">Type</string>
+    <string name="account_type_totp">Time based (TOTP)</string>
+    <string name="account_type_hotp">Counter based (HOTP)</string>
+    <string name="account_type_steam">Steam Guard</string>
+    <string name="account_algorithm_button">Algorithm</string>
+    <string name="account_advanced_label">Advanced</string>
+    <string name="account_digits_input">Digits</string>
+    <string name="account_period_input">Period (seconds)</string>
+    <string name="account_counter_input">Counter</string>
+    <string name="account_group_button">Group</string>
+    <string name="account_group_none">No group</string>
+    <string name="account_error_service">Enter the name of the service.</string>
+    <string name="account_error_secret">This is no valid setup key.</string>
+    <string name="account_error_digits">Use 5 to 10 digits.</string>
+    <string name="account_error_period">Use 1 to 3600 seconds.</string>
+    <string name="account_error_counter">Enter a counter of 0 or more.</string>
+    <string name="account_error_icon">Choose a PNG or JPEG image of at most 128 KB.</string>
+    <string name="account_delete_alert_title_label">Delete account?</string>
+    <string
+        name="account_delete_alert_message_label">You can\'t sign in to %s anymore when two-factor authentication is still on for this account.</string>
+    <string name="account_delete_alert_delete_button">Delete</string>
+    <string name="account_delete_alert_cancel_button">Cancel</string>
+
+    <!-- Groups activity -->
+    <string name="groups_title_label">Groups</string>
+    <string name="groups_add_button">Add group</string>
+    <string name="groups_name_input">Name</string>
+    <string name="groups_rename">Rename</string>
+    <string name="groups_delete">Delete</string>
+    <string name="groups_save_button">Save</string>
+    <string name="groups_cancel_button">Cancel</string>
+    <string name="groups_accounts_label">%d accounts</string>
+    <string name="groups_empty_title_label">No groups yet</string>
+    <string name="groups_empty_description_label">Groups sort your accounts, for example in work and personal.</string>
+    <string name="groups_delete_alert_title_label">Delete group?</string>
+    <string name="groups_delete_alert_message_label">The accounts of %s are kept without group.</string>
+
+    <!-- Scan activity -->
+    <string name="scan_title_label">Scan QR code</string>
+    <string name="scan_hint_label">Point the camera at the QR code of the website or of an export</string>
+    <string name="scan_permission_message">Plaat2FA needs the camera to scan QR codes.</string>
+    <string name="scan_camera_error_message">Can\'t open the camera.</string>
+    <string name="scan_invalid_message">This QR code has no two-factor account.</string>
+
+    <!-- Import -->
+    <string name="import_alert_title_label">Import %1$d accounts from %2$s?</string>
+    <string name="import_alert_duplicates_label">%d accounts you already have are skipped.</string>
+    <string name="import_alert_import_button">Import</string>
+    <string name="import_alert_cancel_button">Cancel</string>
+    <string name="import_nothing_message">You already have all these accounts.</string>
+    <string name="import_done_message">%d accounts imported.</string>
+    <string name="import_added_message">%s added.</string>
+    <string name="import_error_message">Can\'t import: %s</string>
+    <string name="import_format_twofauth" translatable="false">2FAuth</string>
+    <string name="import_format_google_authenticator" translatable="false">Google Authenticator</string>
+    <string name="import_format_otpauth">otpauth links</string>
+
+    <!-- Login activity -->
+    <string name="login_title_label">Log in</string>
+    <string name="login_tagline_label">Log in to your Plaat2FA server to sync your accounts between devices</string>
+    <string name="login_server_input">Server URL</string>
+    <string name="login_email_input">Email</string>
+    <string name="login_password_input">Password</string>
+    <string name="login_submit_button">Log in</string>
+    <string name="login_error_invalid">Invalid email or password.</string>
+    <string name="login_error_server">Can\'t connect to this server.</string>
+    <string name="login_or_label">or</string>
+    <string name="login_oidc_button">Log in with %s</string>
+    <string name="login_error_oidc">Logging in failed. Please try again.</string>
+    <string name="login_error_browser">There\'s no browser to log in with.</string>
+
+    <!-- Settings activity -->
+    <string name="settings_title_label">Settings</string>
+
+    <string name="settings_sync_label">Sync</string>
+    <string name="settings_connect_button">Log in</string>
+    <string name="settings_server_button">Server</string>
+    <string name="settings_sync_button">Sync now</string>
+    <string name="settings_sync_never">Never</string>
+    <string name="settings_synced_message">Synced!</string>
+    <string name="settings_disconnect_button">Log out</string>
+    <string
+        name="settings_disconnect_alert_message_label">Your accounts stay on this device and on the server.</string>
+
+    <string name="settings_security_label">Security</string>
+    <string name="settings_app_lock_button">App lock</string>
+    <string name="settings_app_lock_unavailable_message">Set a screen lock on your device first.</string>
+
+    <string name="settings_backup_label">Backup</string>
+    <string name="settings_import_button">Import a backup</string>
+    <string name="settings_export_button">Export a backup</string>
+    <string name="settings_export_format_title_label">Export format</string>
+    <string name="settings_export_format_twofauth">2FAuth JSON</string>
+    <string name="settings_export_format_otpauth">otpauth links</string>
+    <string name="settings_export_alert_title_label">Export your secrets?</string>
+    <string
+        name="settings_export_alert_message_label">The export is not encrypted, everyone with this file can create your codes. Keep it in a safe place.</string>
+    <string name="settings_export_alert_export_button">Export</string>
+    <string name="settings_exported_message">Accounts exported.</string>
+    <string name="settings_export_error_message">Can\'t write the export.</string>
+
+    <string name="settings_display_label">Display</string>
+    <string name="settings_language_button">Language</string>
+    <string name="settings_language_english">English</string>
+    <string name="settings_language_dutch">Nederlands</string>
+    <string name="settings_language_system">Use system default</string>
+
+    <string name="settings_theme_button">Theme</string>
+    <string name="settings_theme_light">Light</string>
+    <string name="settings_theme_dark">Dark</string>
+    <string name="settings_theme_battery_saver">Set by Battery Saver</string>
+    <string name="settings_theme_system">Use system default</string>
+
+    <string name="settings_information_label">Information</string>
+    <string name="settings_version_button">App version</string>
+    <string name="settings_version_message">Who, you are an amazing hacker!</string>
+    <string name="settings_rate_button">Rate this app</string>
+    <string name="settings_share_button">Share this app</string>
+    <string name="settings_share_message">Check out this cool app: %s</string>
+    <string name="settings_about_button">About this app</string>
+    <string name="settings_footer_button">This application is made by Bastiaan van der Plaat</string>
+
+    <string name="settings_about_alert_title_label">About this app</string>
+    <string name="settings_about_alert_message_label">This application is made by Bastiaan van der Plaat</string>
+    <string name="settings_about_alert_website_button">Website</string>
+    <string name="settings_about_alert_ok_button">OK</string>
+</resources>

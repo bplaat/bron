@@ -1,0 +1,134 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    style="@style/Fill">
+    <nl.plaatsoft.android.material.AppBarLayout
+        style="@style/Widget.Material3.AppBarLayout">
+        <ImageButton android:id="@+id/account_back_button"
+            android:src="@drawable/ic_arrow_left"
+            android:contentDescription="@string/app_bar_back_button"
+            style="@style/Widget.Material3.Button.IconButton" />
+
+        <TextView android:id="@+id/account_title"
+            style="@style/Widget.Material3.Toolbar.Title" />
+
+        <ImageButton android:id="@+id/account_delete_button"
+            android:src="@drawable/ic_delete"
+            android:contentDescription="@string/account_delete_button"
+            android:visibility="gone"
+            style="@style/Widget.Material3.Button.IconButton" />
+
+        <ImageButton android:id="@+id/account_save_button"
+            android:src="@drawable/ic_check"
+            android:contentDescription="@string/account_save_button"
+            style="@style/Widget.Material3.Button.IconButton" />
+    </nl.plaatsoft.android.material.AppBarLayout>
+
+    <ScrollView android:id="@+id/account_scroll"
+        style="@style/Flex">
+        <nl.plaatsoft.android.material.MaxWidthLinearLayout
+            style="@style/AccountForm">
+            <FrameLayout style="@style/AccountFormHeader">
+                <TextView android:id="@+id/account_letter"
+                    android:importantForAccessibility="no"
+                    style="@style/AccountFormIcon" />
+
+                <ImageView android:id="@+id/account_icon"
+                    android:importantForAccessibility="no"
+                    android:scaleType="fitCenter"
+                    android:visibility="gone"
+                    style="@style/AccountFormIcon" />
+            </FrameLayout>
+
+            <nl.plaatsoft.android.material.TextInputLayout
+                android:hint="@string/account_service_input"
+                style="@style/Widget.Material3.TextInputLayout.OutlinedBox">
+                <EditText android:id="@+id/account_service_input"
+                    android:inputType="textCapWords"
+                    android:importantForAutofill="no"
+                    style="@style/Widget.Material3.TextInputEditText.OutlinedBox" />
+            </nl.plaatsoft.android.material.TextInputLayout>
+
+            <nl.plaatsoft.android.material.TextInputLayout
+                android:hint="@string/account_account_input"
+                style="@style/Widget.Material3.TextInputLayout.OutlinedBox">
+                <EditText android:id="@+id/account_account_input"
+                    android:inputType="textEmailAddress"
+                    android:importantForAutofill="no"
+                    style="@style/Widget.Material3.TextInputEditText.OutlinedBox" />
+            </nl.plaatsoft.android.material.TextInputLayout>
+
+            <nl.plaatsoft.android.material.TextInputLayout
+                android:hint="@string/account_secret_input"
+                style="@style/Widget.Material3.TextInputLayout.OutlinedBox">
+                <EditText android:id="@+id/account_secret_input"
+                    android:inputType="textVisiblePassword|textCapCharacters|textNoSuggestions"
+                    android:fontFamily="monospace"
+                    android:importantForAutofill="no"
+                    style="@style/Widget.Material3.TextInputEditText.OutlinedBox" />
+            </nl.plaatsoft.android.material.TextInputLayout>
+
+            <TextView android:id="@+id/account_error_label"
+                style="@style/LoginError" />
+
+            <nl.plaatsoft.android.material.TextInputLayout
+                android:hint="@string/account_type_button"
+                style="@style/Widget.Material3.TextInputLayout.OutlinedBox">
+                <TextView android:id="@+id/account_type_input"
+                    style="@style/Widget.Material3.AutoCompleteTextView.OutlinedBox" />
+            </nl.plaatsoft.android.material.TextInputLayout>
+
+            <nl.plaatsoft.android.material.TextInputLayout
+                android:hint="@string/account_group_button"
+                style="@style/Widget.Material3.TextInputLayout.OutlinedBox">
+                <TextView android:id="@+id/account_group_input"
+                    style="@style/Widget.Material3.AutoCompleteTextView.OutlinedBox" />
+            </nl.plaatsoft.android.material.TextInputLayout>
+
+            <nl.plaatsoft.android.material.TextInputLayout
+                android:hint="@string/account_icon_button"
+                style="@style/Widget.Material3.TextInputLayout.OutlinedBox">
+                <TextView android:id="@+id/account_icon_input"
+                    style="@style/Widget.Material3.AutoCompleteTextView.OutlinedBox" />
+            </nl.plaatsoft.android.material.TextInputLayout>
+
+            <TextView android:text="@string/account_advanced_label"
+                style="@style/Widget.Material3.ListSubheader" />
+
+            <nl.plaatsoft.android.material.TextInputLayout android:id="@+id/account_algorithm_layout"
+                android:hint="@string/account_algorithm_button"
+                style="@style/Widget.Material3.TextInputLayout.OutlinedBox">
+                <TextView android:id="@+id/account_algorithm_input"
+                    style="@style/Widget.Material3.AutoCompleteTextView.OutlinedBox" />
+            </nl.plaatsoft.android.material.TextInputLayout>
+
+            <LinearLayout style="@style/AccountFormNumbers">
+                <nl.plaatsoft.android.material.TextInputLayout android:id="@+id/account_digits_layout"
+                    android:hint="@string/account_digits_input"
+                    style="@style/AccountFormNumber">
+                    <EditText android:id="@+id/account_digits_input"
+                        android:inputType="number"
+                        android:importantForAutofill="no"
+                        style="@style/Widget.Material3.TextInputEditText.OutlinedBox" />
+                </nl.plaatsoft.android.material.TextInputLayout>
+
+                <nl.plaatsoft.android.material.TextInputLayout android:id="@+id/account_period_layout"
+                    android:hint="@string/account_period_input"
+                    style="@style/AccountFormNumber">
+                    <EditText android:id="@+id/account_period_input"
+                        android:inputType="number"
+                        android:importantForAutofill="no"
+                        style="@style/Widget.Material3.TextInputEditText.OutlinedBox" />
+                </nl.plaatsoft.android.material.TextInputLayout>
+
+                <nl.plaatsoft.android.material.TextInputLayout android:id="@+id/account_counter_layout"
+                    android:hint="@string/account_counter_input"
+                    style="@style/AccountFormNumber">
+                    <EditText android:id="@+id/account_counter_input"
+                        android:inputType="number"
+                        android:importantForAutofill="no"
+                        style="@style/Widget.Material3.TextInputEditText.OutlinedBox" />
+                </nl.plaatsoft.android.material.TextInputLayout>
+            </LinearLayout>
+        </nl.plaatsoft.android.material.MaxWidthLinearLayout>
+    </ScrollView>
+</LinearLayout>
