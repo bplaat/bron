@@ -6,8 +6,11 @@
 
 //! Build and test examples test
 
+use std::fs::File;
 use std::path::Path;
 use std::process::Command;
+
+use zip::ZipArchive;
 
 include!(concat!(env!("OUT_DIR"), "/generated_tests.rs"));
 
@@ -26,6 +29,21 @@ fn test_example(dir: &str) {
         _ => &[],
     };
     assert_bob(dir, &[&["rebuild"], platform].concat());
+
+    // Android apps contain the native libraries of all their dependencies
+    if name == "android-native-interop" {
+        let apk = File::open(format!("{dir}/target/debug/hello-0.1.0.apk")).expect("open APK");
+        let mut apk = ZipArchive::new(apk).expect("read APK");
+        let names = (0..apk.len())
+            .map(|index| apk.by_index(index).expect("read file").name().to_string())
+            .collect::<Vec<_>>();
+        for abi in ["arm64-v8a", "x86_64"] {
+            for library in ["hello", "rust-jni-lib", "calculator", "device"] {
+                let path = format!("lib/{abi}/lib{library}.so");
+                assert!(names.contains(&path), "no {path}");
+            }
+        }
+    }
 
     // Programs that print something and stop
     let expected = expected_output(name);
@@ -56,6 +74,7 @@ fn expected_output(name: &str) -> &'static [&'static str] {
             &["Hello Bastiaan!", "Miauw said Mittens!", "Woof said Rover!"]
         }
         "java-native-interop" => &["Hello add 7 from Rust!", "Hello multiply 12 from C!"],
+        "java-native-lib-interop" => &["Hello subtract 3 from C in a library!"],
         "kotlin-java-interop" => &["Hello, my name is Alice", "House name is My House!"],
         "kotlin-with-tests" => &["2 + 2 = 4", "Miauw said Mittens!", "Woof said Rover!"],
         "swift" | "objc" | "objcpp" => &["Miauw said Whiskers!"],

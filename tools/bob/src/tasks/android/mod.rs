@@ -14,6 +14,7 @@ use build_utils::android::Sdk;
 
 use crate::Bobje;
 use crate::args::Profile;
+use crate::bobje::NativeLibrary;
 use crate::command::Cmd;
 use crate::executor::{ExecutorBuilder, TaskAction};
 use crate::manifest::AndroidMetadata;
@@ -95,6 +96,24 @@ pub(crate) fn android_abis(min_sdk_version: u16) -> [(&'static str, Target); 2] 
         ("x86_64", "x86_64-linux-android"),
     ]
     .map(|(abi, triple)| (abi, Target::new(triple, min_sdk_version)))
+}
+
+/// The native libraries with their names in an APK or AAR
+fn native_library_entries(libraries: &[NativeLibrary], dir: &str) -> Vec<(String, String)> {
+    let mut entries = Vec::<(String, String)>::new();
+    for library in libraries {
+        let file_name = library.path.rsplit(['/', '\\']).next().unwrap_or_default();
+        let name = format!("{dir}/{}/{file_name}", library.abi);
+        if let Some((path, _)) = entries.iter().find(|(_, other)| *other == name) {
+            eprintln!(
+                "Two native libraries have the same name: {path} and {}",
+                library.path
+            );
+            exit(1);
+        }
+        entries.push((library.path.clone(), name));
+    }
+    entries
 }
 
 // MARK: Android resources
@@ -523,6 +542,9 @@ pub(crate) fn generate_aar_tasks(bobje: &Bobje, executor: &mut ExecutorBuilder) 
             entries.push((dir, name.to_string()));
         }
     }
+    let native_libraries = native_library_entries(&bobje.own_native_libraries(), "jni");
+    inputs.extend(native_libraries.iter().map(|(path, _)| path.clone()));
+    entries.extend(native_libraries);
     let aar = aar_path(bobje);
     executor.add_task(TaskAction::Zip(entries, aar.clone()), inputs, vec![aar]);
 }
@@ -551,6 +573,8 @@ pub(crate) fn generate_aar_unpack_task(bobje: &Bobje, executor: &mut ExecutorBui
         dir,
         package: vars.id,
         min_sdk_version: vars.android_metadata.min_sdk_version,
+        // Not the copies in the AAR, so an app can also use the same library itself
+        native_libraries: bobje.own_native_libraries(),
     }
 }
 
@@ -570,15 +594,7 @@ pub(crate) fn generate_android_final_apk_tasks(bobje: &Bobje, executor: &mut Exe
         linked_apk_path(bobje)
     };
     let apk_with_classes = format!("{}/{}-with-classes.apk", bobje.out_dir(), bobje.name);
-    let native_libraries = bobje
-        .native_libraries
-        .iter()
-        .map(|library| {
-            let file_name = library.path.rsplit('/').next().unwrap_or_default();
-            let name = format!("lib/{}/{file_name}", library.abi);
-            (library.path.clone(), name)
-        })
-        .collect::<Vec<_>>();
+    let native_libraries = native_library_entries(&bobje.all_native_libraries(), "lib");
     let mut inputs = vec![unaligned_apk.clone()];
     inputs.extend(archives.iter().cloned());
     inputs.extend(native_libraries.iter().map(|(path, _)| path.clone()));

@@ -80,9 +80,11 @@ pub(crate) struct Bobje {
     pub native_libs: Vec<String>,
     /// The dynamic libraries for the native methods of a Java or Kotlin package
     pub native_libraries: Vec<NativeLibrary>,
+    /// The lowest Android version of the app or library that the package is built for
+    pub android_min_sdk: Option<u16>,
 }
 
-#[derive(Clone)]
+#[derive(Clone, Debug, PartialEq)]
 pub(crate) struct NativeLibrary {
     /// The ABI of an Android library
     pub abi: String,
@@ -107,7 +109,15 @@ impl Bobje {
             &mut roots,
         );
         let artifacts = maven::resolve(&roots);
-        Self::with_artifacts(args, manifest_dir, executor, is_main, &artifacts, None)
+        Self::with_artifacts(
+            args,
+            manifest_dir,
+            executor,
+            is_main,
+            &artifacts,
+            None,
+            None,
+        )
     }
 
     /// The dynamic library of a native package
@@ -117,7 +127,7 @@ impl Bobje {
         executor: &mut ExecutorBuilder,
     ) -> Self {
         let r#type = Some(LibraryType::Dynamic);
-        let library = Self::with_artifacts(args, manifest_dir, executor, false, &[], r#type);
+        let library = Self::with_artifacts(args, manifest_dir, executor, false, &[], r#type, None);
         library.check_library();
         library
     }
@@ -129,8 +139,13 @@ impl Bobje {
         is_main: bool,
         artifacts: &[Artifact],
         library_type: Option<LibraryType>,
+        android_min_sdk: Option<u16>,
     ) -> Self {
         let (manifest, source_files, krate) = read_manifest(args, manifest_dir, is_main);
+
+        // All packages of an app are built for the Android version of the app
+        let android_min_sdk = android_min_sdk
+            .or_else(|| is_android_dir(manifest_dir).then(|| manifest.android().min_sdk_version));
 
         // Build target
         let target = args
@@ -147,8 +162,8 @@ impl Bobje {
                 && detect_java_kotlin(&source_files)
                 && is_native_package(args, &join(manifest_dir, path))
             {
-                let targets = if is_android_dir(manifest_dir) {
-                    android_abis(manifest.android().min_sdk_version)
+                let targets = if let Some(min_sdk) = android_min_sdk {
+                    android_abis(min_sdk)
                         .map(|(abi, target)| (abi, Some(target)))
                         .to_vec()
                 } else {
@@ -176,6 +191,7 @@ impl Bobje {
                     false,
                     artifacts,
                     None,
+                    android_min_sdk,
                 );
                 dep_bobje.check_library();
                 // An Android library is used as the AAR it builds, just like one from Maven
@@ -255,13 +271,8 @@ impl Bobje {
             krate,
             native_libs: Vec::new(),
             native_libraries,
+            android_min_sdk,
         };
-        if bobje.has_native_code() && bobje.r#type.is_library() && detect_android(&bobje) {
-            eprintln!(
-                "Native code in the Android library {manifest_dir} is not supported, add it to the app"
-            );
-            exit(1);
-        }
 
         let mut visit_bobje = |bobje: &mut Bobje| {
             if detect_template(&bobje.source_files) {
@@ -337,13 +348,16 @@ impl Bobje {
             manifest_dir: "".to_string(),
             manifest: Manifest::default(),
             jar: jar.cloned(),
+            native_libraries: aar
+                .as_ref()
+                .map_or_else(Vec::new, |aar| aar.native_libraries.clone()),
             aar,
             source_files: vec![],
             generated_classpath: Vec::new(),
             dependencies: BTreeMap::new(),
             krate: None,
             native_libs: Vec::new(),
-            native_libraries: Vec::new(),
+            android_min_sdk: None,
         };
         if let Some(jar) = jar {
             download_extract_jar_tasks(&bobje, executor, jar);
@@ -357,10 +371,34 @@ impl Bobje {
         self.krate.is_some() || detect_native(&self.source_files)
     }
 
-    /// Whether a Java or Kotlin package has native methods
+    /// Whether a Java or Kotlin package or one of its dependencies has native methods
     pub(crate) fn has_native_code(&self) -> bool {
-        !self.native_libraries.is_empty()
+        !self.all_native_libraries().is_empty()
             || (detect_cx(&self.source_files) && detect_java_kotlin(&self.source_files))
+    }
+
+    /// The native libraries of the package and all its dependencies
+    pub(crate) fn all_native_libraries(&self) -> Vec<NativeLibrary> {
+        self.collect_native_libraries(true)
+    }
+
+    /// The native libraries without those of other AARs, which are packed in the AAR of the package
+    pub(crate) fn own_native_libraries(&self) -> Vec<NativeLibrary> {
+        self.collect_native_libraries(false)
+    }
+
+    fn collect_native_libraries(&self, with_external: bool) -> Vec<NativeLibrary> {
+        let mut libraries = self.native_libraries.clone();
+        for dependency in self.dependencies.values() {
+            if with_external || !dependency.r#type.is_external_jar() {
+                for library in dependency.collect_native_libraries(with_external) {
+                    if !libraries.contains(&library) {
+                        libraries.push(library);
+                    }
+                }
+            }
+        }
+        libraries
     }
 
     fn check_library(&self) {

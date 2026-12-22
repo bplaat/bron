@@ -1,0 +1,9 @@
+[package]
+name = "device"
+id = "com.example.device"
+version = "0.1.0"
+
+[lib]
+
+[dependencies]
+jspecify = { maven = "org.jspecify:jspecify:1.0.0" }

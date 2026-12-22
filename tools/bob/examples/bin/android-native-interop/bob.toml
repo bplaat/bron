@@ -4,5 +4,7 @@ id = "com.example.hello"
 version = "0.1.0"
 
 [dependencies]
+calculator = { path = "../../lib/java-native-lib" }
+device = { path = "../../lib/android-native-lib" }
 jspecify = { maven = "org.jspecify:jspecify:1.0.0" }
 rust-jni-lib = { path = "../../lib/rust-jni-lib" }

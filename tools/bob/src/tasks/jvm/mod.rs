@@ -22,7 +22,7 @@ use crate::bobje::{NativeLibrary, PackageType};
 use crate::command::{Cmd, split_flags};
 use crate::executor::{ExecutorBuilder, TaskAction};
 use crate::manifest::{JarDependency, LibraryType};
-use crate::tasks::android::{self, android_abis, detect_android};
+use crate::tasks::android::{self, android_abis};
 use crate::tasks::cx::{copy_cx_headers, detect_cx, generate_cx_tasks, generate_ld_tasks};
 use crate::utils::cache_dir;
 
@@ -51,7 +51,7 @@ pub(crate) fn generate_javac_kotlinc_tasks(bobje: &Bobje, executor: &mut Executo
     let modules = find_modules(bobje);
     let module_deps = find_dependencies(&modules);
 
-    let is_android = detect_android(bobje);
+    let is_android = bobje.android_min_sdk.is_some();
     let errorprone = if detect_java(&bobje.source_files) {
         ErrorProne::new(bobje)
     } else {
@@ -197,8 +197,8 @@ pub(crate) fn generate_jni_tasks(bobje: &mut Bobje, executor: &mut ExecutorBuild
         .map(|module| format!("{classes_dir}/{}", module.name.replace('.', "/")))
         .collect::<Vec<_>>();
     let mut include_dirs = vec![jni_headers_dir(bobje)];
-    let targets = if detect_android(bobje) {
-        android_abis(bobje.manifest.android().min_sdk_version)
+    let targets = if let Some(min_sdk) = bobje.android_min_sdk {
+        android_abis(min_sdk)
             .map(|(abi, target)| (abi, Some(target)))
             .to_vec()
     } else {
@@ -234,11 +234,11 @@ pub(crate) fn generate_jni_tasks(bobje: &mut Bobje, executor: &mut ExecutorBuild
     }
 }
 
-// A Java command that finds the native libraries of the package
+// A Java command that finds the native libraries of the package and its dependencies
 fn java_command(bobje: &Bobje) -> Command {
     let mut command = Command::new(jdk_bin("java"));
     if let Some((dir, _)) = bobje
-        .native_libraries
+        .all_native_libraries()
         .first()
         .and_then(|library| library.path.rsplit_once('/'))
     {

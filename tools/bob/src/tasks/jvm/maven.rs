@@ -18,7 +18,9 @@ use std::thread;
 use regex::{Regex, regex};
 
 use crate::artifacts::{download_cached, extract_all, validate_jar};
-use crate::utils::cache_dir;
+use crate::bobje::NativeLibrary;
+use crate::tasks::android::android_abis;
+use crate::utils::{cache_dir, index_files};
 
 const MAVEN_CENTRAL: &str = "https://repo.maven.apache.org/maven2";
 const GOOGLE_MAVEN: &str = "https://dl.google.com/dl/android/maven2";
@@ -360,6 +362,7 @@ pub(crate) struct Aar {
     pub min_sdk_version: u16,
     pub has_res: bool,
     pub has_assets: bool,
+    pub native_libraries: Vec<NativeLibrary>,
 }
 
 /// A resolved artifact, with the path of its classes JAR
@@ -523,11 +526,30 @@ fn download(coordinate: Coordinate, packaging: Packaging) -> Artifact {
         aar: Some(Aar {
             has_res: Path::new(&format!("{dir}/res")).exists(),
             has_assets: Path::new(&format!("{dir}/assets")).exists(),
+            native_libraries: find_native_libraries(&dir, min_sdk_version),
             dir,
             package,
             min_sdk_version,
         }),
     }
+}
+
+// The native libraries of an unpacked AAR for the ABIs that apps are built for
+fn find_native_libraries(dir: &str, min_sdk_version: u16) -> Vec<NativeLibrary> {
+    let mut libraries = Vec::new();
+    for (abi, _) in android_abis(min_sdk_version) {
+        let abi_dir = format!("{dir}/jni/{abi}");
+        if Path::new(&abi_dir).exists() {
+            let files = index_files(&abi_dir).into_iter();
+            libraries.extend(files.filter(|path| path.ends_with(".so")).map(|path| {
+                NativeLibrary {
+                    abi: abi.to_string(),
+                    path,
+                }
+            }));
+        }
+    }
+    libraries
 }
 
 // MARK: Tests
@@ -537,6 +559,22 @@ mod tests {
 
     fn coordinate(coordinate: &str) -> Coordinate {
         Coordinate::parse(coordinate).unwrap()
+    }
+
+    #[test]
+    fn finds_the_native_libraries_of_an_aar() {
+        let directory = tempfile::tempdir().unwrap();
+        let dir = directory.path().display().to_string();
+        assert!(find_native_libraries(&dir, 26).is_empty());
+        for file in ["arm64-v8a/liba.so", "arm64-v8a/a.txt", "x86/liba.so"] {
+            let path = directory.path().join("jni").join(file);
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(path, []).unwrap();
+        }
+        let libraries = find_native_libraries(&dir, 26);
+        assert_eq!(libraries.len(), 1);
+        assert_eq!(libraries[0].abi, "arm64-v8a");
+        assert!(libraries[0].path.ends_with("liba.so"));
     }
 
     #[test]
