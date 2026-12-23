@@ -112,10 +112,8 @@ jobs:
           curl -fsSL "https://github.com/WebAssembly/binaryen/releases/download/version_$BINARYEN_VERSION/binaryen-version_$BINARYEN_VERSION-$arch-macos.tar.gz" | tar -xz -C "$HOME"
           echo "$bin" >> "$GITHUB_PATH"
           echo "$HOME/binaryen-version_$BINARYEN_VERSION/bin" >> "$GITHUB_PATH"
-          # The Xcode clang of the Intel runner has no WebAssembly target, its image has a Homebrew LLVM
-          if [[ $RUNNER_ARCH == X64 ]]; then
-            echo "CC_wasm32_unknown_unknown=$(brew --prefix llvm@20)/bin/clang" >> "$GITHUB_ENV"
-          fi
+          # The Xcode clang of the runners has no WebAssembly target, their images have a Homebrew LLVM
+          echo "CC_wasm32_unknown_unknown=$(brew --prefix llvm@20)/bin/clang" >> "$GITHUB_ENV"
           xcrun --find metal >/dev/null 2>&1 || xcodebuild -downloadComponent MetalToolchain
 
       - name: Install nightly Rust
