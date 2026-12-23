@@ -457,6 +457,8 @@ pub(crate) fn generate_android_dex_tasks(bobje: &Bobje, executor: &mut ExecutorB
             .arg(vars.android_metadata.min_sdk_version.to_string())
             .args(["--lib", &vars.platform_jar])
             .args(["--output", &dex_zip_path(bobje)])
+            // Don't list the invalid debug info in the classes of dependencies
+            .args(["--map-diagnostics", "info", "none"])
             .arg(format!("@{classes_list}"));
         executor.add_task(
             TaskAction::Multiple(vec![list_classes, TaskAction::Command(d8_command)]),
