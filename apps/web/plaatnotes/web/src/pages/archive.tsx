@@ -22,13 +22,11 @@ export function ArchivePage() {
     }, []);
 
     async function handleUnarchive(note: Note) {
-        await updateNote(note, { isArchived: false });
-        setItems((ns) => ns.filter((n) => n.id !== note.id));
+        if (await updateNote(note, { isArchived: false })) setItems((ns) => ns.filter((n) => n.id !== note.id));
     }
 
     async function handleTrash(note: Note) {
-        await updateNote(note, { isTrashed: true });
-        setItems((ns) => ns.filter((n) => n.id !== note.id));
+        if (await updateNote(note, { isTrashed: true })) setItems((ns) => ns.filter((n) => n.id !== note.id));
     }
 
     const notes = useMemo(

@@ -17,7 +17,6 @@ interface NoteEditorCardProps {
     onBodyInput: (body: string) => void;
     bodyPlaceholder: string;
     footer: ComponentChildren;
-    onSubmit?: (e: SubmitEvent) => void;
     autoFocus?: boolean;
 }
 
@@ -29,11 +28,10 @@ export function NoteEditorCard({
     onBodyInput,
     bodyPlaceholder,
     footer,
-    onSubmit,
     autoFocus,
 }: NoteEditorCardProps) {
-    const content = (
-        <>
+    return (
+        <Card class="note-editor" padded={false}>
             <div class="note-editor-header">
                 <input
                     class="note-title-input"
@@ -45,18 +43,6 @@ export function NoteEditorCard({
             </div>
             <RichEditor value={body} onInput={onBodyInput} placeholder={bodyPlaceholder} autoFocus={autoFocus} />
             <div class="note-editor-footer">{footer}</div>
-        </>
-    );
-
-    return (
-        <Card class="note-editor" padded={false}>
-            {onSubmit ? (
-                <form onSubmit={onSubmit} class="editor">
-                    {content}
-                </form>
-            ) : (
-                content
-            )}
         </Card>
     );
 }

@@ -46,8 +46,8 @@ export function Home() {
             setPinnedItems((ns) => [...ns, { ...note, isPinned: true }]);
         }
         const updated = await updateNote(note, { isPinned: !note.isPinned });
-        // Rollback if the server rejected the change (service returns original note on error)
-        if (updated.isPinned === note.isPinned) {
+        // Rollback if the server rejected the change
+        if (!updated) {
             if (note.isPinned) {
                 setOtherItems((ns) => ns.filter((n) => n.id !== note.id));
                 setPinnedItems((ns) => [...ns, note]);
@@ -64,7 +64,7 @@ export function Home() {
         setOtherItems((ns) => ns.filter((n) => n.id !== note.id));
         const updated = await updateNote(note, { isArchived: true });
         // Rollback on failure
-        if (!updated.isArchived) {
+        if (!updated) {
             if (note.isPinned) setPinnedItems((ns) => [...ns, note]);
             else setOtherItems((ns) => [...ns, note]);
         }
@@ -76,7 +76,7 @@ export function Home() {
         setOtherItems((ns) => ns.filter((n) => n.id !== note.id));
         const updated = await updateNote(note, { isTrashed: true });
         // Rollback on failure
-        if (!updated.isTrashed) {
+        if (!updated) {
             if (note.isPinned) setPinnedItems((ns) => [...ns, note]);
             else setOtherItems((ns) => [...ns, note]);
         }

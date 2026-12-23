@@ -97,6 +97,7 @@
     "notes_show.last_updated": "Laatst bijgewerkt {0}",
     "notes_show.saving": "Opslaan…",
     "notes_show.saved": "Opgeslagen!",
+    "notes_show.save_error": "Opslaan is mislukt, je laatste wijzigingen zijn niet bewaard.",
     "settings.account": "Account",
     "settings.sessions": "Sessies",
     "settings.profile_heading": "Profiel",

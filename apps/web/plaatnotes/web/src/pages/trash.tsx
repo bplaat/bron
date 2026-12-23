@@ -42,8 +42,7 @@ export function TrashPage() {
     }, []);
 
     async function handleRestore(note: Note) {
-        await updateNote(note, { isTrashed: false });
-        setNotes((ns) => ns.filter((n) => n.id !== note.id));
+        if (await updateNote(note, { isTrashed: false })) setNotes((ns) => ns.filter((n) => n.id !== note.id));
     }
 
     function handleDeleteForever(note: Note) {
@@ -56,11 +55,10 @@ export function TrashPage() {
 
     async function doConfirm() {
         if (confirmAction?.kind === 'delete') {
-            await deleteNote(confirmAction.note.id);
-            setNotes((ns) => ns.filter((n) => n.id !== confirmAction.note.id));
+            if (await deleteNote(confirmAction.note.id))
+                setNotes((ns) => ns.filter((n) => n.id !== confirmAction.note.id));
         } else if (confirmAction?.kind === 'empty') {
-            await clearTrashedNotes();
-            setNotes([]);
+            if (await clearTrashedNotes()) setNotes([]);
         }
         setConfirmAction(null);
     }

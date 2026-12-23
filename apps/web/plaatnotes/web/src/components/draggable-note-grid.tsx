@@ -18,8 +18,6 @@ interface DraggableNoteGridProps {
     onArchive?: (note: Note) => void;
     onUnarchive?: (note: Note) => void;
     onTrash?: (note: Note) => void;
-    onRestore?: (note: Note) => void;
-    onDeleteForever?: (note: Note) => void;
 }
 
 export function DraggableNoteGrid({
@@ -30,8 +28,6 @@ export function DraggableNoteGrid({
     onArchive,
     onUnarchive,
     onTrash,
-    onRestore,
-    onDeleteForever,
 }: DraggableNoteGridProps) {
     const dragId = useRef<string | null>(null);
     const dragOverId = useRef<string | null>(null);
@@ -97,8 +93,6 @@ export function DraggableNoteGrid({
                         onArchive={onArchive}
                         onUnarchive={onUnarchive}
                         onTrash={onTrash}
-                        onRestore={onRestore}
-                        onDeleteForever={onDeleteForever}
                     />
                 </div>
             ))}

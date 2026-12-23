@@ -42,3 +42,6 @@
 .save-status .is-saved {
     color: var(--color-success);
 }
+.save-status .is-error {
+    color: var(--color-danger);
+}

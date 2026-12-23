@@ -79,6 +79,45 @@ test.describe('Notes', () => {
         await deleteNote(page, note.id);
     });
 
+    test('keeps text typed while the note is being created', async ({ page }) => {
+        // A create slower than the autosave delay
+        let creates = 0;
+        await page.route('**/api/users/*/notes', async (route) => {
+            creates++;
+            await new Promise((resolve) => setTimeout(resolve, 1500));
+            await route.continue();
+        });
+        await page.goto('/notes/create');
+        const editor = page.locator('[contenteditable]');
+        await editor.click();
+        await page.keyboard.type('First');
+        await page.waitForRequest((req) => req.method() === 'POST' && req.url().endsWith('/notes'));
+        await page.keyboard.type(' and second');
+        await page.waitForURL((url) => url.pathname !== '/notes/create');
+        await expect(page.getByText('Saved!')).toBeVisible();
+
+        await page.reload();
+        await expect(editor).toHaveText('First and second');
+        expect(creates).toBe(1);
+        await deleteNote(page, page.url().split('/notes/')[1]);
+    });
+
+    test('tells when saving fails', async ({ page }) => {
+        const note = await createNote(page, { body: 'Stored' });
+        await page.goto(`/notes/${note.id}`);
+        const editor = page.locator('[contenteditable]');
+        await expect(editor).toHaveText('Stored');
+        await page.route(`**/api/notes/${note.id}`, (route) => route.abort());
+        await editor.fill('Not stored');
+        await expect(page.getByText('Saving failed, your last changes are not stored.')).toBeVisible();
+
+        // The next edit saves everything again
+        await page.unroute(`**/api/notes/${note.id}`);
+        await editor.fill('Stored again');
+        await expect(page.getByText('Saved!')).toBeVisible();
+        await deleteNote(page, note.id);
+    });
+
     test('keeps text that looks like HTML', async ({ page }) => {
         const note = await createNote(page, { body: 'Text' });
         await page.goto(`/notes/${note.id}`);
@@ -89,6 +128,11 @@ test.describe('Notes', () => {
         await page.reload();
         await expect(editor).toHaveText('Vec<String> &lt; is a list');
         await deleteNote(page, note.id);
+    });
+
+    test('shows the not found page for an unknown note', async ({ page }) => {
+        await page.goto('/notes/00000000-0000-7000-8000-000000000000');
+        await expect(page.getByText('404')).toBeVisible();
     });
 
     test('pin and unpin a note', async ({ page }) => {

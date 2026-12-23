@@ -97,6 +97,7 @@
     "notes_show.last_updated": "Last updated {0}",
     "notes_show.saving": "Saving…",
     "notes_show.saved": "Saved!",
+    "notes_show.save_error": "Saving failed, your last changes are not stored.",
     "settings.account": "Account",
     "settings.sessions": "Sessions",
     "settings.profile_heading": "Profile",
