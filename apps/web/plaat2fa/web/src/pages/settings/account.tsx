@@ -228,6 +228,7 @@ export function SettingsAccount() {
                                     <FormInput
                                         id="oldPassword"
                                         type="password"
+                                        autocomplete="current-password"
                                         required
                                         placeholder="••••••••"
                                         value={oldPassword}
@@ -242,6 +243,7 @@ export function SettingsAccount() {
                                     <FormInput
                                         id="newPassword"
                                         type="password"
+                                        autocomplete="new-password"
                                         required
                                         placeholder="••••••••"
                                         value={newPassword}
@@ -256,6 +258,7 @@ export function SettingsAccount() {
                                     <FormInput
                                         id="confirmPassword"
                                         type="password"
+                                        autocomplete="new-password"
                                         required
                                         placeholder="••••••••"
                                         value={confirmPassword}

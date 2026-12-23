@@ -300,6 +300,7 @@ export function AdminUsers() {
                                 <FormInput
                                     id="password"
                                     type="password"
+                                    autocomplete="new-password"
                                     required={isCreate && !oidcName}
                                     placeholder={
                                         isCreate
