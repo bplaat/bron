@@ -30,7 +30,6 @@ import { AppLayout } from '../components/app-layout.tsx';
 import { listAccounts } from '../services/accounts.service.ts';
 import { createGroup, deleteGroup, listGroups, renameGroup, reorderGroups } from '../services/groups.service.ts';
 import { t } from '../services/i18n.service.ts';
-import '../components/list.css';
 import './groups.css';
 
 export function GroupsPage() {

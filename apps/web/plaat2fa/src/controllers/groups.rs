@@ -8,16 +8,15 @@ use anyhow::Result;
 use bsql::execute_args;
 use from_derive::FromStruct;
 use jiff::Timestamp;
+use small_auth::{find_target_user, policies as user_policies};
 use small_http::{Request, Response, Status};
 use validate::Validate;
 
 use crate::api;
 use crate::context::{Context, DatabaseHelpers, delete_synced, next_position};
-use crate::controllers::users::find_target_user;
 use crate::controllers::{parse_body, parse_path_id, reorder_rows};
 use crate::models::Group;
 use crate::models::group::policies;
-use crate::models::user::policies as user_policies;
 
 // MARK: Bodies
 #[derive(Validate, FromStruct)]
@@ -29,7 +28,7 @@ pub(crate) struct GroupBody {
 
 // MARK: User handlers
 pub(crate) fn users_groups(req: &Request, ctx: &Context) -> Result<Response> {
-    let user = match find_target_user(req, ctx, user_policies::can_show)? {
+    let user = match find_target_user(req, &ctx.auth, user_policies::can_show)? {
         Ok(user) => user,
         Err(res) => return Ok(res),
     };
@@ -50,7 +49,7 @@ pub(crate) fn users_groups(req: &Request, ctx: &Context) -> Result<Response> {
 }
 
 pub(crate) fn users_groups_create(req: &Request, ctx: &Context) -> Result<Response> {
-    let user = match find_target_user(req, ctx, user_policies::can_update)? {
+    let user = match find_target_user(req, &ctx.auth, user_policies::can_update)? {
         Ok(user) => user,
         Err(res) => return Ok(res),
     };
@@ -71,7 +70,7 @@ pub(crate) fn users_groups_create(req: &Request, ctx: &Context) -> Result<Respon
 }
 
 pub(crate) fn users_groups_reorder(req: &Request, ctx: &Context) -> Result<Response> {
-    let user = match find_target_user(req, ctx, user_policies::can_update)? {
+    let user = match find_target_user(req, &ctx.auth, user_policies::can_update)? {
         Ok(user) => user,
         Err(res) => return Ok(res),
     };
@@ -125,7 +124,7 @@ pub(crate) fn groups_delete(req: &Request, ctx: &Context) -> Result<Response> {
 
 // MARK: Utils
 fn find_group(req: &Request, ctx: &Context) -> Result<Result<Group, Response>> {
-    let Some(auth_user) = ctx.auth_user.as_ref() else {
+    let Some(auth_user) = ctx.auth.user.as_ref() else {
         return Ok(Err(Response::with_status(Status::Unauthorized)));
     };
     let Some(group_id) = parse_path_id(req, "group_id") else {

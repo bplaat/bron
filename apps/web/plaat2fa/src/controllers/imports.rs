@@ -23,9 +23,9 @@ pub(crate) fn imports_parse(req: &Request, ctx: &Context) -> Result<Response> {
 
     let (format, accounts) = match imports::parse(&body.content) {
         Ok(result) => result,
-        Err(error) => {
+        Err(_) => {
             let mut report = validate::Report::new();
-            report.insert_error("content", error.to_string());
+            report.insert_error("content", "backup_invalid");
             return Ok(Response::with_status(Status::BadRequest).json(api::Report::from(report)));
         }
     };
@@ -107,7 +107,7 @@ mod test {
         let res = post_parse(&router, &token, "not a backup");
         assert_eq!(res.status, Status::BadRequest);
         let report = serde_json::from_slice::<api::Report>(&res.body).unwrap();
-        assert!(report.0.contains_key("content"));
+        assert_eq!(report.0["content"], ["backup_invalid"]);
     }
 
     #[test]

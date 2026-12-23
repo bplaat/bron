@@ -7,6 +7,7 @@
 use anyhow::Result;
 use bsql::Connection;
 use jiff::Timestamp;
+use small_auth::{find_target_user, policies as user_policies};
 use small_http::{Request, Response};
 use uuid::Uuid;
 use validate::Validate;
@@ -15,13 +16,11 @@ use crate::api;
 use crate::context::{Context, DatabaseHelpers, delete_synced};
 use crate::controllers::accounts::AccountCreateBody;
 use crate::controllers::groups::GroupBody;
-use crate::controllers::users::find_target_user;
-use crate::models::user::policies as user_policies;
 use crate::models::{Account, Group};
 
 // MARK: Handlers
 pub(crate) fn users_sync(req: &Request, ctx: &Context) -> Result<Response> {
-    let user = match find_target_user(req, ctx, user_policies::can_update)? {
+    let user = match find_target_user(req, &ctx.auth, user_policies::can_update)? {
         Ok(user) => user,
         Err(res) => return Ok(res),
     };

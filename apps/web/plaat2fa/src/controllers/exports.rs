@@ -6,18 +6,17 @@
 
 use anyhow::Result;
 use jiff::Timestamp;
+use small_auth::{User, find_target_user, policies as user_policies, resolve_language};
 use small_http::{Request, Response};
 use uuid::Uuid;
 
 use crate::api;
 use crate::context::Context;
-use crate::controllers::users::find_target_user;
 use crate::models::Account;
-use crate::models::user::policies as user_policies;
 
 // MARK: Handlers
 pub(crate) fn users_exports_2fauth(req: &Request, ctx: &Context) -> Result<Response> {
-    let user = match find_target_user(req, ctx, user_policies::can_show)? {
+    let user = match find_target_user(req, &ctx.auth, user_policies::can_show)? {
         Ok(user) => user,
         Err(res) => return Ok(res),
     };
@@ -54,6 +53,7 @@ pub(crate) fn users_exports_2fauth(req: &Request, ctx: &Context) -> Result<Respo
         datetime,
         data,
     };
+    send_export_alert(req, ctx, &user)?;
     Ok(Response::with_json(export).header(
         "Content-Disposition",
         "attachment; filename=\"plaat2fa-export.json\"",
@@ -61,7 +61,7 @@ pub(crate) fn users_exports_2fauth(req: &Request, ctx: &Context) -> Result<Respo
 }
 
 pub(crate) fn users_exports_otpauth(req: &Request, ctx: &Context) -> Result<Response> {
-    let user = match find_target_user(req, ctx, user_policies::can_show)? {
+    let user = match find_target_user(req, &ctx.auth, user_policies::can_show)? {
         Ok(user) => user,
         Err(res) => return Ok(res),
     };
@@ -69,6 +69,7 @@ pub(crate) fn users_exports_otpauth(req: &Request, ctx: &Context) -> Result<Resp
         .iter()
         .map(Account::to_otp)
         .collect::<Vec<_>>();
+    send_export_alert(req, ctx, &user)?;
     Ok(
         Response::with_header("Content-Type", "text/plain; charset=utf-8")
             .header(
@@ -91,6 +92,35 @@ fn user_accounts(ctx: &Context, user_id: Uuid) -> Result<Vec<Account>> {
             user_id,
         )?
         .collect::<Result<Vec<_>, _>>()?)
+}
+
+/// Mail the user that all their secrets left the server
+fn send_export_alert(req: &Request, ctx: &Context, user: &User) -> Result<()> {
+    if !ctx
+        .auth
+        .record_attempt(&format!("export-alert:{}", user.id))
+    {
+        return Ok(());
+    }
+    let (name, ip) = (&user.first_name, ctx.auth.client_ip(req));
+    let (subject, body) = if resolve_language(&user.language, req.headers.get("Accept-Language"))
+        == "nl"
+    {
+        (
+            "Je Plaat2FA codes zijn geëxporteerd",
+            format!(
+                "Hoi {name},\n\nAlle geheime sleutels van je Plaat2FA account zijn zojuist geëxporteerd vanaf IP-adres {ip}.\n\nWas jij dit niet? Verander je wachtwoord en stel tweestapsverificatie opnieuw in bij je accounts.\n"
+            ),
+        )
+    } else {
+        (
+            "Your Plaat2FA codes were exported",
+            format!(
+                "Hi {name},\n\nAll secrets of your Plaat2FA account were just exported from IP address {ip}.\n\nIf this wasn't you, change your password and set up two-factor authentication again for your accounts.\n"
+            ),
+        )
+    };
+    ctx.auth.send_mail(user, subject, body)
 }
 
 // MARK: Tests
@@ -170,6 +200,12 @@ mod test {
             body,
             "otpauth://totp/GitHub:test%40example.com?secret=JBSWY3DPEHPK3PXP&issuer=GitHub&algorithm=SHA1&digits=6&period=30\n"
         );
+
+        // The user hears about every export
+        let mails = ctx.auth.mailer.sent();
+        assert_eq!(mails.len(), 1);
+        assert_eq!(mails[0].to, user.email);
+        assert_eq!(mails[0].subject, "Your Plaat2FA codes were exported");
     }
 
     #[test]

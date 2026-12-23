@@ -22,6 +22,7 @@ import {
     FormMessage,
     FormRow,
     FormSelect,
+    ICON_MIME_TYPES,
     IconButton,
     IconText,
     ImageOutlineIcon,
@@ -29,6 +30,7 @@ import {
     Page,
     PageTitle,
     QrcodeScanIcon,
+    readIconFile,
     SecondaryButton,
     SectionLabel,
     showToast,
@@ -55,13 +57,12 @@ import {
     updateAccount,
 } from '../../services/accounts.service.ts';
 import { listGroups } from '../../services/groups.service.ts';
-import { t } from '../../services/i18n.service.ts';
-import { ICON_MIME_TYPES, readIconFile } from '../../utils.ts';
-import '../../components/list.css';
-import '../../components/toolbar.css';
+import { errorText, t } from '../../services/i18n.service.ts';
 import './show.css';
 
 type FormState = Required<Omit<AccountCreateBody, 'groupId' | 'icon'>> & { groupId: string; icon: string };
+
+const MAX_ICON_SIZE = 128 * 1024;
 
 const EMPTY_FORM: FormState = {
     groupId: '',
@@ -143,7 +144,7 @@ export function AccountsShow() {
         input.value = '';
         if (!file) return;
         try {
-            update('icon', await readIconFile(file));
+            update('icon', await readIconFile(file, MAX_ICON_SIZE));
             setIconError(false);
         } catch {
             setIconError(true);
@@ -260,7 +261,9 @@ export function AccountsShow() {
                                     )}
                                     <FormMessage
                                         type="error"
-                                        message={(iconError && t('account_form.icon_error')) || report?.['icon']?.[0]}
+                                        message={
+                                            (iconError && t('error.icon_invalid', '128')) || errorText(report, 'icon')
+                                        }
                                     />
                                 </div>
                             </div>
@@ -269,7 +272,7 @@ export function AccountsShow() {
                                 <FormField
                                     id="service"
                                     label={t('account_form.service')}
-                                    error={report?.['service']?.[0]}
+                                    error={errorText(report, 'service')}
                                 >
                                     <FormInput
                                         id="service"
@@ -283,7 +286,7 @@ export function AccountsShow() {
                                 <FormField
                                     id="account"
                                     label={t('account_form.account')}
-                                    error={report?.['account']?.[0]}
+                                    error={errorText(report, 'account')}
                                 >
                                     <FormInput
                                         id="account"
@@ -295,7 +298,7 @@ export function AccountsShow() {
                                 </FormField>
                             </FormRow>
 
-                            <FormField id="secret" label={t('account_form.secret')} error={report?.['secret']?.[0]}>
+                            <FormField id="secret" label={t('account_form.secret')} error={errorText(report, 'secret')}>
                                 <FormInput
                                     id="secret"
                                     type="text"
@@ -328,7 +331,7 @@ export function AccountsShow() {
                                 <FormField
                                     id="groupId"
                                     label={t('account_form.group')}
-                                    error={report?.['group_id']?.[0]}
+                                    error={errorText(report, 'group_id')}
                                 >
                                     <FormSelect
                                         id="groupId"
@@ -368,7 +371,7 @@ export function AccountsShow() {
                                         <FormField
                                             id="digits"
                                             label={t('account_form.digits')}
-                                            error={report?.['digits']?.[0]}
+                                            error={errorText(report, 'digits')}
                                         >
                                             <FormInput
                                                 id="digits"
@@ -385,7 +388,7 @@ export function AccountsShow() {
                                             <FormField
                                                 id="counter"
                                                 label={t('account_form.counter')}
-                                                error={report?.['counter']?.[0]}
+                                                error={errorText(report, 'counter')}
                                             >
                                                 <FormInput
                                                     id="counter"
@@ -401,7 +404,7 @@ export function AccountsShow() {
                                             <FormField
                                                 id="period"
                                                 label={t('account_form.period')}
-                                                error={report?.['period']?.[0]}
+                                                error={errorText(report, 'period')}
                                             >
                                                 <FormInput
                                                     id="period"

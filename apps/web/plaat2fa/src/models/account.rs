@@ -7,10 +7,10 @@
 use bsql::{FromRow, FromValue};
 use from_derive::{FromEnum, FromStruct};
 use jiff::Timestamp;
+use small_auth::{User, UserRole};
 use uuid::Uuid;
 
 use crate::api;
-use crate::models::{User, UserRole};
 
 // MARK: Account
 #[derive(Clone, FromRow, FromStruct)]
@@ -117,7 +117,7 @@ pub(crate) mod validators {
     pub(crate) fn is_base32(value: &str) -> validate::Result {
         match base32_decode(value) {
             Some(bytes) if !bytes.is_empty() => Ok(()),
-            _ => Err(validate::Error::new("Must be a valid Base32 secret")),
+            _ => Err(validate::Error::new("secret_invalid")),
         }
     }
 
@@ -125,9 +125,7 @@ pub(crate) mod validators {
         if plaat2fa_shared::is_icon_data_url(value) {
             Ok(())
         } else {
-            Err(validate::Error::new(
-                "Must be a PNG or JPEG image data URL of at most 128 KiB",
-            ))
+            Err(validate::Error::new("icon_invalid:128"))
         }
     }
 }

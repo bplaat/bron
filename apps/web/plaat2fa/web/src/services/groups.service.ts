@@ -17,7 +17,7 @@ async function sendName(
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ name }),
     });
-    if (!res.ok) return { data: null, report: await res.json().catch(() => null) };
+    if (!res.ok) return { data: null, report: await res.json().catch(() => ({})) };
     return { data: await res.json(), report: null };
 }
 

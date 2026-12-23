@@ -4,12 +4,11 @@
  * SPDX-License-Identifier: MIT
  */
 
-import { cx, PencilIcon, ProgressRing, RefreshIcon, showToast, SmallIconButton } from 'plaatui';
+import { copyText, cx, PencilIcon, ProgressRing, RefreshIcon, showToast, SmallIconButton } from 'plaatui';
 import { type Account } from '../../src-gen/api.ts';
 import { useAccountCode } from '../hooks/use-account-code.ts';
 import { formatCode } from '../otp.ts';
 import { t } from '../services/i18n.service.ts';
-import { copyText } from '../utils.ts';
 import { AccountIcon } from './account-icon.tsx';
 import './account-card.css';
 

@@ -37,7 +37,7 @@ export async function createUser(params: UserCreateBody): Promise<{ data: User |
             role: params.role,
         }),
     });
-    if (!res.ok) return { data: null, report: await res.json().catch(() => null) };
+    if (!res.ok) return { data: null, report: await res.json().catch(() => ({})) };
     return { data: await res.json(), report: null };
 }
 
@@ -59,12 +59,13 @@ export async function updateUser(
         role: params.role,
     };
     if (params.password) body.password = params.password;
+    if (params.currentPassword) body.currentPassword = params.currentPassword;
     const res = await authFetch(`/api/users/${id}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body),
     });
-    if (!res.ok) return { data: null, report: await res.json().catch(() => null) };
+    if (!res.ok) return { data: null, report: await res.json().catch(() => ({})) };
     return { data: await res.json(), report: null };
 }
 
@@ -78,6 +79,6 @@ export async function changePassword(
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ oldPassword, newPassword }),
     });
-    if (!res.ok) return { ok: false, report: await res.json().catch(() => null) };
+    if (!res.ok) return { ok: false, report: await res.json().catch(() => ({})) };
     return { ok: true, report: null };
 }

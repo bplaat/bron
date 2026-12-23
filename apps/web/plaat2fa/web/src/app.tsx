@@ -4,13 +4,15 @@
  * SPDX-License-Identifier: MIT
  */
 
-import { LoadingText } from 'plaatui';
+import { LoadingText, useTheme } from 'plaatui';
 import { useEffect } from 'preact/hooks';
 import { Redirect, Route, Switch, useLocation } from 'wouter-preact';
 import { AccountsShow } from './pages/accounts/show.tsx';
 import { AdminUsers } from './pages/admin/users.tsx';
 import { AuthCallback } from './pages/auth/callback.tsx';
+import { AuthForgotPassword } from './pages/auth/forgot-password.tsx';
 import { AuthLogin } from './pages/auth/login.tsx';
+import { AuthResetPassword } from './pages/auth/reset-password.tsx';
 import { GroupsPage } from './pages/groups.tsx';
 import { Home } from './pages/home.tsx';
 import { NotFound } from './pages/notfound.tsx';
@@ -30,24 +32,10 @@ export function App() {
     const [location] = useLocation();
 
     useEffect(() => {
-        if (authUser) setLanguage(authUser.language);
+        setLanguage(authUser?.language ?? 'system');
     }, [authUser]);
 
-    useEffect(() => {
-        function applyTheme() {
-            const theme = authUser?.theme ?? 'system';
-            const isDark =
-                theme === 'dark' || (theme === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches);
-            document.documentElement.classList.toggle('dark', isDark);
-        }
-        applyTheme();
-        const theme = authUser?.theme ?? 'system';
-        if (theme === 'system') {
-            const mq = window.matchMedia('(prefers-color-scheme: dark)');
-            mq.addEventListener('change', applyTheme);
-            return () => mq.removeEventListener('change', applyTheme);
-        }
-    }, [authUser]);
+    useTheme(authUser?.theme ?? 'system');
 
     // Show loading screen while auth resolves
     if (authUser === undefined) {
@@ -57,6 +45,10 @@ export function App() {
             </div>
         );
     }
+
+    // Pages that work with and without a session
+    if (location === '/auth/forgot-password') return <AuthForgotPassword />;
+    if (location === '/auth/reset-password') return <AuthResetPassword />;
 
     // Render login directly when unauthenticated so no authenticated page ever
     // renders with a null user (e.g. after logout while on a protected page)
@@ -75,6 +67,9 @@ export function App() {
             <Route path="/settings/imports" component={SettingsImports} />
             <Route path="/settings/exports" component={SettingsExports} />
             <Route path="/admin/users" component={AdminUsers} />
+            <Route path="/auth/login">
+                <Redirect to="/" replace />
+            </Route>
             <Route path="/auth/callback">
                 <Redirect to="/" replace />
             </Route>

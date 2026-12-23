@@ -37,6 +37,7 @@ import './home.css';
 export function Home() {
     const [, navigate] = useLocation();
     const [accounts, setAccounts] = useState<Account[] | null>(null);
+    const [failed, setFailed] = useState(false);
     const [groups, setGroups] = useState<Group[]>([]);
     const [groupId, setGroupId] = useState<string | null>(null);
     const dragId = useRef<string | null>(null);
@@ -44,7 +45,10 @@ export function Home() {
 
     useEffect(() => {
         document.title = 'Plaat2FA';
-        void listAccounts().then((accounts) => setAccounts(accounts ?? []));
+        void listAccounts().then((accounts) => {
+            setAccounts(accounts ?? []);
+            setFailed(accounts === null);
+        });
         void listGroups().then(setGroups);
     }, []);
 
@@ -116,7 +120,13 @@ export function Home() {
                     <EmptyState
                         icon={<ShieldKeyIcon class="is-huge" />}
                         message={
-                            query ? t('home.empty_search') : groupId !== null ? t('home.empty_group') : t('home.empty')
+                            failed
+                                ? t('app.load_error')
+                                : query
+                                  ? t('home.empty_search')
+                                  : groupId !== null
+                                    ? t('home.empty_group')
+                                    : t('home.empty')
                         }
                     />
                 )}

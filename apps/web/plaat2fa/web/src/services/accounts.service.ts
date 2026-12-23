@@ -38,7 +38,7 @@ async function sendJson<T>(
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body),
     });
-    if (!res.ok) return { data: null, report: await res.json().catch(() => null) };
+    if (!res.ok) return { data: null, report: await res.json().catch(() => ({})) };
     return { data: await res.json(), report: null };
 }
 

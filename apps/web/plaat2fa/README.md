@@ -14,6 +14,7 @@ A self-hosted two-factor authentication (2FA) web app for all your one-time code
 - Export to a 2FAuth compatible JSON backup or an otpauth link list
 - Multiple users support with user management
 - Email and password and/or OpenID Connect (OIDC) login
+- Mails about new logins and exports, and optional password reset by mail
 - Offline-first native Android app with two-way sync, see [apps/android/plaat2fa](../../android/plaat2fa)
 
 ## Imports and exports
@@ -80,6 +81,24 @@ _Confidential_, redirect URI `{SERVER_ORIGIN}/auth/callback` and the `openid`, `
 scopes. The default email scope mapping returns `email_verified: false`, so use a mapping that returns
 `email_verified: true`, and only when users can't change their own email. The default profile scope
 mapping already sends the `groups` claim.
+
+## Mail and password reset
+
+Plaat2FA can mail its users with the [Resend](https://resend.com/) API or an SMTP server, for alerts and password resets. Mail needs
+`SERVER_ORIGIN` for its links, and is off until these environment variables are set:
+
+- `MAIL_FROM`: sender address, e.g. `2fa@example.com`
+- `RESEND_API_KEY`: API key of Resend, `MAIL_FROM` must be on a domain verified in Resend
+- `SMTP_HOST`: SMTP server, set either this or `RESEND_API_KEY`
+- `SMTP_SECURITY`: `starttls` (default), `tls` or `none`. `none` is only for a relay on the same host or network
+- `SMTP_PORT`: SMTP port (default `587` for `starttls`, `465` for `tls` and `25` for `none`)
+- `SMTP_USERNAME` and `SMTP_PASSWORD`: login of the SMTP server, needs `starttls` or `tls`
+
+Users get a mail when somebody logs in from a new device or country and when their secrets are exported.
+
+Password reset is off by default, because whoever reads the mail of a user could then get all their codes. Set
+`PASSWORD_RESET=true` to turn it on. A reset link is valid for 1 hour, works once and ends all sessions of the user. Users who only log in with OIDC get no
+link. Users need their current password to change their email.
 
 ## IP Geolocation Database
 

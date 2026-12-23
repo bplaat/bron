@@ -16,6 +16,8 @@ test.describe('Auth', () => {
         await expect(page.getByLabel('Password')).toBeVisible();
         await expect(page.getByRole('button', { name: 'Sign in' })).toBeVisible();
         await expect(page.getByRole('button', { name: /Sign in with/ })).toHaveCount(0);
+        // Password reset is off by default
+        await expect(page.getByRole('link', { name: 'Forgot password?' })).toHaveCount(0);
     });
 
     test('shows error on OIDC callback without code and returns to login', async ({ page }) => {
@@ -80,5 +82,14 @@ test.describe('Auth', () => {
         await page.goto('/archive');
         await expect(page.getByRole('button', { name: 'Sign in' })).toBeVisible();
         await expect(page.getByText('Your two-factor codes, self-hosted')).toBeVisible();
+    });
+
+    test('uses the language of the browser', async ({ browser }) => {
+        const context = await browser.newContext({ locale: 'nl-NL', storageState: undefined });
+        const page = await context.newPage();
+        await page.goto('/');
+        await expect(page.getByRole('button', { name: 'Aanmelden' })).toBeVisible();
+        await expect(page.locator('html')).toHaveAttribute('lang', 'nl');
+        await context.close();
     });
 });

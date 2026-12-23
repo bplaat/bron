@@ -11,27 +11,26 @@ use std::net::{Ipv4Addr, TcpListener};
 use std::process::exit;
 
 use log::info;
+use small_auth::{User, UserRole, password_hash};
 use small_router::{Router, RouterBuilder};
 
 use crate::args::{Subcommand, parse_args, subcommand_help};
 use crate::context::Context;
 use crate::controllers::*;
 
+#[allow(dead_code)]
 mod api {
     include!(concat!(env!("OUT_DIR"), "/api.rs"));
 }
 mod args;
-mod consts;
 mod context;
 mod controllers;
 mod imports;
 mod layers;
 mod models;
-mod oidc;
 mod tasks;
 #[cfg(test)]
 mod test_utils;
-mod utils;
 
 pub(crate) fn router(ctx: Context) -> Router<Context> {
     // Guests routes
@@ -39,30 +38,13 @@ pub(crate) fn router(ctx: Context) -> Router<Context> {
         .pre_layer(layers::log_pre_layer)
         .pre_layer(layers::cors_pre_layer)
         .post_layer(layers::cors_post_layer)
-        .pre_layer(layers::auth_optional_pre_layer)
-        .get("/api", home)
-        // Auth
-        .get("/api/auth/config", auth_config)
-        .post("/api/auth/login", auth_login)
-        .get("/api/auth/oidc/authorize", auth_oidc_authorize)
-        .post("/api/auth/oidc/callback", auth_oidc_callback)
-        .post("/api/auth/oidc/app-login", auth_oidc_app_login)
-        .pre_layer(layers::spa_file_server_pre_layer);
+        .pre_layer(small_auth::auth_optional_pre_layer)
+        .get("/api", home);
+    let router = small_auth::guest_routes(router).pre_layer(layers::spa_file_server_pre_layer);
 
     // Authed routes
-    router
-        .pre_layer(layers::auth_required_pre_layer)
-        // Auth
-        .get("/api/auth/validate", auth_validate)
-        .post("/api/auth/logout", auth_logout)
+    small_auth::user_routes(router.pre_layer(small_auth::auth_required_pre_layer))
         // Users
-        .get("/api/users", users_index)
-        .post("/api/users", users_create)
-        .get("/api/users/:user_id", users_show)
-        .put("/api/users/:user_id", users_update)
-        .delete("/api/users/:user_id", users_delete)
-        .post("/api/users/:user_id/change-password", users_change_password)
-        .post("/api/users/:user_id/login", users_login)
         .get("/api/users/:user_id/accounts", users_accounts)
         .post("/api/users/:user_id/accounts", users_accounts_create)
         .post("/api/users/:user_id/accounts/batch", users_accounts_batch)
@@ -76,11 +58,6 @@ pub(crate) fn router(ctx: Context) -> Router<Context> {
         .post("/api/users/:user_id/sync", users_sync)
         .get("/api/users/:user_id/exports/2fauth", users_exports_2fauth)
         .get("/api/users/:user_id/exports/otpauth", users_exports_otpauth)
-        .get("/api/users/:user_id/sessions", users_sessions)
-        // Sessions
-        .get("/api/sessions", sessions_index)
-        .get("/api/sessions/:session_id", sessions_show)
-        .delete("/api/sessions/:session_id", sessions_delete)
         // Accounts
         .get("/api/accounts/:account_id", accounts_show)
         .put("/api/accounts/:account_id", accounts_update)
@@ -121,30 +98,23 @@ fn main() {
 
     let e2e = args.subcommand == Subcommand::ServeE2e;
     let context = if e2e {
-        use crate::context::DatabaseHelpers;
-        use crate::models::{User, UserRole};
-        use crate::utils::password_hash;
-        let ctx = Context::with_e2e_database().expect("Can't create E2E test database");
-        ctx.database
-            .insert_user(User {
-                first_name: "Test".to_string(),
-                last_name: "User".to_string(),
-                email: "test@example.com".to_string(),
-                password: password_hash("password"),
-                role: UserRole::Normal,
-                ..Default::default()
-            })
-            .expect("Database error");
-        ctx.database
-            .insert_user(User {
-                first_name: "Test".to_string(),
-                last_name: "Admin".to_string(),
-                email: "testadmin@example.com".to_string(),
-                password: password_hash("password"),
-                role: UserRole::Admin,
-                ..Default::default()
-            })
-            .expect("Database error");
+        let ctx = Context::with_test_database().expect("Can't create E2E test database");
+        ctx.auth.seed_admin().expect("Database error");
+        for (last_name, email, role) in [
+            ("User", "test@example.com", UserRole::Normal),
+            ("Admin", "testadmin@example.com", UserRole::Admin),
+        ] {
+            ctx.auth
+                .insert_user(User {
+                    first_name: "Test".to_string(),
+                    last_name: last_name.to_string(),
+                    email: email.to_string(),
+                    password: password_hash("password"),
+                    role,
+                    ..Default::default()
+                })
+                .expect("Database error");
+        }
         ctx
     } else {
         Context::with_database(
@@ -192,4 +162,65 @@ fn main() {
     let router = router(context);
     info!("Server is listening on: http://localhost:{port}/");
     small_http::serve(listener, move |req| router.handle(req));
+}
+
+// MARK: Tests
+#[cfg(test)]
+mod test {
+    use small_http::{Request, Response, Status};
+
+    use super::*;
+
+    fn post(router: &Router<Context>, path: &str, body: &str) -> Response {
+        router.handle(
+            &Request::post(format!("http://localhost/api/auth/{path}"))
+                .header("Content-Type", "application/json")
+                .body(body.to_string()),
+        )
+    }
+
+    // The accounts are tested in small-auth, this checks them with the database of the app
+    #[test]
+    fn test_login_and_password_reset() {
+        let mut ctx = Context::with_test_database().unwrap();
+        let forgot = r#"{"email":"test@example.com"}"#;
+
+        // Off by default, as it gives whoever reads the mail of a user all their codes
+        let res = post(&router(ctx.clone()), "forgot-password", forgot);
+        assert_eq!(res.status, Status::Forbidden);
+        ctx.auth.options.password_reset = true;
+        ctx.auth
+            .insert_user(User {
+                email: "test@example.com".to_string(),
+                password: password_hash("OldP@ssw0rd"),
+                ..Default::default()
+            })
+            .unwrap();
+        let router = router(ctx.clone());
+
+        let res = post(&router, "forgot-password", forgot);
+        assert_eq!(res.status, Status::NoContent);
+        let mail = ctx.auth.mailer.sent().remove(0);
+        let (_, link) = mail.body.split_once("/auth/reset-password#").unwrap();
+        let token = link.split_whitespace().next().unwrap();
+        let reset = format!(r#"{{"token":"{token}","password":"NewP@ssw0rd"}}"#);
+        let res = post(&router, "reset-password", &reset);
+        assert_eq!(res.status, Status::NoContent);
+
+        let login = |password: &str| {
+            let body = format!(r#"{{"email":"test@example.com","password":"{password}"}}"#);
+            post(&router, "login", &body)
+        };
+        assert_eq!(login("OldP@ssw0rd").status, Status::Unauthorized);
+        let res = login("NewP@ssw0rd");
+        assert_eq!(res.status, Status::Ok);
+        let token = serde_json::from_slice::<api::LoginResponse>(&res.body)
+            .unwrap()
+            .token;
+        let res = router.handle(
+            &Request::get("http://localhost/api/auth/validate")
+                .header("Authorization", format!("Bearer {token}")),
+        );
+        assert_eq!(res.status, Status::Ok);
+    }
 }

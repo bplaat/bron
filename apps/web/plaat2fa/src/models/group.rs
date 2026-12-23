@@ -7,10 +7,10 @@
 use bsql::FromRow;
 use from_derive::FromStruct;
 use jiff::Timestamp;
+use small_auth::{User, UserRole};
 use uuid::Uuid;
 
 use crate::api;
-use crate::models::{User, UserRole};
 
 #[derive(Clone, FromRow, FromStruct)]
 #[from_struct(api::Group, only_into)]

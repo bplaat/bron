@@ -20,7 +20,6 @@ import { useEffect } from 'preact/hooks';
 import { SettingsLayout } from '../../components/settings-layout.tsx';
 import { downloadExport } from '../../services/accounts.service.ts';
 import { t } from '../../services/i18n.service.ts';
-import '../../components/list.css';
 
 const FORMATS = [
     { format: '2fauth', key: 'twofauth' },

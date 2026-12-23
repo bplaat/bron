@@ -8,17 +8,16 @@ use anyhow::Result;
 use bsql::execute_args;
 use from_derive::FromStruct;
 use jiff::Timestamp;
+use small_auth::{find_target_user, policies as user_policies};
 use small_http::{Request, Response, Status};
 use uuid::Uuid;
 use validate::Validate;
 
 use crate::api;
 use crate::context::{Context, DatabaseHelpers, delete_synced, next_position};
-use crate::controllers::users::find_target_user;
 use crate::controllers::{parse_body, parse_path_id, reorder_rows};
 use crate::models::account::policies;
 use crate::models::account::validators::{is_base32, is_icon_data_url};
-use crate::models::user::policies as user_policies;
 use crate::models::{Account, OtpAlgorithm, OtpType};
 
 // MARK: Bodies
@@ -67,7 +66,7 @@ impl AccountCreateBody {
 
 // MARK: User handlers
 pub(crate) fn users_accounts(req: &Request, ctx: &Context) -> Result<Response> {
-    let user = match find_target_user(req, ctx, user_policies::can_show)? {
+    let user = match find_target_user(req, &ctx.auth, user_policies::can_show)? {
         Ok(user) => user,
         Err(res) => return Ok(res),
     };
@@ -88,7 +87,7 @@ pub(crate) fn users_accounts(req: &Request, ctx: &Context) -> Result<Response> {
 }
 
 pub(crate) fn users_accounts_create(req: &Request, ctx: &Context) -> Result<Response> {
-    let user = match find_target_user(req, ctx, user_policies::can_update)? {
+    let user = match find_target_user(req, &ctx.auth, user_policies::can_update)? {
         Ok(user) => user,
         Err(res) => return Ok(res),
     };
@@ -115,7 +114,7 @@ pub(crate) fn users_accounts_create(req: &Request, ctx: &Context) -> Result<Resp
 }
 
 pub(crate) fn users_accounts_batch(req: &Request, ctx: &Context) -> Result<Response> {
-    let user = match find_target_user(req, ctx, user_policies::can_update)? {
+    let user = match find_target_user(req, &ctx.auth, user_policies::can_update)? {
         Ok(user) => user,
         Err(res) => return Ok(res),
     };
@@ -137,7 +136,7 @@ pub(crate) fn users_accounts_batch(req: &Request, ctx: &Context) -> Result<Respo
             }
         }
         if check_group(ctx, user.id, account.group_id)?.is_some() {
-            report.insert_error(format!("accounts.{index}.group_id"), "Group not found");
+            report.insert_error(format!("accounts.{index}.group_id"), "group_not_found");
         }
         bodies.push(account);
     }
@@ -160,7 +159,7 @@ pub(crate) fn users_accounts_batch(req: &Request, ctx: &Context) -> Result<Respo
 }
 
 pub(crate) fn users_accounts_reorder(req: &Request, ctx: &Context) -> Result<Response> {
-    let user = match find_target_user(req, ctx, user_policies::can_update)? {
+    let user = match find_target_user(req, &ctx.auth, user_policies::can_update)? {
         Ok(user) => user,
         Err(res) => return Ok(res),
     };
@@ -260,7 +259,7 @@ pub(crate) fn accounts_otp(req: &Request, ctx: &Context) -> Result<Response> {
 
 // MARK: Utils
 fn find_account(req: &Request, ctx: &Context) -> Result<Result<Account, Response>> {
-    let Some(auth_user) = ctx.auth_user.as_ref() else {
+    let Some(auth_user) = ctx.auth.user.as_ref() else {
         return Ok(Err(Response::with_status(Status::Unauthorized)));
     };
     let Some(account_id) = parse_path_id(req, "account_id") else {
@@ -300,7 +299,7 @@ fn check_group(ctx: &Context, user_id: Uuid, group_id: Option<Uuid>) -> Result<O
         return Ok(None);
     }
     let mut report = validate::Report::new();
-    report.insert_error("group_id", "Group not found");
+    report.insert_error("group_id", "group_not_found");
     Ok(Some(
         Response::with_status(Status::BadRequest).json(api::Report::from(report)),
     ))
@@ -309,8 +308,10 @@ fn check_group(ctx: &Context, user_id: Uuid, group_id: Option<Uuid>) -> Result<O
 // MARK: Tests
 #[cfg(test)]
 mod test {
+    use small_auth::UserRole;
+
     use super::*;
-    use crate::models::{Group, UserRole};
+    use crate::models::Group;
     use crate::router;
     use crate::test_utils::{
         create_test_user_with_session, create_test_user_with_session_and_role, insert_test_account,

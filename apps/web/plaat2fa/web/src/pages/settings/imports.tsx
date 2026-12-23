@@ -36,8 +36,7 @@ import { QrScannerDialog } from '../../components/qr-scanner-dialog.tsx';
 import { SettingsLayout } from '../../components/settings-layout.tsx';
 import { batchCreateAccounts, parseImport } from '../../services/accounts.service.ts';
 import { listGroups } from '../../services/groups.service.ts';
-import { t } from '../../services/i18n.service.ts';
-import '../../components/list.css';
+import { errorText, t } from '../../services/i18n.service.ts';
 import './imports.css';
 
 interface Preview {
@@ -85,7 +84,7 @@ export function SettingsImports() {
         if (data) {
             setPreview({ ...data, selected: data.accounts.map((account) => !account.isDuplicate) });
         } else {
-            setError(t('settings.imports.error', report?.['content']?.[0] ?? '?'));
+            setError(errorText(report, 'content') ?? t('error.backup_invalid'));
         }
     }
 
@@ -102,11 +101,11 @@ export function SettingsImports() {
             return;
         }
         // The report keys are like accounts.{index}.{field}, show the first invalid account
-        const [key, errors] = Object.entries(report ?? {})[0] ?? [];
+        const [key] = Object.keys(report ?? {});
         const account = key ? accounts[Number(key.split('.')[1])] : undefined;
         setError(
-            account && errors
-                ? t('settings.imports.failed_account', account.service || '?', errors[0])
+            account
+                ? t('settings.imports.failed_account', account.service || '?', errorText(report, key)!)
                 : t('settings.imports.failed'),
         );
     }
