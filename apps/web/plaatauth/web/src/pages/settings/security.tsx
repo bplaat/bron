@@ -178,7 +178,6 @@ function PasswordDialog({
                         id="mfaPassword"
                         type="password"
                         required
-                        autoFocus
                         maxLength={128}
                         autocomplete="current-password"
                         value={password}

@@ -27,6 +27,12 @@ export function Dialog({ title, closeLabel = 'Close', onClose, children }: Dialo
     useLayoutEffect(() => {
         const dialog = dialogRef.current;
         dialog?.showModal();
+        // Start at the first field or button of the content instead of the close button
+        dialog
+            ?.querySelector<HTMLElement>(
+                '.modal-card-body :is(input:not([hidden]), select, textarea, button):not(:disabled)',
+            )
+            ?.focus();
 
         const scrollbarWidth = window.innerWidth - document.documentElement.clientWidth;
         const { overflow, paddingRight } = document.body.style;

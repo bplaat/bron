@@ -192,6 +192,22 @@ test.describe('PlaatUI showcase', () => {
         await expect(dialog).not.toBeVisible();
     });
 
+    test('dialogs start at their first field and menus close with Escape', async ({ page }) => {
+        await page.goto('./');
+        await page.getByRole('button', { name: 'Open form dialog' }).click();
+        const dialog = page.getByRole('dialog', { name: 'Create note' });
+        await expect(dialog.getByLabel('Title')).toBeFocused();
+        await page.keyboard.press('Escape');
+        await expect(dialog).not.toBeVisible();
+
+        const userButton = page.locator('.layout > .navbar .navbar-user');
+        await userButton.click();
+        await expect(userButton).toHaveAttribute('aria-expanded', 'true');
+        await page.keyboard.press('Escape');
+        await expect(userButton).toHaveAttribute('aria-expanded', 'false');
+        await expect(userButton).toBeFocused();
+    });
+
     test('handles dropdown and sidebar interactions', async ({ page }) => {
         await page.goto('./');
 
