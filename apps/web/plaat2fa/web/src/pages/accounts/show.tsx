@@ -321,6 +321,7 @@ export function AccountsShow() {
                                             const otpType = (e.target as HTMLSelectElement).value as OtpType;
                                             update('otpType', otpType);
                                             if (otpType === 'steam') update('digits', 5);
+                                            else if (form.otpType === 'steam') update('digits', 6);
                                         }}
                                     >
                                         <option value="totp">{t('account_form.type_totp')}</option>
