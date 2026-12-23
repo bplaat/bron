@@ -59,6 +59,7 @@ public class LoginActivity extends BaseActivity {
     private @SuppressWarnings({"null", "NullAway.Init"}) EditText passwordInput;
     private @SuppressWarnings({"null", "NullAway.Init"}) TextView errorLabel;
     private @SuppressWarnings({"null", "NullAway.Init"}) Button submitButton;
+    private @SuppressWarnings({"null", "NullAway.Init"}) Button forgotPasswordButton;
     private @SuppressWarnings({"null", "NullAway.Init"}) Button oidcButton;
     private @SuppressWarnings({"null", "NullAway.Init"}) Button oidcTonalButton;
 
@@ -80,6 +81,7 @@ public class LoginActivity extends BaseActivity {
         passwordInput = findViewById(R.id.login_password_input);
         errorLabel = findViewById(R.id.login_error_label);
         submitButton = findViewById(R.id.login_submit_button);
+        forgotPasswordButton = findViewById(R.id.login_forgot_password_button);
         oidcButton = findViewById(R.id.login_oidc_button);
         oidcTonalButton = findViewById(R.id.login_oidc_tonal_button);
 
@@ -98,6 +100,8 @@ public class LoginActivity extends BaseActivity {
             return true;
         });
         submitButton.setOnClickListener(view -> login());
+        forgotPasswordButton.setOnClickListener(
+            view -> openBrowser(new Intent(Intent.ACTION_VIEW, Uri.parse(serverUrl + "/auth/forgot-password"))));
         oidcButton.setOnClickListener(view -> loginWithOidc());
         oidcTonalButton.setOnClickListener(view -> loginWithOidc());
         collectOidcLogin(getIntent());
@@ -127,28 +131,29 @@ public class LoginActivity extends BaseActivity {
             configTask.cancel();
         continueButton.setEnabled(false);
         serverErrorLabel.setVisibility(View.GONE);
-        configTask = FetchDataTask.with(this)
-                         .load(url + "/api/auth/config")
-                         .then(
-                             data
-                             -> {
-                                 continueButton.setEnabled(true);
-                                 try {
-                                     var json = new JSONObject(new String(data, StandardCharsets.UTF_8));
-                                     serverUrl = url;
-                                     showMethodsPage(json.getBoolean("passwordEnabled"),
-                                         json.isNull("oidcName") ? null : json.getString("oidcName"));
-                                 } catch (JSONException exception) {
-                                     Log.e(getPackageName(), "Can't parse login methods", exception);
-                                     showError(R.string.login_error_server);
-                                 }
-                             },
-                             exception -> {
-                                 continueButton.setEnabled(true);
-                                 Log.e(getPackageName(), "Can't load login methods", exception);
-                                 showError(R.string.login_error_server);
-                             })
-                         .fetch();
+        configTask =
+            FetchDataTask.with(this)
+                .load(url + "/api/auth/config")
+                .then(
+                    data
+                    -> {
+                        continueButton.setEnabled(true);
+                        try {
+                            var json = new JSONObject(new String(data, StandardCharsets.UTF_8));
+                            serverUrl = url;
+                            showMethodsPage(json.getBoolean("passwordEnabled"), json.optBoolean("passwordResetEnabled"),
+                                json.isNull("oidcName") ? null : json.getString("oidcName"));
+                        } catch (JSONException exception) {
+                            Log.e(getPackageName(), "Can't parse login methods", exception);
+                            showError(R.string.login_error_server);
+                        }
+                    },
+                    exception -> {
+                        continueButton.setEnabled(true);
+                        Log.e(getPackageName(), "Can't load login methods", exception);
+                        showError(R.string.login_error_server);
+                    })
+                .fetch();
     }
 
     private void showServerPage() {
@@ -158,7 +163,7 @@ public class LoginActivity extends BaseActivity {
         serverPage.setVisibility(View.VISIBLE);
     }
 
-    private void showMethodsPage(boolean passwordEnabled, @Nullable String oidcName) {
+    private void showMethodsPage(boolean passwordEnabled, boolean passwordResetEnabled, @Nullable String oidcName) {
         methodsPageCallback.setEnabled(true);
         taglineLabel.setText(getString(R.string.login_server_tagline_label, Uri.parse(serverUrl).getHost()));
         serverPage.setVisibility(View.GONE);
@@ -169,6 +174,7 @@ public class LoginActivity extends BaseActivity {
         findViewById(R.id.login_email_layout).setVisibility(passwordVisibility);
         findViewById(R.id.login_password_layout).setVisibility(passwordVisibility);
         submitButton.setVisibility(passwordVisibility);
+        forgotPasswordButton.setVisibility(passwordEnabled && passwordResetEnabled ? View.VISIBLE : View.GONE);
         findViewById(R.id.login_or_label).setVisibility(passwordEnabled && oidcName != null ? View.VISIBLE : View.GONE);
         oidcButton.setVisibility(oidcName != null && !passwordEnabled ? View.VISIBLE : View.GONE);
         oidcTonalButton.setVisibility(oidcName != null && passwordEnabled ? View.VISIBLE : View.GONE);
@@ -245,6 +251,10 @@ public class LoginActivity extends BaseActivity {
         var extras = new Bundle();
         extras.putBinder("android.support.customtabs.extra.SESSION", null);
         intent.putExtras(extras);
+        openBrowser(intent);
+    }
+
+    private void openBrowser(Intent intent) {
         errorLabel.setVisibility(View.GONE);
         try {
             startActivity(intent);

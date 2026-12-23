@@ -77,6 +77,10 @@
                         android:text="@string/login_submit_button"
                         style="@style/LoginButton" />
 
+                    <Button android:id="@+id/login_forgot_password_button"
+                        android:text="@string/login_forgot_password_button"
+                        style="@style/LoginTextButton" />
+
                     <TextView android:id="@+id/login_or_label"
                         android:text="@string/login_or_label"
                         style="@style/LoginOr" />

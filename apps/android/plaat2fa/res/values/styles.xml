@@ -87,6 +87,13 @@
         <item name="android:visibility">gone</item>
     </style>
 
+    <style name="LoginTextButton" parent="Widget.Material3.Button.TextButton.Dialog">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_marginTop">8dp</item>
+        <item name="android:visibility">gone</item>
+    </style>
+
     <!-- Account form -->
     <style name="AccountForm" parent="Widget.Material3.List">
         <item name="android:paddingBottom">16dp</item>
