@@ -246,7 +246,8 @@ export function RichEditor({ value, onInput, placeholder, class: className, auto
                     placeholder={placeholder}
                     value={value}
                     onKeyDown={(e) => {
-                        if (e.key === 'Tab') {
+                        // Shift+Tab leaves the editor
+                        if (e.key === 'Tab' && !e.shiftKey) {
                             e.preventDefault();
                             const el = e.target as HTMLTextAreaElement;
                             const start = el.selectionStart;
@@ -272,7 +273,8 @@ export function RichEditor({ value, onInput, placeholder, class: className, auto
                         contentEditable={true}
                         class="rich-editor-content"
                         onKeyDown={(e) => {
-                            if (e.key === 'Tab') {
+                            // Shift+Tab leaves the editor
+                            if (e.key === 'Tab' && !e.shiftKey) {
                                 e.preventDefault();
                                 document.execCommand('insertText', false, '    ');
                             }

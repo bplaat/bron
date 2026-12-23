@@ -258,4 +258,12 @@ test.describe('Notes', () => {
 
         await deleteNote(page, note.id);
     });
+
+    test('Shift+Tab leaves the editor', async ({ page }) => {
+        await page.goto('/notes/create');
+        const editor = page.locator('[contenteditable]');
+        await expect(editor).toBeFocused();
+        await page.keyboard.press('Shift+Tab');
+        await expect(editor).not.toBeFocused();
+    });
 });
