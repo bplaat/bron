@@ -46,7 +46,7 @@ _Placeholder_
 
 ### Added
 
-- Make [README.md](README.md) more complete.
+- Make [README.md](https://github.com/bplaat/bron/blob/master/lib/net/simple-useragent/README.md) more complete.
 
 ### Fixed
 
