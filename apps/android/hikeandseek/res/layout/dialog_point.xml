@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    style="@style/DialogScroll">
+    <LinearLayout
+        style="@style/DialogContent">
+        <nl.plaatsoft.android.material.TextInputLayout
+            android:hint="@string/point_id_input"
+            style="@style/Widget.Material3.TextInputLayout.OutlinedBox">
+            <EditText android:id="@+id/point_id_input"
+                android:inputType="textCapCharacters"
+                android:maxLength="6"
+                android:importantForAutofill="no"
+                style="@style/Widget.Material3.TextInputEditText.OutlinedBox" />
+        </nl.plaatsoft.android.material.TextInputLayout>
+
+        <nl.plaatsoft.android.material.TextInputLayout
+            android:hint="@string/point_x_input"
+            style="@style/Widget.Material3.TextInputLayout.OutlinedBox">
+            <EditText android:id="@+id/point_x_input"
+                android:inputType="number"
+                android:importantForAutofill="no"
+                style="@style/Widget.Material3.TextInputEditText.OutlinedBox" />
+        </nl.plaatsoft.android.material.TextInputLayout>
+
+        <nl.plaatsoft.android.material.TextInputLayout
+            android:hint="@string/point_y_input"
+            style="@style/Widget.Material3.TextInputLayout.OutlinedBox">
+            <EditText android:id="@+id/point_y_input"
+                android:inputType="number"
+                android:importantForAutofill="no"
+                style="@style/Widget.Material3.TextInputEditText.OutlinedBox" />
+        </nl.plaatsoft.android.material.TextInputLayout>
+
+        <nl.plaatsoft.android.material.TextInputLayout
+            android:hint="@string/point_description_input"
+            style="@style/Widget.Material3.TextInputLayout.OutlinedBox">
+            <EditText android:id="@+id/point_description_input"
+                android:inputType="textCapSentences"
+                android:importantForAutofill="no"
+                style="@style/Widget.Material3.TextInputEditText.OutlinedBox" />
+        </nl.plaatsoft.android.material.TextInputLayout>
+    </LinearLayout>
+</ScrollView>

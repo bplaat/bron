@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    style="@style/Fill">
+    <nl.plaatsoft.android.material.AppBarLayout
+        style="@style/Widget.Material3.AppBarLayout">
+        <ImageButton android:id="@+id/sheet_back_button"
+            android:src="@drawable/ic_arrow_left"
+            android:contentDescription="@string/app_bar_back_button"
+            style="@style/Widget.Material3.Button.IconButton" />
+
+        <TextView android:id="@+id/sheet_title"
+            style="@style/Widget.Material3.Toolbar.Title" />
+
+        <ImageButton android:id="@+id/sheet_share_button"
+            android:src="@drawable/ic_share_variant"
+            android:contentDescription="@string/sheet_share_button"
+            style="@style/Widget.Material3.Button.IconButton" />
+
+        <ImageButton android:id="@+id/sheet_options_button"
+            android:src="@drawable/ic_dots_vertical"
+            android:contentDescription="@string/app_bar_options_button"
+            style="@style/Widget.Material3.Button.IconButton" />
+    </nl.plaatsoft.android.material.AppBarLayout>
+
+    <LinearLayout android:id="@+id/sheet_content"
+        style="@style/SheetContent">
+        <nl.plaatsoft.android.maps.MapView android:id="@+id/sheet_map"
+            android:contentDescription="@string/sheet_map_description"
+            style="@style/SheetMap" />
+
+        <androidx.recyclerview.widget.RecyclerView android:id="@+id/sheet_points_list"
+            app:layoutManager="LinearLayoutManager"
+            style="@style/SheetList" />
+    </LinearLayout>
+</LinearLayout>

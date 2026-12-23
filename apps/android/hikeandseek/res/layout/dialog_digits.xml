@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    style="@style/DialogContent">
+    <TextView android:text="@string/digits_description"
+        style="@style/DialogText" />
+
+    <nl.plaatsoft.android.material.TextInputLayout
+        android:hint="@string/digits_x_input"
+        style="@style/Widget.Material3.TextInputLayout.OutlinedBox">
+        <EditText android:id="@+id/digits_x_input"
+            android:inputType="number"
+            android:maxLength="1"
+            android:importantForAutofill="no"
+            style="@style/Widget.Material3.TextInputEditText.OutlinedBox" />
+    </nl.plaatsoft.android.material.TextInputLayout>
+
+    <nl.plaatsoft.android.material.TextInputLayout
+        android:hint="@string/digits_y_input"
+        style="@style/Widget.Material3.TextInputLayout.OutlinedBox">
+        <EditText android:id="@+id/digits_y_input"
+            android:inputType="number"
+            android:maxLength="1"
+            android:importantForAutofill="no"
+            style="@style/Widget.Material3.TextInputEditText.OutlinedBox" />
+    </nl.plaatsoft.android.material.TextInputLayout>
+
+    <nl.plaatsoft.android.material.TextInputLayout
+        android:hint="@string/digits_suffix_input"
+        style="@style/Widget.Material3.TextInputLayout.OutlinedBox">
+        <EditText android:id="@+id/digits_suffix_input"
+            android:inputType="number"
+            android:maxLength="3"
+            android:importantForAutofill="no"
+            style="@style/Widget.Material3.TextInputEditText.OutlinedBox" />
+    </nl.plaatsoft.android.material.TextInputLayout>
+</LinearLayout>

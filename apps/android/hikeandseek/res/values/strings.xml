@@ -1,0 +1,106 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name" translatable="false">Hike and Seek</string>
+    <plurals name="checkpoints">
+        <item quantity="one">%d checkpoint</item>
+        <item quantity="other">%d checkpoints</item>
+    </plurals>
+
+    <!-- App bar -->
+    <string name="app_bar_back_button">Back</string>
+    <string name="app_bar_options_button">More options</string>
+
+    <!-- Dialogs -->
+    <string name="dialog_save_button">Save</string>
+    <string name="dialog_cancel_button">Cancel</string>
+    <string name="dialog_delete_button">Delete</string>
+
+    <!-- Main activity -->
+    <string name="menu_options_settings">Settings</string>
+    <string name="main_scan_button">Scan a sheet</string>
+    <string name="main_empty_title">No sheets yet</string>
+    <string name="main_empty_description">Take a photo of every side of your checkpoint sheet to put all checkpoints on the map</string>
+    <string name="main_no_models_title">Can\'t scan</string>
+    <string name="main_no_models_description">This version of the app has no text recognition models</string>
+
+    <!-- Scan activity -->
+    <string name="scan_title_label">Scan a sheet</string>
+    <string name="scan_hint_label">Fill the screen with one side of the sheet and hold still</string>
+    <string name="scan_dark_label">Too dark, turn on the flashlight or find more light</string>
+    <string name="scan_unfocused_label">Not sharp yet, hold still or move back a bit</string>
+    <string name="scan_moving_label">Hold the phone still</string>
+    <string name="scan_taking_label">Taking the photo, hold still…</string>
+    <string name="scan_reading_title">Reading the checkpoints</string>
+    <string name="scan_reading_message">The photo is taken, you can put the sheet away. This can take up to half a minute.</string>
+    <string name="scan_photo_button">Take a photo</string>
+    <string name="scan_torch_button">Flashlight</string>
+    <string name="scan_permission_message">Allow the camera to scan a sheet</string>
+    <string name="scan_camera_error_message">Can\'t use the camera</string>
+    <string name="scan_empty_message">No checkpoints found, try again with more light or closer to the sheet</string>
+
+    <!-- Sheet activity -->
+    <string name="menu_sheet_save">Save GPX file</string>
+    <string name="menu_sheet_add">Add checkpoint</string>
+    <string name="menu_sheet_checked">Mark all as checked</string>
+    <string name="menu_sheet_digits">Enter digits</string>
+    <string name="menu_sheet_rename">Rename sheet</string>
+    <string name="menu_sheet_delete">Delete sheet</string>
+    <string name="sheet_map_description">Map of the checkpoints</string>
+    <string name="sheet_share_button">Share GPX file</string>
+    <string name="sheet_warnings_chip">Check %d</string>
+    <string name="sheet_missing_label">Missing: %s</string>
+    <string name="sheet_choose_label">Where is the hike? Tap the closest place on the map.</string>
+    <string name="sheet_area_label">Around %s</string>
+    <string name="sheet_no_area_message">First tap on the map where the hike is</string>
+    <string name="sheet_area_button">Change area</string>
+    <string name="sheet_side_button">Scan another side</string>
+    <string name="sheet_edit_title">Edit checkpoint</string>
+    <string name="sheet_delete_alert_title">Delete %s?</string>
+    <string name="sheet_delete_alert_message">All checkpoints of this sheet will be deleted</string>
+    <string name="sheet_no_map_app_message">You have no map app</string>
+    <string name="sheet_saved_message">GPX file saved</string>
+    <string name="sheet_save_error_message">Can\'t save the GPX file</string>
+
+    <!-- Checkpoints -->
+    <string name="point_details" translatable="false">%1$d, %2$d</string>
+    <string name="point_map_button">Open in a map app</string>
+    <string name="point_uncertain_warning">Hard to read, compare it with the sheet</string>
+    <string name="point_duplicate_warning">This number is used twice</string>
+    <string name="point_outlier_warning">Far away from the others</string>
+    <string name="point_id_input">Number</string>
+    <string name="point_x_input">X or latitude on the sheet</string>
+    <string name="point_y_input">Y or longitude on the sheet</string>
+    <string name="point_description_input">Description</string>
+
+    <!-- Input dialogs -->
+    <string name="rename_input">Name</string>
+    <string name="digits_description">A complete RD coordinate has 6 digits, but the sheet only has the middle ones</string>
+    <string name="digits_x_input">First digit of X</string>
+    <string name="digits_y_input">First digit of Y</string>
+    <string name="digits_suffix_input">Last digits</string>
+
+    <!-- Settings activity -->
+    <string name="settings_title_label">Settings</string>
+    <string name="settings_display_label">Display</string>
+    <string name="settings_language_button">Language</string>
+    <string name="settings_language_english" translatable="false">English</string>
+    <string name="settings_language_dutch" translatable="false">Nederlands</string>
+    <string name="settings_language_system">Use system default</string>
+    <string name="settings_theme_button">Theme</string>
+    <string name="settings_theme_light">Light</string>
+    <string name="settings_theme_dark">Dark</string>
+    <string name="settings_theme_battery_saver">Set by Battery Saver</string>
+    <string name="settings_theme_system">Use system default</string>
+    <string name="settings_information_label">Information</string>
+    <string name="settings_version_button">App version</string>
+    <string name="settings_version_message">Who, you are an amazing hacker!</string>
+    <string name="settings_rate_button">Rate this app</string>
+    <string name="settings_share_button">Share this app</string>
+    <string name="settings_share_message">Check out this cool app: %s</string>
+    <string name="settings_about_button">About this app</string>
+    <string name="settings_footer_button">This application is made by Bastiaan van der Plaat with text recognition models by ocrs, CC BY-SA 4.0</string>
+    <string name="settings_about_alert_title_label">About this app</string>
+    <string name="settings_about_alert_message_label">This application is made by Bastiaan van der Plaat</string>
+    <string name="settings_about_alert_website_button">Website</string>
+    <string name="settings_about_alert_ok_button">OK</string>
+</resources>

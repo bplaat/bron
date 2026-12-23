@@ -1,0 +1,102 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <plurals name="checkpoints">
+        <item quantity="one">%d checkpoint</item>
+        <item quantity="other">%d checkpoints</item>
+    </plurals>
+
+    <!-- App bar -->
+    <string name="app_bar_back_button">Terug</string>
+    <string name="app_bar_options_button">Meer opties</string>
+
+    <!-- Dialogs -->
+    <string name="dialog_save_button">Opslaan</string>
+    <string name="dialog_cancel_button">Annuleren</string>
+    <string name="dialog_delete_button">Verwijderen</string>
+
+    <!-- Main activity -->
+    <string name="menu_options_settings">Instellingen</string>
+    <string name="main_scan_button">Scan een lijst</string>
+    <string name="main_empty_title">Nog geen lijsten</string>
+    <string name="main_empty_description">Maak een foto van elke kant van je checkpointlijst om alle checkpoints op de kaart te zetten</string>
+    <string name="main_no_models_title">Kan niet scannen</string>
+    <string name="main_no_models_description">Deze versie van de app bevat geen modellen voor tekstherkenning</string>
+
+    <!-- Scan activity -->
+    <string name="scan_title_label">Scan een lijst</string>
+    <string name="scan_hint_label">Vul het scherm met één kant van de lijst en houd stil</string>
+    <string name="scan_dark_label">Te donker, zet de zaklamp aan of zoek meer licht</string>
+    <string name="scan_unfocused_label">Nog niet scherp, houd stil of ga iets verder weg</string>
+    <string name="scan_moving_label">Houd de telefoon stil</string>
+    <string name="scan_taking_label">Foto maken, houd stil…</string>
+    <string name="scan_reading_title">Checkpoints lezen</string>
+    <string name="scan_reading_message">De foto is gemaakt, je kunt de lijst wegleggen. Dit kan een halve minuut duren.</string>
+    <string name="scan_photo_button">Maak een foto</string>
+    <string name="scan_torch_button">Zaklamp</string>
+    <string name="scan_permission_message">Sta de camera toe om een lijst te scannen</string>
+    <string name="scan_camera_error_message">Kan de camera niet gebruiken</string>
+    <string name="scan_empty_message">Geen checkpoints gevonden, probeer het met meer licht of dichterbij</string>
+
+    <!-- Sheet activity -->
+    <string name="menu_sheet_save">GPX-bestand opslaan</string>
+    <string name="menu_sheet_add">Checkpoint toevoegen</string>
+    <string name="menu_sheet_checked">Alles als gecontroleerd markeren</string>
+    <string name="menu_sheet_digits">Cijfers invullen</string>
+    <string name="menu_sheet_rename">Lijst hernoemen</string>
+    <string name="menu_sheet_delete">Lijst verwijderen</string>
+    <string name="sheet_map_description">Kaart van de checkpoints</string>
+    <string name="sheet_share_button">GPX-bestand delen</string>
+    <string name="sheet_warnings_chip">Controleer %d</string>
+    <string name="sheet_missing_label">Ontbreekt: %s</string>
+    <string name="sheet_choose_label">Waar is de hike? Tik op de dichtstbijzijnde plek op de kaart.</string>
+    <string name="sheet_area_label">Rond %s</string>
+    <string name="sheet_no_area_message">Tik eerst op de kaart waar de hike is</string>
+    <string name="sheet_area_button">Wijzig gebied</string>
+    <string name="sheet_side_button">Scan nog een kant</string>
+    <string name="sheet_edit_title">Checkpoint bewerken</string>
+    <string name="sheet_delete_alert_title">%s verwijderen?</string>
+    <string name="sheet_delete_alert_message">Alle checkpoints van deze lijst worden verwijderd</string>
+    <string name="sheet_no_map_app_message">Je hebt geen kaartapp</string>
+    <string name="sheet_saved_message">GPX-bestand opgeslagen</string>
+    <string name="sheet_save_error_message">Kan het GPX-bestand niet opslaan</string>
+
+    <!-- Checkpoints -->
+    <string name="point_map_button">Openen in een kaartapp</string>
+    <string name="point_uncertain_warning">Slecht leesbaar, vergelijk met de lijst</string>
+    <string name="point_duplicate_warning">Dit nummer komt twee keer voor</string>
+    <string name="point_outlier_warning">Ver weg van de andere</string>
+    <string name="point_id_input">Nummer</string>
+    <string name="point_x_input">X of breedtegraad op de lijst</string>
+    <string name="point_y_input">Y of lengtegraad op de lijst</string>
+    <string name="point_description_input">Omschrijving</string>
+
+    <!-- Input dialogs -->
+    <string name="rename_input">Naam</string>
+    <string name="digits_description">Een volledige RD-coördinaat heeft 6 cijfers, maar op de lijst staan alleen de middelste</string>
+    <string name="digits_x_input">Eerste cijfer van X</string>
+    <string name="digits_y_input">Eerste cijfer van Y</string>
+    <string name="digits_suffix_input">Laatste cijfers</string>
+
+    <!-- Settings activity -->
+    <string name="settings_title_label">Instellingen</string>
+    <string name="settings_display_label">Weergave</string>
+    <string name="settings_language_button">Taal</string>
+    <string name="settings_language_system">Gebruik systeemstandaard</string>
+    <string name="settings_theme_button">Thema</string>
+    <string name="settings_theme_light">Licht</string>
+    <string name="settings_theme_dark">Donker</string>
+    <string name="settings_theme_battery_saver">Ingesteld door batterijbesparing</string>
+    <string name="settings_theme_system">Gebruik systeemstandaard</string>
+    <string name="settings_information_label">Informatie</string>
+    <string name="settings_version_button">App versie</string>
+    <string name="settings_version_message">Who, jij bent een geweldige hacker!</string>
+    <string name="settings_rate_button">Beoordeel deze app</string>
+    <string name="settings_share_button">Deel deze app</string>
+    <string name="settings_share_message">Bekijk deze coole app: %s</string>
+    <string name="settings_about_button">Over deze app</string>
+    <string name="settings_footer_button">Deze applicatie is gemaakt door Bastiaan van der Plaat met tekstherkenningsmodellen van ocrs, CC BY-SA 4.0</string>
+    <string name="settings_about_alert_title_label">Over deze app</string>
+    <string name="settings_about_alert_message_label">Deze applicatie is gemaakt door Bastiaan van der Plaat</string>
+    <string name="settings_about_alert_website_button">Website</string>
+    <string name="settings_about_alert_ok_button">OK</string>
+</resources>

@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    style="@style/Fill">
+    <nl.plaatsoft.android.material.AppBarLayout
+        style="@style/Widget.Material3.AppBarLayout">
+        <TextView android:text="@string/app_name"
+            style="@style/Widget.Material3.Toolbar.Title" />
+
+        <ImageButton android:id="@+id/main_options_button"
+            android:src="@drawable/ic_dots_vertical"
+            android:contentDescription="@string/app_bar_options_button"
+            style="@style/Widget.Material3.Button.IconButton" />
+    </nl.plaatsoft.android.material.AppBarLayout>
+
+    <FrameLayout style="@style/Flex">
+        <androidx.recyclerview.widget.RecyclerView android:id="@+id/main_sheets_list"
+            app:layoutManager="LinearLayoutManager"
+            style="@style/Fill" />
+
+        <LinearLayout android:id="@+id/main_empty_page"
+            android:visibility="gone"
+            style="@style/Widget.Material3.EmptyState">
+            <ImageView android:src="@drawable/ic_camera_hero"
+                android:importantForAccessibility="no"
+                style="@style/Widget.Material3.EmptyState.Icon" />
+
+            <TextView android:id="@+id/main_empty_title"
+                android:text="@string/main_empty_title"
+                style="@style/Widget.Material3.EmptyState.Title" />
+
+            <TextView android:id="@+id/main_empty_description"
+                android:text="@string/main_empty_description"
+                style="@style/Widget.Material3.EmptyState.Description" />
+        </LinearLayout>
+
+        <ImageButton android:id="@+id/main_scan_button"
+            android:src="@drawable/ic_camera"
+            android:contentDescription="@string/main_scan_button"
+            style="@style/Widget.Material3.FloatingActionButton.Primary" />
+    </FrameLayout>
+</LinearLayout>

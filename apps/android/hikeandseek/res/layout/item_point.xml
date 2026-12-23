@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    style="@style/Item">
+    <TextView android:id="@+id/point_id"
+        style="@style/PointId" />
+
+    <LinearLayout style="@style/ItemInfo">
+        <TextView android:id="@+id/point_description"
+            style="@style/PointDescription" />
+
+        <TextView android:id="@+id/point_details"
+            style="@style/ItemDetails" />
+
+        <TextView android:id="@+id/point_warning"
+            style="@style/PointWarning" />
+    </LinearLayout>
+
+    <ImageButton android:id="@+id/point_map_button"
+        android:src="@drawable/ic_map_marker"
+        android:contentDescription="@string/point_map_button"
+        style="@style/Widget.Material3.Button.IconButton" />
+</LinearLayout>

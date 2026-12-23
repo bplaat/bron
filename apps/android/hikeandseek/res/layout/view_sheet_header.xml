@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    style="@style/SheetHeader">
+    <LinearLayout style="@style/SheetHeaderRow">
+        <TextView android:id="@+id/sheet_count_label"
+            style="@style/SheetCount" />
+
+        <TextView android:id="@+id/sheet_warnings_chip"
+            android:drawableStart="@drawable/ic_alert_small"
+            style="@style/Widget.Material3.Chip.Filter" />
+    </LinearLayout>
+
+    <TextView android:id="@+id/sheet_missing_label"
+        style="@style/SheetWarning" />
+
+    <TextView android:id="@+id/sheet_area_label"
+        style="@style/SheetArea" />
+
+    <LinearLayout style="@style/SheetHeaderRow">
+        <Button android:id="@+id/sheet_side_button"
+            android:text="@string/sheet_side_button"
+            style="@style/SheetButton" />
+
+        <Button android:id="@+id/sheet_area_button"
+            android:text="@string/sheet_area_button"
+            style="@style/SheetButton" />
+    </LinearLayout>
+</LinearLayout>

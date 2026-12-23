@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    style="@style/ReadingDialog">
+    <ProgressBar style="@style/ReadingDialogProgress" />
+
+    <TextView android:text="@string/scan_reading_message"
+        style="@style/ReadingDialogMessage" />
+</LinearLayout>

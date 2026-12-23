@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:keepScreenOn="true"
+    style="@style/Fill">
+    <nl.plaatsoft.android.material.AppBarLayout
+        style="@style/Widget.Material3.AppBarLayout">
+        <ImageButton android:id="@+id/scan_back_button"
+            android:src="@drawable/ic_arrow_left"
+            android:contentDescription="@string/app_bar_back_button"
+            style="@style/Widget.Material3.Button.IconButton" />
+
+        <TextView android:text="@string/scan_title_label"
+            style="@style/Widget.Material3.Toolbar.Title" />
+    </nl.plaatsoft.android.material.AppBarLayout>
+
+    <FrameLayout android:id="@+id/scan_container"
+        android:background="#000"
+        style="@style/Flex">
+        <TextureView android:id="@+id/scan_preview"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent" />
+
+        <TextView android:id="@+id/scan_hint_label"
+            android:text="@string/scan_hint_label"
+            android:accessibilityLiveRegion="polite"
+            style="@style/ScanHint" />
+
+        <ImageButton android:id="@+id/scan_photo_button"
+            android:contentDescription="@string/scan_photo_button"
+            style="@style/ScanPhotoButton" />
+
+        <ImageButton android:id="@+id/scan_torch_button"
+            android:src="@drawable/ic_flashlight"
+            android:contentDescription="@string/scan_torch_button"
+            android:visibility="gone"
+            style="@style/ScanTorchButton" />
+    </FrameLayout>
+</LinearLayout>

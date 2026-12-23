@@ -1,0 +1,19 @@
+[package]
+name = "hikeandseek"
+id = "nl.bplaat.hikeandseek"
+version = "0.1.0"
+
+[dependencies]
+activity = { maven = "androidx.activity:activity:1.13.1" }
+alerts = { path = "../../../lib/android/alerts" }
+hikeandseek-native = { path = "native" }
+jspecify = { maven = "org.jspecify:jspecify:1.0.0" }
+maps = { path = "../../../lib/android/maps" }
+material = { path = "../../../lib/android/material" }
+recyclerview = { maven = "androidx.recyclerview:recyclerview:1.4.0" }
+
+[bundle.android]
+main_activity = ".activities.MainActivity"
+key_alias = ""
+keystore_password = "hikeandseek"
+key_password = "hikeandseek"

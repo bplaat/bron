@@ -2,6 +2,8 @@
 members = [
     "apps/*/*",
     "apps/android/bible/tools",
+    "apps/android/hikeandseek/native",
+    "apps/android/hikeandseek/tools",
     "apps/android/plaat2fa/native",
     "apps/android/plaatplaces/tools",
     "apps/web/plaat2fa/shared",
@@ -211,6 +213,9 @@ opt-level = 3
 [profile.release.package.imageview-core]
 opt-level = 3
 
+[profile.release.package.ocrs]
+opt-level = 3
+
 [profile.release.package.pbkdf2]
 opt-level = 3
 
@@ -218,6 +223,24 @@ opt-level = 3
 opt-level = 3
 
 [profile.release.package.reversi-engine]
+opt-level = 3
+
+[profile.release.package.rten]
+opt-level = 3
+
+[profile.release.package.rten-gemm]
+opt-level = 3
+
+[profile.release.package.rten-imageproc]
+opt-level = 3
+
+[profile.release.package.rten-simd]
+opt-level = 3
+
+[profile.release.package.rten-tensor]
+opt-level = 3
+
+[profile.release.package.rten-vecmath]
 opt-level = 3
 
 [profile.release.package.sfxr]

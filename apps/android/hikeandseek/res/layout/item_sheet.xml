@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    style="@style/Item">
+    <ImageView android:src="@drawable/ic_map_marker"
+        android:importantForAccessibility="no"
+        style="@style/ItemIcon" />
+
+    <LinearLayout style="@style/ItemInfo">
+        <TextView android:id="@+id/sheet_name"
+            style="@style/ItemName" />
+
+        <TextView android:id="@+id/sheet_details"
+            style="@style/ItemDetails" />
+    </LinearLayout>
+</LinearLayout>

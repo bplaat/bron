@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<menu xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:id="@+id/menu_sheet_save"
+        android:title="@string/menu_sheet_save" />
+    <item android:id="@+id/menu_sheet_add"
+        android:title="@string/menu_sheet_add" />
+    <item android:id="@+id/menu_sheet_checked"
+        android:title="@string/menu_sheet_checked" />
+    <item android:id="@+id/menu_sheet_digits"
+        android:title="@string/menu_sheet_digits" />
+    <item android:id="@+id/menu_sheet_rename"
+        android:title="@string/menu_sheet_rename" />
+    <item android:id="@+id/menu_sheet_delete"
+        android:title="@string/menu_sheet_delete" />
+</menu>
