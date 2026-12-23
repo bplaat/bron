@@ -113,7 +113,7 @@ public class MainActivity extends BaseActivity implements PopupMenu.OnMenuItemCl
         // Show update alert
         UpdateAlert.checkAndShow(this,
             "https://raw.githubusercontent.com/bplaat/bron/refs/heads/master/apps/android/rfidviewer/bob.toml",
-            SettingsActivity.STORE_PAGE_URL);
+            "https://github.com/bplaat/bron/releases/tag/rfidviewer/v%s");
     }
 
     @Override

@@ -24,8 +24,9 @@ import nl.plaatsoft.android.fetch.FetchDataTask;
 import org.jspecify.annotations.Nullable;
 
 public class UpdateAlert {
+    /// Show an update alert when the version at versionUrl differs, the version is filled in at %s in updatePageUrl
     @SuppressWarnings("unused")
-    public static void checkAndShow(Context context, String versionUrl, String storePageUrl) {
+    public static void checkAndShow(Context context, String versionUrl, String updatePageUrl) {
         // Check if app is installed from direct .apk
         var installerPackageName = getInstallerPackageName(context);
         if (installerPackageName != null) {
@@ -54,7 +55,8 @@ public class UpdateAlert {
                                     R.string.updatealert_message_label, foundVersion, appName, appVersion))
                                 .setPositiveButton(R.string.updatealert_update_button,
                                     (dialog, which) -> {
-                                        context.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(storePageUrl)));
+                                        context.startActivity(new Intent(
+                                            Intent.ACTION_VIEW, Uri.parse(String.format(updatePageUrl, foundVersion))));
                                     })
                                 .setNegativeButton(R.string.updatealert_later_button, null)
                                 .show();

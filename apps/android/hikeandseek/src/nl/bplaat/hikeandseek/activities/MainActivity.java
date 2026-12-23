@@ -66,7 +66,7 @@ public class MainActivity extends BaseActivity {
 
         UpdateAlert.checkAndShow(this,
             "https://raw.githubusercontent.com/bplaat/bron/refs/heads/master/apps/android/hikeandseek/bob.toml",
-            SettingsActivity.STORE_PAGE_URL);
+            "https://github.com/bplaat/bron/releases/tag/hikeandseek/v%s");
     }
 
     @Override

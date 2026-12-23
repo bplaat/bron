@@ -165,7 +165,7 @@ public class MainActivity extends ComponentActivity {
         // Show update alert
         UpdateAlert.checkAndShow(this,
             "https://raw.githubusercontent.com/bplaat/bron/refs/heads/master/apps/android/hackernews/bob.toml",
-            "https://github.com/bplaat/bron/tree/master/apps/android/hackernews");
+            "https://github.com/bplaat/bron/releases/tag/hackernews/v%s");
     }
 
     @Override

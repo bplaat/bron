@@ -180,7 +180,7 @@ public class MainActivity extends ComponentActivity {
         // Show update alert
         UpdateAlert.checkAndShow(this,
             "https://raw.githubusercontent.com/bplaat/bron/refs/heads/master/apps/android/tweakers/bob.toml",
-            "https://github.com/bplaat/bron/tree/master/apps/android/tweakers");
+            "https://github.com/bplaat/bron/releases/tag/tweakers/v%s");
     }
 
     @Override

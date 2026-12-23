@@ -311,7 +311,7 @@ public class MainActivity extends BaseActivity {
         // Show update alert
         UpdateAlert.checkAndShow(this,
             "https://raw.githubusercontent.com/bplaat/bron/refs/heads/master/apps/android/redsquare/bob.toml",
-            "https://github.com/bplaat/bron/tree/master/apps/android/redsquare");
+            "https://github.com/bplaat/bron/releases/tag/redsquare/v%s");
     }
 
     @Override
