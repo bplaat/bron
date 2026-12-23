@@ -6,11 +6,8 @@
 
 package nl.bplaat.plaatplaces.components;
 
-import java.text.Collator;
-import java.text.Normalizer;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
 
 import android.annotation.SuppressLint;
 import android.content.Context;
@@ -74,26 +71,10 @@ public class CountriesAdapter extends RecyclerView.Adapter<CountriesAdapter.View
     /// Shows the countries with the status of the filter whose name contains the query
     @SuppressLint("NotifyDataSetChanged")
     public void update(String query, int filter) {
-        var search = normalize(query);
-        var filtered = new ArrayList<MapData.Country>();
-        for (var country : data.countries) {
-            var status = places.getStatus(Place.TYPE_COUNTRY, country.code());
-            if (filter != FILTER_ALL && status != filter)
-                continue;
-            if (!search.isEmpty() && !normalize(country.name(context)).contains(search)
-                && !normalize(country.nameEn()).contains(search))
-                continue;
-            filtered.add(country);
-        }
-        var collator = Collator.getInstance();
-        filtered.sort((a, b) -> collator.compare(a.name(context), b.name(context)));
-        countries = filtered;
+        countries = data.searchCountries(context, query);
+        if (filter != FILTER_ALL)
+            countries.removeIf(country -> places.getStatus(Place.TYPE_COUNTRY, country.code()) != filter);
         notifyDataSetChanged();
-    }
-
-    /// Lower case without accents, so "cote" finds Côte d'Ivoire
-    private static String normalize(String text) {
-        return Normalizer.normalize(text, Normalizer.Form.NFD).replaceAll("\\p{M}", "").toLowerCase(Locale.ROOT);
     }
 
     @Override

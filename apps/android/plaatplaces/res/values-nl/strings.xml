@@ -153,6 +153,7 @@
     <string name="trip_countries_label">Landen</string>
     <string name="trip_add_country_button">Landen toevoegen</string>
     <string name="trip_countries_done_button">Klaar</string>
+    <string name="trip_countries_empty_label">Geen landen gevonden</string>
     <string name="trip_remove_country_button">Land verwijderen</string>
     <string name="trip_note_input">Notitie</string>
 
@@ -209,7 +210,8 @@
     <string name="settings_share_button">Deel deze app</string>
     <string name="settings_share_message">Bekijk deze coole app: %s</string>
     <string name="settings_about_button">Over deze app</string>
-    <string name="settings_footer_button">Deze applicatie is gemaakt door Bastiaan van der Plaat met kaartgegevens van Natural Earth, publiek domein</string>
+    <string
+        name="settings_footer_button">Deze applicatie is gemaakt door Bastiaan van der Plaat met kaartgegevens van Natural Earth, publiek domein</string>
 
     <string name="settings_about_alert_title_label">Over deze app</string>
     <string name="settings_about_alert_message_label">Deze applicatie is gemaakt door Bastiaan van der Plaat</string>

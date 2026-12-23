@@ -19,7 +19,8 @@
     <string name="menu_options_settings">Settings</string>
     <string name="main_scan_button">Scan a sheet</string>
     <string name="main_empty_title">No sheets yet</string>
-    <string name="main_empty_description">Take a photo of every side of your checkpoint sheet to put all checkpoints on the map</string>
+    <string
+        name="main_empty_description">Take a photo of every side of your checkpoint sheet to put all checkpoints on the map</string>
     <string name="main_no_models_title">Can\'t scan</string>
     <string name="main_no_models_description">This version of the app has no text recognition models</string>
 
@@ -31,7 +32,8 @@
     <string name="scan_moving_label">Hold the phone still</string>
     <string name="scan_taking_label">Taking the photo, hold still…</string>
     <string name="scan_reading_title">Reading the checkpoints</string>
-    <string name="scan_reading_message">The photo is taken, you can put the sheet away. This can take up to half a minute.</string>
+    <string
+        name="scan_reading_message">The photo is taken, you can put the sheet away. This can take up to half a minute.</string>
     <string name="scan_photo_button">Take a photo</string>
     <string name="scan_torch_button">Flashlight</string>
     <string name="scan_permission_message">Allow the camera to scan a sheet</string>
@@ -74,7 +76,8 @@
 
     <!-- Input dialogs -->
     <string name="rename_input">Name</string>
-    <string name="digits_description">A complete RD coordinate has 6 digits, but the sheet only has the middle ones</string>
+    <string
+        name="digits_description">A complete RD coordinate has 6 digits, but the sheet only has the middle ones</string>
     <string name="digits_x_input">First digit of X</string>
     <string name="digits_y_input">First digit of Y</string>
     <string name="digits_suffix_input">Last digits</string>
@@ -98,7 +101,8 @@
     <string name="settings_share_button">Share this app</string>
     <string name="settings_share_message">Check out this cool app: %s</string>
     <string name="settings_about_button">About this app</string>
-    <string name="settings_footer_button">This application is made by Bastiaan van der Plaat with text recognition models by ocrs, CC BY-SA 4.0</string>
+    <string
+        name="settings_footer_button">This application is made by Bastiaan van der Plaat with text recognition models by ocrs, CC BY-SA 4.0</string>
     <string name="settings_about_alert_title_label">About this app</string>
     <string name="settings_about_alert_message_label">This application is made by Bastiaan van der Plaat</string>
     <string name="settings_about_alert_website_button">Website</string>

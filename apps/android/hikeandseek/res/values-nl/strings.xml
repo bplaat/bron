@@ -18,7 +18,8 @@
     <string name="menu_options_settings">Instellingen</string>
     <string name="main_scan_button">Scan een lijst</string>
     <string name="main_empty_title">Nog geen lijsten</string>
-    <string name="main_empty_description">Maak een foto van elke kant van je checkpointlijst om alle checkpoints op de kaart te zetten</string>
+    <string
+        name="main_empty_description">Maak een foto van elke kant van je checkpointlijst om alle checkpoints op de kaart te zetten</string>
     <string name="main_no_models_title">Kan niet scannen</string>
     <string name="main_no_models_description">Deze versie van de app bevat geen modellen voor tekstherkenning</string>
 
@@ -30,7 +31,8 @@
     <string name="scan_moving_label">Houd de telefoon stil</string>
     <string name="scan_taking_label">Foto maken, houd stil…</string>
     <string name="scan_reading_title">Checkpoints lezen</string>
-    <string name="scan_reading_message">De foto is gemaakt, je kunt de lijst wegleggen. Dit kan een halve minuut duren.</string>
+    <string
+        name="scan_reading_message">De foto is gemaakt, je kunt de lijst wegleggen. Dit kan een halve minuut duren.</string>
     <string name="scan_photo_button">Maak een foto</string>
     <string name="scan_torch_button">Zaklamp</string>
     <string name="scan_permission_message">Sta de camera toe om een lijst te scannen</string>
@@ -72,7 +74,8 @@
 
     <!-- Input dialogs -->
     <string name="rename_input">Naam</string>
-    <string name="digits_description">Een volledige RD-coördinaat heeft 6 cijfers, maar op de lijst staan alleen de middelste</string>
+    <string
+        name="digits_description">Een volledige RD-coördinaat heeft 6 cijfers, maar op de lijst staan alleen de middelste</string>
     <string name="digits_x_input">Eerste cijfer van X</string>
     <string name="digits_y_input">Eerste cijfer van Y</string>
     <string name="digits_suffix_input">Laatste cijfers</string>
@@ -94,7 +97,8 @@
     <string name="settings_share_button">Deel deze app</string>
     <string name="settings_share_message">Bekijk deze coole app: %s</string>
     <string name="settings_about_button">Over deze app</string>
-    <string name="settings_footer_button">Deze applicatie is gemaakt door Bastiaan van der Plaat met tekstherkenningsmodellen van ocrs, CC BY-SA 4.0</string>
+    <string
+        name="settings_footer_button">Deze applicatie is gemaakt door Bastiaan van der Plaat met tekstherkenningsmodellen van ocrs, CC BY-SA 4.0</string>
     <string name="settings_about_alert_title_label">Over deze app</string>
     <string name="settings_about_alert_message_label">Deze applicatie is gemaakt door Bastiaan van der Plaat</string>
     <string name="settings_about_alert_website_button">Website</string>

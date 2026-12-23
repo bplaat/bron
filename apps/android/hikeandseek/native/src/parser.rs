@@ -185,7 +185,7 @@ fn read_id<'a>(text: &'a str, names: &BTreeSet<String>) -> (Option<Id>, &'a str)
         let end = rest.find(char::is_whitespace).unwrap_or(rest.len());
         let word = rest[..end].replace('$', "S");
         return match split_id(&word) {
-            Some((id, _)) => (Some(id), &rest[end..]),
+            Some((id, stuck)) => (Some(id), &rest[end - stuck.len()..]),
             None => (None, rest),
         };
     }
@@ -821,6 +821,7 @@ mod test {
             ("63Prullenbak speeltuin", "63", "Prullenbak speeltuin"),
             ("Supercheckpoint S1 In het hutje", "S1", " In het hutje"),
             ("Supercheckpoint $10", "S10", ""),
+            ("Post 63Bank speeltuin", "63", "Bank speeltuin"),
             ("Slaappost A Trainveld", "A", " Trainveld"),
             ("A) Achter hek", "A", " Achter hek"),
             ("O 58 Bankje", "58", " Bankje"),

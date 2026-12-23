@@ -7,7 +7,6 @@
 package nl.bplaat.plaatplaces.activities;
 
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
 import java.util.Map;
 
 import android.content.res.ColorStateList;
@@ -105,10 +104,8 @@ public class CompareActivity extends BaseActivity {
     private void openBackup(@Nullable Uri uri) {
         if (uri == null)
             return;
-        try (var inputStream = getContentResolver().openInputStream(uri)) {
-            if (inputStream == null)
-                throw new IOException("Can't open the backup");
-            var profiles = Places.readBackup(new String(inputStream.readAllBytes(), StandardCharsets.UTF_8));
+        try {
+            var profiles = Places.readBackup(this, uri);
             if (profiles.isEmpty())
                 throw new JSONException("The backup has no profiles");
             selectChip(othersList.getChildAt(othersList.getChildCount() - 1));

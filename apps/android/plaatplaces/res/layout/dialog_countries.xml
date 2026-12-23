@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    style="@style/Fill">
+    <EditText android:id="@+id/countries_dialog_search_input"
+        android:inputType="text"
+        android:imeOptions="actionSearch"
+        android:hint="@string/main_search_input"
+        android:importantForAutofill="no"
+        style="@style/CountriesDialogSearch" />
+
+    <ListView android:id="@+id/countries_dialog_list"
+        style="@style/CountriesDialogList" />
+
+    <TextView android:id="@+id/countries_dialog_empty"
+        android:text="@string/trip_countries_empty_label"
+        style="@style/CountriesDialogEmpty" />
+</LinearLayout>

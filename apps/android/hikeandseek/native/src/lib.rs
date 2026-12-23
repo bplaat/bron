@@ -27,7 +27,8 @@ mod towns;
 mod utm;
 mod words;
 
-// Run a native method body, errors and panics throw a RuntimeException in Java
+// Run a native method body, errors throw a RuntimeException in Java. Panics do as well in debug builds, but
+// abort the app in release builds.
 fn with_env<'local, T: Default>(
     mut env: EnvUnowned<'local>,
     f: impl FnOnce(&mut Env<'local>) -> Result<T>,

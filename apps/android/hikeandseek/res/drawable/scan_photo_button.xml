@@ -10,10 +10,14 @@
             <item android:top="8dp" android:bottom="8dp" android:left="8dp" android:right="8dp">
                 <selector>
                     <item android:state_enabled="false">
-                        <shape android:shape="oval"><solid android:color="#80ffffff" /></shape>
+                        <shape android:shape="oval">
+                            <solid android:color="#80ffffff" />
+                        </shape>
                     </item>
                     <item>
-                        <shape android:shape="oval"><solid android:color="#ffffff" /></shape>
+                        <shape android:shape="oval">
+                            <solid android:color="#ffffff" />
+                        </shape>
                     </item>
                 </selector>
             </item>

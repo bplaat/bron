@@ -3,10 +3,14 @@
     <item>
         <selector>
             <item android:state_selected="true">
-                <shape android:shape="oval"><solid android:color="#c08a00" /></shape>
+                <shape android:shape="oval">
+                    <solid android:color="#c08a00" />
+                </shape>
             </item>
             <item>
-                <shape android:shape="oval"><solid android:color="#80000000" /></shape>
+                <shape android:shape="oval">
+                    <solid android:color="#80000000" />
+                </shape>
             </item>
         </selector>
     </item>

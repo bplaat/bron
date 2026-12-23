@@ -10,11 +10,14 @@ import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
+import java.text.Collator;
+import java.text.Normalizer;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -176,6 +179,24 @@ public class MapData {
     public List<Airport> getAirports(String country) {
         var list = airportsByCountry.get(country);
         return list != null ? list : Collections.emptyList();
+    }
+
+    /// The countries whose name contains the query, sorted by name
+    public List<Country> searchCountries(Context context, String query) {
+        var search = normalize(query);
+        var found = new ArrayList<Country>();
+        for (var country : countries) {
+            if (normalize(country.name(context)).contains(search) || normalize(country.nameEn()).contains(search))
+                found.add(country);
+        }
+        var collator = Collator.getInstance();
+        found.sort((a, b) -> collator.compare(a.name(context), b.name(context)));
+        return found;
+    }
+
+    /// Lower case without accents, so "aland" finds Åland
+    private static String normalize(String text) {
+        return Normalizer.normalize(text, Normalizer.Form.NFD).replaceAll("\\p{M}", "").toLowerCase(Locale.ROOT);
     }
 
     /// The country of a point on the map, small countries are found by their label when the point is near

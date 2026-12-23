@@ -9,6 +9,7 @@ package nl.plaatsoft.android.alerts;
 import java.nio.charset.StandardCharsets;
 import java.util.regex.Pattern;
 
+import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Context;
 import android.content.Intent;
@@ -35,6 +36,9 @@ public class UpdateAlert {
         FetchDataTask.with(context)
             .load(versionUrl)
             .then(data -> {
+                // A dialog can't be shown when the activity is closed by now
+                if (context instanceof Activity activity && (activity.isFinishing() || activity.isDestroyed()))
+                    return;
                 try {
                     var matcher =
                         Pattern.compile("(\\d+\\.\\d+\\.\\d+)").matcher(new String(data, StandardCharsets.UTF_8));

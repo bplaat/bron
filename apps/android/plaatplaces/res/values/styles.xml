@@ -400,6 +400,51 @@
         <item name="android:layout_marginTop">16dp</item>
     </style>
 
+    <!-- Countries dialog -->
+    <style name="CountriesDialogSearch">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_marginTop">16dp</item>
+        <item name="android:layout_marginLeft">24dp</item>
+        <item name="android:layout_marginRight">24dp</item>
+        <item name="android:layout_marginBottom">8dp</item>
+        <item name="android:minHeight">56dp</item>
+        <item name="android:paddingLeft">16dp</item>
+        <item name="android:paddingRight">16dp</item>
+        <item name="android:gravity">center_vertical</item>
+        <item name="android:background">@drawable/search_background</item>
+        <item name="android:drawableLeft">@drawable/ic_magnify</item>
+        <item name="android:drawablePadding">16dp</item>
+        <item name="android:textColor">?attr/colorOnSurface</item>
+        <item name="android:textColorHint">?attr/colorOnSurfaceVariant</item>
+        <item name="android:textSize">16sp</item>
+    </style>
+
+    <style name="CountriesDialogList" parent="Flex">
+        <item name="android:divider">@null</item>
+        <item name="android:scrollIndicators">top|bottom</item>
+    </style>
+
+    <style name="CountriesDialogItem">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:minHeight">48dp</item>
+        <item name="android:paddingLeft">20dp</item>
+        <item name="android:paddingRight">24dp</item>
+        <item name="android:gravity">center_vertical</item>
+        <item name="android:drawableLeft">?android:attr/listChoiceIndicatorMultiple</item>
+        <item name="android:drawablePadding">12dp</item>
+        <item name="android:textColor">?attr/colorOnSurface</item>
+        <item name="android:textSize">16sp</item>
+    </style>
+
+    <style name="CountriesDialogEmpty" parent="Flex">
+        <item name="android:padding">24dp</item>
+        <item name="android:gravity">center</item>
+        <item name="android:textColor">?attr/colorOnSurfaceVariant</item>
+        <item name="android:textSize">16sp</item>
+    </style>
+
     <!-- Compare -->
     <style name="CompareLegend">
         <item name="android:layout_width">match_parent</item>

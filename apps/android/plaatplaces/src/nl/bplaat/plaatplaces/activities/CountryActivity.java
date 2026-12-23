@@ -168,8 +168,12 @@ public class CountryActivity extends BaseActivity {
         new AlertDialog.Builder(this)
             .setTitle(R.string.country_year_button)
             .setView(picker)
-            .setPositiveButton(
-                R.string.country_year_save_button, (dialog, which) -> places.setYear(country.code(), picker.getValue()))
+            .setPositiveButton(R.string.country_year_save_button,
+                (dialog, which) -> {
+                    // A typed year is only used when the input loses its focus
+                    picker.clearFocus();
+                    places.setYear(country.code(), picker.getValue());
+                })
             .setNeutralButton(
                 R.string.country_year_clear_button, (dialog, which) -> places.setYear(country.code(), null))
             .setNegativeButton(R.string.country_year_cancel_button, null)

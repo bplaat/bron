@@ -17,6 +17,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.function.BooleanSupplier;
+import java.util.stream.Collectors;
 
 import android.app.AlertDialog;
 import android.content.ActivityNotFoundException;
@@ -249,14 +250,15 @@ public class SheetActivity
         if (choosing) {
             var regions = area.regions();
             var color = getColor(R.color.accent_color);
-            mapView.setMarkers(
-                regions.stream().map(region -> new Marker(region.position(), region.town(), color)).toList());
+            mapView.setMarkers(regions.stream()
+                    .map(region -> new Marker(region.position(), region.town(), color))
+                    .collect(Collectors.toList()));
             mapView.setOnMarkerClickListener(index -> chooseRegion(regions.get(index)));
             mapView.setOnMapClickListener(position
                 -> regions.stream()
                     .min(Comparator.comparingDouble(region -> region.position().distanceTo(position)))
                     .ifPresent(this::chooseRegion));
-            fitMap(regions.stream().map(Region::position).toList());
+            fitMap(regions.stream().map(Region::position).collect(Collectors.toList()));
             return;
         }
         var places = area.places();
@@ -269,7 +271,7 @@ public class SheetActivity
         mapView.setOnMarkerClickListener(this::onMarkerClick);
         mapView.setOnMapClickListener(null);
         // A misread place far away would make the others small
-        fitMap(places.stream().filter(place -> !place.outlier()).map(Place::position).toList());
+        fitMap(places.stream().filter(place -> !place.outlier()).map(Place::position).collect(Collectors.toList()));
     }
 
     // Only move the map when it shows something else, so an edit keeps the view of the user

@@ -157,6 +157,7 @@
     <string name="trip_countries_label">Countries</string>
     <string name="trip_add_country_button">Add countries</string>
     <string name="trip_countries_done_button">Done</string>
+    <string name="trip_countries_empty_label">No countries found</string>
     <string name="trip_remove_country_button">Remove country</string>
     <string name="trip_note_input">Note</string>
 
@@ -214,7 +215,8 @@
     <string name="settings_share_button">Share this app</string>
     <string name="settings_share_message">Check out this cool app: %s</string>
     <string name="settings_about_button">About this app</string>
-    <string name="settings_footer_button">This application is made by Bastiaan van der Plaat with map data from Natural Earth, public domain</string>
+    <string
+        name="settings_footer_button">This application is made by Bastiaan van der Plaat with map data from Natural Earth, public domain</string>
 
     <string name="settings_about_alert_title_label">About this app</string>
     <string name="settings_about_alert_message_label">This application is made by Bastiaan van der Plaat</string>

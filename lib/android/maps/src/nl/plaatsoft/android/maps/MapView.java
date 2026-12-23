@@ -10,6 +10,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
 import java.util.function.IntConsumer;
+import java.util.stream.Collectors;
 
 import android.content.ActivityNotFoundException;
 import android.content.Context;
@@ -144,7 +145,7 @@ public class MapView extends View {
 
     /// Move the map to show all markers
     public void fitMarkers() {
-        fitPositions(markers.stream().map(Marker::position).toList());
+        fitPositions(markers.stream().map(Marker::position).collect(Collectors.toList()));
     }
 
     /// Move the map to show all these places

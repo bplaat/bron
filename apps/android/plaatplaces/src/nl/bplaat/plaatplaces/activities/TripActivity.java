@@ -6,7 +6,6 @@
 
 package nl.bplaat.plaatplaces.activities;
 
-import java.text.Collator;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
@@ -28,6 +27,7 @@ import android.widget.TextView;
 import nl.bplaat.plaatplaces.MapData;
 import nl.bplaat.plaatplaces.Places;
 import nl.bplaat.plaatplaces.R;
+import nl.bplaat.plaatplaces.components.CountriesDialogBuilder;
 import nl.bplaat.plaatplaces.components.TripsAdapter;
 import nl.bplaat.plaatplaces.models.Trip;
 import nl.plaatsoft.android.material.EdgeToEdgeUtils;
@@ -156,32 +156,11 @@ public class TripActivity extends BaseActivity {
         var data = this.data;
         if (data == null)
             return;
-        var sorted = new ArrayList<>(data.countries);
-        var collator = Collator.getInstance();
-        sorted.sort((a, b) -> collator.compare(a.name(this), b.name(this)));
-        var names = new String[sorted.size()];
-        var checked = new boolean[sorted.size()];
-        for (var i = 0; i < sorted.size(); i++) {
-            names[i] = sorted.get(i).flag() + " " + sorted.get(i).name(this);
-            checked[i] = countries.contains(sorted.get(i).code());
-        }
-        new AlertDialog.Builder(this)
-            .setTitle(R.string.trip_add_country_button)
-            .setMultiChoiceItems(names, checked, (dialog, which, isChecked) -> checked[which] = isChecked)
-            .setPositiveButton(R.string.trip_countries_done_button,
-                (dialog, which) -> {
-                    // Keep the order the countries were added in
-                    for (var i = 0; i < sorted.size(); i++) {
-                        var code = sorted.get(i).code();
-                        if (checked[i] && !countries.contains(code))
-                            countries.add(code);
-                        if (!checked[i])
-                            countries.remove(code);
-                    }
-                    updateForm();
-                })
-            .setNegativeButton(R.string.trip_cancel_button, null)
-            .show();
+        new CountriesDialogBuilder(this, data, countries, checked -> {
+            countries.clear();
+            countries.addAll(checked);
+            updateForm();
+        }).show();
     }
 
     private void updateForm() {

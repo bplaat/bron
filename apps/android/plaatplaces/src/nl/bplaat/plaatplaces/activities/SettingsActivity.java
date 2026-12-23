@@ -220,7 +220,7 @@ public class SettingsActivity extends BaseActivity {
         if (uri == null)
             return;
         var scroll = findViewById(R.id.settings_scroll);
-        try (var outputStream = getContentResolver().openOutputStream(uri)) {
+        try (var outputStream = getContentResolver().openOutputStream(uri, "wt")) {
             if (outputStream == null)
                 throw new IOException("Can't open the file");
             outputStream.write(places.exportBackup().toString(2).getBytes(StandardCharsets.UTF_8));
@@ -234,10 +234,8 @@ public class SettingsActivity extends BaseActivity {
         if (uri == null)
             return;
         var scroll = findViewById(R.id.settings_scroll);
-        try (var inputStream = getContentResolver().openInputStream(uri)) {
-            if (inputStream == null)
-                throw new IOException("Can't open the file");
-            var profiles = Places.readBackup(new String(inputStream.readAllBytes(), StandardCharsets.UTF_8));
+        try {
+            var profiles = Places.readBackup(this, uri);
             new AlertDialog.Builder(this)
                 .setTitle(getResources().getQuantityString(
                     R.plurals.settings_import_alert_title, profiles.size(), profiles.size()))

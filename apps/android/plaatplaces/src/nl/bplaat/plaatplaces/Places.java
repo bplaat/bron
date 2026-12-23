@@ -6,11 +6,15 @@
 
 package nl.bplaat.plaatplaces;
 
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -20,6 +24,7 @@ import android.content.Context;
 import android.database.Cursor;
 import android.database.sqlite.SQLiteDatabase;
 import android.database.sqlite.SQLiteOpenHelper;
+import android.net.Uri;
 
 import nl.bplaat.plaatplaces.models.Place;
 import nl.bplaat.plaatplaces.models.Profile;
@@ -401,8 +406,18 @@ public class Places {
         return new JSONObject().put("app", BACKUP_APP).put("version", BACKUP_VERSION).put("profiles", profilesJson);
     }
 
-    public static List<BackupProfile> readBackup(String text) throws JSONException {
-        var json = new JSONObject(text);
+    public static List<BackupProfile> readBackup(Context context, Uri uri) throws IOException, JSONException {
+        var bytes = new ByteArrayOutputStream();
+        try (var inputStream = context.getContentResolver().openInputStream(uri)) {
+            if (inputStream == null)
+                throw new IOException("Can't open the backup");
+            // InputStream.readAllBytes needs Android 13
+            var buffer = new byte[8192];
+            int length;
+            while ((length = inputStream.read(buffer)) != -1)
+                bytes.write(buffer, 0, length);
+        }
+        var json = new JSONObject(new String(bytes.toByteArray(), StandardCharsets.UTF_8));
         if (!json.optString("app").equals(BACKUP_APP))
             throw new JSONException("Not a PlaatPlaces backup");
         var profiles = new ArrayList<BackupProfile>();
@@ -450,12 +465,14 @@ public class Places {
     /// Imports the profiles of a backup, a profile with the same name is replaced
     public void importBackup(List<BackupProfile> backupProfiles) {
         var db = helper.getWritableDatabase();
+        // Profiles can have the same name, so never replace one that was just imported
+        var importedIds = new HashSet<Long>();
         db.beginTransaction();
         try {
             for (var backupProfile : backupProfiles) {
                 long id = 0;
                 for (var profile : getProfiles()) {
-                    if (profile.name().equals(backupProfile.name()))
+                    if (id == 0 && profile.name().equals(backupProfile.name()) && !importedIds.contains(profile.id()))
                         id = profile.id();
                 }
                 if (id != 0) {
@@ -463,6 +480,7 @@ public class Places {
                 } else {
                     id = addProfile(backupProfile.name());
                 }
+                importedIds.add(id);
                 for (var place : backupProfile.places())
                     insertPlace(db, id, place);
                 for (var trip : backupProfile.trips())

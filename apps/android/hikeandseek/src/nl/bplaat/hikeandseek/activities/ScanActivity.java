@@ -261,15 +261,12 @@ public class ScanActivity extends BaseActivity implements TextureView.SurfaceTex
 
                 @Override
                 public void onDisconnected(CameraDevice device) {
-                    device.close();
-                    camera = null;
+                    onCameraLost(device);
                 }
 
                 @Override
                 public void onError(CameraDevice device, int error) {
-                    device.close();
-                    camera = null;
-                    showMessage(R.string.scan_camera_error_message);
+                    onCameraLost(device);
                 }
             }, handler);
         } catch (CameraAccessException | SecurityException | IllegalArgumentException exception) {
@@ -326,6 +323,18 @@ public class ScanActivity extends BaseActivity implements TextureView.SurfaceTex
     private void setCaptureOptions(CaptureRequest.Builder request) {
         request.set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_PICTURE);
         request.set(CaptureRequest.FLASH_MODE, torch ? CaptureRequest.FLASH_MODE_TORCH : CaptureRequest.FLASH_MODE_OFF);
+    }
+
+    // Another app took the camera or it failed, so a photo that is not taken yet never will be
+    private void onCameraLost(CameraDevice device) {
+        device.close();
+        camera = null;
+        session = null;
+        runOnUiThread(() -> {
+            if (readingDialog == null)
+                setScanning(false);
+        });
+        showMessage(R.string.scan_camera_error_message);
     }
 
     private void closeCamera() {

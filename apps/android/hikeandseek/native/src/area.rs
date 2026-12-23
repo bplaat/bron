@@ -29,6 +29,8 @@ const MIN_TOWNS: usize = 2;
 /// Places without a town within this many meters are in the sea or in another country
 const MAX_EMPTY_DISTANCE: f64 = 8_000.0;
 const MAX_LETTER_GAPS: usize = 3;
+/// A strange number would make the list of missing ids endless
+const MAX_GAPS: usize = 20;
 /// Checkpoints this many times further from the middle than most others are probably misread
 const OUTLIER_FACTOR: f64 = 2.5;
 /// The colors of the groups of ids, those have white text on them
@@ -328,14 +330,16 @@ fn find_missing(points: &[RequestPoint]) -> Vec<String> {
             .map(|other| other.number)
             .collect::<BTreeSet<_>>();
         if let (Some(&first), Some(&last)) = (numbers.first(), numbers.last()) {
-            // A strange number would make the list endless
             let gaps = (first..last)
                 .filter(|number| !numbers.contains(number))
+                .take(MAX_GAPS)
                 .collect::<Vec<_>>();
             // There are only a few letters, so a lot of missing ones means that one is misread
             if id.group != Group::Letter || gaps.len() <= MAX_LETTER_GAPS {
-                let gaps = gaps.into_iter().take(20);
-                missing.extend(gaps.map(|number| id.with_number(number).to_string()));
+                missing.extend(
+                    gaps.into_iter()
+                        .map(|number| id.with_number(number).to_string()),
+                );
             }
         }
     }
