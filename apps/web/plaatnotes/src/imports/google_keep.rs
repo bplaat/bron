@@ -15,12 +15,26 @@ use crate::consts::{NOTE_BODY_MAX_LENGTH, NOTE_TITLE_MAX_LENGTH};
 use crate::context::{Context, DatabaseHelpers};
 use crate::models::Note;
 
+// Most bytes of the JSON file of a note, which has the text again as HTML
+const KEEP_NOTE_MAX_SIZE: u64 = 8 * NOTE_BODY_MAX_LENGTH as u64;
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct KeepListItem {
+    #[serde(default)]
+    text: String,
+    #[serde(default)]
+    is_checked: bool,
+}
+
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct KeepNote {
     title: Option<String>,
     #[serde(default)]
     text_content: String,
+    #[serde(default)]
+    list_content: Vec<KeepListItem>,
     #[serde(default)]
     is_pinned: bool,
     #[serde(default)]
@@ -34,7 +48,14 @@ struct KeepNote {
 fn note_from_json(json_bytes: &[u8], user_id: uuid::Uuid) -> Option<Note> {
     let keep_note: KeepNote = serde_json::from_slice(json_bytes).ok()?;
     let title = keep_note.title.as_deref().unwrap_or("").trim().to_string();
-    let body = keep_note.text_content.trim().to_string();
+    let mut body = keep_note.text_content.trim().to_string();
+    for item in &keep_note.list_content {
+        if !body.is_empty() {
+            body.push('\n');
+        }
+        body.push_str(if item.is_checked { "- [x] " } else { "- [ ] " });
+        body.push_str(item.text.trim());
+    }
     if (title.is_empty() && body.is_empty())
         || title.len() > NOTE_TITLE_MAX_LENGTH
         || body.len() > NOTE_BODY_MAX_LENGTH
@@ -50,8 +71,11 @@ fn note_from_json(json_bytes: &[u8], user_id: uuid::Uuid) -> Option<Note> {
         is_trashed: keep_note.is_trashed,
         created_at: Timestamp::from_second(keep_note.created_timestamp_usec / 1_000_000)
             .unwrap_or_else(|_| Timestamp::now()),
+        // The trash is cleared by age, so trashed notes get the full time from now
         updated_at: Timestamp::from_second(keep_note.user_edited_timestamp_usec / 1_000_000)
-            .unwrap_or_else(|_| Timestamp::now()),
+            .ok()
+            .filter(|_| !keep_note.is_trashed)
+            .unwrap_or_else(Timestamp::now),
         ..Default::default()
     })
 }
@@ -80,7 +104,7 @@ pub(crate) fn import_from_zip_bytes(
         Err(_) => return Ok(0),
     };
     for i in 0..archive.len() {
-        let mut file = match archive.by_index(i) {
+        let file = match archive.by_index(i) {
             Ok(f) => f,
             Err(_) => continue,
         };
@@ -97,7 +121,11 @@ pub(crate) fn import_from_zip_bytes(
             continue;
         }
         let mut json_bytes = Vec::new();
-        if file.read_to_end(&mut json_bytes).is_err() {
+        if file
+            .take(KEEP_NOTE_MAX_SIZE)
+            .read_to_end(&mut json_bytes)
+            .is_err()
+        {
             continue;
         }
         if let Some(note) = note_from_json(&json_bytes, user_id) {
@@ -155,4 +183,26 @@ pub(crate) fn run(path: &str, email: &str, ctx: &Context) -> Result<()> {
 
     println!("Imported {count} notes");
     Ok(())
+}
+
+// MARK: Tests
+#[cfg(test)]
+mod test {
+    use super::*;
+
+    #[test]
+    fn test_note_from_json_checklist() {
+        let json = br#"{"title":"Groceries","listContent":[{"text":"Milk","isChecked":true},{"text":"Bread","isChecked":false}],"createdTimestampUsec":1700000000000000,"userEditedTimestampUsec":1700000000000000}"#;
+        let note = note_from_json(json, uuid::Uuid::now_v7()).unwrap();
+        assert_eq!(note.body, "- [x] Milk\n- [ ] Bread");
+        assert_eq!(note.updated_at.as_second(), 1_700_000_000);
+    }
+
+    #[test]
+    fn test_note_from_json_trashed_is_kept_for_now() {
+        let json = br#"{"title":"Old","isTrashed":true,"createdTimestampUsec":1700000000000000,"userEditedTimestampUsec":1700000000000000}"#;
+        let note = note_from_json(json, uuid::Uuid::now_v7()).unwrap();
+        assert!(note.is_trashed);
+        assert!(note.updated_at.as_second() > 1_700_000_000);
+    }
 }
