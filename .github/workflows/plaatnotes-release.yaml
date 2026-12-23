@@ -39,4 +39,6 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           VERSION=$(grep '^version' apps/web/plaatnotes/Cargo.toml | head -n1 | sed 's/version = "\(.*\)"/\1/')
-          gh release create "plaatnotes/v${VERSION}" --title "PlaatNotes v${VERSION}"
+          gh release create "plaatnotes/v${VERSION}" \
+            --title "PlaatNotes v${VERSION}" \
+            --notes "Pull the \`ghcr.io/bplaat/plaatnotes:${VERSION}\` image from the [GitHub Container Registry](https://github.com/bplaat/bron/pkgs/container/plaatnotes) to run the application"
