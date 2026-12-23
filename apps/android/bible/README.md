@@ -4,6 +4,12 @@ An offline Android Bible app containing multiple bible translations (Dutch, Engl
 
 Bible translations are scraped from [debijbel.nl](https://www.debijbel.nl/), [die-bibel.de](https://die-bibel.de/) and various other places. Special thanks to the [Nederlands-Vlaams Bijbel Genootschap](https://www.bijbelgenootschap.nl/) for your good work spreading Gods word!
 
+## Install the app
+
+Download the latest `apk` file from the [releases](https://github.com/bplaat/bron/releases?q=bible&expanded=true) of this app.
+
+<a href="https://github.com/bplaat/bron/releases?q=bible&expanded=true"><img alt="Direct apk download" src="../../../docs/images/direct-apk-download.png" width="200"></a>
+
 ## Bible Translations
 
 ### Dutch

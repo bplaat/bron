@@ -4,6 +4,12 @@ An Android app that turns the printed checkpoint sheet of a Hike and Seek event 
 sheet and import the checkpoints in OsmAnd, Organic Maps or your Garmin. No account, no ads, no tracking and no Google Play
 Services. Only the map needs internet, photos are read on the device.
 
+## Install the app
+
+Download the latest `apk` file from the [releases](https://github.com/bplaat/bron/releases?q=Hike+and+Seek&expanded=true) of this app.
+
+<a href="https://github.com/bplaat/bron/releases?q=Hike+and+Seek&expanded=true"><img alt="Direct apk download" src="../../../docs/images/direct-apk-download.png" width="200"></a>
+
 ## Features
 
 - Reads the checkpoints from photos of the sheet, also when it is crooked, curled or sideways

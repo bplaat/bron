@@ -2,6 +2,12 @@
 
 A native offline-first Android 2FA app that can sync with a self-hosted [Plaat2FA](../../web/plaat2fa) server.
 
+## Install the app
+
+Download the latest `apk` file from the [releases](https://github.com/bplaat/bron/releases?q=Plaat2FA+apk&expanded=true) of this app.
+
+<a href="https://github.com/bplaat/bron/releases?q=Plaat2FA+apk&expanded=true"><img alt="Direct apk download" src="../../../docs/images/direct-apk-download.png" width="200"></a>
+
 ## Features
 
 - TOTP, HOTP and Steam Guard codes with SHA-1, SHA-256 and SHA-512 support, generated on the device

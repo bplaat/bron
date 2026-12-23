@@ -110,6 +110,8 @@ one of these addresses.
 
 ## Docker image
 
+Every release publishes the `ghcr.io/bplaat/plaat2fa:<version>` and `ghcr.io/bplaat/plaat2fa:latest` images on the [GitHub Container Registry](https://github.com/bplaat/bron/pkgs/container/plaat2fa), see the [releases](https://github.com/bplaat/bron/releases?q=Plaat2FA+image&expanded=true) for the changes of each version.
+
 Example command to build the Docker image for Plaat2FA locally (from the root of the repository):
 
 ```sh

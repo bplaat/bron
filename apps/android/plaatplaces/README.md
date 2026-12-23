@@ -3,6 +3,12 @@
 An offline Android app to track the countries, regions, cities and airports you have visited, with everything a
 premium visited countries app sells built in for free. No account, no ads, no tracking and no network needed.
 
+## Install the app
+
+Download the latest `apk` file from the [releases](https://github.com/bplaat/bron/releases?q=plaatplaces&expanded=true) of this app.
+
+<a href="https://github.com/bplaat/bron/releases?q=plaatplaces&expanded=true"><img alt="Direct apk download" src="../../../docs/images/direct-apk-download.png" width="200"></a>
+
 ## Features
 
 - World map and globe with your visited, lived and wishlist countries, tap a country to set its status

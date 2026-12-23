@@ -68,6 +68,8 @@ one of these addresses.
 
 ## Docker image
 
+Every release publishes the `ghcr.io/bplaat/plaatnotes:<version>` and `ghcr.io/bplaat/plaatnotes:latest` images on the [GitHub Container Registry](https://github.com/bplaat/bron/pkgs/container/plaatnotes), see the [releases](https://github.com/bplaat/bron/releases?q=plaatnotes&expanded=true) for the changes of each version.
+
 Example command to build the Docker image for PlaatNotes locally (from the root of the repository):
 
 ```sh

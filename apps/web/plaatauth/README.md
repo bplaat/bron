@@ -144,6 +144,8 @@ is used after a restart, the previous key stays in the JWKS so tokens signed wit
 
 ## Docker image
 
+Every release publishes the `ghcr.io/bplaat/plaatauth:<version>` and `ghcr.io/bplaat/plaatauth:latest` images on the [GitHub Container Registry](https://github.com/bplaat/bron/pkgs/container/plaatauth), see the [releases](https://github.com/bplaat/bron/releases?q=plaatauth&expanded=true) for the changes of each version.
+
 Example command to build the Docker image for PlaatAuth locally (from the root of the repository):
 
 ```sh
