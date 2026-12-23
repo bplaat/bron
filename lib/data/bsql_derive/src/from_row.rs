@@ -106,9 +106,12 @@ pub(crate) fn from_row_derive(input: TokenStream) -> TokenStream {
 
     TokenStream::from(quote! {
         impl #impl_generics #name #type_generics #where_clause {
+            /// The column names, separated by commas
             pub const fn columns() -> &'static str {
                 #columns
             }
+
+            /// The placeholders of the values, separated by commas
             pub const fn values() -> &'static str {
                 #values
             }
