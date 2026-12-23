@@ -101,6 +101,7 @@
     "settings.email_verification_too_soon": "Er is net een link gestuurd, probeer het over een minuut opnieuw.",
     "settings.email_verification_error": "De e-mail kon niet worden verstuurd.",
     "settings.email_change_help": "Er wordt een link naar het nieuwe adres gestuurd, het vervangt het huidige zodra je die opent.",
+    "settings.email_password": "Wachtwoord om je e-mail te veranderen",
     "settings.email_change_sent": "Kijk in de inbox van {0} voor de link.",
     "settings.email_admin_only": "Vraag een beheerder om je e-mailadres te wijzigen.",
     "settings.theme": "Thema",

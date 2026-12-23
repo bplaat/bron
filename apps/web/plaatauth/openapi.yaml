@@ -430,6 +430,8 @@ paths:
                 $ref: '#/components/schemas/User'
         '400':
           $ref: '#/components/responses/BadRequest'
+        '429':
+          description: Too many wrong passwords
 
   /api/account/change-password:
     post:
@@ -1375,6 +1377,10 @@ components:
           type: string
           description: en, nl or system for the language of the browser
           maxLength: 6
+        currentPassword:
+          type: string
+          description: Needed to change the email, as whoever has the email can reset the password
+          maxLength: 128
       required: [name, email, theme, language]
 
     ChangePasswordBody:

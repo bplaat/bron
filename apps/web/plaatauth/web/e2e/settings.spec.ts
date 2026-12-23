@@ -43,6 +43,18 @@ test.describe('Settings', () => {
         await expect(page).toHaveURL('/verify-email');
     });
 
+    test('changing the email needs the current password', async ({ page }) => {
+        await page.goto('/settings');
+        await page.getByLabel('Email', { exact: true }).fill('changed@example.com');
+        await page.getByLabel('Password to change your email').fill('wrongpassword');
+        await page.route('**/api/account', async (route) => {
+            expect(route.request().postDataJSON().currentPassword).toBe('wrongpassword');
+            await route.fulfill({ status: 400, json: { current_password: ['password_incorrect'] } });
+        });
+        await page.getByRole('button', { name: 'Save changes' }).click();
+        await expect(page.getByText('The password is incorrect.')).toBeVisible();
+    });
+
     test('lists the current session', async ({ page }) => {
         await page.goto('/settings/sessions');
         await expect(page.getByText('Current')).toBeVisible();

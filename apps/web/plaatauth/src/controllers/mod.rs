@@ -79,6 +79,7 @@ pub(crate) fn revoke_user_access(
         (user_id, keep_session.unwrap_or_else(Uuid::nil)),
     )?;
     reset_links::revoke(db, user_id)?;
+    db.execute("DELETE FROM email_verifications WHERE user_id = ?", user_id)?;
     db.execute("DELETE FROM tokens WHERE user_id = ?", user_id)?;
     db.execute("DELETE FROM auth_codes WHERE user_id = ?", user_id)?;
     Ok(())

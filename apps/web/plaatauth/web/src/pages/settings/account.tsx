@@ -34,6 +34,7 @@ export function SettingsAccount() {
     const user = $authUser.value!;
     const [name, setName] = useState(user.name);
     const [email, setEmail] = useState(user.email);
+    const [emailPassword, setEmailPassword] = useState('');
     const [theme, setTheme] = useState<UserTheme>(user.theme);
     const [language, setLanguage] = useState(user.language);
     const [loading, setLoading] = useState(false);
@@ -46,19 +47,29 @@ export function SettingsAccount() {
         document.title = `PlaatAuth - ${t('page.settings')}`;
     }, []);
 
+    // Whoever has the email can reset the password, so changing it needs the password
+    const emailChanged = email.toLowerCase() !== user.email.toLowerCase();
+
     async function handleSubmit(e: SubmitEvent) {
         e.preventDefault();
         setSaved(false);
         setPendingEmail(null);
         setReport(null);
         setLoading(true);
-        const { data, report } = await updateAccount({ name, email, theme, language });
+        const { data, report } = await updateAccount({
+            name,
+            email,
+            theme,
+            language,
+            currentPassword: emailChanged ? emailPassword : undefined,
+        });
         setLoading(false);
         if (data) {
             // A new email is used once its link is opened, until then the current one stays
             if (email.toLowerCase() !== data.email.toLowerCase()) setPendingEmail(email);
             $authUser.value = data;
             setEmail(data.email);
+            setEmailPassword('');
             setVerification(null);
             setSaved(true);
         } else {
@@ -121,11 +132,26 @@ export function SettingsAccount() {
                                 )}
                             </div>
                             {!$mailEnabled.value && <p class="help">{t('settings.email_admin_only')}</p>}
-                            {email.toLowerCase() !== user.email.toLowerCase() && (
-                                <p class="help">{t('settings.email_change_help')}</p>
-                            )}
+                            {emailChanged && <p class="help">{t('settings.email_change_help')}</p>}
                             {pendingEmail && <p class="help">{t('settings.email_change_sent', pendingEmail)}</p>}
                         </FormField>
+                        {emailChanged && (
+                            <FormField
+                                id="emailPassword"
+                                label={t('settings.email_password')}
+                                error={errorText(report, 'current_password')}
+                            >
+                                <FormInput
+                                    id="emailPassword"
+                                    type="password"
+                                    autocomplete="current-password"
+                                    required
+                                    maxLength={128}
+                                    value={emailPassword}
+                                    onInput={(e) => setEmailPassword((e.target as HTMLInputElement).value)}
+                                />
+                            </FormField>
+                        )}
                         <FormRow>
                             <FormField id="theme" label={t('settings.theme')}>
                                 <FormSelect

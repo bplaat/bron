@@ -42,6 +42,8 @@ struct AccountUpdateBody {
     theme: api::UserTheme,
     #[validate(custom(validators::is_language))]
     language: String,
+    #[validate(length(max = 128))]
+    current_password: Option<Zeroizing<String>>,
 }
 
 pub(crate) fn account_update(req: &Request, ctx: &Context) -> Result<Response> {
@@ -64,6 +66,14 @@ pub(crate) fn account_update(req: &Request, ctx: &Context) -> Result<Response> {
         }
         if verification_sent_recently(ctx, user.id)? {
             return Ok(field_error("email", "email_rate_limited"));
+        }
+        // A new email can reset the password, so a stolen session alone must not change it
+        let password = body
+            .current_password
+            .as_ref()
+            .map_or("", |password| password.as_str());
+        if let Some(res) = check_password(ctx, user, password, "current_password") {
+            return Ok(res);
         }
     }
 
@@ -447,7 +457,7 @@ mod test {
                 "PUT",
                 "/api/account",
                 &token,
-                serde_json::json!({ "name": "Name", "email": email, "theme": "system", "language": "en" }),
+                serde_json::json!({ "name": "Name", "email": email, "theme": "system", "language": "en", "currentPassword": TEST_PASSWORD }),
             ))
         };
         let allow_resend = || {
@@ -501,6 +511,31 @@ mod test {
                 other.id,
             )
             .unwrap();
+        assert_eq!(verify(&link), Status::BadRequest);
+        assert_eq!(current_email(), "new@example.com");
+
+        // A stolen session can't change the email without the password
+        allow_resend();
+        let mails = ctx.mailer.sent().len();
+        for body in [
+            serde_json::json!({ "name": "Name", "email": "evil@example.com", "theme": "system", "language": "en" }),
+            serde_json::json!({ "name": "Name", "email": "evil@example.com", "theme": "system", "language": "en", "currentPassword": "wrong" }),
+        ] {
+            let res = router.handle(&api_request("PUT", "/api/account", &token, body));
+            assert_eq!(res.status, Status::BadRequest);
+        }
+        assert_eq!(ctx.mailer.sent().len(), mails);
+
+        // A pending change ends with the password it was asked with
+        assert_eq!(change_email("evil@example.com").status, Status::Ok);
+        let link = last_link_token();
+        let res = router.handle(&api_request(
+            "POST",
+            "/api/account/change-password",
+            &token,
+            serde_json::json!({ "currentPassword": TEST_PASSWORD, "newPassword": "NewPassword1!" }),
+        ));
+        assert_eq!(res.status, Status::NoContent);
         assert_eq!(verify(&link), Status::BadRequest);
         assert_eq!(current_email(), "new@example.com");
     }

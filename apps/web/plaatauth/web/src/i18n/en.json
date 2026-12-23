@@ -101,6 +101,7 @@
     "settings.email_verification_too_soon": "A link was just sent, try again in a minute.",
     "settings.email_verification_error": "The email could not be sent.",
     "settings.email_change_help": "A link is sent to the new address, it replaces the current one once you open it.",
+    "settings.email_password": "Password to change your email",
     "settings.email_change_sent": "Check the inbox of {0} for the link.",
     "settings.email_admin_only": "Ask an admin to change your email.",
     "settings.theme": "Theme",
