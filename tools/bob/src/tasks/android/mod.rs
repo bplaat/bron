@@ -405,6 +405,10 @@ pub(crate) fn generate_android_dex_tasks(bobje: &Bobje, executor: &mut ExecutorB
             .arg(format!("{}/mapping.txt", bobje.out_dir()))
             // Don't list the rules of dependencies that match nothing
             .args(["--map-diagnostics", "info", "none"]);
+        // R8 uses sun.misc.Unsafe, JDK 24 and newer warn about that and JDK 23 added this flag
+        if jdk().major_version() >= Some(23) {
+            r8_command = r8_command.env("R8_OPTS", "--sun-misc-unsafe-memory-access=allow");
+        }
         // The R8 rules that the dependencies ship for their consumers
         let aar_rules = bobje
             .dependencies
@@ -688,8 +692,8 @@ pub(crate) fn sign_command(source: &str, destination: &str, android: &AndroidMet
     command
         .args(["--ks-pass", "env:BOB_KEYSTORE_PASSWORD"])
         .args(["--key-pass", "env:BOB_KEY_PASSWORD"])
-        .secret("BOB_KEYSTORE_PASSWORD", keystore_password)
-        .secret("BOB_KEY_PASSWORD", key_password)
+        .env("BOB_KEYSTORE_PASSWORD", keystore_password)
+        .env("BOB_KEY_PASSWORD", key_password)
         .args(["--in", source, "--out", destination])
 }
 

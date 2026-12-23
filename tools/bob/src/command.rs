@@ -38,8 +38,8 @@ impl Cmd {
         self
     }
 
-    /// Sets an environment variable, its value is a secret that is never printed
-    pub(crate) fn secret(mut self, name: &str, value: &str) -> Self {
+    /// Sets an environment variable, its value can be a secret so it is never printed
+    pub(crate) fn env(mut self, name: &str, value: &str) -> Self {
         self.env.push((name.to_owned(), value.to_owned()));
         self
     }
@@ -161,7 +161,7 @@ mod tests {
     fn prints_arguments_but_no_secrets() {
         let cmd = Cmd::new("sign")
             .arg("my app.apk")
-            .secret("PASSWORD", "hunter2");
+            .env("PASSWORD", "hunter2");
         assert_eq!(cmd.to_string(), "sign 'my app.apk'");
         assert_eq!(format!("{cmd:?}"), "sign 'my app.apk'");
     }

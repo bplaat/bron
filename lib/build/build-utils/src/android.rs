@@ -212,6 +212,11 @@ impl Jdk {
         &self.home
     }
 
+    /// The major version, like 25.
+    pub fn major_version(&self) -> Option<u32> {
+        java_major_version(self.tool("java"))
+    }
+
     /// A tool of this JDK, like javac or keytool.
     pub fn tool(&self, name: &str) -> PathBuf {
         self.home
