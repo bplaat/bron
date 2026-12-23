@@ -8,9 +8,10 @@ package nl.plaatsoft.bassietest.activities;
 
 import java.nio.charset.StandardCharsets;
 
-import android.animation.AnimatorInflater;
 import android.animation.AnimatorSet;
+import android.animation.ObjectAnimator;
 import android.content.Intent;
+import android.graphics.Color;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
@@ -100,8 +101,12 @@ public class MainActivity extends BaseActivity implements PopupMenu.OnMenuItemCl
                             var locationLabel = (TextView)findViewById(R.id.main_data_location_label);
                             locationLabel.setText(jsonData.getString("city") + ", " + jsonData.getString("region"));
 
-                            var set = (AnimatorSet)AnimatorInflater.loadAnimator(this, R.animator.text_fade_in);
-                            set.setTarget(locationLabel);
+                            // Fade the drawable, as animating the background color would lose the round corners
+                            var set = new AnimatorSet();
+                            set.playTogether(ObjectAnimator.ofInt(locationLabel.getBackground(), "alpha", 255, 0),
+                                ObjectAnimator.ofArgb(locationLabel, "textColor", Color.TRANSPARENT,
+                                    getColor(R.color.primary_text_color)));
+                            set.setDuration(getResources().getInteger(R.integer.animation_duration));
                             set.start();
                         } catch (JSONException exception) {
                             Log.e(getPackageName(), "Can't parse IP info", exception);

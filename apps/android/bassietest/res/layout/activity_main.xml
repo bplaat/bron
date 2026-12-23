@@ -51,7 +51,7 @@
                 <TextView android:id="@+id/main_data_location_label"
                     android:layout_width="320dp"
                     android:gravity="center_horizontal"
-                    android:background="@color/loading_color"
+                    android:background="@drawable/text_background"
                     style="@style/Widget.Material3.EmptyState.Description" />
             </LinearLayout>
         </ScrollView>
