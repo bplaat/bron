@@ -53,11 +53,45 @@ pub(crate) fn cors_post_layer(req: &Request, ctx: &Context, res: Response) -> Re
     }
 }
 
+// MARK: Security headers layer
+pub(crate) fn security_headers_post_layer(
+    req: &Request,
+    _: &Context,
+    mut res: Response,
+) -> Result<Response> {
+    let headers = &mut res.headers;
+    for (name, value) in [
+        ("X-Content-Type-Options", "nosniff"),
+        ("X-Frame-Options", "DENY"),
+        ("Referrer-Policy", "no-referrer"),
+    ] {
+        headers.insert(name.to_string(), value.to_string());
+    }
+    // API responses have private data, which no browser or proxy may keep
+    if req.url.path().starts_with("/api") {
+        headers.insert("Cache-Control".to_string(), "no-store".to_string());
+    }
+    Ok(res)
+}
+
 // MARK: Tests
 #[cfg(test)]
 mod test {
     use super::*;
     use crate::router;
+
+    #[test]
+    fn test_security_headers() {
+        let ctx = Context::with_test_database().expect("Can't create test database");
+        let router = router(ctx.clone());
+
+        let res = router.handle(&Request::get("http://localhost/api"));
+        assert_eq!(res.headers.get("X-Content-Type-Options"), Some("nosniff"));
+        assert_eq!(res.headers.get("Cache-Control"), Some("no-store"));
+        let res = router.handle(&Request::get("http://localhost/"));
+        assert_eq!(res.headers.get("X-Frame-Options"), Some("DENY"));
+        assert_eq!(res.headers.get("Cache-Control"), None);
+    }
 
     #[test]
     fn test_cors() {
