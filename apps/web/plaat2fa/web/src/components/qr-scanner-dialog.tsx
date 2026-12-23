@@ -32,7 +32,11 @@ export function QrScannerDialog({ onResult, onClose }: { onResult: (text: string
         (async () => {
             try {
                 stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
-                if (stopped) return;
+                // Closed while the browser asked for permission
+                if (stopped) {
+                    for (const track of stream.getTracks()) track.stop();
+                    return;
+                }
                 videoRef.current!.srcObject = stream;
                 await videoRef.current!.play();
                 scan();
