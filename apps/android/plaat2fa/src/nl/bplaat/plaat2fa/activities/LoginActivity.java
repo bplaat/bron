@@ -196,6 +196,7 @@ public class LoginActivity extends BaseActivity {
             .load(serverUrl + "/api/auth/login")
             .method("POST")
             .header("Content-Type", "application/json")
+            .header("Accept-Language", getLanguageTag())
             .body(body)
             .then(
                 data
@@ -271,6 +272,7 @@ public class LoginActivity extends BaseActivity {
             .load(oidcServerUrl + "/api/auth/oidc/app-login")
             .method("POST")
             .header("Content-Type", "application/json")
+            .header("Accept-Language", getLanguageTag())
             .body(body)
             .then(
                 data
@@ -289,6 +291,11 @@ public class LoginActivity extends BaseActivity {
     private void setOidcEnabled(boolean enabled) {
         oidcButton.setEnabled(enabled);
         oidcTonalButton.setEnabled(enabled);
+    }
+
+    // The server mails users without a chosen language in the language of the app
+    private String getLanguageTag() {
+        return getResources().getConfiguration().getLocales().get(0).toLanguageTag();
     }
 
     private void connect(String serverUrl, byte[] data) {
