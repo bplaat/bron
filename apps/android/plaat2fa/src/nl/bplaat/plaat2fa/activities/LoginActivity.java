@@ -206,10 +206,16 @@ public class LoginActivity extends BaseActivity {
                 },
                 exception -> {
                     submitButton.setEnabled(true);
-                    if (exception instanceof FetchException fetchException
-                        && (fetchException.getStatus() == 400 || fetchException.getStatus() == 401)) {
-                        showError(R.string.login_error_invalid);
-                        return;
+                    if (exception instanceof FetchException fetchException) {
+                        var status = fetchException.getStatus();
+                        if (status == 400 || status == 401) {
+                            showError(R.string.login_error_invalid);
+                            return;
+                        }
+                        if (status == 429) {
+                            showError(R.string.login_error_rate_limited);
+                            return;
+                        }
                     }
                     Log.e(getPackageName(), "Can't login", exception);
                     showError(R.string.login_error_server);

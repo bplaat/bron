@@ -117,6 +117,7 @@
     <string name="login_password_input">Password</string>
     <string name="login_submit_button">Log in</string>
     <string name="login_error_invalid">Invalid email or password.</string>
+    <string name="login_error_rate_limited">Too many attempts. Please try again later.</string>
     <string name="login_error_server">Can\'t connect to this server.</string>
     <string name="login_or_label">or</string>
     <string name="login_oidc_button">Log in with %s</string>
