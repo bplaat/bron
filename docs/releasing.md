@@ -1,0 +1,31 @@
+# Releasing
+
+Every Android app and Docker web app is released as a GitHub release of this repo. The release notes come from the `CHANGELOG.md` of the app, so I only have to keep that file up to date.
+
+## Changelogs
+
+Each app has a `CHANGELOG.md` next to its `bob.toml` or `Cargo.toml`, in the [Keep a Changelog](https://keepachangelog.com/) style, just like [simple-useragent](../lib/net/simple-useragent/CHANGELOG.md). New changes go under `[Unreleased]` with `Added`, `Changed`, `Removed` and `Fixed` sections, as short sentences that say what changed for the user of the app.
+
+The changelogs go back to the very first version of each app, also from before the apps moved into this monorepo. Older versions link to the code of the commit that set their version, because they never had a release here.
+
+## Making a release
+
+1. Raise the version in the `bob.toml` or `Cargo.toml` of the app
+2. Move the `[Unreleased]` entries to a new section for that version, dated today, and add its link at the bottom
+3. Commit and push it
+4. Start the `android-release` or `web-docker-release` workflow for the app
+
+The workflow builds the app and creates the `<app>/v<version>` tag and release, with the changelog section of that version as release notes. `cargo xtask release-notes <folder>` prints those notes, and a test fails the CI when the current version of an app has no section in its changelog.
+
+- An Android release has the signed `.apk` file, signed with the `<APP>_KEYSTORE` secret
+- A web release pushes the `ghcr.io/bplaat/<app>:<version>` and `latest` images for `linux/amd64` and `linux/arm64`
+
+The Android Plaat2FA app uses `plaat2fa-android/v<version>` tags, because the Plaat2FA web app already has the `plaat2fa/` ones.
+
+The Bible app is released locally instead, signed with the `keystore.jks` in its folder, because its assets are not public:
+
+```sh
+cargo xtask release-android bible
+```
+
+<a href="../README.md">&lt;&lt; Go back to the README</a>

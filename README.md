@@ -248,147 +248,21 @@ Most of these libraries are intended primarily for personal use, but can still b
 
 ## Getting Started
 
-- Install [Rust](https://rustup.rs/), [Node.js](https://nodejs.org/), [Hadolint](https://github.com/hadolint/hadolint), a C toolchain (such as GCC, Clang or MSVC), an LLVM toolchain, clang-format, [NASM](https://nasm.us/) and [Dolphin emulator](https://dolphin-emu.org/)
-- Install Rust nightly toolchain, wasm32 target, `cargo-binstall`, `cargo-deny`, `cargo-nextest` and `dprint`:
+Install [Rust](https://rustup.rs/) and [Node.js](https://nodejs.org/), then check everything or run an example:
 
-    ```sh
-    rustup toolchain add nightly-2026-11-14 --component rust-src --component rustfmt
-    rustup target add wasm32-unknown-unknown
-    cargo install cargo-binstall
-    cargo binstall -y --locked cargo-deny cargo-nextest dprint
-    ```
+```sh
+cargo xtask check
+cargo run --bin example-todo-app
+```
 
-- Run checks, or run an example:
+## Documentation
 
-    ```sh
-    cargo build --release --locked -p dprint-plist -p dprint-toml --target wasm32-unknown-unknown --target-dir target
-    dprint fmt
-    cargo xtask check
-    cargo run --bin example-persons-api
-    cargo run --bin example-todo-app
-    ```
+The [docs](docs/) explain the rest:
 
-    `cargo xtask check` runs the checks of the CI jobs in parallel, with the log of each job in `target/xtask/logs`.
-
-### Additional tools
-
-- Set up [VS Code](https://code.visualstudio.com/) or [VSCodium](https://vscodium.com/) in a clean checkout. This writes the `.vscode` folder, installs the recommended extensions and the tools they need, builds the dprint plugins and opens the editor:
-
-    ```sh
-    cargo xtask configure-vscode
-    ```
-
-    Allow automatic tasks in the editor to update the setup each time the folder opens. Other settings in `.vscode/settings.json` are kept.
-
-- Run the local [criterion](lib/test/criterion) benchmarks with:
-
-    ```sh
-    cargo bench -p base64 --bench base64
-    cargo bench -p crc --bench crc
-    cargo bench -p image --bench image
-    cargo bench -p sha2 --bench sha2
-    ```
-
-- Run the local [libfuzzer-sys](lib/test/libfuzzer-sys) fuzz targets with coverage guidance and the address sanitizer, for 60 seconds each or the given seconds:
-
-    ```sh
-    cargo xtask fuzz
-    cargo xtask fuzz image 600
-    ```
-
-- For coverage reports, install the `llvm-tools` and `cargo-llvm-cov` tool:
-
-    ```sh
-    rustup component add llvm-tools
-    cargo binstall -y --locked cargo-llvm-cov
-    cargo xtask coverage
-    ```
-
-- To build GitHub Pages in `target/pages`, install the Wasm target, `wasm-bindgen-cli`, Binaryen for `wasm-opt` and LLVM with LLD for the C code. The build combines the PlaatUI showcase, the bob [web-c](tools/bob/examples/bin/web-c) example and all apps with a `[package.metadata.bob.bundle.web]` table. See [bob](tools/bob#web) to build one app independently.
-
-    ```sh
-    rustup target add wasm32-unknown-unknown
-    cargo binstall -y --locked wasm-bindgen-cli --version 0.2.130
-    brew install binaryen llvm lld # or: sudo apt install binaryen clang lld
-    cargo xtask build-pages
-    ```
-
-- To build app bundles, install the targets below, on Windows this builds MSIX bundles with the Windows SDK and MSVC build tools for x64 and ARM64:
-
-    ```sh
-    rustup target add aarch64-apple-darwin x86_64-apple-darwin # macOS
-    rustup target add aarch64-pc-windows-msvc x86_64-pc-windows-msvc # Windows
-    cargo xtask build-bundle
-    ```
-
-- To build and install bins and GUI applications to your system, on Windows this installs the MSIX packages after one UAC prompt:
-
-    ```sh
-    cargo xtask install
-    ```
-
-- To build and install the iOS applications on the booted iOS simulators:
-
-    ```sh
-    rustup target add aarch64-apple-ios-sim
-    cargo xtask install-ios
-    ```
-
-- To build the Android applications and bob apps in release mode and install them on all connected adb devices and emulators, replacing apps signed with another key, with the Android SDK, NDK and JDK 21 or newer installed:
-
-    ```sh
-    rustup target add armv7-linux-androideabi aarch64-linux-android x86_64-linux-android
-    cargo xtask install-android
-    ```
-
-- To build the Android apps with [bob](tools/bob), with the Android SDK and JDK 21 or newer installed:
-
-    ```sh
-    cargo xtask check-android
-    cargo run -p bob -- build -C apps/android/bassiemusic
-    ```
-
-- To release an Android or Docker web app, raise its version and move the `[Unreleased]` entries of its `CHANGELOG.md` to a section for that version, then start the `android-release` or `web-docker-release` workflow. The release notes are that section of the changelog. The Bible app is released locally instead, signed with the `keystore.jks` in its folder, because its assets are not public:
-
-    ```sh
-    cargo xtask release-android bible
-    ```
-
-## Goals
-
-I have four main goals with this project:
-
-**1. A collection of simple and minimal libraries**
-
-I don't like pulling in a big dependency when I only use a small part of it. So I write my own small [libraries](lib/) that only do what I need, like an HTTP server, a router, a SQLite and MySQL library, image decoders and an audio mixer. Many of them are minimal replacements for popular crates on [crates.io](https://crates.io), with only the parts of the API that I use, so a lot less code and dependencies.
-
-**2. A simple way to create apps and games for every platform**
-
-I want to write an app once and run it on macOS, Windows, Linux, iOS and Android, without shipping a complete browser like Electron does. [bwindow](lib/ui/bwindow) creates the native window. Then I use [bwebview](lib/ui/bwebview) for apps made with web technologies, it uses the webview of the system, or [bcanvas](lib/graphics/bcanvas) and [bwebgpu](lib/graphics/bwebgpu) to draw everything native. Almost all the [desktop apps](apps/desktop) and [games](games/) in this repo are made with these libraries.
-
-**3. Simple build tools for projects with multiple languages**
-
-My projects use a mix of Rust, C, Java, Kotlin and TypeScript, and most build systems make that way too complex. [bob](tools/bob) is my own simple build system, because I like the simplicity of Cargo, it builds all my [Android apps](apps/android) and turns Rust projects into macOS, iOS, Windows, Android and web apps, and [xtask](tools/xtask) runs all the other tasks of this repo.
-
-**4. Modern code on old hardware**
-
-Just because it is fun! I made toolchains with a modern LLVM for the [Nintendo DS](tools/nds-toolchain), [Wii](tools/wii-toolchain), [Wii U](tools/wiiu-toolchain) and [Windows XP](tools/winxp-toolchain), and all except the Nintendo DS one can run Rust with the standard library. So you can play [PlaatCraft](games/plaatcraft) on a Wii, [DOOM](games/nds/doom) on a Nintendo DS and open images with [ImageView](apps/desktop/imageview) on Windows XP.
-
-### Repo organization
-
-I like to keep all my projects in one big monorepo, so everything uses the latest version of my own libraries. The projects are grouped by what they are, not by the language they are written in:
-
-- [apps](apps/) My apps, grouped by platform: `desktop` for the cross-platform apps, `android`, `windows` and `web`
-- [examples](examples/) Small standalone examples for `macos`, `wii`, `wiiu` and `windows`
-- [games](games/) My games, their engines and the Nintendo DS ports
-- [lib](lib/) All the libraries, grouped by topic like `ui`, `graphics`, `audio`, `net`, `data` and `crypto`
-- [tools](tools/) My developer tools, the toolchains and the build scripts of this repo
-
-The examples of a library are in the `examples` folder of that library, so only the examples for a whole platform are in the root `examples` folder.
-
-Almost all Rust projects share one Cargo workspace, and almost all JavaScript and TypeScript projects share one npm workspace. When a Rust app has a web frontend, its build script runs `npm` for you, so you only need to use Cargo. The macOS, iOS, Wii and Wii U Rust examples are not in the workspace, because they are standalone projects and the Wii and Wii U ones need nightly Rust with a custom PowerPC target.
-
-For everything else, like checking, building and installing, there is the [xtask](tools/xtask) crate. Just run `cargo xtask` with a task, it works the same on your machine as in the CI.
+- [Development](docs/development.md) The full setup, checks, editor, benchmarks, fuzzing and coverage
+- [Building and installing](docs/building.md) GitHub Pages, app bundles and installing the apps on your desktop, iOS and Android devices
+- [Releasing](docs/releasing.md) How the Android and web apps get their changelogs and GitHub releases
+- [Goals and organization](docs/goals.md) Why this repo exists and how it is organized
 
 ## License
 
