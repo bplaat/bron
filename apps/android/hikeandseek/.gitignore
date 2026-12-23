@@ -1,8 +1,0 @@
-.gradle/
-.kotlin/
-.idea/
-build/
-captures/
-.DS_Store
-*.jks
-local.properties
