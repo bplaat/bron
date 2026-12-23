@@ -35,6 +35,18 @@ pub(crate) fn download_jar(url: &str, destination: &str, lock_file: &str) -> io:
     })
 }
 
+/// Waits for other builds that hold the lock of `path`, it is released when the file is dropped
+pub(crate) fn lock(path: impl AsRef<Path>) -> io::Result<File> {
+    let file = OpenOptions::new()
+        .read(true)
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .open(path)?;
+    file.lock()?;
+    Ok(file)
+}
+
 /// Downloads `url` to `destination` once, holding `lock_file` so concurrent builds share it, a
 /// cached file that `validate` rejects is downloaded again
 pub(crate) fn download_cached(
@@ -46,13 +58,7 @@ pub(crate) fn download_cached(
     if let Some(parent) = Path::new(destination).parent() {
         fs::create_dir_all(parent)?;
     }
-    let lock = OpenOptions::new()
-        .read(true)
-        .write(true)
-        .create(true)
-        .truncate(false)
-        .open(lock_file)?;
-    lock.lock()?;
+    let _lock = lock(lock_file)?;
     if fs::read(destination).is_ok_and(|bytes| validate(&bytes).is_ok()) {
         return Ok(());
     }

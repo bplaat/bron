@@ -12,7 +12,6 @@ use std::{env, fs};
 
 use build_utils::android::Sdk;
 
-use crate::Bobje;
 use crate::args::Profile;
 use crate::bobje::NativeLibrary;
 use crate::command::Cmd;
@@ -25,6 +24,7 @@ use crate::tasks::jvm::{
     jdk_bin,
 };
 use crate::utils::{index_files, write_file_when_different};
+use crate::{Bobje, artifacts};
 
 pub(crate) mod manifest_merge;
 pub(crate) mod xml;
@@ -697,9 +697,12 @@ fn debug_keystore() -> String {
         .expect("Can't find home dir")
         .join(".android/debug.keystore");
     let path = keystore.display().to_string();
+    fs::create_dir_all(keystore.parent().expect("keystore has a parent"))
+        .expect("Can't create .android dir");
+    // Concurrent builds must not create it at the same time or use a half written one
+    let _lock = artifacts::lock(keystore.with_extension("keystore.lock"))
+        .expect("Can't lock debug keystore");
     if !keystore.exists() {
-        fs::create_dir_all(keystore.parent().expect("keystore has a parent"))
-            .expect("Can't create .android dir");
         Cmd::new(jdk_bin("keytool"))
             .args(["-genkeypair", "-keystore", &path, "-storepass", "android"])
             .args(["-alias", "androiddebugkey", "-keypass", "android"])

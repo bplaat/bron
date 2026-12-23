@@ -9,15 +9,14 @@
 
 use std::cmp::Ordering;
 use std::collections::{BTreeMap, HashMap, HashSet};
-use std::fs::{self, OpenOptions};
 use std::io::{self, Cursor};
 use std::path::Path;
 use std::process::exit;
-use std::thread;
+use std::{fs, thread};
 
 use regex::{Regex, regex};
 
-use crate::artifacts::{download_cached, extract_all, validate_jar};
+use crate::artifacts::{download_cached, extract_all, lock, validate_jar};
 use crate::bobje::NativeLibrary;
 use crate::tasks::android::android_abis;
 use crate::utils::{cache_dir, index_files};
@@ -486,13 +485,7 @@ fn download(coordinate: Coordinate, packaging: Packaging) -> Artifact {
     let aar_path = coordinate.download("aar", validate_zip);
     let dir = aar_path.trim_end_matches(".aar").to_owned();
     let unpack = || -> io::Result<()> {
-        let lock = OpenOptions::new()
-            .read(true)
-            .write(true)
-            .create(true)
-            .truncate(false)
-            .open(format!("{aar_path}.lock"))?;
-        lock.lock()?;
+        let _lock = lock(format!("{aar_path}.lock"))?;
         if Path::new(&dir).exists() {
             return Ok(());
         }
