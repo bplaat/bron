@@ -4,6 +4,10 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+_Placeholder_
+
+## [0.2.0] - 2026-12-23
+
 ### Added
 
 - Add OpenID Connect login that creates an account on the first login and syncs the admin role from a group.
@@ -79,7 +83,8 @@ All notable changes to this project will be documented in this file.
 
 _Initial release_
 
-[Unreleased]: https://github.com/bplaat/bron/compare/plaatnotes%2Fv0.1.3...HEAD
+[Unreleased]: https://github.com/bplaat/bron/compare/plaatnotes%2Fv0.2.0...HEAD
+[0.2.0]: https://github.com/bplaat/bron/releases/tag/plaatnotes%2Fv0.2.0
 [0.1.3]: https://github.com/bplaat/bron/releases/tag/plaatnotes%2Fv0.1.3
 [0.1.2]: https://github.com/bplaat/bron/releases/tag/plaatnotes%2Fv0.1.2
 [0.1.1]: https://github.com/bplaat/bron/releases/tag/plaatnotes%2Fv0.1.1
