@@ -17,33 +17,32 @@ pub use validate_derive::Validate;
 /// Validate result
 pub type Result = std::result::Result<(), Error>;
 
-/// Validate error
+/// Validate error, a snake_case code for the client to translate like `password_weak`, with an optional
+/// value after the first colon like `length_max:128`
 #[derive(Debug)]
 pub struct Error {
-    message: String,
+    code: String,
 }
 impl Error {
     /// Create validate error
-    pub fn new(message: impl Into<String>) -> Self {
-        Self {
-            message: message.into(),
-        }
+    pub fn new(code: impl Into<String>) -> Self {
+        Self { code: code.into() }
     }
 
-    /// Get error message
-    pub fn message(&self) -> &str {
-        &self.message
+    /// Get error code
+    pub fn code(&self) -> &str {
+        &self.code
     }
 }
 impl Display for Error {
     fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
-        write!(f, "Validate error: {}", self.message)
+        write!(f, "Validate error: {}", self.code)
     }
 }
 impl error::Error for Error {}
 
 // MARK: Report
-/// Validation report
+/// Validation report, the error codes by field
 #[derive(Default)]
 #[cfg_attr(feature = "serde", derive(serde::Deserialize, serde::Serialize))]
 pub struct Report(pub HashMap<String, Vec<String>>);
@@ -64,9 +63,9 @@ impl Report {
         self.0.get(field.as_ref())
     }
 
-    /// Insert error for field
-    pub fn insert_error(&mut self, field: impl Into<String>, message: impl Into<String>) {
-        self.0.entry(field.into()).or_default().push(message.into());
+    /// Insert error code for field
+    pub fn insert_error(&mut self, field: impl Into<String>, code: impl Into<String>) {
+        self.0.entry(field.into()).or_default().push(code.into());
     }
 }
 

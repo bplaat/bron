@@ -213,35 +213,37 @@ pub fn validate_derive(input: TokenStream) -> TokenStream {
             };
 
             match &rule.r#type {
-                RuleType::Ascii => test_condition(
-                    quote! { !value.is_ascii() },
-                    quote! { "Must only contain ASCII characters".to_string() },
-                ),
+                RuleType::Ascii => test_condition(quote! { !value.is_ascii() }, quote! { "ascii" }),
                 #[cfg(feature = "email")]
                 RuleType::Email => test_condition(
                     quote! { !validate::is_valid_email(value) },
-                    quote! { "Must be a valid email address".to_string() },
+                    quote! { "email" },
                 ),
                 #[cfg(feature = "url")]
-                RuleType::Url => test_condition(
-                    quote! { !validate::is_valid_url(value) },
-                    quote! { "Must be a valid url".to_string() },
-                ),
+                RuleType::Url => {
+                    test_condition(quote! { !validate::is_valid_url(value) }, quote! { "url" })
+                }
                 RuleType::LengthMin(min) => test_condition(
                     quote! { value.len() < #min as usize },
-                    quote! { format!("Must be at least {} characters long", #min) },
+                    quote! {
+                        if value.is_empty() {
+                            "required".to_string()
+                        } else {
+                            format!("length_min:{}", #min)
+                        }
+                    },
                 ),
                 RuleType::LengthMax(max) => test_condition(
                     quote! { value.len() > #max as usize },
-                    quote! { format!("Must be at most {} characters long", #max) },
+                    quote! { format!("length_max:{}", #max) },
                 ),
                 RuleType::RangeMin(min) => test_condition(
                     quote! { *value < #min },
-                    quote! { format!("Must be at least {}", #min) },
+                    quote! { format!("range_min:{}", #min) },
                 ),
                 RuleType::RangeMax(max) => test_condition(
                     quote! { *value > #max },
-                    quote! { format!("Must be at most {}", #max) },
+                    quote! { format!("range_max:{}", #max) },
                 ),
                 RuleType::Custom(custom) => {
                     if context.is_some() {
@@ -249,7 +251,7 @@ pub fn validate_derive(input: TokenStream) -> TokenStream {
                             quote! {
                                 if let Some(value) = &self.#field_name {
                                     if let Err(err) = #custom(value, context) {
-                                        report.insert_error(stringify!(#field_name), err.message());
+                                        report.insert_error(stringify!(#field_name), err.code());
                                     }
                                 }
                             }
@@ -257,7 +259,7 @@ pub fn validate_derive(input: TokenStream) -> TokenStream {
                             quote! {
                                 let value = &self.#field_name;
                                 if let Err(err) = #custom(value, context) {
-                                    report.insert_error(stringify!(#field_name), err.message());
+                                    report.insert_error(stringify!(#field_name), err.code());
                                 }
                             }
                         }
@@ -265,7 +267,7 @@ pub fn validate_derive(input: TokenStream) -> TokenStream {
                         quote! {
                             if let Some(value) = &self.#field_name {
                                 if let Err(err) = #custom(value) {
-                                    report.insert_error(stringify!(#field_name), err.message());
+                                    report.insert_error(stringify!(#field_name), err.code());
                                 }
                             }
                         }
@@ -273,7 +275,7 @@ pub fn validate_derive(input: TokenStream) -> TokenStream {
                         quote! {
                             let value = &self.#field_name;
                             if let Err(err) = #custom(value) {
-                                report.insert_error(stringify!(#field_name), err.message());
+                                report.insert_error(stringify!(#field_name), err.code());
                             }
                         }
                     }

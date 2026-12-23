@@ -163,6 +163,16 @@ components:
   schemas:
     Report:
       type: object
+      description: |
+        Error codes by field, a code can have a value after the first colon like `length_max:128`. The codes are:
+
+        - `ascii`
+        - `length_min:{min}`
+        - `length_max:{max}`
+        - `range_min:{min}`
+        - `range_max:{max}`
+        - `name_blocked`
+        - `required`
       additionalProperties:
         type: array
         items:
