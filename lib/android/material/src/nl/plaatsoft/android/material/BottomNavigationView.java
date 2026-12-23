@@ -23,6 +23,7 @@ public class BottomNavigationView extends LinearLayout {
         void onNavigationItemSelected(MenuItem item);
     }
 
+    private final float maxWidth = getResources().getDimension(R.dimen.m3_content_max_width);
     private @Nullable OnItemSelectedListener onItemSelectedListener;
 
     @SuppressWarnings("this-escape")
@@ -48,6 +49,13 @@ public class BottomNavigationView extends LinearLayout {
             });
             addView(view);
         }
+    }
+
+    // Keep the items together in the center on large screens
+    @Override
+    protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+        setWeightSum(getChildCount() * Math.max(1, MeasureSpec.getSize(widthMeasureSpec) / maxWidth));
+        super.onMeasure(widthMeasureSpec, heightMeasureSpec);
     }
 
     // The listener is called for clicks by the user and selects the item itself
