@@ -1,0 +1,51 @@
+name: android-release
+
+on:
+  workflow_dispatch:
+    inputs:
+      project:
+        description: Android app to release
+        required: true
+        type: choice
+        # The assets of bible are not public, so it is released locally with cargo xtask release-android bible
+        options:
+          - bassiemusic
+          - bassietest
+          - coinlist
+          - drankcounter
+          - hackernews
+          - hikeandseek
+          - nos
+          - plaat2fa
+          - plaatplaces
+          - redsquare
+          - rfidviewer
+          - tweakers
+
+concurrency:
+  group: ${{ github.workflow }}-${{ inputs.project }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: write
+
+run-name: android-release ${{ inputs.project }}
+
+jobs:
+  android-release:
+    runs-on: ubuntu-26.04
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - name: Install Android Rust targets
+        if: contains(fromJSON('["hikeandseek","plaat2fa"]'), inputs.project)
+        run: rustup target add aarch64-linux-android x86_64-linux-android
+      - name: Generate assets
+        if: contains(fromJSON('["hikeandseek","plaatplaces"]'), inputs.project)
+        run: cargo run --release --locked -p ${{ inputs.project }}-tools
+      - name: Build and publish release
+        env:
+          KEYSTORE: ${{ secrets[format('{0}_KEYSTORE', inputs.project)] }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          echo "$KEYSTORE" | base64 --decode > apps/android/${{ inputs.project }}/keystore.jks
+          cargo xtask release-android ${{ inputs.project }}

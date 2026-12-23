@@ -89,6 +89,7 @@ impl Xtask {
                     | "install-android"
                     | "install-wii"
                     | "install-wiiu"
+                    | "release-android"
                     | "build-wii-bundle"
                     | "build-wiiu-bundle"
             )
@@ -117,6 +118,7 @@ impl Xtask {
             "install-android" => self.install_android(package),
             "install-wii" => self.install_homebrew(Console::Wii, package),
             "install-wiiu" => self.install_homebrew(Console::WiiU, package),
+            "release-android" => self.release_android(package),
             "help" | "--help" | "-h" => {
                 Self::print_help();
                 Ok(())
@@ -159,6 +161,7 @@ impl Xtask {
         );
         println!("  install-wii [name]        Install Wii programs on the connected SD card");
         println!("  install-wiiu [name]       Install Wii U programs on the connected SD card");
+        println!("  release-android <name>    Release a signed bob Android app on GitHub");
     }
 
     fn ensure_npm_deps(&self) -> Result<()> {

@@ -348,6 +348,12 @@ Most of these libraries are intended primarily for personal use, but can still b
     cargo run -p bob -- build -C apps/android/bassiemusic
     ```
 
+- To release an Android app on GitHub, signed with the `keystore.jks` in its folder. The `android-release` workflow does the same, except for the Bible app because its assets are not public:
+
+    ```sh
+    cargo xtask release-android bible
+    ```
+
 ## Goals
 
 I have four main goals with this project:

@@ -13,5 +13,3 @@ recyclerview = { maven = "androidx.recyclerview:recyclerview:1.4.0" }
 [bundle.android]
 main_activity = ".activities.MainActivity"
 key_alias = ""
-keystore_password = "plaatplaces"
-key_password = "plaatplaces"
