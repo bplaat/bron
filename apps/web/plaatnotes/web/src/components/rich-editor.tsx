@@ -272,6 +272,9 @@ export function RichEditor({ value, onInput, placeholder, class: className, auto
                         ref={editorRef}
                         contentEditable={true}
                         class="rich-editor-content"
+                        role="textbox"
+                        aria-multiline="true"
+                        aria-label={placeholder}
                         onKeyDown={(e) => {
                             // Shift+Tab leaves the editor
                             if (e.key === 'Tab' && !e.shiftKey) {

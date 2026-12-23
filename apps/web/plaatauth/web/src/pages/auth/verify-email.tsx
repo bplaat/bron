@@ -31,7 +31,11 @@ export function AuthVerifyEmail() {
         <AuthLayout>
             {result === 'verifying' && <LoadingText>{t('verify_email.verifying')}</LoadingText>}
             {result === 'verified' && <p class="login-message">{t('verify_email.verified')}</p>}
-            {result === 'failed' && <div class="login-error">{t('verify_email.failed')}</div>}
+            {result === 'failed' && (
+                <div class="login-error" role="alert">
+                    {t('verify_email.failed')}
+                </div>
+            )}
             {result !== 'verifying' && (
                 <div class="login-actions">
                     <Button onClick={() => navigate($authUser.value ? '/settings' : '/login', { replace: true })}>

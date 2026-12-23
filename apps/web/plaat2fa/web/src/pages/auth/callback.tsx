@@ -54,7 +54,7 @@ export function AuthCallback() {
         <AuthLayout>
             {result ? (
                 <>
-                    <div class="login-error">
+                    <div class="login-error" role="alert">
                         {t(result.type === 'rejected' ? 'login.oidc_error_rejected' : 'login.oidc_error')}
                     </div>
                     <div class="login-oidc">

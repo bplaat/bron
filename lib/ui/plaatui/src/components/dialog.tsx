@@ -5,7 +5,7 @@
  */
 
 import { type ComponentChildren } from 'preact';
-import { useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { useId, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { Button, DangerButton, IconButton, SecondaryButton } from './button.tsx';
 import { Form, FormActions, FormField } from './form.tsx';
 import { CloseIcon, DeleteOutlineIcon } from './icons.tsx';
@@ -21,6 +21,7 @@ export interface DialogProps {
 
 export function Dialog({ title, closeLabel = 'Close', onClose, children }: DialogProps) {
     const dialogRef = useRef<HTMLDialogElement>(null);
+    const titleId = useId();
 
     // Lock background scroll while open. Reserve the scrollbar's width as padding so
     // hiding it shifts neither the page content nor the fixed, centered overlay.
@@ -52,6 +53,7 @@ export function Dialog({ title, closeLabel = 'Close', onClose, children }: Dialo
         <dialog
             ref={dialogRef}
             class="modal"
+            aria-labelledby={titleId}
             onCancel={(e) => {
                 e.preventDefault();
                 onClose();
@@ -60,7 +62,9 @@ export function Dialog({ title, closeLabel = 'Close', onClose, children }: Dialo
         >
             <div class="modal-card">
                 <div class="modal-card-head">
-                    <h2 class="modal-card-title">{title}</h2>
+                    <h2 id={titleId} class="modal-card-title">
+                        {title}
+                    </h2>
                     <IconButton type="button" onClick={onClose} class="has-text-muted" title={closeLabel}>
                         <CloseIcon class="is-md" />
                     </IconButton>

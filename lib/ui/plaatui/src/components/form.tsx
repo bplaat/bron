@@ -23,7 +23,11 @@ export function FormField({ id, label, error, children }: FormFieldProps) {
                 {label}
             </label>
             {children}
-            {error && <p class="help is-danger">{error}</p>}
+            {error && (
+                <p class="help is-danger" role="alert">
+                    {error}
+                </p>
+            )}
         </div>
     );
 }
@@ -35,7 +39,15 @@ export interface FormMessageProps {
 
 export function FormMessage({ type, message }: FormMessageProps) {
     if (!message) return null;
-    return <p class={type === 'success' ? 'form-message is-success' : 'form-message is-danger'}>{message}</p>;
+    return type === 'success' ? (
+        <p class="form-message is-success" role="status">
+            {message}
+        </p>
+    ) : (
+        <p class="form-message is-danger" role="alert">
+            {message}
+        </p>
+    );
 }
 
 export function Form({ class: extraClass, ...props }: JSX.IntrinsicElements['form']) {

@@ -20,7 +20,9 @@ export function AuthDenied() {
 
     return (
         <AuthLayout>
-            <div class="login-error">{t('denied.message', app)}</div>
+            <div class="login-error" role="alert">
+                {t('denied.message', app)}
+            </div>
             <div class="login-actions">
                 <Button onClick={() => navigate('/', { replace: true })}>
                     <IconText>

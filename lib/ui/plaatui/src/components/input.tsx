@@ -62,6 +62,7 @@ export function SearchInput({ value, onInput, onClear, clearLabel, placeholder }
                 value={value}
                 onInput={(e) => onInput((e.target as HTMLInputElement).value)}
                 placeholder={placeholder}
+                aria-label={placeholder}
                 class={cx('input', value && 'has-value')}
             />
             {value && (
