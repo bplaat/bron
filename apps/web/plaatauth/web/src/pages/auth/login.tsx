@@ -19,7 +19,7 @@ import {
 } from '../../services/auth.service.ts';
 import { t } from '../../services/i18n.service.ts';
 
-type LoginError = 'error' | 'rate_limited';
+type LoginError = 'error' | 'rate_limited' | 'failed';
 
 export function AuthLogin() {
     const [location, navigate] = useLocation();
@@ -80,9 +80,11 @@ export function AuthLogin() {
                     {t(
                         error === 'rate_limited'
                             ? 'login.error_rate_limited'
-                            : mfaToken
-                              ? 'login.mfa_error'
-                              : 'login.error',
+                            : error === 'failed'
+                              ? 'forgot_password.error'
+                              : mfaToken
+                                ? 'login.mfa_error'
+                                : 'login.error',
                     )}
                 </div>
             )}

@@ -1,5 +1,7 @@
 {
     "app.loading": "Loading…",
+    "app.load_error": "Loading failed. Please try again.",
+    "app.copy_failed": "Copying failed, select the text instead.",
     "page.apps": "Apps",
     "page.login": "Login",
     "page.logout": "Log out",

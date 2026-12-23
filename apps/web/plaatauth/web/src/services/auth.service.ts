@@ -43,10 +43,14 @@ export async function initAuth() {
     if (!loggedIn) $authUser.value = null;
 }
 
-export type LoginResult = { type: 'success' } | { type: 'mfa'; mfaToken: string } | { type: 'error' | 'rate_limited' };
+export type LoginResult =
+    | { type: 'success' }
+    | { type: 'mfa'; mfaToken: string }
+    | { type: 'error' | 'rate_limited' | 'failed' };
 
 async function handleLogin(res: Response): Promise<LoginResult> {
     if (res.status === 429) return { type: 'rate_limited' };
+    if (res.status >= 500) return { type: 'failed' };
     if (!res.ok) return { type: 'error' };
     const { user, mfaToken }: LoginResponse = await res.json();
     if (mfaToken) return { type: 'mfa', mfaToken };
@@ -85,15 +89,17 @@ export async function resetPassword(token: string, password: string): Promise<{ 
     return { ok: true, report: null };
 }
 
-// Logs out, returns where an app asked to continue after the logout
+// Logs out, returns where an app asked to continue after the logout, or null when it failed
 export async function logout(
     params: { clientId?: string; postLogoutRedirectUri?: string; state?: string } = {},
-): Promise<string | undefined> {
+): Promise<LogoutResponse | null> {
     const res = await apiFetch('/api/auth/logout', { method: 'POST', json: params });
-    const { redirectUrl }: LogoutResponse = res.ok ? await res.json() : {};
+    // Without a session there is nothing left to end
+    if (!res.ok && res.status !== 401) return null;
+    const response: LogoutResponse = res.ok ? await res.json() : {};
     $authUser.value = null;
     $currentSessionId.value = null;
-    return redirectUrl;
+    return response;
 }
 
 // Server pages the login can return to, other paths are pages of this app

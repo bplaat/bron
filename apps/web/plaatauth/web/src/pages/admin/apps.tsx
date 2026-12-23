@@ -120,6 +120,7 @@ function CopyField({ id, label, value }: { id: string; label: string; value: str
                     title={t('admin.apps.copy')}
                     onClick={async () => {
                         if (await copyText(value)) showToast(t('admin.apps.copied'));
+                        else showToast(t('app.copy_failed'), { error: true });
                     }}
                 >
                     <ContentCopyIcon class="is-sm" />

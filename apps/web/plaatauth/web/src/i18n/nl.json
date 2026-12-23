@@ -1,5 +1,7 @@
 {
     "app.loading": "Laden…",
+    "app.load_error": "Laden is mislukt. Probeer het opnieuw.",
+    "app.copy_failed": "Kopiëren is mislukt, selecteer de tekst.",
     "page.apps": "Apps",
     "page.login": "Inloggen",
     "page.logout": "Uitloggen",

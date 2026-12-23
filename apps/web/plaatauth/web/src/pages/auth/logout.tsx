@@ -17,6 +17,7 @@ export function AuthLogout() {
     const params = new URLSearchParams(useSearch());
     const [loading, setLoading] = useState(false);
     const [done, setDone] = useState(false);
+    const [failed, setFailed] = useState(false);
 
     useEffect(() => {
         document.title = `PlaatAuth - ${t('page.logout')}`;
@@ -24,16 +25,17 @@ export function AuthLogout() {
 
     async function handleLogout() {
         setLoading(true);
-        const redirectUrl = await logout({
+        const response = await logout({
             clientId: params.get('client_id') ?? undefined,
             postLogoutRedirectUri: params.get('post_logout_redirect_uri') ?? undefined,
             state: params.get('state') ?? undefined,
         });
-        if (redirectUrl) {
-            window.location.assign(redirectUrl);
+        if (response?.redirectUrl) {
+            window.location.assign(response.redirectUrl);
         } else {
             setLoading(false);
-            setDone(true);
+            setDone(response !== null);
+            setFailed(response === null);
         }
     }
 
@@ -50,6 +52,11 @@ export function AuthLogout() {
 
     return (
         <AuthLayout>
+            {failed && (
+                <div class="login-error" role="alert">
+                    {t('forgot_password.error')}
+                </div>
+            )}
             <p class="login-message">{t('logout.confirm', $authUser.value.name)}</p>
             <div class="login-actions">
                 <SecondaryButton onClick={() => navigate('/', { replace: true })}>{t('dialog.cancel')}</SecondaryButton>

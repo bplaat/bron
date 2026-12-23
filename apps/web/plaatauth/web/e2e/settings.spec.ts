@@ -55,6 +55,16 @@ test.describe('Settings', () => {
         await expect(page.getByText('The password is incorrect.')).toBeVisible();
     });
 
+    test('a failed password change is not shown as changed', async ({ page }) => {
+        await page.route('**/api/account/change-password', (route) => route.fulfill({ status: 429 }));
+        await page.goto('/settings/security');
+        await page.getByLabel('Current password').fill('password');
+        await page.getByLabel('New password', { exact: true }).fill('NewP@ssword123');
+        await page.getByLabel('Confirm new password').fill('NewP@ssword123');
+        await page.getByRole('button', { name: 'Change password' }).click();
+        await expect(page.getByText('Something went wrong. Please try again.')).toBeVisible();
+    });
+
     test('lists the current session', async ({ page }) => {
         await page.goto('/settings/sessions');
         await expect(page.getByText('Current')).toBeVisible();

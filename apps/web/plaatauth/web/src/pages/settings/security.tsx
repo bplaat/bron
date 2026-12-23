@@ -107,6 +107,12 @@ function PasswordCard() {
                     'new-password',
                 )}
                 <FormMessage type="success" message={changed && t('settings.password_changed')} />
+                <FormMessage
+                    type="error"
+                    message={
+                        report && t(Object.keys(report).length > 0 ? 'form.errors_occurred' : 'forgot_password.error')
+                    }
+                />
                 <FormActions>
                     <Button type="submit" disabled={loading}>
                         <IconText>
@@ -134,6 +140,7 @@ function RecoveryCodesDialog({ codes, onClose }: { codes: string[]; onClose: () 
                     type="button"
                     onClick={async () => {
                         if (await copyText(codes.join('\n'))) showToast(t('mfa.copied'));
+                        else showToast(t('app.copy_failed'), { error: true });
                     }}
                 >
                     <IconText>
@@ -232,7 +239,7 @@ function MfaCard() {
 
     async function handleDisable(password: string) {
         const { report } = await disableMfa(password);
-        if (report !== null) return report ?? {};
+        if (report !== null) return report;
         $authUser.value = { ...user, mfaEnabled: false };
         setDialog(null);
         return null;
@@ -240,7 +247,7 @@ function MfaCard() {
 
     async function handleRecoveryCodes(password: string) {
         const { data, report } = await newRecoveryCodes(password);
-        if (!data) return report ?? {};
+        if (!data) return report;
         setDialog(null);
         setRecoveryCodes(data.codes);
         return null;
