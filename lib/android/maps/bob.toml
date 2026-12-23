@@ -1,0 +1,10 @@
+[package]
+name = "maps"
+id = "nl.plaatsoft.android.maps"
+version = "0.1.0"
+
+[lib]
+
+[dependencies]
+fetch = { path = "../fetch" }
+jspecify = { maven = "org.jspecify:jspecify:1.0.0" }
