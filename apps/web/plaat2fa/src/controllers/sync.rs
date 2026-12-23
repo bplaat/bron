@@ -30,8 +30,10 @@ pub(crate) fn users_sync(req: &Request, ctx: &Context) -> Result<Response> {
     };
 
     // Merge the changes of the client, groups first because accounts refer to them
-    let synced_at = Timestamp::now();
-    ctx.database.transaction(|db| -> Result<()> {
+    let synced_at = ctx.database.transaction(|db| -> Result<Timestamp> {
+        // Taken inside the transaction, so a sync that waited can't store changes with a time that
+        // other clients already synced
+        let synced_at = Timestamp::now();
         for group in body.groups {
             merge_group(db, user.id, group, synced_at)?;
         }
@@ -41,7 +43,7 @@ pub(crate) fn users_sync(req: &Request, ctx: &Context) -> Result<Response> {
         for deletion in body.deletions {
             merge_deletion(db, user.id, deletion)?;
         }
-        Ok(())
+        Ok(synced_at)
     })?;
 
     // Return everything that changed since the last sync, changes within the same second are
