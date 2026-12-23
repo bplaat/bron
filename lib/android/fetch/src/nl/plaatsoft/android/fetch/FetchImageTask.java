@@ -8,6 +8,9 @@ package nl.plaatsoft.android.fetch;
 
 import java.io.IOException;
 import java.net.URI;
+import java.nio.file.Files;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -68,6 +71,8 @@ public class FetchImageTask {
     private int animationDuration = 200;
     private boolean isLoadedFomCache = true;
     private boolean isSavedToCache = true;
+    private long maxAge = Long.MAX_VALUE;
+    private final Map<String, String> headers = new LinkedHashMap<>();
     private @Nullable OnLoadListener onLoadListener;
     private @Nullable OnErrorListener onErrorListener;
     private @Nullable ImageView imageView;
@@ -89,6 +94,11 @@ public class FetchImageTask {
 
     public FetchImageTask load(String url) {
         this.url = url;
+        return this;
+    }
+
+    public FetchImageTask header(String name, String value) {
+        headers.put(name, value);
         return this;
     }
 
@@ -128,6 +138,12 @@ public class FetchImageTask {
 
     public FetchImageTask saveToCache(boolean isSavedToCache) {
         this.isSavedToCache = isSavedToCache;
+        return this;
+    }
+
+    // Download it again when the cached image is older than this many milliseconds, the old one is used when that fails
+    public FetchImageTask maxAge(long maxAge) {
+        this.maxAge = maxAge;
         return this;
     }
 
@@ -251,13 +267,17 @@ public class FetchImageTask {
             try (var file = appContext.getContentResolver().openFileDescriptor(Uri.parse(uri.toString()), "r")) {
                 image = decodeFile(Objects.requireNonNull(file));
             }
-        } else if (isSavedToCache || (isLoadedFomCache && FetchDataTask.getCacheFile(appContext, uri).exists())) {
-            var cacheFile = FetchDataTask.fetchFile(appContext, uri, isLoadedFomCache);
+        } else if (isSavedToCache
+            || (isLoadedFomCache && FetchCache.getFile(appContext, uri.toString(), headers).exists())) {
+            var cacheFile = FetchDataTask.fetchFile(appContext, uri, headers, isLoadedFomCache, maxAge);
             try (var file = ParcelFileDescriptor.open(cacheFile, ParcelFileDescriptor.MODE_READ_ONLY)) {
                 image = decodeFile(file);
             }
+            // Like the login page of a public network, so download it again the next time
+            if (image == null)
+                Files.deleteIfExists(cacheFile.toPath());
         } else {
-            var data = FetchDataTask.fetchData(appContext, uri, false, false);
+            var data = FetchDataTask.fetchData(appContext, uri, headers, false, false, maxAge);
             image = decode(options -> BitmapFactory.decodeByteArray(data, 0, data.length, options));
         }
         if (image == null)

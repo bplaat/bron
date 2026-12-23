@@ -12,14 +12,10 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
-import java.math.BigInteger;
 import java.net.HttpURLConnection;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
-import java.nio.file.StandardCopyOption;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
@@ -53,6 +49,7 @@ public class FetchDataTask {
     private byte @Nullable[] body;
     private boolean isLoadedFomCache = false;
     private boolean isSavedToCache = false;
+    private long maxAge = Long.MAX_VALUE;
     private @Nullable OnLoadListener onLoadListener;
     private @Nullable OnErrorListener onErrorListener;
     private boolean isPending = false;
@@ -93,7 +90,7 @@ public class FetchDataTask {
         return body(body.getBytes(StandardCharsets.UTF_8));
     }
 
-    // Only GET requests without headers use the cache
+    // Only GET requests without a body use the cache
     public FetchDataTask withCache() {
         isLoadedFomCache = true;
         isSavedToCache = true;
@@ -113,6 +110,12 @@ public class FetchDataTask {
 
     public FetchDataTask saveToCache(boolean isSavedToCache) {
         this.isSavedToCache = isSavedToCache;
+        return this;
+    }
+
+    // Download it again when the cached data is older than this many milliseconds, the old data is used when that fails
+    public FetchDataTask maxAge(long maxAge) {
+        this.maxAge = maxAge;
         return this;
     }
 
@@ -158,8 +161,9 @@ public class FetchDataTask {
                 // The application context, so a running fetch doesn't keep a closed activity alive
                 var uri = new URI(Objects.requireNonNull(url));
                 byte[] data;
-                if (method.equals("GET") && headers.isEmpty() && body == null) {
-                    data = fetchData(context.getApplicationContext(), uri, isLoadedFomCache, isSavedToCache);
+                if (method.equals("GET") && body == null) {
+                    data = fetchData(
+                        context.getApplicationContext(), uri, headers, isLoadedFomCache, isSavedToCache, maxAge);
                 } else {
                     var byteArrayOutputStream = new ByteArrayOutputStream();
                     download(uri, method, headers, body, byteArrayOutputStream);
@@ -190,39 +194,40 @@ public class FetchDataTask {
         return this;
     }
 
-    public static byte[] fetchData(Context context, URI uri, boolean isLoadedFomCache, boolean isSavedToCache)
-        throws Exception {
-        if (isSavedToCache || (isLoadedFomCache && getCacheFile(context, uri).exists()))
-            return Files.readAllBytes(fetchFile(context, uri, isLoadedFomCache).toPath());
+    static byte[] fetchData(Context context, URI uri, Map<String, String> headers, boolean isLoadedFomCache,
+        boolean isSavedToCache, long maxAge) throws Exception {
+        if (isSavedToCache || (isLoadedFomCache && FetchCache.getFile(context, uri.toString(), headers).exists()))
+            return Files.readAllBytes(fetchFile(context, uri, headers, isLoadedFomCache, maxAge).toPath());
 
         var byteArrayOutputStream = new ByteArrayOutputStream();
-        download(uri, "GET", Map.of(), null, byteArrayOutputStream);
+        download(uri, "GET", headers, null, byteArrayOutputStream);
         return byteArrayOutputStream.toByteArray();
     }
 
     // The cached file of the url, which is downloaded first when needed. The data is never completely in memory.
-    static File fetchFile(Context context, URI uri, boolean isLoadedFomCache) throws Exception {
-        var cacheFile = getCacheFile(context, uri);
-        if (isLoadedFomCache && cacheFile.exists())
-            return cacheFile;
+    static File fetchFile(Context context, URI uri, Map<String, String> headers, boolean isLoadedFomCache, long maxAge)
+        throws Exception {
+        var cacheFile = FetchCache.getFile(context, uri.toString(), headers);
+        if (isLoadedFomCache && FetchCache.isFresh(cacheFile, maxAge))
+            return FetchCache.use(cacheFile);
 
         // Download to a temporary file, so other fetches never read a half written file
         var tempFile = File.createTempFile(cacheFile.getName(), null, context.getCacheDir());
         try {
             try (var fileOutputStream = new FileOutputStream(tempFile)) {
-                download(uri, "GET", Map.of(), null, fileOutputStream);
+                download(uri, "GET", headers, null, fileOutputStream);
             }
-            Files.move(tempFile.toPath(), cacheFile.toPath(), StandardCopyOption.REPLACE_EXISTING);
+            FetchCache.put(tempFile, cacheFile);
+        } catch (IOException exception) {
+            // An old file is better than none
+            if (!isLoadedFomCache || !cacheFile.exists())
+                throw exception;
+            Log.w(context.getPackageName(), "Can't refresh " + uri, exception);
+            return FetchCache.use(cacheFile);
         } finally {
             Files.deleteIfExists(tempFile.toPath());
         }
         return cacheFile;
-    }
-
-    // The file is named after the MD5 hash of the url
-    static File getCacheFile(Context context, URI uri) throws NoSuchAlgorithmException {
-        var hash = MessageDigest.getInstance("MD5").digest(uri.toString().getBytes(StandardCharsets.UTF_8));
-        return new File(context.getCacheDir(), String.format("%032x", new BigInteger(1, hash)));
     }
 
     // A response that isn't successful throws a FetchException with its status code and body
@@ -231,33 +236,30 @@ public class FetchDataTask {
         var connection = (HttpURLConnection)uri.toURL().openConnection();
         connection.setConnectTimeout(10_000);
         connection.setReadTimeout(30_000);
-        try {
-            connection.setRequestMethod(method);
-            for (var header : headers.entrySet())
-                connection.setRequestProperty(header.getKey(), header.getValue());
-            if (body != null) {
-                connection.setDoOutput(true);
-                try (var bodyOutputStream = connection.getOutputStream()) {
-                    bodyOutputStream.write(body);
-                }
+        connection.setRequestMethod(method);
+        for (var header : headers.entrySet())
+            connection.setRequestProperty(header.getKey(), header.getValue());
+        if (body != null) {
+            connection.setDoOutput(true);
+            try (var bodyOutputStream = connection.getOutputStream()) {
+                bodyOutputStream.write(body);
             }
+        }
 
-            var status = connection.getResponseCode();
-            if (status < 200 || status >= 300) {
-                var errorOutputStream = new ByteArrayOutputStream();
-                var errorStream = connection.getErrorStream();
-                if (errorStream != null) {
-                    try (errorStream) {
-                        copy(errorStream, errorOutputStream);
-                    }
+        var status = connection.getResponseCode();
+        if (status < 200 || status >= 300) {
+            var errorOutputStream = new ByteArrayOutputStream();
+            var errorStream = connection.getErrorStream();
+            if (errorStream != null) {
+                try (errorStream) {
+                    copy(errorStream, errorOutputStream);
                 }
-                throw new FetchException(status, errorOutputStream.toByteArray());
             }
-            try (var inputStream = connection.getInputStream()) {
-                copy(inputStream, outputStream);
-            }
-        } finally {
-            connection.disconnect();
+            throw new FetchException(status, errorOutputStream.toByteArray());
+        }
+        // Closing the stream keeps the connection open for the next request
+        try (var inputStream = connection.getInputStream()) {
+            copy(inputStream, outputStream);
         }
     }
 
