@@ -63,38 +63,30 @@ fn install_apk(adb: &Path, device: &str, apk: &Path) -> Result<()> {
     run(&mut install())
 }
 
-fn bob_release(bob: &Path, project: &Path, args: &[&str]) -> Result<()> {
+pub(crate) fn bob_release(bob: &Path, project: &Path, args: &[&str]) -> Result<()> {
     run(Command::new(bob)
         .args(["build", "--release", "-C"])
         .arg(project)
         .args(args))
 }
 
-/// The name and version of a bob package
-fn bob_package(app: &Path) -> Result<(String, String)> {
-    let manifest = fs::read_to_string(app.join("bob.toml"))?;
+/// The name and version of the package of a bob.toml or Cargo.toml manifest
+pub(crate) fn manifest_package(path: &Path) -> Result<(String, String)> {
+    let manifest = fs::read_to_string(path)?;
     // The [package] table comes first, so its keys are the first matches
     let key = |key: &str| {
         Regex::new(&format!(r#"(?m)^{key}\s*=\s*"([^"]+)""#))
             .ok()
             .and_then(|regex| regex.captures(&manifest))
             .map(|captures| captures[1].to_owned())
-            .with_context(|| format!("{} has no package {key}", app.display()))
+            .with_context(|| format!("{} has no package {key}", path.display()))
     };
     Ok((key("name")?, key("version")?))
 }
 
-fn bob_release_apk(app: &Path) -> Result<PathBuf> {
-    let (name, version) = bob_package(app)?;
+pub(crate) fn bob_release_apk(app: &Path) -> Result<PathBuf> {
+    let (name, version) = manifest_package(&app.join("bob.toml"))?;
     Ok(app.join(format!("target/release/{name}-{version}.apk")))
-}
-
-/// The `app_name` in the strings of an Android app
-fn app_title(strings: &str) -> Result<String> {
-    Regex::new(r#"<string name="app_name"[^>]*>([^<]+)<"#)?
-        .captures(strings)
-        .map(|captures| captures[1].to_owned())
-        .context("strings.xml has no app_name")
 }
 
 fn page_link(package: &str, title: &str, description: &str) -> String {
@@ -432,45 +424,6 @@ impl Xtask {
         Ok(())
     }
 
-    /// Builds a bob app signed with its own key and publishes it as a GitHub release
-    pub(crate) fn release_android(&self, selected: Option<&str>) -> Result<()> {
-        let selected = selected.context("release-android needs the name of an app")?;
-        let app = self
-            .bob_apps()?
-            .into_iter()
-            .find(|app| app.ends_with(selected))
-            .with_context(|| format!("no Android application: {selected}"))?;
-        // Without it bob signs with the debug key
-        if !app.join("keystore.jks").is_file() {
-            bail!("{selected} has no keystore.jks to sign the release with");
-        }
-        let git = |args: &[&str]| -> Result<String> {
-            let output = capture(Command::new("git").args(args))?;
-            Ok(String::from_utf8_lossy(&output.stdout).trim().to_owned())
-        };
-        // The tag must point to the code that is in the APK
-        if !git(&["status", "--porcelain"])?.is_empty() {
-            bail!("commit all changes before a release");
-        }
-        if git(&["branch", "--remotes", "--contains", "HEAD"])?.is_empty() {
-            bail!("push the current commit before a release");
-        }
-        let commit = git(&["rev-parse", "HEAD"])?;
-        let title = app_title(&fs::read_to_string(app.join("res/values/strings.xml"))?)?;
-        let (name, version) = bob_package(&app)?;
-
-        bob_release(&self.build_bob()?, &app, &[])?;
-        run(Command::new("gh")
-            .args(["release", "create", &format!("{name}/v{version}")])
-            .args(["--target", &commit])
-            .args(["--title", &format!("{title} v{version}")])
-            .args([
-                "--notes",
-                "Download the `.apk` file and open it to install the application",
-            ])
-            .arg(bob_release_apk(&app)?))
-    }
-
     fn bundle_output(
         &self,
         app: &InstallableApp,
@@ -636,15 +589,6 @@ mod tests {
             bob_release_apk(temp.path())?,
             temp.path().join("target/release/example-1.2.0.apk")
         );
-        Ok(())
-    }
-
-    #[test]
-    fn app_title_reads_app_name() -> Result<()> {
-        let strings = r#"<string name="other">Other</string>
-            <string name="app_name" translatable="false">RFID Viewer</string>"#;
-        assert_eq!(app_title(strings)?, "RFID Viewer");
-        assert!(app_title("<resources/>").is_err());
         Ok(())
     }
 

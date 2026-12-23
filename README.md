@@ -348,7 +348,7 @@ Most of these libraries are intended primarily for personal use, but can still b
     cargo run -p bob -- build -C apps/android/bassiemusic
     ```
 
-- To release an Android app on GitHub, signed with the `keystore.jks` in its folder. The `android-release` workflow does the same, except for the Bible app because its assets are not public:
+- To release an Android or Docker web app, raise its version and move the `[Unreleased]` entries of its `CHANGELOG.md` to a section for that version, then start the `android-release` or `web-docker-release` workflow. The release notes are that section of the changelog. The Bible app is released locally instead, signed with the `keystore.jks` in its folder, because its assets are not public:
 
     ```sh
     cargo xtask release-android bible

@@ -33,6 +33,14 @@ jobs:
         run: |
           echo "VERSION=$(sed -n 's/^version = "\(.*\)"/\1/p' "apps/web/$PROJECT/Cargo.toml" | head -n1)" >> "$GITHUB_ENV"
           echo "TITLE=$(sed -n '1s/^# //p' "apps/web/$PROJECT/README.md")" >> "$GITHUB_ENV"
+      # Before the image is pushed, so a version without a changelog section fails early
+      - name: Read release notes
+        run: |
+          {
+            cargo xtask release-notes "apps/web/$PROJECT"
+            echo
+            echo "Pull the \`ghcr.io/bplaat/$PROJECT:$VERSION\` image from the [GitHub Container Registry](https://github.com/bplaat/bron/pkgs/container/$PROJECT) to run the application"
+          } > "$RUNNER_TEMP/notes.md"
       - name: Login to GitHub Container Registry
         uses: docker/login-action@v4.8.0
         with:
@@ -57,4 +65,4 @@ jobs:
           gh release create "$PROJECT/v$VERSION" \
             --target "$GITHUB_SHA" \
             --title "$TITLE v$VERSION" \
-            --notes "Pull the \`ghcr.io/bplaat/$PROJECT:$VERSION\` image from the [GitHub Container Registry](https://github.com/bplaat/bron/pkgs/container/$PROJECT) to run the application"
+            --notes-file "$RUNNER_TEMP/notes.md"

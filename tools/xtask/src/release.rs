@@ -1,0 +1,175 @@
+/*
+ * Copyright (c) 2026 Bastiaan van der Plaat
+ *
+ * SPDX-License-Identifier: MIT
+ */
+
+use std::fs;
+use std::path::Path;
+use std::process::Command;
+
+use anyhow::{Context, Result, bail};
+use regex::Regex;
+
+use crate::Xtask;
+use crate::build::{bob_release, bob_release_apk, manifest_package};
+use crate::process::{capture, run};
+
+impl Xtask {
+    /// Builds a bob app signed with its own key and publishes it as a GitHub release
+    pub(crate) fn release_android(&self, selected: Option<&str>) -> Result<()> {
+        let selected = selected.context("release-android needs the name of an app")?;
+        let app = self.root.join("apps/android").join(selected);
+        let (name, version) = manifest_package(&app.join("bob.toml"))?;
+        // Without it bob signs with the debug key
+        if !app.join("keystore.jks").is_file() {
+            bail!("{selected} has no keystore.jks to sign the release with");
+        }
+        let commit = release_commit()?;
+        let title = app_title(&fs::read_to_string(app.join("res/values/strings.xml"))?)?;
+        let notes = release_notes(&fs::read_to_string(app.join("CHANGELOG.md"))?, &version)?;
+
+        bob_release(&self.build_bob()?, &app, &[])?;
+        run(Command::new("gh")
+            .args(["release", "create", &self.android_tag(&name, &version)])
+            .args(["--target", &commit])
+            .args(["--title", &format!("{title} v{version}")])
+            .args([
+                "--notes",
+                &format!(
+                    "{notes}\n\nDownload the `.apk` file and open it to install the application"
+                ),
+            ])
+            .arg(bob_release_apk(&app)?))
+    }
+
+    // The tags of a web app with a Docker image of the same name already use the name
+    fn android_tag(&self, name: &str, version: &str) -> String {
+        if self
+            .root
+            .join("apps/web")
+            .join(name)
+            .join("Dockerfile")
+            .is_file()
+        {
+            format!("{name}-android/v{version}")
+        } else {
+            format!("{name}/v{version}")
+        }
+    }
+
+    /// Prints the changelog section of the current version of an app, for its release notes
+    pub(crate) fn print_release_notes(&self, app: Option<&str>) -> Result<()> {
+        let app = self
+            .root
+            .join(app.context("release-notes needs the folder of an app")?);
+        println!("{}", app_release_notes(&app)?);
+        Ok(())
+    }
+}
+
+// The tag must point to the code that is released
+fn release_commit() -> Result<String> {
+    let git = |args: &[&str]| -> Result<String> {
+        let output = capture(Command::new("git").args(args))?;
+        Ok(String::from_utf8_lossy(&output.stdout).trim().to_owned())
+    };
+    if !git(&["status", "--porcelain"])?.is_empty() {
+        bail!("commit all changes before a release");
+    }
+    if git(&["branch", "--remotes", "--contains", "HEAD"])?.is_empty() {
+        bail!("push the current commit before a release");
+    }
+    git(&["rev-parse", "HEAD"])
+}
+
+/// The release notes of the current version of an Android or web app
+fn app_release_notes(app: &Path) -> Result<String> {
+    let manifest = ["bob.toml", "Cargo.toml"]
+        .iter()
+        .map(|manifest| app.join(manifest))
+        .find(|manifest| manifest.is_file())
+        .with_context(|| format!("{} has no bob.toml or Cargo.toml", app.display()))?;
+    let (_, version) = manifest_package(&manifest)?;
+    release_notes(&fs::read_to_string(app.join("CHANGELOG.md"))?, &version)
+        .with_context(|| format!("release notes of {}", app.display()))
+}
+
+/// The section of a version in a changelog
+fn release_notes(changelog: &str, version: &str) -> Result<String> {
+    let heading = format!("## [{version}]");
+    let start = changelog
+        .lines()
+        .position(|line| line.starts_with(&heading))
+        .with_context(|| format!("CHANGELOG.md has no {heading} section"))?;
+    let notes = changelog
+        .lines()
+        .skip(start + 1)
+        .take_while(|line| !line.starts_with("## ") && !is_link_reference(line))
+        .collect::<Vec<_>>()
+        .join("\n");
+    let notes = notes.trim();
+    if notes.is_empty() {
+        bail!("the {heading} section of CHANGELOG.md is empty");
+    }
+    Ok(notes.to_owned())
+}
+
+fn is_link_reference(line: &str) -> bool {
+    line.starts_with('[') && line.contains("]: ")
+}
+
+/// The `app_name` in the strings of an Android app
+fn app_title(strings: &str) -> Result<String> {
+    Regex::new(r#"<string name="app_name"[^>]*>([^<]+)<"#)?
+        .captures(strings)
+        .map(|captures| captures[1].to_owned())
+        .context("strings.xml has no app_name")
+}
+
+// MARK: Tests
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const CHANGELOG: &str = "# Changelog\n\n## [Unreleased]\n\n_Placeholder_\n\n\
+        ## [1.1.0] - 2026-12-23\n\n### Added\n\n- Add a thing.\n\n\
+        ## [1.0.0] - 2026-01-01\n\n_Initial release_\n\n\
+        [Unreleased]: https://example.com/unreleased\n[1.1.0]: https://example.com/1.1.0\n";
+
+    #[test]
+    fn release_notes_read_the_section_of_the_version() -> Result<()> {
+        assert_eq!(
+            release_notes(CHANGELOG, "1.1.0")?,
+            "### Added\n\n- Add a thing."
+        );
+        assert_eq!(release_notes(CHANGELOG, "1.0.0")?, "_Initial release_");
+        assert!(release_notes(CHANGELOG, "1.1").is_err());
+        assert!(release_notes(CHANGELOG, "2.0.0").is_err());
+        Ok(())
+    }
+
+    // A version bump without a changelog section would fail its release
+    #[test]
+    fn every_changelog_has_notes_for_the_current_version() -> Result<()> {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        for platform in ["apps/android", "apps/web"] {
+            for entry in fs::read_dir(root.join(platform))? {
+                let app = entry?.path();
+                if app.join("CHANGELOG.md").is_file() {
+                    app_release_notes(&app)?;
+                }
+            }
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn app_title_reads_app_name() -> Result<()> {
+        let strings = r#"<string name="other">Other</string>
+            <string name="app_name" translatable="false">RFID Viewer</string>"#;
+        assert_eq!(app_title(strings)?, "RFID Viewer");
+        assert!(app_title("<resources/>").is_err());
+        Ok(())
+    }
+}
