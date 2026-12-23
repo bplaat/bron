@@ -33,8 +33,7 @@ import { type Group, type GroupBody, type Report, type User } from '../../../src
 import { AdminLayout } from '../../components/admin-layout.tsx';
 import { MemberPicker } from '../../components/member-picker.tsx';
 import { createGroup, deleteGroup, listGroups, listUsers, updateGroup } from '../../services/admin.service.ts';
-import { t } from '../../services/i18n.service.ts';
-import '../../components/toolbar.css';
+import { errorText, t } from '../../services/i18n.service.ts';
 
 export function AdminGroups() {
     const [groups, setGroups] = useState<Group[] | null>(null);
@@ -142,7 +141,7 @@ export function AdminGroups() {
                     onClose={() => setEditing(null)}
                 >
                     <Form onSubmit={handleSubmit}>
-                        <FormField id="name" label={t('admin.groups.name')} error={report?.['name']?.[0]}>
+                        <FormField id="name" label={t('admin.groups.name')} error={errorText(report, 'name')}>
                             <FormInput
                                 id="name"
                                 type="text"
@@ -152,7 +151,7 @@ export function AdminGroups() {
                                 onInput={(e) => setForm({ ...form, name: (e.target as HTMLInputElement).value })}
                             />
                         </FormField>
-                        <FormField id="members" label={t('admin.groups.members')} error={report?.['user_ids']?.[0]}>
+                        <FormField id="members" label={t('admin.groups.members')} error={errorText(report, 'user_ids')}>
                             <MemberPicker
                                 options={users.map((u) => ({ id: u.id, label: `${u.name} (${u.username})` }))}
                                 selected={form.userIds}

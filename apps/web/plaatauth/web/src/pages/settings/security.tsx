@@ -11,6 +11,7 @@ import {
     CardDescription,
     CardTitle,
     ContentCopyIcon,
+    copyText,
     DangerButton,
     Dialog,
     Form,
@@ -33,9 +34,7 @@ import { QrCode } from '../../components/qr-code.tsx';
 import { SettingsLayout } from '../../components/settings-layout.tsx';
 import { changePassword, disableMfa, enableMfa, newRecoveryCodes, setupMfa } from '../../services/account.service.ts';
 import { $authUser } from '../../services/auth.service.ts';
-import { t } from '../../services/i18n.service.ts';
-import { copyText } from '../../utils.ts';
-import '../../components/list.css';
+import { errorText, t } from '../../services/i18n.service.ts';
 
 function PasswordCard() {
     const [currentPassword, setCurrentPassword] = useState('');
@@ -49,7 +48,7 @@ function PasswordCard() {
         e.preventDefault();
         setChanged(false);
         if (newPassword !== confirmPassword) {
-            setReport({ confirm_password: [t('settings.passwords_mismatch')] });
+            setReport({ confirm_password: ['password_mismatch'] });
             return;
         }
         setReport(null);
@@ -67,7 +66,14 @@ function PasswordCard() {
     }
 
     const field = (id: string, label: string, value: string, set: (v: string) => void, autocomplete: string) => (
-        <FormField id={id} label={label} error={report?.[id.replace(/[A-Z]/g, (c) => `_${c.toLowerCase()}`)]?.[0]}>
+        <FormField
+            id={id}
+            label={label}
+            error={errorText(
+                report,
+                id.replace(/[A-Z]/g, (c) => `_${c.toLowerCase()}`),
+            )}
+        >
             <FormInput
                 id={id}
                 type="password"
@@ -167,7 +173,7 @@ function PasswordDialog({
         setLoading(true);
         const report = await onSubmit(password);
         setLoading(false);
-        if (report) setError(report['password']?.[0] ?? t('form.errors_occurred'));
+        if (report) setError(errorText(report, 'password') ?? t('forgot_password.error'));
     }
 
     return (
@@ -220,7 +226,7 @@ function MfaCard() {
             setCodeError(null);
             setRecoveryCodes(data.codes);
         } else {
-            setCodeError(report?.['code']?.[0] ?? t('mfa.invalid_code'));
+            setCodeError(errorText(report, 'code') ?? t('error.code_invalid'));
         }
     }
 

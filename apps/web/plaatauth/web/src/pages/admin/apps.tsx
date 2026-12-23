@@ -11,6 +11,7 @@ import {
     ConfirmDialog,
     ContentCopyIcon,
     ContentSaveIcon,
+    copyText,
     DeleteOutlineIcon,
     Dialog,
     EmptyState,
@@ -31,11 +32,12 @@ import {
     PageTitle,
     PencilIcon,
     PlusIcon,
+    readIconFile,
     RefreshIcon,
     SecondaryButton,
+    showToast,
     SmallIconButton,
     Table,
-    showToast,
 } from 'plaatui';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import {
@@ -61,9 +63,9 @@ import {
     setAppIcon,
     updateApp,
 } from '../../services/admin.service.ts';
-import { t } from '../../services/i18n.service.ts';
-import { copyText, readIconFile } from '../../utils.ts';
-import '../../components/toolbar.css';
+import { errorText, t } from '../../services/i18n.service.ts';
+
+const MAX_ICON_SIZE = 256 * 1024;
 
 const EMPTY_FORM: AppBody = {
     slug: '',
@@ -216,11 +218,11 @@ export function AdminApps() {
         const app = iconApp.current;
         if (!file || !app) return;
         try {
-            const { data } = await setAppIcon(app.id, await readIconFile(file));
+            const { data } = await setAppIcon(app.id, await readIconFile(file, MAX_ICON_SIZE));
             if (!data) throw new Error('Upload failed');
             replaceApp(data);
         } catch {
-            showToast(t('admin.apps.icon_error'), { error: true });
+            showToast(t('error.icon_invalid', '256'), { error: true });
         }
     }
 
@@ -317,7 +319,7 @@ export function AdminApps() {
                 >
                     <Form onSubmit={handleSubmit}>
                         <FormRow>
-                            <FormField id="name" label={t('admin.apps.name')} error={report?.['name']?.[0]}>
+                            <FormField id="name" label={t('admin.apps.name')} error={errorText(report, 'name')}>
                                 <FormInput
                                     id="name"
                                     type="text"
@@ -327,7 +329,7 @@ export function AdminApps() {
                                     onInput={(e) => set({ name: (e.target as HTMLInputElement).value })}
                                 />
                             </FormField>
-                            <FormField id="slug" label={t('admin.apps.slug')} error={report?.['slug']?.[0]}>
+                            <FormField id="slug" label={t('admin.apps.slug')} error={errorText(report, 'slug')}>
                                 <FormInput
                                     id="slug"
                                     type="text"
@@ -351,7 +353,11 @@ export function AdminApps() {
                                     <option value="forward_auth">{t('admin.apps.kind_forward_auth')}</option>
                                 </FormSelect>
                             </FormField>
-                            <FormField id="category" label={t('admin.apps.category')} error={report?.['category']?.[0]}>
+                            <FormField
+                                id="category"
+                                label={t('admin.apps.category')}
+                                error={errorText(report, 'category')}
+                            >
                                 <FormInput
                                     id="category"
                                     type="text"
@@ -364,7 +370,7 @@ export function AdminApps() {
                         <FormField
                             id="launchUrl"
                             label={t('admin.apps.launch_url')}
-                            error={report?.['launch_url']?.[0]}
+                            error={errorText(report, 'launch_url')}
                         >
                             <FormInput
                                 id="launchUrl"
@@ -381,7 +387,7 @@ export function AdminApps() {
                                 <FormField
                                     id="redirectUris"
                                     label={t('admin.apps.redirect_uris')}
-                                    error={report?.['redirect_uris']?.[0]}
+                                    error={errorText(report, 'redirect_uris')}
                                 >
                                     <FormTextarea
                                         id="redirectUris"
@@ -419,7 +425,7 @@ export function AdminApps() {
                                 />
                             </>
                         ) : (
-                            <FormField id="host" label={t('admin.apps.host')} error={report?.['host']?.[0]}>
+                            <FormField id="host" label={t('admin.apps.host')} error={errorText(report, 'host')}>
                                 <FormInput
                                     id="host"
                                     type="text"
@@ -432,7 +438,11 @@ export function AdminApps() {
                             </FormField>
                         )}
 
-                        <FormField id="groups" label={t('admin.apps.access_groups')} error={report?.['group_ids']?.[0]}>
+                        <FormField
+                            id="groups"
+                            label={t('admin.apps.access_groups')}
+                            error={errorText(report, 'group_ids')}
+                        >
                             <MemberPicker
                                 options={groups.map((g) => ({ id: g.id, label: g.name }))}
                                 selected={form.groupIds}
@@ -440,7 +450,11 @@ export function AdminApps() {
                                 onChange={(groupIds) => set({ groupIds })}
                             />
                         </FormField>
-                        <FormField id="users" label={t('admin.apps.access_users')} error={report?.['user_ids']?.[0]}>
+                        <FormField
+                            id="users"
+                            label={t('admin.apps.access_users')}
+                            error={errorText(report, 'user_ids')}
+                        >
                             <MemberPicker
                                 options={users.map((u) => ({ id: u.id, label: `${u.name} (${u.username})` }))}
                                 selected={form.userIds}

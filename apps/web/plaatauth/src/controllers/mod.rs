@@ -6,6 +6,7 @@
 
 use anyhow::Result;
 use bsql::Connection;
+use small_auth::password_reset as reset_links;
 use small_http::{Request, Response, Status};
 use uuid::Uuid;
 
@@ -20,7 +21,7 @@ pub(crate) use crate::controllers::apps::{
     admin_apps_index, admin_apps_secret, admin_apps_update, apps_icon, apps_index,
 };
 pub(crate) use crate::controllers::auth::{
-    auth_login, auth_login_mfa, auth_logout, auth_session, auth_verify_email,
+    auth_config, auth_login, auth_login_mfa, auth_logout, auth_session, auth_verify_email,
 };
 pub(crate) use crate::controllers::events::admin_events_index;
 pub(crate) use crate::controllers::forward_auth::{forward_auth_start, forward_auth_traefik};
@@ -31,6 +32,7 @@ pub(crate) use crate::controllers::oidc::{
     oidc_authorize, oidc_discovery, oidc_end_session, oidc_jwks, oidc_revoke, oidc_token,
     oidc_userinfo,
 };
+pub(crate) use crate::controllers::password_reset::{auth_forgot_password, auth_reset_password};
 pub(crate) use crate::controllers::users::{
     admin_users_create, admin_users_delete, admin_users_index, admin_users_mfa_delete,
     admin_users_update,
@@ -43,6 +45,7 @@ mod events;
 mod forward_auth;
 mod groups;
 mod oidc;
+mod password_reset;
 mod users;
 
 // MARK: Handlers
@@ -65,7 +68,7 @@ pub(crate) fn client_ip(req: &Request, ctx: &Context) -> String {
         .to_string()
 }
 
-/// End all sessions and revoke all tokens of a user, except the given session
+/// End all sessions, except the given one, and revoke all tokens and mailed links of a user
 pub(crate) fn revoke_user_access(
     db: &Connection,
     user_id: Uuid,
@@ -75,6 +78,7 @@ pub(crate) fn revoke_user_access(
         "DELETE FROM sessions WHERE user_id = ? AND id != ?",
         (user_id, keep_session.unwrap_or_else(Uuid::nil)),
     )?;
+    reset_links::revoke(db, user_id)?;
     db.execute("DELETE FROM tokens WHERE user_id = ?", user_id)?;
     db.execute("DELETE FROM auth_codes WHERE user_id = ?", user_id)?;
     Ok(())
@@ -102,9 +106,9 @@ pub(crate) fn bad_request(report: validate::Report) -> Response {
 }
 
 /// A validation report with one error
-pub(crate) fn field_error(field: &str, message: &str) -> Response {
+pub(crate) fn field_error(field: &str, code: &str) -> Response {
     let mut report = validate::Report::new();
-    report.insert_error(field, message);
+    report.insert_error(field, code);
     bad_request(report)
 }
 

@@ -27,18 +27,16 @@ mime_guess = { version = "2.0", default-features = false }
 otp = { path = "../../../lib/crypto/otp" }
 pbkdf2 = { path = "../../../lib/crypto/pbkdf2" }
 rust-embed = { version = "8.14", features = ["interpolate-folder-path"] }
-rustls = { version = "0.23.49", default-features = false, features = ["std", "tls12"] }
-rustls-graviola = "0.4"
-rustls-platform-verifier = "0.7.1"
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
 serde_urlencoded = "0.7.1"
 sha2 = "0.11.3"
 simple-useragent = { version = "0.1.4", features = ["serde"] }
 simple_logger = "5.2"
+small-auth = { path = "../../../lib/net/small-auth", default-features = false }
 small-http = { version = "0.2.1", features = ["json", "form", "log", "tls"] }
+small-mailer = { path = "../../../lib/net/small-mailer" }
 small-router = { version = "0.2.1", features = ["log"] }
-subtle = "2.6"
 url = "2.5"
 uuid = { version = "1.29", features = ["v7", "serde"] }
 validate = { path = "../../../lib/data/validate", features = ["email", "url"] }

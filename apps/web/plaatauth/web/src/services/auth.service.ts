@@ -5,13 +5,21 @@
  */
 
 import { signal } from '@preact/signals';
-import { type LoginResponse, type LogoutResponse, type SessionResponse, type User } from '../../src-gen/api.ts';
+import {
+    type AuthConfigResponse,
+    type LoginResponse,
+    type LogoutResponse,
+    type Report,
+    type SessionResponse,
+    type User,
+} from '../../src-gen/api.ts';
 import { apiFetch } from './api.ts';
 
 // undefined = loading, null = not authenticated, User = authenticated
 export const $authUser = signal<User | null | undefined>(undefined);
 export const $currentSessionId = signal<string | null>(null);
 export const $mailEnabled = signal(false);
+export const $passwordResetEnabled = signal(false);
 
 async function loadSession(): Promise<boolean> {
     const res = await apiFetch('/api/auth/session');
@@ -23,8 +31,16 @@ async function loadSession(): Promise<boolean> {
     return true;
 }
 
+async function loadAuthConfig() {
+    const res = await apiFetch('/api/auth/config');
+    if (!res.ok) return;
+    const { passwordResetEnabled }: AuthConfigResponse = await res.json();
+    $passwordResetEnabled.value = passwordResetEnabled;
+}
+
 export async function initAuth() {
-    if (!(await loadSession())) $authUser.value = null;
+    const [loggedIn] = await Promise.all([loadSession(), loadAuthConfig()]);
+    if (!loggedIn) $authUser.value = null;
 }
 
 export type LoginResult = { type: 'success' } | { type: 'mfa'; mfaToken: string } | { type: 'error' | 'rate_limited' };
@@ -50,6 +66,23 @@ export async function verifyEmail(token: string): Promise<boolean> {
     const res = await apiFetch('/api/auth/verify-email', { method: 'POST', json: { token } });
     if (res.ok && $authUser.value) await loadSession();
     return res.ok;
+}
+
+export type ForgotPasswordResult = 'success' | 'error' | 'rate_limited';
+
+export async function forgotPassword(login: string): Promise<ForgotPasswordResult> {
+    const res = await apiFetch('/api/auth/forgot-password', { method: 'POST', json: { login } });
+    if (res.status === 429) return 'rate_limited';
+    return res.ok ? 'success' : 'error';
+}
+
+export async function resetPassword(token: string, password: string): Promise<{ ok: boolean; report: Report | null }> {
+    const res = await apiFetch('/api/auth/reset-password', { method: 'POST', json: { token, password } });
+    if (!res.ok) return { ok: false, report: await res.json().catch(() => ({})) };
+    // The reset ended all sessions
+    $authUser.value = null;
+    $currentSessionId.value = null;
+    return { ok: true, report: null };
 }
 
 // Logs out, returns where an app asked to continue after the logout

@@ -21,7 +21,6 @@ import { SettingsLayout } from '../../components/settings-layout.tsx';
 import { listSessions, revokeSession } from '../../services/account.service.ts';
 import { $currentSessionId } from '../../services/auth.service.ts';
 import { formatDate, t } from '../../services/i18n.service.ts';
-import '../../components/list.css';
 import '../../components/item-card.css';
 
 function clientLabel({ clientName, clientVersion, clientOs }: Session): string {

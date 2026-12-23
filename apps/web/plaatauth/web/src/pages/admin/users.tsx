@@ -37,9 +37,8 @@ import { type Report, type User, type UserBody, type UserRole } from '../../../s
 import { AdminLayout } from '../../components/admin-layout.tsx';
 import { createUser, deleteUser, listUsers, resetUserMfa, updateUser } from '../../services/admin.service.ts';
 import { $authUser } from '../../services/auth.service.ts';
-import { formatDate, t } from '../../services/i18n.service.ts';
+import { errorText, formatDate, t } from '../../services/i18n.service.ts';
 import { initials } from '../../utils.ts';
-import '../../components/toolbar.css';
 
 const EMPTY_FORM: UserBody = {
     username: '',
@@ -94,6 +93,7 @@ export function AdminUsers() {
             setReport(report ?? {});
             return;
         }
+        if (data.id === $authUser.value!.id) $authUser.value = data;
         setUsers((us) => (editing === 'new' ? [...(us ?? []), data] : us!.map((u) => (u.id === data.id ? data : u))));
         setEditing(null);
     }
@@ -212,7 +212,7 @@ export function AdminUsers() {
                             <FormField
                                 id="username"
                                 label={t('admin.users.username')}
-                                error={report?.['username']?.[0]}
+                                error={errorText(report, 'username')}
                             >
                                 <FormInput
                                     id="username"
@@ -223,7 +223,7 @@ export function AdminUsers() {
                                     onInput={(e) => set({ username: (e.target as HTMLInputElement).value })}
                                 />
                             </FormField>
-                            <FormField id="name" label={t('admin.users.name')} error={report?.['name']?.[0]}>
+                            <FormField id="name" label={t('admin.users.name')} error={errorText(report, 'name')}>
                                 <FormInput
                                     id="name"
                                     type="text"
@@ -234,7 +234,7 @@ export function AdminUsers() {
                                 />
                             </FormField>
                         </FormRow>
-                        <FormField id="email" label={t('admin.users.email')} error={report?.['email']?.[0]}>
+                        <FormField id="email" label={t('admin.users.email')} error={errorText(report, 'email')}>
                             <FormInput
                                 id="email"
                                 type="email"
@@ -254,7 +254,11 @@ export function AdminUsers() {
                             checked={form.emailVerified}
                             onChange={(e) => set({ emailVerified: (e.target as HTMLInputElement).checked })}
                         />
-                        <FormField id="password" label={t('admin.users.password')} error={report?.['password']?.[0]}>
+                        <FormField
+                            id="password"
+                            label={t('admin.users.password')}
+                            error={errorText(report, 'password')}
+                        >
                             <FormInput
                                 id="password"
                                 type="password"
@@ -269,7 +273,7 @@ export function AdminUsers() {
                                 onInput={(e) => set({ password: (e.target as HTMLInputElement).value })}
                             />
                         </FormField>
-                        <FormField id="role" label={t('admin.users.role')} error={report?.['role']?.[0]}>
+                        <FormField id="role" label={t('admin.users.role')} error={errorText(report, 'role')}>
                             <FormSelect
                                 id="role"
                                 disabled={isSelf}

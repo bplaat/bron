@@ -4,9 +4,6 @@
  * SPDX-License-Identifier: MIT
  */
 
-// Length of random tokens (sessions, codes, access and refresh tokens) in bytes (256 bits)
-pub(crate) const TOKEN_LENGTH: usize = 32;
-
 // Browser session expiry in seconds (30 days), after that the user signs in again
 pub(crate) const SESSION_EXPIRY_SECONDS: u64 = 30 * 24 * 60 * 60;
 
@@ -18,12 +15,6 @@ pub(crate) const PBKDF2_ITERATIONS: u32 = cfg_select! {
 
 // Stored password hash of users without a password, never matches a password
 pub(crate) const UNUSABLE_PASSWORD_HASH: &str = "!";
-
-// Login rate limiting: max attempts per IP address or account per window
-pub(crate) const LOGIN_RATE_LIMIT_MAX_ATTEMPTS: u32 = 10;
-
-// Login rate limiting: window duration in seconds (15 minutes)
-pub(crate) const LOGIN_RATE_LIMIT_WINDOW_SECONDS: u64 = 15 * 60;
 
 // Seconds a password login waits for its second factor (5 minutes)
 pub(crate) const MFA_LOGIN_EXPIRY_SECONDS: u64 = 5 * 60;

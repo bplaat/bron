@@ -27,6 +27,7 @@ pub(crate) fn cleanup(db: &Connection) -> Result<()> {
     db.execute("DELETE FROM proxy_sessions WHERE expires_at < ?", now)?;
     db.execute("DELETE FROM tokens WHERE expires_at < ?", now)?;
     db.execute("DELETE FROM email_verifications WHERE expires_at < ?", now)?;
+    db.execute("DELETE FROM password_resets WHERE expires_at < ?", now)?;
     db.execute(
         "DELETE FROM auth_codes WHERE expires_at < ?",
         now - Duration::from_secs(USED_CODE_RETENTION_SECONDS),

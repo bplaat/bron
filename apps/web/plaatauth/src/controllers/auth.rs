@@ -11,6 +11,7 @@ use anyhow::Result;
 use from_derive::FromStruct;
 use jiff::Timestamp;
 use simple_useragent::UserAgentParser;
+use small_auth::password_reset;
 use small_http::{Request, Response, Status};
 use uuid::Uuid;
 use validate::Validate;
@@ -32,6 +33,13 @@ use crate::rate_limit::{ip_key, mfa_key};
 static USER_AGENT_PARSER: LazyLock<UserAgentParser> = LazyLock::new(UserAgentParser::new);
 static DUMMY_PASSWORD_HASH: LazyLock<String> =
     LazyLock::new(|| password_hash("invalid account password"));
+
+// MARK: Config
+pub(crate) fn auth_config(_: &Request, ctx: &Context) -> Result<Response> {
+    Ok(Response::with_json(api::AuthConfigResponse {
+        password_reset_enabled: ctx.mailer.is_enabled(),
+    }))
+}
 
 // MARK: Login
 #[derive(Validate, FromStruct)]
@@ -273,7 +281,7 @@ pub(crate) fn auth_verify_email(req: &Request, ctx: &Context) -> Result<Response
         .next()
         .transpose()?
     else {
-        return Ok(field_error("token", "Invalid or expired link"));
+        return Ok(field_error("token", "link_invalid"));
     };
     ctx.database
         .execute("DELETE FROM email_verifications WHERE user_id = ?", user_id)?;
@@ -284,13 +292,15 @@ pub(crate) fn auth_verify_email(req: &Request, ctx: &Context) -> Result<Response
         (user_id, email.clone()),
     )?;
     if taken {
-        return Ok(field_error("token", "This email address is already taken"));
+        return Ok(field_error("token", "taken"));
     }
     let now = Timestamp::now();
     ctx.database.execute(
         "UPDATE users SET email = ?, email_verified_at = ?, updated_at = ? WHERE id = ?",
         (email.clone(), now, now, user_id),
     )?;
+    // Links mailed to the old address must stop working
+    password_reset::revoke(&ctx.database, user_id)?;
     log_event(
         &ctx.database,
         EventKind::EmailVerified,
@@ -435,7 +445,7 @@ mod test {
         let ctx = Context::with_test_database().unwrap();
         let router = router(ctx.clone());
         insert_test_user(&ctx, "carol");
-        for _ in 0..crate::consts::LOGIN_RATE_LIMIT_MAX_ATTEMPTS {
+        for _ in 0..small_auth::RateLimiter::MAX_ATTEMPTS {
             assert_eq!(
                 login(&router, "carol", "wrong-password").status,
                 Status::Unauthorized

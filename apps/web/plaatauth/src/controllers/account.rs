@@ -9,7 +9,9 @@ use std::time::Duration;
 use anyhow::Result;
 use from_derive::FromStruct;
 use jiff::Timestamp;
+use small_auth::resolve_language;
 use small_http::{Request, Response, Status};
+use small_mailer::Mail;
 use uuid::Uuid;
 use validate::Validate;
 use zeroize::Zeroizing;
@@ -22,7 +24,6 @@ use crate::controllers::{
     revoke_user_access,
 };
 use crate::crypto::{hash_token, password_hash, password_verify, random_token};
-use crate::mail::Mail;
 use crate::mfa::{new_totp_secret, replace_recovery_codes, totp_uri, verify_totp};
 use crate::models::event::log_event;
 use crate::models::user::validators;
@@ -36,7 +37,7 @@ use crate::rate_limit::password_key;
 struct AccountUpdateBody {
     #[validate(length(min = 1, max = 128))]
     name: String,
-    #[validate(email, length(max = 255), custom(validators::is_unique_email))]
+    #[validate(email, length(max = 255), custom(validators::is_unique))]
     email: String,
     theme: api::UserTheme,
     #[validate(custom(validators::is_language))]
@@ -59,13 +60,10 @@ pub(crate) fn account_update(req: &Request, ctx: &Context) -> Result<Response> {
     let email_changed = !body.email.eq_ignore_ascii_case(&user.email);
     if email_changed {
         if !ctx.mailer.is_enabled() {
-            return Ok(field_error("email", "Ask an admin to change your email"));
+            return Ok(field_error("email", "email_admin_only"));
         }
         if verification_sent_recently(ctx, user.id)? {
-            return Ok(field_error(
-                "email",
-                "A link was just sent, try again in a minute",
-            ));
+            return Ok(field_error("email", "email_rate_limited"));
         }
     }
 
@@ -87,7 +85,7 @@ pub(crate) fn account_update(req: &Request, ctx: &Context) -> Result<Response> {
         ),
     )?;
     if email_changed {
-        send_verification_mail(ctx, &updated, &body.email)?;
+        send_verification_mail(req, ctx, &updated, &body.email)?;
     }
     Ok(Response::with_json(api::User::from(updated)))
 }
@@ -95,9 +93,9 @@ pub(crate) fn account_update(req: &Request, ctx: &Context) -> Result<Response> {
 // MARK: Email verification
 /// Drop the open verification links of a user and, when the address isn't verified, mail a new
 /// one when mail is set up
-pub(crate) fn restart_email_verification(ctx: &Context, user: &User) -> Result<()> {
+pub(crate) fn restart_email_verification(req: &Request, ctx: &Context, user: &User) -> Result<()> {
     if user.email_verified_at.is_none() && ctx.mailer.is_enabled() {
-        send_verification_mail(ctx, user, &user.email)
+        send_verification_mail(req, ctx, user, &user.email)
     } else {
         ctx.database
             .execute("DELETE FROM email_verifications WHERE user_id = ?", user.id)?;
@@ -121,7 +119,7 @@ fn verification_sent_recently(ctx: &Context, user_id: Uuid) -> Result<bool> {
 
 /// Mail a link that verifies an address for the user, replacing earlier links. Opening it
 /// verifies the current address or changes to the new one
-fn send_verification_mail(ctx: &Context, user: &User, email: &str) -> Result<()> {
+fn send_verification_mail(req: &Request, ctx: &Context, user: &User, email: &str) -> Result<()> {
     ctx.database
         .execute("DELETE FROM email_verifications WHERE user_id = ?", user.id)?;
     let token = random_token();
@@ -139,7 +137,9 @@ fn send_verification_mail(ctx: &Context, user: &User, email: &str) -> Result<()>
     )?;
     // The token is in the fragment, so it never reaches server logs or other sites
     let link = format!("{}/verify-email#{token}", ctx.server_origin);
-    let (subject, body) = if user.language == "nl" {
+    let (subject, body) = if resolve_language(&user.language, req.headers.get("Accept-Language"))
+        == "nl"
+    {
         (
             "Bevestig je e-mailadres",
             format!(
@@ -163,7 +163,7 @@ fn send_verification_mail(ctx: &Context, user: &User, email: &str) -> Result<()>
     })
 }
 
-pub(crate) fn account_verify_email(_: &Request, ctx: &Context) -> Result<Response> {
+pub(crate) fn account_verify_email(req: &Request, ctx: &Context) -> Result<Response> {
     let (user, _) = require_auth!(ctx);
     if user.email_verified_at.is_some() {
         return Ok(Response::with_status(Status::Conflict));
@@ -174,7 +174,7 @@ pub(crate) fn account_verify_email(_: &Request, ctx: &Context) -> Result<Respons
     if verification_sent_recently(ctx, user.id)? {
         return Ok(Response::with_status(Status::TooManyRequests));
     }
-    send_verification_mail(ctx, user, &user.email)?;
+    send_verification_mail(req, ctx, user, &user.email)?;
     Ok(Response::with_status(Status::NoContent))
 }
 
@@ -187,7 +187,7 @@ fn check_password(ctx: &Context, user: &User, password: &str, field: &str) -> Op
         return Some(Response::with_status(Status::TooManyRequests));
     }
     if !password_verify(password, &user.password) {
-        return Some(field_error(field, "Password is incorrect"));
+        return Some(field_error(field, "password_incorrect"));
     }
     ctx.rate_limiter.clear(&key);
     None
@@ -257,11 +257,11 @@ pub(crate) fn account_mfa_enable(req: &Request, ctx: &Context) -> Result<Respons
         return Ok(Response::with_status(Status::Conflict));
     }
     let Some(secret) = ctx.totp_setups.get(user.id) else {
-        return Ok(field_error("code", "Start the setup again"));
+        return Ok(field_error("code", "mfa_setup_expired"));
     };
     let now = Timestamp::now().as_second() as u64;
     let Some(step) = verify_totp(&secret, &body.code, None, now) else {
-        return Ok(field_error("code", "Invalid code"));
+        return Ok(field_error("code", "code_invalid"));
     };
 
     ctx.database.execute(

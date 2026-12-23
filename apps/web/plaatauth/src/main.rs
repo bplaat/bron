@@ -30,7 +30,6 @@ mod crypto;
 mod import;
 mod keys;
 mod layers;
-mod mail;
 mod mfa;
 mod models;
 mod rate_limit;
@@ -63,9 +62,12 @@ pub(crate) fn router(ctx: Context) -> Router<Context> {
         .pre_layer(layers::csrf_pre_layer)
         .pre_layer(layers::auth_optional_pre_layer)
         .get("/api", home)
+        .get("/api/auth/config", auth_config)
         .post("/api/auth/login", auth_login)
         .post("/api/auth/login/mfa", auth_login_mfa)
         .post("/api/auth/verify-email", auth_verify_email)
+        .post("/api/auth/forgot-password", auth_forgot_password)
+        .post("/api/auth/reset-password", auth_reset_password)
         .pre_layer(layers::spa_file_server_pre_layer);
 
     // Authed routes

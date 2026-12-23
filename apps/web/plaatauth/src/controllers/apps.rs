@@ -205,7 +205,7 @@ mod validators {
             )
             .expect("Database error");
         if count != 0 {
-            return Err(validate::Error::new(format!("{column} is already taken")));
+            return Err(validate::Error::new("taken"));
         }
         Ok(())
     }
@@ -225,9 +225,7 @@ mod validators {
         {
             Ok(())
         } else {
-            Err(validate::Error::new(
-                "Can only contain lowercase letters, digits and -",
-            ))
+            Err(validate::Error::new("slug_invalid"))
         }
     }
 
@@ -242,21 +240,19 @@ mod validators {
         if valid {
             Ok(())
         } else {
-            Err(validate::Error::new(
-                "Must be a lowercase host name like app.example.com",
-            ))
+            Err(validate::Error::new("host_invalid"))
         }
     }
 
     /// Absolute redirect URIs without fragment, custom schemes are allowed for native apps
     pub(super) fn are_redirect_uris(value: &[String], _: &Context) -> validate::Result {
         if value.len() > 16 {
-            return Err(validate::Error::new("At most 16 redirect URIs"));
+            return Err(validate::Error::new("redirect_uris_max:16"));
         }
         for uri in value {
             let valid = uri.len() <= 2048 && !uri.contains('#') && is_redirect_uri(uri);
             if !valid {
-                return Err(validate::Error::new(format!("Invalid redirect URI: {uri}")));
+                return Err(validate::Error::new(format!("redirect_uri_invalid:{uri}")));
             }
         }
         Ok(())
@@ -301,18 +297,13 @@ pub(crate) fn admin_apps_index(_: &Request, ctx: &Context) -> Result<Response> {
 /// Check the kind specific fields, returns an error response when they don't fit the kind
 fn check_kind_fields(body: &AppBody) -> Option<Response> {
     match AppKind::from(body.kind) {
-        AppKind::Oidc if body.redirect_uris.is_empty() => Some(field_error(
-            "redirect_uris",
-            "An OIDC app needs a redirect URI",
-        )),
-        AppKind::Oidc if body.host.is_some() => {
-            Some(field_error("host", "Only for forward auth apps"))
+        AppKind::Oidc if body.redirect_uris.is_empty() => {
+            Some(field_error("redirect_uris", "required"))
         }
-        AppKind::ForwardAuth if body.host.is_none() => {
-            Some(field_error("host", "A forward auth app needs a host"))
-        }
+        AppKind::Oidc if body.host.is_some() => Some(field_error("host", "kind_mismatch")),
+        AppKind::ForwardAuth if body.host.is_none() => Some(field_error("host", "required")),
         AppKind::ForwardAuth if !body.redirect_uris.is_empty() => {
-            Some(field_error("redirect_uris", "Only for OIDC apps"))
+            Some(field_error("redirect_uris", "kind_mismatch"))
         }
         _ => None,
     }
@@ -496,10 +487,7 @@ pub(crate) fn admin_apps_icon(req: &Request, ctx: &Context) -> Result<Response> 
         None => None,
         Some(Some(icon)) => Some(icon),
         Some(None) => {
-            return Ok(field_error(
-                "icon",
-                "Must be a PNG or JPEG data URL of at most 256 KiB",
-            ));
+            return Ok(field_error("icon", "icon_invalid:256"));
         }
     };
     ctx.database.execute(

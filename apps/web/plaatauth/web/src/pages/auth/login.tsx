@@ -4,11 +4,19 @@
  * SPDX-License-Identifier: MIT
  */
 
-import { Button, Form, FormActions, FormField, FormInput, IconText, LoginIcon, SecondaryButton } from 'plaatui';
+import { Button, Form, FormActions, FormField, FormInput, IconText, LoginIcon } from 'plaatui';
 import { useEffect, useState } from 'preact/hooks';
-import { useLocation, useSearch } from 'wouter-preact';
+import { Link, useLocation, useSearch } from 'wouter-preact';
 import { AuthLayout } from '../../components/auth-layout.tsx';
-import { $authUser, continueTo, login, loginMfa, type LoginResult, safeNext } from '../../services/auth.service.ts';
+import {
+    $authUser,
+    $passwordResetEnabled,
+    continueTo,
+    login,
+    loginMfa,
+    type LoginResult,
+    safeNext,
+} from '../../services/auth.service.ts';
 import { t } from '../../services/i18n.service.ts';
 
 type LoginError = 'error' | 'rate_limited';
@@ -68,7 +76,7 @@ export function AuthLogin() {
     return (
         <AuthLayout>
             {error && (
-                <div class="login-error">
+                <div class="login-error" role="alert">
                     {t(
                         error === 'rate_limited'
                             ? 'login.error_rate_limited'
@@ -125,10 +133,16 @@ export function AuthLogin() {
                 )}
 
                 <FormActions>
-                    {mfaToken && (
-                        <SecondaryButton type="button" onClick={restart}>
+                    {mfaToken ? (
+                        <button type="button" class="form-link" onClick={restart}>
                             {t('login.back')}
-                        </SecondaryButton>
+                        </button>
+                    ) : (
+                        $passwordResetEnabled.value && (
+                            <Link class="form-link" href="/forgot-password">
+                                {t('login.forgot_password')}
+                            </Link>
+                        )
                     )}
                     <Button type="submit" disabled={loading}>
                         <IconText>

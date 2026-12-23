@@ -49,7 +49,7 @@ impl Default for User {
             role: UserRole::Normal,
             active: true,
             theme: UserTheme::System,
-            language: "en".to_string(),
+            language: small_auth::SYSTEM_LANGUAGE.to_string(),
             totp_secret: None,
             totp_last_step: None,
             created_at: now,
@@ -100,7 +100,7 @@ pub(crate) enum UserRole {
 pub(crate) mod validators {
     use super::*;
 
-    fn is_unique(column: &str, value: &str, context: &Context) -> validate::Result {
+    pub(crate) fn is_unique(value: &str, context: &Context) -> validate::Result {
         // Allow keeping the value of the user being updated
         let count = context
             .database
@@ -114,17 +114,9 @@ pub(crate) mod validators {
             )
             .expect("Database error");
         if count != 0 {
-            return Err(validate::Error::new(format!("{column} is already taken")));
+            return Err(validate::Error::new("taken"));
         }
         Ok(())
-    }
-
-    pub(crate) fn is_unique_email(value: &str, context: &Context) -> validate::Result {
-        is_unique("email", value, context)
-    }
-
-    pub(crate) fn is_unique_username(value: &str, context: &Context) -> validate::Result {
-        is_unique("username", value, context)
     }
 
     pub(crate) fn is_username(value: &str, _: &Context) -> validate::Result {
@@ -134,17 +126,15 @@ pub(crate) mod validators {
         {
             Ok(())
         } else {
-            Err(validate::Error::new(
-                "Can only contain letters, digits and . _ @ -",
-            ))
+            Err(validate::Error::new("username_invalid"))
         }
     }
 
     pub(crate) fn is_language(value: &str, _: &Context) -> validate::Result {
-        if ["en", "nl"].contains(&value) {
+        if [small_auth::SYSTEM_LANGUAGE, "en", "nl"].contains(&value) {
             Ok(())
         } else {
-            Err(validate::Error::new("Unsupported language"))
+            Err(validate::Error::new("language_invalid"))
         }
     }
 
@@ -157,9 +147,7 @@ pub(crate) mod validators {
         if has_upper && has_lower && has_digit && has_special {
             Ok(())
         } else {
-            Err(validate::Error::new(
-                "Must contain at least one uppercase letter, one lowercase letter, one digit, and one special character",
-            ))
+            Err(validate::Error::new("password_weak"))
         }
     }
 

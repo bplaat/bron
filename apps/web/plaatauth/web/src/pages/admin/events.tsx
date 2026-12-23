@@ -4,11 +4,10 @@
  * SPDX-License-Identifier: MIT
  */
 
-import { Badge, Card, LoadingText, Page, PageTitle, Table } from 'plaatui';
+import { Badge, Card, LoadingText, Page, PageTitle, Table, useInfiniteScroll } from 'plaatui';
 import { useEffect } from 'preact/hooks';
 import { type EventKind } from '../../../src-gen/api.ts';
 import { AdminLayout } from '../../components/admin-layout.tsx';
-import { useInfiniteScroll } from '../../hooks/use-infinite-scroll.ts';
 import { listEvents } from '../../services/admin.service.ts';
 import { formatDate, t } from '../../services/i18n.service.ts';
 

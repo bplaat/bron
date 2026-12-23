@@ -253,6 +253,18 @@ paths:
           description: Redirect to the login page, the denied page or back to the protected host
 
   # MARK: Auth
+  /api/auth/config:
+    get:
+      tags: [Auth]
+      summary: What the login page offers
+      responses:
+        '200':
+          description: Login settings
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthConfigResponse'
+
   /api/auth/login:
     post:
       tags: [Auth]
@@ -315,6 +327,46 @@ paths:
       responses:
         '204':
           description: Email verified
+        '400':
+          $ref: '#/components/responses/BadRequest'
+
+  /api/auth/forgot-password:
+    post:
+      tags: [Auth]
+      summary: Mail a link that sets a new password
+      description: |
+        Only users with a verified email get a link, it works once and is valid for 1 hour. The
+        response is the same when no link is sent, so it never tells whether an account exists.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ForgotPasswordBody'
+      responses:
+        '204':
+          description: Link sent when the account exists
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '429':
+          description: Too many requests
+        '503':
+          description: Mail is not set up
+
+  /api/auth/reset-password:
+    post:
+      tags: [Auth]
+      summary: Set a new password with the token of a reset link
+      description: Ends all sessions and revokes all tokens of the user
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ResetPasswordBody'
+      responses:
+        '204':
+          description: Password changed
         '400':
           $ref: '#/components/responses/BadRequest'
 
@@ -963,7 +1015,30 @@ components:
   schemas:
     Report:
       type: object
-      description: Validation errors per field
+      description: |
+        Error codes by field, a code can have a value after the first colon like `length_max:128`. The codes are:
+
+        - `required`
+        - `email`
+        - `length_min:{min}`
+        - `length_max:{max}`
+        - `taken`
+        - `password_weak`
+        - `password_incorrect`
+        - `email_admin_only`
+        - `link_invalid`
+        - `url`
+        - `username_invalid`
+        - `language_invalid`
+        - `email_rate_limited`
+        - `code_invalid`
+        - `mfa_setup_expired`
+        - `slug_invalid`
+        - `host_invalid`
+        - `redirect_uris_max:{max}`
+        - `redirect_uri_invalid:{uri}`
+        - `kind_mismatch`
+        - `icon_invalid:{maxKiB}`
       additionalProperties:
         type: array
         items:
@@ -1298,8 +1373,8 @@ components:
           $ref: '#/components/schemas/UserTheme'
         language:
           type: string
-          description: Language code, en or nl
-          maxLength: 2
+          description: en, nl or system for the language of the browser
+          maxLength: 6
       required: [name, email, theme, language]
 
     ChangePasswordBody:
@@ -1343,6 +1418,37 @@ components:
           minLength: 1
           maxLength: 128
       required: [token]
+
+    AuthConfigResponse:
+      type: object
+      properties:
+        passwordResetEnabled:
+          type: boolean
+          description: Whether users can reset their password by mail
+      required: [passwordResetEnabled]
+
+    ForgotPasswordBody:
+      type: object
+      properties:
+        login:
+          type: string
+          description: Username or email
+          minLength: 1
+          maxLength: 255
+      required: [login]
+
+    ResetPasswordBody:
+      type: object
+      properties:
+        token:
+          type: string
+          minLength: 1
+          maxLength: 128
+        password:
+          type: string
+          minLength: 8
+          maxLength: 128
+      required: [token, password]
 
     ConnectedApp:
       type: object

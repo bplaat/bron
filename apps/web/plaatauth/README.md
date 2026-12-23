@@ -11,6 +11,7 @@ on your home server.
 - Users, groups and per app access by group or user, apps are closed until access is given
 - Two-factor authentication with TOTP and recovery codes
 - Email verification with Resend or SMTP, the `email_verified` claim is only true for verified addresses
+- Password reset by mail for users with a verified email
 - Every user gets an apps page, account settings, sessions and connected apps to sign out of an app
 - Separate admin pages for users, groups, apps and the audit log
 - Audit log of logins, failures and app access
@@ -47,6 +48,12 @@ Mails are plain text and sent with the [Resend](https://resend.com/) API or with
 or, for a relay on the same host or network, without TLS. Without either mail is off and admins mark addresses as
 verified. Home connections often can't send on port 25, so use Resend, the submission server of a mail provider on
 port 587 or 465, or a relay with a smarthost.
+
+## Password reset
+
+When mail is set up the login page has a _Forgot password?_ link. Only active users with a verified email get a reset
+link, it is valid for 1 hour and works once. A reset ends all sessions and revokes all tokens of the user, and a second
+factor is still needed to log in afterwards.
 
 ## OpenID Connect
 

@@ -46,7 +46,7 @@ pub(crate) mod validators {
             )
             .expect("Database error");
         if count != 0 {
-            return Err(validate::Error::new("name is already taken"));
+            return Err(validate::Error::new("taken"));
         }
         Ok(())
     }

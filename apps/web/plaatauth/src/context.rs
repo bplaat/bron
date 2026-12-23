@@ -10,13 +10,13 @@ use std::sync::Arc;
 
 use anyhow::{Context as _, Result, bail};
 use bsql::{Connection, PoolOptions, SqliteMode, run_migrations};
+use small_auth::RateLimiter;
+use small_mailer::Mailer;
 use uuid::Uuid;
 
 use crate::keys::SigningKeys;
-use crate::mail::Mailer;
 use crate::mfa::{MfaLogins, TotpSetups};
 use crate::models::{Session, User, UserRole};
-use crate::rate_limit::RateLimiter;
 
 // MARK: Context
 #[derive(Clone)]
@@ -66,7 +66,7 @@ impl Context {
         database.enable_wal_logging()?;
         log::info!("Running database migrations...");
         run_migrations!(database, "src/migrations")?;
-        let mailer = Mailer::from_env(&server_origin)?;
+        let mailer = Mailer::from_env("PlaatAuth")?;
         Self::new(database, server_origin, trusted_proxies_from_env()?, mailer)
     }
 

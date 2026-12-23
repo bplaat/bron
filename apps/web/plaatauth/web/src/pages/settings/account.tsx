@@ -27,7 +27,7 @@ import { type Report, type UserTheme } from '../../../src-gen/api.ts';
 import { SettingsLayout } from '../../components/settings-layout.tsx';
 import { sendVerificationEmail, updateAccount, type VerificationResult } from '../../services/account.service.ts';
 import { $authUser, $mailEnabled } from '../../services/auth.service.ts';
-import { t } from '../../services/i18n.service.ts';
+import { errorText, t } from '../../services/i18n.service.ts';
 import './account.css';
 
 export function SettingsAccount() {
@@ -81,7 +81,7 @@ export function SettingsAccount() {
                         <FormField id="username" label={t('settings.username')}>
                             <FormInput id="username" type="text" value={user.username} disabled />
                         </FormField>
-                        <FormField id="name" label={t('settings.name')} error={report?.['name']?.[0]}>
+                        <FormField id="name" label={t('settings.name')} error={errorText(report, 'name')}>
                             <FormInput
                                 id="name"
                                 type="text"
@@ -91,7 +91,7 @@ export function SettingsAccount() {
                                 onInput={(e) => setName((e.target as HTMLInputElement).value)}
                             />
                         </FormField>
-                        <FormField id="email" label={t('settings.email')} error={report?.['email']?.[0]}>
+                        <FormField id="email" label={t('settings.email')} error={errorText(report, 'email')}>
                             <FormInput
                                 id="email"
                                 type="email"
@@ -144,6 +144,7 @@ export function SettingsAccount() {
                                     value={language}
                                     onChange={(e) => setLanguage((e.target as HTMLSelectElement).value)}
                                 >
+                                    <option value="system">{t('settings.language_system')}</option>
                                     <option value="en">{t('settings.language_en')}</option>
                                     <option value="nl">{t('settings.language_nl')}</option>
                                 </FormSelect>

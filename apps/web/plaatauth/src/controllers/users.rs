@@ -7,6 +7,7 @@
 use anyhow::Result;
 use from_derive::FromStruct;
 use jiff::Timestamp;
+use small_auth::password_reset;
 use small_http::{Request, Response, Status};
 use uuid::Uuid;
 use validate::Validate;
@@ -28,10 +29,10 @@ struct UserBody {
     #[validate(
         length(min = 1, max = 64),
         custom(validators::is_username),
-        custom(validators::is_unique_username)
+        custom(validators::is_unique)
     )]
     username: String,
-    #[validate(email, length(max = 255), custom(validators::is_unique_email))]
+    #[validate(email, length(max = 255), custom(validators::is_unique))]
     email: String,
     email_verified: bool,
     #[validate(length(min = 1, max = 128))]
@@ -86,7 +87,7 @@ pub(crate) fn admin_users_create(req: &Request, ctx: &Context) -> Result<Respons
         user.password = password_hash(&password);
     }
     ctx.database.insert_user(&user)?;
-    restart_email_verification(ctx, &user)?;
+    restart_email_verification(req, ctx, &user)?;
     Ok(Response::with_json(api::User::from(user)))
 }
 
@@ -163,7 +164,8 @@ pub(crate) fn admin_users_update(req: &Request, ctx: &Context) -> Result<Respons
     }
     // Links mailed for the old address must not change it back
     if email_changed {
-        restart_email_verification(ctx, &updated)?;
+        password_reset::revoke(&ctx.database, updated.id)?;
+        restart_email_verification(req, ctx, &updated)?;
     }
     Ok(Response::with_json(api::User::from(updated)))
 }

@@ -23,7 +23,6 @@ import { AppLayout } from '../components/app-layout.tsx';
 import { listConnectedApps, revokeConnectedApp } from '../services/account.service.ts';
 import { formatDate, t } from '../services/i18n.service.ts';
 import '../components/item-card.css';
-import '../components/list.css';
 
 // What an app can read, in words
 function accessLabel(app: ConnectedApp): string {

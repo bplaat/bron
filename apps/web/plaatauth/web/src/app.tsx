@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: MIT
  */
 
-import { LoadingText } from 'plaatui';
+import { LoadingText, useTheme } from 'plaatui';
 import { useEffect } from 'preact/hooks';
 import { Redirect, Route, Switch, useLocation } from 'wouter-preact';
 import { AdminApps } from './pages/admin/apps.tsx';
@@ -12,8 +12,10 @@ import { AdminEvents } from './pages/admin/events.tsx';
 import { AdminGroups } from './pages/admin/groups.tsx';
 import { AdminUsers } from './pages/admin/users.tsx';
 import { AuthDenied } from './pages/auth/denied.tsx';
+import { AuthForgotPassword } from './pages/auth/forgot-password.tsx';
 import { AuthLogin } from './pages/auth/login.tsx';
 import { AuthLogout } from './pages/auth/logout.tsx';
+import { AuthResetPassword } from './pages/auth/reset-password.tsx';
 import { AuthVerifyEmail } from './pages/auth/verify-email.tsx';
 import { ConnectedApps } from './pages/connected-apps.tsx';
 import { Home } from './pages/home.tsx';
@@ -33,20 +35,10 @@ export function App() {
     const [location] = useLocation();
 
     useEffect(() => {
-        if (authUser) setLanguage(authUser.language);
+        setLanguage(authUser?.language ?? 'system');
     }, [authUser]);
 
-    useEffect(() => {
-        const theme = authUser?.theme ?? 'system';
-        const mq = window.matchMedia('(prefers-color-scheme: dark)');
-        function applyTheme() {
-            document.documentElement.classList.toggle('dark', theme === 'dark' || (theme === 'system' && mq.matches));
-        }
-        applyTheme();
-        if (theme !== 'system') return;
-        mq.addEventListener('change', applyTheme);
-        return () => mq.removeEventListener('change', applyTheme);
-    }, [authUser]);
+    useTheme(authUser?.theme ?? 'system');
 
     if (authUser === undefined) {
         return (
@@ -60,6 +52,8 @@ export function App() {
     if (location === '/logout') return <AuthLogout />;
     if (location === '/denied') return <AuthDenied />;
     if (location === '/verify-email') return <AuthVerifyEmail />;
+    if (location === '/forgot-password') return <AuthForgotPassword />;
+    if (location === '/reset-password') return <AuthResetPassword />;
 
     // Render login directly when unauthenticated, so no page ever renders without a user
     if (authUser === null || location === '/login') return <AuthLogin />;
