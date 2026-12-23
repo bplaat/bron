@@ -21,7 +21,7 @@ The roles have no default colors, a view that uses a missing role crashes when i
 - `AppBarLayout` extends behind the status bar and changes color while the content next to it is scrolled, with style `Widget.Material3.AppBarLayout.Vertical` it holds a `Widget.Material3.Toolbar` row with more rows such as chips under it
 - `BottomNavigationView` shows the items of an `app:menu` resource
 - `MaxWidthLinearLayout` keeps its content readable on large screens by limiting its width
-- `Snackbar` shows a short message with an optional action
+- `Snackbar` shows a short message with an optional action, above the view of `setAnchorView`
 - `TextInputLayout` floats its `android:hint` as label above an `EditText`, or above a read only `TextView` as exposed dropdown menu
 - `EdgeToEdgeUtils` keeps the content clear of the system bars, display cutout and keyboard
 

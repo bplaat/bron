@@ -106,6 +106,9 @@ public final class Importer {
     }
 
     private static void showMessage(View anchor, String message) {
-        Snackbar.make(anchor, message, Snackbar.LENGTH_LONG).show();
+        // The add button only exists in the main activity
+        Snackbar.make(anchor, message, Snackbar.LENGTH_LONG)
+            .setAnchorView(anchor.getRootView().findViewById(R.id.main_add_button))
+            .show();
     }
 }

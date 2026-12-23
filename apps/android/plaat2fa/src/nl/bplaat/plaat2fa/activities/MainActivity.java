@@ -74,6 +74,7 @@ public class MainActivity extends BaseActivity implements PopupMenu.OnMenuItemCl
 
     private @SuppressWarnings({"null", "NullAway.Init"}) Vault vault;
     private @SuppressWarnings({"null", "NullAway.Init"}) SwipeRefreshLayout swipeRefresh;
+    private @SuppressWarnings({"null", "NullAway.Init"}) View addButton;
     private @SuppressWarnings({"null", "NullAway.Init"}) TextView title;
     private @SuppressWarnings({"null", "NullAway.Init"}) EditText searchInput;
     private @SuppressWarnings({"null", "NullAway.Init"}) ImageButton searchButton;
@@ -139,7 +140,7 @@ public class MainActivity extends BaseActivity implements PopupMenu.OnMenuItemCl
         swipeRefresh.setOnRefreshListener(this::sync);
 
         // Add button above the navigation bar
-        var addButton = findViewById(R.id.main_add_button);
+        addButton = findViewById(R.id.main_add_button);
         var addButtonMargin = ((ViewGroup.MarginLayoutParams)addButton.getLayoutParams()).bottomMargin;
         ViewCompat.setOnApplyWindowInsetsListener(addButton, (view, windowInsets) -> {
             var insets = windowInsets.getInsets(WindowInsetsCompat.Type.systemBars());
@@ -216,7 +217,7 @@ public class MainActivity extends BaseActivity implements PopupMenu.OnMenuItemCl
         Sync.run(this, errorMessage -> {
             swipeRefresh.setRefreshing(false);
             if (errorMessage != null)
-                Snackbar.make(swipeRefresh, errorMessage, Snackbar.LENGTH_LONG).show();
+                Snackbar.make(swipeRefresh, errorMessage, Snackbar.LENGTH_LONG).setAnchorView(addButton).show();
         });
     }
 
@@ -334,7 +335,9 @@ public class MainActivity extends BaseActivity implements PopupMenu.OnMenuItemCl
         getSystemService(ClipboardManager.class).setPrimaryClip(clip);
         // Android 13 and higher show their own copied message
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU)
-            Snackbar.make(swipeRefresh, R.string.main_copied_message, Snackbar.LENGTH_SHORT).show();
+            Snackbar.make(swipeRefresh, R.string.main_copied_message, Snackbar.LENGTH_SHORT)
+                .setAnchorView(addButton)
+                .show();
     }
 
     // A HOTP code uses up the counter, the next code needs the next counter value

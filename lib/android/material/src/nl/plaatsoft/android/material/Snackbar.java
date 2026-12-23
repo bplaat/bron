@@ -6,6 +6,7 @@
 
 package nl.plaatsoft.android.material;
 
+import android.graphics.Rect;
 import android.os.Build;
 import android.view.LayoutInflater;
 import android.view.View;
@@ -14,6 +15,8 @@ import android.view.accessibility.AccessibilityManager;
 import android.widget.TextView;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowInsetsCompat;
+
+import org.jspecify.annotations.Nullable;
 
 // A short message with an optional action at the bottom of the window
 public class Snackbar {
@@ -25,6 +28,7 @@ public class Snackbar {
     private final ViewGroup parent;
     private final View view;
     private final int duration;
+    private @Nullable View anchorView;
 
     private Snackbar(ViewGroup parent, CharSequence text, int duration) {
         this.parent = parent;
@@ -33,7 +37,7 @@ public class Snackbar {
         ((TextView)view.findViewById(R.id.m3_snackbar_text)).setText(text);
         ViewCompat.setOnApplyWindowInsetsListener(view, (v, windowInsets) -> {
             var insets = windowInsets.getInsets(WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.ime());
-            v.setPadding(0, 0, 0, insets.bottom);
+            v.setPadding(0, 0, 0, Math.max(insets.bottom, getAnchorHeight()));
             return windowInsets;
         });
     }
@@ -59,6 +63,12 @@ public class Snackbar {
         return this;
     }
 
+    // Show the snackbar above a view at the bottom, such as a bottom navigation or floating action button
+    public Snackbar setAnchorView(@Nullable View anchorView) {
+        this.anchorView = anchorView;
+        return this;
+    }
+
     public void show() {
         // Only one snackbar is visible at a time
         var previousView = parent.findViewById(R.id.m3_snackbar);
@@ -74,6 +84,15 @@ public class Snackbar {
 
     public void dismiss() {
         view.animate().alpha(0).setDuration(ANIMATION_DURATION).withEndAction(() -> parent.removeView(view));
+    }
+
+    // The height from the top of the anchor view to the bottom of the window
+    private int getAnchorHeight() {
+        if (anchorView == null || !anchorView.isShown())
+            return 0;
+        var bounds = new Rect();
+        parent.offsetDescendantRectToMyCoords(anchorView, bounds);
+        return parent.getHeight() - bounds.top;
     }
 
     // Users can ask for more time to take action in the accessibility settings
