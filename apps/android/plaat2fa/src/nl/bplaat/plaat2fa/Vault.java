@@ -192,21 +192,23 @@ public final class Vault {
         return syncedAt;
     }
 
-    /// Connect to a server, the first sync sends everything
+    /// Connect to a server, the first sync sends everything. Deletions that are not synced yet are only kept when
+    /// logging in again to the same account
     public void connect(String serverUrl, String token, String userId) {
+        if (!serverUrl.equals(this.serverUrl) || !userId.equals(this.userId))
+            deletions.clear();
         this.serverUrl = serverUrl;
         this.token = token;
         this.userId = userId;
         syncedAt = null;
         groups.forEach(group -> group.dirty = true);
         accounts.forEach(account -> account.dirty = true);
-        deletions.clear();
         save();
     }
 
+    /// The server and user are kept to recognize them at the next login
     public void disconnect() {
         token = null;
-        userId = null;
         syncedAt = null;
         save();
     }
