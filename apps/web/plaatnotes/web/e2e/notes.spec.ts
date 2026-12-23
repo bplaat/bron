@@ -79,6 +79,18 @@ test.describe('Notes', () => {
         await deleteNote(page, note.id);
     });
 
+    test('keeps text that looks like HTML', async ({ page }) => {
+        const note = await createNote(page, { body: 'Text' });
+        await page.goto(`/notes/${note.id}`);
+        const editor = page.locator('[contenteditable]');
+        await expect(editor).toHaveText('Text');
+        await editor.fill('Vec<String> &lt; is a list');
+        await expect(page.getByText('Saved!')).toBeVisible();
+        await page.reload();
+        await expect(editor).toHaveText('Vec<String> &lt; is a list');
+        await deleteNote(page, note.id);
+    });
+
     test('pin and unpin a note', async ({ page }) => {
         const note = await createNote(page, { body: 'Pin test note' });
 

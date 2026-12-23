@@ -25,6 +25,9 @@ import { t } from '../services/i18n.service.ts';
 import './rich-editor.css';
 
 const td = new TurndownService({ headingStyle: 'atx', bulletListMarker: '-' });
+// Turndown leaves HTML alone, so typed text like Vec<String> would come back as a tag
+const escapeMarkdown = td.escape.bind(td);
+td.escape = (text) => escapeMarkdown(text).replace(/<|&(?=#?\w+;)/g, '\\$&');
 td.addRule('underline', {
     filter: ['u'],
     replacement: (content) => `<u>${content}</u>`,
@@ -60,10 +63,9 @@ function ToolbarButton({ onClick, title, children }: ToolbarButtonProps) {
     return (
         <button
             type="button"
-            onMouseDown={(e) => {
-                e.preventDefault();
-                onClick();
-            }}
+            // Keep the focus and selection in the editor
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={onClick}
             title={title}
             class="editor-tool"
         >
@@ -228,10 +230,8 @@ export function RichEditor({ value, onInput, placeholder, class: className, auto
                 <div class="spacer" />
                 <button
                     type="button"
-                    onMouseDown={(e) => {
-                        e.preventDefault();
-                        togglePlainMode();
-                    }}
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={togglePlainMode}
                     title={plainMode ? t('editor.rich_mode') : t('editor.plain_mode')}
                     class="editor-mode-toggle"
                 >
