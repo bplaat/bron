@@ -13,6 +13,7 @@ import './qr-scanner-dialog.css';
 // Scans a QR code with the camera, or from an uploaded image when there is no camera
 export function QrScannerDialog({ onResult, onClose }: { onResult: (text: string) => void; onClose: () => void }) {
     const videoRef = useRef<HTMLVideoElement>(null);
+    const fileInputRef = useRef<HTMLInputElement>(null);
     const [error, setError] = useState<string | null>(null);
     const [cameraFailed, setCameraFailed] = useState(false);
 
@@ -74,15 +75,15 @@ export function QrScannerDialog({ onResult, onClose }: { onResult: (text: string
                 </div>
             )}
             <FormMessage type="error" message={error} />
-            <label class="qr-scanner-upload">
-                <input type="file" accept="image/*" onChange={handleFile} />
-                <SecondaryButton type="button" tabIndex={-1}>
+            <div class="qr-scanner-upload">
+                <input ref={fileInputRef} type="file" accept="image/*" hidden onChange={handleFile} />
+                <SecondaryButton type="button" onClick={() => fileInputRef.current?.click()}>
                     <IconText>
                         <UploadIcon class="is-sm" />
                         {t('qr.upload')}
                     </IconText>
                 </SecondaryButton>
-            </label>
+            </div>
         </Dialog>
     );
 }

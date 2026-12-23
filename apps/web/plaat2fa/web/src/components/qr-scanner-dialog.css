@@ -36,12 +36,4 @@
 .qr-scanner-upload {
     display: flex;
     justify-content: center;
-    position: relative;
-    cursor: pointer;
-}
-.qr-scanner-upload input {
-    position: absolute;
-    inset: 0;
-    opacity: 0;
-    cursor: pointer;
 }
