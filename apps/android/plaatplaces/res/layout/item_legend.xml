@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    style="@style/LegendItem">
+    <View android:id="@+id/legend_color"
+        style="@style/LegendColor" />
+
+    <TextView android:id="@+id/legend_label"
+        style="@style/Widget.Material3.ListItem.Label" />
+
+    <TextView android:id="@+id/legend_count"
+        style="@style/Widget.Material3.ListItem.TrailingText" />
+</LinearLayout>

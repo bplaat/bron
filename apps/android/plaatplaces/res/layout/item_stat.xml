@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    style="@style/PassportTile">
+    <TextView android:id="@+id/stat_icon"
+        android:importantForAccessibility="no"
+        style="@style/PassportTileIcon" />
+
+    <TextView android:id="@+id/stat_value"
+        style="@style/PassportTileValue" />
+
+    <TextView android:id="@+id/stat_label"
+        style="@style/PassportTileLabel" />
+</LinearLayout>

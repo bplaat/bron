@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="background_color">#141210</color>
+    <color name="surface_color">#1f1c19</color>
+    <color name="accent_color">#ffb385</color>
+    <color name="on_accent_color">#552100</color>
+    <color name="inverse_accent_color">#c2410c</color>
+    <color name="primary_text_color">#efe6df</color>
+    <color name="secondary_text_color">#cbbfb5</color>
+    <color name="loading_color">#2a2622</color>
+    <color name="icon_color">#cbbfb5</color>
+    <color name="primary_container_color">#7c2d12</color>
+    <color name="on_primary_container_color">#ffdbc7</color>
+    <color name="secondary_container_color">#6b4717</color>
+    <color name="on_secondary_container_color">#ffe2b8</color>
+    <color name="outline_variant_color">#4d453e</color>
+    <color name="outline_color">#988b80</color>
+
+    <!-- Map, regions are brighter than their country so they stand out -->
+    <color name="map_sea_color">#14273f</color>
+    <color name="map_land_color">#46413c</color>
+    <color name="map_border_color">#8f8377</color>
+    <color name="map_region_border_color">#59000000</color>
+    <color name="map_visited_color">#e58a35</color>
+    <color name="map_region_color">#ffb866</color>
+    <color name="map_lived_color">#d63f37</color>
+    <color name="map_wishlist_color">#f2c62e</color>
+    <color name="map_marker_color">#ffd0a0</color>
+    <color name="map_other_color">#4b8cf0</color>
+    <color name="map_both_color">#b06cf0</color>
+    <color name="map_label_halo_color">#b3141210</color>
+    <color name="map_label_color">#fff6ec</color>
+
+    <!-- Passport and share image -->
+    <color name="share_start_color">#c2470c</color>
+    <color name="share_end_color">#8f2b0c</color>
+
+    <!-- Passport tiles -->
+    <color name="tile_amber_color">#352c14</color>
+    <color name="tile_orange_color">#38261a</color>
+    <color name="tile_rose_color">#372226</color>
+    <color name="tile_sky_color">#1a2b38</color>
+</resources>

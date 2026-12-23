@@ -1,0 +1,150 @@
+<?xml version="1.0" encoding="utf-8"?>
+<nl.bplaat.plaatplaces.components.PassportView xmlns:android="http://schemas.android.com/apk/res/android"
+    style="@style/Passport">
+    <!-- Hero -->
+    <FrameLayout style="@style/PassportHero">
+        <ImageView android:src="@drawable/ic_airplane_hero"
+            android:importantForAccessibility="no"
+            style="@style/PassportHeroIcon" />
+
+        <LinearLayout style="@style/PassportHeroContent">
+            <TextView android:id="@+id/passport_profile_label"
+                style="@style/PassportHeroProfile" />
+
+            <TextView android:id="@+id/passport_level_label"
+                style="@style/PassportHeroBadge" />
+
+            <TextView android:id="@+id/passport_countries_label"
+                style="@style/PassportHeroValue" />
+
+            <TextView android:id="@+id/passport_countries_of_label"
+                style="@style/PassportHeroLabel" />
+
+            <ProgressBar android:id="@+id/passport_countries_progress"
+                android:progressTint="#ffffff"
+                android:progressBackgroundTint="#40ffffff"
+                style="@style/PassportProgress" />
+
+            <TextView android:id="@+id/passport_world_label"
+                style="@style/PassportHeroLabel" />
+
+            <TextView android:id="@+id/passport_next_level_label"
+                style="@style/PassportHeroProfile" />
+        </LinearLayout>
+    </FrameLayout>
+
+    <!-- Map of the visited countries -->
+    <ImageView android:id="@+id/passport_map"
+        android:contentDescription="@string/passport_map_description"
+        style="@style/PassportMap" />
+
+    <!-- Tiles, only for the numbers that are not zero -->
+    <LinearLayout android:id="@+id/passport_tiles"
+        style="@style/PassportTiles" />
+
+    <!-- Flags of the visited countries -->
+    <LinearLayout android:id="@+id/passport_flags_card"
+        style="@style/PassportSection">
+        <LinearLayout style="@style/PassportSectionHeader">
+            <TextView android:text="@string/passport_flags_emoji"
+                android:importantForAccessibility="no"
+                style="@style/PassportSectionIcon" />
+
+            <TextView android:text="@string/passport_flags_title"
+                style="@style/PassportSectionTitle" />
+
+            <TextView android:id="@+id/passport_flags_count"
+                style="@style/PassportSectionCount" />
+        </LinearLayout>
+
+        <TextView android:id="@+id/passport_flags_label"
+            style="@style/PassportFlags" />
+    </LinearLayout>
+
+    <!-- Cities and airports side by side -->
+    <LinearLayout android:id="@+id/passport_places_row"
+        style="@style/PassportRow">
+        <LinearLayout android:id="@+id/passport_cities_card"
+            style="@style/PassportSection.Half">
+            <LinearLayout style="@style/PassportSectionHeader">
+                <TextView android:text="@string/passport_cities_emoji"
+                    android:importantForAccessibility="no"
+                    style="@style/PassportSectionIcon" />
+
+                <TextView android:text="@string/passport_cities_title"
+                    style="@style/PassportSectionTitle" />
+
+                <TextView android:id="@+id/passport_cities_count"
+                    style="@style/PassportSectionCount" />
+            </LinearLayout>
+
+            <TextView android:id="@+id/passport_cities_label"
+                style="@style/PassportPlaces" />
+        </LinearLayout>
+
+        <LinearLayout android:id="@+id/passport_airports_card"
+            style="@style/PassportSection.Half">
+            <LinearLayout style="@style/PassportSectionHeader">
+                <TextView android:text="@string/passport_airports_emoji"
+                    android:importantForAccessibility="no"
+                    style="@style/PassportSectionIcon" />
+
+                <TextView android:text="@string/passport_airports_title"
+                    style="@style/PassportSectionTitle" />
+
+                <TextView android:id="@+id/passport_airports_count"
+                    style="@style/PassportSectionCount" />
+            </LinearLayout>
+
+            <TextView android:id="@+id/passport_airports_label"
+                style="@style/PassportPlaces" />
+        </LinearLayout>
+    </LinearLayout>
+
+    <!-- Continents -->
+    <LinearLayout style="@style/PassportSection">
+        <LinearLayout style="@style/PassportSectionHeader">
+            <TextView android:text="@string/passport_continents_emoji"
+                android:importantForAccessibility="no"
+                style="@style/PassportSectionIcon" />
+
+            <TextView android:text="@string/passport_continents_title"
+                style="@style/PassportSectionTitle" />
+        </LinearLayout>
+
+        <LinearLayout android:id="@+id/passport_continents_list"
+            style="@style/PassportSectionList" />
+    </LinearLayout>
+
+    <!-- Regions per country -->
+    <LinearLayout android:id="@+id/passport_regions_card"
+        style="@style/PassportSection">
+        <LinearLayout style="@style/PassportSectionHeader">
+            <TextView android:text="@string/passport_regions_emoji"
+                android:importantForAccessibility="no"
+                style="@style/PassportSectionIcon" />
+
+            <TextView android:text="@string/passport_regions_title"
+                style="@style/PassportSectionTitle" />
+        </LinearLayout>
+
+        <LinearLayout android:id="@+id/passport_regions_list"
+            style="@style/PassportSectionList" />
+    </LinearLayout>
+
+    <!-- Highlights -->
+    <LinearLayout android:id="@+id/passport_highlights_card"
+        style="@style/PassportSection">
+        <LinearLayout style="@style/PassportSectionHeader">
+            <TextView android:text="@string/passport_highlights_emoji"
+                android:importantForAccessibility="no"
+                style="@style/PassportSectionIcon" />
+
+            <TextView android:text="@string/passport_highlights_title"
+                style="@style/PassportSectionTitle" />
+        </LinearLayout>
+
+        <LinearLayout android:id="@+id/passport_highlights_list"
+            style="@style/PassportSectionList" />
+    </LinearLayout>
+</nl.bplaat.plaatplaces.components.PassportView>

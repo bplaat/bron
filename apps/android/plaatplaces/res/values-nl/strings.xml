@@ -1,0 +1,219 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="profile_default_name">Ik</string>
+    <string name="share_title">Waar %s is geweest</string>
+    <string name="widget_description">Je reiskaart met de bezochte landen</string>
+    <plurals name="widget_countries">
+        <item quantity="one">%1$d land, %2$d%% van de wereld</item>
+        <item quantity="other">%1$d landen, %2$d%% van de wereld</item>
+    </plurals>
+    <plurals name="days">
+        <item quantity="one">%d dag</item>
+        <item quantity="other">%d dagen</item>
+    </plurals>
+
+    <string-array name="continents">
+        <item>Afrika</item>
+        <item>Azië</item>
+        <item>Europa</item>
+        <item>Noord-Amerika</item>
+        <item>Zuid-Amerika</item>
+        <item>Oceanië</item>
+        <item>Antarctica</item>
+    </string-array>
+    <string-array name="statuses">
+        <item>Niet bezocht</item>
+        <item>Bezocht</item>
+        <item>Gewoond</item>
+        <item>Verlanglijst</item>
+    </string-array>
+    <string-array name="transports">
+        <item>Vliegtuig</item>
+        <item>Auto</item>
+        <item>Trein</item>
+        <item>Veerboot</item>
+        <item>Bus</item>
+        <item>Fiets</item>
+        <item>Lopend</item>
+    </string-array>
+
+    <!-- App bar -->
+    <string name="app_bar_back_button">Terug</string>
+    <string name="app_bar_options_button">Meer opties</string>
+
+    <!-- Options menu -->
+    <string name="menu_options_profile">Wissel van profiel</string>
+    <string name="menu_options_compare">Vergelijken</string>
+    <string name="menu_options_settings">Instellingen</string>
+
+    <!-- Main activity -->
+    <string-array name="tab_titles">
+        <item>PlaatPlaces</item>
+        <item>Paspoort</item>
+        <item>Reizen</item>
+        <item>Landen</item>
+    </string-array>
+    <string name="main_map_button">Kaart</string>
+    <string name="main_passport_button">Paspoort</string>
+    <string name="main_trips_button">Reizen</string>
+    <string name="main_places_button">Landen</string>
+    <string name="main_search_input">Zoek landen</string>
+    <string name="main_search_button">Zoeken</string>
+    <string name="main_globe_button">Wissel tussen kaart en wereldbol</string>
+    <string name="main_share_button">Deel je kaart</string>
+    <string name="main_share_error_message">Kan de deelafbeelding niet maken</string>
+    <string-array name="map_modes">
+        <item>Landen</item>
+        <item>Regio\'s</item>
+        <item>Steden</item>
+        <item>Vliegvelden</item>
+        <item>Tijdlijn</item>
+    </string-array>
+    <string name="main_timeline_play_button">Speel de tijdlijn af</string>
+    <plurals name="main_timeline_label">
+        <item quantity="one">%1$d, %2$d land</item>
+        <item quantity="other">%1$d, %2$d landen</item>
+    </plurals>
+    <string name="main_visited_message">%s bezocht</string>
+    <string name="main_not_visited_message">%s niet bezocht</string>
+    <string name="main_undo_button">Ongedaan maken</string>
+    <string name="main_country_details_button">Details</string>
+    <string name="main_no_data_title">Geen kaartgegevens</string>
+    <string name="main_no_data_description">Deze versie van de app bevat geen kaartgegevens</string>
+    <string name="main_trips_empty_title">Nog geen reizen</string>
+    <string name="main_trips_empty_description">Voeg je reizen toe om te onthouden waar en wanneer je ging</string>
+    <string name="main_add_trip_button">Reis toevoegen</string>
+    <string name="places_filter_all">Alles</string>
+    <string name="places_details">%1$s, %2$d van %3$d regio\'s</string>
+
+    <!-- Passport -->
+    <string name="passport_map_description">Kaart van je bezochte landen</string>
+    <string-array name="passport_levels">
+        <item>Thuisblijver</item>
+        <item>Toerist</item>
+        <item>Reiziger</item>
+        <item>Ontdekker</item>
+        <item>Avonturier</item>
+        <item>Wereldreiziger</item>
+        <item>Wereldburger</item>
+    </string-array>
+    <plurals name="passport_next_level_label">
+        <item quantity="one">Nog %1$d land tot %2$s</item>
+        <item quantity="other">Nog %1$d landen tot %2$s</item>
+    </plurals>
+    <string name="passport_countries_label">Landen</string>
+    <string name="passport_countries_of_label">van %d landen</string>
+    <string name="passport_world_label">Wereld</string>
+    <string name="passport_world_percent_label">%s%% van de wereld</string>
+    <string name="passport_territories_label">Gebieden</string>
+    <string name="passport_continents_label">Werelddelen</string>
+    <string name="passport_regions_label">Regio\'s</string>
+    <string name="passport_cities_label">Steden</string>
+    <string name="passport_airports_label">Vliegvelden</string>
+    <string name="passport_lived_label">Gewoond</string>
+    <string name="passport_trips_label">Reizen</string>
+    <string name="passport_days_label">Dagen op reis</string>
+    <string name="passport_flags_title">Vlaggen</string>
+    <string name="passport_continents_title">Werelddelen</string>
+    <string name="passport_regions_title">Regio\'s per land</string>
+    <string name="passport_cities_title">Steden</string>
+    <string name="passport_airports_title">Vliegvelden</string>
+    <string name="passport_highlights_title">Hoogtepunten</string>
+    <string name="passport_longest_trip_label">Langste reis</string>
+    <string name="passport_top_countries_label">Meest bezocht</string>
+    <string name="passport_wishlist_label">Op je verlanglijst</string>
+
+    <!-- Country activity -->
+    <string name="country_info_label">%1$s, %2$s km²</string>
+    <string name="country_year_button">Eerste bezoek</string>
+    <string name="country_year_unknown">Onbekend</string>
+    <string name="country_year_save_button">Opslaan</string>
+    <string name="country_year_clear_button">Wissen</string>
+    <string name="country_year_cancel_button">Annuleren</string>
+    <string name="country_note_input">Notitie</string>
+    <string name="country_regions_label">Regio\'s, %1$d van %2$d</string>
+    <string name="country_cities_label">Steden, %1$d van %2$d</string>
+    <string name="country_airports_label">Vliegvelden, %1$d van %2$d</string>
+    <string name="country_population_label">%s inwoners</string>
+
+    <!-- Trip activity -->
+    <string name="trip_add_title">Reis toevoegen</string>
+    <string name="trip_edit_title">Reis bewerken</string>
+    <string name="trip_save_button">Opslaan</string>
+    <string name="trip_delete_button">Verwijderen</string>
+    <string name="trip_cancel_button">Annuleren</string>
+    <string name="trip_delete_alert_title">Deze reis verwijderen?</string>
+    <string name="trip_name_input">Naam</string>
+    <string name="trip_name_required_message">Geef de reis een naam</string>
+    <string name="trip_start_button">Van</string>
+    <string name="trip_end_button">Tot</string>
+    <string name="trip_no_date">Geen datum</string>
+    <string name="trip_no_dates">Geen datums</string>
+    <string name="trip_transport_button">Vervoer</string>
+    <string name="trip_countries_label">Landen</string>
+    <string name="trip_add_country_button">Landen toevoegen</string>
+    <string name="trip_countries_done_button">Klaar</string>
+    <string name="trip_remove_country_button">Land verwijderen</string>
+    <string name="trip_note_input">Notitie</string>
+
+    <!-- Compare activity -->
+    <string name="compare_title">Vergelijken</string>
+    <string name="compare_backup_button">Open de back-up van een vriend</string>
+    <string name="compare_backup_error_message">Kan deze back-up niet lezen</string>
+    <string name="compare_only_label">Alleen %s</string>
+    <string name="compare_both_label">Allebei</string>
+
+    <!-- Settings activity -->
+    <string name="settings_title_label">Instellingen</string>
+
+    <string name="settings_profiles_label">Profielen</string>
+    <string name="settings_profile_button">Profiel</string>
+    <string name="settings_add_profile_button">Profiel toevoegen</string>
+    <string name="settings_rename_profile_button">Profiel hernoemen</string>
+    <string name="settings_delete_profile_button">Profiel verwijderen</string>
+    <string name="settings_delete_profile_alert_title">%s verwijderen?</string>
+    <string
+        name="settings_delete_profile_alert_message">Alle plaatsen en reizen van dit profiel worden verwijderd</string>
+    <string name="settings_delete_last_profile_message">Je kunt het laatste profiel niet verwijderen</string>
+    <string name="settings_save_button">Opslaan</string>
+    <string name="settings_cancel_button">Annuleren</string>
+
+    <string name="settings_backup_label">Back-up</string>
+    <string name="settings_export_button">Back-up exporteren</string>
+    <string name="settings_exported_message">Back-up geëxporteerd</string>
+    <string name="settings_export_error_message">Kan de back-up niet exporteren</string>
+    <string name="settings_import_button">Back-up importeren</string>
+    <plurals name="settings_import_alert_title">
+        <item quantity="one">%d profiel importeren?</item>
+        <item quantity="other">%d profielen importeren?</item>
+    </plurals>
+    <string name="settings_import_alert_message">Profielen met dezelfde naam worden vervangen</string>
+    <string name="settings_imported_message">Back-up geïmporteerd</string>
+    <string name="settings_import_error_message">Kan deze back-up niet lezen</string>
+
+    <string name="settings_display_label">Weergave</string>
+
+    <string name="settings_language_button">Taal</string>
+    <string name="settings_language_system">Gebruik systeemstandaard</string>
+
+    <string name="settings_theme_button">Thema</string>
+    <string name="settings_theme_light">Licht</string>
+    <string name="settings_theme_dark">Donker</string>
+    <string name="settings_theme_battery_saver">Ingesteld door batterijbesparing</string>
+    <string name="settings_theme_system">Gebruik systeemstandaard</string>
+
+    <string name="settings_information_label">Informatie</string>
+    <string name="settings_version_button">App versie</string>
+    <string name="settings_version_message">Who, jij bent een geweldige hacker!</string>
+    <string name="settings_rate_button">Beoordeel deze app</string>
+    <string name="settings_share_button">Deel deze app</string>
+    <string name="settings_share_message">Bekijk deze coole app: %s</string>
+    <string name="settings_about_button">Over deze app</string>
+    <string name="settings_footer_button">Deze applicatie is gemaakt door Bastiaan van der Plaat</string>
+    <string name="settings_map_data_label">Kaartgegevens van Natural Earth, publiek domein</string>
+
+    <string name="settings_about_alert_title_label">Over deze app</string>
+    <string name="settings_about_alert_message_label">Deze applicatie is gemaakt door Bastiaan van der Plaat</string>
+    <string name="settings_about_alert_website_button">Website</string>
+    <string name="settings_about_alert_ok_button">OK</string>
+</resources>

@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- In the order of MapData.CONTINENTS -->
+    <string-array name="continent_emojis" translatable="false">
+        <item>🦁</item>
+        <item>🏯</item>
+        <item>🏰</item>
+        <item>🗽</item>
+        <item>🦜</item>
+        <item>🦘</item>
+        <item>🐧</item>
+    </string-array>
+
+    <!-- In the order of the passport_levels -->
+    <string-array name="passport_level_emojis" translatable="false">
+        <item>🏡</item>
+        <item>🎒</item>
+        <item>🧳</item>
+        <item>🧭</item>
+        <item>🗺️</item>
+        <item>🌍</item>
+        <item>🏆</item>
+    </string-array>
+
+    <string name="passport_flags_emoji" translatable="false">🚩</string>
+    <string name="passport_highlights_emoji" translatable="false">⭐</string>
+    <string name="passport_territories_emoji" translatable="false">🏝️</string>
+    <string name="passport_continents_emoji" translatable="false">🌍</string>
+    <string name="passport_regions_emoji" translatable="false">🗺️</string>
+    <string name="passport_cities_emoji" translatable="false">🏙️</string>
+    <string name="passport_airports_emoji" translatable="false">✈️</string>
+    <string name="passport_lived_emoji" translatable="false">🏠</string>
+    <string name="passport_trips_emoji" translatable="false">🧳</string>
+    <string name="passport_days_emoji" translatable="false">📅</string>
+</resources>

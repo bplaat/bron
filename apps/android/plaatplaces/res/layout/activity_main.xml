@@ -1,0 +1,142 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    style="@style/Fill">
+    <nl.plaatsoft.android.material.AppBarLayout
+        style="@style/Widget.Material3.AppBarLayout.Vertical">
+        <LinearLayout style="@style/Widget.Material3.Toolbar">
+            <TextView android:id="@+id/main_title"
+                android:text="@string/app_name"
+                style="@style/Widget.Material3.Toolbar.Title" />
+
+            <EditText android:id="@+id/main_search_input"
+                android:inputType="text"
+                android:imeOptions="actionSearch"
+                android:hint="@string/main_search_input"
+                android:importantForAutofill="no"
+                android:visibility="gone"
+                style="@style/Widget.Material3.SearchView.EditText" />
+
+            <ImageButton android:id="@+id/main_search_button"
+                android:src="@drawable/ic_magnify"
+                android:contentDescription="@string/main_search_button"
+                android:visibility="gone"
+                style="@style/Widget.Material3.Button.IconButton" />
+
+            <ImageButton android:id="@+id/main_globe_button"
+                android:src="@drawable/ic_earth"
+                android:contentDescription="@string/main_globe_button"
+                style="@style/Widget.Material3.Button.IconButton" />
+
+            <ImageButton android:id="@+id/main_share_button"
+                android:src="@drawable/ic_share_variant"
+                android:contentDescription="@string/main_share_button"
+                style="@style/Widget.Material3.Button.IconButton" />
+
+            <ImageButton android:id="@+id/main_options_button"
+                android:src="@drawable/ic_dots_vertical"
+                android:contentDescription="@string/app_bar_options_button"
+                style="@style/Widget.Material3.Button.IconButton" />
+        </LinearLayout>
+
+        <HorizontalScrollView android:id="@+id/main_filters_scroll"
+            android:visibility="gone"
+            style="@style/Widget.Material3.ChipGroup.Scroll">
+            <LinearLayout android:id="@+id/main_filters"
+                style="@style/Widget.Material3.ChipGroup" />
+        </HorizontalScrollView>
+    </nl.plaatsoft.android.material.AppBarLayout>
+
+    <ViewFlipper android:id="@+id/main_view_flipper"
+        style="@style/Flex">
+        <!-- Map -->
+        <FrameLayout style="@style/Fill">
+            <nl.bplaat.plaatplaces.components.MapView android:id="@+id/main_map"
+                style="@style/Fill" />
+
+            <nl.bplaat.plaatplaces.components.GlobeView android:id="@+id/main_globe"
+                android:visibility="gone"
+                style="@style/Fill" />
+
+            <HorizontalScrollView style="@style/MapChips">
+                <LinearLayout android:id="@+id/main_modes"
+                    style="@style/Widget.Material3.ChipGroup" />
+            </HorizontalScrollView>
+
+            <LinearLayout android:id="@+id/main_timeline"
+                android:visibility="gone"
+                style="@style/TimelineBar">
+                <ImageButton android:id="@+id/main_timeline_play_button"
+                    android:src="@drawable/ic_play"
+                    android:contentDescription="@string/main_timeline_play_button"
+                    style="@style/Widget.Material3.Button.IconButton" />
+
+                <SeekBar android:id="@+id/main_timeline_seek"
+                    style="@style/TimelineSeek" />
+
+                <TextView android:id="@+id/main_timeline_label"
+                    style="@style/TimelineLabel" />
+            </LinearLayout>
+        </FrameLayout>
+
+        <!-- Passport -->
+        <ScrollView android:id="@+id/main_passport_scroll"
+            style="@style/Fill">
+            <include android:id="@+id/main_passport"
+                layout="@layout/view_passport" />
+        </ScrollView>
+
+        <!-- Trips -->
+        <FrameLayout style="@style/Fill">
+            <androidx.recyclerview.widget.RecyclerView android:id="@+id/main_trips_list"
+                app:layoutManager="LinearLayoutManager"
+                style="@style/Fill" />
+
+            <LinearLayout android:id="@+id/main_trips_empty"
+                android:visibility="gone"
+                style="@style/Widget.Material3.EmptyState">
+                <ImageView android:src="@drawable/ic_airplane_hero"
+                    android:importantForAccessibility="no"
+                    style="@style/Widget.Material3.EmptyState.Icon" />
+
+                <TextView android:text="@string/main_trips_empty_title"
+                    style="@style/Widget.Material3.EmptyState.Title" />
+
+                <TextView android:text="@string/main_trips_empty_description"
+                    style="@style/Widget.Material3.EmptyState.Description" />
+            </LinearLayout>
+
+            <ImageButton android:id="@+id/main_add_trip_button"
+                android:src="@drawable/ic_plus"
+                android:contentDescription="@string/main_add_trip_button"
+                style="@style/Widget.Material3.FloatingActionButton.Primary" />
+        </FrameLayout>
+
+        <!-- Places -->
+        <androidx.recyclerview.widget.RecyclerView android:id="@+id/main_countries_list"
+            app:layoutManager="LinearLayoutManager"
+            style="@style/Fill" />
+    </ViewFlipper>
+
+    <!-- No map data page -->
+    <ScrollView android:id="@+id/main_no_data_page"
+        android:visibility="gone"
+        style="@style/Flex">
+        <LinearLayout style="@style/Widget.Material3.EmptyState">
+            <ImageView android:src="@drawable/ic_map"
+                android:importantForAccessibility="no"
+                style="@style/Widget.Material3.EmptyState.Icon" />
+
+            <TextView android:text="@string/main_no_data_title"
+                style="@style/Widget.Material3.EmptyState.Title" />
+
+            <TextView android:text="@string/main_no_data_description"
+                style="@style/Widget.Material3.EmptyState.Description" />
+        </LinearLayout>
+    </ScrollView>
+
+    <nl.plaatsoft.android.material.BottomNavigationView
+        android:id="@+id/main_bottom_navigation"
+        app:menu="@menu/main_navigation"
+        style="@style/Widget.Material3.BottomNavigationView" />
+</LinearLayout>

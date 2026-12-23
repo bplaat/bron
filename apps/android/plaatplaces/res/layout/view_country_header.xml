@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<nl.plaatsoft.android.material.MaxWidthLinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    style="@style/CountryHeader">
+    <HorizontalScrollView style="@style/Widget.Material3.ChipGroup.Scroll">
+        <LinearLayout android:id="@+id/country_statuses"
+            style="@style/Widget.Material3.ChipGroup" />
+    </HorizontalScrollView>
+
+    <TextView android:id="@+id/country_info_label"
+        style="@style/CountryInfo" />
+
+    <LinearLayout style="@style/Widget.Material3.ListGroup">
+        <LinearLayout android:id="@+id/country_year_button"
+            style="@style/Widget.Material3.ListItem.Button">
+            <ImageView android:src="@drawable/ic_calendar"
+                style="@style/Widget.Material3.ListItem.Icon" />
+
+            <TextView android:text="@string/country_year_button"
+                style="@style/Widget.Material3.ListItem.Label" />
+
+            <TextView android:id="@+id/country_year_label"
+                style="@style/Widget.Material3.ListItem.TrailingText" />
+        </LinearLayout>
+    </LinearLayout>
+
+    <nl.plaatsoft.android.material.TextInputLayout
+        android:hint="@string/country_note_input"
+        style="@style/CountryNote">
+        <EditText android:id="@+id/country_note_input"
+            android:inputType="textMultiLine|textCapSentences"
+            android:importantForAutofill="no"
+            style="@style/Widget.Material3.TextInputEditText.OutlinedBox" />
+    </nl.plaatsoft.android.material.TextInputLayout>
+</nl.plaatsoft.android.material.MaxWidthLinearLayout>

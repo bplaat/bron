@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    style="@style/ContinentItem">
+    <LinearLayout style="@style/ContinentItemRow">
+        <TextView android:id="@+id/continent_name"
+            style="@style/Widget.Material3.ListItem.Label" />
+
+        <TextView android:id="@+id/continent_count"
+            style="@style/Widget.Material3.ListItem.TrailingText" />
+    </LinearLayout>
+
+    <ProgressBar android:id="@+id/continent_progress"
+        android:saveEnabled="false"
+        style="@style/PassportProgress" />
+</LinearLayout>

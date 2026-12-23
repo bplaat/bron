@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    style="@style/PlaceItem">
+    <TextView android:id="@+id/place_flag"
+        android:importantForAccessibility="no"
+        style="@style/PlaceItemFlag" />
+
+    <LinearLayout style="@style/PlaceItemInfo">
+        <TextView android:id="@+id/place_name"
+            style="@style/PlaceItemName" />
+
+        <TextView android:id="@+id/place_details"
+            style="@style/PlaceItemDetails" />
+    </LinearLayout>
+
+    <TextView android:id="@+id/place_status"
+        style="@style/PlaceItemStatus" />
+
+    <CheckBox android:id="@+id/place_check"
+        android:clickable="false"
+        android:focusable="false"
+        android:visibility="gone"
+        style="@style/PlaceItemCheck" />
+</LinearLayout>

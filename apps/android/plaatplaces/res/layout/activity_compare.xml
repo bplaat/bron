@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    style="@style/Fill">
+    <nl.plaatsoft.android.material.AppBarLayout
+        style="@style/Widget.Material3.AppBarLayout.Vertical">
+        <LinearLayout style="@style/Widget.Material3.Toolbar">
+            <ImageButton android:id="@+id/compare_back_button"
+                android:src="@drawable/ic_arrow_left"
+                android:contentDescription="@string/app_bar_back_button"
+                style="@style/Widget.Material3.Button.IconButton" />
+
+            <TextView android:text="@string/compare_title"
+                style="@style/Widget.Material3.Toolbar.Title" />
+        </LinearLayout>
+
+        <HorizontalScrollView style="@style/Widget.Material3.ChipGroup.Scroll">
+            <LinearLayout android:id="@+id/compare_others"
+                style="@style/Widget.Material3.ChipGroup" />
+        </HorizontalScrollView>
+    </nl.plaatsoft.android.material.AppBarLayout>
+
+    <nl.bplaat.plaatplaces.components.MapView android:id="@+id/compare_map"
+        style="@style/Flex" />
+
+    <LinearLayout android:id="@+id/compare_legend"
+        style="@style/CompareLegend" />
+</LinearLayout>

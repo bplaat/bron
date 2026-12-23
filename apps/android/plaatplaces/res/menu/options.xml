@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<menu xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:id="@+id/menu_options_profile"
+        android:title="@string/menu_options_profile" />
+    <item android:id="@+id/menu_options_compare"
+        android:title="@string/menu_options_compare" />
+    <item android:id="@+id/menu_options_settings"
+        android:title="@string/menu_options_settings" />
+</menu>

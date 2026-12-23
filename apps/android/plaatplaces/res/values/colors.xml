@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Warm colors around the orange and cream of the app icon, the map has a blue sea -->
+    <color name="background_color">#fffcf8</color>
+    <color name="surface_color">#faf1e7</color>
+    <color name="accent_color">#c2410c</color>
+    <color name="on_accent_color">#ffffff</color>
+    <color name="inverse_accent_color">#ffb68a</color>
+    <color name="primary_text_color">#211a15</color>
+    <color name="secondary_text_color">#5a4d43</color>
+    <color name="loading_color">#f6eadd</color>
+    <color name="icon_color">#5a4d43</color>
+    <color name="primary_container_color">#ffdbc7</color>
+    <color name="on_primary_container_color">#3a1600</color>
+    <color name="secondary_container_color">#ffd596</color>
+    <color name="on_secondary_container_color">#2b1700</color>
+    <color name="outline_variant_color">#dccbbd</color>
+    <color name="outline_color">#857468</color>
+
+    <!-- Map, regions are darker than their country so they stand out -->
+    <color name="map_sea_color">#a9d0f0</color>
+    <color name="map_land_color">#fffaf2</color>
+    <color name="map_border_color">#a8937f</color>
+    <color name="map_region_border_color">#2e5a3a1a</color>
+    <color name="map_visited_color">#ffb057</color>
+    <color name="map_region_color">#f07818</color>
+    <color name="map_lived_color">#c9302c</color>
+    <color name="map_wishlist_color">#ffe04a</color>
+    <color name="map_marker_color">#9a3412</color>
+    <color name="map_other_color">#4f8fe8</color>
+    <color name="map_both_color">#9a4fd8</color>
+    <color name="map_label_halo_color">#d9fffaf2</color>
+    <color name="map_label_color">#211a15</color>
+
+    <!-- Passport and share image -->
+    <color name="share_start_color">#d14b0a</color>
+    <color name="share_end_color">#b5330a</color>
+
+    <!-- Passport tiles -->
+    <color name="tile_amber_color">#fef3c7</color>
+    <color name="tile_orange_color">#ffedd5</color>
+    <color name="tile_rose_color">#ffe4e6</color>
+    <color name="tile_sky_color">#e0f2fe</color>
+</resources>

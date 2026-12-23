@@ -81,10 +81,11 @@ Various Android apps that I created for myself and others, built with [bob](tool
 <td width="50%" valign="top"><a href="apps/android/plaat2fa"><img align="left" src="apps/android/plaat2fa/docs/images/icon.png" alt="Plaat2FA icon" width="52" height="52"/></a><a href="apps/android/plaat2fa"><b>Plaat2FA</b></a><br/><sub>An offline two-factor authentication (2FA) app with optional Plaat2FA server sync</sub></td>
 </tr>
 <tr>
+<td width="50%" valign="top"><a href="apps/android/plaatplaces"><img align="left" src="apps/android/plaatplaces/docs/images/icon.png" alt="PlaatPlaces icon" width="52" height="52"/></a><a href="apps/android/plaatplaces"><b>PlaatPlaces</b></a><br/><sub>An offline visited countries tracker with regions, cities, airports, trips and a globe</sub></td>
 <td width="50%" valign="top"><a href="apps/android/redsquare"><img align="left" src="apps/android/redsquare/docs/images/icon.png" alt="RedSquare icon" width="52" height="52"/></a><a href="apps/android/redsquare"><b>RedSquare</b></a><br/><sub>A port of the RedSquare game to Android</sub></td>
-<td width="50%" valign="top"><a href="apps/android/rfidviewer"><img align="left" src="apps/android/rfidviewer/docs/images/icon.png" alt="RFID Viewer icon" width="52" height="52"/></a><a href="apps/android/rfidviewer"><b>RFID Viewer</b></a><br/><sub>A Mifare Classic / RFID card viewer / writer app</sub></td>
 </tr>
 <tr>
+<td width="50%" valign="top"><a href="apps/android/rfidviewer"><img align="left" src="apps/android/rfidviewer/docs/images/icon.png" alt="RFID Viewer icon" width="52" height="52"/></a><a href="apps/android/rfidviewer"><b>RFID Viewer</b></a><br/><sub>A Mifare Classic / RFID card viewer / writer app</sub></td>
 <td width="50%" valign="top"><a href="apps/android/tweakers"><img align="left" src="apps/android/tweakers/docs/images/icon.png" alt="Tweakers icon" width="52" height="52"/></a><a href="apps/android/tweakers"><b>Tweakers</b></a><br/><sub>A simple Tweakers webview app because installed PWA's suck sadly</sub></td>
 </tr>
 </table>

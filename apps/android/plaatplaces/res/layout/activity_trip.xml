@@ -1,0 +1,105 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    style="@style/Fill">
+    <nl.plaatsoft.android.material.AppBarLayout
+        style="@style/Widget.Material3.AppBarLayout">
+        <ImageButton android:id="@+id/trip_back_button"
+            android:src="@drawable/ic_arrow_left"
+            android:contentDescription="@string/app_bar_back_button"
+            style="@style/Widget.Material3.Button.IconButton" />
+
+        <TextView android:id="@+id/trip_title"
+            style="@style/Widget.Material3.Toolbar.Title" />
+
+        <ImageButton android:id="@+id/trip_delete_button"
+            android:src="@drawable/ic_delete"
+            android:contentDescription="@string/trip_delete_button"
+            android:visibility="gone"
+            style="@style/Widget.Material3.Button.IconButton" />
+
+        <ImageButton android:id="@+id/trip_save_button"
+            android:src="@drawable/ic_check"
+            android:contentDescription="@string/trip_save_button"
+            style="@style/Widget.Material3.Button.IconButton" />
+    </nl.plaatsoft.android.material.AppBarLayout>
+
+    <ScrollView android:id="@+id/trip_scroll"
+        style="@style/Flex">
+        <nl.plaatsoft.android.material.MaxWidthLinearLayout
+            style="@style/TripForm">
+            <nl.plaatsoft.android.material.TextInputLayout
+                android:hint="@string/trip_name_input"
+                style="@style/Widget.Material3.TextInputLayout.OutlinedBox">
+                <EditText android:id="@+id/trip_name_input"
+                    android:inputType="textCapSentences"
+                    android:importantForAutofill="no"
+                    style="@style/Widget.Material3.TextInputEditText.OutlinedBox" />
+            </nl.plaatsoft.android.material.TextInputLayout>
+
+            <LinearLayout style="@style/TripGroup">
+                <LinearLayout android:id="@+id/trip_start_button"
+                    style="@style/Widget.Material3.ListItem.Button">
+                    <ImageView android:src="@drawable/ic_calendar"
+                        style="@style/Widget.Material3.ListItem.Icon" />
+
+                    <TextView android:text="@string/trip_start_button"
+                        style="@style/Widget.Material3.ListItem.Label" />
+
+                    <TextView android:id="@+id/trip_start_label"
+                        style="@style/Widget.Material3.ListItem.TrailingText" />
+                </LinearLayout>
+
+                <LinearLayout android:id="@+id/trip_end_button"
+                    style="@style/Widget.Material3.ListItem.Button">
+                    <ImageView android:src="@drawable/ic_calendar"
+                        style="@style/Widget.Material3.ListItem.Icon" />
+
+                    <TextView android:text="@string/trip_end_button"
+                        style="@style/Widget.Material3.ListItem.Label" />
+
+                    <TextView android:id="@+id/trip_end_label"
+                        style="@style/Widget.Material3.ListItem.TrailingText" />
+                </LinearLayout>
+
+                <LinearLayout android:id="@+id/trip_transport_button"
+                    style="@style/Widget.Material3.ListItem.Button">
+                    <ImageView android:id="@+id/trip_transport_icon"
+                        android:src="@drawable/ic_airplane"
+                        style="@style/Widget.Material3.ListItem.Icon" />
+
+                    <TextView android:text="@string/trip_transport_button"
+                        style="@style/Widget.Material3.ListItem.Label" />
+
+                    <TextView android:id="@+id/trip_transport_label"
+                        style="@style/Widget.Material3.ListItem.TrailingText" />
+                </LinearLayout>
+            </LinearLayout>
+
+            <TextView android:text="@string/trip_countries_label"
+                style="@style/Widget.Material3.ListSubheader" />
+
+            <LinearLayout style="@style/TripGroup">
+                <LinearLayout android:id="@+id/trip_countries_list"
+                    style="@style/Fill" />
+
+                <LinearLayout android:id="@+id/trip_add_country_button"
+                    style="@style/Widget.Material3.ListItem.Button">
+                    <ImageView android:src="@drawable/ic_plus"
+                        style="@style/Widget.Material3.ListItem.Icon" />
+
+                    <TextView android:text="@string/trip_add_country_button"
+                        style="@style/Widget.Material3.ListItem.Label" />
+                </LinearLayout>
+            </LinearLayout>
+
+            <nl.plaatsoft.android.material.TextInputLayout
+                android:hint="@string/trip_note_input"
+                style="@style/TripNote">
+                <EditText android:id="@+id/trip_note_input"
+                    android:inputType="textMultiLine|textCapSentences"
+                    android:importantForAutofill="no"
+                    style="@style/Widget.Material3.TextInputEditText.OutlinedBox" />
+            </nl.plaatsoft.android.material.TextInputLayout>
+        </nl.plaatsoft.android.material.MaxWidthLinearLayout>
+    </ScrollView>
+</LinearLayout>

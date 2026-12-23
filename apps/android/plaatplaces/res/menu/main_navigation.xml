@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<menu xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:id="@+id/main_map_button"
+        android:icon="@drawable/ic_map"
+        android:title="@string/main_map_button" />
+    <item android:id="@+id/main_passport_button"
+        android:icon="@drawable/ic_chart_bar"
+        android:title="@string/main_passport_button" />
+    <item android:id="@+id/main_trips_button"
+        android:icon="@drawable/ic_airplane"
+        android:title="@string/main_trips_button" />
+    <item android:id="@+id/main_places_button"
+        android:icon="@drawable/ic_format_list_bulleted"
+        android:title="@string/main_places_button" />
+</menu>

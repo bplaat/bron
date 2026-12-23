@@ -1,0 +1,224 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name" translatable="false">PlaatPlaces</string>
+    <string name="profile_default_name">Me</string>
+    <string name="share_title">Where %s has been</string>
+    <string name="widget_description">Your travel map with the visited countries</string>
+    <plurals name="widget_countries">
+        <item quantity="one">%1$d country, %2$d%% of the world</item>
+        <item quantity="other">%1$d countries, %2$d%% of the world</item>
+    </plurals>
+    <plurals name="days">
+        <item quantity="one">%d day</item>
+        <item quantity="other">%d days</item>
+    </plurals>
+
+    <string-array name="continents">
+        <item>Africa</item>
+        <item>Asia</item>
+        <item>Europe</item>
+        <item>North America</item>
+        <item>South America</item>
+        <item>Oceania</item>
+        <item>Antarctica</item>
+    </string-array>
+    <!-- In the order of the Place.STATUS_* constants -->
+    <string-array name="statuses">
+        <item>Not visited</item>
+        <item>Visited</item>
+        <item>Lived</item>
+        <item>Wishlist</item>
+    </string-array>
+    <!-- In the order of the Trip.TRANSPORT_* constants -->
+    <string-array name="transports">
+        <item>Plane</item>
+        <item>Car</item>
+        <item>Train</item>
+        <item>Ferry</item>
+        <item>Bus</item>
+        <item>Bike</item>
+        <item>Walking</item>
+    </string-array>
+
+    <!-- App bar -->
+    <string name="app_bar_back_button">Back</string>
+    <string name="app_bar_options_button">More options</string>
+
+    <!-- Options menu -->
+    <string name="menu_options_profile">Switch profile</string>
+    <string name="menu_options_compare">Compare</string>
+    <string name="menu_options_settings">Settings</string>
+
+    <!-- Main activity -->
+    <string-array name="tab_titles">
+        <item>PlaatPlaces</item>
+        <item>Passport</item>
+        <item>Trips</item>
+        <item>Countries</item>
+    </string-array>
+    <string name="main_map_button">Map</string>
+    <string name="main_passport_button">Passport</string>
+    <string name="main_trips_button">Trips</string>
+    <string name="main_places_button">Countries</string>
+    <string name="main_search_input">Search countries</string>
+    <string name="main_search_button">Search</string>
+    <string name="main_globe_button">Switch between map and globe</string>
+    <string name="main_share_button">Share your map</string>
+    <string name="main_share_error_message">Can\'t create the share image</string>
+    <string-array name="map_modes">
+        <item>Countries</item>
+        <item>Regions</item>
+        <item>Cities</item>
+        <item>Airports</item>
+        <item>Timeline</item>
+    </string-array>
+    <string name="main_timeline_play_button">Play the timeline</string>
+    <plurals name="main_timeline_label">
+        <item quantity="one">%1$d, %2$d country</item>
+        <item quantity="other">%1$d, %2$d countries</item>
+    </plurals>
+    <string name="main_visited_message">%s visited</string>
+    <string name="main_not_visited_message">%s not visited</string>
+    <string name="main_undo_button">Undo</string>
+    <string name="main_country_details_button">Details</string>
+    <string name="main_no_data_title">No map data</string>
+    <string name="main_no_data_description">This version of the app contains no map data</string>
+    <string name="main_trips_empty_title">No trips yet</string>
+    <string name="main_trips_empty_description">Add your trips to remember where and when you went</string>
+    <string name="main_add_trip_button">Add trip</string>
+    <string name="places_filter_all">All</string>
+    <string name="places_details">%1$s, %2$d of %3$d regions</string>
+
+    <!-- Passport -->
+    <string name="passport_map_description">Map of your visited countries</string>
+    <!-- The traveler levels by visited countries, from PassportView.LEVELS -->
+    <string-array name="passport_levels">
+        <item>Homebody</item>
+        <item>Tourist</item>
+        <item>Traveler</item>
+        <item>Explorer</item>
+        <item>Adventurer</item>
+        <item>Globetrotter</item>
+        <item>World citizen</item>
+    </string-array>
+    <plurals name="passport_next_level_label">
+        <item quantity="one">%1$d more country to %2$s</item>
+        <item quantity="other">%1$d more countries to %2$s</item>
+    </plurals>
+    <string name="passport_countries_label">Countries</string>
+    <string name="passport_countries_of_label">of %d countries</string>
+    <string name="passport_world_label">World</string>
+    <string name="passport_world_percent_label">%s%% of the world</string>
+    <string name="passport_territories_label">Territories</string>
+    <string name="passport_continents_label">Continents</string>
+    <string name="passport_regions_label">Regions</string>
+    <string name="passport_cities_label">Cities</string>
+    <string name="passport_airports_label">Airports</string>
+    <string name="passport_lived_label">Lived</string>
+    <string name="passport_trips_label">Trips</string>
+    <string name="passport_days_label">Days traveling</string>
+    <string name="passport_flags_title">Flags</string>
+    <string name="passport_continents_title">Continents</string>
+    <string name="passport_regions_title">Regions per country</string>
+    <string name="passport_cities_title">Cities</string>
+    <string name="passport_airports_title">Airports</string>
+    <string name="passport_highlights_title">Highlights</string>
+    <string name="passport_longest_trip_label">Longest trip</string>
+    <string name="passport_top_countries_label">Most visited</string>
+    <string name="passport_wishlist_label">On your wishlist</string>
+
+    <!-- Country activity -->
+    <string name="country_info_label">%1$s, %2$s km²</string>
+    <string name="country_year_button">First visit</string>
+    <string name="country_year_unknown">Unknown</string>
+    <string name="country_year_save_button">Save</string>
+    <string name="country_year_clear_button">Clear</string>
+    <string name="country_year_cancel_button">Cancel</string>
+    <string name="country_note_input">Note</string>
+    <string name="country_regions_label">Regions, %1$d of %2$d</string>
+    <string name="country_cities_label">Cities, %1$d of %2$d</string>
+    <string name="country_airports_label">Airports, %1$d of %2$d</string>
+    <string name="country_population_label">%s inhabitants</string>
+
+    <!-- Trip activity -->
+    <string name="trip_add_title">Add trip</string>
+    <string name="trip_edit_title">Edit trip</string>
+    <string name="trip_save_button">Save</string>
+    <string name="trip_delete_button">Delete</string>
+    <string name="trip_cancel_button">Cancel</string>
+    <string name="trip_delete_alert_title">Delete this trip?</string>
+    <string name="trip_name_input">Name</string>
+    <string name="trip_name_required_message">Give the trip a name</string>
+    <string name="trip_start_button">From</string>
+    <string name="trip_end_button">Until</string>
+    <string name="trip_no_date">No date</string>
+    <string name="trip_no_dates">No dates</string>
+    <string name="trip_transport_button">Transport</string>
+    <string name="trip_countries_label">Countries</string>
+    <string name="trip_add_country_button">Add countries</string>
+    <string name="trip_countries_done_button">Done</string>
+    <string name="trip_remove_country_button">Remove country</string>
+    <string name="trip_note_input">Note</string>
+
+    <!-- Compare activity -->
+    <string name="compare_title">Compare</string>
+    <string name="compare_backup_button">Open a friend\'s backup</string>
+    <string name="compare_backup_error_message">Can\'t read this backup</string>
+    <string name="compare_only_label">Only %s</string>
+    <string name="compare_both_label">Both</string>
+
+    <!-- Settings activity -->
+    <string name="settings_title_label">Settings</string>
+
+    <string name="settings_profiles_label">Profiles</string>
+    <string name="settings_profile_button">Profile</string>
+    <string name="settings_add_profile_button">Add profile</string>
+    <string name="settings_rename_profile_button">Rename profile</string>
+    <string name="settings_delete_profile_button">Delete profile</string>
+    <string name="settings_delete_profile_alert_title">Delete %s?</string>
+    <string name="settings_delete_profile_alert_message">All places and trips of this profile will be deleted</string>
+    <string name="settings_delete_last_profile_message">You can\'t delete the last profile</string>
+    <string name="settings_save_button">Save</string>
+    <string name="settings_cancel_button">Cancel</string>
+
+    <string name="settings_backup_label">Backup</string>
+    <string name="settings_export_button">Export backup</string>
+    <string name="settings_exported_message">Backup exported</string>
+    <string name="settings_export_error_message">Can\'t export the backup</string>
+    <string name="settings_import_button">Import backup</string>
+    <plurals name="settings_import_alert_title">
+        <item quantity="one">Import %d profile?</item>
+        <item quantity="other">Import %d profiles?</item>
+    </plurals>
+    <string name="settings_import_alert_message">Profiles with the same name will be replaced</string>
+    <string name="settings_imported_message">Backup imported</string>
+    <string name="settings_import_error_message">Can\'t read this backup</string>
+
+    <string name="settings_display_label">Display</string>
+
+    <string name="settings_language_button">Language</string>
+    <string name="settings_language_english" translatable="false">English</string>
+    <string name="settings_language_dutch" translatable="false">Nederlands</string>
+    <string name="settings_language_system">Use system default</string>
+
+    <string name="settings_theme_button">Theme</string>
+    <string name="settings_theme_light">Light</string>
+    <string name="settings_theme_dark">Dark</string>
+    <string name="settings_theme_battery_saver">Set by Battery Saver</string>
+    <string name="settings_theme_system">Use system default</string>
+
+    <string name="settings_information_label">Information</string>
+    <string name="settings_version_button">App version</string>
+    <string name="settings_version_message">Who, you are an amazing hacker!</string>
+    <string name="settings_rate_button">Rate this app</string>
+    <string name="settings_share_button">Share this app</string>
+    <string name="settings_share_message">Check out this cool app: %s</string>
+    <string name="settings_about_button">About this app</string>
+    <string name="settings_footer_button">This application is made by Bastiaan van der Plaat</string>
+    <string name="settings_map_data_label">Map data from Natural Earth, public domain</string>
+
+    <string name="settings_about_alert_title_label">About this app</string>
+    <string name="settings_about_alert_message_label">This application is made by Bastiaan van der Plaat</string>
+    <string name="settings_about_alert_website_button">Website</string>
+    <string name="settings_about_alert_ok_button">OK</string>
+</resources>
