@@ -224,22 +224,20 @@ pub(crate) fn accounts_delete(req: &Request, ctx: &Context) -> Result<Response> 
 }
 
 pub(crate) fn accounts_otp(req: &Request, ctx: &Context) -> Result<Response> {
-    let account = match find_account(req, ctx)? {
+    let mut account = match find_account(req, ctx)? {
         Ok(account) => account,
         Err(res) => return Ok(res),
     };
     let now = Timestamp::now();
+    if account.otp_type == OtpType::Hotp {
+        // Claim the counter first, so every code is only given once
+        account.counter = ctx.database.query_some::<i64>(
+            "UPDATE accounts SET counter = counter + 1, updated_at = ? WHERE id = ? RETURNING counter - 1",
+            (now, account.id),
+        )?;
+    }
     let (code, counter) = account.to_otp().code(now.as_second() as u64)?;
     let response = if account.otp_type == OtpType::Hotp {
-        // Every HOTP code is only used once, so the next request gets the next code
-        execute_args!(
-            ctx.database,
-            "UPDATE accounts SET counter = counter + 1, updated_at = :updated_at WHERE id = :id",
-            Args {
-                updated_at: now,
-                id: account.id
-            }
-        )?;
         api::AccountOtpResponse {
             code,
             expires_at: None,
