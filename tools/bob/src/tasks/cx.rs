@@ -78,9 +78,7 @@ impl CxVars {
         ldflags.extend(target_flags);
         match os {
             // Android can have 16 KB pages
-            Os::Android => ldflags.extend(split_flags(
-                "-Wl,-z,max-page-size=16384 -static-libstdc++ -s",
-            )),
+            Os::Android => ldflags.extend(split_flags("-Wl,-z,max-page-size=16384 -s")),
             // There is no C library, functions that are missing are imported from JavaScript
             Os::Web => {
                 ldflags.extend(split_flags(
@@ -518,6 +516,9 @@ pub(crate) fn generate_ld_tasks(bobje: &Bobje, executor: &mut ExecutorBuilder) {
     }));
     libs.extend(links.native_libs.iter().cloned());
     let mut command = vars.linker(links.contains_cpp).args(&vars.ldflags);
+    if links.contains_cpp && os == Os::Android {
+        command = command.arg("-static-libstdc++");
+    }
 
     // Link dynamic library
     if let PackageType::Library { r#type } = bobje.r#type
