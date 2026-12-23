@@ -6,7 +6,7 @@
 
 .account-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(20rem, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(min(20rem, 100%), 1fr));
     gap: 0.75rem;
 }
 .account-card {
@@ -81,4 +81,17 @@
     justify-content: center;
     width: 2rem;
     height: 2rem;
+}
+/* The code gets its own line below the name on phones */
+@media (max-width: 639px) {
+    .account-card-main {
+        flex-wrap: wrap;
+        row-gap: 0.25rem;
+    }
+    .account-card-info {
+        flex-basis: calc(100% - 3.375rem);
+    }
+    .account-card-code {
+        margin-left: 3.375rem;
+    }
 }
