@@ -39,6 +39,7 @@ pub(crate) fn router(ctx: Context) -> Router<Context> {
         .pre_layer(layers::log_pre_layer)
         .pre_layer(layers::cors_pre_layer)
         .post_layer(layers::cors_post_layer)
+        .post_layer(layers::security_headers_post_layer)
         .pre_layer(small_auth::auth_optional_pre_layer)
         .get("/api", home);
     let router = small_auth::guest_routes(router).pre_layer(layers::spa_file_server_pre_layer);
