@@ -130,7 +130,7 @@ pub(crate) fn admin_users_update(req: &Request, ctx: &Context) -> Result<Respons
         ..user.clone()
     };
     ctx.database.execute(
-        "UPDATE users SET username = ?, email = ?, email_verified_at = ?, name = ?, role = ?, active = ?, password = ?, updated_at = ? WHERE id = ?",
+        "UPDATE users SET username = ?, email = ?, email_verified_at = ?, name = ?, role = ?, active = ?, updated_at = ? WHERE id = ?",
         (
             updated.username.clone(),
             updated.email.clone(),
@@ -138,11 +138,17 @@ pub(crate) fn admin_users_update(req: &Request, ctx: &Context) -> Result<Respons
             updated.name.clone(),
             updated.role,
             updated.active,
-            updated.password.clone(),
             updated.updated_at,
             updated.id,
         ),
     )?;
+    // Only written when changed, so this can't undo a password reset meanwhile
+    if password_changed {
+        ctx.database.execute(
+            "UPDATE users SET password = ? WHERE id = ?",
+            (updated.password.clone(), updated.id),
+        )?;
+    }
     // A disabled user or a reset password ends all access of the user
     if !updated.active || password_changed {
         let keep_session = ctx
