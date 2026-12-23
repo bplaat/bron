@@ -266,20 +266,16 @@ pub fn perform_after(target: &impl Message, selector: Sel, delay: Option<Duratio
 }
 
 /// Creates an autoreleased `NSError` that carries `description` as its localized description.
-///
-/// # Safety
-///
-/// `domain` must point to a valid `NSString`, which [`cfstr!`] guarantees.
-pub unsafe fn make_error(domain: *mut Object, description: &str) -> *mut Object {
-    // SAFETY: The Foundation convenience constructors return autoreleased objects, and the caller
-    // guarantees the domain is a valid string.
+pub fn make_error(domain: &str, description: &str) -> *mut Object {
+    // SAFETY: The Foundation convenience constructors return autoreleased objects, and all strings
+    // are valid.
     unsafe {
         let user_info: *mut Object = msg_send![class!(NSDictionary),
             dictionaryWithObject: ns_string(description),
             forKey: cfstr!("NSLocalizedDescription")
         ];
         msg_send![class!(NSError),
-            errorWithDomain: domain,
+            errorWithDomain: ns_string(domain),
             code: 1isize,
             userInfo: user_info
         ]

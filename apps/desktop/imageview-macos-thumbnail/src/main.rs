@@ -20,7 +20,7 @@ use imageview_core::macos::{
 };
 use objc2::runtime::{AnyObject as Object, Bool};
 use objc2::{class, define_class, msg_send};
-use objc2_core_foundation::{CGPoint, CGSize, cfstr};
+use objc2_core_foundation::{CGPoint, CGSize};
 
 mod headers;
 
@@ -61,10 +61,7 @@ fn provide_thumbnail(request: *mut Object, completion: &Block<dyn Fn(*mut Object
         let media = match media {
             Ok(media) => media,
             Err(description) => {
-                // SAFETY: Foundation error creation is safe on this worker queue.
-                let error = unsafe {
-                    make_error(cfstr!("nl.bplaat.ImageView.Thumbnail").cast(), &description)
-                };
+                let error = make_error("nl.bplaat.ImageView.Thumbnail", &description);
                 completion.call((null_mut(), error));
                 return;
             }

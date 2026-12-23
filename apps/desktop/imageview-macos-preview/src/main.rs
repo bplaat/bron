@@ -20,7 +20,7 @@ use objc2::ffi::class_addProtocol;
 use objc2::rc::Retained;
 use objc2::runtime::{AnyClass, AnyObject as Object, AnyProtocol};
 use objc2::{define_class, msg_send};
-use objc2_core_foundation::{CGPoint, CGRect, CGSize, cfstr};
+use objc2_core_foundation::{CGPoint, CGRect, CGSize};
 
 mod headers;
 
@@ -111,10 +111,7 @@ impl PreviewViewController {
                             completion.call((null_mut(),));
                         }
                         Err(description) => {
-                            let error = make_error(
-                                cfstr!("nl.bplaat.ImageView.Preview").cast(),
-                                &description,
-                            );
+                            let error = make_error("nl.bplaat.ImageView.Preview", &description);
                             completion.call((error,));
                         }
                     }
