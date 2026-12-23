@@ -9,12 +9,8 @@ use validate::Validate;
 
 use crate::api;
 pub(crate) use crate::models::note::Note;
-pub(crate) use crate::models::session::Session;
-pub(crate) use crate::models::user::{User, UserRole};
 
 pub(crate) mod note;
-pub(crate) mod session;
-pub(crate) mod user;
 
 // MARK: IndexQuery
 #[derive(Deserialize, Validate)]

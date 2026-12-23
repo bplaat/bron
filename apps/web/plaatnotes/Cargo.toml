@@ -12,29 +12,22 @@ workspace = true
 
 [dependencies]
 anyhow = "1.0"
-base64 = "0.23.1"
 bsql = { version = "0.1.2", features = ["jiff", "uuid", "sqlite-fts5"] }
 dotenvy = "0.15.7"
 from_derive = { path = "../../../lib/data/from_derive" }
-getrandom = "0.4.4"
-gzip = { path = "../../../lib/data/gzip" }
 jiff = { version = "1.1", default-features = false, features = ["serde", "std"] }
 log = "0.4.35"
-maxminddb = "0.34.0"
 mime_guess = { version = "2.0", default-features = false }
-pbkdf2 = { path = "../../../lib/crypto/pbkdf2" }
 rust-embed = { version = "8.14", features = ["interpolate-folder-path"] }
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
 serde_urlencoded = "0.7.1"
-sha2 = "0.11.3"
-simple-useragent = { version = "0.1.4", features = ["serde"] }
 simple_logger = "5.2"
+small-auth = { path = "../../../lib/net/small-auth" }
 small-http = { version = "0.2.1", features = ["json", "form", "log", "tls"] }
 small-router = { version = "0.2.1", features = ["log"] }
 uuid = { version = "1.29", features = ["v7", "serde"] }
 validate = { path = "../../../lib/data/validate" }
-zeroize = "1.9"
 zip = "9.10"
 
 [target.'cfg(any(target_vendor = "winxp", target_vendor = "win7", not(any(target_os = "macos", windows))))'.dependencies]

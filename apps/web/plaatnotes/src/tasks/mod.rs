@@ -11,14 +11,13 @@ use crate::consts::TASK_RUNNER_INTERVAL_SECONDS;
 use crate::context::Context;
 
 pub(crate) mod clear_trashed_notes;
-pub(crate) mod ip_database;
 
 pub(crate) fn start_task_runner(ctx: Context, mmdb_path: String) {
     // Startup task: download and load the DB-IP database
-    let ctx_clone = ctx.clone();
+    let auth = ctx.auth.clone();
     thread::Builder::new()
         .name("ip-database".to_string())
-        .spawn(move || ip_database::run(mmdb_path, ctx_clone))
+        .spawn(move || auth.load_ip_database(&mmdb_path))
         .expect("Failed to spawn IP database thread");
 
     // Background task: clear trashed notes

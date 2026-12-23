@@ -7,10 +7,10 @@
 use bsql::FromRow;
 use from_derive::FromStruct;
 use jiff::Timestamp;
+use small_auth::{User, UserRole};
 use uuid::Uuid;
 
 use crate::api;
-use crate::models::user::{User, UserRole};
 
 // MARK: Note filter fragments (used in SQL WHERE clauses)
 pub(crate) const FILTER_NORMAL: &str = "is_trashed = 0 AND is_archived = 0 AND is_pinned = 0";

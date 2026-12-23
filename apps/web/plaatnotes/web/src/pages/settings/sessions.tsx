@@ -14,15 +14,14 @@ import {
     Page,
     PageTitle,
     SecondaryButton,
+    useInfiniteScroll,
 } from 'plaatui';
 import { useEffect, useState } from 'preact/hooks';
 import { type Session } from '../../../src-gen/api.ts';
 import { SettingsLayout } from '../../components/settings-layout.tsx';
-import { useInfiniteScroll } from '../../hooks/use-infinite-scroll.ts';
 import { $currentSessionId } from '../../services/auth.service.ts';
 import { formatDate, t } from '../../services/i18n.service.ts';
 import { listSessions, revokeSession } from '../../services/sessions.service.ts';
-import '../../components/list.css';
 import './sessions.css';
 
 function clientLabel(session: Session): string {

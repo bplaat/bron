@@ -5,30 +5,41 @@
  */
 
 import { signal } from '@preact/signals';
+import { fetchResponse, showToast } from 'plaatui';
 import {
     type AuthConfigResponse,
     type AuthValidateResponse,
     type LoginResponse,
     type OidcCallbackBody,
+    type Report,
     type User,
 } from '../../src-gen/api.ts';
+import { t } from './i18n.service.ts';
 
 const TOKEN_KEY = 'token';
 
 // undefined = loading, null = not authenticated, User = authenticated
 export const $authUser = signal<User | null | undefined>(undefined);
 export const $currentSessionId = signal<string | null>(null);
-export const $authConfig = signal<AuthConfigResponse>({ passwordEnabled: true, oidcRolesSynced: false });
+export const $authConfig = signal<AuthConfigResponse>({
+    passwordEnabled: true,
+    passwordResetEnabled: false,
+    oidcRolesSynced: false,
+});
 
 export function getToken(): string | null {
     return localStorage.getItem(TOKEN_KEY);
 }
 
 async function applyValidate(token: string): Promise<boolean> {
-    const res = await fetch(`/api/auth/validate`, {
+    const res = await fetchResponse(`/api/auth/validate`, {
         headers: { Authorization: `Bearer ${token}` },
     });
-    if (!res.ok) return false;
+    if (!res.ok) {
+        // Keep the token when the server is down for a moment
+        if (res.status === 401) localStorage.removeItem(TOKEN_KEY);
+        return false;
+    }
     const { user, session }: AuthValidateResponse = await res.json();
     $authUser.value = user;
     $currentSessionId.value = session.id;
@@ -36,7 +47,7 @@ async function applyValidate(token: string): Promise<boolean> {
 }
 
 async function loadAuthConfig() {
-    const res = await fetch(`/api/auth/config`);
+    const res = await fetchResponse(`/api/auth/config`);
     if (res.ok) $authConfig.value = await res.json();
 }
 
@@ -47,32 +58,58 @@ export async function initAuth() {
         $authUser.value = null;
         return;
     }
-    const ok = await applyValidate(token);
-    if (!ok) {
-        localStorage.removeItem(TOKEN_KEY);
-        $authUser.value = null;
-    }
+    if (!(await applyValidate(token))) $authUser.value = null;
 }
 
-export function authFetch(url: string, init: RequestInit = {}): Promise<Response> {
+export async function authFetch(url: string, init: RequestInit = {}): Promise<Response> {
     const token = getToken();
     const headers = new Headers(init.headers);
     if (token) headers.set('Authorization', `Bearer ${token}`);
-    return fetch(url, { ...init, headers });
+    const res = await fetchResponse(url, { ...init, headers });
+    // The session has ended, go back to the login page
+    if (res.status === 401 && token === getToken()) clearSession();
+    // Lists stay empty when they can't load, so tell why
+    if (res.status >= 500 && !init.method) showToast(t('app.load_error'), { error: true });
+    return res;
 }
 
-export type LoginResult = 'success' | 'error' | 'rate_limited';
+export type LoginResult = 'success' | 'error' | 'rate_limited' | 'failed';
 
 export async function login(email: string, password: string): Promise<LoginResult> {
-    const res = await fetch(`/api/auth/login`, {
+    const res = await fetchResponse(`/api/auth/login`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email, password }),
     });
     if (res.status === 429) return 'rate_limited';
+    if (res.status >= 500) return 'failed';
     if (!res.ok) return 'error';
     await applyLogin(res);
     return 'success';
+}
+
+export type ForgotPasswordResult = 'success' | 'error' | 'rate_limited';
+
+export async function forgotPassword(email: string): Promise<ForgotPasswordResult> {
+    const res = await fetchResponse(`/api/auth/forgot-password`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email }),
+    });
+    if (res.status === 429) return 'rate_limited';
+    return res.ok ? 'success' : 'error';
+}
+
+export async function resetPassword(token: string, password: string): Promise<{ ok: boolean; report: Report | null }> {
+    const res = await fetchResponse(`/api/auth/reset-password`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ token, password }),
+    });
+    if (!res.ok) return { ok: false, report: await res.json().catch(() => ({})) };
+    // The reset ended all sessions
+    clearSession();
+    return { ok: true, report: null };
 }
 
 // Redirects to the OIDC provider, which redirects back to /auth/callback
@@ -83,7 +120,7 @@ export function loginWithOidc() {
 export type OidcLoginResult = 'success' | 'error' | 'rejected';
 
 export async function finishOidcLogin(params: OidcCallbackBody): Promise<OidcLoginResult> {
-    const res = await fetch(`/api/auth/oidc/callback`, {
+    const res = await fetchResponse(`/api/auth/oidc/callback`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ code: params.code, state: params.state }),
@@ -110,6 +147,10 @@ export async function loginAsUser(userId: string): Promise<boolean> {
 
 export async function logout() {
     await authFetch(`/api/auth/logout`, { method: 'POST' });
+    clearSession();
+}
+
+function clearSession() {
     localStorage.removeItem(TOKEN_KEY);
     $authUser.value = null;
     $currentSessionId.value = null;

@@ -26,9 +26,8 @@ import { useEffect, useState } from 'preact/hooks';
 import { type Report, type UserTheme } from '../../../src-gen/api.ts';
 import { SettingsLayout } from '../../components/settings-layout.tsx';
 import { $authConfig, $authUser } from '../../services/auth.service.ts';
-import { t } from '../../services/i18n.service.ts';
+import { errorText, t } from '../../services/i18n.service.ts';
 import { changePassword, updateUser } from '../../services/users.service.ts';
-import '../../components/list.css';
 
 export function SettingsAccount() {
     const user = $authUser.value!;
@@ -36,6 +35,7 @@ export function SettingsAccount() {
     const [firstName, setFirstName] = useState(user.firstName);
     const [lastName, setLastName] = useState(user.lastName);
     const [email, setEmail] = useState(user.email);
+    const [emailPassword, setEmailPassword] = useState('');
     const [theme, setTheme] = useState<UserTheme>(user.theme);
     const [language, setLanguage] = useState(user.language);
     const [profileLoading, setProfileLoading] = useState(false);
@@ -49,6 +49,11 @@ export function SettingsAccount() {
     const [passwordLoading, setPasswordLoading] = useState(false);
     const [passwordChanged, setPasswordChanged] = useState(false);
     const [passwordReport, setPasswordReport] = useState<Report | null>(null);
+
+    // Whoever has the email can reset the password, so changing it needs the password
+    const needsPassword = user.role !== 'admin' && email !== user.email;
+    // The first OIDC login links by email, so then only admins change emails
+    const canChangeEmail = !$authConfig.value.oidcName || user.role === 'admin';
 
     useEffect(() => {
         document.title = `PlaatNotes - ${t('page.settings')}`;
@@ -67,11 +72,13 @@ export function SettingsAccount() {
             theme,
             language,
             role: user.role,
+            currentPassword: needsPassword ? emailPassword : undefined,
         });
         setProfileLoading(false);
         if (updated) {
             $authUser.value = updated;
             setProfileSaved(true);
+            setEmailPassword('');
         } else {
             setProfileError(true);
             setProfileReport(report);
@@ -81,6 +88,10 @@ export function SettingsAccount() {
     async function handlePasswordSubmit(e: SubmitEvent) {
         e.preventDefault();
         setPasswordChanged(false);
+        if (newPassword !== confirmPassword) {
+            setPasswordReport({ confirm_password: ['password_mismatch'] });
+            return;
+        }
         setPasswordReport(null);
         setPasswordLoading(true);
         const { ok, report } = await changePassword(user.id, oldPassword, newPassword);
@@ -109,7 +120,7 @@ export function SettingsAccount() {
                                 <FormField
                                     id="firstName"
                                     label={t('settings.first_name')}
-                                    error={profileReport?.['first_name']?.[0]}
+                                    error={errorText(profileReport, 'first_name')}
                                 >
                                     <FormInput
                                         id="firstName"
@@ -122,7 +133,7 @@ export function SettingsAccount() {
                                 <FormField
                                     id="lastName"
                                     label={t('settings.last_name')}
-                                    error={profileReport?.['last_name']?.[0]}
+                                    error={errorText(profileReport, 'last_name')}
                                 >
                                     <FormInput
                                         id="lastName"
@@ -134,15 +145,33 @@ export function SettingsAccount() {
                                 </FormField>
                             </FormRow>
 
-                            <FormField id="email" label={t('settings.email')} error={profileReport?.['email']?.[0]}>
+                            <FormField id="email" label={t('settings.email')} error={errorText(profileReport, 'email')}>
                                 <FormInput
                                     id="email"
                                     type="email"
                                     required
+                                    disabled={!canChangeEmail}
                                     value={email}
                                     onInput={(e) => setEmail((e.target as HTMLInputElement).value)}
                                 />
+                                {!canChangeEmail && <p class="help">{t('settings.email_admin_only')}</p>}
                             </FormField>
+
+                            {needsPassword && (
+                                <FormField
+                                    id="emailPassword"
+                                    label={t('settings.email_password')}
+                                    error={errorText(profileReport, 'current_password')}
+                                >
+                                    <FormInput
+                                        id="emailPassword"
+                                        type="password"
+                                        autocomplete="current-password"
+                                        value={emailPassword}
+                                        onInput={(e) => setEmailPassword((e.target as HTMLInputElement).value)}
+                                    />
+                                </FormField>
+                            )}
 
                             <FormRow>
                                 <FormField id="theme" label={t('settings.theme')}>
@@ -162,6 +191,7 @@ export function SettingsAccount() {
                                         value={language}
                                         onChange={(e) => setLanguage((e.target as HTMLSelectElement).value)}
                                     >
+                                        <option value="system">{t('settings.language_system')}</option>
                                         <option value="en">{t('settings.language_en')}</option>
                                         <option value="nl">{t('settings.language_nl')}</option>
                                     </FormSelect>
@@ -193,7 +223,7 @@ export function SettingsAccount() {
                                 <FormField
                                     id="oldPassword"
                                     label={t('settings.current_password')}
-                                    error={passwordReport?.['old_password']?.[0]}
+                                    error={errorText(passwordReport, 'old_password')}
                                 >
                                     <FormInput
                                         id="oldPassword"
@@ -207,7 +237,7 @@ export function SettingsAccount() {
                                 <FormField
                                     id="newPassword"
                                     label={t('settings.new_password')}
-                                    error={passwordReport?.['new_password']?.[0]}
+                                    error={errorText(passwordReport, 'new_password')}
                                 >
                                     <FormInput
                                         id="newPassword"
@@ -218,7 +248,11 @@ export function SettingsAccount() {
                                         onInput={(e) => setNewPassword((e.target as HTMLInputElement).value)}
                                     />
                                 </FormField>
-                                <FormField id="confirmPassword" label={t('settings.confirm_password')}>
+                                <FormField
+                                    id="confirmPassword"
+                                    label={t('settings.confirm_password')}
+                                    error={errorText(passwordReport, 'confirm_password')}
+                                >
                                     <FormInput
                                         id="confirmPassword"
                                         type="password"

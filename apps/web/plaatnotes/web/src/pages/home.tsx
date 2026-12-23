@@ -4,13 +4,12 @@
  * SPDX-License-Identifier: MIT
  */
 
-import { EmptyState, Fab, LoadingText, Page, PlusIcon, SectionLabel, TextBoxIcon } from 'plaatui';
+import { EmptyState, Fab, LoadingText, Page, PlusIcon, SectionLabel, TextBoxIcon, useInfiniteScroll } from 'plaatui';
 import { useEffect, useMemo } from 'preact/hooks';
 import { useLocation } from 'wouter-preact';
 import { type Note } from '../../src-gen/api.ts';
 import { AppLayout } from '../components/app-layout.tsx';
 import { DraggableNoteGrid } from '../components/draggable-note-grid.tsx';
-import { useInfiniteScroll } from '../hooks/use-infinite-scroll.ts';
 import { useSearchQuery } from '../hooks/use-search-query.ts';
 import { t } from '../services/i18n.service.ts';
 import { listNotes, listPinnedNotes, updateNote } from '../services/notes.service.ts';

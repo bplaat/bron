@@ -12,17 +12,16 @@ import {
     LoadingText,
     Page,
     SectionLabel,
+    useInfiniteScroll,
 } from 'plaatui';
 import { useEffect, useState } from 'preact/hooks';
 import { type Note } from '../../src-gen/api.ts';
 import { AppLayout } from '../components/app-layout.tsx';
 import { NoteCard } from '../components/note-card.tsx';
-import { useInfiniteScroll } from '../hooks/use-infinite-scroll.ts';
 import { useSearchQuery } from '../hooks/use-search-query.ts';
 import { t } from '../services/i18n.service.ts';
 import { clearTrashedNotes, deleteNote, listTrashedNotes, updateNote } from '../services/notes.service.ts';
 import '../components/note-grid.css';
-import '../components/toolbar.css';
 import './trash.css';
 
 type ConfirmAction = { kind: 'delete'; note: Note } | { kind: 'empty' } | null;

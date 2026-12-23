@@ -9,10 +9,8 @@ use log::info;
 use small_http::{Method, Request, Response, Status};
 
 use crate::Context;
-pub(crate) use crate::layers::auth::{auth_optional_pre_layer, auth_required_pre_layer};
 pub(crate) use crate::layers::spa_file_server::spa_file_server_pre_layer;
 
-mod auth;
 mod spa_file_server;
 
 // MARK: Log layer
@@ -26,7 +24,10 @@ pub(crate) fn cors_pre_layer(req: &Request, ctx: &mut Context) -> Result<Option<
     if req.method == Method::Options && req.headers.get("Access-Control-Request-Method").is_some() {
         Ok(Some(
             Response::with_status(Status::NoContent)
-                .header("Access-Control-Allow-Origin", ctx.server_origin.clone())
+                .header(
+                    "Access-Control-Allow-Origin",
+                    ctx.auth.server_origin.clone(),
+                )
                 .header(
                     "Access-Control-Allow-Methods",
                     "GET, POST, PUT, PATCH, DELETE, OPTIONS",
@@ -43,7 +44,10 @@ pub(crate) fn cors_post_layer(req: &Request, ctx: &Context, res: Response) -> Re
     if !(req.method == Method::Options
         && req.headers.get("Access-Control-Request-Method").is_some())
     {
-        Ok(res.header("Access-Control-Allow-Origin", ctx.server_origin.clone()))
+        Ok(res.header(
+            "Access-Control-Allow-Origin",
+            ctx.auth.server_origin.clone(),
+        ))
     } else {
         Ok(res)
     }

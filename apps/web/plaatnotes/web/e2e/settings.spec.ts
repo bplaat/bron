@@ -31,10 +31,28 @@ async function deleteNotesByQuery(page: Page, query: string): Promise<void> {
 }
 
 test.describe('Settings', () => {
+    test('language and theme follow the browser by default', async ({ page }) => {
+        await page.goto('/settings');
+        for (const label of ['Language', 'Theme']) {
+            const select = page.getByLabel(label);
+            await expect(select).toHaveValue('system');
+            await expect(select.locator('option').first()).toHaveText('Browser default');
+        }
+    });
+
     test('account settings page loads with correct title', async ({ page }) => {
         await page.goto('/settings');
         await expect(page).toHaveTitle(/PlaatNotes.*Settings/);
         await expect(page.getByRole('heading', { name: 'Account' })).toBeVisible();
+    });
+
+    test('changing the email needs the current password', async ({ page }) => {
+        await page.goto('/settings');
+        await expect(page.getByLabel('Password to change your email')).toHaveCount(0);
+        await page.getByLabel('Email', { exact: true }).fill('changed@example.com');
+        await page.getByLabel('Password to change your email').fill('wrongpassword');
+        await page.getByRole('button', { name: 'Save changes' }).click();
+        await expect(page.getByText('The password is incorrect.')).toBeVisible();
     });
 
     test('profile form is pre-filled with user data', async ({ page }) => {
@@ -98,12 +116,27 @@ test.describe('Settings', () => {
 
     test('change password with wrong current password shows error', async ({ page }) => {
         await page.goto('/settings');
-        // Use a too-short old password (< 8 chars) to trigger backend validation error
-        await page.getByLabel('Current password').fill('short');
-        await page.getByLabel('New password', { exact: true }).fill('newpassword123');
-        await page.getByLabel('Confirm new password').fill('newpassword123');
+        await page.getByLabel('Current password').fill('wrongpassword');
+        await page.getByLabel('New password', { exact: true }).fill('NewP@ssword123');
+        await page.getByLabel('Confirm new password').fill('NewP@ssword123');
         await page.getByRole('button', { name: 'Change password' }).click();
-        await expect(page.getByText('Errors occurred.')).toBeVisible();
+        await expect(page.getByText('The password is incorrect.')).toBeVisible();
+    });
+
+    test('change password with a different confirm password shows error', async ({ page }) => {
+        await page.goto('/settings');
+        await page.getByLabel('Current password').fill('password');
+        await page.getByLabel('New password', { exact: true }).fill('NewP@ssword123');
+        await page.getByLabel('Confirm new password').fill('NewP@ssword124');
+        await page.getByRole('button', { name: 'Change password' }).click();
+        await expect(page.getByText('The passwords are not the same.')).toBeVisible();
+    });
+
+    test('an ended session returns to the login page', async ({ page }) => {
+        await page.goto('/settings');
+        await page.route('**/api/users/*/sessions?*', (route) => route.fulfill({ status: 401 }));
+        await page.getByRole('link', { name: 'Sessions' }).click();
+        await expect(page.getByRole('button', { name: 'Sign in' })).toBeVisible();
     });
 
     test('revoke a non-current session with confirm dialog', async ({ page }) => {
@@ -142,5 +175,18 @@ test.describe('Settings', () => {
         await expect(page.locator('a[href^="/notes/"]').filter({ hasText: 'Imported note two' }).first()).toBeVisible();
 
         await deleteNotesByQuery(page, 'Imported note');
+    });
+});
+
+test.describe('Settings in Dutch', () => {
+    test.use({ locale: 'nl-NL' });
+
+    test('validation errors of the server are translated', async ({ page }) => {
+        await page.goto('/settings');
+        await page.getByLabel('Huidig wachtwoord').fill('password');
+        await page.getByLabel('Nieuw wachtwoord', { exact: true }).fill('weakpassword');
+        await page.getByLabel('Nieuw wachtwoord bevestigen').fill('weakpassword');
+        await page.getByRole('button', { name: 'Wachtwoord wijzigen' }).click();
+        await expect(page.getByText('Gebruik minstens een hoofdletter')).toBeVisible();
     });
 });

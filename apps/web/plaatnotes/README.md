@@ -9,6 +9,7 @@ A self-hosted note-taking web app with rich Markdown support.
 - Notes search, reordering and archiving
 - Multiple users support with user management
 - Email and password and/or OpenID Connect (OIDC) login
+- Password reset by mail
 - Google Keep Takeout import support
 
 ## Login methods
@@ -41,6 +42,21 @@ _Confidential_, redirect URI `{SERVER_ORIGIN}/auth/callback` and the `openid`, `
 scopes. The default email scope mapping returns `email_verified: false`, so use a mapping that returns
 `email_verified: true`, and only when users can't change their own email. The default profile scope
 mapping already sends the `groups` claim.
+
+## Mail and password reset
+
+PlaatNotes can mail its users with the [Resend](https://resend.com/) API or an SMTP server, for password resets. Mail needs
+`SERVER_ORIGIN` for its links, and is off until these environment variables are set:
+
+- `MAIL_FROM`: sender address, e.g. `notes@example.com`
+- `RESEND_API_KEY`: API key of Resend, `MAIL_FROM` must be on a domain verified in Resend
+- `SMTP_HOST`: SMTP server, set either this or `RESEND_API_KEY`
+- `SMTP_SECURITY`: `starttls` (default), `tls` or `none`. `none` is only for a relay on the same host or network
+- `SMTP_PORT`: SMTP port (default `587` for `starttls`, `465` for `tls` and `25` for `none`)
+- `SMTP_USERNAME` and `SMTP_PASSWORD`: login of the SMTP server, needs `starttls` or `tls`
+
+Users can reset their password by mail, set `PASSWORD_RESET=false` to turn that off. A reset link is valid for 1 hour, works once and ends all sessions of the user. Users who only log in with OIDC get no
+link. Users need their current password to change their email.
 
 ## IP Geolocation Database
 

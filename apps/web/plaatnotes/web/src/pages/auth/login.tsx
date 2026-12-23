@@ -6,18 +6,24 @@
 
 import { Button, Form, FormActions, FormField, FormInput, IconText, LoginIcon, SecondaryButton } from 'plaatui';
 import { useEffect, useState } from 'preact/hooks';
-import { useLocation } from 'wouter-preact';
+import { Link, useLocation } from 'wouter-preact';
 import { AuthLayout } from '../../components/auth-layout.tsx';
-import { $authConfig, login, loginWithOidc } from '../../services/auth.service.ts';
+import { $authConfig, login, type LoginResult, loginWithOidc } from '../../services/auth.service.ts';
 import { t } from '../../services/i18n.service.ts';
+
+const ERROR_KEYS = {
+    error: 'login.error',
+    rate_limited: 'login.error_rate_limited',
+    failed: 'forgot_password.error',
+} as const;
 
 export function AuthLogin() {
     const [email, setEmail] = useState('');
     const [password, setPassword] = useState('');
-    const [error, setError] = useState<'error' | 'rate_limited' | null>(null);
+    const [error, setError] = useState<Exclude<LoginResult, 'success'> | null>(null);
     const [loading, setLoading] = useState(false);
     const [, navigate] = useLocation();
-    const { passwordEnabled, oidcName } = $authConfig.value;
+    const { passwordEnabled, passwordResetEnabled, oidcName } = $authConfig.value;
 
     useEffect(() => {
         document.title = `PlaatNotes - ${t('page.login')}`;
@@ -40,8 +46,8 @@ export function AuthLogin() {
     return (
         <AuthLayout>
             {error && (
-                <div class="login-error">
-                    {t(error === 'rate_limited' ? 'login.error_rate_limited' : 'login.error')}
+                <div class="login-error" role="alert">
+                    {t(ERROR_KEYS[error])}
                 </div>
             )}
 
@@ -51,6 +57,7 @@ export function AuthLogin() {
                         <FormInput
                             id="email"
                             type="email"
+                            autocomplete="username"
                             required
                             placeholder={t('login.email_placeholder')}
                             value={email}
@@ -62,6 +69,7 @@ export function AuthLogin() {
                         <FormInput
                             id="password"
                             type="password"
+                            autocomplete="current-password"
                             required
                             placeholder="••••••••"
                             value={password}
@@ -70,6 +78,11 @@ export function AuthLogin() {
                     </FormField>
 
                     <FormActions>
+                        {passwordResetEnabled && (
+                            <Link class="form-link" href="/auth/forgot-password">
+                                {t('login.forgot_password')}
+                            </Link>
+                        )}
                         <Button type="submit" disabled={loading}>
                             <IconText>
                                 <LoginIcon class="is-sm" />

@@ -21,6 +21,7 @@ import {
     FormRow,
     FormSelect,
     IconText,
+    lastNameInitial,
     LoadingText,
     LoginIcon,
     Page,
@@ -30,17 +31,15 @@ import {
     SecondaryButton,
     SmallIconButton,
     Table,
+    useInfiniteScroll,
 } from 'plaatui';
 import { useEffect, useState } from 'preact/hooks';
 import { useLocation } from 'wouter-preact';
 import { type Report, type User, type UserRole, type UserUpdateBody } from '../../../src-gen/api.ts';
 import { AdminLayout } from '../../components/admin-layout.tsx';
-import { useInfiniteScroll } from '../../hooks/use-infinite-scroll.ts';
 import { $authConfig, $authUser, loginAsUser } from '../../services/auth.service.ts';
-import { formatDate, t } from '../../services/i18n.service.ts';
+import { errorText, formatDate, t } from '../../services/i18n.service.ts';
 import { createUser, deleteUser, listUsers, updateUser } from '../../services/users.service.ts';
-import { lastNameInitial } from '../../utils.ts';
-import '../../components/toolbar.css';
 
 type DialogMode = { kind: 'create' } | { kind: 'edit'; user: User };
 
@@ -125,6 +124,7 @@ export function AdminUsers() {
             } satisfies UserUpdateBody);
             if (updated) {
                 setUsers((us) => us.map((u) => (u.id === updated.id ? updated : u)));
+                if (updated.id === authUser!.id) $authUser.value = updated;
                 closeDialog();
             } else {
                 setReport(r);
@@ -251,7 +251,7 @@ export function AdminUsers() {
                             <FormField
                                 id="firstName"
                                 label={t('admin.users.first_name')}
-                                error={report?.['first_name']?.[0]}
+                                error={errorText(report, 'first_name')}
                             >
                                 <FormInput
                                     id="firstName"
@@ -266,7 +266,7 @@ export function AdminUsers() {
                             <FormField
                                 id="lastName"
                                 label={t('admin.users.last_name')}
-                                error={report?.['last_name']?.[0]}
+                                error={errorText(report, 'last_name')}
                             >
                                 <FormInput
                                     id="lastName"
@@ -280,7 +280,7 @@ export function AdminUsers() {
                             </FormField>
                         </FormRow>
 
-                        <FormField id="email" label={t('admin.users.email')} error={report?.['email']?.[0]}>
+                        <FormField id="email" label={t('admin.users.email')} error={errorText(report, 'email')}>
                             <FormInput
                                 id="email"
                                 type="email"
@@ -294,7 +294,7 @@ export function AdminUsers() {
                             <FormField
                                 id="password"
                                 label={t('admin.users.password')}
-                                error={report?.['password']?.[0]}
+                                error={errorText(report, 'password')}
                             >
                                 <FormInput
                                     id="password"
@@ -315,7 +315,7 @@ export function AdminUsers() {
                             </FormField>
                         )}
 
-                        <FormField id="role" label={t('admin.users.role')} error={report?.['role']?.[0]}>
+                        <FormField id="role" label={t('admin.users.role')} error={errorText(report, 'role')}>
                             <FormSelect
                                 id="role"
                                 disabled={roleSynced}
