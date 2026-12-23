@@ -123,6 +123,7 @@
 .checkbox-input:checked + .checkbox-control {
     border-color: var(--color-accent-background-hover);
     background-color: var(--color-accent-background);
+    color: var(--color-accent-fg);
 }
 .checkbox-input:checked + .checkbox-control .checkbox-icon {
     opacity: 1;
