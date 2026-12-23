@@ -29,7 +29,13 @@
         parent="@android:style/ThemeOverlay.Material.Dialog.Alert">
         <item name="android:colorBackground">?attr/colorSurfaceContainer</item>
         <item name="android:dialogCornerRadius">28dp</item>
+        <item name="android:windowElevation">6dp</item>
         <item name="android:windowTitleStyle">@style/MaterialAlertDialog.Material3.Title.Text</item>
         <item name="android:buttonBarButtonStyle">@style/Widget.Material3.Button.TextButton.Dialog</item>
+    </style>
+
+    <!-- The action is on an inverse surface, where the normal highlight is hardly visible -->
+    <style name="ThemeOverlay.Material3.Snackbar" parent="">
+        <item name="android:colorControlHighlight">@color/m3_snackbar_ripple_color</item>
     </style>
 </resources>

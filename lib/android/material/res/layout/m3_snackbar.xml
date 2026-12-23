@@ -9,7 +9,8 @@
         style="@style/Widget.Material3.Snackbar">
         <TextView android:id="@+id/m3_snackbar_text"
             style="@style/Widget.Material3.Snackbar.TextView" />
-        <TextView android:id="@+id/m3_snackbar_action"
+        <Button android:id="@+id/m3_snackbar_action"
+            android:theme="@style/ThemeOverlay.Material3.Snackbar"
             android:visibility="gone"
             style="@style/Widget.Material3.Snackbar.Action" />
     </nl.plaatsoft.android.material.MaxWidthLinearLayout>

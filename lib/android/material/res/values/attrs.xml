@@ -24,7 +24,7 @@
 
     <declare-styleable name="TextInputLayout">
         <attr name="android:hint" />
-        <attr name="labelFloatingOffset" format="dimension" />
+        <attr name="labelFloatingTop" format="dimension" />
         <attr name="labelLayout" format="reference" />
     </declare-styleable>
 </resources>

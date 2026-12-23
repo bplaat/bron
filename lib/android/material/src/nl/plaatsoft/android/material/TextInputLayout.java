@@ -11,6 +11,7 @@ import android.text.Editable;
 import android.text.TextWatcher;
 import android.util.AttributeSet;
 import android.view.LayoutInflater;
+import android.view.animation.PathInterpolator;
 import android.widget.FrameLayout;
 import android.widget.TextView;
 
@@ -23,6 +24,7 @@ public class TextInputLayout extends FrameLayout {
 
     private final TextView label;
     private final float floatingOffset;
+    private boolean isFloating;
 
     @SuppressWarnings("this-escape")
     public TextInputLayout(Context context, @Nullable AttributeSet attrs) {
@@ -34,8 +36,10 @@ public class TextInputLayout extends FrameLayout {
         label.setText(attributes.getText(R.styleable.TextInputLayout_android_hint));
         label.setPivotX(0);
         label.setPivotY(0);
-        floatingOffset = attributes.getDimension(R.styleable.TextInputLayout_labelFloatingOffset,
-            getResources().getDimension(R.dimen.m3_text_input_label_floating_offset));
+        label.animate().setDuration(ANIMATION_DURATION).setInterpolator(new PathInterpolator(0.2f, 0, 0, 1));
+        var floatingTop = attributes.getDimension(R.styleable.TextInputLayout_labelFloatingTop,
+            getResources().getDimension(R.dimen.m3_text_input_label_floating_top));
+        floatingOffset = getPaddingTop() + ((MarginLayoutParams)label.getLayoutParams()).topMargin - floatingTop;
         attributes.recycle();
     }
 
@@ -46,7 +50,7 @@ public class TextInputLayout extends FrameLayout {
         label.setLabelFor(input.getId());
         addView(label);
 
-        input.setOnFocusChangeListener((view, hasFocus) -> updateLabel(input, ANIMATION_DURATION));
+        input.setOnFocusChangeListener((view, hasFocus) -> updateLabel(input));
         input.addTextChangedListener(new TextWatcher() {
             @Override
             public void beforeTextChanged(CharSequence text, int start, int count, int after) {}
@@ -56,20 +60,29 @@ public class TextInputLayout extends FrameLayout {
 
             @Override
             public void afterTextChanged(Editable text) {
-                updateLabel(input, ANIMATION_DURATION);
+                updateLabel(input);
             }
         });
-        updateLabel(input, 0);
+        updateLabel(input);
     }
 
-    private void updateLabel(TextView input, int duration) {
-        var isFloating = input.isFocused() || input.length() > 0;
-        var scale = isFloating ? FLOATING_SCALE : 1;
+    // Animate the label when the user moves the focus, but not while the window is still opening
+    private void updateLabel(TextView input) {
         label.setActivated(input.isFocused());
-        label.animate()
-            .scaleX(scale)
-            .scaleY(scale)
-            .translationY(isFloating ? -floatingOffset : 0)
-            .setDuration(duration);
+        var shouldFloat = input.isFocused() || input.length() > 0;
+        if (shouldFloat == isFloating)
+            return;
+        isFloating = shouldFloat;
+
+        var scale = isFloating ? FLOATING_SCALE : 1;
+        var translationY = isFloating ? -floatingOffset : 0;
+        label.animate().cancel();
+        if (isLaidOut() && hasWindowFocus()) {
+            label.animate().scaleX(scale).scaleY(scale).translationY(translationY);
+        } else {
+            label.setScaleX(scale);
+            label.setScaleY(scale);
+            label.setTranslationY(translationY);
+        }
     }
 }

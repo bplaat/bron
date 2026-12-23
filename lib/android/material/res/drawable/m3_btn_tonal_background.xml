@@ -4,7 +4,7 @@
     <!-- 40dp high button in a 48dp high touch target -->
     <item android:top="4dp" android:bottom="4dp">
         <shape>
-            <solid android:color="?attr/colorSecondaryContainer" />
+            <solid android:color="@color/m3_btn_tonal_background_color" />
             <corners android:radius="28dp" />
         </shape>
     </item>

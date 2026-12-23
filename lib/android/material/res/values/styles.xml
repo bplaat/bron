@@ -27,6 +27,7 @@
         <item name="android:layout_weight">1</item>
         <item name="android:paddingLeft">12dp</item>
         <item name="android:paddingRight">12dp</item>
+        <item name="android:accessibilityHeading">true</item>
         <item name="android:textSize">22sp</item>
         <item name="android:gravity">center_vertical</item>
         <item name="android:singleLine">true</item>
@@ -54,12 +55,12 @@
         <item name="android:background">@drawable/m3_btn_filled_background</item>
         <item name="android:stateListAnimator">@null</item>
         <item name="android:textAllCaps">false</item>
-        <item name="android:textColor">?attr/colorOnPrimary</item>
+        <item name="android:textColor">@color/m3_btn_filled_text_color</item>
     </style>
 
     <style name="Widget.Material3.Button.TonalButton" parent="Widget.Material3.Button">
         <item name="android:background">@drawable/m3_btn_tonal_background</item>
-        <item name="android:textColor">?attr/colorOnSurface</item>
+        <item name="android:textColor">@color/m3_btn_tonal_text_color</item>
     </style>
 
     <style name="Widget.Material3.Button.TextButton.Dialog" parent="@android:style/Widget.Material.Button.Borderless">
@@ -69,7 +70,7 @@
         <item name="android:paddingRight">12dp</item>
         <item name="android:background">@drawable/m3_btn_text_background</item>
         <item name="android:textAllCaps">false</item>
-        <item name="android:textColor">?attr/colorPrimary</item>
+        <item name="android:textColor">@color/m3_btn_text_text_color</item>
     </style>
 
     <style name="Widget.Material3.Button.IconButton" parent="">
@@ -88,6 +89,7 @@
     <!-- Menus and dialogs -->
     <style name="Widget.Material3.PopupMenu" parent="@android:style/Widget.Material.PopupMenu">
         <item name="android:popupBackground">@drawable/m3_popupmenu_background</item>
+        <item name="android:popupElevation">3dp</item>
     </style>
 
     <style name="MaterialAlertDialog.Material3.Title.Text" parent="">
@@ -120,6 +122,7 @@
 
     <style name="Widget.Material3.ListSubheader" parent="Widget.Material3.ListItem">
         <item name="android:minHeight">0dp</item>
+        <item name="android:accessibilityHeading">true</item>
         <item name="android:fontFamily">sans-serif-medium</item>
         <item name="android:textColor">?attr/colorPrimary</item>
         <item name="android:textSize">14sp</item>
@@ -182,7 +185,7 @@
         <item name="android:layout_width">match_parent</item>
         <item name="android:layout_height">wrap_content</item>
         <item name="android:minHeight">56dp</item>
-        <item name="android:paddingTop">24dp</item>
+        <item name="android:paddingTop">24sp</item>
         <item name="android:paddingLeft">16dp</item>
         <item name="android:paddingRight">16dp</item>
         <item name="android:paddingBottom">8dp</item>
@@ -198,13 +201,16 @@
         <item name="android:layout_marginRight">16dp</item>
         <item name="android:textColor">@color/m3_text_input_label_color</item>
         <item name="android:textSize">16sp</item>
+        <item name="android:singleLine">true</item>
+        <item name="android:ellipsize">end</item>
     </style>
 
     <!-- Outlined text field, the floating label cuts a notch in the outline -->
     <style name="Widget.Material3.TextInputLayout.OutlinedBox">
-        <item name="android:paddingTop">8dp</item>
+        <!-- Half the height of the floating label, which scales with the font size -->
+        <item name="android:paddingTop">8sp</item>
         <item name="android:clipToPadding">false</item>
-        <item name="labelFloatingOffset">24dp</item>
+        <item name="labelFloatingTop">0dp</item>
         <item name="labelLayout">@layout/m3_text_input_outlined_label</item>
     </style>
 
@@ -248,12 +254,16 @@
         <item name="android:paddingRight">4dp</item>
         <item name="android:gravity">center_vertical</item>
         <item name="android:background">@drawable/m3_snackbar_background</item>
+        <item name="android:elevation">6dp</item>
     </style>
 
     <style name="Widget.Material3.Snackbar.TextView" parent="">
         <item name="android:layout_width">0dp</item>
         <item name="android:layout_height">wrap_content</item>
         <item name="android:layout_weight">1</item>
+        <item name="android:paddingRight">12dp</item>
+        <item name="android:paddingTop">14dp</item>
+        <item name="android:paddingBottom">14dp</item>
         <item name="android:textColor">?attr/colorOnSurfaceInverse</item>
         <item name="android:textSize">14sp</item>
     </style>
