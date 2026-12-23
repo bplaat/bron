@@ -165,7 +165,7 @@ public class MainActivity extends BaseActivity implements PopupMenu.OnMenuItemCl
         // Show update alert
         UpdateAlert.checkAndShow(this,
             "https://raw.githubusercontent.com/bplaat/bron/refs/heads/master/apps/android/plaat2fa/bob.toml",
-            "https://github.com/bplaat/bron/releases/tag/plaat2fa/v%s");
+            "https://github.com/bplaat/bron/releases/tag/plaat2fa-android/v%s");
     }
 
     @Override
