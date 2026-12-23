@@ -25,4 +25,4 @@ The roles have no default colors, a view that uses a missing role crashes when i
 - `TextInputLayout` floats its `android:hint` as label above an `EditText`, or above a read only `TextView` as exposed dropdown menu
 - `EdgeToEdgeUtils` keeps the content clear of the system bars, display cutout and keyboard
 
-The other components are styles for platform views, such as `Widget.Material3.Button.TonalButton`, `Widget.Material3.ListItem.Button` and `Widget.Material3.TextInputLayout.OutlinedBox`, see [styles.xml](res/values/styles.xml).
+The other components are styles for platform views, such as `Widget.Material3.Button.TonalButton`, `Widget.Material3.ListItem.Button`, `Widget.Material3.TextInputLayout.OutlinedBox`, `Widget.Material3.Chip.Filter` in a `Widget.Material3.ChipGroup`, `Widget.Material3.FloatingActionButton.Primary`, `Widget.Material3.LinearProgressIndicator` and `Widget.Material3.CardView.Filled`, see [styles.xml](res/values/styles.xml).

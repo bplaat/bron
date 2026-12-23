@@ -347,4 +347,70 @@
         <item name="android:layout_marginTop">4dp</item>
         <item name="android:layout_marginBottom">4dp</item>
     </style>
+
+    <!-- Chips -->
+    <style name="Widget.Material3.ChipGroup" parent="">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:orientation">horizontal</item>
+    </style>
+
+    <style name="Widget.Material3.ChipGroup.Scroll" parent="">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:scrollbars">none</item>
+        <item name="android:clipToPadding">false</item>
+        <item name="android:paddingLeft">16dp</item>
+        <item name="android:paddingRight">16dp</item>
+        <!-- The chips have 8dp of touch target above and under them -->
+        <item name="android:layout_marginTop">-8dp</item>
+    </style>
+
+    <style name="Widget.Material3.Chip.Filter" parent="">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">48dp</item>
+        <item name="android:layout_marginRight">8dp</item>
+        <item name="android:paddingLeft">16dp</item>
+        <item name="android:paddingRight">16dp</item>
+        <item name="android:gravity">center</item>
+        <item name="android:drawablePadding">8dp</item>
+        <item name="android:background">@drawable/m3_chip_filter_background</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:textSize">14sp</item>
+        <item name="android:textColor">?attr/colorOnSurface</item>
+        <item name="android:singleLine">true</item>
+    </style>
+
+    <style name="Widget.Material3.Chip.Filter.Elevated">
+        <item name="android:background">@drawable/m3_chip_filter_elevated_background</item>
+        <item name="android:elevation">1dp</item>
+    </style>
+
+    <!-- Floating action button -->
+    <style name="Widget.Material3.FloatingActionButton.Primary" parent="">
+        <item name="android:layout_width">56dp</item>
+        <item name="android:layout_height">56dp</item>
+        <item name="android:layout_gravity">bottom|right</item>
+        <item name="android:layout_margin">16dp</item>
+        <item name="android:background">@drawable/m3_fab_background</item>
+        <item name="android:tint">?attr/colorOnPrimaryContainer</item>
+        <item name="android:elevation">6dp</item>
+    </style>
+
+    <!-- Progress indicator -->
+    <style name="Widget.Material3.LinearProgressIndicator"
+        parent="@android:style/Widget.Material.ProgressBar.Horizontal">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">4dp</item>
+        <item name="android:minHeight">4dp</item>
+        <item name="android:maxHeight">16dp</item>
+        <item name="android:progressDrawable">@drawable/m3_linear_progress_indicator</item>
+    </style>
+
+    <!-- Card -->
+    <style name="Widget.Material3.CardView.Filled" parent="">
+        <item name="android:orientation">vertical</item>
+        <item name="android:padding">16dp</item>
+        <item name="android:background">@drawable/m3_card_filled_background</item>
+    </style>
 </resources>

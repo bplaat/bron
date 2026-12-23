@@ -30,9 +30,9 @@
 
         <HorizontalScrollView android:id="@+id/main_groups_scroll"
             android:visibility="gone"
-            style="@style/ChipGroupScroll">
+            style="@style/Widget.Material3.ChipGroup.Scroll">
             <LinearLayout android:id="@+id/main_groups"
-                style="@style/ChipGroup" />
+                style="@style/Widget.Material3.ChipGroup" />
         </HorizontalScrollView>
     </nl.plaatsoft.android.material.AppBarLayout>
 
@@ -61,6 +61,6 @@
         <ImageButton android:id="@+id/main_add_button"
             android:src="@drawable/ic_plus"
             android:contentDescription="@string/main_add_button"
-            style="@style/FloatingActionButton" />
+            style="@style/Widget.Material3.FloatingActionButton.Primary" />
     </FrameLayout>
 </LinearLayout>

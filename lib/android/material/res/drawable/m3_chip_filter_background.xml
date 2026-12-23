@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ripple xmlns:android="http://schemas.android.com/apk/res/android"
+    android:color="?android:attr/colorControlHighlight">
+    <!-- 32dp high chip in a 48dp high touch target -->
+    <item android:id="@android:id/mask"
+        android:top="8dp" android:bottom="8dp">
+        <shape>
+            <solid android:color="#fff" />
+            <corners android:radius="8dp" />
+        </shape>
+    </item>
+    <item android:top="8dp" android:bottom="8dp">
+        <selector>
+            <item android:state_selected="true">
+                <shape>
+                    <corners android:radius="8dp" />
+                    <solid android:color="?attr/colorSecondaryContainer" />
+                </shape>
+            </item>
+            <item>
+                <shape>
+                    <corners android:radius="8dp" />
+                    <stroke android:width="1dp" android:color="?attr/colorOutlineVariant" />
+                </shape>
+            </item>
+        </selector>
+    </item>
+</ripple>
