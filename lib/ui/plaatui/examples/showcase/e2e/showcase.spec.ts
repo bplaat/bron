@@ -148,6 +148,15 @@ test.describe('PlaatUI showcase', () => {
         await expect(page.locator('#table .table-container')).toHaveCSS('overflow-x', 'auto');
     });
 
+    test('keeps the top of a dialog that is taller than the window reachable', async ({ page }) => {
+        await page.setViewportSize({ width: 800, height: 200 });
+        await page.goto('/');
+        await page.locator('#dialogs').getByRole('button', { name: 'Open form dialog' }).click();
+        const head = page.locator('.modal-card-head');
+        await page.locator('.modal').evaluate((modal) => modal.scrollTo(0, 0));
+        expect((await head.boundingBox())!.y).toBeGreaterThanOrEqual(0);
+    });
+
     test('opens and closes basic and form dialogs', async ({ page }) => {
         await page.goto('./');
         const section = page.locator('#dialogs');

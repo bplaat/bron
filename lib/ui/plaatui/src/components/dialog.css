@@ -36,7 +36,8 @@ html.dark .modal::backdrop {
     box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.2);
     width: 100%;
     max-width: 28rem;
-    margin: 0 1rem;
+    /* Auto margins keep the top of a card that is taller than the window reachable */
+    margin: auto 1rem;
 }
 .modal-card-head {
     display: flex;
