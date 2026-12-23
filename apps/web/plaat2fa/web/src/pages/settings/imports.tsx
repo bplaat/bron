@@ -25,7 +25,6 @@ import {
     QrcodeScanIcon,
     SecondaryButton,
     showToast,
-    TextButton,
     UploadIcon,
 } from 'plaatui';
 import { useEffect, useRef, useState } from 'preact/hooks';
@@ -88,7 +87,8 @@ export function SettingsImports() {
         }
     }
 
-    async function handleImport() {
+    async function handleImport(event: SubmitEvent) {
+        event.preventDefault();
         const accounts = preview!.accounts
             .filter((_, index) => preview!.selected[index])
             .map(({ isDuplicate: _, ...account }) => ({ ...account, groupId: groupId || undefined }));
@@ -207,29 +207,29 @@ export function SettingsImports() {
                                 </li>
                             ))}
                         </ul>
-                        {groups.length > 0 && (
-                            <FormField id="importGroup" label={t('settings.imports.group')}>
-                                <FormSelect
-                                    id="importGroup"
-                                    value={groupId}
-                                    onChange={(e) => setGroupId((e.target as HTMLSelectElement).value)}
-                                >
-                                    <option value="">{t('account_form.group_none')}</option>
-                                    {groups.map((group) => (
-                                        <option key={group.id} value={group.id}>
-                                            {group.name}
-                                        </option>
-                                    ))}
-                                </FormSelect>
-                            </FormField>
-                        )}
-                        <FormFooter>
+                        <Form onSubmit={handleImport}>
+                            {groups.length > 0 && (
+                                <FormField id="importGroup" label={t('settings.imports.group')}>
+                                    <FormSelect
+                                        id="importGroup"
+                                        value={groupId}
+                                        onChange={(e) => setGroupId((e.target as HTMLSelectElement).value)}
+                                    >
+                                        <option value="">{t('account_form.group_none')}</option>
+                                        {groups.map((group) => (
+                                            <option key={group.id} value={group.id}>
+                                                {group.name}
+                                            </option>
+                                        ))}
+                                    </FormSelect>
+                                </FormField>
+                            )}
                             <FormMessage type="error" message={error} />
-                            <FormActions flush>
-                                <TextButton type="button" onClick={() => setPreview(null)}>
+                            <FormActions>
+                                <button type="button" class="form-link" onClick={() => setPreview(null)}>
                                     {t('settings.imports.reset')}
-                                </TextButton>
-                                <Button type="button" disabled={loading || selectedCount === 0} onClick={handleImport}>
+                                </button>
+                                <Button type="submit" disabled={loading || selectedCount === 0}>
                                     <IconText>
                                         <ImportIcon class="is-sm" />
                                         {loading
@@ -238,7 +238,7 @@ export function SettingsImports() {
                                     </IconText>
                                 </Button>
                             </FormActions>
-                        </FormFooter>
+                        </Form>
                     </Card>
                 )}
             </Page>
