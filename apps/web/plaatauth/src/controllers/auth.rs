@@ -18,7 +18,7 @@ use validate::Validate;
 use zeroize::Zeroizing;
 
 use crate::api;
-use crate::consts::SESSION_EXPIRY_SECONDS;
+use crate::consts::{SESSION_EXPIRY_SECONDS, UNUSABLE_PASSWORD_HASH};
 use crate::context::{Context, DatabaseHelpers};
 use crate::controllers::oidc::post_logout_redirect;
 use crate::controllers::{client_ip, field_error, parse_body, require_auth};
@@ -61,7 +61,8 @@ pub(crate) fn auth_login(req: &Request, ctx: &Context) -> Result<Response> {
         return Ok(Response::with_status(Status::TooManyRequests));
     }
 
-    // Find the user by username or email, unknown users take as long as wrong passwords
+    // Find the user by username or email, unknown users and users without a
+    // password take as long as wrong passwords
     let user = ctx
         .database
         .query::<User>(
@@ -74,8 +75,10 @@ pub(crate) fn auth_login(req: &Request, ctx: &Context) -> Result<Response> {
         .next()
         .transpose()?;
     let valid = match &user {
-        Some(user) => password_verify(&body.password, &user.password),
-        None => {
+        Some(user) if user.password != UNUSABLE_PASSWORD_HASH => {
+            password_verify(&body.password, &user.password)
+        }
+        _ => {
             password_verify(&body.password, &DUMMY_PASSWORD_HASH);
             false
         }
