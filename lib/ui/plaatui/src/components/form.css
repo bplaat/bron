@@ -52,6 +52,10 @@
     gap: 0.5rem;
     padding-top: 0.25rem;
 }
+/* Keeps the buttons at the end when there is no message */
+.form-footer > .form-actions {
+    margin-left: auto;
+}
 .form-actions.is-flush {
     padding-top: 0;
 }
