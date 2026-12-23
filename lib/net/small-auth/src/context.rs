@@ -1,0 +1,283 @@
+/*
+ * Copyright (c) 2026 Bastiaan van der Plaat
+ *
+ * SPDX-License-Identifier: MIT
+ */
+
+use std::net::IpAddr;
+use std::sync::{Arc, OnceLock};
+
+use anyhow::{Context as _, Result, ensure};
+use bsql::Connection;
+use small_http::Request;
+use small_mailer::{Mail, Mailer};
+use uuid::Uuid;
+use zeroize::Zeroizing;
+
+use crate::models::session::Session;
+use crate::models::user::{User, UserRole};
+use crate::oidc::{AppLogins, AuthConfig};
+use crate::password::{UNUSABLE_PASSWORD_HASH, password_hash};
+use crate::{RateLimiter, ip_database};
+
+// MARK: AuthOptions
+/// How an app uses its accounts
+#[derive(Clone)]
+pub struct AuthOptions {
+    /// Name of the app in mails
+    pub app_name: &'static str,
+    /// Name of the cookie that holds a started OIDC login
+    pub oidc_login_cookie: &'static str,
+    /// Whether native apps can log in with OIDC in the browser
+    pub app_logins: bool,
+    /// Whether users can reset their password by mail when `PASSWORD_RESET` isn't set
+    pub password_reset: bool,
+    /// Whether users get a mail when somebody logs in from a new device or country
+    pub login_alerts: bool,
+}
+
+// MARK: Auth
+/// The accounts of an app, part of its request context
+#[derive(Clone)]
+pub struct Auth {
+    /// How the app uses its accounts
+    pub options: AuthOptions,
+    /// Public origin of the app, `*` when it isn't set
+    pub server_origin: String,
+    /// The database of the app
+    pub database: Connection,
+    /// Session of the request
+    pub session: Option<Session>,
+    /// User of the request
+    pub user: Option<User>,
+    /// Sends the mails of the app
+    pub mailer: Mailer,
+    pub(crate) update_target_user_id: Option<Uuid>,
+    pub(crate) rate_limiter: Option<Arc<RateLimiter>>,
+    pub(crate) maxminddb_reader: Arc<OnceLock<maxminddb::Reader<Vec<u8>>>>,
+    pub(crate) trusted_proxies: Arc<[IpAddr]>,
+    pub(crate) auth_config: Arc<AuthConfig>,
+    pub(crate) oidc_app_logins: Arc<AppLogins>,
+}
+
+/// A request context with accounts
+pub trait HasAuth: Clone + Send + Sync + 'static {
+    /// The accounts of the app
+    fn auth(&self) -> &Auth;
+    /// The accounts of the app, to set the user of the request
+    fn auth_mut(&mut self) -> &mut Auth;
+}
+
+impl Auth {
+    /// Configure the accounts with environment variables and create the first admin
+    pub fn from_env(
+        mut options: AuthOptions,
+        database: Connection,
+        server_origin: String,
+    ) -> Result<Self> {
+        options.password_reset = env_flag("PASSWORD_RESET", options.password_reset)?;
+        let mailer = Mailer::from_env(options.app_name)?;
+        ensure!(
+            !mailer.is_enabled() || server_origin.starts_with("http"),
+            "SERVER_ORIGIN must be set to the public origin to send mail"
+        );
+        let auth = Self {
+            auth_config: Arc::new(AuthConfig::from_env(
+                &server_origin,
+                options.oidc_login_cookie,
+            )?),
+            trusted_proxies: trusted_proxies_from_env()?,
+            rate_limiter: Some(Arc::default()),
+            mailer,
+            server_origin: server_origin.trim_end_matches('/').to_string(),
+            ..Self::new(options, database)
+        };
+        if env_flag("ADMIN_SEED", true)? {
+            auth.seed_admin()?;
+        }
+        Ok(auth)
+    }
+
+    /// Accounts with password login that keep their mails and don't limit logins, for tests
+    pub fn new(options: AuthOptions, database: Connection) -> Self {
+        Self {
+            options,
+            server_origin: "*".to_string(),
+            database,
+            session: None,
+            user: None,
+            mailer: Mailer::outbox(),
+            update_target_user_id: None,
+            rate_limiter: None,
+            maxminddb_reader: Arc::default(),
+            trusted_proxies: Arc::from([]),
+            auth_config: Arc::default(),
+            oidc_app_logins: Arc::default(),
+        }
+    }
+
+    /// Create the admin of `ADMIN_EMAIL` and `ADMIN_PASSWORD` in a database without users
+    pub fn seed_admin(&self) -> Result<()> {
+        if self
+            .database
+            .query_some::<i64>("SELECT COUNT(id) FROM users", ())?
+            != 0
+        {
+            return Ok(());
+        }
+        let email =
+            std::env::var("ADMIN_EMAIL").unwrap_or_else(|_| "admin@example.com".to_string());
+        // Without password login the admin gets no default password, it links on OIDC login
+        let password = match std::env::var("ADMIN_PASSWORD") {
+            Ok(password) => password_hash(&Zeroizing::new(password)),
+            Err(_) if !self.auth_config.password_enabled => UNUSABLE_PASSWORD_HASH.to_string(),
+            Err(_) => password_hash("Password123!"),
+        };
+        self.insert_user(User {
+            first_name: "Admin".to_string(),
+            last_name: "Admin".to_string(),
+            email,
+            password,
+            role: UserRole::Admin,
+            ..Default::default()
+        })?;
+        log::info!("Admin account created");
+        Ok(())
+    }
+
+    /// Load the DB-IP database at the path that gives sessions their location, it is downloaded
+    /// when it is missing
+    pub fn load_ip_database(&self, path: &str) {
+        if let Some(reader) = ip_database::load(path) {
+            _ = self.maxminddb_reader.set(reader);
+        }
+    }
+
+    /// Insert a user
+    pub fn insert_user(&self, user: User) -> Result<()> {
+        self.database.execute(
+            format!(
+                "INSERT INTO users ({}) VALUES ({})",
+                User::columns(),
+                User::values()
+            ),
+            user,
+        )?;
+        Ok(())
+    }
+
+    /// Insert a session
+    pub fn insert_session(&self, session: Session) -> Result<()> {
+        self.database.execute(
+            format!(
+                "INSERT INTO sessions ({}) VALUES ({})",
+                Session::columns(),
+                Session::values()
+            ),
+            session,
+        )?;
+        Ok(())
+    }
+
+    /// Mail a user in the background, does nothing when mail isn't set up
+    pub fn send_mail(&self, user: &User, subject: &str, body: String) -> Result<()> {
+        if !self.mailer.is_enabled() {
+            return Ok(());
+        }
+        self.mailer.send(Mail {
+            to: user.email.clone(),
+            subject: subject.to_string(),
+            body,
+        })
+    }
+
+    /// The IP address of the client, from the forwarding headers of trusted proxies
+    pub fn client_ip(&self, req: &Request) -> String {
+        req.ip_from_trusted_proxies(&self.trusted_proxies)
+            .to_string()
+    }
+
+    /// Whether users can reset their password by mail
+    pub(crate) fn password_reset_enabled(&self) -> bool {
+        self.options.password_reset && self.auth_config.password_enabled && self.mailer.is_enabled()
+    }
+
+    /// Count an attempt for the key, returns `false` when it made too many attempts
+    pub fn record_attempt(&self, key: &str) -> bool {
+        self.rate_limiter
+            .as_ref()
+            .is_none_or(|limiter| limiter.hit(key))
+    }
+
+    /// The id of the session of the request
+    pub(crate) fn session_id(&self) -> Option<Uuid> {
+        self.session.as_ref().map(|session| session.id)
+    }
+
+    /// Give back an attempt that succeeded, so only failures use up the limit
+    pub(crate) fn forgive_attempt(&self, key: &str) {
+        if let Some(limiter) = &self.rate_limiter {
+            limiter.forgive(key);
+        }
+    }
+
+    pub(crate) fn clear_attempts(&self, key: &str) {
+        if let Some(limiter) = &self.rate_limiter {
+            limiter.clear(key);
+        }
+    }
+}
+
+// MARK: Utils
+fn env_flag(name: &str, default: bool) -> Result<bool> {
+    match std::env::var(name) {
+        Ok(value) => value
+            .parse()
+            .with_context(|| format!("invalid {name}: {value}")),
+        Err(_) => Ok(default),
+    }
+}
+
+fn trusted_proxies_from_env() -> Result<Arc<[IpAddr]>> {
+    let Ok(value) = std::env::var("TRUSTED_PROXIES") else {
+        return Ok(Arc::from([]));
+    };
+    value
+        .split(',')
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .map(|value| {
+            value
+                .parse()
+                .with_context(|| format!("invalid trusted proxy IP address: {value}"))
+        })
+        .collect::<Result<Vec<_>>>()
+        .map(Arc::from)
+}
+
+// MARK: Tests
+#[cfg(test)]
+mod test {
+    use super::*;
+
+    #[test]
+    fn test_seed_admin_password() {
+        let seeded_password = |auth: Auth| {
+            auth.seed_admin().unwrap();
+            auth.database
+                .query_some::<String>("SELECT password FROM users", ())
+                .unwrap()
+        };
+        let auth = Auth::with_test_database();
+        assert!(pbkdf2::password_verify("Password123!", &seeded_password(auth)).unwrap());
+
+        let auth = Auth {
+            auth_config: Arc::new(AuthConfig {
+                password_enabled: false,
+                oidc: None,
+            }),
+            ..Auth::with_test_database()
+        };
+        assert_eq!(seeded_password(auth), UNUSABLE_PASSWORD_HASH);
+    }
+}

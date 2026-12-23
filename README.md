@@ -170,6 +170,7 @@ Most of these libraries are intended primarily for personal use, but can still b
 - [mime_guess](lib/net/mime_guess) A minimal replacement for the [mime_guess](https://crates.io/crates/mime_guess) crate
 - [rustls-platform-verifier](lib/net/rustls-platform-verifier) A minimal replacement for the [rustls-platform-verifier](https://crates.io/crates/rustls-platform-verifier) crate
 - [simple-useragent](lib/net/simple-useragent) A simple user agent parser library based on the uap-core regexes **([crates.io](https://crates.io/crates/simple-useragent))**
+- [small-auth](lib/net/small-auth) User accounts with password and OIDC login, sessions and password reset for web apps
 - [small-http](lib/net/small-http) A simple and small HTTP/1.1 server/client library
 - [small-mailer](lib/net/small-mailer) Sends plain text mails with the Resend API or SMTP
 - [small-router](lib/net/small-router) A simple and small router for the [small-http](lib/net/small-http) library

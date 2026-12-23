@@ -1821,6 +1821,34 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "0c790de23124f9ab44544d7ac05d60440adc586479ce501c1d6d7da3cd8c9cf5"
 
 [[package]]
+name = "small-auth"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "base64",
+ "bsql",
+ "from_derive",
+ "getrandom 0.4.4+patch",
+ "gzip",
+ "jiff",
+ "log",
+ "maxminddb",
+ "pbkdf2",
+ "serde",
+ "serde_json",
+ "serde_urlencoded",
+ "sha2",
+ "simple-useragent",
+ "small-http",
+ "small-mailer",
+ "small-router",
+ "subtle",
+ "uuid",
+ "validate",
+ "zeroize",
+]
+
+[[package]]
 name = "small-http"
 version = "0.2.1"
 dependencies = [

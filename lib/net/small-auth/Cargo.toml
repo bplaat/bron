@@ -1,0 +1,57 @@
+[package]
+name = "small-auth"
+version = "0.1.0"
+authors.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+
+[lints]
+workspace = true
+
+[features]
+default = ["accounts"]
+accounts = [
+    "dep:from_derive",
+    "dep:gzip",
+    "dep:log",
+    "dep:maxminddb",
+    "dep:pbkdf2",
+    "dep:serde",
+    "dep:serde_json",
+    "dep:serde_urlencoded",
+    "dep:simple-useragent",
+    "dep:small-http",
+    "dep:small-mailer",
+    "dep:small-router",
+    "dep:validate",
+    "dep:zeroize",
+]
+
+[dependencies]
+anyhow = "1.0"
+base64 = "0.23.1"
+bsql = { version = "0.1.2", features = ["jiff", "uuid"] }
+from_derive = { path = "../../data/from_derive", optional = true }
+getrandom = "0.4.4"
+gzip = { path = "../../data/gzip", optional = true }
+jiff = { version = "1.1", default-features = false, features = ["serde", "std"] }
+log = { version = "0.4.35", optional = true }
+maxminddb = { version = "0.34.0", optional = true }
+pbkdf2 = { path = "../../crypto/pbkdf2", optional = true }
+serde = { version = "1.0", features = ["derive"], optional = true }
+serde_json = { version = "1.0", optional = true }
+serde_urlencoded = { version = "0.7.1", optional = true }
+sha2 = "0.11.3"
+simple-useragent = { version = "0.1.4", optional = true }
+small-http = { version = "0.2.1", default-features = false, features = ["json", "form", "tls"], optional = true }
+small-mailer = { path = "../small-mailer", optional = true }
+small-router = { version = "0.2.1", optional = true }
+subtle = "2.6"
+uuid = { version = "1.29", features = ["v7", "serde"] }
+validate = { path = "../../data/validate", optional = true }
+zeroize = { version = "1.9", optional = true }
+
+[target.'cfg(any(target_vendor = "winxp", target_vendor = "win7", not(any(target_os = "macos", windows))))'.dev-dependencies]
+bsql = { version = "0.1.2", features = ["jiff", "uuid", "sqlite-bundled", "sqlite-fts5"] }
