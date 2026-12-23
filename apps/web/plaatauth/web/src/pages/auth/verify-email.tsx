@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: MIT
  */
 
-import { Button, LoadingText } from 'plaatui';
+import { Button, CheckIcon, IconText, LoadingText } from 'plaatui';
 import { useEffect, useState } from 'preact/hooks';
 import { useLocation } from 'wouter-preact';
 import { AuthLayout } from '../../components/auth-layout.tsx';
@@ -35,7 +35,10 @@ export function AuthVerifyEmail() {
             {result !== 'verifying' && (
                 <div class="login-actions">
                     <Button onClick={() => navigate($authUser.value ? '/settings' : '/login', { replace: true })}>
-                        {t('verify_email.continue')}
+                        <IconText>
+                            <CheckIcon class="is-sm" />
+                            {t('verify_email.continue')}
+                        </IconText>
                     </Button>
                 </div>
             )}

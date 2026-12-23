@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: MIT
  */
 
-import { Button, IconText, LogoutIcon, SecondaryButton } from 'plaatui';
+import { Button, IconText, LoginIcon, LogoutIcon, SecondaryButton } from 'plaatui';
 import { useEffect, useState } from 'preact/hooks';
 import { useLocation, useSearch } from 'wouter-preact';
 import { AuthLayout } from '../../components/auth-layout.tsx';
@@ -44,7 +44,12 @@ export function AuthLogout() {
             <AuthLayout>
                 <p class="login-message">{t('logout.done')}</p>
                 <div class="login-actions">
-                    <Button onClick={() => navigate('/login', { replace: true })}>{t('logout.login_again')}</Button>
+                    <Button onClick={() => navigate('/login', { replace: true })}>
+                        <IconText>
+                            <LoginIcon class="is-sm" />
+                            {t('logout.login_again')}
+                        </IconText>
+                    </Button>
                 </div>
             </AuthLayout>
         );

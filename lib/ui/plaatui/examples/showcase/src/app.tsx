@@ -12,6 +12,7 @@ import {
     Card,
     CardDescription,
     CardTitle,
+    CheckIcon,
     Chip,
     ChipGroup,
     CogIcon,
@@ -665,7 +666,12 @@ export function App() {
                         it.
                     </p>
                     <FormActions flush>
-                        <Button onClick={() => setDialogOpen(false)}>Got it</Button>
+                        <Button onClick={() => setDialogOpen(false)}>
+                            <IconText>
+                                <CheckIcon class="is-sm" />
+                                Got it
+                            </IconText>
+                        </Button>
                     </FormActions>
                 </Dialog>
             )}

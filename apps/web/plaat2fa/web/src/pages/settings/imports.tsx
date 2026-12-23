@@ -20,6 +20,7 @@ import {
     FormTextarea,
     IconText,
     ImportIcon,
+    MagnifyIcon,
     Page,
     PageTitle,
     QrcodeScanIcon,
@@ -162,7 +163,10 @@ export function SettingsImports() {
                                 <FormMessage type="error" message={error} />
                                 <FormActions flush>
                                     <Button type="submit" disabled={loading || !content.trim()}>
-                                        {loading ? t('settings.imports.parsing') : t('settings.imports.parse')}
+                                        <IconText>
+                                            <MagnifyIcon class="is-sm" />
+                                            {loading ? t('settings.imports.parsing') : t('settings.imports.parse')}
+                                        </IconText>
                                     </Button>
                                 </FormActions>
                             </FormFooter>

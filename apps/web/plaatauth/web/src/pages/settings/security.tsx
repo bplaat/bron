@@ -10,6 +10,7 @@ import {
     Card,
     CardDescription,
     CardTitle,
+    CheckIcon,
     ContentCopyIcon,
     copyText,
     DangerButton,
@@ -149,7 +150,10 @@ function RecoveryCodesDialog({ codes, onClose }: { codes: string[]; onClose: () 
                     </IconText>
                 </SecondaryButton>
                 <Button type="button" onClick={onClose}>
-                    {t('mfa.saved_codes')}
+                    <IconText>
+                        <CheckIcon class="is-sm" />
+                        {t('mfa.saved_codes')}
+                    </IconText>
                 </Button>
             </FormActions>
         </Dialog>
@@ -202,7 +206,10 @@ function PasswordDialog({
                         {t('dialog.cancel')}
                     </SecondaryButton>
                     <SubmitButton type="submit" disabled={loading}>
-                        {action}
+                        <IconText>
+                            {danger ? <ShieldKeyIcon class="is-sm" /> : <RefreshIcon class="is-sm" />}
+                            {action}
+                        </IconText>
                     </SubmitButton>
                 </FormActions>
             </Form>
@@ -295,7 +302,12 @@ function MfaCard() {
                         <SecondaryButton type="button" onClick={() => setSetup(null)}>
                             {t('dialog.cancel')}
                         </SecondaryButton>
-                        <Button type="submit">{t('mfa.enable')}</Button>
+                        <Button type="submit">
+                            <IconText>
+                                <ShieldKeyIcon class="is-sm" />
+                                {t('mfa.enable')}
+                            </IconText>
+                        </Button>
                     </FormActions>
                 </Form>
             )}
@@ -308,7 +320,12 @@ function MfaCard() {
                             {t('mfa.new_recovery_codes')}
                         </IconText>
                     </SecondaryButton>
-                    <DangerButton onClick={() => setDialog('disable')}>{t('mfa.disable')}</DangerButton>
+                    <DangerButton onClick={() => setDialog('disable')}>
+                        <IconText>
+                            <ShieldKeyIcon class="is-sm" />
+                            {t('mfa.disable')}
+                        </IconText>
+                    </DangerButton>
                 </FormActions>
             )}
 

@@ -10,6 +10,7 @@ import {
     Card,
     CardTitle,
     ContentSaveIcon,
+    EmailOutlineIcon,
     Form,
     FormActions,
     FormField,
@@ -124,7 +125,10 @@ export function SettingsAccount() {
                                         disabled={verification === 'sending'}
                                         onClick={handleSendVerification}
                                     >
-                                        {t('settings.email_send_verification')}
+                                        <IconText>
+                                            <EmailOutlineIcon class="is-sm" />
+                                            {t('settings.email_send_verification')}
+                                        </IconText>
                                     </SecondaryButton>
                                 )}
                                 {verification && verification !== 'sending' && (

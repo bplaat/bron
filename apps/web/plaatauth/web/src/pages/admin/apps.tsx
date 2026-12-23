@@ -8,6 +8,7 @@ import {
     Badge,
     Button,
     Card,
+    CheckIcon,
     ConfirmDialog,
     ContentCopyIcon,
     ContentSaveIcon,
@@ -141,7 +142,10 @@ function CredentialsDialog({ result, onClose }: { result: AppSecretResponse; onC
             )}
             <FormActions flush>
                 <Button type="button" onClick={onClose}>
-                    {t('admin.apps.done')}
+                    <IconText>
+                        <CheckIcon class="is-sm" />
+                        {t('admin.apps.done')}
+                    </IconText>
                 </Button>
             </FormActions>
         </Dialog>
@@ -495,6 +499,7 @@ export function AdminApps() {
                     title={t('admin.apps.regenerate_secret')}
                     message={t('admin.apps.confirm_regenerate')}
                     confirmLabel={t('admin.apps.regenerate')}
+                    icon={<RefreshIcon class="is-sm" />}
                     cancelLabel={t('dialog.cancel')}
                     onConfirm={doConfirm}
                     onClose={() => setConfirm(null)}

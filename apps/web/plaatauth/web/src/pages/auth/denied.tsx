@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: MIT
  */
 
-import { Button } from 'plaatui';
+import { AppsIcon, Button, IconText } from 'plaatui';
 import { useEffect } from 'preact/hooks';
 import { useLocation, useSearch } from 'wouter-preact';
 import { AuthLayout } from '../../components/auth-layout.tsx';
@@ -22,7 +22,12 @@ export function AuthDenied() {
         <AuthLayout>
             <div class="login-error">{t('denied.message', app)}</div>
             <div class="login-actions">
-                <Button onClick={() => navigate('/', { replace: true })}>{t('denied.home')}</Button>
+                <Button onClick={() => navigate('/', { replace: true })}>
+                    <IconText>
+                        <AppsIcon class="is-sm" />
+                        {t('denied.home')}
+                    </IconText>
+                </Button>
             </div>
         </AuthLayout>
     );
