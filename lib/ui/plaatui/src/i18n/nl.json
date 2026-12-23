@@ -1,0 +1,20 @@
+{
+    "dialog.close": "Sluiten",
+    "error.ascii": "Gebruik alleen gewone letters, cijfers en tekens, zonder accenten.",
+    "error.code_invalid": "De code klopt niet.",
+    "error.email": "Vul een geldig e-mailadres in.",
+    "error.email_admin_only": "Vraag een beheerder om je e-mailadres te wijzigen.",
+    "error.icon_invalid": "Kies een PNG- of JPEG-afbeelding van maximaal {0} KB.",
+    "error.length_max": "Gebruik maximaal {0} tekens.",
+    "error.length_min": "Gebruik minstens {0} tekens.",
+    "error.link_invalid": "Deze link is ongeldig of verlopen.",
+    "error.password_incorrect": "Het wachtwoord klopt niet.",
+    "error.password_mismatch": "De wachtwoorden zijn niet gelijk.",
+    "error.password_weak": "Gebruik minstens een hoofdletter, een kleine letter, een cijfer en een speciaal teken.",
+    "error.range_max": "Vul maximaal {0} in.",
+    "error.range_min": "Vul minstens {0} in.",
+    "error.required": "Vul dit veld in.",
+    "error.taken": "Dit is al in gebruik.",
+    "error.unknown": "Deze waarde is niet geldig.",
+    "error.url": "Vul een geldige link in die begint met http:// of https://."
+}

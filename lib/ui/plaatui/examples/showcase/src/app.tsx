@@ -23,7 +23,6 @@ import {
     Dialog,
     DropdownDivider,
     DropdownItem,
-    DropdownMenu,
     EmptyState,
     Fab,
     Form,
@@ -39,15 +38,16 @@ import {
     IconButton,
     IconText,
     LoadingText,
+    LoginIcon,
+    LoginLayout,
     LogoutIcon,
     MagnifyIcon,
     Navbar,
     NavbarBrand,
-    NavbarMenu,
     NavbarSearch,
     NavbarSpacer,
-    NavbarUserButton,
-    NavbarUserName,
+    NavbarUserMenu,
+    NotFoundPage,
     Page,
     PageTitle,
     PencilIcon,
@@ -63,7 +63,6 @@ import {
     Table,
     TextButton,
     Toaster,
-    useClickOutside,
 } from 'plaatui';
 import { type ComponentChildren } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
@@ -149,7 +148,6 @@ export function App() {
         });
     };
     const [query, setQuery] = useState('');
-    const [menuOpen, setMenuOpen] = useState(false);
     const [active, setActive] = useState('colors');
 
     // Per-demo interactive state.
@@ -160,12 +158,8 @@ export function App() {
     const [formDialogOpen, setFormDialogOpen] = useState(false);
     const [confirmOpen, setConfirmOpen] = useState(false);
     const [navSearch, setNavSearch] = useState('');
-    const [navMenuOpen, setNavMenuOpen] = useState(false);
     const [sidebarActive, setSidebarActive] = useState('home');
     const [chip, setChip] = useState('all');
-
-    const menuRef = useClickOutside<HTMLDivElement>(menuOpen, () => setMenuOpen(false));
-    const navMenuRef = useClickOutside<HTMLDivElement>(navMenuOpen, () => setNavMenuOpen(false));
 
     useEffect(() => {
         document.documentElement.classList.toggle('dark', dark);
@@ -314,6 +308,7 @@ export function App() {
                         value={demoSearch}
                         onInput={setDemoSearch}
                         onClear={() => setDemoSearch('')}
+                        clearLabel="Clear search"
                         placeholder="Search…"
                     />
                     <FormSelect value={select} onChange={(e) => setSelect((e.target as HTMLSelectElement).value)}>
@@ -510,32 +505,25 @@ export function App() {
                                 value={navSearch}
                                 onInput={setNavSearch}
                                 onClear={() => setNavSearch('')}
+                                clearLabel="Clear search"
                                 placeholder="Search…"
                             />
                         </NavbarSearch>
-                        <NavbarMenu ref={navMenuRef}>
-                            <NavbarUserButton onClick={() => setNavMenuOpen((o) => !o)}>
-                                <Avatar>BP</Avatar>
-                                <NavbarUserName>Bastiaan</NavbarUserName>
-                            </NavbarUserButton>
-                            {navMenuOpen && (
-                                <DropdownMenu>
-                                    <DropdownItem onClick={() => setNavMenuOpen(false)}>
-                                        <AccountIcon class="is-sm" />
-                                        Profile
-                                    </DropdownItem>
-                                    <DropdownItem onClick={() => setNavMenuOpen(false)}>
-                                        <CogIcon class="is-sm" />
-                                        Settings
-                                    </DropdownItem>
-                                    <DropdownDivider />
-                                    <DropdownItem onClick={() => setNavMenuOpen(false)}>
-                                        <LogoutIcon class="is-sm" />
-                                        Logout
-                                    </DropdownItem>
-                                </DropdownMenu>
-                            )}
-                        </NavbarMenu>
+                        <NavbarUserMenu name="Bastiaan" initials="BP">
+                            <DropdownItem>
+                                <AccountIcon class="is-sm" />
+                                Profile
+                            </DropdownItem>
+                            <DropdownItem>
+                                <CogIcon class="is-sm" />
+                                Settings
+                            </DropdownItem>
+                            <DropdownDivider />
+                            <DropdownItem>
+                                <LogoutIcon class="is-sm" />
+                                Logout
+                            </DropdownItem>
+                        </NavbarUserMenu>
                     </Navbar>
                 </div>
             ),
@@ -571,6 +559,39 @@ export function App() {
                 </div>
             ),
         },
+        {
+            id: 'pages',
+            label: 'Login & not found',
+            icon: 'account',
+            description: 'Full page layouts for the login pages and unknown paths of an app.',
+            render: () => (
+                <div class="showcase-pages-demo">
+                    <LoginLayout
+                        image={BRAND_IMAGE}
+                        name="PlaatUI"
+                        tagline="Sign in to your account"
+                        footer="Made with PlaatUI"
+                    >
+                        <FormActions flush>
+                            <a class="form-link" href="#">
+                                Forgot password?
+                            </a>
+                            <Button>
+                                <IconText>
+                                    <LoginIcon class="is-sm" />
+                                    Sign in
+                                </IconText>
+                            </Button>
+                        </FormActions>
+                    </LoginLayout>
+                    <NotFoundPage
+                        message="This page doesn't exist."
+                        homeLabel="Go home"
+                        onHome={() => setActive('pages')}
+                    />
+                </div>
+            ),
+        },
     ];
 
     const q = query.trim().toLowerCase();
@@ -585,35 +606,28 @@ export function App() {
                     value={query}
                     onInput={setQuery}
                     onClear={() => setQuery('')}
+                    clearLabel="Clear search"
                     placeholder="Search components…"
                 />
             </NavbarSearch>
             <IconButton onClick={toggleTheme} title="Toggle theme">
                 {renderIcon(dark ? 'weather-night' : 'weather-sunny', 'is-md')}
             </IconButton>
-            <NavbarMenu ref={menuRef}>
-                <NavbarUserButton onClick={() => setMenuOpen((o) => !o)}>
-                    <Avatar>BP</Avatar>
-                    <NavbarUserName>Bastiaan</NavbarUserName>
-                </NavbarUserButton>
-                {menuOpen && (
-                    <DropdownMenu>
-                        <DropdownItem onClick={() => setMenuOpen(false)}>
-                            <AccountIcon class="is-sm" />
-                            Profile
-                        </DropdownItem>
-                        <DropdownItem onClick={() => setMenuOpen(false)}>
-                            <CogIcon class="is-sm" />
-                            Settings
-                        </DropdownItem>
-                        <DropdownDivider />
-                        <DropdownItem onClick={() => setMenuOpen(false)}>
-                            <LogoutIcon class="is-sm" />
-                            Logout
-                        </DropdownItem>
-                    </DropdownMenu>
-                )}
-            </NavbarMenu>
+            <NavbarUserMenu name="Bastiaan" initials="BP">
+                <DropdownItem>
+                    <AccountIcon class="is-sm" />
+                    Profile
+                </DropdownItem>
+                <DropdownItem>
+                    <CogIcon class="is-sm" />
+                    Settings
+                </DropdownItem>
+                <DropdownDivider />
+                <DropdownItem>
+                    <LogoutIcon class="is-sm" />
+                    Logout
+                </DropdownItem>
+            </NavbarUserMenu>
         </Navbar>
     );
 

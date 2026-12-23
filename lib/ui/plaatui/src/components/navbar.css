@@ -121,6 +121,9 @@
 .dropdown-item:hover {
     background-color: var(--color-hover-soft);
 }
+.dropdown-item:focus-visible {
+    outline-offset: -2px;
+}
 .dropdown-item .icon {
     color: var(--color-text-subtle);
 }

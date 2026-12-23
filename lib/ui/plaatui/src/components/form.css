@@ -55,6 +55,19 @@
 .form-actions.is-flush {
     padding-top: 0;
 }
+/* An extra option at the start of the form actions, for a link or a button */
+.form-link {
+    align-self: center;
+    margin-right: auto;
+    padding: 0;
+    color: var(--color-text-soft);
+    font-size: 0.875rem;
+    text-decoration: underline;
+    cursor: pointer;
+}
+.form-link:hover {
+    color: var(--color-text);
+}
 .form-footer {
     display: flex;
     flex-direction: column;

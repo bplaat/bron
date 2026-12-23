@@ -12,6 +12,7 @@
         "minireset.css": "^0.0.7"
     },
     "peerDependencies": {
+        "@preact/signals": "^2.12.0",
         "preact": "^11.3.0"
     }
 }

@@ -12,7 +12,7 @@ test.describe('PlaatUI showcase', () => {
 
         await expect(page).toHaveTitle('PlaatUI Showcase');
         await expect(page.getByRole('heading', { name: 'PlaatUI component showcase' })).toBeVisible();
-        await expect(page.locator('.showcase-section')).toHaveCount(18);
+        await expect(page.locator('.showcase-section')).toHaveCount(19);
         await expect(page.locator('.sidebar-version')).toHaveText('v0.1.0');
         await expect(page.getByRole('heading', { name: 'Buttons' })).toBeVisible();
         await expect(page.getByRole('heading', { name: 'Icons' })).toBeVisible();
@@ -53,7 +53,7 @@ test.describe('PlaatUI showcase', () => {
 
         await page.locator('.navbar > .navbar-container > .navbar-search .search-clear').click();
         await expect(search).toHaveValue('');
-        await expect(page.locator('.showcase-section')).toHaveCount(18);
+        await expect(page.locator('.showcase-section')).toHaveCount(19);
     });
 
     test('persists the selected theme', async ({ page }) => {
@@ -191,6 +191,11 @@ test.describe('PlaatUI showcase', () => {
         await expect(navbar.getByRole('button', { name: 'Profile' })).toBeVisible();
         await page.getByRole('heading', { name: 'PlaatUI component showcase' }).click();
         await expect(navbar.getByRole('button', { name: 'Profile' })).not.toBeVisible();
+
+        // Choosing an item closes the menu
+        await navbar.locator('.navbar-user').click();
+        await navbar.getByRole('button', { name: 'Settings' }).click();
+        await expect(navbar.getByRole('button', { name: 'Settings' })).not.toBeVisible();
 
         const sidebarDemo = page.locator('.showcase-sidebar-demo');
         await sidebarDemo.getByTitle('Settings').click();

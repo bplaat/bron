@@ -49,10 +49,11 @@ export interface SearchInputProps {
     value: string;
     onInput: (value: string) => void;
     onClear: () => void;
+    clearLabel?: string;
     placeholder?: string;
 }
 
-export function SearchInput({ value, onInput, onClear, placeholder }: SearchInputProps) {
+export function SearchInput({ value, onInput, onClear, clearLabel, placeholder }: SearchInputProps) {
     return (
         <div class="search">
             <MagnifyIcon class="search-icon" />
@@ -64,7 +65,7 @@ export function SearchInput({ value, onInput, onClear, placeholder }: SearchInpu
                 class={cx('input', value && 'has-value')}
             />
             {value && (
-                <button type="button" onClick={onClear} class="search-clear">
+                <button type="button" onClick={onClear} class="search-clear" title={clearLabel}>
                     <CloseIcon class="is-sm" />
                 </button>
             )}

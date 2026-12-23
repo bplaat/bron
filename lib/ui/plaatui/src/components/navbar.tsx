@@ -5,7 +5,9 @@
  */
 
 import { type ComponentChildren } from 'preact';
+import { useLayoutEffect, useState } from 'preact/hooks';
 import { type JSX } from 'preact/jsx-runtime';
+import { useClickOutside } from '../hooks/use-click-outside.ts';
 import { cx } from '../utils.ts';
 import './navbar.css';
 
@@ -69,4 +71,38 @@ export function DropdownItem({ class: extraClass, ...props }: JSX.IntrinsicEleme
 
 export function DropdownDivider() {
     return <div class="dropdown-divider" />;
+}
+
+export interface NavbarUserMenuProps {
+    name: string;
+    initials: string;
+    children: ComponentChildren;
+}
+
+// The avatar and name of the user with a dropdown of `DropdownItem`s, which closes after a choice
+export function NavbarUserMenu({ name, initials, children }: NavbarUserMenuProps) {
+    const [open, setOpen] = useState(false);
+    const ref = useClickOutside<HTMLDivElement>(open, () => setOpen(false));
+
+    // Listens on the document, as Safari does not focus a clicked button
+    useLayoutEffect(() => {
+        if (!open) return;
+        function onKeyDown(e: KeyboardEvent) {
+            if (e.key !== 'Escape') return;
+            setOpen(false);
+            ref.current?.querySelector('button')?.focus();
+        }
+        document.addEventListener('keydown', onKeyDown);
+        return () => document.removeEventListener('keydown', onKeyDown);
+    }, [open]);
+
+    return (
+        <NavbarMenu ref={ref}>
+            <NavbarUserButton aria-expanded={open} title={name} onClick={() => setOpen(!open)}>
+                <Avatar aria-hidden="true">{initials}</Avatar>
+                <NavbarUserName>{name}</NavbarUserName>
+            </NavbarUserButton>
+            {open && <DropdownMenu onClick={() => setOpen(false)}>{children}</DropdownMenu>}
+        </NavbarMenu>
+    );
 }

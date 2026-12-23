@@ -1,0 +1,20 @@
+{
+    "dialog.close": "Close",
+    "error.ascii": "Only use plain letters, digits and symbols, without accents.",
+    "error.code_invalid": "The code is not correct.",
+    "error.email": "Enter a valid email address.",
+    "error.email_admin_only": "Ask an admin to change your email.",
+    "error.icon_invalid": "Choose a PNG or JPEG image of at most {0} KB.",
+    "error.length_max": "Use at most {0} characters.",
+    "error.length_min": "Use at least {0} characters.",
+    "error.link_invalid": "This link is invalid or has expired.",
+    "error.password_incorrect": "The password is incorrect.",
+    "error.password_mismatch": "The passwords are not the same.",
+    "error.password_weak": "Use at least one uppercase letter, one lowercase letter, one digit and one special character.",
+    "error.range_max": "Enter at most {0}.",
+    "error.range_min": "Enter at least {0}.",
+    "error.required": "Fill in this field.",
+    "error.taken": "This is already in use.",
+    "error.unknown": "This value is not valid.",
+    "error.url": "Enter a valid link that starts with http:// or https://."
+}
