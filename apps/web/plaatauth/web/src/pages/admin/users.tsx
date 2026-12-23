@@ -204,6 +204,7 @@ export function AdminUsers() {
 
             {editing && (
                 <Dialog
+                    closeLabel={t('dialog.close')}
                     title={editing === 'new' ? t('admin.users.create') : t('admin.users.edit')}
                     onClose={() => setEditing(null)}
                 >
@@ -312,6 +313,7 @@ export function AdminUsers() {
                     message={t('admin.users.confirm_delete')}
                     confirmLabel={t('admin.delete')}
                     cancelLabel={t('dialog.cancel')}
+                    closeLabel={t('dialog.close')}
                     confirmText={confirm.user.username}
                     typeToConfirmLabel={(value) => t('dialog.type_to_confirm', value)}
                     onConfirm={doConfirm}
@@ -324,6 +326,7 @@ export function AdminUsers() {
                     message={t('admin.users.confirm_reset_mfa', confirm.user.name)}
                     confirmLabel={t('admin.users.reset_mfa')}
                     cancelLabel={t('dialog.cancel')}
+                    closeLabel={t('dialog.close')}
                     onConfirm={doConfirm}
                     onClose={() => setConfirm(null)}
                 />

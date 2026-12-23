@@ -93,6 +93,7 @@ export function SettingsSessions() {
                     message={t('settings.sessions.confirm_revoke')}
                     confirmLabel={t('settings.sessions.revoke')}
                     cancelLabel={t('dialog.cancel')}
+                    closeLabel={t('dialog.close')}
                     onConfirm={doRevoke}
                     onClose={() => setConfirmRevokeId(null)}
                 />

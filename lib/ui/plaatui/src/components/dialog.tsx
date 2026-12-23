@@ -80,6 +80,7 @@ export interface ConfirmDialogProps {
     message: string;
     confirmLabel: string;
     cancelLabel: string;
+    closeLabel?: string;
     typeToConfirmLabel?: (confirmText: string) => string;
     // When set, the user must type this exact value before the confirm button is enabled.
     confirmText?: string;
@@ -96,6 +97,7 @@ export function ConfirmDialog({
     message,
     confirmLabel,
     cancelLabel,
+    closeLabel,
     typeToConfirmLabel,
     confirmText,
     danger = true,
@@ -109,7 +111,7 @@ export function ConfirmDialog({
     const ConfirmButton = danger ? DangerButton : Button;
 
     return (
-        <Dialog title={title} onClose={onClose}>
+        <Dialog title={title} closeLabel={closeLabel} onClose={onClose}>
             <Form
                 onSubmit={(event) => {
                     event.preventDefault();

@@ -129,7 +129,7 @@ function PasswordCard() {
 
 function RecoveryCodesDialog({ codes, onClose }: { codes: string[]; onClose: () => void }) {
     return (
-        <Dialog title={t('mfa.recovery_codes')} onClose={onClose}>
+        <Dialog closeLabel={t('dialog.close')} title={t('mfa.recovery_codes')} onClose={onClose}>
             <p class="help">{t('mfa.recovery_codes_help')}</p>
             <div class="code-block recovery-codes">
                 {codes.map((code) => (
@@ -188,7 +188,7 @@ function PasswordDialog({
     }
 
     return (
-        <Dialog title={title} onClose={onClose}>
+        <Dialog closeLabel={t('dialog.close')} title={title} onClose={onClose}>
             <Form onSubmit={handleSubmit}>
                 <FormField id="mfaPassword" label={t('settings.current_password')} error={error}>
                     <FormInput

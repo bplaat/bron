@@ -243,6 +243,7 @@ export function AdminUsers() {
 
             {dialog && (
                 <Dialog
+                    closeLabel={t('dialog.close')}
                     title={isCreate ? t('admin.users.create_user') : t('admin.users.edit_user')}
                     onClose={closeDialog}
                 >
@@ -358,6 +359,7 @@ export function AdminUsers() {
                     message={t('admin.users.confirm_delete')}
                     confirmLabel={t('admin.users.delete')}
                     cancelLabel={t('dialog.cancel')}
+                    closeLabel={t('dialog.close')}
                     confirmText={confirmDelete.email}
                     typeToConfirmLabel={(value) => t('dialog.type_to_confirm', value)}
                     onConfirm={doDelete}
@@ -369,6 +371,7 @@ export function AdminUsers() {
                 <ConfirmDialog
                     title={t('admin.users.login_as')}
                     cancelLabel={t('dialog.cancel')}
+                    closeLabel={t('dialog.close')}
                     message={t(
                         'admin.users.confirm_login_as',
                         `${confirmLoginAs.firstName} ${confirmLoginAs.lastName}`,

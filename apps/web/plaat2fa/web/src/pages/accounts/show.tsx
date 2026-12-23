@@ -474,6 +474,7 @@ export function AccountsShow() {
                     message={t('account_form.confirm_delete', form.service)}
                     confirmLabel={t('account_form.delete')}
                     cancelLabel={t('dialog.cancel')}
+                    closeLabel={t('dialog.close')}
                     onConfirm={handleDelete}
                     onClose={() => setDeleteOpen(false)}
                 />

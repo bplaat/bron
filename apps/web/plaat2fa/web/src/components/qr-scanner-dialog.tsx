@@ -64,7 +64,7 @@ export function QrScannerDialog({ onResult, onClose }: { onResult: (text: string
     }
 
     return (
-        <Dialog title={t('qr.title')} onClose={onClose}>
+        <Dialog closeLabel={t('dialog.close')} title={t('qr.title')} onClose={onClose}>
             {cameraFailed ? (
                 <p class="modal-text">{t('qr.camera_error')}</p>
             ) : (

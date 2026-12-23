@@ -133,7 +133,7 @@ function CopyField({ id, label, value }: { id: string; label: string; value: str
 
 function CredentialsDialog({ result, onClose }: { result: AppSecretResponse; onClose: () => void }) {
     return (
-        <Dialog title={t('admin.apps.credentials')} onClose={onClose}>
+        <Dialog closeLabel={t('dialog.close')} title={t('admin.apps.credentials')} onClose={onClose}>
             <p class="help">{t('admin.apps.credentials_help')}</p>
             <CopyField id="issuer" label={t('admin.apps.issuer')} value={window.location.origin} />
             <CopyField id="clientId" label={t('admin.apps.client_id')} value={result.app.clientId ?? ''} />
@@ -319,6 +319,7 @@ export function AdminApps() {
 
             {editing && (
                 <Dialog
+                    closeLabel={t('dialog.close')}
                     title={editing === 'new' ? t('admin.apps.create') : t('admin.apps.edit')}
                     onClose={() => setEditing(null)}
                 >
@@ -488,6 +489,7 @@ export function AdminApps() {
                     message={t('admin.apps.confirm_delete')}
                     confirmLabel={t('admin.delete')}
                     cancelLabel={t('dialog.cancel')}
+                    closeLabel={t('dialog.close')}
                     confirmText={confirm.app.slug}
                     typeToConfirmLabel={(value) => t('dialog.type_to_confirm', value)}
                     onConfirm={doConfirm}
@@ -501,6 +503,7 @@ export function AdminApps() {
                     confirmLabel={t('admin.apps.regenerate')}
                     icon={<RefreshIcon class="is-sm" />}
                     cancelLabel={t('dialog.cancel')}
+                    closeLabel={t('dialog.close')}
                     onConfirm={doConfirm}
                     onClose={() => setConfirm(null)}
                 />

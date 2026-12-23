@@ -89,6 +89,7 @@ export function ConnectedApps() {
                     message={t('connected_apps.confirm_revoke', confirm.name)}
                     confirmLabel={t('connected_apps.revoke')}
                     cancelLabel={t('dialog.cancel')}
+                    closeLabel={t('dialog.close')}
                     onConfirm={doRevoke}
                     onClose={() => setConfirm(null)}
                 />

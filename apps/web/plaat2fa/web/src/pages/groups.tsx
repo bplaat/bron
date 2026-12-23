@@ -179,6 +179,7 @@ export function GroupsPage() {
                     message={t('groups.confirm_delete', deleting.name)}
                     confirmLabel={t('admin.users.delete')}
                     cancelLabel={t('dialog.cancel')}
+                    closeLabel={t('dialog.close')}
                     onConfirm={handleDelete}
                     onClose={() => setDeleting(null)}
                 />

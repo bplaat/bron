@@ -137,6 +137,7 @@ export function AdminGroups() {
 
             {editing && (
                 <Dialog
+                    closeLabel={t('dialog.close')}
                     title={editing === 'new' ? t('admin.groups.create') : t('admin.groups.edit')}
                     onClose={() => setEditing(null)}
                 >
@@ -181,6 +182,7 @@ export function AdminGroups() {
                     message={t('admin.groups.confirm_delete')}
                     confirmLabel={t('admin.delete')}
                     cancelLabel={t('dialog.cancel')}
+                    closeLabel={t('dialog.close')}
                     confirmText={confirmDelete.name}
                     typeToConfirmLabel={(value) => t('dialog.type_to_confirm', value)}
                     onConfirm={doDelete}

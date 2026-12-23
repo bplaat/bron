@@ -114,6 +114,7 @@ export function TrashPage() {
                     message={confirmAction.kind === 'delete' ? t('trash.confirm_delete') : t('trash.confirm_empty')}
                     confirmLabel={confirmAction.kind === 'delete' ? t('note.delete_forever') : t('trash.empty_btn')}
                     cancelLabel={t('dialog.cancel')}
+                    closeLabel={t('dialog.close')}
                     onConfirm={doConfirm}
                     onClose={() => setConfirmAction(null)}
                 />
