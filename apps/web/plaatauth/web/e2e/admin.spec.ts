@@ -35,7 +35,12 @@ test.describe('Admin', () => {
         await page.getByRole('button', { name: 'Create app' }).click();
         await page.getByLabel('Name', { exact: true }).fill('E2E Created');
         await page.getByLabel('Slug').fill('e2e-created');
-        await page.getByLabel('Redirect URIs').fill('https://created.example.com/callback');
+        const redirectUris = page.getByLabel('Redirect URIs');
+        await redirectUris.click();
+        await page.keyboard.type('https://created.example.com/callback\nhttps://created.example.com/other');
+        await expect(redirectUris).toHaveValue(
+            'https://created.example.com/callback\nhttps://created.example.com/other',
+        );
         await page.getByRole('button', { name: 'Save' }).click();
 
         await expect(page.getByRole('heading', { name: 'App credentials' })).toBeVisible();

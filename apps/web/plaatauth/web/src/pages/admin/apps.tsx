@@ -105,7 +105,7 @@ function bodyFromForm(form: AppBody): AppBody {
         launchUrl: form.launchUrl || undefined,
         category: form.category || undefined,
         publicClient: oidc && form.publicClient,
-        redirectUris: oidc ? form.redirectUris : [],
+        redirectUris: oidc ? form.redirectUris.map((uri) => uri.trim()).filter(Boolean) : [],
         host: oidc ? undefined : form.host || undefined,
     };
 }
@@ -396,12 +396,7 @@ export function AdminApps() {
                                         required
                                         value={form.redirectUris.join('\n')}
                                         onInput={(e) =>
-                                            set({
-                                                redirectUris: (e.target as HTMLTextAreaElement).value
-                                                    .split('\n')
-                                                    .map((uri) => uri.trim())
-                                                    .filter(Boolean),
-                                            })
+                                            set({ redirectUris: (e.target as HTMLTextAreaElement).value.split('\n') })
                                         }
                                     />
                                     <p class="help">{t('admin.apps.redirect_uris_help')}</p>
