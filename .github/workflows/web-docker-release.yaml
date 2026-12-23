@@ -1,0 +1,60 @@
+name: web-docker-release
+
+on:
+  workflow_dispatch:
+    inputs:
+      project:
+        description: Web app to release
+        required: true
+        type: choice
+        options:
+          - plaat2fa
+          - plaatauth
+          - plaatnotes
+
+concurrency:
+  group: ${{ github.workflow }}-${{ inputs.project }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: write
+  packages: write
+
+run-name: web-docker-release ${{ inputs.project }}
+
+jobs:
+  web-docker-release:
+    runs-on: ubuntu-26.04
+    env:
+      PROJECT: ${{ inputs.project }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - name: Read version and title
+        run: |
+          echo "VERSION=$(sed -n 's/^version = "\(.*\)"/\1/p' "apps/web/$PROJECT/Cargo.toml" | head -n1)" >> "$GITHUB_ENV"
+          echo "TITLE=$(sed -n '1s/^# //p' "apps/web/$PROJECT/README.md")" >> "$GITHUB_ENV"
+      - name: Login to GitHub Container Registry
+        uses: docker/login-action@v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Set up QEMU
+        uses: docker/setup-qemu-action@v4.4.0
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4.4.1
+      - name: Build and push Docker image
+        run: |
+          docker buildx build --platform linux/amd64,linux/arm64 \
+            --tag "ghcr.io/bplaat/$PROJECT:$VERSION" \
+            --tag "ghcr.io/bplaat/$PROJECT:latest" \
+            --file "apps/web/$PROJECT/Dockerfile" \
+            --push .
+      - name: Create Git tag and GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$PROJECT/v$VERSION" \
+            --target "$GITHUB_SHA" \
+            --title "$TITLE v$VERSION" \
+            --notes "Pull the \`ghcr.io/bplaat/$PROJECT:$VERSION\` image from the [GitHub Container Registry](https://github.com/bplaat/bron/pkgs/container/$PROJECT) to run the application"

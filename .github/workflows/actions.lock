@@ -16,7 +16,7 @@ workflows:
         - 'actions/deploy-pages@v5.0.1'
         - 'actions/upload-pages-artifact@v5.0.1'
         - 'swatinem/rust-cache@v2.9.3'
-    '.github/workflows/plaatnotes-release.yaml':
+    '.github/workflows/web-docker-release.yaml':
         - 'actions/checkout@v7.0.1'
         - 'docker/login-action@v4.8.0'
         - 'docker/setup-buildx-action@v4.4.1'
