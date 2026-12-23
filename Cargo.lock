@@ -1838,6 +1838,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "small-mailer"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "base64",
+ "getrandom 0.4.4+patch",
+ "jiff",
+ "log",
+ "rustls",
+ "rustls-graviola",
+ "rustls-platform-verifier",
+ "serde_json",
+ "small-http",
+ "zeroize",
+]
+
+[[package]]
 name = "small-router"
 version = "0.2.1"
 dependencies = [
