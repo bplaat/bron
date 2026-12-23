@@ -9,6 +9,8 @@ package nl.bplaat.plaat2fa.activities;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.util.function.IntConsumer;
+import java.util.stream.IntStream;
 
 import android.app.AlertDialog;
 import android.content.Intent;
@@ -28,6 +30,7 @@ import androidx.activity.result.contract.ActivityResultContracts;
 import nl.bplaat.plaat2fa.Importer;
 import nl.bplaat.plaat2fa.Native;
 import nl.bplaat.plaat2fa.R;
+import nl.bplaat.plaat2fa.Settings;
 import nl.bplaat.plaat2fa.Sync;
 import nl.bplaat.plaat2fa.Vault;
 import nl.plaatsoft.android.fetch.FetchDataTask;
@@ -116,51 +119,26 @@ public class SettingsActivity extends BaseActivity {
         findViewById(R.id.settings_export_button).setOnClickListener(view -> chooseExport());
 
         // Language button
-        var languages = new String[] {getResources().getString(R.string.settings_language_english),
-            getResources().getString(R.string.settings_language_dutch),
-            getResources().getString(R.string.settings_language_system)};
-        var language = settings.getLanguage();
-        ((TextView)findViewById(R.id.settings_language_label)).setText(languages[language]);
-        findViewById(R.id.settings_language_button).setOnClickListener(view -> {
-            var alertDialog = new AlertDialog.Builder(this)
-                                  .setTitle(R.string.settings_language_button)
-                                  .setSingleChoiceItems(languages, language,
-                                      (dialog, which) -> {
-                                          dialog.dismiss();
-                                          if (language != which) {
-                                              settings.setLanguage(which);
-                                              if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU)
-                                                  recreate();
-                                          }
-                                      })
-                                  .show();
-            var density = getResources().getDisplayMetrics().density;
-            alertDialog.getListView().setPadding(0, 0, 0, (int)(16 * density));
-        });
+        addChoiceButton(R.id.settings_language_button, R.id.settings_language_label, R.string.settings_language_button,
+            new int[] {Settings.LANGUAGE_SYSTEM, Settings.LANGUAGE_ENGLISH, Settings.LANGUAGE_DUTCH},
+            new int[] {R.string.settings_language_system, R.string.settings_language_english,
+                R.string.settings_language_dutch},
+            settings.getLanguage(), language -> {
+                settings.setLanguage(language);
+                if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU)
+                    recreate();
+            });
 
         // Themes button
-        var themes = new String[] {getResources().getString(R.string.settings_theme_light),
-            getResources().getString(R.string.settings_theme_dark),
-            Build.VERSION.SDK_INT < Build.VERSION_CODES.Q
-                ? getResources().getString(R.string.settings_theme_battery_saver)
-                : getResources().getString(R.string.settings_theme_system)};
-        var theme = settings.getTheme();
-        ((TextView)findViewById(R.id.settings_theme_label)).setText(themes[theme]);
-        findViewById(R.id.settings_theme_button).setOnClickListener(view -> {
-            var alertDialog = new AlertDialog.Builder(this)
-                                  .setTitle(R.string.settings_theme_button)
-                                  .setSingleChoiceItems(themes, theme,
-                                      (dialog, which) -> {
-                                          dialog.dismiss();
-                                          if (theme != which) {
-                                              settings.setTheme(which);
-                                              recreate();
-                                          }
-                                      })
-                                  .show();
-            var density = getResources().getDisplayMetrics().density;
-            alertDialog.getListView().setPadding(0, 0, 0, (int)(16 * density));
-        });
+        addChoiceButton(R.id.settings_theme_button, R.id.settings_theme_label, R.string.settings_theme_button,
+            new int[] {Settings.THEME_SYSTEM, Settings.THEME_LIGHT, Settings.THEME_DARK},
+            new int[] {Build.VERSION.SDK_INT < Build.VERSION_CODES.Q ? R.string.settings_theme_battery_saver
+                                                                     : R.string.settings_theme_system,
+                R.string.settings_theme_light, R.string.settings_theme_dark},
+            settings.getTheme(), theme -> {
+                settings.setTheme(theme);
+                recreate();
+            });
 
         // Version button easter egg
         try {
@@ -229,6 +207,27 @@ public class SettingsActivity extends BaseActivity {
             .setText(syncedAt != null ? DateUtils.getRelativeTimeSpanString(
                                             Instant.parse(syncedAt).toEpochMilli(), System.currentTimeMillis(), 0)
                                       : getString(R.string.settings_sync_never));
+    }
+
+    // A button that shows the chosen value and asks for another one in a dialog
+    private void addChoiceButton(
+        int buttonId, int labelId, int titleId, int[] values, int[] nameIds, int value, IntConsumer onChoose) {
+        var names = IntStream.of(nameIds).mapToObj(this::getString).toArray(String[] ::new);
+        var selected = IntStream.range(0, values.length).filter(i -> values[i] == value).findFirst().orElse(0);
+        ((TextView)findViewById(labelId)).setText(names[selected]);
+        findViewById(buttonId).setOnClickListener(view -> {
+            var alertDialog = new AlertDialog.Builder(this)
+                                  .setTitle(titleId)
+                                  .setSingleChoiceItems(names, selected,
+                                      (dialog, which) -> {
+                                          dialog.dismiss();
+                                          if (which != selected)
+                                              onChoose.accept(values[which]);
+                                      })
+                                  .show();
+            var density = getResources().getDisplayMetrics().density;
+            alertDialog.getListView().setPadding(0, 0, 0, (int)(16 * density));
+        });
     }
 
     // Ask the format of the export and warn that it contains all secrets
