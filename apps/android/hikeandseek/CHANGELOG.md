@@ -4,6 +4,10 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+_Placeholder_
+
+## [0.2.1] - 2026-12-23
+
 ### Changed
 
 - Open the GitHub release of the new version from the update alert.
@@ -36,7 +40,8 @@ All notable changes to this project will be documented in this file.
 
 _Initial release_
 
-[Unreleased]: https://github.com/bplaat/bron/compare/hikeandseek%2Fv0.2.0...HEAD
+[Unreleased]: https://github.com/bplaat/bron/compare/hikeandseek%2Fv0.2.1...HEAD
+[0.2.1]: https://github.com/bplaat/bron/releases/tag/hikeandseek%2Fv0.2.1
 [0.2.0]: https://github.com/bplaat/bron/releases/tag/hikeandseek%2Fv0.2.0
 [0.1.0]: https://github.com/bplaat/bron/tree/97c00fee8b122c98f2277223bbbe48d12eaed666
 [1.0]: https://github.com/bplaat/bron/tree/2aec7c39899c7037f7f18d8e38cbe9cb525b2b60
