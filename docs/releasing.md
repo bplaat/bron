@@ -15,12 +15,22 @@ The changelogs go back to the very first version of each app, also from before t
 3. Commit and push it
 4. Start the `android-release` or `web-docker-release` workflow for the app
 
-The workflow builds the app and creates the `<app>/v<version>` tag and release, with the changelog section of that version as release notes. `cargo xtask release-notes <folder>` prints those notes, and a test fails the CI when the current version of an app has no section in its changelog.
+The workflow builds the app and creates its tag and release, with the changelog section of that version as release notes. `cargo xtask release-notes <folder>` prints those notes, and a test fails the CI when the current version of an app has no section in its changelog.
 
 - An Android release has the signed `.apk` file, signed with the `<APP>_KEYSTORE` secret
 - A web release pushes the `ghcr.io/bplaat/<app>:<version>` and `latest` images for `linux/amd64` and `linux/arm64`
 
-The Android Plaat2FA app uses `plaat2fa-android/v<version>` tags, because the Plaat2FA web app already has the `plaat2fa/` ones.
+## Tags
+
+An app is released with a `<app>/v<version>` tag. When an app has variants for more platforms, the web app keeps the clean name and the others get the platform as suffix:
+
+- Web: `<app>/v<version>`
+- Android: `<app>-android/v<version>`
+- Desktop: `<app>-desktop/v<version>`, desktop apps are not released yet
+
+`cargo xtask release-android` adds the suffix when `apps/web/<app>` has a `Dockerfile`, and then also adds `Android` to the title of the release. The link of the update alert in the Android app and the links in its changelog must use the same tag.
+
+## Bible app
 
 The Bible app is released locally instead, signed with the `keystore.jks` in its folder, because its assets are not public:
 

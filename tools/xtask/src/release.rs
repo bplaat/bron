@@ -27,13 +27,14 @@ impl Xtask {
         }
         let commit = release_commit()?;
         let title = app_title(&fs::read_to_string(app.join("res/values/strings.xml"))?)?;
+        let (tag, title) = self.android_tag_and_title(&name, &title, &version);
         let notes = release_notes(&fs::read_to_string(app.join("CHANGELOG.md"))?, &version)?;
 
         bob_release(&self.build_bob()?, &app, &[])?;
         run(Command::new("gh")
-            .args(["release", "create", &self.android_tag(&name, &version)])
+            .args(["release", "create", &tag])
             .args(["--target", &commit])
-            .args(["--title", &format!("{title} v{version}")])
+            .args(["--title", &title])
             .args([
                 "--notes",
                 &format!(
@@ -43,19 +44,18 @@ impl Xtask {
             .arg(bob_release_apk(&app)?))
     }
 
-    // The tags of a web app with a Docker image of the same name already use the name
-    fn android_tag(&self, name: &str, version: &str) -> String {
-        if self
-            .root
-            .join("apps/web")
-            .join(name)
-            .join("Dockerfile")
-            .is_file()
-        {
-            format!("{name}-android/v{version}")
+    // A web app with a Docker image of the same name already uses the clean name
+    fn android_tag_and_title(&self, name: &str, title: &str, version: &str) -> (String, String) {
+        let dockerfile = self.root.join("apps/web").join(name).join("Dockerfile");
+        let (tag_suffix, title_suffix) = if dockerfile.is_file() {
+            ("-android", " Android")
         } else {
-            format!("{name}/v{version}")
-        }
+            ("", "")
+        };
+        (
+            format!("{name}{tag_suffix}/v{version}"),
+            format!("{title}{title_suffix} v{version}"),
+        )
     }
 
     /// Prints the changelog section of the current version of an app, for its release notes
@@ -131,6 +131,7 @@ fn app_title(strings: &str) -> Result<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::Os;
 
     const CHANGELOG: &str = "# Changelog\n\n## [Unreleased]\n\n_Placeholder_\n\n\
         ## [1.1.0] - 2026-12-23\n\n### Added\n\n- Add a thing.\n\n\
@@ -161,6 +162,30 @@ mod tests {
                 }
             }
         }
+        Ok(())
+    }
+
+    #[test]
+    fn android_tag_and_title_have_a_suffix_next_to_a_web_app() -> Result<()> {
+        let temp = tempfile::tempdir()?;
+        let web = temp.path().join("apps/web/example");
+        fs::create_dir_all(&web)?;
+        fs::write(web.join("Dockerfile"), "")?;
+        let xtask = Xtask {
+            root: temp.path().to_path_buf(),
+            os: Os::Macos,
+        };
+        assert_eq!(
+            xtask.android_tag_and_title("example", "Example", "1.0.0"),
+            (
+                "example-android/v1.0.0".to_owned(),
+                "Example Android v1.0.0".to_owned()
+            )
+        );
+        assert_eq!(
+            xtask.android_tag_and_title("other", "Other", "1.0.0"),
+            ("other/v1.0.0".to_owned(), "Other v1.0.0".to_owned())
+        );
         Ok(())
     }
 
