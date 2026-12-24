@@ -166,6 +166,29 @@ mod tests {
     }
 
     #[test]
+    fn every_app_in_the_release_workflows_has_release_notes() -> Result<()> {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        for (workflow, platform) in [
+            ("android-release", "apps/android"),
+            ("web-docker-release", "apps/web"),
+        ] {
+            let workflow = root.join(format!(".github/workflows/{workflow}.yaml"));
+            let workflow = fs::read_to_string(workflow)?;
+            let apps = workflow
+                .lines()
+                .skip_while(|line| line.trim() != "options:")
+                .skip(1)
+                .map_while(|line| line.trim().strip_prefix("- "))
+                .collect::<Vec<_>>();
+            assert!(!apps.is_empty());
+            for app in apps {
+                app_release_notes(&root.join(platform).join(app))?;
+            }
+        }
+        Ok(())
+    }
+
+    #[test]
     fn android_tag_and_title_have_a_suffix_next_to_a_web_app() -> Result<()> {
         let temp = tempfile::tempdir()?;
         let web = temp.path().join("apps/web/example");

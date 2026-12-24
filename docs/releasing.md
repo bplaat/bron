@@ -15,7 +15,7 @@ The changelogs go back to the very first version of each app, also from before t
 3. Commit and push it
 4. Start the `android-release` or `web-docker-release` workflow for the app
 
-The workflow builds the app and creates its tag and release, with the changelog section of that version as release notes. `cargo xtask release-notes <folder>` prints those notes, and a test fails the CI when the current version of an app has no section in its changelog.
+The workflow builds the app and creates its tag and release, with the changelog section of that version as release notes. `cargo xtask release-notes <folder>` prints those notes, and a test fails the CI when an app in these workflows has no changelog, or no section for its current version.
 
 - An Android release has the signed `.apk` file, signed with the `<APP>_KEYSTORE` secret
 - A web release pushes the `ghcr.io/bplaat/<app>:<version>` and `latest` images for `linux/amd64` and `linux/arm64`
