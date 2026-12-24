@@ -66,7 +66,11 @@ public class AppBarLayout extends LinearLayout {
             return true;
         if (view instanceof ViewGroup group) {
             for (var i = 0; i < group.getChildCount(); i++) {
-                if (isScrolled(group.getChildAt(i)))
+                var child = group.getChildAt(i);
+                // The other pages of a pager are next to the visible one
+                var isInside =
+                    child.getLeft() < group.getScrollX() + group.getWidth() && child.getRight() > group.getScrollX();
+                if (isInside && isScrolled(child))
                     return true;
             }
         }

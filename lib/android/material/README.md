@@ -22,6 +22,7 @@ The roles have no default colors, a view that uses a missing role crashes when i
 - `BottomNavigationView` shows the items of an `app:menu` resource
 - `MaxWidthLinearLayout` keeps its content readable on large screens by limiting its width
 - `Snackbar` shows a short message with an optional action, above the view of `setAnchorView`
+- `TabLayout` shows its `Widget.Material3.TabLayout.Tab` children as tabs, with an indicator that follows the `setScrollPosition` of a pager
 - `TextInputLayout` floats its `android:hint` as label above an `EditText`, or above a read only `TextView` as exposed dropdown menu
 - `EdgeToEdgeUtils` keeps the content clear of the system bars, display cutout and keyboard
 

@@ -316,6 +316,25 @@
         <item name="android:ellipsize">end</item>
     </style>
 
+    <!-- Tabs -->
+    <style name="Widget.Material3.TabLayout" parent="">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">48dp</item>
+    </style>
+
+    <style name="Widget.Material3.TabLayout.Tab" parent="">
+        <item name="android:layout_width">0dp</item>
+        <item name="android:layout_height">match_parent</item>
+        <item name="android:layout_weight">1</item>
+        <item name="android:gravity">center</item>
+        <item name="android:background">?android:attr/selectableItemBackground</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:textColor">@color/m3_tabs_text_color</item>
+        <item name="android:textSize">14sp</item>
+        <item name="android:singleLine">true</item>
+        <item name="android:ellipsize">end</item>
+    </style>
+
     <!-- Empty state -->
     <style name="Widget.Material3.EmptyState" parent="">
         <item name="android:layout_width">match_parent</item>
