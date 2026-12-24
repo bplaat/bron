@@ -1,0 +1,15 @@
+[
+    { "base": "ABC", "client": "ABC", "server": "ABC", "newest": "client", "merged": "ABC" },
+    { "base": "ABC", "client": "ABCD", "server": "ABC", "newest": "client", "merged": "ABCD" },
+    { "base": "ABC", "client": "ABC", "server": "ABCD", "newest": "server", "merged": "ABCD" },
+    { "base": "ABC", "client": "AXBC", "server": "ABCY", "newest": "client", "merged": "AXBCY" },
+    { "base": "ABC", "client": "ABC", "server": "AC", "newest": "client", "merged": "AC" },
+    { "base": "ABC", "client": "AB", "server": "BC", "newest": "server", "merged": "B" },
+    { "base": "ABC", "client": "CBA", "server": "ABCD", "newest": "client", "merged": "CDBA" },
+    { "base": "ABC", "client": "CBA", "server": "ABCD", "newest": "server", "merged": "ABCD" },
+    { "base": "ABC", "client": "ABCD", "server": "ABCD", "newest": "client", "merged": "ABCD" },
+    { "base": "ABC", "client": "", "server": "ABCD", "newest": "client", "merged": "D" },
+    { "base": "", "client": "AB", "server": "CD", "newest": "client", "merged": "CDAB" },
+    { "base": "AA", "client": "AAA", "server": "AA", "newest": "client", "merged": "AAA" },
+    { "base": "AAB", "client": "AB", "server": "AABC", "newest": "client", "merged": "ABC" }
+]

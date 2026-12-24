@@ -15,6 +15,7 @@ material = { path = "../../../lib/android/material" }
 media3-exoplayer = { maven = "androidx.media3:media3-exoplayer:1.11.2" }
 media3-session = { maven = "androidx.media3:media3-session:1.11.2" }
 recyclerview = { maven = "androidx.recyclerview:recyclerview:1.4.0" }
+viewpager2 = { maven = "androidx.viewpager2:viewpager2:1.1.0" }
 
 [bundle.android]
 main_activity = ".activities.MainActivity"

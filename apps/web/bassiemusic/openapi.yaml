@@ -1,0 +1,3039 @@
+openapi: 3.0.0
+info:
+  title: BassieMusic API
+  description: A self-hosted music server for your own music files
+  version: 0.2.0
+
+servers:
+  - url: http://localhost:8080
+
+paths:
+  # MARK: Misc
+  /api:
+    get:
+      tags: [Misc]
+      summary: Home route
+      responses:
+        '200':
+          description: Name and version of the API
+          content:
+            text/plain:
+              schema:
+                type: string
+
+  # MARK: Auth
+  /api/auth/config:
+    get:
+      tags: [Auth]
+      summary: Get the enabled login methods
+      responses:
+        '200':
+          description: Enabled login methods
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthConfigResponse'
+
+  /api/auth/login:
+    post:
+      tags: [Auth]
+      summary: Login and create a new session
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginBody'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/LoginBody'
+      responses:
+        '200':
+          description: Login successful
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LoginResponse'
+        '400':
+          description: Invalid request. Validation errors return a Report; malformed form data returns an empty body.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Report'
+        '401':
+          description: Invalid credentials
+        '403':
+          description: Password login is disabled
+        '429':
+          description: Too many login attempts from the current IP address
+
+  /api/auth/forgot-password:
+    post:
+      tags: [Auth]
+      summary: Mail a link that sets a new password
+      description: >
+        The link works once and is valid for 1 hour. The response is the same when no link is sent, so it never
+        tells whether an account exists. Users who can only log in with OIDC get no link.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ForgotPasswordBody'
+      responses:
+        '204':
+          description: Link sent when the account exists
+        '400':
+          description: Validation error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Report'
+        '403':
+          description: Password reset is disabled or mail is not set up
+        '429':
+          description: Too many requests from the current IP address
+
+  /api/auth/reset-password:
+    post:
+      tags: [Auth]
+      summary: Set a new password with the token of a reset link
+      description: Ends all sessions of the user
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ResetPasswordBody'
+      responses:
+        '204':
+          description: Password changed
+        '400':
+          description: Weak password, or an invalid or expired token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Report'
+        '403':
+          description: Password reset is disabled or mail is not set up
+
+  /api/auth/oidc/authorize:
+    get:
+      tags: [Auth]
+      summary: Start an OIDC login
+      description: >
+        Redirects to the OIDC provider and sets the HttpOnly `bassiemusic_oidc_login` cookie, which
+        binds the login to this browser. The provider redirects back to `/auth/callback` with a
+        `code` and `state`, which the client posts to `/api/auth/oidc/callback`.
+      parameters:
+        - name: appChallenge
+          in: query
+          required: false
+          description: >
+            Set by the Android app that opens this login in a browser: the base64url SHA-256 hash,
+            without padding, of a random code verifier that the app keeps. The callback then hands
+            the login over to the app with an `appCode`, which the app collects at
+            `/api/auth/oidc/app-login` with its code verifier.
+          schema:
+            type: string
+            minLength: 43
+            maxLength: 43
+            pattern: '^[A-Za-z0-9_-]{43}$'
+      responses:
+        '307':
+          description: Redirect to the OIDC provider authorization endpoint
+          headers:
+            Set-Cookie:
+              description: The `bassiemusic_oidc_login` cookie, valid for 10 minutes
+              schema:
+                type: string
+        '400':
+          description: The app challenge is invalid
+        '404':
+          description: OIDC login is disabled
+        '502':
+          description: The OIDC provider can't be reached or its discovery document is invalid
+
+  /api/auth/oidc/callback:
+    post:
+      tags: [Auth]
+      summary: Finish an OIDC login and create a new session
+      description: >
+        Needs the `bassiemusic_oidc_login` cookie set by `/api/auth/oidc/authorize` in the same
+        browser, and removes it. Exchanges the authorization code with the OIDC provider. The user
+        is found by its OIDC identity, else an unlinked user with the same verified email (ignoring
+        case) is linked, else a new user is registered. When an admin group is configured the user
+        role follows the `groups` claim, and a demoted user loses all its sessions. A login that the
+        Android app started returns an `appCode` instead of a session.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OidcCallbackBody'
+      responses:
+        '200':
+          description: Login successful
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OidcCallbackResponse'
+        '400':
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Report'
+        '401':
+          description: >
+            No login was started in this browser, the state doesn't match, the login is expired,
+            or the OIDC provider rejected the login
+        '403':
+          description: >
+            The provider sent no verified email, or the user with this email is linked to another
+            identity
+        '404':
+          description: OIDC login is disabled
+        '429':
+          description: Too many login attempts from the current IP address
+
+  /api/auth/oidc/app-login:
+    post:
+      tags: [Auth]
+      summary: Collect an OIDC login for the Android app and create a new session
+      description: >
+        Collects the login that `/api/auth/oidc/callback` handed over with an `appCode`, once and
+        within 5 minutes. The code verifier must hash to the `appChallenge` the login was started
+        with, so only the app that started the login can collect it.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OidcAppLoginBody'
+      responses:
+        '200':
+          description: Login successful
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LoginResponse'
+        '400':
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Report'
+        '401':
+          description: The code is unknown, used, expired or the code verifier doesn't match
+        '404':
+          description: OIDC login is disabled
+        '429':
+          description: Too many login attempts from the current IP address
+
+  /api/auth/validate:
+    get:
+      tags: [Auth]
+      summary: Validate current session
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Session is valid
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthValidateResponse'
+        '401':
+          description: Unauthorized
+
+  /api/auth/logout:
+    post:
+      tags: [Auth]
+      summary: Logout and expire current session
+      security:
+        - BearerAuth: []
+      responses:
+        '204':
+          description: Logout successful
+        '401':
+          description: Unauthorized
+
+  # MARK: Sessions
+  /api/sessions:
+    get:
+      tags: [Sessions]
+      summary: Get all sessions (admin only)
+      description: >
+        Returns all sessions across all users. Admin only; normal users should use
+        `/users/{id}/sessions` to view their own sessions.
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/Query'
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: Sessions retrieved
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SessionIndexResponse'
+        '400':
+          description: Invalid request. Validation errors return a Report; malformed query parameters return an empty body.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Report'
+        '401':
+          description: Unauthorized
+        '403':
+          description: Forbidden (admin only)
+
+  /api/sessions/{sessionId}:
+    get:
+      tags: [Sessions]
+      summary: Get session details
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: sessionId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Session found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Session'
+        '400':
+          description: Invalid request
+        '401':
+          description: Unauthorized
+        '403':
+          description: Forbidden
+        '404':
+          description: Session not found
+    delete:
+      tags: [Sessions]
+      summary: Delete or revoke a session
+      description: Admins delete sessions permanently. Normal users revoke their own sessions by expiring them while retaining their history.
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: sessionId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '204':
+          description: Session deleted by an admin or revoked by a normal user
+        '400':
+          description: Invalid request
+        '401':
+          description: Unauthorized
+        '403':
+          description: Forbidden
+        '404':
+          description: Session not found
+
+  # MARK: Users
+  /api/users:
+    get:
+      tags: [Users]
+      summary: Get all users
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/Query'
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: A list of users
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserIndexResponse'
+        '400':
+          description: Invalid request. Validation errors return a Report; malformed query parameters return an empty body.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Report'
+        '401':
+          description: Unauthorized
+        '403':
+          description: Forbidden (admin only)
+    post:
+      tags: [Users]
+      summary: Create a new user
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UserCreateBody'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/UserCreateBody'
+      responses:
+        '201':
+          description: User created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+        '400':
+          description: Invalid request. Validation errors return a Report; malformed form data returns an empty body.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Report'
+        '401':
+          description: Unauthorized
+        '403':
+          description: Forbidden (admin only)
+
+  /api/users/{userId}:
+    get:
+      tags: [Users]
+      summary: Get a user by ID
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/UserId'
+      responses:
+        '200':
+          description: A single user
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+        '400':
+          description: Invalid request
+        '401':
+          description: Unauthorized
+        '403':
+          description: Forbidden
+        '404':
+          description: User not found
+    put:
+      tags: [Users]
+      summary: Update a user by ID
+      description: If an admin supplies a new password, all sessions for the user are revoked and retained as history.
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/UserId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UserUpdateBody'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/UserUpdateBody'
+      responses:
+        '200':
+          description: User updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+        '400':
+          description: Invalid request. Invalid path UUID returns an empty body; validation errors return a Report.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Report'
+        '401':
+          description: Unauthorized
+        '403':
+          description: Forbidden
+        '404':
+          description: User not found
+        '429':
+          description: Too many wrong current passwords
+    delete:
+      tags: [Users]
+      summary: Delete a user by ID
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/UserId'
+      responses:
+        '204':
+          description: User deleted
+        '400':
+          description: Invalid request
+        '401':
+          description: Unauthorized
+        '403':
+          description: Forbidden
+        '404':
+          description: User not found
+  /api/users/{userId}/change-password:
+    post:
+      tags: [Users]
+      summary: Change user password
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/UserId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UserChangePasswordBody'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/UserChangePasswordBody'
+      responses:
+        '204':
+          description: Password changed successfully, all other sessions of the user are ended
+        '400':
+          description: Invalid request. Invalid path UUID returns an empty body; validation errors return a Report.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Report'
+        '401':
+          description: Unauthorized
+        '403':
+          description: Forbidden, or password login is disabled
+        '404':
+          description: User not found
+        '429':
+          description: Too many wrong passwords
+
+  /api/users/{userId}/login:
+    post:
+      tags: [Users]
+      summary: Log in as another user (admin only)
+      description: >
+        Creates a new session for the specified user and returns its token, without requiring
+        that user's password. Intended for admins to impersonate a user for support purposes.
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/UserId'
+      responses:
+        '200':
+          description: Session created for the target user
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LoginResponse'
+        '400':
+          description: Invalid path UUID
+        '401':
+          description: Unauthorized
+        '403':
+          description: Forbidden
+        '404':
+          description: User not found
+
+  /api/users/{userId}/sessions:
+    get:
+      tags: [Users]
+      summary: Get all active sessions for a user
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/UserId'
+        - $ref: '#/components/parameters/Query'
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: A list of sessions for the user
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SessionIndexResponse'
+        '400':
+          description: Invalid request. Validation errors return a Report; malformed query parameters return an empty body.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Report'
+        '401':
+          description: Unauthorized
+        '403':
+          description: Forbidden
+        '404':
+          description: User not found
+
+  # MARK: Library
+  /api/info:
+    get:
+      tags: [Misc]
+      summary: Server or desktop app that answers this API
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Info
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Info'
+        '401':
+          description: Not logged in
+
+  /api/home:
+    get:
+      tags: [Library]
+      summary: Lists of the home page
+      description: >
+        Recently added and played albums, most played tracks and artists of the user.
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Home lists
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HomeResponse'
+        '401':
+          description: Not logged in
+
+  /api/search:
+    get:
+      tags: [Library]
+      summary: Search everything
+      description: >
+        The best matches of each type.
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/Query'
+      responses:
+        '200':
+          description: Results
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SearchResponse'
+        '400':
+          description: Invalid query parameters
+        '401':
+          description: Not logged in
+
+  /api/artists:
+    get:
+      tags: [Library]
+      summary: List artists
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/Query'
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/LibraryLimit'
+        - $ref: '#/components/parameters/ArtistSort'
+        - $ref: '#/components/parameters/Liked'
+        - $ref: '#/components/parameters/AlbumArtistsOnly'
+      responses:
+        '200':
+          description: One page
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArtistIndexResponse'
+        '400':
+          description: Invalid query parameters
+        '401':
+          description: Not logged in
+
+  /api/artists/{artistId}:
+    get:
+      tags: [Library]
+      summary: Get an artist with its albums and most played tracks
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/ArtistId'
+      responses:
+        '200':
+          description: Found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArtistResponse'
+        '401':
+          description: Not logged in
+        '404':
+          description: Not found
+
+  /api/albums:
+    get:
+      tags: [Library]
+      summary: List albums
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/Query'
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/LibraryLimit'
+        - $ref: '#/components/parameters/AlbumSort'
+        - $ref: '#/components/parameters/Liked'
+        - $ref: '#/components/parameters/ArtistFilter'
+        - $ref: '#/components/parameters/GenreFilter'
+      responses:
+        '200':
+          description: One page
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AlbumIndexResponse'
+        '400':
+          description: Invalid query parameters
+        '401':
+          description: Not logged in
+
+  /api/albums/{albumId}:
+    get:
+      tags: [Library]
+      summary: Get an album with its tracks in disc and track order
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/AlbumId'
+      responses:
+        '200':
+          description: Found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AlbumResponse'
+        '401':
+          description: Not logged in
+        '404':
+          description: Not found
+
+  /api/tracks:
+    get:
+      tags: [Library]
+      summary: List tracks
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/Query'
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/LibraryLimit'
+        - $ref: '#/components/parameters/TrackSort'
+        - $ref: '#/components/parameters/Liked'
+        - $ref: '#/components/parameters/ArtistFilter'
+        - $ref: '#/components/parameters/GenreFilter'
+      responses:
+        '200':
+          description: One page
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TrackIndexResponse'
+        '400':
+          description: Invalid query parameters
+        '401':
+          description: Not logged in
+
+  /api/tracks/{trackId}:
+    get:
+      tags: [Library]
+      summary: Get a track with all the metadata of its file
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/TrackId'
+      responses:
+        '200':
+          description: Found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TrackResponse'
+        '401':
+          description: Not logged in
+        '404':
+          description: Not found
+
+  /api/tracks/{trackId}/file:
+    get:
+      tags: [Media]
+      summary: Stream or download the original music file
+      description: >
+        Files are never transcoded. Supports HEAD, a single byte range, If-Range and If-None-Match.
+      security:
+        - BearerAuth: []
+        - MediaToken: []
+      parameters:
+        - $ref: '#/components/parameters/TrackId'
+        - $ref: '#/components/parameters/MediaToken'
+        - $ref: '#/components/parameters/Download'
+      responses:
+        '200':
+          description: Whole file
+        '206':
+          description: Part of the file
+        '400':
+          description: Invalid query parameters
+        '401':
+          description: Not logged in
+        '404':
+          description: Not found or the file is missing
+        '416':
+          description: Range outside the file
+
+  /api/covers/{coverId}:
+    get:
+      tags: [Media]
+      summary: Get a cover image
+      description: >
+        The id is the hash of the image, so the answer never changes and is cached for a year.
+      security:
+        - BearerAuth: []
+        - MediaToken: []
+      parameters:
+        - $ref: '#/components/parameters/CoverId'
+        - $ref: '#/components/parameters/MediaToken'
+        - $ref: '#/components/parameters/CoverSize'
+      responses:
+        '200':
+          description: Image
+        '400':
+          description: Invalid query parameters
+        '401':
+          description: Not logged in
+        '404':
+          description: Not found
+
+  /api/genres:
+    get:
+      tags: [Library]
+      summary: List genres
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/Query'
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/LibraryLimit'
+      responses:
+        '200':
+          description: One page
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenreIndexResponse'
+        '400':
+          description: Invalid query parameters
+        '401':
+          description: Not logged in
+
+  /api/genres/{genreId}:
+    get:
+      tags: [Library]
+      summary: Get a genre
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/GenreId'
+      responses:
+        '200':
+          description: Found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Genre'
+        '401':
+          description: Not logged in
+        '404':
+          description: Not found
+
+  /api/media-token:
+    get:
+      tags: [Media]
+      summary: Get the token for media urls
+      description: >
+        Audio and image elements can not send an Authorization header, so the media routes also accept this token as query parameter. It gives access to nothing else and ends with the session.
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Media token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MediaTokenResponse'
+        '401':
+          description: Not logged in
+
+  /api/library:
+    get:
+      tags: [Library]
+      summary: Get the size of the library and the state of the scanner
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Library state
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LibraryResponse'
+        '401':
+          description: Not logged in
+
+  /api/library/scan:
+    post:
+      tags: [Library]
+      summary: Scan the music folder, only for admins
+      description: >
+        Answers immediately. A full scan reads the metadata of all the files again.
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ScanBody'
+      responses:
+        '202':
+          description: Scan started or already running
+        '401':
+          description: Not logged in
+        '403':
+          description: Not allowed
+
+  /api/library/missing:
+    delete:
+      tags: [Library]
+      summary: Forget the tracks of which the file is gone, only for admins
+      security:
+        - BearerAuth: []
+      responses:
+        '204':
+          description: Deleted
+        '401':
+          description: Not logged in
+        '403':
+          description: Not allowed
+
+  # MARK: Playlists
+  /api/playlists:
+    get:
+      tags: [Playlists]
+      summary: List your own and all the public playlists
+      description: >
+        Your own playlists come first and then those of others, both sorted by name. With liked the newest like
+        comes first.
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/Query'
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/LibraryLimit'
+        - $ref: '#/components/parameters/Liked'
+      responses:
+        '200':
+          description: One page
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PlaylistIndexResponse'
+        '400':
+          description: Invalid query parameters
+        '401':
+          description: Not logged in
+    post:
+      tags: [Playlists]
+      summary: Create a playlist
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PlaylistBody'
+      responses:
+        '200':
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Playlist'
+        '400':
+          description: Validation errors
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Report'
+        '401':
+          description: Not logged in
+
+  /api/playlists/{playlistId}:
+    get:
+      tags: [Playlists]
+      summary: Get a playlist with its tracks
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/PlaylistId'
+      responses:
+        '200':
+          description: Found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PlaylistResponse'
+        '401':
+          description: Not logged in
+        '403':
+          description: Not allowed
+        '404':
+          description: Not found
+    put:
+      tags: [Playlists]
+      summary: Update a playlist
+      description: >
+        Only the owner can. trackIds replaces all the tracks when it is given, the same track can be in it more than once.
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/PlaylistId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PlaylistBody'
+      responses:
+        '200':
+          description: Updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Playlist'
+        '400':
+          description: Validation errors
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Report'
+        '401':
+          description: Not logged in
+        '403':
+          description: Not allowed
+        '404':
+          description: Not found
+    delete:
+      tags: [Playlists]
+      summary: Delete a playlist
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/PlaylistId'
+      responses:
+        '204':
+          description: Deleted
+        '401':
+          description: Not logged in
+        '403':
+          description: Not allowed
+        '404':
+          description: Not found
+
+  /api/playlists/{playlistId}/tracks:
+    post:
+      tags: [Playlists]
+      summary: Add tracks to the end of a playlist
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/PlaylistId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TrackIdsBody'
+      responses:
+        '200':
+          description: Added
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Playlist'
+        '400':
+          description: Validation errors
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Report'
+        '401':
+          description: Not logged in
+        '403':
+          description: Not allowed
+        '404':
+          description: Not found
+
+  # MARK: User data
+  /api/users/{userId}/likes:
+    put:
+      tags: [User data]
+      summary: Like or unlike an item
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/UserId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LikeBody'
+      responses:
+        '204':
+          description: Changed
+        '400':
+          description: Validation errors
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Report'
+        '401':
+          description: Not logged in
+        '403':
+          description: Not allowed
+        '404':
+          description: Not found
+
+  /api/users/{userId}/plays:
+    get:
+      tags: [User data]
+      summary: List played tracks, newest first
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/UserId'
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/LibraryLimit'
+      responses:
+        '200':
+          description: One page
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PlayIndexResponse'
+        '400':
+          description: Invalid query parameters
+        '401':
+          description: Not logged in
+        '403':
+          description: Not allowed
+    post:
+      tags: [User data]
+      summary: Register plays
+      description: >
+        Can be sent again safely, plays with a known id are ignored. A client sends a play after half of the track or 4 minutes.
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/UserId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PlaysBody'
+      responses:
+        '204':
+          description: Registered
+        '400':
+          description: Validation errors
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Report'
+        '401':
+          description: Not logged in
+        '403':
+          description: Not allowed
+
+  # MARK: Sync
+  /api/sync/library:
+    get:
+      tags: [Sync]
+      summary: Get library changes
+      description: >
+        All the artists, albums and tracks that changed after the cursor, see docs/architecture.md.
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/SyncLimit'
+      responses:
+        '200':
+          description: Changes
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LibrarySyncResponse'
+        '400':
+          description: Invalid query parameters
+        '401':
+          description: Not logged in
+
+  /api/users/{userId}/sync:
+    post:
+      tags: [Sync]
+      summary: Send and get user data changes
+      description: >
+        The newest updatedAt wins for each like, playlists are merged and plays are only added, see docs/architecture.md.
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/UserId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UserSync'
+      responses:
+        '200':
+          description: Changes of other clients
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserSync'
+        '400':
+          description: Validation errors
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Report'
+        '401':
+          description: Not logged in
+        '403':
+          description: Not allowed
+
+  # MARK: Desktop
+  /api/desktop:
+    get:
+      tags: [Desktop]
+      summary: Get the state of the desktop app
+      description: >
+        Only in the desktop app, the server answers 404.
+      responses:
+        '200':
+          description: State
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DesktopResponse'
+        '404':
+          description: Not found
+
+  /api/desktop/folder:
+    post:
+      tags: [Desktop]
+      summary: Pick another music folder with the dialog of the system
+      description: >
+        Only in the desktop app, the server answers 404. It answers directly, the state has the new folder when the user picked one.
+      responses:
+        '202':
+          description: The dialog is open
+        '404':
+          description: Not found
+
+  /api/desktop/server:
+    post:
+      tags: [Desktop]
+      summary: Log in to a server
+      description: >
+        Only in the desktop app, the server answers 404.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DesktopServerBody'
+      responses:
+        '200':
+          description: State
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DesktopResponse'
+        '400':
+          description: Validation errors
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Report'
+        '401':
+          description: Wrong email or password
+        '403':
+          description: The server has no logins with a password
+        '404':
+          description: Not found
+        '429':
+          description: Too many login attempts
+        '502':
+          description: Server can not be reached
+    delete:
+      tags: [Desktop]
+      summary: Log out of the server
+      description: >
+        Only in the desktop app, the server answers 404. Downloaded files are kept.
+      responses:
+        '200':
+          description: State
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DesktopResponse'
+        '404':
+          description: Not found
+
+  /api/desktop/tracks/{trackId}/url:
+    get:
+      tags: [Desktop]
+      summary: Get the url that the audio element of the desktop app can play
+      description: >
+        Only in the desktop app, the server answers 404. This is the file of the track, or its url on the server.
+      parameters:
+        - $ref: '#/components/parameters/TrackId'
+      responses:
+        '200':
+          description: Url
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DesktopTrackUrlResponse'
+        '404':
+          description: Not found
+
+  /api/desktop/sync:
+    post:
+      tags: [Desktop]
+      summary: Sync with the server now
+      description: >
+        Only in the desktop app, the server answers 404.
+      responses:
+        '202':
+          description: Started
+        '404':
+          description: Not found
+
+  /api/desktop/pins:
+    put:
+      tags: [Desktop]
+      summary: Keep an item offline or stop doing that
+      description: >
+        Only in the desktop app, the server answers 404. Unpinning deletes the files that the app downloaded and that no other pin needs.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PinBody'
+      responses:
+        '200':
+          description: State
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DesktopResponse'
+        '400':
+          description: Validation errors
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Report'
+        '404':
+          description: Not found
+
+components:
+  # MARK: Security
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: token
+    MediaToken:
+      type: apiKey
+      in: query
+      name: token
+
+  # MARK: Parameters
+  parameters:
+    UserId:
+      name: userId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+
+    ArtistId:
+      name: artistId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+
+    AlbumId:
+      name: albumId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+
+    TrackId:
+      name: trackId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+
+    GenreId:
+      name: genreId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+
+    PlaylistId:
+      name: playlistId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+
+    CoverId:
+      name: coverId
+      in: path
+      required: true
+      schema:
+        type: string
+
+    Query:
+      name: q
+      in: query
+      required: false
+      schema:
+        type: string
+
+    Page:
+      name: page
+      in: query
+      required: false
+      schema:
+        type: integer
+        minimum: 1
+        default: 1
+
+    Limit:
+      name: limit
+      in: query
+      required: false
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 50
+        default: 20
+
+    LibraryLimit:
+      name: limit
+      in: query
+      required: false
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 500
+        default: 50
+
+    SyncLimit:
+      name: limit
+      in: query
+      required: false
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 5000
+        default: 1000
+
+    Cursor:
+      name: cursor
+      in: query
+      required: false
+      description: The cursor of the previous answer
+      schema:
+        type: integer
+        default: 0
+
+    Liked:
+      name: liked
+      in: query
+      required: false
+      description: Only what the user liked, sorted by the newest like unless a sort is given
+      schema:
+        type: boolean
+
+    AlbumArtistsOnly:
+      name: album_artists
+      in: query
+      required: false
+      description: Leave out artists that only appear on tracks
+      schema:
+        type: boolean
+        default: true
+
+    ArtistFilter:
+      name: artist_id
+      in: query
+      required: false
+      schema:
+        type: string
+        format: uuid
+
+    GenreFilter:
+      name: genre_id
+      in: query
+      required: false
+      schema:
+        type: string
+        format: uuid
+
+    ArtistSort:
+      name: sort
+      in: query
+      required: false
+      schema:
+        type: string
+        enum: [name, name_desc, created_at, created_at_desc]
+        default: name
+
+    AlbumSort:
+      name: sort
+      in: query
+      required: false
+      schema:
+        type: string
+        enum: [title, title_desc, artist, artist_desc, date, date_desc, created_at, created_at_desc]
+        default: title
+
+    TrackSort:
+      name: sort
+      in: query
+      required: false
+      description: The artist sort is by album artist, album date, album, disc and track
+      schema:
+        type: string
+        enum: [artist, artist_desc, title, title_desc, plays, plays_desc, created_at, created_at_desc]
+        default: artist
+
+    MediaToken:
+      name: token
+      in: query
+      required: false
+      description: Media token, instead of an Authorization header
+      schema:
+        type: string
+
+    Download:
+      name: download
+      in: query
+      required: false
+      description: Answer with a file name to save the file as
+      schema:
+        type: boolean
+
+    CoverSize:
+      name: size
+      in: query
+      required: false
+      description: JPEG thumbnail with this width and height, absent for the original image
+      schema:
+        type: integer
+        enum: [128, 512]
+
+  # MARK: Schemas
+  schemas:
+    Report:
+      type: object
+      description: |
+        Error codes by field, a code can have a value after the first colon like `length_max:128`. The codes are:
+
+        - `required`
+        - `email`
+        - `length_min:{min}`
+        - `length_max:{max}`
+        - `taken`
+        - `password_weak`
+        - `password_incorrect`
+        - `email_admin_only`
+        - `link_invalid`
+        - `not_found`
+        - `url_invalid`
+      additionalProperties:
+        type: array
+        items:
+          type: string
+
+    Pagination:
+      type: object
+      properties:
+        page:
+          type: integer
+        limit:
+          type: integer
+        total:
+          type: integer
+      required:
+        - page
+        - limit
+        - total
+
+    User:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        firstName:
+          type: string
+        lastName:
+          type: string
+        email:
+          type: string
+          format: email
+        theme:
+          $ref: '#/components/schemas/UserTheme'
+        language:
+          type: string
+          description: ISO 639-1 language code, or system for the language of the browser
+        role:
+          $ref: '#/components/schemas/UserRole'
+        oidcLinked:
+          type: boolean
+          description: Whether the user is linked to an OIDC identity
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+      required:
+        - id
+        - firstName
+        - lastName
+        - email
+        - theme
+        - language
+        - role
+        - oidcLinked
+        - createdAt
+        - updatedAt
+
+    Session:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        userId:
+          type: string
+          format: uuid
+        ip:
+          $ref: '#/components/schemas/SessionIp'
+        client:
+          $ref: '#/components/schemas/SessionClient'
+        expiresAt:
+          type: string
+          format: date-time
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+      required:
+        - id
+        - userId
+        - ip
+        - client
+        - expiresAt
+        - createdAt
+        - updatedAt
+
+    SessionIp:
+      type: object
+      properties:
+        address:
+          type: string
+          nullable: true
+        latitude:
+          type: number
+          format: double
+          nullable: true
+        longitude:
+          type: number
+          format: double
+          nullable: true
+        country:
+          type: string
+          nullable: true
+        city:
+          type: string
+          nullable: true
+
+    SessionClient:
+      type: object
+      properties:
+        name:
+          type: string
+          nullable: true
+        version:
+          type: string
+          nullable: true
+        os:
+          type: string
+          nullable: true
+
+    UserTheme:
+      type: string
+      enum: [system, light, dark]
+
+    UserRole:
+      type: string
+      enum: [normal, admin]
+
+    ItemType:
+      type: string
+      enum: [artist, album, track, playlist, library]
+
+    AlbumKind:
+      type: string
+      enum: [album, ep, single]
+
+    Codec:
+      type: string
+      enum: [mp3, aac, vorbis, opus]
+
+    ArtistRef:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+      required:
+        - id
+        - name
+
+    Genre:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        albumCount:
+          type: integer
+        trackCount:
+          type: integer
+      required:
+        - id
+        - name
+        - albumCount
+        - trackCount
+
+    Artist:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        sortName:
+          type: string
+        coverId:
+          type: string
+        albumCount:
+          type: integer
+        trackCount:
+          type: integer
+        liked:
+          type: boolean
+        pinned:
+          type: boolean
+          description: Kept offline, always false on the server
+        createdAt:
+          type: string
+          format: date-time
+      required:
+        - id
+        - name
+        - sortName
+        - albumCount
+        - trackCount
+        - liked
+        - pinned
+        - createdAt
+
+    Album:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        title:
+          type: string
+        sortTitle:
+          type: string
+        artist:
+          type: string
+          description: Artist credit as written in the files
+        artists:
+          type: array
+          items:
+            $ref: '#/components/schemas/ArtistRef'
+        kind:
+          $ref: '#/components/schemas/AlbumKind'
+        date:
+          type: string
+          description: Release date as written in the files, like 2024 or 2024-05-17
+        year:
+          type: integer
+        compilation:
+          type: boolean
+        coverId:
+          type: string
+        discCount:
+          type: integer
+        trackCount:
+          type: integer
+        durationMs:
+          type: integer
+        explicit:
+          type: boolean
+        liked:
+          type: boolean
+        pinned:
+          type: boolean
+          description: Kept offline by the desktop app
+        createdAt:
+          type: string
+          format: date-time
+      required:
+        - id
+        - title
+        - sortTitle
+        - artist
+        - artists
+        - kind
+        - compilation
+        - discCount
+        - trackCount
+        - durationMs
+        - explicit
+        - liked
+        - pinned
+        - createdAt
+
+    Track:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        albumId:
+          type: string
+          format: uuid
+        album:
+          type: string
+        title:
+          type: string
+        artist:
+          type: string
+          description: Artist credit as written in the file
+        artists:
+          type: array
+          items:
+            $ref: '#/components/schemas/ArtistRef'
+        disc:
+          type: integer
+        track:
+          type: integer
+          description: 0 when the file has no number
+        durationMs:
+          type: integer
+        codec:
+          $ref: '#/components/schemas/Codec'
+        size:
+          type: integer
+          description: Size of the file in bytes
+        explicit:
+          type: boolean
+        coverId:
+          type: string
+        playCount:
+          type: integer
+          description: Plays of the user
+        liked:
+          type: boolean
+        available:
+          type: boolean
+          description: Whether it can be played now
+        local:
+          type: boolean
+          description: Whether the file is in the music folder of this server or desktop app
+        replayGainDb:
+          type: number
+          description: Track gain
+        createdAt:
+          type: string
+          format: date-time
+      required:
+        - id
+        - albumId
+        - album
+        - title
+        - artist
+        - artists
+        - disc
+        - track
+        - durationMs
+        - codec
+        - size
+        - explicit
+        - playCount
+        - liked
+        - available
+        - local
+        - createdAt
+
+    TrackMetadata:
+      type: object
+      description: All the metadata of a file that is not in Track
+      properties:
+        trackTotal:
+          type: integer
+        discTotal:
+          type: integer
+        date:
+          type: string
+        year:
+          type: integer
+        genres:
+          type: array
+          items:
+            type: string
+        composers:
+          type: array
+          items:
+            type: string
+        bpm:
+          type: number
+        isrc:
+          type: string
+        comment:
+          type: string
+        lyrics:
+          type: string
+        copyright:
+          type: string
+        label:
+          type: string
+        compilation:
+          type: boolean
+        trackGainDb:
+          type: number
+        trackPeak:
+          type: number
+        albumGainDb:
+          type: number
+        albumPeak:
+          type: number
+        musicbrainzTrackId:
+          type: string
+        musicbrainzAlbumId:
+          type: string
+        extra:
+          $ref: '#/components/schemas/ExtraTags'
+      required:
+        - genres
+        - composers
+        - compilation
+        - extra
+
+    ExtraTags:
+      type: object
+      description: The remaining text tags by name
+      additionalProperties:
+        type: array
+        items:
+          type: string
+
+    Playlist:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        userId:
+          type: string
+          format: uuid
+        userName:
+          type: string
+        name:
+          type: string
+        public:
+          type: boolean
+        coverIds:
+          type: array
+          items:
+            type: string
+          description: Up to 4 different covers of its tracks
+        trackCount:
+          type: integer
+        durationMs:
+          type: integer
+        liked:
+          type: boolean
+        pinned:
+          type: boolean
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+      required:
+        - id
+        - userId
+        - userName
+        - name
+        - public
+        - coverIds
+        - trackCount
+        - durationMs
+        - liked
+        - pinned
+        - createdAt
+        - updatedAt
+
+    Play:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        track:
+          $ref: '#/components/schemas/Track'
+        playedAt:
+          type: string
+          format: date-time
+      required:
+        - id
+        - track
+        - playedAt
+
+    # MARK: Bodies
+    LoginBody:
+      type: object
+      properties:
+        email:
+          type: string
+          format: email
+        password:
+          type: string
+          minLength: 8
+          maxLength: 128
+          pattern: "^[\\x00-\\x7F]+$"
+          description: ASCII-only password
+      required:
+        - email
+        - password
+
+    UserCreateBody:
+      type: object
+      properties:
+        firstName:
+          type: string
+          minLength: 1
+          maxLength: 128
+        lastName:
+          type: string
+          minLength: 1
+          maxLength: 128
+        email:
+          type: string
+          format: email
+          description: Must be unique across all users
+        password:
+          type: string
+          minLength: 8
+          maxLength: 128
+          pattern: "^(?=.*[A-Z])(?=.*[a-z])(?=.*[0-9])(?=.*[^A-Za-z0-9])[\\x00-\\x7F]+$"
+          description: >
+            Optional ASCII-only password that must contain uppercase, lowercase, digit, and special character.
+            Without a password the user can only log in with OIDC.
+        role:
+          $ref: '#/components/schemas/UserRole'
+      required:
+        - firstName
+        - lastName
+        - email
+        - role
+
+    UserUpdateBody:
+      type: object
+      properties:
+        firstName:
+          type: string
+          minLength: 1
+          maxLength: 128
+        lastName:
+          type: string
+          minLength: 1
+          maxLength: 128
+        email:
+          type: string
+          format: email
+          description: Must be unique across all users (or unchanged from current value)
+        password:
+          type: string
+          minLength: 8
+          maxLength: 128
+          pattern: "^(?=.*[A-Z])(?=.*[a-z])(?=.*[0-9])(?=.*[^A-Za-z0-9])[\\x00-\\x7F]+$"
+          description: >
+            Optional new ASCII-only password. Only processed when the authenticated user has the admin role;
+            silently ignored for normal users. Must contain uppercase, lowercase, digit, and special character.
+            Supplying a password revokes all sessions for the user and retains them as history. Use `/change-password` to change your own password.
+        currentPassword:
+          type: string
+          maxLength: 128
+          description: >
+            Needed when a normal user changes their own email, as whoever has the email can reset the password. A
+            wrong password gives a Report with `current_password`. With OIDC enabled only admins can change emails.
+        theme:
+          $ref: '#/components/schemas/UserTheme'
+        language:
+          type: string
+        role:
+          # Only applied when the authenticated user has the admin role; ignored for normal users,
+          # and for OIDC linked users when roles come from the OIDC provider groups.
+          $ref: '#/components/schemas/UserRole'
+      required:
+        - firstName
+        - lastName
+        - email
+        - theme
+        - language
+        - role
+
+    UserChangePasswordBody:
+      type: object
+      properties:
+        oldPassword:
+          type: string
+          minLength: 8
+          maxLength: 128
+          pattern: "^[\\x00-\\x7F]+$"
+          description: Current ASCII-only password
+        newPassword:
+          type: string
+          minLength: 8
+          maxLength: 128
+          pattern: "^(?=.*[A-Z])(?=.*[a-z])(?=.*[0-9])(?=.*[^A-Za-z0-9])[\\x00-\\x7F]+$"
+          description: New ASCII-only password that must contain uppercase, lowercase, digit, and special character
+      required:
+        - oldPassword
+        - newPassword
+
+    OidcCallbackBody:
+      type: object
+      properties:
+        code:
+          type: string
+          minLength: 1
+          maxLength: 2048
+          description: Authorization code from the OIDC provider redirect
+        state:
+          type: string
+          minLength: 1
+          maxLength: 128
+          description: State from the OIDC provider redirect
+      required:
+        - code
+        - state
+
+    OidcAppLoginBody:
+      type: object
+      properties:
+        code:
+          type: string
+          minLength: 1
+          maxLength: 128
+          description: The `appCode` from the OIDC callback
+        codeVerifier:
+          type: string
+          minLength: 43
+          maxLength: 128
+          description: The code verifier whose hash is the `appChallenge` of the login
+      required:
+        - code
+        - codeVerifier
+
+    ForgotPasswordBody:
+      type: object
+      properties:
+        email:
+          type: string
+          format: email
+      required:
+        - email
+
+    ResetPasswordBody:
+      type: object
+      properties:
+        token:
+          type: string
+          minLength: 1
+          maxLength: 128
+        password:
+          type: string
+          minLength: 8
+          maxLength: 128
+          pattern: "^(?=.*[A-Z])(?=.*[a-z])(?=.*[0-9])(?=.*[^A-Za-z0-9])[\\x00-\\x7F]+$"
+      required:
+        - token
+        - password
+
+    ScanBody:
+      type: object
+      properties:
+        full:
+          type: boolean
+      required:
+        - full
+
+    PlaylistBody:
+      type: object
+      properties:
+        name:
+          type: string
+        public:
+          type: boolean
+        trackIds:
+          type: array
+          items:
+            type: string
+            format: uuid
+      required:
+        - name
+        - public
+
+    TrackIdsBody:
+      type: object
+      properties:
+        trackIds:
+          type: array
+          items:
+            type: string
+            format: uuid
+      required:
+        - trackIds
+
+    LikeBody:
+      type: object
+      properties:
+        itemType:
+          $ref: '#/components/schemas/ItemType'
+        itemId:
+          type: string
+          format: uuid
+        liked:
+          type: boolean
+      required:
+        - itemType
+        - itemId
+        - liked
+
+    PlayItem:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: Made by the client
+        trackId:
+          type: string
+          format: uuid
+        playedAt:
+          type: string
+          format: date-time
+      required:
+        - id
+        - trackId
+        - playedAt
+
+    PlaysBody:
+      type: object
+      properties:
+        plays:
+          type: array
+          items:
+            $ref: '#/components/schemas/PlayItem'
+      required:
+        - plays
+
+    DesktopServerBody:
+      type: object
+      properties:
+        url:
+          type: string
+        email:
+          type: string
+        password:
+          type: string
+      required:
+        - url
+        - email
+        - password
+
+    PinBody:
+      type: object
+      properties:
+        itemType:
+          $ref: '#/components/schemas/ItemType'
+        itemId:
+          type: string
+          format: uuid
+          description: Absent for the library
+        pinned:
+          type: boolean
+      required:
+        - itemType
+        - pinned
+
+    # MARK: Sync
+    SyncArtist:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        sortName:
+          type: string
+        coverId:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+      required:
+        - id
+        - name
+        - sortName
+        - createdAt
+
+    SyncAlbum:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        identity:
+          type: string
+        title:
+          type: string
+        sortTitle:
+          type: string
+        artist:
+          type: string
+        artistIds:
+          type: array
+          items:
+            type: string
+            format: uuid
+        kind:
+          $ref: '#/components/schemas/AlbumKind'
+        date:
+          type: string
+        year:
+          type: integer
+        compilation:
+          type: boolean
+        coverId:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+      required:
+        - id
+        - identity
+        - title
+        - sortTitle
+        - artist
+        - artistIds
+        - kind
+        - compilation
+        - createdAt
+
+    SyncTrack:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        identity:
+          type: string
+          description: To match it with a local file
+        albumId:
+          type: string
+          format: uuid
+        title:
+          type: string
+        sortTitle:
+          type: string
+        artist:
+          type: string
+        artistIds:
+          type: array
+          items:
+            type: string
+            format: uuid
+        disc:
+          type: integer
+        track:
+          type: integer
+        durationMs:
+          type: integer
+        codec:
+          $ref: '#/components/schemas/Codec'
+        bitrate:
+          type: integer
+        sampleRate:
+          type: integer
+        channels:
+          type: integer
+        explicit:
+          type: boolean
+        coverId:
+          type: string
+          description: Picture in the file, clients use the cover of the album when it is absent
+        metadata:
+          $ref: '#/components/schemas/TrackMetadata'
+        fileName:
+          type: string
+          description: Path to download it to relative to the music folder
+        size:
+          type: integer
+        available:
+          type: boolean
+        createdAt:
+          type: string
+          format: date-time
+      required:
+        - id
+        - identity
+        - albumId
+        - title
+        - sortTitle
+        - artist
+        - artistIds
+        - disc
+        - track
+        - durationMs
+        - codec
+        - metadata
+        - fileName
+        - size
+        - available
+        - createdAt
+
+    SyncDeletion:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        itemType:
+          $ref: '#/components/schemas/ItemType'
+      required:
+        - id
+        - itemType
+
+    LibrarySyncResponse:
+      type: object
+      properties:
+        cursor:
+          type: integer
+          description: For the next request
+        hasMore:
+          type: boolean
+        artists:
+          type: array
+          items:
+            $ref: '#/components/schemas/SyncArtist'
+        albums:
+          type: array
+          items:
+            $ref: '#/components/schemas/SyncAlbum'
+        tracks:
+          type: array
+          items:
+            $ref: '#/components/schemas/SyncTrack'
+        deletions:
+          type: array
+          items:
+            $ref: '#/components/schemas/SyncDeletion'
+      required:
+        - cursor
+        - hasMore
+        - artists
+        - albums
+        - tracks
+        - deletions
+
+    SyncLike:
+      type: object
+      properties:
+        itemType:
+          $ref: '#/components/schemas/ItemType'
+        itemId:
+          type: string
+          format: uuid
+        liked:
+          type: boolean
+        updatedAt:
+          type: string
+          format: date-time
+      required:
+        - itemType
+        - itemId
+        - liked
+        - updatedAt
+
+    SyncPlaylist:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        public:
+          type: boolean
+        trackIds:
+          type: array
+          items:
+            type: string
+            format: uuid
+        baseTrackIds:
+          type: array
+          items:
+            type: string
+            format: uuid
+          description: The tracks the client last got from the server, only in requests and not for a new playlist
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+      required:
+        - id
+        - name
+        - public
+        - trackIds
+        - createdAt
+        - updatedAt
+
+    UserSync:
+      type: object
+      properties:
+        cursor:
+          type: integer
+          description: 0 the first time
+        likes:
+          type: array
+          items:
+            $ref: '#/components/schemas/SyncLike'
+        playlists:
+          type: array
+          items:
+            $ref: '#/components/schemas/SyncPlaylist'
+        plays:
+          type: array
+          items:
+            $ref: '#/components/schemas/PlayItem'
+        deletedPlaylistIds:
+          type: array
+          items:
+            type: string
+            format: uuid
+      required:
+        - cursor
+        - likes
+        - playlists
+        - plays
+        - deletedPlaylistIds
+
+    # MARK: Responses
+    AuthConfigResponse:
+      type: object
+      properties:
+        passwordEnabled:
+          type: boolean
+          description: Whether email and password login is enabled
+        passwordResetEnabled:
+          type: boolean
+          description: Whether users can reset their password by mail
+        oidcName:
+          type: string
+          description: Display name of the OIDC provider, only present when OIDC login is enabled
+        oidcRolesSynced:
+          type: boolean
+          description: Whether the roles of OIDC linked users come from the OIDC provider groups
+      required:
+        - passwordEnabled
+        - passwordResetEnabled
+        - oidcRolesSynced
+
+    LoginResponse:
+      type: object
+      properties:
+        userId:
+          type: string
+          format: uuid
+        token:
+          type: string
+      required:
+        - userId
+        - token
+
+    OidcCallbackResponse:
+      type: object
+      description: A session for the browser, or the `appCode` of a login started by the Android app
+      properties:
+        userId:
+          type: string
+          format: uuid
+        token:
+          type: string
+        appCode:
+          type: string
+          description: Code to hand over to the Android app, which collects the login with it
+
+    AuthValidateResponse:
+      type: object
+      properties:
+        user:
+          $ref: '#/components/schemas/User'
+        session:
+          $ref: '#/components/schemas/Session'
+      required:
+        - user
+        - session
+
+    UserIndexResponse:
+      type: object
+      properties:
+        pagination:
+          $ref: '#/components/schemas/Pagination'
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/User'
+      required:
+        - pagination
+        - data
+
+    SessionIndexResponse:
+      type: object
+      properties:
+        pagination:
+          $ref: '#/components/schemas/Pagination'
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/Session'
+      required:
+        - pagination
+        - data
+
+    Info:
+      type: object
+      properties:
+        name:
+          type: string
+        version:
+          type: string
+      required:
+        - name
+        - version
+
+    MediaTokenResponse:
+      type: object
+      properties:
+        token:
+          type: string
+        expiresAt:
+          type: string
+          format: date-time
+          description: Get a new one before this time
+      required:
+        - token
+        - expiresAt
+
+    HomeResponse:
+      type: object
+      properties:
+        recentlyAddedAlbums:
+          type: array
+          items:
+            $ref: '#/components/schemas/Album'
+        recentlyPlayedAlbums:
+          type: array
+          items:
+            $ref: '#/components/schemas/Album'
+        mostPlayedArtists:
+          type: array
+          items:
+            $ref: '#/components/schemas/Artist'
+        mostPlayedTracks:
+          type: array
+          items:
+            $ref: '#/components/schemas/Track'
+      required:
+        - recentlyAddedAlbums
+        - recentlyPlayedAlbums
+        - mostPlayedArtists
+        - mostPlayedTracks
+
+    SearchResponse:
+      type: object
+      properties:
+        artists:
+          type: array
+          items:
+            $ref: '#/components/schemas/Artist'
+        albums:
+          type: array
+          items:
+            $ref: '#/components/schemas/Album'
+        tracks:
+          type: array
+          items:
+            $ref: '#/components/schemas/Track'
+        playlists:
+          type: array
+          items:
+            $ref: '#/components/schemas/Playlist'
+        genres:
+          type: array
+          items:
+            $ref: '#/components/schemas/Genre'
+      required:
+        - artists
+        - albums
+        - tracks
+        - playlists
+        - genres
+
+    ArtistIndexResponse:
+      type: object
+      properties:
+        pagination:
+          $ref: '#/components/schemas/Pagination'
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/Artist'
+      required:
+        - pagination
+        - data
+
+    AlbumIndexResponse:
+      type: object
+      properties:
+        pagination:
+          $ref: '#/components/schemas/Pagination'
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/Album'
+      required:
+        - pagination
+        - data
+
+    TrackIndexResponse:
+      type: object
+      properties:
+        pagination:
+          $ref: '#/components/schemas/Pagination'
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/Track'
+      required:
+        - pagination
+        - data
+
+    GenreIndexResponse:
+      type: object
+      properties:
+        pagination:
+          $ref: '#/components/schemas/Pagination'
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/Genre'
+      required:
+        - pagination
+        - data
+
+    PlaylistIndexResponse:
+      type: object
+      properties:
+        pagination:
+          $ref: '#/components/schemas/Pagination'
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/Playlist'
+      required:
+        - pagination
+        - data
+
+    PlayIndexResponse:
+      type: object
+      properties:
+        pagination:
+          $ref: '#/components/schemas/Pagination'
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/Play'
+      required:
+        - pagination
+        - data
+
+    ArtistResponse:
+      type: object
+      properties:
+        artist:
+          $ref: '#/components/schemas/Artist'
+        albums:
+          type: array
+          items:
+            $ref: '#/components/schemas/Album'
+        appearsOn:
+          type: array
+          items:
+            $ref: '#/components/schemas/Album'
+        topTracks:
+          type: array
+          items:
+            $ref: '#/components/schemas/Track'
+      required:
+        - artist
+        - albums
+        - appearsOn
+        - topTracks
+
+    AlbumResponse:
+      type: object
+      properties:
+        album:
+          $ref: '#/components/schemas/Album'
+        genres:
+          type: array
+          items:
+            $ref: '#/components/schemas/Genre'
+        label:
+          type: string
+        copyright:
+          type: string
+        tracks:
+          type: array
+          items:
+            $ref: '#/components/schemas/Track'
+      required:
+        - album
+        - genres
+        - tracks
+
+    TrackResponse:
+      type: object
+      properties:
+        track:
+          $ref: '#/components/schemas/Track'
+        path:
+          type: string
+          description: Relative to the music folder, only for admins
+        bitrate:
+          type: integer
+        sampleRate:
+          type: integer
+        channels:
+          type: integer
+        metadata:
+          $ref: '#/components/schemas/TrackMetadata'
+      required:
+        - track
+        - metadata
+
+    PlaylistResponse:
+      type: object
+      properties:
+        playlist:
+          $ref: '#/components/schemas/Playlist'
+        tracks:
+          type: array
+          items:
+            $ref: '#/components/schemas/Track'
+          description: Also the tracks of which the file is gone, with available false
+      required:
+        - playlist
+        - tracks
+
+    LibraryResponse:
+      type: object
+      properties:
+        artistCount:
+          type: integer
+        albumCount:
+          type: integer
+        trackCount:
+          type: integer
+        missingCount:
+          type: integer
+        size:
+          type: integer
+        durationMs:
+          type: integer
+        scanning:
+          type: boolean
+        scannedFiles:
+          type: integer
+        totalFiles:
+          type: integer
+        lastScanAt:
+          type: string
+          format: date-time
+        errors:
+          type: array
+          items:
+            $ref: '#/components/schemas/ScanError'
+          description: Files of the last scan that could not be read, empty for users that are not an admin
+      required:
+        - artistCount
+        - albumCount
+        - trackCount
+        - missingCount
+        - size
+        - durationMs
+        - scanning
+        - scannedFiles
+        - totalFiles
+        - errors
+
+    ScanError:
+      type: object
+      properties:
+        path:
+          type: string
+        message:
+          type: string
+      required:
+        - path
+        - message
+
+    DesktopServer:
+      type: object
+      properties:
+        url:
+          type: string
+        email:
+          type: string
+        online:
+          type: boolean
+        loggedIn:
+          type: boolean
+          description: False when the session ended and the user has to log in again
+      required:
+        - url
+        - email
+        - online
+        - loggedIn
+
+    DesktopTrackUrlResponse:
+      type: object
+      properties:
+        url:
+          type: string
+      required:
+        - url
+
+    DesktopResponse:
+      type: object
+      properties:
+        folder:
+          type: string
+        server:
+          $ref: '#/components/schemas/DesktopServer'
+        syncing:
+          type: boolean
+        downloadedFiles:
+          type: integer
+        totalDownloads:
+          type: integer
+        downloadedBytes:
+          type: integer
+        totalBytes:
+          type: integer
+        lastSyncAt:
+          type: string
+          format: date-time
+        libraryPinned:
+          type: boolean
+        error:
+          type: string
+      required:
+        - folder
+        - syncing
+        - downloadedFiles
+        - totalDownloads
+        - downloadedBytes
+        - totalBytes
+        - libraryPinned

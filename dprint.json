@@ -6,12 +6,7 @@
         "**/*.{md,json,jsonc,yml,yaml,toml,html,css,js,jsx,mjs,cjs,ts,tsx,mts,cts,xml,svg,plist,entitlements,manifest,xaml}",
         "**/{Dockerfile,*.Dockerfile,*.dockerfile}"
     ],
-    "excludes": [
-        "/apps/web/bassiemusic/",
-        "**/*.min.js",
-        "**/*.icon/icon.json",
-        "/apps/desktop/imageview/examples/tiger.svg"
-    ],
+    "excludes": ["**/*.min.js", "**/*.icon/icon.json", "/apps/desktop/imageview/examples/tiger.svg"],
     "oxc": {
         "quoteStyle": "single",
         "sortPackageJson": false,

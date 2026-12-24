@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    style="@style/DetailHeader">
+    <ImageView android:id="@+id/detail_header_cover"
+        style="@style/DetailHeaderCover" />
+
+    <LinearLayout style="@style/DetailHeaderContent">
+        <TextView android:id="@+id/detail_header_title"
+            style="@style/DetailHeaderTitle" />
+
+        <TextView android:id="@+id/detail_header_artist_button"
+            android:visibility="gone"
+            style="@style/DetailHeaderArtist" />
+
+        <TextView android:id="@+id/detail_header_info"
+            style="@style/DetailHeaderInfo" />
+
+        <LinearLayout style="@style/DetailHeaderButtons">
+            <Button android:id="@+id/detail_header_play_button"
+                android:text="@string/music_player_play_button"
+                style="@style/DetailHeaderPlayButton" />
+
+            <Button android:id="@+id/detail_header_shuffle_button"
+                android:text="@string/detail_shuffle_button"
+                style="@style/DetailHeaderShuffleButton" />
+        </LinearLayout>
+    </LinearLayout>
+</LinearLayout>

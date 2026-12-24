@@ -206,8 +206,6 @@ impl Xtask {
 
     fn source_files(&self, extensions: &[&str]) -> Result<Vec<PathBuf>> {
         let mut files = source_files(&self.root)?;
-        let bassiemusic = self.root.join("apps/web/bassiemusic");
-        files.retain(|file| !file.starts_with(&bassiemusic));
         if !extensions.is_empty() {
             files.retain(|file| {
                 file.extension()

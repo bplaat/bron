@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <dimen name="cover_min_width">184dp</dimen>
+    <dimen name="cover_spacing">24dp</dimen>
+    <dimen name="section_header_button_margin">12dp</dimen>
+</resources>

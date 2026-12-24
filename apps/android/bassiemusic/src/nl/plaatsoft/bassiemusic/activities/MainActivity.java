@@ -1,16 +1,18 @@
 /*
- * Copyright (c) 2021-2025 Bastiaan van der Plaat
+ * Copyright (c) 2021-2026 Bastiaan van der Plaat
  *
  * SPDX-License-Identifier: MIT
  */
 
 package nl.plaatsoft.bassiemusic.activities;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.function.IntFunction;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
-import android.Manifest;
-import android.content.ComponentName;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.os.Build;
@@ -20,6 +22,7 @@ import android.os.Looper;
 import android.view.Gravity;
 import android.view.MenuItem;
 import android.view.View;
+import android.view.animation.AnimationUtils;
 import android.widget.ImageButton;
 import android.widget.LinearLayout;
 import android.widget.PopupMenu;
@@ -27,30 +30,34 @@ import androidx.activity.OnBackPressedCallback;
 import androidx.activity.result.ActivityResult;
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
-import androidx.core.content.ContextCompat;
-import androidx.media3.common.Player;
-import androidx.media3.common.util.Util;
-import androidx.media3.session.MediaController;
-import androidx.media3.session.SessionToken;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
-
-import com.google.common.util.concurrent.Futures;
-import com.google.common.util.concurrent.ListenableFuture;
+import androidx.viewpager2.widget.ViewPager2;
 
 import nl.plaatsoft.android.alerts.RatingAlert;
 import nl.plaatsoft.android.alerts.UpdateAlert;
 import nl.plaatsoft.android.material.EdgeToEdgeUtils;
+import nl.plaatsoft.android.material.TabLayout;
 import nl.plaatsoft.bassiemusic.R;
+import nl.plaatsoft.bassiemusic.Session;
+import nl.plaatsoft.bassiemusic.components.CoverAdapter;
+import nl.plaatsoft.bassiemusic.components.CoverGridLayoutManager;
 import nl.plaatsoft.bassiemusic.components.FastScroller;
-import nl.plaatsoft.bassiemusic.components.MusicAdapter;
-import nl.plaatsoft.bassiemusic.components.MusicPlayer;
-import nl.plaatsoft.bassiemusic.models.Music;
-import nl.plaatsoft.bassiemusic.services.PlaybackService;
+import nl.plaatsoft.bassiemusic.components.PlaylistDialogs;
+import nl.plaatsoft.bassiemusic.components.TrackAdapter;
+import nl.plaatsoft.bassiemusic.components.ViewsAdapter;
+import nl.plaatsoft.bassiemusic.models.Album;
+import nl.plaatsoft.bassiemusic.models.Artist;
+import nl.plaatsoft.bassiemusic.models.Library;
+import nl.plaatsoft.bassiemusic.models.Playlist;
+import nl.plaatsoft.bassiemusic.models.Queue;
+import nl.plaatsoft.bassiemusic.services.MediaStoreReader;
 
 import org.jspecify.annotations.Nullable;
 
-public class MainActivity extends BaseActivity implements PopupMenu.OnMenuItemClickListener {
+public class MainActivity extends PlayerActivity implements PopupMenu.OnMenuItemClickListener {
+    private static final int TRACKS_PAGE = 2;
+    private static final int PLAYLISTS_PAGE = 3;
     private static final int MAX_RECYCLED_ROWS = 24;
 
     private final ActivityResultLauncher<Intent> searchLauncher =
@@ -69,20 +76,27 @@ public class MainActivity extends BaseActivity implements PopupMenu.OnMenuItemCl
     private @SuppressWarnings("null") LinearLayout emptyPage;
     private @SuppressWarnings("null") LinearLayout accessPage;
 
-    private List<Music> music = List.of();
-    private @SuppressWarnings("null") ListenableFuture<MediaController> controllerFuture;
-    private @Nullable MediaController controller;
-    private @SuppressWarnings("null") MusicPlayer musicPlayer;
-    private @SuppressWarnings("null") RecyclerView musicList;
-    private @SuppressWarnings("null") MusicAdapter musicAdapter;
-    private @SuppressWarnings("null") ImageButton musicShuffleButton;
-
-    private int selectedPosition = -1;
+    private final CoverAdapter<Artist> artistAdapter = ArtistActivity.createAdapter(this);
+    private final CoverAdapter<Album> albumAdapter = AlbumActivity.createAdapter(this);
+    private final TrackAdapter trackAdapter =
+        new TrackAdapter(TrackAdapter.Page.LIBRARY, (track, position) -> playTrack(track.id()), this::onTrackMenuItem);
+    private final CoverAdapter<Queue> playlistAdapter = PlaylistActivity.createAdapter(this);
+    private @Nullable Library shownLibrary;
+    private Queue queue = new Queue("", List.of());
+    private @SuppressWarnings("null") ViewPager2 pager;
+    private @SuppressWarnings("null") RecyclerView trackList;
+    private @SuppressWarnings("null") ImageButton shuffleButton;
+    private @SuppressWarnings("null") ImageButton syncButton;
+    private final Runnable syncListener = this::onSyncChanged;
+    private boolean hasAccount;
+    // Whether the user asked for the sync, else its errors are only shown in the settings
+    private boolean isSyncAsked = false;
 
     @Override
     public void onCreate(@Nullable Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_main);
+        hasAccount = Session.getInstance(this).getLogin() != null;
 
         // On back handler
         getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
@@ -96,36 +110,57 @@ public class MainActivity extends BaseActivity implements PopupMenu.OnMenuItemCl
         musicPage = (LinearLayout)findViewById(R.id.main_music_page);
         emptyPage = (LinearLayout)findViewById(R.id.main_empty_page);
         accessPage = (LinearLayout)findViewById(R.id.main_access_page);
-        EdgeToEdgeUtils.applyWindowInsets(getWindow(), findViewById(R.id.main_music_music_player),
+        EdgeToEdgeUtils.applyWindowInsets(getWindow(), findViewById(R.id.main_music_player),
             findViewById(R.id.main_empty_scroll), findViewById(R.id.main_access_scroll));
 
         // Music page
-        musicPlayer = (MusicPlayer)findViewById(R.id.main_music_music_player);
+        connectMusicPlayer(findViewById(R.id.main_music_player));
 
-        musicPlayer.setOnInfoClickListener(() -> scrollToMusic(selectedPosition));
+        pager = findViewById(R.id.main_music_pager);
+        trackList = createList(new LinearLayoutManager(this), trackAdapter, trackAdapter::getSectionLabel);
+        // Jump to the playing track instantly, the item animator animates the rows to their new place
+        trackList.setItemAnimator(null);
+        // Keep a screen full of rows, so a jump to another track doesn't inflate them again
+        trackList.getRecycledViewPool().setMaxRecycledViews(0, MAX_RECYCLED_ROWS);
 
-        musicList = findViewById(R.id.main_music_list);
-        // Jump to playing music instantly, the item animator animates the rows to their new place
-        musicList.setItemAnimator(null);
-        // Keep a screen full of rows, so a jump to other music doesn't inflate them again
-        musicList.getRecycledViewPool().setMaxRecycledViews(0, MAX_RECYCLED_ROWS);
-        musicAdapter = new MusicAdapter(musicItem -> {
-            playMusic(musicItem);
-            // Select it right away without scrolling, the list should not move under the finger
-            selectPlayingMusic(false);
+        // Keep all lists, so they stay where they are scrolled to
+        var pages = new ArrayList<View>(
+            List.of(createList(new CoverGridLayoutManager(this), artistAdapter, artistAdapter::getSectionLabel),
+                createList(new CoverGridLayoutManager(this), albumAdapter, albumAdapter::getSectionLabel), trackList));
+        var tabs = (TabLayout)findViewById(R.id.main_music_tabs);
+        if (hasAccount)
+            pages.add(createPlaylistsPage());
+        else
+            tabs.removeViewAt(PLAYLISTS_PAGE);
+        pager.setOffscreenPageLimit(pages.size() - 1);
+        pager.setAdapter(new ViewsAdapter(pages));
+        tabs.setOnTabSelectedListener(pager::setCurrentItem);
+        pager.registerOnPageChangeCallback(new ViewPager2.OnPageChangeCallback() {
+            @Override
+            public void onPageScrolled(int position, float positionOffset, int positionOffsetPixels) {
+                tabs.setScrollPosition(position, positionOffset);
+            }
         });
-        musicList.setAdapter(musicAdapter);
-        if (settings.isFastScroll())
-            FastScroller.attach(musicList, musicAdapter::getSectionLabel);
 
-        musicShuffleButton = findViewById(R.id.main_music_shuffle_button);
-        updateShuffleButton(settings.isShuffling());
-        musicShuffleButton.setOnClickListener(v -> playMusic(music.get((int)(Math.random() * music.size()))));
-        musicShuffleButton.setOnLongClickListener(v -> {
+        shuffleButton = findViewById(R.id.main_music_shuffle_button);
+        onShuffleModeChanged(settings.isShuffling());
+        shuffleButton.setOnClickListener(v -> {
+            if (!queue.tracks().isEmpty())
+                play(queue, queue.randomIndex());
+        });
+        shuffleButton.setOnLongClickListener(v -> {
             if (controller != null)
                 controller.setShuffleModeEnabled(!controller.getShuffleModeEnabled());
             return true;
         });
+
+        syncButton = findViewById(R.id.main_music_sync_button);
+        syncButton.setVisibility(hasAccount ? View.VISIBLE : View.GONE);
+        syncButton.setOnClickListener(v -> {
+            isSyncAsked = true;
+            libraryService.sync().run();
+        });
+        libraryService.sync().addListener(syncListener);
 
         findViewById(R.id.main_music_search_button).setOnClickListener(v -> {
             searchLauncher.launch(new Intent(this, SearchActivity.class));
@@ -139,11 +174,7 @@ public class MainActivity extends BaseActivity implements PopupMenu.OnMenuItemCl
         });
 
         // Empty page
-        View.OnClickListener refreshEmptyOnClick = v -> {
-            musicPage.setVisibility(View.VISIBLE);
-            emptyPage.setVisibility(View.GONE);
-            loadMusic();
-        };
+        View.OnClickListener refreshEmptyOnClick = v -> libraryService.load();
         findViewById(R.id.main_empty_refresh_button).setOnClickListener(refreshEmptyOnClick);
         findViewById(R.id.main_empty_hero_button).setOnClickListener(refreshEmptyOnClick);
         findViewById(R.id.main_empty_options_menu_button).setOnClickListener(view -> {
@@ -154,11 +185,8 @@ public class MainActivity extends BaseActivity implements PopupMenu.OnMenuItemCl
         });
 
         // Access page
-        var permission = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
-            ? Manifest.permission.READ_MEDIA_AUDIO
-            : Manifest.permission.READ_EXTERNAL_STORAGE;
         View.OnClickListener accessOnClick = v -> {
-            storagePermissionLauncher.launch(permission);
+            storagePermissionLauncher.launch(MediaStoreReader.PERMISSION);
         };
         findViewById(R.id.main_access_refresh_button).setOnClickListener(accessOnClick);
         findViewById(R.id.main_access_hero_button).setOnClickListener(accessOnClick);
@@ -169,40 +197,79 @@ public class MainActivity extends BaseActivity implements PopupMenu.OnMenuItemCl
             optionsMenu.show();
         });
 
-        connectController();
-
-        if (checkSelfPermission(permission) == PackageManager.PERMISSION_DENIED) {
-            accessPage.setVisibility(View.VISIBLE);
-            musicPage.setVisibility(View.GONE);
-            storagePermissionLauncher.launch(permission);
-            return;
+        if (savedInstanceState == null)
+            libraryService.sync().run();
+        if (checkSelfPermission(MediaStoreReader.PERMISSION) == PackageManager.PERMISSION_DENIED) {
+            if (savedInstanceState == null)
+                storagePermissionLauncher.launch(MediaStoreReader.PERMISSION);
+            // The music of the server doesn't need access
+            if (!hasAccount) {
+                accessPage.setVisibility(View.VISIBLE);
+                musicPage.setVisibility(View.GONE);
+                // Logging in to a server also shows the music
+                connectLibrary();
+                return;
+            }
         }
 
-        loadMusic();
+        // The names of unknown and various artists change with the language
+        if (savedInstanceState != null)
+            libraryService.load();
+        connectLibrary();
         showAlerts();
     }
 
-    public void showAlerts() {
+    private void showAlerts() {
         // Show rating alert
         RatingAlert.updateAndShow(this, SettingsActivity.STORE_PAGE_URL);
 
         // Show update alert
         UpdateAlert.checkAndShow(this,
             "https://raw.githubusercontent.com/bplaat/bron/refs/heads/master/apps/android/bassiemusic/bob.toml",
-            "https://github.com/bplaat/bron/releases/tag/bassiemusic/v%s");
+            "https://github.com/bplaat/bron/releases/tag/bassiemusic-android/v%s");
     }
 
     @Override
-    public void onDestroy() {
-        musicPlayer.release();
-        MediaController.releaseFuture(controllerFuture);
+    protected void onDestroy() {
+        libraryService.sync().removeListener(syncListener);
         super.onDestroy();
+    }
+
+    private void onSyncChanged() {
+        var sync = libraryService.sync();
+        syncButton.setEnabled(!sync.isRunning());
+        if (sync.isRunning()) {
+            syncButton.startAnimation(AnimationUtils.loadAnimation(this, R.anim.rotate));
+            return;
+        }
+        syncButton.clearAnimation();
+        if (isSyncAsked)
+            showMessage(sync.getErrorId() != 0 ? sync.getErrorId() : R.string.sync_done_message);
+        isSyncAsked = false;
+    }
+
+    private View createPlaylistsPage() {
+        var page = getLayoutInflater().inflate(R.layout.page_playlists, pager, false);
+        var list = (RecyclerView)page.findViewById(R.id.playlists_list);
+        list.setLayoutManager(new CoverGridLayoutManager(this));
+        list.setAdapter(playlistAdapter);
+        page.findViewById(R.id.playlists_create_button)
+            .setOnClickListener(v -> PlaylistDialogs.showCreate(this, List.of()));
+        return page;
+    }
+
+    private static List<Queue> getPlaylists(Library library) {
+        return Stream
+            .concat(Stream.of(Queue.LIKED_ID, Queue.PLAYED_ID), library.playlists().stream().map(Playlist::queueId))
+            .map(library::getQueue)
+            .filter(Objects::nonNull)
+            .collect(Collectors.toList());
     }
 
     @Override
     public boolean onMenuItemClick(@SuppressWarnings("null") MenuItem item) {
         if (item.getItemId() == R.id.menu_options_reload_music) {
-            loadMusic();
+            libraryService.load();
             return true;
         }
 
@@ -215,10 +282,12 @@ public class MainActivity extends BaseActivity implements PopupMenu.OnMenuItemCl
     }
 
     private void onStoragePermissionResult(boolean granted) {
-        if (granted) {
-            musicPage.setVisibility(View.VISIBLE);
+        if (granted && hasAccount) {
+            libraryService.load();
+        } else if (granted) {
             accessPage.setVisibility(View.GONE);
-            loadMusic();
+            musicPage.setVisibility(View.VISIBLE);
+            libraryService.load();
             showAlerts();
         }
     }
@@ -227,13 +296,8 @@ public class MainActivity extends BaseActivity implements PopupMenu.OnMenuItemCl
         var data = result.getData();
         if (result.getResultCode() != RESULT_OK || data == null)
             return;
-        var musicId = data.getLongExtra("id", -1);
-        for (var musicItem : music) {
-            if (musicItem.getId() == musicId) {
-                handler.post(() -> playMusic(musicItem));
-                return;
-            }
-        }
+        var trackId = Objects.requireNonNull(data.getStringExtra("id"));
+        handler.post(() -> playTrack(trackId));
     }
 
     private void onSettingsClosed() {
@@ -244,9 +308,8 @@ public class MainActivity extends BaseActivity implements PopupMenu.OnMenuItemCl
             Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU && oldLanguage != settings.getLanguage();
         var themeChanged = oldTheme != settings.getTheme();
         var fastScrollChanged = oldFastScroll != settings.isFastScroll();
-        if (languageChanged || themeChanged || fastScrollChanged) {
+        if (languageChanged || themeChanged || fastScrollChanged)
             handler.post(() -> recreate());
-        }
     }
 
     private void openSettingsActivity() {
@@ -256,94 +319,82 @@ public class MainActivity extends BaseActivity implements PopupMenu.OnMenuItemCl
         settingsLauncher.launch(new Intent(this, SettingsActivity.class));
     }
 
-    private void connectController() {
-        controllerFuture =
-            new MediaController.Builder(this, new SessionToken(this, new ComponentName(this, PlaybackService.class)))
-                .buildAsync();
-        controllerFuture.addListener(() -> {
-            if (controllerFuture.isCancelled())
-                return;
-            var controller = Futures.getUnchecked(controllerFuture);
-            this.controller = controller;
-            controller.addListener(new Player.Listener() {
-                @Override
-                public void onEvents(
-                    @SuppressWarnings("null") Player player, @SuppressWarnings("null") Player.Events events) {
-                    if (events.containsAny(Player.EVENT_MEDIA_ITEM_TRANSITION, Player.EVENT_TIMELINE_CHANGED))
-                        selectPlayingMusic(player.getCurrentMediaItemIndex() != selectedPosition);
-                    if (events.contains(Player.EVENT_SHUFFLE_MODE_ENABLED_CHANGED))
-                        updateShuffleButton(player.getShuffleModeEnabled());
-                }
-            });
-            musicPlayer.setController(controller);
-            updatePlaylist();
-        }, ContextCompat.getMainExecutor(this));
+    private RecyclerView createList(
+        LinearLayoutManager layoutManager, RecyclerView.Adapter<?> adapter, IntFunction<String> sectionLabel) {
+        var list = (RecyclerView)getLayoutInflater().inflate(R.layout.page_list, pager, false);
+        list.setLayoutManager(layoutManager);
+        list.setAdapter(adapter);
+        if (settings.isFastScroll())
+            FastScroller.attach(list, sectionLabel);
+        return list;
     }
 
-    private void updateShuffleButton(boolean isShuffling) {
-        musicShuffleButton.setImageResource(isShuffling ? R.drawable.ic_shuffle_disabled : R.drawable.ic_shuffle);
-    }
-
-    private void loadMusic() {
-        music = Music.loadMusic(this);
-        musicAdapter.setMusic(music);
-        if (music.isEmpty()) {
-            musicPage.setVisibility(View.GONE);
-            emptyPage.setVisibility(View.VISIBLE);
-        }
-        updatePlaylist();
-    }
-
-    // Give the player the loaded music, the playing music continues when nothing changed. The player
-    // prepares it when it starts playing, so there is no media notification before that.
-    private void updatePlaylist() {
-        if (controller == null || accessPage.getVisibility() == View.VISIBLE)
+    @Override
+    protected void onLibraryChanged(Library library) {
+        // The user logged in or out
+        if (library.hasAccount() != hasAccount) {
+            handler.post(this::recreate);
             return;
-        if (!isPlaylistLoaded(controller)) {
-            var playingItem = controller.getCurrentMediaItem();
-            var playlist = playingItem != null
-                ? PlaybackService.createPlaylist(
-                      music, Long.parseLong(playingItem.mediaId), controller.getCurrentPosition())
-                : PlaybackService.createPlaylist(
-                      music, settings.getPlayingMusicId(), settings.getPlayingMusicPosition());
-            controller.setMediaItems(playlist.mediaItems, playlist.startIndex, playlist.startPositionMs);
         }
-        selectPlayingMusic(true);
+        if (accessPage.getVisibility() == View.VISIBLE)
+            return;
+        var isFirst = queue.tracks().isEmpty();
+        queue = library.toQueue();
+        if (!library.hasSameMusic(shownLibrary)) {
+            artistAdapter.setItems(library.artists());
+            albumAdapter.setItems(library.albums());
+            trackAdapter.setTracks(library.tracks());
+        }
+        trackAdapter.setLibrary(library);
+        if (shownLibrary == null || !library.hasSameMusic(shownLibrary)
+            || !library.userData().equals(shownLibrary.userData()))
+            playlistAdapter.setItems(getPlaylists(library));
+        shownLibrary = library;
+        musicPage.setVisibility(library.tracks().isEmpty() ? View.GONE : View.VISIBLE);
+        emptyPage.setVisibility(library.tracks().isEmpty() ? View.VISIBLE : View.GONE);
+        if (isFirst)
+            scrollToTrack(getPlayingTrackId());
     }
 
-    private boolean isPlaylistLoaded(MediaController controller) {
-        if (controller.getMediaItemCount() != music.size())
-            return false;
-        for (var i = 0; i < music.size(); i++) {
-            if (!controller.getMediaItemAt(i).mediaId.equals(Long.toString(music.get(i).getId())))
-                return false;
-        }
-        return true;
+    @Override
+    protected void onPlayingTrackChanged(String trackId) {
+        if (trackId.equals(trackAdapter.getSelectedId()))
+            return;
+        trackAdapter.setSelectedId(trackId);
+        scrollToTrack(trackId);
     }
 
-    // Center the music in the list, unless it is already completely visible
-    private void scrollToMusic(int position) {
-        var layoutManager = (LinearLayoutManager)Objects.requireNonNull(musicList.getLayoutManager());
+    @Override
+    protected void onShuffleModeChanged(boolean isShuffling) {
+        shuffleButton.setImageResource(isShuffling ? R.drawable.ic_shuffle_disabled : R.drawable.ic_shuffle);
+    }
+
+    @Override
+    protected void onPlayerInfoClick() {
+        pager.setCurrentItem(TRACKS_PAGE);
+        scrollToTrack(getPlayingTrackId());
+    }
+
+    // Center the track in the list, unless it is already completely visible
+    private void scrollToTrack(String trackId) {
+        var position = queue.indexOf(trackId);
+        if (position == -1)
+            return;
+        var layoutManager = (LinearLayoutManager)Objects.requireNonNull(trackList.getLayoutManager());
         var view = layoutManager.findViewByPosition(position);
         if (view != null && layoutManager.isViewPartiallyVisible(view, true, false))
             return;
-        var itemHeight = musicList.getChildCount() > 0 ? musicList.getChildAt(0).getHeight() : 0;
-        layoutManager.scrollToPositionWithOffset(position, (musicList.getHeight() - itemHeight) / 2);
+        var itemHeight = trackList.getChildCount() > 0 ? trackList.getChildAt(0).getHeight() : 0;
+        layoutManager.scrollToPositionWithOffset(position, (trackList.getHeight() - itemHeight) / 2);
     }
 
-    private void selectPlayingMusic(boolean scroll) {
-        if (controller == null || controller.getCurrentMediaItemIndex() >= music.size())
+    private void playTrack(String trackId) {
+        var index = queue.indexOf(trackId);
+        if (index == -1 || library == null)
             return;
-        selectedPosition = controller.getCurrentMediaItemIndex();
-        musicAdapter.setSelectedPosition(selectedPosition);
-        if (scroll)
-            scrollToMusic(selectedPosition);
-    }
-
-    private void playMusic(Music musicItem) {
-        if (controller == null)
-            return;
-        controller.seekTo(music.indexOf(musicItem), 0);
-        Util.handlePlayButtonAction(controller);
+        // Select it right away without scrolling, the list should not move under the finger
+        if (library.isPlayable(queue.tracks().get(index)))
+            trackAdapter.setSelectedId(trackId);
+        playTrack(queue, queue.tracks().get(index), index);
     }
 }

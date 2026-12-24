@@ -5,8 +5,11 @@
     <color name="selected_color">#d3e4ff</color>
     <color name="accent_color">#1565c0</color>
     <color name="on_accent_color">#fff</color>
+    <color name="inverse_accent_color">#7ab8ff</color>
     <color name="primary_text_color">#1a1c1f</color>
     <color name="secondary_text_color">#52575e</color>
     <color name="loading_color">#e1e5ea</color>
     <color name="icon_color">#43474e</color>
+    <color name="outline_color">#73777f</color>
+    <color name="warning_color">#c62828</color>
 </resources>

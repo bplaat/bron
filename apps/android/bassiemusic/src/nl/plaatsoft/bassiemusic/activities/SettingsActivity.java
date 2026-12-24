@@ -6,22 +6,38 @@
 
 package nl.plaatsoft.bassiemusic.activities;
 
+import java.util.Objects;
+import java.util.function.Consumer;
+
 import android.app.AlertDialog;
 import android.content.Intent;
 import android.content.pm.PackageManager.NameNotFoundException;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.provider.DocumentsContract;
+import android.text.format.DateUtils;
+import android.text.format.Formatter;
 import android.util.Log;
+import android.view.View;
 import android.widget.CompoundButton;
 import android.widget.ImageButton;
 import android.widget.LinearLayout;
+import android.widget.ProgressBar;
 import android.widget.Switch;
 import android.widget.TextView;
 import android.widget.Toast;
+import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.contract.ActivityResultContracts;
 
 import nl.plaatsoft.android.material.EdgeToEdgeUtils;
 import nl.plaatsoft.bassiemusic.R;
+import nl.plaatsoft.bassiemusic.Session;
+import nl.plaatsoft.bassiemusic.components.RescanDialog;
+import nl.plaatsoft.bassiemusic.models.Library;
+import nl.plaatsoft.bassiemusic.models.Queue;
+import nl.plaatsoft.bassiemusic.services.Downloads;
+import nl.plaatsoft.bassiemusic.services.LibraryService;
 
 import org.jspecify.annotations.Nullable;
 
@@ -30,7 +46,23 @@ public class SettingsActivity extends BaseActivity {
         "https://play.google.com/store/apps/details?id=nl.plaatsoft.bassiemusic";
     private static final String ABOUT_WEBSITE_URL = "https://bplaat.nl/";
 
+    private final ActivityResultLauncher<Uri> folderLauncher =
+        registerForActivityResult(new ActivityResultContracts.OpenDocumentTree(), folder -> {
+            if (folder != null)
+                setFolder(folder);
+        });
+    private final Runnable serverListener = this::updateServerSettings;
+    private final Consumer<Library> libraryListener = this::onLibraryChanged;
+    private @SuppressWarnings({"null", "NullAway.Init"}) LibraryService libraryService;
+    private @SuppressWarnings({"null", "NullAway.Init"}) TextView serverLabel;
+    private @SuppressWarnings({"null", "NullAway.Init"}) TextView syncLabel;
+    private @SuppressWarnings({"null", "NullAway.Init"}) TextView downloadsLabel;
+    private @SuppressWarnings({"null", "NullAway.Init"}) ProgressBar downloadsProgress;
+    private @SuppressWarnings({"null", "NullAway.Init"}) Switch offlineAllSwitch;
+    private @SuppressWarnings({"null", "NullAway.Init"}) Switch offlineWifiSwitch;
+    private @SuppressWarnings({"null", "NullAway.Init"}) TextView folderLabel;
     private int versionButtonClickCounter = 0;
+    private @Nullable AlertDialog rescanDialog;
 
     @Override
     public void onCreate(@Nullable Bundle savedInstanceState) {
@@ -50,6 +82,11 @@ public class SettingsActivity extends BaseActivity {
         ((LinearLayout)findViewById(R.id.settings_remember_music_button)).setOnClickListener(v -> {
             rememberMusicSwitch.toggle();
         });
+
+        // Rescan button
+        findViewById(R.id.settings_rescan_button).setOnClickListener(view -> rescanDialog = RescanDialog.show(this));
+
+        showServerSettings();
 
         // Language button
         var languages = new String[] {getResources().getString(R.string.settings_language_english),
@@ -154,5 +191,146 @@ public class SettingsActivity extends BaseActivity {
         findViewById(R.id.settings_footer_button).setOnClickListener(view -> {
             startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(ABOUT_WEBSITE_URL)));
         });
+    }
+
+    // MARK: Server
+    private void showServerSettings() {
+        serverLabel = findViewById(R.id.settings_server_label);
+        syncLabel = findViewById(R.id.settings_sync_label);
+        downloadsLabel = findViewById(R.id.settings_downloads_label);
+        downloadsProgress = findViewById(R.id.settings_downloads_progress);
+        offlineAllSwitch = findViewById(R.id.settings_offline_all_switch);
+        offlineWifiSwitch = findViewById(R.id.settings_offline_wifi_switch);
+        folderLabel = findViewById(R.id.settings_offline_folder_label);
+
+        findViewById(R.id.settings_login_button)
+            .setOnClickListener(v -> startActivity(new Intent(this, LoginActivity.class)));
+        findViewById(R.id.settings_sync_button).setOnClickListener(v -> libraryService.sync().run());
+        findViewById(R.id.settings_logout_button).setOnClickListener(v -> showLogoutDialog());
+
+        findViewById(R.id.settings_downloads_button).setOnClickListener(v -> libraryService.sync().run());
+        findViewById(R.id.settings_offline_all_button).setOnClickListener(v -> {
+            var library = libraryService.getLibrary();
+            if (library != null)
+                setPinned(library.toQueue(), !library.isPinned(Queue.TRACKS_ID));
+        });
+        findViewById(R.id.settings_offline_wifi_button).setOnClickListener(v -> {
+            settings.setDownloadWifiOnly(!settings.isDownloadWifiOnly());
+            updateServerSettings();
+            libraryService.updateDownloads();
+        });
+        findViewById(R.id.settings_offline_folder_button).setOnClickListener(v -> showFolderDialog());
+
+        libraryService = LibraryService.getInstance(this);
+        libraryService.addListener(libraryListener);
+        libraryService.sync().addListener(serverListener);
+        libraryService.downloads().addListener(serverListener);
+        updateServerSettings();
+    }
+
+    private void onLibraryChanged(Library library) {
+        updateServerSettings();
+    }
+
+    private void updateServerSettings() {
+        var login = Session.getInstance(this).getLogin();
+        var loginVisibility = login != null ? View.VISIBLE : View.GONE;
+        findViewById(R.id.settings_login_button)
+            .setVisibility(login == null || login.isExpired() ? View.VISIBLE : View.GONE);
+        findViewById(R.id.settings_server_button).setVisibility(loginVisibility);
+        findViewById(R.id.settings_sync_button).setVisibility(loginVisibility);
+        findViewById(R.id.settings_logout_button).setVisibility(loginVisibility);
+        findViewById(R.id.settings_offline_section).setVisibility(loginVisibility);
+        if (login == null)
+            return;
+
+        serverLabel.setText(Uri.parse(login.serverUrl()).getHost());
+        syncLabel.setText(getSyncText(login));
+
+        var downloads = libraryService.downloads();
+        downloadsLabel.setText(getDownloadsText(downloads));
+        downloadsProgress.setVisibility(downloads.isRunning() ? View.VISIBLE : View.GONE);
+        downloadsProgress.setProgress((int)(downloads.getProgress() * downloadsProgress.getMax()));
+        var library = libraryService.getLibrary();
+        offlineAllSwitch.setChecked(library != null && library.isPinned(Queue.TRACKS_ID));
+        offlineWifiSwitch.setChecked(settings.isDownloadWifiOnly());
+        var folder = settings.getDownloadFolder();
+        folderLabel.setText(folder != null
+                ? Objects.requireNonNull(DocumentsContract.getTreeDocumentId(folder)).replaceFirst("^primary:", "")
+                : getString(R.string.settings_offline_folder_default));
+    }
+
+    private CharSequence getSyncText(Session.Login login) {
+        if (login.isExpired())
+            return getString(R.string.sync_expired_message);
+        if (libraryService.sync().isRunning())
+            return getString(R.string.settings_sync_running);
+        if (libraryService.sync().getErrorId() != 0)
+            return getString(libraryService.sync().getErrorId());
+        return settings.getSyncedAt() != 0 ? DateUtils.getRelativeTimeSpanString(settings.getSyncedAt())
+                                           : getString(R.string.settings_sync_never);
+    }
+
+    private String getDownloadsText(Downloads downloads) {
+        if (downloads.isRunning())
+            return getString(R.string.downloads_progress_label,
+                downloads.getTotalCount() - downloads.getRemainingCount(), downloads.getTotalCount());
+        if (downloads.getErrorId() != 0)
+            return getString(downloads.getErrorId());
+        if (downloads.getRemainingCount() > 0)
+            return getString(R.string.downloads_waiting_label, downloads.getRemainingCount());
+        return getString(R.string.downloads_files_label,
+            getResources().getQuantityString(
+                R.plurals.tracks_label, downloads.getFileCount(), downloads.getFileCount()),
+            Formatter.formatShortFileSize(this, downloads.getFileSize()));
+    }
+
+    private void showLogoutDialog() {
+        var message = getString(R.string.settings_logout_message);
+        if (libraryService.hasUnsyncedChanges())
+            message += "\n\n" + getString(R.string.settings_logout_unsynced_message);
+        new AlertDialog.Builder(this)
+            .setTitle(R.string.settings_logout_button)
+            .setMessage(message)
+            .setNegativeButton(R.string.dialog_cancel_button, null)
+            .setPositiveButton(R.string.settings_logout_button, (dialog, which) -> libraryService.logout())
+            .show();
+    }
+
+    private void showFolderDialog() {
+        var items = new String[] {
+            getString(R.string.settings_offline_folder_default), getString(R.string.settings_offline_folder_choose)};
+        new AlertDialog.Builder(this)
+            .setTitle(R.string.settings_offline_folder_button)
+            .setItems(items,
+                (dialog, which) -> {
+                    if (which == 0)
+                        setFolder(null);
+                    else
+                        folderLauncher.launch(null);
+                })
+            .setNegativeButton(R.string.dialog_cancel_button, null)
+            .show();
+    }
+
+    // Only for new downloads, the files that are already there stay where they are and keep their permission
+    private void setFolder(@Nullable Uri folder) {
+        if (folder != null) {
+            getContentResolver().takePersistableUriPermission(
+                folder, Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+        }
+        settings.setDownloadFolder(folder);
+        updateServerSettings();
+        libraryService.updateDownloads();
+    }
+
+    @Override
+    public void onDestroy() {
+        libraryService.removeListener(libraryListener);
+        libraryService.sync().removeListener(serverListener);
+        libraryService.downloads().removeListener(serverListener);
+        if (rescanDialog != null)
+            rescanDialog.dismiss();
+        super.onDestroy();
     }
 }

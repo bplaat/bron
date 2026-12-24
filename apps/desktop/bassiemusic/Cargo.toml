@@ -1,0 +1,50 @@
+[package]
+name = "bassiemusic-desktop"
+version = "0.2.0"
+authors.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+
+[package.metadata.bob.bundle]
+name = "BassieMusic"
+identifier = "nl.bplaat.BassieMusic"
+copyright = "Copyright © 2026 Bastiaan van der Plaat"
+
+[package.metadata.bob.bundle.macos]
+icon = "meta/macos/icon.icon"
+
+[package.metadata.bob.bundle.windows]
+assets = "meta/windows"
+
+[lints]
+workspace = true
+
+[dependencies]
+anyhow = "1.0"
+bassiemusic-shared = { path = "../../web/bassiemusic/shared" }
+bsql = { version = "0.1.2", features = ["jiff", "uuid"] }
+bwebview = { path = "../../../lib/ui/bwebview", features = ["custom_protocol"] }
+bwindow = { path = "../../../lib/ui/bwindow", features = ["dialog"] }
+directories = "6.0"
+jiff = { version = "1.1", default-features = false, features = ["serde", "std"] }
+keyring = "4.2"
+log = "0.4.35"
+percent-encoding = "2.3"
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+simple_logger = "5.2"
+small-http = { version = "0.2.1", features = ["json", "log", "tls"] }
+small-router = { version = "0.2.1", features = ["log"] }
+url = "2.5"
+uuid = { version = "1.29", features = ["v7", "serde"] }
+
+[build-dependencies]
+build-utils = { path = "../../../lib/build/build-utils" }
+
+[dev-dependencies]
+bassiemusic = { path = "../../web/bassiemusic" }
+bassiemusic-shared = { path = "../../web/bassiemusic/shared", features = ["test-utils"] }
+small-auth = { path = "../../../lib/net/small-auth" }
+tempfile = "3.27"

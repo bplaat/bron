@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    style="@style/Fill">
+    <nl.plaatsoft.android.material.AppBarLayout
+        style="@style/AppBar">
+        <ImageButton android:id="@+id/detail_back_button"
+            android:src="@drawable/ic_arrow_left"
+            android:contentDescription="@string/app_bar_back_button"
+            style="@style/Widget.Material3.Button.IconButton" />
+
+        <TextView android:id="@+id/detail_title_label"
+            style="@style/Widget.Material3.Toolbar.Title" />
+
+        <ImageButton android:id="@+id/detail_like_button"
+            android:src="@drawable/ic_heart_outline"
+            android:contentDescription="@string/like_button"
+            android:visibility="gone"
+            style="@style/Widget.Material3.Button.IconButton" />
+
+        <ImageButton android:id="@+id/detail_pin_button"
+            android:src="@drawable/ic_download"
+            android:contentDescription="@string/offline_add_button"
+            android:visibility="gone"
+            style="@style/Widget.Material3.Button.IconButton" />
+
+        <ImageButton android:id="@+id/detail_options_menu_button"
+            android:src="@drawable/ic_dots_vertical"
+            android:contentDescription="@string/app_bar_options_button"
+            android:visibility="gone"
+            style="@style/Widget.Material3.Button.IconButton" />
+    </nl.plaatsoft.android.material.AppBarLayout>
+
+    <androidx.recyclerview.widget.RecyclerView android:id="@+id/detail_list"
+        style="@style/Flex" />
+
+    <nl.plaatsoft.bassiemusic.components.MusicPlayer
+        android:id="@+id/detail_music_player"
+        style="@style/MusicPlayer" />
+</LinearLayout>

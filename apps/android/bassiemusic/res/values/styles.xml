@@ -16,32 +16,55 @@
         <item name="android:fillViewport">true</item>
     </style>
 
-    <style name="MusicList">
-        <item name="android:layout_width">match_parent</item>
-        <item name="android:layout_height">match_parent</item>
-        <item name="layoutManager">LinearLayoutManager</item>
-    </style>
-
-    <style name="MusicListContainer">
+    <style name="Pager">
         <item name="android:layout_width">match_parent</item>
         <item name="android:layout_height">0dp</item>
         <item name="android:layout_weight">1</item>
-        <item name="layoutManager">LinearLayoutManager</item>
     </style>
 
-    <!-- Music item -->
-    <style name="MusicItem">
+    <!-- App bar, wide screens have wider margins -->
+    <style name="AppBar" parent="Widget.Material3.AppBarLayout" />
+
+    <style name="Toolbar" parent="Widget.Material3.Toolbar" />
+
+    <style name="Tabs" parent="Widget.Material3.TabLayout" />
+
+    <style name="Tab" parent="Widget.Material3.TabLayout.Tab" />
+
+    <style name="Subheader" parent="Widget.Material3.ListSubheader" />
+
+    <!-- Section header, a subheader with a button at the end -->
+    <style name="SectionHeader">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:minHeight">48dp</item>
         <item name="android:gravity">center_vertical</item>
-        <item name="android:background">@drawable/music_item_background</item>
+        <item name="android:paddingRight">@dimen/section_header_button_margin</item>
+    </style>
+
+    <style name="SectionHeader.Title" parent="Subheader">
+        <item name="android:layout_width">0dp</item>
+        <item name="android:layout_weight">1</item>
+    </style>
+
+    <style name="SectionHeader.Button" parent="Widget.Material3.Button.TextButton.Dialog">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">wrap_content</item>
+    </style>
+
+    <!-- Track item -->
+    <style name="TrackItem">
+        <item name="android:gravity">center_vertical</item>
+        <item name="android:background">@drawable/track_item_background</item>
         <item name="android:paddingTop">12dp</item>
         <item name="android:paddingBottom">12dp</item>
         <item name="android:paddingLeft">16dp</item>
-        <item name="android:paddingRight">24dp</item>
+        <item name="android:paddingRight">8dp</item>
         <item name="android:layout_width">match_parent</item>
         <item name="android:layout_height">wrap_content</item>
     </style>
 
-    <style name="MusicItemPosition">
+    <style name="TrackItemPosition">
         <item name="android:layout_width">16dp</item>
         <item name="android:layout_height">wrap_content</item>
         <item name="android:layout_marginRight">16dp</item>
@@ -49,7 +72,7 @@
         <item name="android:textColor">@color/secondary_text_color</item>
     </style>
 
-    <style name="MusicItemCover">
+    <style name="TrackItemCover">
         <item name="android:layout_width">48dp</item>
         <item name="android:layout_height">48dp</item>
         <item name="android:layout_marginRight">16dp</item>
@@ -57,7 +80,7 @@
         <item name="android:clipToOutline">true</item>
     </style>
 
-    <style name="MusicItemInfo">
+    <style name="TrackItemInfo">
         <item name="android:layout_width">0dp</item>
         <item name="android:layout_height">wrap_content</item>
         <item name="android:layout_weight">1</item>
@@ -65,7 +88,7 @@
         <item name="android:orientation">vertical</item>
     </style>
 
-    <style name="MusicItemInfoTitle">
+    <style name="TrackItemInfoTitle">
         <item name="android:textSize">16sp</item>
         <item name="android:layout_width">match_parent</item>
         <item name="android:layout_height">wrap_content</item>
@@ -77,7 +100,7 @@
         <item name="android:marqueeRepeatLimit">marquee_forever</item>
     </style>
 
-    <style name="MusicItemInfoArtists">
+    <style name="TrackItemInfoArtists">
         <item name="android:layout_width">match_parent</item>
         <item name="android:layout_height">wrap_content</item>
         <item name="android:textColor">@color/secondary_text_color</item>
@@ -88,10 +111,123 @@
         <item name="android:marqueeRepeatLimit">marquee_forever</item>
     </style>
 
-    <style name="MusicItemInfoAlbum">
+    <style name="TrackItemInfoAlbum">
         <item name="android:layout_width">0dp</item>
         <item name="android:layout_height">0dp</item>
         <item name="android:visibility">gone</item>
+    </style>
+
+    <!-- Cover item -->
+    <style name="CoverItem">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:orientation">vertical</item>
+        <item name="android:paddingTop">8dp</item>
+        <item name="android:paddingBottom">8dp</item>
+        <item name="android:background">@drawable/cover_item_ripple</item>
+    </style>
+
+    <style name="CoverItemImage">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_marginBottom">8dp</item>
+        <item name="android:scaleType">centerCrop</item>
+        <item name="android:background">@drawable/cover_background</item>
+        <item name="android:clipToOutline">true</item>
+    </style>
+
+    <style name="CoverItemTitle">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_marginBottom">2dp</item>
+        <item name="android:textSize">16sp</item>
+        <item name="android:singleLine">true</item>
+        <item name="android:ellipsize">end</item>
+    </style>
+
+    <style name="CoverItemSubtitle">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:textColor">@color/secondary_text_color</item>
+        <item name="android:singleLine">true</item>
+        <item name="android:ellipsize">end</item>
+    </style>
+
+    <!-- Detail header -->
+    <style name="DetailHeader">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:orientation">vertical</item>
+        <item name="android:gravity">center_horizontal</item>
+        <item name="android:padding">16dp</item>
+    </style>
+
+    <style name="DetailHeaderCover">
+        <item name="android:layout_width">240dp</item>
+        <item name="android:layout_height">240dp</item>
+        <item name="android:scaleType">centerCrop</item>
+        <item name="android:background">@drawable/cover_background</item>
+        <item name="android:clipToOutline">true</item>
+    </style>
+
+    <style name="DetailHeaderContent">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_marginTop">16dp</item>
+        <item name="android:orientation">vertical</item>
+        <item name="android:gravity">center_horizontal</item>
+    </style>
+
+    <style name="DetailHeaderTitle">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:accessibilityHeading">true</item>
+        <item name="android:textSize">24sp</item>
+        <item name="android:gravity">center_horizontal</item>
+    </style>
+
+    <style name="DetailHeaderArtist">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:paddingTop">4dp</item>
+        <item name="android:paddingBottom">4dp</item>
+        <item name="android:background">?android:attr/selectableItemBackground</item>
+        <item name="android:textColor">?attr/colorPrimary</item>
+        <item name="android:textSize">16sp</item>
+        <item name="android:gravity">center_horizontal</item>
+    </style>
+
+    <style name="DetailHeaderInfo">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_marginTop">4dp</item>
+        <item name="android:textColor">@color/secondary_text_color</item>
+        <item name="android:gravity">center_horizontal</item>
+    </style>
+
+    <style name="DetailHeaderButtons">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_marginTop">16dp</item>
+    </style>
+
+    <style name="DetailHeaderPlayButton" parent="Widget.Material3.Button">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_marginRight">8dp</item>
+        <item name="android:paddingLeft">16dp</item>
+        <item name="android:drawableLeft">@drawable/ic_play</item>
+        <item name="android:drawableTint">?attr/colorOnPrimary</item>
+        <item name="android:drawablePadding">8dp</item>
+    </style>
+
+    <style name="DetailHeaderShuffleButton" parent="Widget.Material3.Button.TonalButton">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:paddingLeft">16dp</item>
+        <item name="android:drawableLeft">@drawable/ic_shuffle</item>
+        <item name="android:drawableTint">?attr/colorOnSurface</item>
+        <item name="android:drawablePadding">8dp</item>
     </style>
 
     <!-- Music player -->
@@ -175,6 +311,15 @@
         <item name="android:gravity">right</item>
     </style>
 
+    <style name="MusicPlayerLikeButton">
+        <item name="android:layout_width">48dp</item>
+        <item name="android:layout_height">48dp</item>
+        <item name="android:layout_marginLeft">4dp</item>
+        <item name="android:layout_marginRight">-12dp</item>
+        <item name="android:background">@drawable/m3_btn_icon_ripple</item>
+        <item name="android:visibility">gone</item>
+    </style>
+
     <!-- Music player controls -->
     <style name="MusicPlayerControls">
         <item name="android:layout_width">match_parent</item>
@@ -233,5 +378,136 @@
         <item name="android:paddingLeft">16dp</item>
         <item name="android:paddingRight">16dp</item>
         <item name="android:paddingBottom">8dp</item>
+    </style>
+
+    <!-- Settings -->
+    <style name="SettingsSection">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:orientation">vertical</item>
+    </style>
+
+    <!-- Login -->
+    <style name="LoginForm">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:maxWidth">480dp</item>
+        <item name="android:layout_gravity">center</item>
+        <item name="android:orientation">vertical</item>
+        <item name="android:padding">24dp</item>
+    </style>
+
+    <style name="LoginPage">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:orientation">vertical</item>
+    </style>
+
+    <style name="LoginLogo">
+        <item name="android:layout_width">72dp</item>
+        <item name="android:layout_height">72dp</item>
+        <item name="android:layout_gravity">center_horizontal</item>
+        <item name="android:tint">?attr/colorPrimary</item>
+    </style>
+
+    <style name="LoginTitle">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_marginTop">16dp</item>
+        <item name="android:gravity">center_horizontal</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:textSize">28sp</item>
+    </style>
+
+    <style name="LoginTagline">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_marginTop">4dp</item>
+        <item name="android:layout_marginBottom">24dp</item>
+        <item name="android:gravity">center_horizontal</item>
+        <item name="android:textColor">?attr/colorOnSurfaceVariant</item>
+    </style>
+
+    <style name="LoginError">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_marginBottom">8dp</item>
+        <item name="android:textColor">@color/warning_color</item>
+        <item name="android:visibility">gone</item>
+    </style>
+
+    <style name="LoginButton" parent="Widget.Material3.Button">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_marginTop">8dp</item>
+    </style>
+
+    <style name="LoginOr">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_marginTop">8dp</item>
+        <item name="android:gravity">center_horizontal</item>
+        <item name="android:textColor">?attr/colorOnSurfaceVariant</item>
+        <item name="android:visibility">gone</item>
+    </style>
+
+    <style name="LoginOidcButton" parent="Widget.Material3.Button.TonalButton">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_marginTop">8dp</item>
+        <item name="android:visibility">gone</item>
+    </style>
+
+    <style name="LoginTextButton" parent="Widget.Material3.Button.TextButton.Dialog">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_marginTop">8dp</item>
+        <item name="android:visibility">gone</item>
+    </style>
+
+    <!-- Playlists -->
+    <style name="PlaylistNameDialog">
+        <item name="android:theme">@style/ThemeOverlay.App.Dialog</item>
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:paddingTop">16dp</item>
+        <item name="android:paddingLeft">24dp</item>
+        <item name="android:paddingRight">24dp</item>
+    </style>
+
+    <!-- Rescan dialog -->
+    <style name="RescanDialog">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:orientation">vertical</item>
+        <item name="android:paddingTop">16dp</item>
+        <item name="android:paddingLeft">24dp</item>
+        <item name="android:paddingRight">24dp</item>
+    </style>
+
+    <style name="RescanDialogStatus">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_marginBottom">16dp</item>
+        <item name="android:textColor">@color/secondary_text_color</item>
+        <item name="android:singleLine">true</item>
+        <item name="android:ellipsize">middle</item>
+    </style>
+
+    <style name="RescanDialogPaths">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">240dp</item>
+        <item name="android:layout_marginTop">16dp</item>
+        <item name="android:divider">@null</item>
+        <item name="android:listSelector">@android:color/transparent</item>
+        <item name="android:transcriptMode">normal</item>
+    </style>
+
+    <style name="RescanDialogPath">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:paddingTop">4dp</item>
+        <item name="android:paddingBottom">4dp</item>
+        <item name="android:textSize">12sp</item>
     </style>
 </resources>

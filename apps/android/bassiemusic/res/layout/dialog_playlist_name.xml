@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    style="@style/PlaylistNameDialog">
+    <nl.plaatsoft.android.material.TextInputLayout
+        android:hint="@string/playlist_name_input"
+        style="@style/Widget.Material3.TextInputLayout.OutlinedBox">
+        <EditText android:id="@+id/playlist_name_input"
+            android:inputType="textCapSentences"
+            android:importantForAutofill="no"
+            style="@style/Widget.Material3.TextInputEditText.OutlinedBox" />
+    </nl.plaatsoft.android.material.TextInputLayout>
+</FrameLayout>

@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    style="@style/RescanDialog">
+    <TextView android:id="@+id/rescan_status_label"
+        android:text="@string/rescan_searching_label"
+        style="@style/RescanDialogStatus" />
+
+    <ProgressBar android:id="@+id/rescan_progress"
+        android:indeterminate="true"
+        style="@style/Widget.Material3.LinearProgressIndicator" />
+
+    <ListView android:id="@+id/rescan_paths_list"
+        style="@style/RescanDialogPaths" />
+</LinearLayout>

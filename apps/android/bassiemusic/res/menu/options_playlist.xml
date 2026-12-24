@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<menu xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:id="@+id/menu_playlist_rename"
+        android:title="@string/playlist_rename_title_label" />
+
+    <item android:id="@+id/menu_playlist_delete"
+        android:title="@string/playlist_delete_button" />
+</menu>

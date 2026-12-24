@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    style="@style/TrackItem">
+    <TextView android:id="@+id/track_position"
+        style="@style/TrackItemPosition" />
+
+    <ImageView android:id="@+id/track_cover"
+        style="@style/TrackItemCover" />
+
+    <LinearLayout style="@style/TrackItemInfo">
+        <TextView android:id="@+id/track_title"
+            style="@style/TrackItemInfoTitle" />
+
+        <TextView android:id="@+id/track_artists"
+            style="@style/TrackItemInfoArtists" />
+    </LinearLayout>
+
+    <TextView android:id="@+id/track_album"
+        style="@style/TrackItemInfoAlbum" />
+
+    <TextView android:id="@+id/track_duration"
+        style="@style/Widget.Material3.ListItem.TrailingText" />
+
+    <ImageButton android:id="@+id/track_options_button"
+        android:src="@drawable/ic_dots_vertical"
+        android:contentDescription="@string/app_bar_options_button"
+        style="@style/Widget.Material3.Button.IconButton" />
+</LinearLayout>

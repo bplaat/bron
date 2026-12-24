@@ -7,8 +7,28 @@
     <!-- Menu options -->
     <string name="menu_options_reload_music">Herlaad muziek</string>
     <string name="menu_options_settings">Instellingen</string>
+    <string name="menu_track_album">Ga naar album</string>
+    <string name="menu_track_artist">Ga naar artiest</string>
+    <string name="menu_track_add_to_playlist">Toevoegen aan afspeellijst</string>
+    <string name="menu_track_remove_from_playlist">Verwijderen uit afspeellijst</string>
+
+    <!-- Library -->
+    <string name="library_unknown_artist">Onbekende artiest</string>
+    <string name="library_various_artists">Diverse artiesten</string>
+    <plurals name="albums_label">
+        <item quantity="one">%d album</item>
+        <item quantity="other">%d albums</item>
+    </plurals>
+    <plurals name="tracks_label">
+        <item quantity="one">%d nummer</item>
+        <item quantity="other">%d nummers</item>
+    </plurals>
 
     <!-- Main activity -->
+    <string name="main_artists_tab">Artiesten</string>
+    <string name="main_albums_tab">Albums</string>
+    <string name="main_tracks_tab">Nummers</string>
+    <string name="main_playlists_tab">Afspeellijsten</string>
     <string name="main_shuffle_button">Willekeurig nummer afspelen</string>
     <string name="main_access_title_label">Geen toegang</string>
     <string
@@ -20,6 +40,32 @@
         name="main_empty_description_label">BassieMusic kan geen muziekbestanden op uw apparaat vinden, misschien moet u wat muziek van uw computer naar uw apparaat overbrengen</string>
     <string name="main_empty_hero_button">Herlaad muziek</string>
 
+    <!-- Detail activities -->
+    <string name="detail_shuffle_button">Willekeurig</string>
+    <string name="album_disc_label">Cd %d</string>
+    <string name="like_button">Vind ik leuk</string>
+    <string name="unlike_button">Vind ik niet meer leuk</string>
+    <string name="offline_add_button">Offline bewaren</string>
+    <string name="offline_remove_button">Offline muziek verwijderen</string>
+    <string name="offline_remove_title_label">Offline muziek verwijderen?</string>
+    <string
+        name="offline_remove_message">De gedownloade bestanden worden van dit apparaat verwijderd. De muziek blijft op de server staan.</string>
+
+    <!-- Playlists -->
+    <string name="playlist_liked_label">Favoriete nummers</string>
+    <string name="playlist_played_label">Recent afgespeeld</string>
+    <string name="playlist_name_input">Naam</string>
+    <string name="playlist_create_button">Nieuwe afspeellijst</string>
+    <string name="playlist_create_title_label">Nieuwe afspeellijst</string>
+    <string name="playlist_rename_title_label">Naam van afspeellijst wijzigen</string>
+    <string name="playlist_delete_button">Afspeellijst verwijderen</string>
+    <string name="playlist_delete_message">\"%s\" wordt op al je apparaten verwijderd.</string>
+
+    <!-- Dialogs -->
+    <string name="dialog_cancel_button">Annuleren</string>
+    <string name="dialog_save_button">Opslaan</string>
+    <string name="dialog_delete_button">Verwijderen</string>
+
     <!-- Music player -->
     <string name="music_player_previous_button">Vorig nummer</string>
     <string name="music_player_next_button">Volgend nummer</string>
@@ -29,17 +75,55 @@
     <!-- Playback service -->
     <string name="playback_seek_back_button">10 seconden terugspoelen</string>
     <string name="playback_seek_forward_button">10 seconden vooruitspoelen</string>
+    <string name="playback_offline_message">Deze muziek is niet offline beschikbaar.</string>
+    <string name="playback_error_message">Kan deze muziek niet afspelen.</string>
+
+    <!-- Sync -->
+    <string name="sync_done_message">Gesynchroniseerd!</string>
+    <string name="sync_offline_message">Kan de server niet bereiken, synchroniseert later.</string>
+    <string name="sync_error_message">Kan niet synchroniseren met de server.</string>
+    <string name="sync_expired_message">Je sessie is verlopen, log opnieuw in.</string>
+
+    <!-- Downloads -->
+    <string name="downloads_channel_label">Downloads</string>
+    <string name="downloads_notification_label">Muziek downloaden</string>
+    <string name="downloads_progress_label">%1$d van %2$d</string>
+    <string name="downloads_waiting_label">%d wachten</string>
+    <string name="downloads_error_message">Kan nu niet downloaden, gaat later verder.</string>
+    <string name="downloads_folder_message">Kan de downloadmap niet gebruiken, kies hem opnieuw.</string>
+    <string name="downloads_space_message">Er is niet genoeg vrije ruimte.</string>
+
+    <!-- Login activity -->
+    <string name="login_title_label">Inloggen</string>
+    <string
+        name="login_tagline_label">Log in op je BassieMusic-server om al je muziek op dit apparaat af te spelen</string>
+    <string name="login_server_input">Server-URL</string>
+    <string name="login_continue_button">Doorgaan</string>
+    <string name="login_server_tagline_label">Log in op %s</string>
+    <string name="login_email_input">E-mail</string>
+    <string name="login_password_input">Wachtwoord</string>
+    <string name="login_submit_button">Inloggen</string>
+    <string name="login_forgot_password_button">Wachtwoord vergeten?</string>
+    <string name="login_error_invalid">Ongeldig e-mailadres of wachtwoord.</string>
+    <string name="login_error_rate_limited">Te veel pogingen. Probeer het later opnieuw.</string>
+    <string name="login_error_server">Kan geen verbinding maken met deze server.</string>
+    <string name="login_or_label">of</string>
+    <string name="login_oidc_button">Inloggen met %s</string>
+    <string name="login_error_oidc">Inloggen is mislukt. Probeer het opnieuw.</string>
+    <string name="login_error_browser">Er is geen browser om mee in te loggen.</string>
 
     <!-- Search activity -->
     <string name="search_input_hint">Zoeken</string>
 
     <string name="search_start_title_label">Begin met zoeken...</string>
     <string
-        name="search_start_description_label">Typ uw zoekopdracht en BassieMusic zal proberen het juiste nummer te vinden...</string>
+        name="search_start_description_label">Typ uw zoekopdracht en BassieMusic zal proberen de juiste artiest, album, nummer of afspeellijst te vinden...</string>
+
+    <string name="search_show_all_button">Alles tonen</string>
 
     <string name="search_empty_title_label">Geen resultaten gevonden</string>
     <string
-        name="search_empty_description_label">BassieMusic kan geen muziekbestanden vinden met die zoekopdracht</string>
+        name="search_empty_description_label">BassieMusic kan geen muziek vinden met die zoekopdracht</string>
     <string name="search_empty_hero_button">Zoekveld wissen</string>
 
     <!-- Settings activity -->
@@ -47,7 +131,27 @@
 
     <string name="settings_behaviour_label">Gedrag</string>
     <string name="settings_remember_music_button">Onthoud het laatste nummer</string>
+    <string name="settings_rescan_button">Muziekbestanden opnieuw scannen</string>
     <string name="settings_fast_scroll_button">Schakel snel scrollen in</string>
+
+    <string name="settings_server_label">Server</string>
+    <string name="settings_login_button">Inloggen op een server</string>
+    <string name="settings_server_button">Server</string>
+    <string name="settings_sync_button">Nu synchroniseren</string>
+    <string name="settings_sync_never">Nooit</string>
+    <string name="settings_sync_running">Synchroniseren...</string>
+    <string name="settings_logout_button">Uitloggen</string>
+    <string
+        name="settings_logout_message">De muziek, likes en afspeellijsten van de server verdwijnen van dit apparaat. Gedownloade bestanden blijven staan.</string>
+    <string
+        name="settings_logout_unsynced_message">Sommige wijzigingen zijn nog niet gesynchroniseerd en gaan verloren!</string>
+
+    <string name="settings_offline_label">Offline muziek</string>
+    <string name="settings_downloads_button">Gedownload</string>
+    <string name="settings_offline_all_button">Alle muziek offline bewaren</string>
+    <string name="settings_offline_wifi_button">Alleen downloaden via wifi</string>
+    <string name="settings_offline_folder_button">Downloadmap</string>
+    <string name="settings_offline_folder_choose">Kies een map...</string>
 
     <string name="settings_display_label">Weergave</string>
 
@@ -75,4 +179,14 @@
         name="settings_about_alert_message_label">Deze applicatie is gemaakt door Bastiaan van der Plaat</string>
     <string name="settings_about_alert_website_button">Website</string>
     <string name="settings_about_alert_ok_button">OK</string>
+
+    <!-- Rescan dialog -->
+    <string name="rescan_title_label">Muziekbestanden scannen</string>
+    <string name="rescan_searching_label">Mappen zoeken...</string>
+    <plurals name="rescan_finished_label">
+        <item quantity="one">%d muziekbestand gevonden</item>
+        <item quantity="other">%d muziekbestanden gevonden</item>
+    </plurals>
+    <string name="rescan_cancel_button">Annuleren</string>
+    <string name="rescan_close_button">Sluiten</string>
 </resources>

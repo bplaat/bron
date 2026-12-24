@@ -1,0 +1,38 @@
+[
+    {
+        "name": "Porter Robinson - Lionhearted (Virtual Riot Remix).m4a",
+        "tags": { "artist": "Porter Robinson", "title": "Lionhearted (Virtual Riot Remix)" }
+    },
+    {
+        "name": "Maxo - Skyriser - 3 - Tears In The Wind.m4a",
+        "tags": { "artist": "Maxo", "album": "Skyriser", "track": 3, "title": "Tears In The Wind" }
+    },
+    {
+        "name": "Maxo - Skyriser - 2-03 - Tears In The Wind.mp3",
+        "tags": { "artist": "Maxo", "album": "Skyriser", "disc": 2, "track": 3, "title": "Tears In The Wind" }
+    },
+    { "name": "01 - Intro.mp3", "tags": { "track": 1, "title": "Intro" } },
+    { "name": "07. Outro.ogg", "tags": { "track": 7, "title": "Outro" } },
+    { "name": "Tom Misch - Live [X_1cgHy4M7E].webm", "tags": { "artist": "Tom Misch", "title": "Live" } },
+    {
+        "name": "Captain Beefheart – Trout Mask Replica.m4a",
+        "tags": { "artist": "Captain Beefheart", "title": "Trout Mask Replica" }
+    },
+    { "name": "Fokke Simons  - Rammen.m4a", "tags": { "artist": "Fokke Simons", "title": "Rammen" } },
+    {
+        "name": "DUNE - Official Soundtrack - Hans Zimmer.m4a",
+        "tags": { "title": "DUNE - Official Soundtrack - Hans Zimmer" }
+    },
+    { "name": "Best Future Bass Mix 2018.m4a", "tags": { "title": "Best Future Bass Mix 2018" } },
+    { "name": "20 Zentimeter.m4a", "tags": { "title": "20 Zentimeter" } },
+    {
+        "name": "1996 Maxine & Franklin Brown - De eerste keer.m4a",
+        "tags": { "artist": "1996 Maxine & Franklin Brown", "title": "De eerste keer" }
+    },
+    { "name": "1996 - Song.m4a", "tags": { "artist": "1996", "title": "Song" } },
+    { "name": "Jay-Z.mp3", "tags": { "title": "Jay-Z" } },
+    { "name": "A - B - C - D.mp3", "tags": { "title": "A - B - C - D" } },
+    { "name": " - Title.mp3", "tags": { "title": "- Title" } },
+    { "name": "Song [Remix].mp3", "tags": { "title": "Song [Remix]" } },
+    { "name": "[K1ZAX8ZC1SQ].m4a", "tags": { "title": "[K1ZAX8ZC1SQ]" } }
+]

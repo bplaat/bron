@@ -88,6 +88,84 @@ dependencies = [
 ]
 
 [[package]]
+name = "bassiemusic"
+version = "0.2.0"
+dependencies = [
+ "anyhow",
+ "base64",
+ "bassiemusic-shared",
+ "bsql",
+ "dotenvy",
+ "hmac",
+ "jiff",
+ "log",
+ "serde",
+ "serde_json",
+ "serde_urlencoded",
+ "sha2",
+ "simple_logger",
+ "small-auth",
+ "small-http",
+ "small-router",
+ "uuid",
+ "validate",
+]
+
+[[package]]
+name = "bassiemusic-desktop"
+version = "0.2.0"
+dependencies = [
+ "anyhow",
+ "bassiemusic",
+ "bassiemusic-shared",
+ "bsql",
+ "build-utils",
+ "bwebview",
+ "bwindow",
+ "directories",
+ "jiff",
+ "keyring",
+ "log",
+ "percent-encoding",
+ "serde",
+ "serde_json",
+ "simple_logger",
+ "small-auth",
+ "small-http",
+ "small-router",
+ "tempfile",
+ "url",
+ "uuid",
+]
+
+[[package]]
+name = "bassiemusic-shared"
+version = "0.2.0"
+dependencies = [
+ "anyhow",
+ "audio-metadata",
+ "bsql",
+ "build-utils",
+ "from_derive",
+ "image",
+ "jiff",
+ "log",
+ "mime_guess",
+ "openapi-generator",
+ "percent-encoding",
+ "rust-embed",
+ "serde",
+ "serde_json",
+ "serde_urlencoded",
+ "sha2",
+ "small-http",
+ "small-router",
+ "tempfile",
+ "uuid",
+ "validate",
+]
+
+[[package]]
 name = "bastiaan"
 version = "0.1.0"
 dependencies = [
@@ -1234,15 +1312,6 @@ dependencies = [
  "hashbrown 0.17.2",
  "indexmap",
  "rustc-hash 1.1.0",
-]
-
-[[package]]
-name = "navidrome"
-version = "0.1.0"
-dependencies = [
- "build-utils",
- "bwebview",
- "bwindow",
 ]
 
 [[package]]
