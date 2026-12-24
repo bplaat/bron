@@ -148,6 +148,7 @@ Most of these libraries are intended primarily for personal use, but can still b
 
 **Audio**
 
+- [audio-metadata](lib/audio/audio-metadata) Reads the tags, pictures and duration of MP3, M4A, Ogg and WebM files
 - [baudio](lib/audio/baudio) A small game audio mixer that plays many sounds at once on cpal
 - [cpal](lib/audio/cpal) A minimal replacement for the [cpal](https://crates.io/crates/cpal) crate
 - [sfxr](lib/audio/sfxr) A minimal replacement for the [sfxr](https://crates.io/crates/sfxr) crate
