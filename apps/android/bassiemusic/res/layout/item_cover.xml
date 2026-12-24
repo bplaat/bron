@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    style="@style/CoverItem">
+    <nl.plaatsoft.bassiemusic.components.SquareImageView
+        android:id="@+id/cover_image"
+        style="@style/CoverItemImage" />
+
+    <TextView android:id="@+id/cover_title"
+        style="@style/CoverItemTitle" />
+
+    <TextView android:id="@+id/cover_subtitle"
+        style="@style/CoverItemSubtitle" />
+</LinearLayout>

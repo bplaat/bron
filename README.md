@@ -9,18 +9,18 @@ My personal monorepo for most of my hobby projects
 <table>
 <tr>
 <td width="50%" valign="top"><a href="apps/desktop/bassielight"><img align="left" src="apps/desktop/bassielight/docs/images/icon.png" alt="BassieLight icon" width="52" height="52"/></a><a href="apps/desktop/bassielight"><b>BassieLight</b></a><br/><sub>A simple lights controller with GUI</sub></td>
+<td width="50%" valign="top"><a href="apps/desktop/bassiemusic"><img align="left" src="apps/desktop/bassiemusic/docs/images/icon.png" alt="BassieMusic icon" width="52" height="52"/></a><a href="apps/desktop/bassiemusic"><b>BassieMusic</b></a><br/><sub>A player for the music on your computer and your BassieMusic server</sub></td>
+</tr>
+<tr>
 <td width="50%" valign="top"><a href="apps/desktop/bastiaan"><img align="left" src="apps/desktop/bastiaan/docs/images/icon.png" alt="Bastiaan icon" width="52" height="52"/></a><a href="apps/desktop/bastiaan"><b>Bastiaan</b></a><br/><sub>My personal website as a native canvas app, which also runs on Windows XP</sub></td>
-</tr>
-<tr>
 <td width="50%" valign="top"><a href="apps/windows/binman"><img align="left" src="apps/windows/binman/docs/images/icon.png" alt="Binman icon" width="52" height="52"/></a><a href="apps/windows/binman"><b>Binman</b></a><br/><sub>A safe and minimal Windows cleanup tool</sub></td>
+</tr>
+<tr>
 <td width="50%" valign="top"><a href="apps/desktop/imageview"><img align="left" src="apps/desktop/imageview/docs/images/icon.png" alt="ImageView icon" width="52" height="52"/></a><a href="apps/desktop/imageview"><b>ImageView</b></a><br/><sub>A native bitmap, SVG, and TinyVG image viewer and basic editor with file manager previews and thumbnails</sub></td>
-</tr>
-<tr>
 <td width="50%" valign="top"><a href="apps/desktop/manexplorer"><img align="left" src="apps/desktop/manexplorer/docs/images/icon.png" alt="ManExplorer icon" width="52" height="52"/></a><a href="apps/desktop/manexplorer"><b>ManExplorer</b></a><br/><sub>A simple man page explorer tool</sub></td>
-<td width="50%" valign="top"><a href="apps/desktop/music-dl"><img align="left" src="apps/desktop/music-dl/docs/images/icon.png" alt="Music Downloader icon" width="52" height="52"/></a><a href="apps/desktop/music-dl"><b>Music Downloader</b></a><br/><sub>A tool that downloads complete albums with the correct metadata</sub></td>
 </tr>
 <tr>
-<td width="50%" valign="top"><a href="apps/desktop/navidrome"><img align="left" src="apps/desktop/navidrome/docs/images/icon.png" alt="Navidrome icon" width="52" height="52"/></a><a href="apps/desktop/navidrome"><b>Navidrome</b></a><br/><sub>A music.bplaat.nl webview wrapper</sub></td>
+<td width="50%" valign="top"><a href="apps/desktop/music-dl"><img align="left" src="apps/desktop/music-dl/docs/images/icon.png" alt="Music Downloader icon" width="52" height="52"/></a><a href="apps/desktop/music-dl"><b>Music Downloader</b></a><br/><sub>A tool that downloads complete albums with the correct metadata</sub></td>
 <td width="50%" valign="top"><a href="apps/desktop/pixelfont"><img align="left" src="apps/desktop/pixelfont/docs/images/icon.png" alt="Pixel Font Editor icon" width="52" height="52"/></a><a href="apps/desktop/pixelfont"><b>Pixel Font Editor</b></a><br/><sub>An 8x8 pixel font editor</sub></td>
 </tr>
 <tr>
@@ -100,13 +100,14 @@ Various websites, the deployed static example ones are listed on [bron.bplaat.nl
 <table>
 <tr>
 <td width="50%" valign="top"><a href="apps/web/baksteen"><img align="left" src="apps/web/baksteen/docs/images/icon.png" alt="Baksteen icon" width="52" height="52"/></a><a href="apps/web/baksteen"><b>Baksteen</b></a><br/><sub>A brick-laying robot simulator</sub></td>
+<td width="50%" valign="top"><a href="apps/web/bassiemusic"><img align="left" src="apps/web/bassiemusic/web/public/assets/icon-192x192.png" alt="BassieMusic icon" width="52" height="52"/></a><a href="apps/web/bassiemusic"><b>BassieMusic</b></a><br/><sub>A self-hosted music server for your own music files, with web, desktop and Android apps</sub></td>
+</tr>
+<tr>
 <td width="50%" valign="top"><a href="apps/web/bastiaan"><img align="left" src="apps/desktop/bastiaan/docs/images/icon.png" alt="Bastiaan icon" width="52" height="52"/></a><a href="apps/web/bastiaan"><b>Bastiaan</b></a><br/><sub>My personal website, a Windows XP desktop in the browser with v86 and a LAN relay server</sub></td>
-</tr>
-<tr>
 <td width="50%" valign="top"><a href="apps/web/plaat2fa"><img align="left" src="apps/web/plaat2fa/docs/images/icon-squircle.png" alt="Plaat2FA icon" width="52" height="52"/></a><a href="apps/web/plaat2fa"><b>Plaat2FA</b></a><br/><sub>A self-hosted two-factor authentication (2FA) app with mass import and export</sub></td>
-<td width="50%" valign="top"><a href="apps/web/plaatauth"><img align="left" src="apps/web/plaatauth/docs/images/icon-squircle.png" alt="PlaatAuth icon" width="52" height="52"/></a><a href="apps/web/plaatauth"><b>PlaatAuth</b></a><br/><sub>A minimal self-hosted OpenID Connect and forward auth server for all your apps</sub></td>
 </tr>
 <tr>
+<td width="50%" valign="top"><a href="apps/web/plaatauth"><img align="left" src="apps/web/plaatauth/docs/images/icon-squircle.png" alt="PlaatAuth icon" width="52" height="52"/></a><a href="apps/web/plaatauth"><b>PlaatAuth</b></a><br/><sub>A minimal self-hosted OpenID Connect and forward auth server for all your apps</sub></td>
 <td width="50%" valign="top"><a href="apps/web/plaatnotes"><img align="left" src="apps/web/plaatnotes/docs/images/icon-squircle.png" alt="PlaatNotes icon" width="52" height="52"/></a><a href="apps/web/plaatnotes"><b>PlaatNotes</b></a><br/><sub>A self-hosted note-taking web app with rich Markdown support</sub></td>
 </tr>
 </table>

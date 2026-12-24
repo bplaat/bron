@@ -32,6 +32,136 @@
                     <Switch android:id="@+id/settings_remember_music_switch"
                         style="@style/Widget.Material3.ListItem.Switch" />
                 </LinearLayout>
+
+                <!-- Rescan button -->
+                <LinearLayout android:id="@+id/settings_rescan_button"
+                    style="@style/Widget.Material3.ListItem.Button">
+                    <ImageView android:src="@drawable/ic_refresh"
+                        style="@style/Widget.Material3.ListItem.Icon" />
+
+                    <TextView android:text="@string/settings_rescan_button"
+                        style="@style/Widget.Material3.ListItem.Label" />
+                </LinearLayout>
+            </LinearLayout>
+
+            <TextView android:text="@string/settings_server_label"
+                style="@style/Widget.Material3.ListSubheader" />
+
+            <LinearLayout style="@style/Widget.Material3.ListGroup">
+                <!-- Login button -->
+                <LinearLayout android:id="@+id/settings_login_button"
+                    style="@style/Widget.Material3.ListItem.Button">
+                    <ImageView android:src="@drawable/ic_login"
+                        style="@style/Widget.Material3.ListItem.Icon" />
+
+                    <TextView android:text="@string/settings_login_button"
+                        style="@style/Widget.Material3.ListItem.Label" />
+                </LinearLayout>
+
+                <!-- Server button -->
+                <LinearLayout android:id="@+id/settings_server_button"
+                    style="@style/Widget.Material3.ListItem.Button">
+                    <ImageView android:src="@drawable/ic_server"
+                        style="@style/Widget.Material3.ListItem.Icon" />
+
+                    <TextView android:text="@string/settings_server_button"
+                        style="@style/Widget.Material3.ListItem.Label" />
+
+                    <TextView android:id="@+id/settings_server_label"
+                        style="@style/Widget.Material3.ListItem.TrailingText" />
+                </LinearLayout>
+
+                <!-- Sync button -->
+                <LinearLayout android:id="@+id/settings_sync_button"
+                    style="@style/Widget.Material3.ListItem.Button">
+                    <ImageView android:src="@drawable/ic_sync"
+                        style="@style/Widget.Material3.ListItem.Icon" />
+
+                    <TextView android:text="@string/settings_sync_button"
+                        style="@style/Widget.Material3.ListItem.Label" />
+
+                    <TextView android:id="@+id/settings_sync_label"
+                        style="@style/Widget.Material3.ListItem.TrailingText" />
+                </LinearLayout>
+
+                <!-- Logout button -->
+                <LinearLayout android:id="@+id/settings_logout_button"
+                    style="@style/Widget.Material3.ListItem.Button">
+                    <ImageView android:src="@drawable/ic_logout"
+                        style="@style/Widget.Material3.ListItem.Icon" />
+
+                    <TextView android:text="@string/settings_logout_button"
+                        style="@style/Widget.Material3.ListItem.Label" />
+                </LinearLayout>
+            </LinearLayout>
+
+            <!-- Offline music, only when logged in -->
+            <LinearLayout android:id="@+id/settings_offline_section"
+                style="@style/SettingsSection">
+                <TextView android:text="@string/settings_offline_label"
+                    style="@style/Widget.Material3.ListSubheader" />
+
+                <LinearLayout style="@style/Widget.Material3.ListGroup">
+                    <!-- Downloads button -->
+                    <LinearLayout android:id="@+id/settings_downloads_button"
+                        style="@style/Widget.Material3.ListItem.Button">
+                        <ImageView android:src="@drawable/ic_download"
+                            style="@style/Widget.Material3.ListItem.Icon" />
+
+                        <TextView android:text="@string/settings_downloads_button"
+                            style="@style/Widget.Material3.ListItem.Label" />
+
+                        <TextView android:id="@+id/settings_downloads_label"
+                            style="@style/Widget.Material3.ListItem.TrailingText" />
+                    </LinearLayout>
+
+                    <ProgressBar android:id="@+id/settings_downloads_progress"
+                        android:visibility="gone"
+                        style="@style/Widget.Material3.LinearProgressIndicator" />
+
+                    <!-- Whole library button -->
+                    <LinearLayout android:id="@+id/settings_offline_all_button"
+                        style="@style/Widget.Material3.ListItem.Button">
+                        <ImageView android:src="@drawable/ic_playlist_music"
+                            style="@style/Widget.Material3.ListItem.Icon" />
+
+                        <TextView android:text="@string/settings_offline_all_button"
+                            style="@style/Widget.Material3.ListItem.Label" />
+
+                        <Switch android:id="@+id/settings_offline_all_switch"
+                            android:clickable="false"
+                            android:importantForAccessibility="no"
+                            style="@style/Widget.Material3.ListItem.Switch" />
+                    </LinearLayout>
+
+                    <!-- Wi-Fi only button -->
+                    <LinearLayout android:id="@+id/settings_offline_wifi_button"
+                        style="@style/Widget.Material3.ListItem.Button">
+                        <ImageView android:src="@drawable/ic_wifi"
+                            style="@style/Widget.Material3.ListItem.Icon" />
+
+                        <TextView android:text="@string/settings_offline_wifi_button"
+                            style="@style/Widget.Material3.ListItem.Label" />
+
+                        <Switch android:id="@+id/settings_offline_wifi_switch"
+                            android:clickable="false"
+                            android:importantForAccessibility="no"
+                            style="@style/Widget.Material3.ListItem.Switch" />
+                    </LinearLayout>
+
+                    <!-- Folder button -->
+                    <LinearLayout android:id="@+id/settings_offline_folder_button"
+                        style="@style/Widget.Material3.ListItem.Button">
+                        <ImageView android:src="@drawable/ic_folder"
+                            style="@style/Widget.Material3.ListItem.Icon" />
+
+                        <TextView android:text="@string/settings_offline_folder_button"
+                            style="@style/Widget.Material3.ListItem.Label" />
+
+                        <TextView android:id="@+id/settings_offline_folder_label"
+                            style="@style/Widget.Material3.ListItem.TrailingText" />
+                    </LinearLayout>
+                </LinearLayout>
             </LinearLayout>
 
             <TextView android:text="@string/settings_display_label"

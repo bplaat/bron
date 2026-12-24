@@ -19,7 +19,6 @@ members = [
 ]
 exclude = [
     "apps/android",
-    "apps/web/bassiemusic",
     "examples/macos",
     "examples/wii",
     "examples/wiiu",

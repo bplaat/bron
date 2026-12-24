@@ -5,31 +5,51 @@
     <LinearLayout android:id="@+id/main_music_page"
         style="@style/Fill">
         <nl.plaatsoft.android.material.AppBarLayout
-            style="@style/Widget.Material3.AppBarLayout">
-            <TextView android:text="@string/app_name"
-                style="@style/Widget.Material3.Toolbar.Title" />
+            style="@style/Widget.Material3.AppBarLayout.Vertical">
+            <LinearLayout style="@style/Toolbar">
+                <TextView android:text="@string/app_name"
+                    style="@style/Widget.Material3.Toolbar.Title" />
 
-            <ImageButton android:id="@+id/main_music_shuffle_button"
-                android:src="@drawable/ic_shuffle"
-                android:contentDescription="@string/main_shuffle_button"
-                style="@style/Widget.Material3.Button.IconButton" />
+                <ImageButton android:id="@+id/main_music_shuffle_button"
+                    android:src="@drawable/ic_shuffle"
+                    android:contentDescription="@string/main_shuffle_button"
+                    style="@style/Widget.Material3.Button.IconButton" />
 
-            <ImageButton android:id="@+id/main_music_search_button"
-                android:src="@drawable/ic_magnify"
-                android:contentDescription="@string/search_input_hint"
-                style="@style/Widget.Material3.Button.IconButton" />
+                <ImageButton android:id="@+id/main_music_search_button"
+                    android:src="@drawable/ic_magnify"
+                    android:contentDescription="@string/search_input_hint"
+                    style="@style/Widget.Material3.Button.IconButton" />
 
-            <ImageButton android:id="@+id/main_music_options_menu_button"
-                android:src="@drawable/ic_dots_vertical"
-                android:contentDescription="@string/app_bar_options_button"
-                style="@style/Widget.Material3.Button.IconButton" />
+                <ImageButton android:id="@+id/main_music_sync_button"
+                    android:src="@drawable/ic_sync"
+                    android:contentDescription="@string/settings_sync_button"
+                    style="@style/Widget.Material3.Button.IconButton" />
+
+                <ImageButton android:id="@+id/main_music_options_menu_button"
+                    android:src="@drawable/ic_dots_vertical"
+                    android:contentDescription="@string/app_bar_options_button"
+                    style="@style/Widget.Material3.Button.IconButton" />
+            </LinearLayout>
+
+            <nl.plaatsoft.android.material.TabLayout android:id="@+id/main_music_tabs"
+                style="@style/Tabs">
+                <TextView android:text="@string/main_artists_tab"
+                    style="@style/Tab" />
+                <TextView android:text="@string/main_albums_tab"
+                    style="@style/Tab" />
+                <TextView android:text="@string/main_tracks_tab"
+                    style="@style/Tab" />
+                <!-- Only when logged in -->
+                <TextView android:text="@string/main_playlists_tab"
+                    style="@style/Tab" />
+            </nl.plaatsoft.android.material.TabLayout>
         </nl.plaatsoft.android.material.AppBarLayout>
 
-        <androidx.recyclerview.widget.RecyclerView android:id="@+id/main_music_list"
-            style="@style/MusicListContainer" />
+        <androidx.viewpager2.widget.ViewPager2 android:id="@+id/main_music_pager"
+            style="@style/Pager" />
 
         <nl.plaatsoft.bassiemusic.components.MusicPlayer
-            android:id="@+id/main_music_music_player"
+            android:id="@+id/main_music_player"
             style="@style/MusicPlayer" />
     </LinearLayout>
 
@@ -38,7 +58,7 @@
         android:visibility="gone"
         style="@style/Fill">
         <nl.plaatsoft.android.material.AppBarLayout
-            style="@style/Widget.Material3.AppBarLayout">
+            style="@style/AppBar">
             <TextView android:text="@string/app_name"
                 style="@style/Widget.Material3.Toolbar.Title" />
 
@@ -77,7 +97,7 @@
         android:visibility="gone"
         style="@style/Fill">
         <nl.plaatsoft.android.material.AppBarLayout
-            style="@style/Widget.Material3.AppBarLayout">
+            style="@style/AppBar">
             <TextView android:text="@string/app_name"
                 style="@style/Widget.Material3.Toolbar.Title" />
 

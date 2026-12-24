@@ -6,11 +6,17 @@ All notable changes to this project will be documented in this file.
 
 ### Added
 
+- Show the catalog tracks of the server, which it only knows from Deezer or Spotify, as not in the library.
 - Install updates from Google Play in the app.
 
 ### Changed
 
 - Ask to star the GitHub repository instead of rating the app when Google Play didn't install it.
+
+### Fixed
+
+- Sync everything again after the server is restored from a backup, and get your likes, plays and playlists in pages.
+- Show times and durations with digits of one width on phones too, so they don't move while playing or seeking.
 
 ## [3.0.0] - 2026-12-23
 
@@ -268,8 +274,8 @@ All notable changes to this project will be documented in this file.
 
 _Initial release_
 
-[Unreleased]: https://github.com/bplaat/bron/compare/bassiemusic%2Fv3.0.0...HEAD
-[3.0.0]: https://github.com/bplaat/bron/releases/tag/bassiemusic%2Fv3.0.0
+[Unreleased]: https://github.com/bplaat/bron/compare/bassiemusic-android%2Fv3.0.0...HEAD
+[3.0.0]: https://github.com/bplaat/bron/releases/tag/bassiemusic-android%2Fv3.0.0
 [2.11.0]: https://github.com/bplaat/bron/tree/7f86d7437f656c9cc9300cf944c4b954e9e15a86
 [2.10.0]: https://github.com/bplaat/bron/tree/211b979361a313ccf7126195928c493833351e58
 [2.9]: https://github.com/bplaat/bron/tree/5e73c7d2160b40ecd84778cb111b47c7f7e213c7

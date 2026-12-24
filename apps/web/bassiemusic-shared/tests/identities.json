@@ -1,0 +1,6 @@
+[
+    { "parts": ["AC/DC", "Back In Black", "1", "6", "Hells Bells!"], "identity": "acdc|backinblack|1|6|hellsbells" },
+    { "parts": ["!!!", "Beyoncé"], "identity": "!!!|beyoncé" },
+    { "parts": ["Sigur Rós", "Ágætis byrjun"], "identity": "sigurrós|ágætisbyrjun" },
+    { "parts": ["宇多田ヒカル", "First Love"], "identity": "宇多田ヒカル|firstlove" }
+]

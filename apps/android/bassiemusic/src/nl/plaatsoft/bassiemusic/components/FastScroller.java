@@ -6,6 +6,7 @@
 
 package nl.plaatsoft.bassiemusic.components;
 
+import java.util.Locale;
 import java.util.Objects;
 import java.util.function.IntFunction;
 
@@ -16,6 +17,7 @@ import android.graphics.Path;
 import android.graphics.RectF;
 import android.util.TypedValue;
 import android.view.MotionEvent;
+import androidx.recyclerview.widget.GridLayoutManager;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
@@ -75,6 +77,11 @@ public class FastScroller extends RecyclerView.ItemDecoration implements Recycle
         });
     }
 
+    /** The first letter of the text that the list is sorted by */
+    public static String getSectionLabel(String text) {
+        return text.isEmpty() ? "" : text.substring(0, text.offsetByCodePoints(0, 1)).toUpperCase(Locale.ROOT);
+    }
+
     private boolean isScrollable() {
         return recyclerView.computeVerticalScrollRange() > recyclerView.computeVerticalScrollExtent() * 2;
     }
@@ -114,14 +121,17 @@ public class FastScroller extends RecyclerView.ItemDecoration implements Recycle
         var itemCount = Objects.requireNonNull(recyclerView.getAdapter()).getItemCount();
         if (itemCount == 0)
             return;
-        // Jump straight to the item at the dragged fraction, items all have the same height
+        // Jump straight to the row at the dragged fraction, rows all have the same height
         var fraction = clamp((y - thumbHeight / 2) / (recyclerView.getHeight() - thumbHeight));
         var range = recyclerView.computeVerticalScrollRange();
         var offset = fraction * (range - recyclerView.computeVerticalScrollExtent());
-        var itemHeight = (float)range / itemCount;
-        var position = Math.min((int)(offset / itemHeight), itemCount - 1);
-        ((LinearLayoutManager)Objects.requireNonNull(recyclerView.getLayoutManager()))
-            .scrollToPositionWithOffset(position, -(int)(offset - position * itemHeight));
+        var layoutManager = (LinearLayoutManager)Objects.requireNonNull(recyclerView.getLayoutManager());
+        var columns = layoutManager instanceof GridLayoutManager grid ? grid.getSpanCount() : 1;
+        var rowCount = (itemCount + columns - 1) / columns;
+        var rowHeight = (float)range / rowCount;
+        var row = Math.min((int)(offset / rowHeight), rowCount - 1);
+        var position = row * columns;
+        layoutManager.scrollToPositionWithOffset(position, -(int)(offset - row * rowHeight));
         label = sectionLabel.apply(position);
     }
 

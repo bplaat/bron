@@ -8,7 +8,9 @@ package nl.plaatsoft.bassiemusic.components;
 
 import java.util.Objects;
 
+import android.animation.ValueAnimator;
 import android.content.Context;
+import android.content.res.ColorStateList;
 import android.net.Uri;
 import android.os.Bundle;
 import android.util.AttributeSet;
@@ -25,9 +27,11 @@ import androidx.media3.common.util.Util;
 import androidx.media3.session.MediaController;
 import androidx.media3.session.SessionCommand;
 
-import nl.plaatsoft.android.fetch.FetchImageTask;
 import nl.plaatsoft.bassiemusic.R;
-import nl.plaatsoft.bassiemusic.models.Music;
+import nl.plaatsoft.bassiemusic.models.Library;
+import nl.plaatsoft.bassiemusic.models.Track;
+import nl.plaatsoft.bassiemusic.services.Covers;
+import nl.plaatsoft.bassiemusic.services.LibraryService;
 import nl.plaatsoft.bassiemusic.services.PlaybackService;
 
 import org.jspecify.annotations.Nullable;
@@ -45,6 +49,7 @@ public class MusicPlayer extends LinearLayout {
     private final TextSwitcher infoTitleLabel;
     private final TextSwitcher infoArtistsLabel;
     private final TextSwitcher infoDurationLabel;
+    private final ImageButton likeButton;
     private final ImageButton playButton;
     private final TextSwitcher timeCurrentLabel;
     private final TextSwitcher timeUntilLabel;
@@ -52,7 +57,10 @@ public class MusicPlayer extends LinearLayout {
 
     private @Nullable OnInfoClickListener onInfoClickListener;
     private @Nullable MediaController controller;
+    private @Nullable Library library;
     private @Nullable Uri coverUri;
+    private CoverColors colors;
+    private @Nullable ValueAnimator colorsAnimator;
 
     @SuppressWarnings("this-escape")
     public MusicPlayer(Context context, @Nullable AttributeSet attrs) {
@@ -63,10 +71,12 @@ public class MusicPlayer extends LinearLayout {
         infoTitleLabel = findViewById(R.id.music_player_info_title_label);
         infoArtistsLabel = findViewById(R.id.music_player_info_artists_label);
         infoDurationLabel = findViewById(R.id.music_player_info_duration_label);
+        likeButton = findViewById(R.id.music_player_like_button);
         playButton = findViewById(R.id.music_player_play_button);
         timeCurrentLabel = findViewById(R.id.music_player_time_current_label);
         timeUntilLabel = findViewById(R.id.music_player_time_until_label);
         seekBar = findViewById(R.id.music_player_seekbar);
+        colors = CoverColors.of(context);
 
         findViewById(R.id.music_player_info_button).setOnClickListener(v -> {
             if (onInfoClickListener != null)
@@ -76,6 +86,31 @@ public class MusicPlayer extends LinearLayout {
 
     public void setOnInfoClickListener(OnInfoClickListener onInfoClickListener) {
         this.onInfoClickListener = onInfoClickListener;
+    }
+
+    /** The library knows if the playing track is liked */
+    public void setLibrary(Library library) {
+        this.library = library;
+        syncLikeButton();
+    }
+
+    private void syncLikeButton() {
+        var mediaItem = controller != null ? controller.getCurrentMediaItem() : null;
+        var track = library != null && mediaItem != null ? library.getTrack(mediaItem.mediaId) : null;
+        var isVisible = track != null && track.isOnServer();
+        likeButton.setVisibility(isVisible ? View.VISIBLE : View.GONE);
+        if (library == null || track == null || !isVisible)
+            return;
+        var isLiked = library.isLiked(track.id());
+        setLikeButton(likeButton, isLiked);
+        likeButton.setOnClickListener(
+            v -> LibraryService.getInstance(getContext()).setLiked("track", track.id(), !isLiked));
+    }
+
+    public static void setLikeButton(ImageButton button, boolean isLiked) {
+        button.setImageResource(isLiked ? R.drawable.ic_heart : R.drawable.ic_heart_outline);
+        button.setContentDescription(
+            button.getContext().getString(isLiked ? R.string.unlike_button : R.string.like_button));
     }
 
     public void setController(MediaController controller) {
@@ -143,25 +178,31 @@ public class MusicPlayer extends LinearLayout {
     }
 
     private void syncUserInterface() {
+        syncLikeButton();
         if (controller == null || controller.getCurrentMediaItem() == null)
             return;
 
         var metadata = controller.getMediaMetadata();
         if (!Objects.equals(metadata.artworkUri, coverUri)) {
             coverUri = metadata.artworkUri;
-            if (coverUri != null) {
-                FetchImageTask.with(getContext())
-                    .load(coverUri.toString())
-                    .width(infoCoverImage.getLayoutParams().width)
-                    .fadeIn()
-                    .into(infoCoverImage)
-                    .then(image -> {}, exception -> {})
-                    .fetch();
-            }
+            var newCoverUri = coverUri;
+            if (newCoverUri != null)
+                Covers.load(newCoverUri, infoCoverImage, infoCoverImage.getLayoutParams().width,
+                    image
+                    -> {
+                        if (newCoverUri.equals(coverUri))
+                            fadeColors(CoverColors.of(getContext(), image));
+                    },
+                    exception -> {
+                        if (newCoverUri.equals(coverUri))
+                            fadeColors(CoverColors.of(getContext()));
+                    });
+            else
+                fadeColors(CoverColors.of(getContext()));
         }
         setInfoLabel(infoTitleLabel, metadata.title);
         setInfoLabel(infoArtistsLabel, metadata.artist);
-        setInfoLabel(infoDurationLabel, Music.formatDuration(metadata.durationMs != null ? metadata.durationMs : 0));
+        setInfoLabel(infoDurationLabel, Track.formatDuration(metadata.durationMs != null ? metadata.durationMs : 0));
 
         var showPlay = Util.shouldShowPlayButton(controller);
         playButton.setImageResource(showPlay ? R.drawable.ic_play : R.drawable.ic_pause);
@@ -169,6 +210,20 @@ public class MusicPlayer extends LinearLayout {
             getContext().getString(showPlay ? R.string.music_player_play_button : R.string.music_player_pause_button));
         seekBar.setMax((int)getDuration());
         syncPosition();
+    }
+
+    private void fadeColors(CoverColors newColors) {
+        if (colorsAnimator != null)
+            colorsAnimator.cancel();
+        colorsAnimator = colors.fadeTo(newColors, this::setColors);
+    }
+
+    private void setColors(CoverColors colors) {
+        this.colors = colors;
+        setBackgroundTintList(ColorStateList.valueOf(colors.surface()));
+        playButton.setBackgroundTintList(ColorStateList.valueOf(colors.container()));
+        seekBar.setProgressTintList(ColorStateList.valueOf(colors.accent()));
+        seekBar.setThumbTintList(ColorStateList.valueOf(colors.accent()));
     }
 
     private static void setInfoLabel(TextSwitcher label, @Nullable CharSequence text) {
@@ -189,8 +244,8 @@ public class MusicPlayer extends LinearLayout {
     }
 
     private void setTimeLabels(long position) {
-        timeCurrentLabel.setCurrentText(Music.formatDuration(position));
-        timeUntilLabel.setCurrentText("-" + Music.formatDuration(Math.max(getDuration() - position, 0)));
+        timeCurrentLabel.setCurrentText(Track.formatDuration(position));
+        timeUntilLabel.setCurrentText("-" + Track.formatDuration(Math.max(getDuration() - position, 0)));
     }
 
     private void syncPosition() {

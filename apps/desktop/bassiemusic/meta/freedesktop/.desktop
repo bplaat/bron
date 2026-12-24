@@ -1,0 +1,8 @@
+[Desktop Entry]
+Version=1.0
+Type=Application
+Name=BassieMusic
+Exec="$BIN_DIR/BassieMusic"
+Icon=nl.bplaat.BassieMusic
+Terminal=false
+Categories=AudioVideo;Player;

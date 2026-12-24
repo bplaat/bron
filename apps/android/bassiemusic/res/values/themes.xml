@@ -3,11 +3,22 @@
     <style name="Theme.App" parent="Theme.Material3.DayNight.NoActionBar">
         <item name="colorPrimary">@color/accent_color</item>
         <item name="colorOnPrimary">@color/on_accent_color</item>
+        <item name="colorPrimaryInverse">@color/inverse_accent_color</item>
+        <item name="colorPrimaryContainer">@color/selected_color</item>
+        <item name="colorOnPrimaryContainer">@color/primary_text_color</item>
         <item name="colorSecondaryContainer">@color/selected_color</item>
         <item name="colorSurface">@color/background_color</item>
         <item name="colorOnSurface">@color/primary_text_color</item>
         <item name="colorOnSurfaceVariant">@color/secondary_text_color</item>
+        <item name="colorOutline">@color/outline_color</item>
         <item name="colorSurfaceContainer">@color/surface_color</item>
         <item name="colorSurfaceContainerHighest">@color/loading_color</item>
+        <item name="colorSurfaceInverse">@color/primary_text_color</item>
+        <item name="colorOnSurfaceInverse">@color/background_color</item>
+    </style>
+
+    <!-- The labels of the inputs in a dialog have the same background as the dialog -->
+    <style name="ThemeOverlay.App.Dialog" parent="">
+        <item name="colorSurface">@color/surface_color</item>
     </style>
 </resources>

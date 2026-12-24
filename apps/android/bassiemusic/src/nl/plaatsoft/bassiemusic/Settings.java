@@ -6,11 +6,18 @@
 
 package nl.plaatsoft.bassiemusic;
 
+import java.util.Objects;
+
 import android.app.LocaleManager;
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.net.Uri;
 import android.os.Build;
 import android.os.LocaleList;
+
+import nl.plaatsoft.bassiemusic.models.Track;
+
+import org.jspecify.annotations.Nullable;
 
 public class Settings {
     private final Context context;
@@ -19,6 +26,14 @@ public class Settings {
     public Settings(Context context) {
         this.context = context;
         prefs = context.getSharedPreferences("settings", Context.MODE_PRIVATE);
+
+        // Up to version 3.0.0 it was a media store ID
+        if (prefs.contains("playing_music_id")) {
+            prefs.edit()
+                .putString("playing_track_id", Track.mediaStoreId(prefs.getLong("playing_music_id", -1)))
+                .remove("playing_music_id")
+                .apply();
+        }
     }
 
     // Remember music
@@ -30,7 +45,7 @@ public class Settings {
         var prefsEditor = prefs.edit();
         prefsEditor.putBoolean("remember_music", rememberMusic);
         if (!rememberMusic) {
-            prefsEditor.remove("playing_music_id");
+            prefsEditor.remove("playing_track_id");
             prefsEditor.remove("playing_music_position");
         }
         prefsEditor.apply();
@@ -103,21 +118,76 @@ public class Settings {
         prefs.edit().putBoolean("shuffling", shuffling).apply();
     }
 
-    // Playing music ID
-    public long getPlayingMusicId() {
-        return prefs.getLong("playing_music_id", -1);
+    // Last server URL, to log in again
+    public String getServerUrl() {
+        return Objects.requireNonNull(prefs.getString("server_url", ""));
     }
 
-    public void setPlayingMusicId(long playingMusicId) {
-        prefs.edit().putLong("playing_music_id", playingMusicId).apply();
+    public void setServerUrl(String serverUrl) {
+        prefs.edit().putString("server_url", serverUrl).apply();
     }
 
-    // Playing music position
-    public long getPlayingMusicPosition() {
+    // Code verifier of an OIDC login that waits in the browser, the app collects the login with it
+    public @Nullable String getOidcVerifier() {
+        return prefs.getString("oidc_verifier", null);
+    }
+
+    public void setOidcVerifier(@Nullable String verifier) {
+        prefs.edit().putString("oidc_verifier", verifier).apply();
+    }
+
+    // Time of the last sync, or 0
+    public long getSyncedAt() {
+        return prefs.getLong("synced_at", 0);
+    }
+
+    public void setSyncedAt(long syncedAt) {
+        prefs.edit().putLong("synced_at", syncedAt).apply();
+    }
+
+    // Only download on Wi-Fi
+    public boolean isDownloadWifiOnly() {
+        return prefs.getBoolean("download_wifi_only", true);
+    }
+
+    public void setDownloadWifiOnly(boolean downloadWifiOnly) {
+        prefs.edit().putBoolean("download_wifi_only", downloadWifiOnly).apply();
+    }
+
+    // Folder that the user picked to download to, or null for the music folder of the device
+    public @Nullable Uri getDownloadFolder() {
+        var downloadFolder = prefs.getString("download_folder", null);
+        return downloadFolder != null ? Uri.parse(downloadFolder) : null;
+    }
+
+    public void setDownloadFolder(@Nullable Uri downloadFolder) {
+        prefs.edit().putString("download_folder", downloadFolder != null ? downloadFolder.toString() : null).apply();
+    }
+
+    // Playing queue ID
+    public String getPlayingQueueId() {
+        return Objects.requireNonNull(prefs.getString("playing_queue_id", ""));
+    }
+
+    public void setPlayingQueueId(String playingQueueId) {
+        prefs.edit().putString("playing_queue_id", playingQueueId).apply();
+    }
+
+    // Playing track ID
+    public String getPlayingTrackId() {
+        return Objects.requireNonNull(prefs.getString("playing_track_id", ""));
+    }
+
+    public void setPlayingTrackId(String playingTrackId) {
+        prefs.edit().putString("playing_track_id", playingTrackId).apply();
+    }
+
+    // Playing track position
+    public long getPlayingTrackPosition() {
         return prefs.getInt("playing_music_position", 0);
     }
 
-    public void setPlayingMusicPosition(long playingMusicPosition) {
-        prefs.edit().putInt("playing_music_position", (int)playingMusicPosition).apply();
+    public void setPlayingTrackPosition(long playingTrackPosition) {
+        prefs.edit().putInt("playing_music_position", (int)playingTrackPosition).apply();
     }
 }

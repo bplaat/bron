@@ -453,6 +453,7 @@ impl Xtask {
                 Job::new("bastiaan", [bastiaan]),
                 server_job("plaatnotes"),
                 server_job("plaat2fa"),
+                server_job("bassiemusic"),
                 server_job("plaatauth"),
             ],
             &self.log_dir("check-e2e"),
@@ -500,14 +501,16 @@ impl Xtask {
         Ok(examples)
     }
 
-    // Builds the Android apps with bob, which check-rust tests
+    // Builds the Android apps with bob, which check-rust tests, and runs the unit tests of the app that has them
     pub(crate) fn check_android(&self) -> Result<()> {
         println!("Building Android apps...");
         let bob = self.build_bob()?;
         for app in self.bob_apps()? {
             run(Command::new(&bob).args(["build", "--time", "-C"]).arg(app))?;
         }
-        Ok(())
+        run(Command::new(&bob)
+            .args(["test", "-C"])
+            .arg(self.root.join("apps/android/bassiemusic")))
     }
 
     /// Builds the workspace bob, a stale bob from PATH could build the apps differently.
