@@ -231,6 +231,8 @@ impl Format {
     }
 
     /// Whether images can be encoded in the format.
+    // The features can leave only one check
+    #[allow(clippy::needless_bool)]
     pub const fn can_encode(self) -> bool {
         #[cfg(feature = "ico")]
         if matches!(self, Self::Ico) {
