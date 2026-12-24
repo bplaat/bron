@@ -458,7 +458,12 @@ unsafe extern "C" fn load_resource(
         request.body = Some(bytes);
         unsafe { (api.wkeNetFreePostBodyElements)(body) };
     }
-    let response = (protocol.handler)(&request);
+    let (sender, receiver) = std::sync::mpsc::channel();
+    let responder = crate::Responder::new(move |response| _ = sender.send(response));
+    (protocol.handler)(request, responder);
+    let Ok(response) = receiver.recv() else {
+        return false;
+    };
     let mime = response
         .headers
         .get("Content-Type")

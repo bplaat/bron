@@ -17,7 +17,63 @@ use crate::platforms::PlatformWebview;
 #[cfg(feature = "custom_protocol")]
 pub(crate) struct CustomProtocol {
     pub scheme: String,
-    pub handler: Box<dyn Fn(&small_http::Request) -> small_http::Response + Send + 'static>,
+    pub handler: Box<dyn Fn(small_http::Request, Responder) + Send + 'static>,
+}
+
+// MARK: Responder
+/// Answers one request of a custom protocol, from any thread. Without an answer the request fails
+/// with an internal server error when this is dropped.
+#[cfg(feature = "custom_protocol")]
+pub struct Responder(Option<Box<dyn FnOnce(small_http::Response) + Send>>);
+
+#[cfg(feature = "custom_protocol")]
+impl Responder {
+    pub(crate) fn new(finish: impl FnOnce(small_http::Response) + Send + 'static) -> Self {
+        Self(Some(Box::new(finish)))
+    }
+
+    /// Send the response, a streamed body is read to its end first
+    pub fn respond(mut self, response: small_http::Response) {
+        self.finish(response);
+    }
+
+    fn finish(&mut self, mut response: small_http::Response) {
+        if let Some(finish) = self.0.take() {
+            if response.read_stream().is_err() {
+                response =
+                    small_http::Response::with_status(small_http::Status::InternalServerError);
+            }
+            finish(response);
+        }
+    }
+}
+
+#[cfg(feature = "custom_protocol")]
+impl Drop for Responder {
+    fn drop(&mut self) {
+        self.finish(small_http::Response::with_status(
+            small_http::Status::InternalServerError,
+        ));
+    }
+}
+
+/// A value of the main thread that travels through other threads to get back to it
+#[cfg(all(feature = "custom_protocol", not(target_os = "android")))]
+pub(crate) struct MainThread<T>(T);
+
+// SAFETY: Only made and unwrapped on the main thread, see run_on_main_thread of the platforms.
+#[cfg(all(feature = "custom_protocol", not(target_os = "android")))]
+unsafe impl<T> Send for MainThread<T> {}
+
+#[cfg(all(feature = "custom_protocol", not(target_os = "android")))]
+impl<T> MainThread<T> {
+    pub(crate) const fn new(value: T) -> Self {
+        Self(value)
+    }
+
+    pub(crate) fn into_inner(self) -> T {
+        self.0
+    }
 }
 
 // MARK: TrustedUrl
@@ -90,6 +146,12 @@ pub struct WebviewBuilder<'a> {
     pub(crate) should_load_html: Option<String>,
     #[cfg(feature = "custom_protocol")]
     pub(crate) custom_protocols: Vec<CustomProtocol>,
+    #[cfg(feature = "custom_protocol")]
+    #[cfg_attr(
+        any(windows, target_vendor = "apple", target_os = "android"),
+        allow(dead_code)
+    )]
+    pub(crate) file_media: bool,
     #[cfg(feature = "rust-embed")]
     embed_assets_get: Option<fn(&str) -> Option<rust_embed::EmbeddedFile>>,
     #[cfg(feature = "rust-embed")]
@@ -106,6 +168,8 @@ impl<'a> WebviewBuilder<'a> {
             should_load_html: None,
             #[cfg(feature = "custom_protocol")]
             custom_protocols: Vec::new(),
+            #[cfg(feature = "custom_protocol")]
+            file_media: false,
             #[cfg(feature = "rust-embed")]
             embed_assets_get: None,
             #[cfg(feature = "rust-embed")]
@@ -126,26 +190,39 @@ impl<'a> WebviewBuilder<'a> {
         self
     }
 
-    /// Add custom protocol, streamed response bodies are read to their end before they are handed to
-    /// the webview
+    /// Add custom protocol, its handler blocks the main thread except on Android. Streamed response
+    /// bodies are read to their end before they are handed to the webview.
     #[cfg(feature = "custom_protocol")]
     pub fn with_custom_protocol(
-        mut self,
+        self,
         scheme: impl Into<String>,
         handler: impl Fn(&small_http::Request) -> small_http::Response + Send + 'static,
     ) -> Self {
+        self.with_async_custom_protocol(scheme, move |req, responder| {
+            responder.respond(handler(&req));
+        })
+    }
+
+    /// Add custom protocol with a handler that can answer later and from any thread, so slow
+    /// requests don't freeze the window. MiniBlink still waits for the answer on the main thread.
+    #[cfg(feature = "custom_protocol")]
+    pub fn with_async_custom_protocol(
+        mut self,
+        scheme: impl Into<String>,
+        handler: impl Fn(small_http::Request, Responder) + Send + 'static,
+    ) -> Self {
         self.custom_protocols.push(CustomProtocol {
             scheme: scheme.into(),
-            handler: Box::new(move |req| {
-                let mut res = handler(req);
-                if res.read_stream().is_err() {
-                    return small_http::Response::with_status(
-                        small_http::Status::InternalServerError,
-                    );
-                }
-                res
-            }),
+            handler: Box::new(handler),
         });
+        self
+    }
+
+    /// Let the pages of the custom protocols use `file://` URLs in audio and video elements. Only
+    /// does something with WebKitGTK, where these elements can't load custom protocols.
+    #[cfg(feature = "custom_protocol")]
+    pub const fn with_file_media(mut self) -> Self {
+        self.file_media = true;
         self
     }
 
@@ -302,6 +379,26 @@ mod test {
             json_string("\0\x1b\u{2028}\u{2029}é"),
             r#""\u0000\u001b\u2028\u2029é""#
         );
+    }
+
+    #[cfg(feature = "custom_protocol")]
+    #[test]
+    fn test_responder() {
+        use std::sync::mpsc;
+
+        use small_http::{Response, Status};
+
+        let (sender, receiver) = mpsc::channel();
+        let responder = |sender: mpsc::Sender<Response>| {
+            Responder::new(move |response| sender.send(response).expect("receiver"))
+        };
+        responder(sender.clone()).respond(Response::with_body("done"));
+        // A handler that never answers can't leave the page waiting
+        drop(responder(sender));
+        let responses = receiver.iter().collect::<Vec<_>>();
+        assert_eq!(responses.len(), 2);
+        assert_eq!(responses[0].body, b"done");
+        assert_eq!(responses[1].status, Status::InternalServerError);
     }
 
     #[test]

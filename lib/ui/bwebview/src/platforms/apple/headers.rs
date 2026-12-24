@@ -14,6 +14,17 @@ unsafe extern "C" {
 #[link(name = "WebKit", kind = "framework")]
 unsafe extern "C" {}
 
+#[cfg(feature = "custom_protocol")]
+unsafe extern "C" {
+    pub(crate) static _dispatch_main_q: std::ffi::c_void;
+    pub(crate) fn dispatch_async_f(
+        queue: *const std::ffi::c_void,
+        context: *mut std::ffi::c_void,
+        work: extern "C" fn(*mut std::ffi::c_void),
+    );
+    pub(crate) fn pthread_main_np() -> std::ffi::c_int;
+}
+
 pub(crate) const NS_KEY_VALUE_OBSERVING_OPTION_NEW: u64 = 0x1;
 
 #[cfg(target_os = "ios")]

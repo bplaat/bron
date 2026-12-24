@@ -364,12 +364,7 @@ fn response<'local>(
         .expect("custom protocols poisoned")
         .as_ref()
         .and_then(|protocols| protocols.get(&id).cloned());
-    match protocols.and_then(|protocols| {
-        handle_request(
-            &protocols.lock().expect("custom protocols poisoned"),
-            &values,
-        )
-    }) {
+    match protocols.and_then(|protocols| handle_request(&protocols, &values)) {
         Some(response) => env.byte_array_from_slice(&response),
         None => Ok(JByteArray::default()),
     }
@@ -456,8 +451,9 @@ fn rewrite_custom_protocol(url: &str, schemes: &[String]) -> String {
 // Serve a {method, url, header name, header value...} request, the response is a status line,
 // header lines, an empty line, and the body.
 #[cfg(feature = "custom_protocol")]
-fn handle_request(protocols: &[crate::CustomProtocol], values: &[String]) -> Option<Vec<u8>> {
+fn handle_request(protocols: &Protocols, values: &[String]) -> Option<Vec<u8>> {
     use std::str::FromStr;
+    use std::sync::mpsc;
 
     let [method, url, headers @ ..] = values else {
         return None;
@@ -475,10 +471,17 @@ fn handle_request(protocols: &[crate::CustomProtocol], values: &[String]) -> Opt
     request.headers.remove("If-None-Match");
     request.headers.remove("If-Modified-Since");
     let host = request.url.host()?.to_string();
-    let protocol = protocols
-        .iter()
-        .find(|protocol| host.strip_suffix(HOST_SUFFIX) == Some(protocol.scheme.as_str()))?;
-    let response = (protocol.handler)(&request);
+    let (sender, receiver) = mpsc::channel();
+    {
+        let protocols = protocols.lock().expect("custom protocols poisoned");
+        let protocol = protocols
+            .iter()
+            .find(|protocol| host.strip_suffix(HOST_SUFFIX) == Some(protocol.scheme.as_str()))?;
+        let responder = crate::Responder::new(move |response| _ = sender.send(response));
+        (protocol.handler)(request, responder);
+    }
+    // Other requests can start while this one waits for its answer
+    let response = receiver.recv().ok()?;
     let mut bytes = format!("{}\n", response.status).into_bytes();
     // Line breaks in headers would break the line based response format.
     let line = |value: &str| value.replace(['\r', '\n'], " ");

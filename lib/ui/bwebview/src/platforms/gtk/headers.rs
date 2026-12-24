@@ -189,6 +189,24 @@ unsafe extern "C" {
         user_data_destroy_func: *const c_void,
     );
 
+    pub(crate) fn webkit_web_context_get_security_manager(
+        context: *mut WebKitWebContext,
+    ) -> *mut c_void;
+    pub(crate) fn webkit_security_manager_register_uri_scheme_as_local(
+        security_manager: *mut c_void,
+        scheme: *const c_char,
+    );
+    pub(crate) fn webkit_settings_set_allow_file_access_from_file_urls(
+        settings: *mut WebkitSettings,
+        allowed: GBoolean,
+    );
+    pub(crate) fn g_idle_add(
+        function: extern "C" fn(*mut c_void) -> GBoolean,
+        data: *mut c_void,
+    ) -> u32;
+    pub(crate) fn g_main_context_default() -> *mut c_void;
+    pub(crate) fn g_main_context_is_owner(context: *mut c_void) -> GBoolean;
+
     pub(crate) fn webkit_uri_scheme_request_get_uri(
         request: *mut WebKitURISchemeRequest,
     ) -> *const c_char;

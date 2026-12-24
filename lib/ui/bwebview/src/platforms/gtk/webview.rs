@@ -118,6 +118,16 @@ impl PlatformWebview {
         #[cfg(feature = "custom_protocol")]
         for custom_protocol in &builder.custom_protocols {
             register_custom_protocol(web_context, &custom_protocol.scheme);
+            if builder.file_media {
+                // A local scheme can load file URLs
+                let scheme = c_string(&custom_protocol.scheme);
+                unsafe {
+                    webkit_security_manager_register_uri_scheme_as_local(
+                        webkit_web_context_get_security_manager(web_context),
+                        scheme.as_ptr(),
+                    );
+                }
+            }
         }
 
         // Create webview user content manager
@@ -218,6 +228,11 @@ impl PlatformWebview {
             .expect("Can't convert to CString");
             let webview_settings = webkit_web_view_get_settings(webview);
             webkit_settings_set_user_agent(webview_settings, useragent.as_ptr());
+            #[cfg(feature = "custom_protocol")]
+            if builder.file_media {
+                // Without this a page of a local scheme can't request its own URLs
+                webkit_settings_set_allow_file_access_from_file_urls(webview_settings, 1);
+            }
             if cfg!(debug_assertions) {
                 webkit_settings_set_enable_developer_extras(webview_settings, 1);
             }
@@ -618,10 +633,32 @@ extern "C" fn webview_custom_uri_scheme(
     // WebKit passes URLs our parser rejects, like app:path, fail those requests
     match webkit_uri_scheme_request_to_http_request(uri_scheme_request) {
         Ok(req) => {
-            let res = (unsafe { &*custom_protocol }.handler)(&req);
-            webkit_finish_uri_scheme_response(uri_scheme_request, res);
+            unsafe { g_object_ref(uri_scheme_request.cast()) };
+            let request = unsafe { OwnedObject::from_raw(uri_scheme_request) };
+            let request = crate::MainThread::new(request.expect("URI scheme request"));
+            let responder = crate::Responder::new(move |res| {
+                run_on_main_thread(move || {
+                    webkit_finish_uri_scheme_response(request.into_inner().as_ptr(), res);
+                });
+            });
+            (unsafe { &*custom_protocol }.handler)(req, responder);
         }
         Err(message) => finish_uri_scheme_error(uri_scheme_request, message),
+    }
+}
+
+/// Run a task on the main thread, right away when this is that thread
+#[cfg(feature = "custom_protocol")]
+fn run_on_main_thread<F: FnOnce() + Send + 'static>(task: F) {
+    extern "C" fn run<F: FnOnce()>(task: *mut c_void) -> i32 {
+        let task = unsafe { Box::from_raw(task.cast::<F>()) };
+        task();
+        0
+    }
+    if unsafe { g_main_context_is_owner(g_main_context_default()) } != 0 {
+        task();
+    } else {
+        unsafe { g_idle_add(run::<F>, Box::into_raw(Box::new(task)).cast()) };
     }
 }
 

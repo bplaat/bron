@@ -88,6 +88,9 @@ impl PlatformWebview {
         #[cfg(feature = "custom_protocol")]
         {
             data.custom_protocols = builder.custom_protocols;
+            if !data.custom_protocols.is_empty() {
+                task_window();
+            }
         }
 
         let weak = Rc::downgrade(&self.webview_data);
@@ -656,6 +659,81 @@ extern "system" fn web_message_received(
     S_OK
 }
 
+/// The hidden window of the main thread that gets the tasks of other threads. Its messages also
+/// arrive during the modal loops of dialogs and window resizes, unlike those of a thread.
+#[cfg(feature = "custom_protocol")]
+fn task_window() -> HWND {
+    use std::sync::OnceLock;
+
+    // The first webview is made on the main thread, a pointer can't be in a static
+    static WINDOW: OnceLock<usize> = OnceLock::new();
+    *WINDOW.get_or_init(|| unsafe {
+        let class_name = w!("bwebview-tasks").as_ptr();
+        let instance = GetModuleHandleW(null_mut());
+        let class = WNDCLASSW {
+            style: 0,
+            lpfnWndProc: task_window_proc,
+            cbClsExtra: 0,
+            cbWndExtra: 0,
+            hInstance: instance,
+            hIcon: null_mut(),
+            hCursor: null_mut(),
+            hbrBackground: null_mut(),
+            lpszMenuName: null_mut(),
+            lpszClassName: class_name,
+        };
+        RegisterClassW(&class);
+        let window = CreateWindowExW(
+            0,
+            class_name,
+            null_mut(),
+            0,
+            0,
+            0,
+            0,
+            0,
+            HWND_MESSAGE,
+            null_mut(),
+            instance,
+            null_mut(),
+        );
+        assert!(!window.is_null(), "cannot create the task window");
+        window as usize
+    }) as HWND
+}
+
+#[cfg(feature = "custom_protocol")]
+type Task = Box<dyn FnOnce() + Send>;
+
+#[cfg(feature = "custom_protocol")]
+unsafe extern "system" fn task_window_proc(
+    hwnd: HWND,
+    message: u32,
+    task: usize,
+    lparam: LPARAM,
+) -> isize {
+    if message != WM_USER {
+        return unsafe { DefWindowProcW(hwnd, message, task, lparam) };
+    }
+    let task = unsafe { Box::from_raw(task as *mut Task) };
+    task();
+    0
+}
+
+/// Run a task on the main thread, right away when this is that thread
+#[cfg(feature = "custom_protocol")]
+fn run_on_main_thread(task: impl FnOnce() + Send + 'static) {
+    let window = task_window();
+    unsafe {
+        if GetWindowThreadProcessId(window, null_mut()) == GetCurrentThreadId() {
+            task();
+        } else {
+            let task: Task = Box::new(task);
+            PostMessageW(window, WM_USER, Box::into_raw(Box::new(task)) as usize, 0);
+        }
+    }
+}
+
 #[cfg(feature = "custom_protocol")]
 extern "system" fn web_resource_requested(
     _this: *mut ICoreWebView2WebResourceRequestedEventHandler,
@@ -679,17 +757,28 @@ extern "system" fn web_resource_requested(
 
     for custom_protocol in &_self.custom_protocols {
         if http_request.url.host() == Some(&format!("{}.localhost", custom_protocol.scheme)) {
-            let response = (custom_protocol.handler)(&http_request);
-
-            // The handler can close the view synchronously.
-            let environment = _self.environment.borrow().clone();
-            let Some(environment) = environment.filter(|_| !_self.closed.get()) else {
-                return S_OK;
+            let deferral = match unsafe { ComPtr::create(|out| (*args).GetDeferral(out)) } {
+                Ok(deferral) => deferral,
+                Err(error) => return error,
             };
-            return match http_response_to_webview2_response(response, &environment) {
-                Ok(response) => unsafe { (*args).put_Response(response.as_ptr()) },
-                Err(error) => error,
-            };
+            let args = unsafe { ComPtr::retain(args) }.expect("request event arguments");
+            let state = crate::MainThread::new((owner.clone(), args, deferral));
+            let responder = crate::Responder::new(move |response| {
+                run_on_main_thread(move || {
+                    let (data, args, deferral) = state.into_inner();
+                    // The view can be closed in the meantime
+                    let environment = data.environment.borrow().clone();
+                    if let Some(environment) = environment.filter(|_| !data.closed.get())
+                        && let Ok(response) =
+                            http_response_to_webview2_response(response, &environment)
+                    {
+                        unsafe { args.put_Response(response.as_ptr()) };
+                    }
+                    unsafe { deferral.Complete() };
+                });
+            });
+            (custom_protocol.handler)(http_request, responder);
+            return S_OK;
         }
     }
     S_OK
@@ -811,7 +900,7 @@ mod tests {
     fn custom_protocol_urls_rewrite_only_their_prefix() {
         let protocols = [CustomProtocol {
             scheme: "app".to_string(),
-            handler: Box::new(|_| small_http::Response::default()),
+            handler: Box::new(|_, _| {}),
         }];
         assert_eq!(
             replace_custom_protocol_in_url("app://index.html?next=app://other", &protocols),

@@ -100,7 +100,10 @@ pages run them when loading starts.
   the `log` crate with the `bwebview::console` target. The developer tools still show them, they
   are enabled in debug builds only, on Android through `chrome://inspect`.
 - `custom_protocol`: serve content from custom URL schemes. Streamed `small-http` response bodies are
-  read to their end first.
+  read to their end first. `with_custom_protocol` answers on the main thread, a handler of
+  `with_async_custom_protocol` can answer later from any thread, so slow requests don't freeze the
+  window. WebKitGTK can't play audio and video from a custom scheme, `with_file_media` lets its pages
+  use `file://` URLs for that.
 - `file_drop`: report files dropped on browser content as
   `WindowEvent::DroppedFile`.
 - `rust-embed`: serve embedded assets using the `rust-embed` crate.

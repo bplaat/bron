@@ -5,6 +5,8 @@
  */
 
 use std::cell::Cell;
+#[cfg(feature = "custom_protocol")]
+use std::cell::RefCell;
 use std::ffi::c_void;
 use std::ptr::{null, null_mut};
 use std::rc::Rc;
@@ -260,7 +262,10 @@ impl PlatformWebview {
                 let delegate: Allocated<CustomProtocolDelegate> =
                     msg_send![CustomProtocolDelegate::class(), alloc];
                 let delegate: Retained<CustomProtocolDelegate> = msg_send![
-                    super(delegate.set_ivars(CustomProtocolDelegateIvars { custom_protocol })),
+                    super(delegate.set_ivars(CustomProtocolDelegateIvars {
+                        custom_protocol,
+                        tasks: RefCell::default()
+                    })),
                     init
                 ];
                 let _: () = msg_send![&webview_config, setURLSchemeHandler:delegate.as_ptr(), forURLScheme:&*url_scheme];
@@ -550,6 +555,8 @@ impl Drop for PlatformWebview {
 #[cfg(feature = "custom_protocol")]
 struct CustomProtocolDelegateIvars {
     custom_protocol: crate::CustomProtocol,
+    /// The tasks without an answer, WebKit throws when a stopped task gets one
+    tasks: RefCell<Vec<*mut Object>>,
 }
 
 #[cfg(feature = "custom_protocol")]
@@ -563,11 +570,23 @@ define_class!(
         fn _start_url_scheme_task(&self, _: *mut Object, url_scheme_task: *mut Object) {
             self.start_url_scheme_task(url_scheme_task);
         }
+
+        #[unsafe(method(webView:stopURLSchemeTask:))]
+        fn _stop_url_scheme_task(&self, _: *mut Object, url_scheme_task: *mut Object) {
+            self.take_task(url_scheme_task);
+        }
     }
 );
 
 #[cfg(feature = "custom_protocol")]
 impl CustomProtocolDelegate {
+    /// Whether the task still waited for its answer
+    fn take_task(&self, task: *mut Object) -> bool {
+        let mut tasks = self.ivars().tasks.borrow_mut();
+        let index = tasks.iter().position(|other| *other == task);
+        index.map(|index| tasks.swap_remove(index)).is_some()
+    }
+
     fn start_url_scheme_task(&self, url_scheme_task: *mut Object) {
         let custom_protocol = &self.ivars().custom_protocol;
         let ns_request: *mut Object = unsafe { msg_send![url_scheme_task, request] };
@@ -584,13 +603,41 @@ impl CustomProtocolDelegate {
             }
             return;
         };
-        let res = (custom_protocol.handler)(&req);
-        let (ns_response, ns_data) = http_response_to_ns_response(&res, &req);
-        unsafe {
-            let _: () = msg_send![url_scheme_task, didReceiveResponse:ns_response.as_ptr()];
-            let _: () = msg_send![url_scheme_task, didReceiveData:ns_data.as_ptr()];
-            let _: () = msg_send![url_scheme_task, didFinish];
-        }
+        self.ivars().tasks.borrow_mut().push(url_scheme_task);
+        let (url, version) = (req.url.to_string(), req.version.to_string());
+        let task = unsafe { Retained::retain(url_scheme_task) }.expect("URL scheme task");
+        let delegate = unsafe { Retained::retain(std::ptr::from_ref(self).cast_mut()) };
+        let state = crate::MainThread::new((delegate.expect("delegate"), task));
+        let responder = crate::Responder::new(move |res| {
+            run_on_main_thread(move || {
+                let (delegate, task) = state.into_inner();
+                if !delegate.take_task(Retained::as_ptr(&task)) {
+                    return;
+                }
+                let (ns_response, ns_data) = http_response_to_ns_response(&res, &url, &version);
+                unsafe {
+                    let _: () = msg_send![&task, didReceiveResponse:ns_response.as_ptr()];
+                    let _: () = msg_send![&task, didReceiveData:ns_data.as_ptr()];
+                    let _: () = msg_send![&task, didFinish];
+                }
+            });
+        });
+        (custom_protocol.handler)(req, responder);
+    }
+}
+
+/// Run a task on the main thread, right away when this is that thread
+#[cfg(feature = "custom_protocol")]
+fn run_on_main_thread<F: FnOnce() + Send + 'static>(task: F) {
+    extern "C" fn run<F: FnOnce()>(task: *mut c_void) {
+        let task = unsafe { Box::from_raw(task.cast::<F>()) };
+        task();
+    }
+    if unsafe { pthread_main_np() } != 0 {
+        task();
+    } else {
+        let task = Box::into_raw(Box::new(task)).cast();
+        unsafe { dispatch_async_f(&raw const _dispatch_main_q, task, run::<F>) };
     }
 }
 
@@ -639,11 +686,11 @@ fn ns_request_to_http_request(ns_request: *mut Object) -> Option<small_http::Req
 #[cfg(feature = "custom_protocol")]
 fn http_response_to_ns_response(
     res: &small_http::Response,
-    req: &small_http::Request,
+    url: &str,
+    version: &str,
 ) -> (Retained<Object>, Retained<Object>) {
     let ns_response: Retained<Object> = unsafe {
-        let url: *mut Object =
-            msg_send![class!(NSURL), URLWithString:&*CFString::from_str(&req.url.to_string())];
+        let url: *mut Object = msg_send![class!(NSURL), URLWithString:&*CFString::from_str(url)];
 
         let headers: *mut Object = msg_send![class!(NSMutableDictionary), dictionary];
         for (key, value) in &res.headers {
@@ -655,7 +702,7 @@ fn http_response_to_ns_response(
             ns_response,
             initWithURL:url,
             statusCode:res.status as i64,
-            HTTPVersion:&*CFString::from_str(&req.version.to_string()),
+            HTTPVersion:&*CFString::from_str(version),
             headerFields:headers
         ];
         ns_response

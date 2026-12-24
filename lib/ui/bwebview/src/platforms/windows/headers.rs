@@ -27,6 +27,8 @@ unsafe extern "system" {
     pub(crate) fn LoadLibraryW(lpLibFileName: *const u16) -> HMODULE;
     pub(crate) fn GetProcAddress(hModule: HMODULE, lpProcName: *const c_char) -> *const c_void;
     pub(crate) fn GetLastError() -> u32;
+    pub(crate) fn GetCurrentThreadId() -> u32;
+    pub(crate) fn GetModuleHandleW(lpModuleName: *const w_char) -> HMODULE;
 }
 
 pub(crate) type HWND = HANDLE;
@@ -58,7 +60,42 @@ unsafe extern "system" {
     ) -> BOOL;
     pub(crate) fn GetClientRect(hWnd: HWND, rect: *mut RECT) -> i32;
     pub(crate) fn LoadCursorW(hInstance: HMODULE, lpCursorName: *const w_char) -> HCURSOR;
+    pub(crate) fn CreateWindowExW(
+        dwExStyle: u32,
+        lpClassName: *const w_char,
+        lpWindowName: *const w_char,
+        dwStyle: u32,
+        x: i32,
+        y: i32,
+        nWidth: i32,
+        nHeight: i32,
+        hWndParent: HWND,
+        hMenu: HANDLE,
+        hInstance: HMODULE,
+        lpParam: *mut c_void,
+    ) -> HWND;
+    pub(crate) fn RegisterClassW(lpWndClass: *const WNDCLASSW) -> u16;
+    pub(crate) fn GetWindowThreadProcessId(hWnd: HWND, lpdwProcessId: *mut u32) -> u32;
+    pub(crate) fn PostMessageW(hWnd: HWND, Msg: u32, wParam: usize, lParam: LPARAM) -> BOOL;
+    pub(crate) fn DefWindowProcW(hWnd: HWND, Msg: u32, wParam: usize, lParam: LPARAM) -> isize;
     pub(crate) fn SetCursor(hCursor: HCURSOR) -> HCURSOR;
+}
+
+pub(crate) const HWND_MESSAGE: HWND = -3isize as HWND;
+pub(crate) const WM_USER: u32 = 0x0400;
+
+#[repr(C)]
+pub(crate) struct WNDCLASSW {
+    pub(crate) style: u32,
+    pub(crate) lpfnWndProc: unsafe extern "system" fn(HWND, u32, usize, LPARAM) -> isize,
+    pub(crate) cbClsExtra: i32,
+    pub(crate) cbWndExtra: i32,
+    pub(crate) hInstance: HMODULE,
+    pub(crate) hIcon: HANDLE,
+    pub(crate) hCursor: HCURSOR,
+    pub(crate) hbrBackground: HANDLE,
+    pub(crate) lpszMenuName: *const w_char,
+    pub(crate) lpszClassName: *const w_char,
 }
 
 pub(crate) type HDROP = HANDLE;

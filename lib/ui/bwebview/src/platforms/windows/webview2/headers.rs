@@ -986,6 +986,10 @@ impl ICoreWebView2WebResourceRequestedEventArgs {
     ) -> HRESULT {
         unsafe { ((*self.vtbl).put_Response)(self as *const _ as *mut _, response) }
     }
+
+    pub(crate) unsafe fn GetDeferral(&self, deferral: *mut *mut ICoreWebView2Deferral) -> HRESULT {
+        unsafe { ((*self.vtbl).GetDeferral)(self as *const _ as *mut _, deferral) }
+    }
 }
 
 #[repr(C)]
@@ -1000,6 +1004,28 @@ pub(crate) struct ICoreWebView2WebResourceRequestedEventArgsVtbl {
         This: *mut ICoreWebView2WebResourceRequestedEventArgs,
         response: *mut ICoreWebView2WebResourceResponse,
     ) -> HRESULT,
+    pub(crate) GetDeferral: unsafe extern "system" fn(
+        This: *mut ICoreWebView2WebResourceRequestedEventArgs,
+        deferral: *mut *mut ICoreWebView2Deferral,
+    ) -> HRESULT,
+}
+
+// ICoreWebView2Deferral
+#[repr(C)]
+pub(crate) struct ICoreWebView2Deferral {
+    pub(crate) vtbl: *const ICoreWebView2DeferralVtbl,
+}
+
+impl ICoreWebView2Deferral {
+    pub(crate) unsafe fn Complete(&self) -> HRESULT {
+        unsafe { ((*self.vtbl).Complete)(self as *const _ as *mut _) }
+    }
+}
+
+#[repr(C)]
+pub(crate) struct ICoreWebView2DeferralVtbl {
+    pub(crate) base: IUnknownVtbl,
+    pub(crate) Complete: unsafe extern "system" fn(This: *mut ICoreWebView2Deferral) -> HRESULT,
 }
 
 // ICoreWebView2WebResourceRequest
