@@ -80,6 +80,12 @@ impl crate::FileDialogInterface for PlatformFileDialog {
         run_file_dialog(dialog, Action::Open { multiple: true })
     }
 
+    fn pick_folder(dialog: crate::FileDialog<'_>) -> Option<PathBuf> {
+        run_file_dialog(dialog, Action::SelectFolder)?
+            .into_iter()
+            .next()
+    }
+
     fn save_file(dialog: crate::FileDialog<'_>) -> Option<PathBuf> {
         run_file_dialog(dialog, Action::Save)?.into_iter().next()
     }
@@ -88,6 +94,7 @@ impl crate::FileDialogInterface for PlatformFileDialog {
 #[derive(Clone, Copy)]
 enum Action {
     Open { multiple: bool },
+    SelectFolder,
     Save,
 }
 
@@ -96,10 +103,15 @@ enum Action {
 fn run_file_dialog(mut dialog: crate::FileDialog<'_>, action: Action) -> Option<Vec<PathBuf>> {
     let (kind, default_title, accept) = match action {
         Action::Open { .. } => (GTK_FILE_CHOOSER_ACTION_OPEN, "Open File", c"_Open"),
+        Action::SelectFolder => (
+            GTK_FILE_CHOOSER_ACTION_SELECT_FOLDER,
+            "Select Folder",
+            c"_Select",
+        ),
         Action::Save => (GTK_FILE_CHOOSER_ACTION_SAVE, "Save File", c"_Save"),
     };
     let customize = match action {
-        Action::Open { .. } => None,
+        Action::Open { .. } | Action::SelectFolder => None,
         Action::Save => dialog.customize.take(),
     };
     let native = cfg!(gtk3_20) && customize.is_none();
@@ -137,6 +149,7 @@ fn run_file_dialog(mut dialog: crate::FileDialog<'_>, action: Action) -> Option<
             Action::Open { multiple } => {
                 gtk_file_chooser_set_select_multiple(chooser, GBoolean::from(multiple));
             }
+            Action::SelectFolder => {}
             Action::Save => gtk_file_chooser_set_do_overwrite_confirmation(chooser, 1),
         }
         if let Some(dir) = &dialog.directory

@@ -53,6 +53,7 @@ button { padding: .5rem 1rem; font-size: 1rem; cursor: pointer; }
 <button onclick="ipc.postMessage('show_message')">Show Message</button>
 <button onclick="ipc.postMessage('pick_file')">Open Single File (Text files *.txt, *.md, *.rs, *.toml)</button>
 <button onclick="ipc.postMessage('pick_files')">Open Multiple Files (Images *.png, *.jpg, *.jpeg, *.gif)</button>
+<button onclick="ipc.postMessage('pick_folder')">Pick Folder</button>
 <button onclick="ipc.postMessage('save_file')">Save File</button>
 <div id="result">Result will appear here…</div>
 <script>
@@ -109,6 +110,15 @@ window.ipc.addEventListener('message', e => {
                         format!("Picked {} file(s):\n{}", paths.len(), list)
                     }
                     None => "No files selected".to_string(),
+                },
+
+                "pick_folder" => match FileDialog::new()
+                    .parent(&window)
+                    .title("Pick a folder")
+                    .pick_folder()
+                {
+                    Some(path) => format!("Picked folder:\n{}", path.display()),
+                    None => "No folder selected".to_string(),
                 },
 
                 "save_file" => match FileDialog::new()

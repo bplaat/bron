@@ -77,7 +77,6 @@ use self::headers::*;
 /// Loads a function of a DLL in the system directory, the DLL stays loaded
 #[cfg(any(target_vendor = "winxp", target_vendor = "win7"))]
 fn load_system_proc(module: &[u16], symbol: &str) -> *const c_void {
-    const MAX_PATH: usize = 260;
     let mut path = vec![0; MAX_PATH];
     let length = unsafe { GetSystemDirectoryW(path.as_mut_ptr(), path.len() as u32) } as usize;
     if length == 0 || length >= path.len() {

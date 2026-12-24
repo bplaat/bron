@@ -4,9 +4,11 @@
  * SPDX-License-Identifier: MIT
  */
 
+use std::path::PathBuf;
+
 use block2::RcBlock;
 use objc2::rc::Retained;
-use objc2::runtime::{AnyObject as Object, Bool};
+use objc2::runtime::AnyObject as Object;
 use objc2::{class, msg_send};
 use objc2_core_foundation::{CFRetained, CFString, cfstr};
 
@@ -74,51 +76,19 @@ impl crate::MessageDialogInterface for PlatformMessageDialog {
 pub(crate) struct PlatformFileDialog;
 
 impl crate::FileDialogInterface for PlatformFileDialog {
-    fn pick_file(dialog: crate::FileDialog<'_>) -> Option<std::path::PathBuf> {
-        unsafe {
-            let panel: *mut Object = msg_send![class!(NSOpenPanel), openPanel];
-            let _: () = msg_send![panel, setCanChooseFiles: Bool::YES];
-            let _: () = msg_send![panel, setCanChooseDirectories: Bool::NO];
-            let _: () = msg_send![panel, setAllowsMultipleSelection: Bool::NO];
-            setup_ns_panel(panel, &dialog);
-            let result: i64 = run_panel_modal(panel, dialog.parent);
-            if result == NS_MODAL_RESPONSE_OK {
-                let urls: *mut Object = msg_send![panel, URLs];
-                let url: *mut Object = msg_send![urls, objectAtIndex: 0usize];
-                let path: CFRetained<CFString> = msg_send![url, path];
-                Some(std::path::PathBuf::from(path.to_string()))
-            } else {
-                None
-            }
-        }
+    fn pick_file(dialog: crate::FileDialog<'_>) -> Option<PathBuf> {
+        run_open_panel(&dialog, false, false)?.into_iter().next()
     }
 
-    fn pick_files(dialog: crate::FileDialog<'_>) -> Option<Vec<std::path::PathBuf>> {
-        unsafe {
-            let panel: *mut Object = msg_send![class!(NSOpenPanel), openPanel];
-            let _: () = msg_send![panel, setCanChooseFiles: Bool::YES];
-            let _: () = msg_send![panel, setCanChooseDirectories: Bool::NO];
-            let _: () = msg_send![panel, setAllowsMultipleSelection: Bool::YES];
-            setup_ns_panel(panel, &dialog);
-            let result: i64 = run_panel_modal(panel, dialog.parent);
-            if result == NS_MODAL_RESPONSE_OK {
-                let urls: *mut Object = msg_send![panel, URLs];
-                let count: usize = msg_send![urls, count];
-                let paths: Vec<_> = (0..count)
-                    .map(|i| {
-                        let url: *mut Object = msg_send![urls, objectAtIndex: i];
-                        let path: CFRetained<CFString> = msg_send![url, path];
-                        std::path::PathBuf::from(path.to_string())
-                    })
-                    .collect();
-                if paths.is_empty() { None } else { Some(paths) }
-            } else {
-                None
-            }
-        }
+    fn pick_files(dialog: crate::FileDialog<'_>) -> Option<Vec<PathBuf>> {
+        run_open_panel(&dialog, false, true)
     }
 
-    fn save_file(mut dialog: crate::FileDialog<'_>) -> Option<std::path::PathBuf> {
+    fn pick_folder(dialog: crate::FileDialog<'_>) -> Option<PathBuf> {
+        run_open_panel(&dialog, true, false)?.into_iter().next()
+    }
+
+    fn save_file(mut dialog: crate::FileDialog<'_>) -> Option<PathBuf> {
         unsafe {
             let panel: *mut Object = msg_send![class!(NSSavePanel), savePanel];
             setup_ns_panel(panel, &dialog);
@@ -133,11 +103,42 @@ impl crate::FileDialogInterface for PlatformFileDialog {
             if result == NS_MODAL_RESPONSE_OK {
                 let url: *mut Object = msg_send![panel, URL];
                 let path: CFRetained<CFString> = msg_send![url, path];
-                Some(std::path::PathBuf::from(path.to_string()))
+                Some(PathBuf::from(path.to_string()))
             } else {
                 None
             }
         }
+    }
+}
+
+// Runs a panel that picks folders, which can also be created in it, or existing files.
+fn run_open_panel(
+    dialog: &crate::FileDialog<'_>,
+    folders: bool,
+    multiple: bool,
+) -> Option<Vec<PathBuf>> {
+    // SAFETY: The messages match the NSOpenPanel, NSArray and NSURL methods, and the panel and
+    // the URLs it returns stay alive in the autorelease pool of the event loop.
+    unsafe {
+        let panel: *mut Object = msg_send![class!(NSOpenPanel), openPanel];
+        let _: () = msg_send![panel, setCanChooseFiles: !folders];
+        let _: () = msg_send![panel, setCanChooseDirectories: folders];
+        let _: () = msg_send![panel, setCanCreateDirectories: folders];
+        let _: () = msg_send![panel, setAllowsMultipleSelection: multiple];
+        setup_ns_panel(panel, dialog);
+        if run_panel_modal(panel, dialog.parent) != NS_MODAL_RESPONSE_OK {
+            return None;
+        }
+        let urls: *mut Object = msg_send![panel, URLs];
+        let count: usize = msg_send![urls, count];
+        let paths = (0..count)
+            .map(|index| {
+                let url: *mut Object = msg_send![urls, objectAtIndex: index];
+                let path: CFRetained<CFString> = msg_send![url, path];
+                PathBuf::from(path.to_string())
+            })
+            .collect::<Vec<_>>();
+        (!paths.is_empty()).then_some(paths)
     }
 }
 

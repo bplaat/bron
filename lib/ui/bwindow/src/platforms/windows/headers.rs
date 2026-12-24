@@ -17,6 +17,7 @@ use windows_core::GUID;
 use windows_core::raw::{ComPtr, IUnknownVtbl};
 
 // MARK: Base types
+pub(crate) const MAX_PATH: usize = 260;
 pub(crate) type BOOL = i32;
 pub(crate) const TRUE: BOOL = 1;
 pub(crate) const FALSE: BOOL = 0;
@@ -549,6 +550,7 @@ unsafe extern "system" {
         dwData: LPARAM,
     ) -> BOOL;
     pub(crate) fn PostMessageW(hWnd: HWND, Msg: u32, wParam: WPARAM, lParam: LPARAM) -> BOOL;
+    pub(crate) fn SendMessageW(hWnd: HWND, Msg: u32, wParam: WPARAM, lParam: LPARAM) -> isize;
     pub(crate) fn RegisterWindowMessageW(lpString: *const w_char) -> u32;
     pub(crate) fn GetMonitorInfoW(hMonitor: HMONITOR, lpmi: *mut MONITORINFOEXW) -> BOOL;
     pub(crate) fn GetDC(hwnd: HWND) -> HDC;
@@ -641,7 +643,24 @@ unsafe extern "system" {
 }
 
 // MARK: shell32.dll
+pub(crate) const BIF_RETURNONLYFSDIRS: u32 = 0x0000_0001;
+pub(crate) const BIF_NEWDIALOGSTYLE: u32 = 0x0000_0040;
+pub(crate) const BFFM_INITIALIZED: u32 = 1;
+pub(crate) const BFFM_SETSELECTIONW: u32 = WM_USER + 103;
+
 pub(crate) type HDROP = HANDLE;
+
+#[repr(C)]
+pub(crate) struct BROWSEINFOW {
+    pub(crate) hwndOwner: HWND,
+    pub(crate) pidlRoot: *const c_void,
+    pub(crate) pszDisplayName: *mut w_char,
+    pub(crate) lpszTitle: *const w_char,
+    pub(crate) ulFlags: u32,
+    pub(crate) lpfn: Option<unsafe extern "system" fn(HWND, u32, LPARAM, LPARAM) -> i32>,
+    pub(crate) lParam: LPARAM,
+    pub(crate) iImage: i32,
+}
 
 #[link(name = "shell32")]
 unsafe extern "system" {
@@ -661,6 +680,8 @@ unsafe extern "system" {
         directory: *const w_char,
         show_cmd: i32,
     ) -> HMODULE;
+    pub(crate) fn SHBrowseForFolderW(info: *const BROWSEINFOW) -> *mut c_void;
+    pub(crate) fn SHGetPathFromIDListW(item: *const c_void, path: *mut w_char) -> BOOL;
 }
 
 // MARK: dwmapi.dll
@@ -727,6 +748,8 @@ impl Drop for LPWSTR {
 // MARK: Common Item Dialog
 pub(crate) const FOS_OVERWRITEPROMPT: u32 = 0x00000002;
 pub(crate) const FOS_NOCHANGEDIR: u32 = 0x00000008;
+pub(crate) const FOS_PICKFOLDERS: u32 = 0x00000020;
+pub(crate) const FOS_FORCEFILESYSTEM: u32 = 0x00000040;
 pub(crate) const FOS_ALLOWMULTISELECT: u32 = 0x00000200;
 pub(crate) const FOS_PATHMUSTEXIST: u32 = 0x00000800;
 pub(crate) const FOS_FILEMUSTEXIST: u32 = 0x00001000;

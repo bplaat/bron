@@ -184,53 +184,19 @@ pub(crate) struct PlatformFileDialog;
 
 impl crate::FileDialogInterface for PlatformFileDialog {
     fn pick_file(dialog: crate::FileDialog<'_>) -> Option<PathBuf> {
-        unsafe {
-            let _apartment = windows_core::init_sta().ok()?;
-            let Ok(dlg) =
-                create_dialog::<IFileOpenDialog>(&CLSID_FileOpenDialog, &IID_IFileOpenDialog)
-            else {
-                #[cfg(target_vendor = "winxp")]
-                return fallback_file_dialog(dialog, false, false)?
-                    .into_iter()
-                    .next();
-                #[cfg(not(target_vendor = "winxp"))]
-                return None;
-            };
-            show_file_dialog(
-                &dlg,
-                &dialog,
-                FOS_NOCHANGEDIR | FOS_PATHMUSTEXIST | FOS_FILEMUSTEXIST,
-                None,
-            )?;
-            shell_item_path(&*dlg.GetResult().ok()?)
-        }
+        run_open_dialog(&dialog, FOS_FILEMUSTEXIST)?
+            .into_iter()
+            .next()
     }
 
     fn pick_files(dialog: crate::FileDialog<'_>) -> Option<Vec<PathBuf>> {
-        unsafe {
-            let _apartment = windows_core::init_sta().ok()?;
-            let Ok(dlg) =
-                create_dialog::<IFileOpenDialog>(&CLSID_FileOpenDialog, &IID_IFileOpenDialog)
-            else {
-                #[cfg(target_vendor = "winxp")]
-                return fallback_file_dialog(dialog, false, true);
-                #[cfg(not(target_vendor = "winxp"))]
-                return None;
-            };
-            show_file_dialog(
-                &dlg,
-                &dialog,
-                FOS_NOCHANGEDIR | FOS_PATHMUSTEXIST | FOS_FILEMUSTEXIST | FOS_ALLOWMULTISELECT,
-                None,
-            )?;
-            let items = dlg.GetResults().ok()?;
-            let mut count = 0;
-            items.GetCount(&mut count);
-            let paths = (0..count)
-                .filter_map(|index| shell_item_path(&*items.GetItemAt(index).ok()?))
-                .collect::<Vec<_>>();
-            (!paths.is_empty()).then_some(paths)
-        }
+        run_open_dialog(&dialog, FOS_FILEMUSTEXIST | FOS_ALLOWMULTISELECT)
+    }
+
+    fn pick_folder(dialog: crate::FileDialog<'_>) -> Option<PathBuf> {
+        run_open_dialog(&dialog, FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM)?
+            .into_iter()
+            .next()
     }
 
     fn save_file(mut dialog: crate::FileDialog<'_>) -> Option<PathBuf> {
@@ -240,7 +206,7 @@ impl crate::FileDialogInterface for PlatformFileDialog {
                 create_dialog::<IFileSaveDialog>(&CLSID_FileSaveDialog, &IID_IFileSaveDialog)
             else {
                 #[cfg(target_vendor = "winxp")]
-                return fallback_file_dialog(dialog, true, false)?
+                return fallback_file_dialog(&dialog, true, false)?
                     .into_iter()
                     .next();
                 #[cfg(not(target_vendor = "winxp"))]
@@ -267,6 +233,40 @@ impl crate::FileDialogInterface for PlatformFileDialog {
             )?;
             shell_item_path(&*dlg.GetResult().ok()?)
         }
+    }
+}
+
+/// Shows an open dialog with extra options and returns the selected paths, `None` when it was
+/// cancelled.
+fn run_open_dialog(dialog: &crate::FileDialog<'_>, options: u32) -> Option<Vec<PathBuf>> {
+    // SAFETY: The apartment outlives the dialog and its results, and the class implements the
+    // interface.
+    unsafe {
+        let _apartment = windows_core::init_sta().ok()?;
+        let Ok(dlg) = create_dialog::<IFileOpenDialog>(&CLSID_FileOpenDialog, &IID_IFileOpenDialog)
+        else {
+            #[cfg(target_vendor = "winxp")]
+            return if options & FOS_PICKFOLDERS != 0 {
+                fallback_folder_dialog(dialog).map(|path| vec![path])
+            } else {
+                fallback_file_dialog(dialog, false, options & FOS_ALLOWMULTISELECT != 0)
+            };
+            #[cfg(not(target_vendor = "winxp"))]
+            return None;
+        };
+        show_file_dialog(
+            &dlg,
+            dialog,
+            FOS_NOCHANGEDIR | FOS_PATHMUSTEXIST | options,
+            None,
+        )?;
+        let items = dlg.GetResults().ok()?;
+        let mut count = 0;
+        items.GetCount(&mut count);
+        let paths = (0..count)
+            .filter_map(|index| shell_item_path(&*items.GetItemAt(index).ok()?))
+            .collect::<Vec<_>>();
+        (!paths.is_empty()).then_some(paths)
     }
 }
 
@@ -369,7 +369,7 @@ unsafe fn shell_item_path(item: &IShellItem) -> Option<PathBuf> {
 
 #[cfg(target_vendor = "winxp")]
 fn fallback_file_dialog(
-    dialog: crate::FileDialog<'_>,
+    dialog: &crate::FileDialog<'_>,
     save: bool,
     multiple: bool,
 ) -> Option<Vec<PathBuf>> {
@@ -436,6 +436,58 @@ fn fallback_file_dialog(
         return None;
     }
     selected_paths(&buffer)
+}
+
+// The folder tree of Windows XP, which shows the title above the tree.
+#[cfg(target_vendor = "winxp")]
+fn fallback_folder_dialog(dialog: &crate::FileDialog<'_>) -> Option<PathBuf> {
+    unsafe extern "system" fn select_directory(
+        hwnd: HWND,
+        message: u32,
+        _: LPARAM,
+        directory: LPARAM,
+    ) -> i32 {
+        if message == BFFM_INITIALIZED && directory != 0 {
+            // SAFETY: The directory is a null-terminated string that lives through the dialog.
+            unsafe { SendMessageW(hwnd, BFFM_SETSELECTIONW, 1, directory) };
+        }
+        0
+    }
+
+    let title = dialog.title.as_deref().map(wide);
+    let directory = dialog.directory.as_ref().map(wide);
+    let info = BROWSEINFOW {
+        hwndOwner: dialog
+            .parent
+            .map(|window| window.hwnd())
+            // SAFETY: The function takes no arguments.
+            .unwrap_or_else(|| unsafe { GetActiveWindow() }),
+        pidlRoot: null(),
+        pszDisplayName: null_mut(),
+        lpszTitle: title.as_ref().map_or(null(), |value| value.as_ptr()),
+        ulFlags: BIF_RETURNONLYFSDIRS | BIF_NEWDIALOGSTYLE,
+        lpfn: Some(select_directory),
+        lParam: directory
+            .as_ref()
+            .map_or(0, |value| value.as_ptr() as LPARAM),
+        iImage: 0,
+    };
+    let mut path = [0; MAX_PATH];
+    // SAFETY: The strings live through the modal call, the path buffer has the required length
+    // and the caller frees the returned item list.
+    let success = unsafe {
+        let item = SHBrowseForFolderW(&info);
+        if item.is_null() {
+            return None;
+        }
+        let success = SHGetPathFromIDListW(item, path.as_mut_ptr());
+        CoTaskMemFree(item);
+        success
+    };
+    if success == 0 {
+        return None;
+    }
+    selected_paths(&path)?.pop()
 }
 
 #[cfg(any(target_vendor = "winxp", test))]

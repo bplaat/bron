@@ -160,6 +160,7 @@ pub(crate) struct FileDialogFilter {
 pub(crate) trait FileDialogInterface {
     fn pick_file(dialog: FileDialog<'_>) -> Option<std::path::PathBuf>;
     fn pick_files(dialog: FileDialog<'_>) -> Option<Vec<std::path::PathBuf>>;
+    fn pick_folder(dialog: FileDialog<'_>) -> Option<std::path::PathBuf>;
     fn save_file(dialog: FileDialog<'_>) -> Option<std::path::PathBuf>;
 }
 
@@ -240,6 +241,12 @@ impl<'a> FileDialog<'a> {
     /// Open a multi-file picker dialog
     pub fn pick_files(self) -> Option<Vec<std::path::PathBuf>> {
         PlatformFileDialog::pick_files(self)
+    }
+
+    /// Open a single-folder picker dialog, which ignores the file filters
+    pub fn pick_folder(mut self) -> Option<std::path::PathBuf> {
+        self.filters.clear();
+        PlatformFileDialog::pick_folder(self)
     }
 
     /// Open a save-file dialog
