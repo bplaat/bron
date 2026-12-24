@@ -233,6 +233,17 @@ impl PlatformWebview {
                 // Without this a page of a local scheme can't request its own URLs
                 webkit_settings_set_allow_file_access_from_file_urls(webview_settings, 1);
             }
+            if builder.back_forward_navigation {
+                webkit_settings_set_enable_back_forward_navigation_gestures(webview_settings, 1);
+                g_signal_connect_data(
+                    webview.cast(),
+                    c"button-press-event".as_ptr(),
+                    webview_on_button_press as *const c_void,
+                    null(),
+                    null(),
+                    G_CONNECT_DEFAULT,
+                );
+            }
             if cfg!(debug_assertions) {
                 webkit_settings_set_enable_developer_extras(webview_settings, 1);
             }
@@ -454,6 +465,23 @@ impl crate::WebviewInterface for PlatformWebview {
             webkit_user_script_unref(user_script);
         }
     }
+}
+
+extern "C" fn webview_on_button_press(
+    webview: *mut WebKitWebView,
+    event: *const GdkEvent,
+    _: *const c_void,
+) -> GBoolean {
+    let mut button = 0;
+    unsafe {
+        gdk_event_get_button(event, &mut button);
+        match button {
+            8 => webkit_web_view_go_back(webview),
+            9 => webkit_web_view_go_forward(webview),
+            _ => return 0,
+        }
+    }
+    1
 }
 
 extern "C" fn webview_on_load_changed(

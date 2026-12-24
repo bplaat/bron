@@ -22,6 +22,8 @@ use objc2_core_foundation::{CFRetained, CFString, CGRect, cfstr};
 #[cfg(all(target_os = "macos", feature = "file_drop"))]
 use super::file_drop::droppable_webview_class;
 use super::headers::*;
+#[cfg(target_os = "macos")]
+use super::navigation::navigable_webview_class;
 use crate::{InjectionTime, TrustedUrl, WebviewBuilder, WebviewEvent, is_external_url};
 
 fn title_key_path() -> *mut Object {
@@ -157,6 +159,7 @@ pub(super) struct WebviewInit {
     event_handler: Option<crate::EventHandler>,
     should_load_url: Option<String>,
     should_load_html: Option<String>,
+    back_forward_navigation: bool,
     #[cfg(feature = "custom_protocol")]
     custom_protocols: Vec<crate::CustomProtocol>,
 }
@@ -167,6 +170,7 @@ impl From<WebviewBuilder<'_>> for WebviewInit {
             event_handler: builder.event_handler,
             should_load_url: builder.should_load_url,
             should_load_html: builder.should_load_html,
+            back_forward_navigation: builder.back_forward_navigation,
             #[cfg(feature = "custom_protocol")]
             custom_protocols: builder.custom_protocols,
         }
@@ -284,9 +288,11 @@ impl PlatformWebview {
             let webview_class = if self.0.attachment.allow_file_drop() {
                 droppable_webview_class()
             } else {
-                class!(WKWebView)
+                navigable_webview_class()
             };
-            #[cfg(not(all(target_os = "macos", feature = "file_drop")))]
+            #[cfg(all(target_os = "macos", not(feature = "file_drop")))]
+            let webview_class = navigable_webview_class();
+            #[cfg(target_os = "ios")]
             let webview_class = class!(WKWebView);
             let webview: Allocated<Object> = msg_send![webview_class, alloc];
             let webview: Retained<Object> = msg_send![webview, initWithFrame:webview_rect, configuration:webview_config.as_ptr()];
@@ -295,6 +301,9 @@ impl PlatformWebview {
                 register_dragged_types(webview.as_ptr());
             }
             let _: () = msg_send![&webview, setHidden:Bool::YES];
+            if builder.back_forward_navigation {
+                let _: () = msg_send![&webview, setAllowsBackForwardNavigationGestures:Bool::YES];
+            }
             let _: () = msg_send![&webview, setNavigationDelegate:webview_delegate.as_ptr()];
             #[cfg(target_os = "macos")]
             self.0

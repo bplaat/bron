@@ -144,6 +144,8 @@ pub struct WebviewBuilder<'a> {
     pub(crate) window: &'a Window,
     pub(crate) should_load_url: Option<String>,
     pub(crate) should_load_html: Option<String>,
+    #[cfg_attr(any(windows, target_os = "android"), allow(dead_code))]
+    pub(crate) back_forward_navigation: bool,
     #[cfg(feature = "custom_protocol")]
     pub(crate) custom_protocols: Vec<CustomProtocol>,
     #[cfg(feature = "custom_protocol")]
@@ -166,6 +168,7 @@ impl<'a> WebviewBuilder<'a> {
             window,
             should_load_url: None,
             should_load_html: None,
+            back_forward_navigation: false,
             #[cfg(feature = "custom_protocol")]
             custom_protocols: Vec::new(),
             #[cfg(feature = "custom_protocol")]
@@ -223,6 +226,13 @@ impl<'a> WebviewBuilder<'a> {
     #[cfg(feature = "custom_protocol")]
     pub const fn with_file_media(mut self) -> Self {
         self.file_media = true;
+        self
+    }
+
+    /// Go back and forward in the history with the extra buttons of a mouse and by swiping on a
+    /// trackpad. WebView2 always does this.
+    pub const fn with_back_forward_navigation(mut self) -> Self {
+        self.back_forward_navigation = true;
         self
     }
 

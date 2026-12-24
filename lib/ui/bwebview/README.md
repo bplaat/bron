@@ -39,6 +39,11 @@ Set the initial color with `WindowBuilder::background_color`. Use
 `Webview::set_background_color` call. Pages that paint their own background
 continue to control that color through CSS. See the [background example](examples/bwebview-background.rs).
 
+## Back and forward
+
+`with_back_forward_navigation` lets the extra buttons of a mouse and a swipe on a trackpad go through the
+history of the page, like in a browser. WebView2 always does this.
+
 ## Linux
 
 The Linux backend requires the GTK 3 and WebKitGTK runtime libraries. Development

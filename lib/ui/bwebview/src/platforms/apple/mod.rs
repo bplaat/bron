@@ -14,4 +14,6 @@ mod ios;
 #[cfg(all(target_os = "macos", feature = "file_drop"))]
 mod file_drop;
 mod headers;
+#[cfg(target_os = "macos")]
+mod navigation;
 mod webview;

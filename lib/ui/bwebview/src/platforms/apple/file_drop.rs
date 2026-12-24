@@ -8,6 +8,8 @@ use bwindow::ffi::{file_drag_operation, perform_file_drop};
 use objc2::runtime::{AnyObject as Object, Bool};
 use objc2::{define_class, msg_send};
 
+use super::navigation::navigate_with_mouse;
+
 define_class!(
     #[unsafe(super(WKWebView))]
     #[name = "BWebviewDroppableWebview"]
@@ -15,6 +17,13 @@ define_class!(
 
     // Drags without files, like HTML drag and drop in the page, stay with the web view
     impl DroppableWebview {
+        #[unsafe(method(otherMouseDown:))]
+        fn _other_mouse_down(&self, event: *mut Object) {
+            if !unsafe { navigate_with_mouse(std::ptr::from_ref(self).cast(), event) } {
+                let _: () = unsafe { msg_send![super(self), otherMouseDown: event] };
+            }
+        }
+
         #[unsafe(method(draggingEntered:))]
         fn _dragging_entered(&self, sender: *mut Object) -> u64 {
             match unsafe { file_drag_operation(sender) } {

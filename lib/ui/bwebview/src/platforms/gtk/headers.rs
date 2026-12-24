@@ -30,6 +30,8 @@ pub(crate) struct GVariant([u8; 0]);
 #[repr(C)]
 pub(crate) struct GdkDragContext([u8; 0]);
 #[repr(C)]
+pub(crate) struct GdkEvent([u8; 0]);
+#[repr(C)]
 pub(crate) struct GdkRGBA {
     pub(crate) red: f64,
     pub(crate) green: f64,
@@ -101,6 +103,7 @@ unsafe extern "C" {
     pub(crate) fn g_type_from_name(name: *const c_char) -> usize;
     pub(crate) fn g_type_check_instance_is_a(instance: *mut c_void, type_: usize) -> i32;
     pub(crate) fn gdk_display_get_default() -> *mut GdkDisplay;
+    pub(crate) fn gdk_event_get_button(event: *const GdkEvent, button: *mut u32) -> GBoolean;
     pub(crate) fn gtk_container_add(container: *mut GtkWidget, widget: *mut GtkWidget);
     pub(crate) fn gtk_drag_finish(
         context: *mut GdkDragContext,
@@ -196,6 +199,10 @@ unsafe extern "C" {
         security_manager: *mut c_void,
         scheme: *const c_char,
     );
+    pub(crate) fn webkit_settings_set_enable_back_forward_navigation_gestures(
+        settings: *mut WebkitSettings,
+        enabled: GBoolean,
+    );
     pub(crate) fn webkit_settings_set_allow_file_access_from_file_urls(
         settings: *mut WebkitSettings,
         allowed: GBoolean,
@@ -213,6 +220,8 @@ unsafe extern "C" {
     pub(crate) fn webkit_uri_scheme_request_get_web_view(
         request: *mut WebKitURISchemeRequest,
     ) -> *mut WebKitWebView;
+    pub(crate) fn webkit_web_view_go_back(webview: *mut WebKitWebView);
+    pub(crate) fn webkit_web_view_go_forward(webview: *mut WebKitWebView);
     pub(crate) fn webkit_web_view_stop_loading(webview: *mut WebKitWebView);
     pub(crate) fn webkit_web_view_get_editor_state(
         webview: *mut WebKitWebView,
