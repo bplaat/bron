@@ -126,7 +126,8 @@ impl<'a> WebviewBuilder<'a> {
         self
     }
 
-    /// Add custom protocol
+    /// Add custom protocol, streamed response bodies are read to their end before they are handed to
+    /// the webview
     #[cfg(feature = "custom_protocol")]
     pub fn with_custom_protocol(
         mut self,
@@ -135,7 +136,15 @@ impl<'a> WebviewBuilder<'a> {
     ) -> Self {
         self.custom_protocols.push(CustomProtocol {
             scheme: scheme.into(),
-            handler: Box::new(handler),
+            handler: Box::new(move |req| {
+                let mut res = handler(req);
+                if res.read_stream().is_err() {
+                    return small_http::Response::with_status(
+                        small_http::Status::InternalServerError,
+                    );
+                }
+                res
+            }),
         });
         self
     }

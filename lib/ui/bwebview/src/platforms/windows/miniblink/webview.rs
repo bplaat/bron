@@ -430,6 +430,10 @@ unsafe extern "C" fn load_resource(
         }
         header = value.next;
     }
+    // The status is always 200, so only whole responses can be expressed
+    for name in ["Range", "If-None-Match", "If-Modified-Since"] {
+        request.headers.remove(name);
+    }
     let body = unsafe { (api.wkeNetGetPostBody)(job) };
     if let Some(elements) = unsafe { body.as_ref() } {
         let mut bytes = Vec::new();

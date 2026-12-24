@@ -471,6 +471,9 @@ fn handle_request(protocols: &[crate::CustomProtocol], values: &[String]) -> Opt
     for [name, value] in headers.as_chunks::<2>().0 {
         request = request.header(name.clone(), value.clone());
     }
+    // WebResourceResponse can't express 304 Not Modified
+    request.headers.remove("If-None-Match");
+    request.headers.remove("If-Modified-Since");
     let host = request.url.host()?.to_string();
     let protocol = protocols
         .iter()
