@@ -230,37 +230,45 @@ public class FetchDataTask {
         return cacheFile;
     }
 
-    // A response that isn't successful throws a FetchException with its status code and body
     private static void download(URI uri, String method, Map<String, String> headers, byte @Nullable[] body,
         OutputStream outputStream) throws IOException {
-        var connection = (HttpURLConnection)uri.toURL().openConnection();
-        connection.setConnectTimeout(10_000);
-        connection.setReadTimeout(30_000);
+        var connection = connect(uri, headers);
         connection.setRequestMethod(method);
-        for (var header : headers.entrySet())
-            connection.setRequestProperty(header.getKey(), header.getValue());
         if (body != null) {
             connection.setDoOutput(true);
             try (var bodyOutputStream = connection.getOutputStream()) {
                 bodyOutputStream.write(body);
             }
         }
-
-        var status = connection.getResponseCode();
-        if (status < 200 || status >= 300) {
-            var errorOutputStream = new ByteArrayOutputStream();
-            var errorStream = connection.getErrorStream();
-            if (errorStream != null) {
-                try (errorStream) {
-                    copy(errorStream, errorOutputStream);
-                }
-            }
-            throw new FetchException(status, errorOutputStream.toByteArray());
-        }
+        checkStatus(connection);
         // Closing the stream keeps the connection open for the next request
         try (var inputStream = connection.getInputStream()) {
             copy(inputStream, outputStream);
         }
+    }
+
+    static HttpURLConnection connect(URI uri, Map<String, String> headers) throws IOException {
+        var connection = (HttpURLConnection)uri.toURL().openConnection();
+        connection.setConnectTimeout(10_000);
+        connection.setReadTimeout(30_000);
+        for (var header : headers.entrySet())
+            connection.setRequestProperty(header.getKey(), header.getValue());
+        return connection;
+    }
+
+    // A response that isn't successful throws a FetchException with its status code and body
+    static void checkStatus(HttpURLConnection connection) throws IOException {
+        var status = connection.getResponseCode();
+        if (status >= 200 && status < 300)
+            return;
+        var errorOutputStream = new ByteArrayOutputStream();
+        var errorStream = connection.getErrorStream();
+        if (errorStream != null) {
+            try (errorStream) {
+                copy(errorStream, errorOutputStream);
+            }
+        }
+        throw new FetchException(status, errorOutputStream.toByteArray());
     }
 
     private static void copy(InputStream inputStream, OutputStream outputStream) throws IOException {
