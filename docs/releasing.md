@@ -1,17 +1,17 @@
 # Releasing
 
-Every Android app and Docker web app is released as a GitHub release of this repo. The release notes come from the `CHANGELOG.md` of the app, so I only have to keep that file up to date.
+Every Android app and Docker web app is released as a GitHub release of this repo. The release notes come from the `CHANGELOG.md` of the app, which is only written when a release is made.
 
 ## Changelogs
 
-Each app has a `CHANGELOG.md` next to its `bob.toml` or `Cargo.toml`, in the [Keep a Changelog](https://keepachangelog.com/) style, just like [simple-useragent](../lib/net/simple-useragent/CHANGELOG.md). New changes go under `[Unreleased]` with `Added`, `Changed`, `Removed` and `Fixed` sections, as short sentences that say what changed for the user of the app.
+Each app has a `CHANGELOG.md` next to its `bob.toml` or `Cargo.toml`, in the [Keep a Changelog](https://keepachangelog.com/) style, just like [simple-useragent](../lib/net/simple-useragent/CHANGELOG.md). Don't touch the changelog when changing an app: `[Unreleased]` always keeps its `_Placeholder_`. The section of a version is written from the commits when its release is made, with `Added`, `Changed`, `Removed` and `Fixed` sections, as short sentences that say what changed for the user of the app.
 
 The changelogs go back to the very first version of each app, also from before the apps moved into this monorepo. Older versions link to the code of the commit that set their version, because they never had a release here.
 
 ## Making a release
 
 1. Raise the version in the `bob.toml` or `Cargo.toml` of the app
-2. Move the `[Unreleased]` entries to a new section for that version, dated today, and add its link at the bottom
+2. Look through the commits of the app since its previous release, write their changes in a new section for that version below `[Unreleased]`, dated today, and add its link at the bottom
 3. Commit and push it
 4. Start the `android-release` or `web-docker-release` workflow for the app
 
