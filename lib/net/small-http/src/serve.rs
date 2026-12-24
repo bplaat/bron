@@ -4,13 +4,15 @@
  * SPDX-License-Identifier: MIT
  */
 
+use std::fmt::Arguments;
 #[cfg(feature = "multi-threaded")]
 use std::io::BufRead;
-use std::io::{BufReader, Write};
-use std::net::TcpListener;
+use std::io::{self, BufReader, Write};
+use std::net::{TcpListener, TcpStream};
 use std::time::Duration;
 
-use crate::request::Request;
+use crate::enums::{Method, Version};
+use crate::request::{InvalidRequestError, Request};
 use crate::response::Response;
 
 /// Start HTTP server single threaded
@@ -21,38 +23,27 @@ pub fn serve_single_threaded(
     // Listen for incoming tcp clients
     for stream in listener.incoming() {
         let stream = stream.expect("Failed to accept connection");
-        stream
-            .set_read_timeout(Some(Duration::from_secs(1)))
-            .expect("Can't set read timeout");
+        if set_timeouts(&stream, Duration::from_secs(1)).is_err() {
+            continue; // Client is already gone
+        }
 
-        // Read incoming request
+        // Read incoming request, handle it and write response
         let mut reader = BufReader::new(stream);
-        let client_addr = reader
-            .get_ref()
-            .peer_addr()
-            .expect("Can't get tcp stream client addr");
+        let Ok(client_addr) = reader.get_ref().peer_addr() else {
+            continue;
+        };
         match Request::read_from_reader(&mut reader, client_addr) {
             Ok(request) => {
-                // Handle request and write response
-                let mut response = handler(&request);
-                response.write_to_stream(reader.get_mut(), &request, false);
-
-                // If the response has a takeover function, start thread and move tcp stream
-                if let Some(takeover) = response.takeover.take() {
-                    std::thread::Builder::new()
-                        .name("http-takeover".to_string())
-                        .spawn(move || takeover(reader))
-                        .expect("Failed to spawn HTTP takeover thread");
+                let response = handler(&request);
+                if streams_body(&request, &response) {
+                    spawn_stream_thread(reader, move |reader| {
+                        respond(reader, &request, response, false);
+                    });
+                } else {
+                    respond(reader, &request, response, false);
                 }
             }
-            Err(err) => {
-                // Invalid request received
-                _ = write!(reader.get_mut(), "HTTP/1.0 400 Bad Request\r\n\r\n");
-                cfg_select! {
-                    feature = "log" => log::error!("Invalid http request: {err:?}"),
-                    _ => eprintln!("[small-http] Error invalid http request: {err:?}"),
-                }
-            }
+            Err(err) => reject(&mut reader, &err),
         }
     }
 }
@@ -79,72 +70,144 @@ pub fn serve_with_options(
     // Listen for incoming tcp clients
     for stream in listener.incoming() {
         let stream = stream.expect("Failed to accept connection");
-        stream
-            .set_read_timeout(Some(crate::KEEP_ALIVE_TIMEOUT))
-            .expect("Can't set read timeout");
-
+        if set_timeouts(&stream, crate::KEEP_ALIVE_TIMEOUT).is_err() {
+            continue; // Client is already gone
+        }
         let handler = handler.clone();
-        pool.execute(move || {
-            let mut reader = BufReader::new(stream);
-            loop {
-                // Wait for data to be available
-                match reader.fill_buf() {
-                    Ok([]) => {
-                        return;
-                    }
-                    Ok(_) => {} // Data available continue
-                    Err(err) => {
-                        if err.kind() != std::io::ErrorKind::WouldBlock
-                            && err.kind() != std::io::ErrorKind::TimedOut
-                        {
-                            cfg_select! {
-                                feature = "log" => log::error!("Peeking tcp stream: {err:?}"),
-                                _ => eprintln!("[small-http] Error peeking tcp stream: {err:?}"),
-                            }
-                        }
-                        return;
-                    }
-                }
+        pool.execute(move || serve_connection(BufReader::new(stream), handler, None));
+    }
+}
 
-                // Read incoming request
-                let client_addr = reader
-                    .get_ref()
-                    .peer_addr()
-                    .expect("Can't get tcp stream client addr");
-                match Request::read_from_reader(&mut reader, client_addr) {
-                    Ok(request) => {
-                        // Handle request and write response
-                        let mut response = handler(&request);
-                        response.write_to_stream(reader.get_mut(), &request, true);
-
-                        // If the response has a takeover function, start thread and move tcp stream
-                        if let Some(takeover) = response.takeover.take() {
-                            std::thread::Builder::new()
-                                .name("http-takeover".to_string())
-                                .spawn(move || takeover(reader))
-                                .expect("Failed to spawn HTTP takeover thread");
-                            return;
-                        }
-
-                        // Close connection if HTTP/1.0 or Connection: close
-                        if request.version == crate::enums::Version::Http1_0
-                            || request.headers.get("Connection") == Some("close")
-                        {
-                            return;
-                        }
-                    }
-                    Err(err) => {
-                        // Invalid request received
-                        _ = write!(reader.get_mut(), "HTTP/1.0 400 Bad Request\r\n\r\n");
-                        cfg_select! {
-                            feature = "log" => log::error!("Invalid http request: {err:?}"),
-                            _ => eprintln!("[small-http] Error invalid http request: {err:?}"),
-                        }
-                        return;
-                    }
-                }
+/// Serve the requests of a connection until it closes. On the thread of a streamed response,
+/// `streamed` is that response and the thread keeps the connection afterwards.
+#[cfg(feature = "multi-threaded")]
+fn serve_connection(
+    mut reader: BufReader<TcpStream>,
+    handler: impl Fn(&Request) -> Response + Send + 'static,
+    mut streamed: Option<(Request, Response)>,
+) {
+    let on_stream_thread = streamed.is_some();
+    loop {
+        let (request, response) = match streamed.take() {
+            Some(streamed) => streamed,
+            None => {
+                let Some(request) = read_next_request(&mut reader) else {
+                    return;
+                };
+                let response = handler(&request);
+                (request, response)
             }
-        });
+        };
+        if streams_body(&request, &response) && !on_stream_thread {
+            spawn_stream_thread(reader, move |reader| {
+                serve_connection(reader, handler, Some((request, response)));
+            });
+            return;
+        }
+        match respond(reader, &request, response, true) {
+            Some(next_reader) => reader = next_reader,
+            None => return,
+        }
+    }
+}
+
+/// Wait for the next request of a connection, `None` when there is none
+#[cfg(feature = "multi-threaded")]
+fn read_next_request(reader: &mut BufReader<TcpStream>) -> Option<Request> {
+    match reader.fill_buf() {
+        Ok([]) => return None,
+        Ok(_) => {} // Data available continue
+        Err(err) => {
+            if !matches!(
+                err.kind(),
+                io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut
+            ) {
+                log_error(format_args!("Peeking tcp stream: {err:?}"));
+            }
+            return None;
+        }
+    }
+    let client_addr = reader.get_ref().peer_addr().ok()?;
+    match Request::read_from_reader(reader, client_addr) {
+        Ok(request) => Some(request),
+        Err(err) => {
+            reject(reader, &err);
+            None
+        }
+    }
+}
+
+fn set_timeouts(stream: &TcpStream, read_timeout: Duration) -> io::Result<()> {
+    stream.set_read_timeout(Some(read_timeout))?;
+    stream.set_write_timeout(Some(crate::IO_TIMEOUT))
+}
+
+fn streams_body(request: &Request, response: &Response) -> bool {
+    response.is_streaming() && request.method != Method::Head
+}
+
+/// A client can take as long as a song to read a streamed body, or much longer when it is paused.
+/// So like upgraded connections those get their own thread, which keeps the workers of the pool
+/// free, and an hour to continue reading. After that a player can continue with a range request.
+fn spawn_stream_thread(
+    reader: BufReader<TcpStream>,
+    serve: impl FnOnce(BufReader<TcpStream>) + Send + 'static,
+) {
+    if reader
+        .get_ref()
+        .set_write_timeout(Some(crate::STREAM_WRITE_TIMEOUT))
+        .is_ok()
+    {
+        spawn_thread("http-stream", move || serve(reader));
+    }
+}
+
+/// Spawn a thread for a connection, which is closed when the system is out of threads
+fn spawn_thread(name: &str, run: impl FnOnce() + Send + 'static) {
+    if let Err(err) = std::thread::Builder::new()
+        .name(name.to_string())
+        .spawn(run)
+    {
+        log_error(format_args!("Can't spawn {name} thread: {err}"));
+    }
+}
+
+/// Write a response, returns the connection back when it can carry another request
+fn respond(
+    mut reader: BufReader<TcpStream>,
+    request: &Request,
+    mut response: Response,
+    keep_alive: bool,
+) -> Option<BufReader<TcpStream>> {
+    // After a failed write the client can't find the start of a next response
+    response
+        .write_to_stream(reader.get_mut(), request, keep_alive)
+        .ok()?;
+
+    // If the response has a takeover function, start thread and move tcp stream
+    if let Some(takeover) = response.takeover.take() {
+        reader.get_ref().set_write_timeout(None).ok()?;
+        spawn_thread("http-takeover", move || takeover(reader));
+        return None;
+    }
+
+    // Close connection if HTTP/1.0 or Connection: close
+    (keep_alive
+        && request.version != Version::Http1_0
+        && request.headers.get("Connection") != Some("close"))
+    .then_some(reader)
+}
+
+/// Answer an invalid request
+fn reject(reader: &mut BufReader<TcpStream>, err: &InvalidRequestError) {
+    _ = write!(reader.get_mut(), "HTTP/1.0 400 Bad Request\r\n\r\n");
+    log_error(format_args!("Invalid http request: {err:?}"));
+}
+
+fn log_error(message: Arguments) {
+    cfg_select! {
+        feature = "log" => log::error!("{message}"),
+        _ => eprintln!("[small-http] Error: {message}"),
     }
 }
 
@@ -155,13 +218,13 @@ pub fn serve_cgi(handler: impl Fn(&Request) -> Response) {
         Ok(req) => req,
         Err(_) => {
             println!("HTTP/1.0 400 Bad Request\r\n\r\n");
-            _ = std::io::stdout().lock().flush();
+            _ = io::stdout().lock().flush();
             return;
         }
     };
-    let response = handler(&request);
-    let mut stdout = std::io::stdout().lock();
-    response.write_to_cgi_stdout(&mut stdout);
+    let mut response = handler(&request);
+    let mut stdout = io::stdout().lock();
+    response.write_to_cgi_stdout(&mut stdout, &request);
     _ = stdout.flush();
 }
 
@@ -175,6 +238,8 @@ mod test {
 
     use super::*;
     use crate::enums::Status;
+    #[cfg(feature = "multi-threaded")]
+    use crate::file::test::TestFile;
     use crate::request::Request;
 
     fn spawn_test_thread(name: &str, function: impl FnOnce() + Send + 'static) {
@@ -288,6 +353,144 @@ mod test {
         assert_eq!(first.body, b"/first");
         let second = Response::read_from_buffered_stream(&mut reader).unwrap();
         assert_eq!(second.body, b"/second");
+    }
+
+    /// Start a server with one worker that serves a file at /file
+    #[cfg(feature = "multi-threaded")]
+    fn start_file_server(name: &str, content: &[u8]) -> (String, TestFile) {
+        let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+        let addr = listener.local_addr().unwrap();
+        let test_file = TestFile::new(name, content);
+        let path = test_file.0.clone();
+        spawn_test_thread("test-file-server", move || {
+            let options = crate::ThreadPoolOptions {
+                min_worker_threads: 1,
+                max_worker_threads: 1,
+                worker_timeout: Duration::from_secs(1),
+            };
+            serve_with_options(listener, options, move |req| match req.url.path() {
+                "/file" => {
+                    let file = std::fs::File::open(&path).unwrap();
+                    Response::with_file(req, file, "audio/mpeg", None).unwrap()
+                }
+                "/truncated" => Response::with_stream(&b"1234"[..], 10),
+                _ => Response::with_body("small"),
+            });
+        });
+        (format!("http://{addr}"), test_file)
+    }
+
+    #[test]
+    #[cfg(feature = "multi-threaded")]
+    fn test_ranges_and_head_keep_connection_alive() {
+        let (url, _file) = start_file_server("keep-alive", b"0123456789");
+        let stream = TcpStream::connect(url.trim_start_matches("http://")).unwrap();
+        stream
+            .set_read_timeout(Some(Duration::from_secs(5)))
+            .unwrap();
+        let mut reader = BufReader::new(stream);
+
+        // Send all requests over the same connection
+        for (method, path, range, status, length, body) in [
+            (Method::Get, "/file", "", Status::Ok, "10", "0123456789"),
+            (Method::Head, "/file", "", Status::Ok, "10", ""),
+            (
+                Method::Get,
+                "/file",
+                "bytes=2-4",
+                Status::PartialContent,
+                "3",
+                "234",
+            ),
+            (
+                Method::Get,
+                "/file",
+                "bytes=20-",
+                Status::RangeNotSatisfiable,
+                "0",
+                "",
+            ),
+            (Method::Head, "/", "", Status::Ok, "5", ""),
+            (Method::Get, "/", "", Status::Ok, "5", "small"),
+            (
+                Method::Get,
+                "/file",
+                "bytes=-1",
+                Status::PartialContent,
+                "1",
+                "9",
+            ),
+        ] {
+            let mut request = Request::with_method_and_url(method, format!("{url}{path}"));
+            if !range.is_empty() {
+                request = request.header("Range", range);
+            }
+            request.write_to_stream(reader.get_mut(), true);
+            let response = Response::read_from_reader(&mut reader, method).unwrap();
+            assert_eq!(response.status, status);
+            assert_eq!(response.headers.get("Content-Length"), Some(length));
+            assert_eq!(response.headers.get("Connection"), Some("keep-alive"));
+            assert_eq!(response.body, body.as_bytes());
+        }
+    }
+
+    #[test]
+    #[cfg(feature = "multi-threaded")]
+    fn test_stalled_streams_do_not_block_other_requests() {
+        // More than the socket buffers hold, for a server with a single worker
+        let content = vec![7; 16 * 1024 * 1024];
+        let (url, _file) = start_file_server("stalled", &content);
+        let timeout = Duration::from_secs(5);
+        let mut stalled = (0..3)
+            .map(|_| {
+                Request::get(format!("{url}/file"))
+                    .fetch_stream(timeout)
+                    .unwrap()
+            })
+            .collect::<Vec<_>>();
+
+        let res = Request::get(format!("{url}/")).fetch_stream(timeout);
+        assert_eq!(res.unwrap().content_length, Some(5));
+
+        // The stalled streams continue when they are read again
+        for stream in &mut stalled {
+            let mut body = Vec::new();
+            stream.read_to_end(&mut body).unwrap();
+            assert!(body == content);
+        }
+    }
+
+    #[test]
+    #[cfg(feature = "multi-threaded")]
+    fn test_truncated_stream_closes_connection() {
+        let (url, _file) = start_file_server("truncated", b"");
+        let mut res = Request::get(format!("{url}/truncated"))
+            .fetch_stream(Duration::from_secs(5))
+            .unwrap();
+        let mut body = Vec::new();
+        let err = res.read_to_end(&mut body).unwrap_err();
+        assert_eq!(err.kind(), io::ErrorKind::UnexpectedEof);
+        assert_eq!(body, b"1234");
+    }
+
+    #[test]
+    fn test_single_threaded_streams_on_own_thread() {
+        let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+        let addr = listener.local_addr().unwrap();
+        const LEN: u64 = 16 * 1024 * 1024;
+        spawn_test_thread("test-single-threaded-stream-server", move || {
+            serve_single_threaded(listener, |req| match req.url.path() {
+                "/stream" => Response::with_stream(io::repeat(7), LEN),
+                _ => Response::with_body("small"),
+            });
+        });
+
+        let mut stream = Request::get(format!("http://{addr}/stream"))
+            .fetch_stream(Duration::from_secs(5))
+            .unwrap();
+        let res = Request::get(format!("http://{addr}/")).fetch().unwrap();
+        assert_eq!(res.body, b"small");
+        assert_eq!(io::copy(&mut stream, &mut io::sink()).unwrap(), LEN);
     }
 
     #[test]

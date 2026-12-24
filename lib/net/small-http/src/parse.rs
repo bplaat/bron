@@ -6,7 +6,7 @@
 
 //! HTTP/1.1 message parsing shared by requests and responses (RFC 9112)
 
-use std::io::{BufRead, Read};
+use std::io::{self, BufRead, Read};
 
 use crate::header_map::HeaderMap;
 
@@ -63,72 +63,161 @@ pub(crate) fn read_headers(
     }
 }
 
-/// Read the body framed by the chunked Transfer-Encoding or Content-Length, adding chunked
-/// trailers to `headers`. Returns `None` without a body.
+/// How the end of a body is found.
+#[derive(Clone, Copy)]
+enum Framing {
+    Length,
+    Chunked,
+    Close,
+}
+
+/// Reads exactly the body of a message from a stream, so the stream can carry a next message.
+pub(crate) struct BodyReader<R> {
+    reader: R,
+    framing: Framing,
+    /// Bytes left of the body, or of the current chunk.
+    remaining: u64,
+    in_chunks: bool,
+    /// Headers sent after a chunked body.
+    trailers: HeaderMap,
+}
+
+impl<R: BufRead> BodyReader<R> {
+    /// Frame the body by the chunked Transfer-Encoding or Content-Length. Returns the reader back
+    /// when the message has neither.
+    fn new(reader: R, headers: &HeaderMap) -> Result<Result<Self, R>, ParseError> {
+        if headers.get_all("Content-Length").count() > 1
+            || headers.get_all("Transfer-Encoding").count() > 1
+        {
+            return Err("duplicate framing header");
+        }
+        if let Some(transfer_encoding) = headers.get("Transfer-Encoding") {
+            if headers.contains_key("Content-Length") {
+                return Err("Transfer-Encoding conflicts with Content-Length");
+            }
+            if !transfer_encoding.eq_ignore_ascii_case("chunked") {
+                return Err("unsupported Transfer-Encoding");
+            }
+            return Ok(Ok(Self::with_framing(reader, Framing::Chunked, 0)));
+        }
+        let Some(content_length) = headers.get("Content-Length") else {
+            return Ok(Err(reader));
+        };
+        if !content_length.bytes().all(|byte| byte.is_ascii_digit()) {
+            return Err("invalid Content-Length");
+        }
+        let content_length = content_length
+            .parse()
+            .map_err(|_| "invalid Content-Length")?;
+        Ok(Ok(Self::with_framing(
+            reader,
+            Framing::Length,
+            content_length,
+        )))
+    }
+
+    /// Frame the body of a response, which without framing headers ends with the connection.
+    pub(crate) fn for_response(
+        reader: R,
+        headers: &HeaderMap,
+        has_body: bool,
+    ) -> Result<Self, ParseError> {
+        if !has_body {
+            return Ok(Self::with_framing(reader, Framing::Length, 0));
+        }
+        Ok(Self::new(reader, headers)?
+            .unwrap_or_else(|reader| Self::with_framing(reader, Framing::Close, u64::MAX)))
+    }
+
+    fn with_framing(reader: R, framing: Framing, remaining: u64) -> Self {
+        Self {
+            reader,
+            framing,
+            remaining,
+            in_chunks: false,
+            trailers: HeaderMap::new(),
+        }
+    }
+
+    /// Length of the body, when it is known before reading it.
+    pub(crate) const fn content_length(&self) -> Option<u64> {
+        match self.framing {
+            Framing::Length => Some(self.remaining),
+            Framing::Chunked | Framing::Close => None,
+        }
+    }
+
+    /// Read the size of the next chunk, or the trailers after the last chunk.
+    fn next_chunk(&mut self) -> Result<(), ParseError> {
+        if self.in_chunks && !read_line(&mut self.reader)?.is_empty() {
+            return Err("chunk without CRLF");
+        }
+        self.in_chunks = true;
+        let size_line = read_line(&mut self.reader)?;
+        // Strip optional chunk extensions (;...)
+        let size = size_line.split(';').next().unwrap_or_default().trim();
+        if !size.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+            return Err("invalid chunk size");
+        }
+        self.remaining = u64::from_str_radix(size, 16).map_err(|_| "invalid chunk size")?;
+        if self.remaining == 0 {
+            read_headers(&mut self.reader, &mut self.trailers, &FRAMING_HEADERS)?;
+            self.framing = Framing::Length;
+        }
+        Ok(())
+    }
+}
+
+impl<R: BufRead> Read for BodyReader<R> {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        if self.remaining == 0 && matches!(self.framing, Framing::Chunked) {
+            self.next_chunk()
+                .map_err(|err| io::Error::new(io::ErrorKind::InvalidData, err))?;
+        }
+        let bytes_read = self.reader.by_ref().take(self.remaining).read(buf)?;
+        if bytes_read == 0
+            && self.remaining > 0
+            && !buf.is_empty()
+            && !matches!(self.framing, Framing::Close)
+        {
+            return Err(io::Error::new(
+                io::ErrorKind::UnexpectedEof,
+                "truncated body",
+            ));
+        }
+        self.remaining -= bytes_read as u64;
+        Ok(bytes_read)
+    }
+}
+
+/// Read a framed body of at most `limit` bytes, adding chunked trailers to `headers`. Returns
+/// `None` without a body.
 pub(crate) fn read_body(
     reader: &mut dyn BufRead,
     headers: &mut HeaderMap,
     limit: usize,
 ) -> Result<Option<Vec<u8>>, ParseError> {
-    if headers.get_all("Content-Length").count() > 1
-        || headers.get_all("Transfer-Encoding").count() > 1
-    {
-        return Err("duplicate framing header");
-    }
-    if let Some(transfer_encoding) = headers.get("Transfer-Encoding") {
-        if headers.contains_key("Content-Length") {
-            return Err("Transfer-Encoding conflicts with Content-Length");
-        }
-        if !transfer_encoding.eq_ignore_ascii_case("chunked") {
-            return Err("unsupported Transfer-Encoding");
-        }
-        let mut body = Vec::new();
-        loop {
-            let size_line = read_line(reader)?;
-            // Strip optional chunk extensions (;...)
-            let size = size_line.split(';').next().unwrap_or_default().trim();
-            if size.is_empty() || !size.bytes().all(|byte| byte.is_ascii_hexdigit()) {
-                return Err("invalid chunk size");
-            }
-            let size = usize::from_str_radix(size, 16).map_err(|_| "invalid chunk size")?;
-            if size == 0 {
-                read_headers(reader, headers, &FRAMING_HEADERS)?;
-                return Ok(Some(body));
-            }
-            if body.len().saturating_add(size) > limit {
-                return Err("body too large");
-            }
-            let start = body.len();
-            body.resize(start + size, 0);
-            reader
-                .read_exact(&mut body[start..])
-                .map_err(|_| "truncated chunk")?;
-            let mut crlf = [0; 2];
-            reader
-                .read_exact(&mut crlf)
-                .map_err(|_| "truncated chunk")?;
-            if crlf != *b"\r\n" {
-                return Err("chunk without CRLF");
-            }
-        }
-    }
-    let Some(content_length) = headers.get("Content-Length") else {
+    let Ok(mut body_reader) = BodyReader::new(reader, headers)? else {
         return Ok(None);
     };
-    if content_length.is_empty() || !content_length.bytes().all(|byte| byte.is_ascii_digit()) {
-        return Err("invalid Content-Length");
+    let limit = limit as u64;
+    match body_reader.content_length() {
+        Some(0) => return Ok(None),
+        Some(content_length) if content_length > limit => return Err("body too large"),
+        _ => {}
     }
-    let content_length = content_length
-        .parse::<usize>()
-        .map_err(|_| "invalid Content-Length")?;
-    if content_length > limit {
+    let mut body = Vec::new();
+    body_reader
+        .by_ref()
+        .take(limit + 1)
+        .read_to_end(&mut body)
+        .map_err(|_| "invalid or truncated body")?;
+    if body.len() as u64 > limit {
         return Err("body too large");
     }
-    if content_length == 0 {
-        return Ok(None);
+    for (name, value) in body_reader.trailers {
+        headers.append(name, value);
     }
-    let mut body = vec![0; content_length];
-    reader.read_exact(&mut body).map_err(|_| "truncated body")?;
     Ok(Some(body))
 }
 
@@ -187,9 +276,14 @@ mod test {
             " Transfer-Encoding: chunked\r\n\r\n0\r\n\r\n",
             "Content Length: 2\r\n\r\nhi",
             "Content-Length: +2\r\n\r\nhi",
+            "Content-Length:\r\n\r\nhi",
+            "Content-Length: 3\r\n\r\nhi",
             "Content-Length: 2, 2\r\n\r\nhi",
             "Content-Length: 2\r\nContent-Length: 2\r\n\r\nhi",
             "Transfer-Encoding: gzip, chunked\r\n\r\n0\r\n\r\n",
+            "Transfer-Encoding: chunked\r\n\r\n2\r\nhi\r\n",
+            "Transfer-Encoding: chunked\r\n\r\n\r\nhi\r\n0\r\n\r\n",
+            "Transfer-Encoding: chunked\r\n\r\n401\r\n",
             "Transfer-Encoding: chunked\r\n\r\n+2\r\nhi\r\n0\r\n\r\n",
             "Transfer-Encoding: chunked\r\n\r\n0x2\r\nhi\r\n0\r\n\r\n",
             "Transfer-Encoding: chunked\r\n\r\n2\r\nhi\r\n0\r\nHost: evil\r\n\r\n",

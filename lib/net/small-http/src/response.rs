@@ -6,13 +6,19 @@
 
 use std::error::Error;
 use std::fmt::{self, Display, Formatter};
-use std::io::{BufRead, BufReader, Read, Write};
+use std::io::{self, BufRead, BufReader, Read, Write};
 use std::net::TcpStream;
 
-use crate::enums::{Status, Version};
+use crate::enums::{Method, Status, Version};
 use crate::header_map::HeaderMap;
 use crate::parse::{ParseError, read_body, read_headers, read_line};
 use crate::request::Request;
+
+/// Body that is read while it is sent
+struct BodyStream {
+    reader: Box<dyn Read + Send>,
+    len: u64,
+}
 
 // MARK: Response
 /// HTTP response
@@ -22,8 +28,9 @@ pub struct Response {
     pub status: Status,
     /// Headers
     pub headers: HeaderMap,
-    /// Body
+    /// Body, unused when the response streams its body
     pub body: Vec<u8>,
+    stream: Option<BodyStream>,
     pub(crate) takeover: Option<Box<dyn FnOnce(BufReader<TcpStream>) + Send + 'static>>,
 }
 
@@ -69,7 +76,39 @@ impl Response {
     /// Set body
     pub fn body(mut self, body: impl Into<Vec<u8>>) -> Self {
         self.body = body.into();
+        self.stream = None;
         self
+    }
+
+    /// Create new response that streams its body, see [`Self::stream`]
+    pub fn with_stream(reader: impl Read + Send + 'static, len: u64) -> Self {
+        Self::default().stream(reader, len)
+    }
+
+    /// Set a body of exactly `len` bytes that is read from `reader` while it is sent, instead of
+    /// being held in memory. The connection is closed when the reader fails or ends early.
+    pub fn stream(mut self, reader: impl Read + Send + 'static, len: u64) -> Self {
+        self.body = Vec::new();
+        self.stream = Some(BodyStream {
+            reader: Box::new(reader),
+            len,
+        });
+        self
+    }
+
+    /// Whether the body is streamed and not available in [`Self::body`]
+    pub const fn is_streaming(&self) -> bool {
+        self.stream.is_some()
+    }
+
+    /// Read a streamed body to its end into [`Self::body`], for users that need all the bytes
+    pub fn read_stream(&mut self) -> io::Result<()> {
+        let mut body = Vec::new();
+        if self.is_streaming() {
+            self.write_body(&mut body)?;
+            self.body = body;
+        }
+        Ok(())
     }
 
     /// Create new response with json body
@@ -83,10 +122,7 @@ impl Response {
     pub fn json(mut self, value: impl serde::Serialize) -> Self {
         self.headers
             .insert("Content-Type".to_string(), "application/json".to_string());
-        self.body = serde_json::to_string(&value)
-            .expect("Can't serialize json")
-            .into();
-        self
+        self.body(serde_json::to_string(&value).expect("Can't serialize json"))
     }
 
     /// Create new response with redirect header
@@ -127,6 +163,32 @@ impl Response {
     pub fn read_from_buffered_stream(
         reader: &mut dyn BufRead,
     ) -> Result<Self, InvalidResponseError> {
+        Self::read_from_reader(reader, Method::Get)
+    }
+
+    /// Read a response to a request with the given method, which decides whether it has a body
+    pub(crate) fn read_from_reader(
+        reader: &mut dyn BufRead,
+        method: Method,
+    ) -> Result<Self, InvalidResponseError> {
+        let mut res = Self::read_head(reader)?;
+        if res.has_body(method) {
+            res.body =
+                read_body(reader, &mut res.headers, crate::MAX_RESPONSE_BODY)?.unwrap_or_default();
+        }
+        Ok(res)
+    }
+
+    /// Whether a response to a request with the given method has a body, even when its headers
+    /// describe one
+    pub(crate) const fn has_body(&self, method: Method) -> bool {
+        !matches!(method, Method::Head)
+            && !matches!(self.status, Status::NoContent | Status::NotModified)
+            && self.status as i32 >= 200
+    }
+
+    /// Read the status line and headers of a response
+    pub(crate) fn read_head(reader: &mut dyn BufRead) -> Result<Self, InvalidResponseError> {
         // Read first line
         let mut res = {
             let line = read_line(reader)?;
@@ -144,10 +206,7 @@ impl Response {
                 .status(Status::try_from(status_code).map_err(|_| InvalidResponseError)?)
         };
 
-        // Read headers and body
         read_headers(reader, &mut res.headers, &[])?;
-        res.body =
-            read_body(reader, &mut res.headers, crate::MAX_RESPONSE_BODY)?.unwrap_or_default();
         Ok(res)
     }
 
@@ -156,24 +215,42 @@ impl Response {
         stream: &mut dyn Write,
         req: &Request,
         keep_alive: bool,
-    ) {
+    ) -> io::Result<()> {
         self.finish_headers(req, keep_alive);
 
-        _ = write!(stream, "{} {}\r\n", req.version, self.status);
-        self.headers.write_to(stream, "\r\n");
-        _ = write!(stream, "\r\n");
+        let mut head = format!("{} {}\r\n", req.version, self.status).into_bytes();
+        self.headers.write_to(&mut head, "\r\n");
+        head.extend_from_slice(b"\r\n");
+        stream.write_all(&head)?;
         // HEAD responses must not include a message body
-        if req.method != crate::enums::Method::Head {
-            _ = stream.write_all(&self.body);
+        if req.method != Method::Head {
+            self.write_body(stream)?;
         }
+        Ok(())
+    }
+
+    fn write_body(&mut self, writer: &mut dyn Write) -> io::Result<()> {
+        let Some(BodyStream { reader, len }) = self.stream.take() else {
+            return writer.write_all(&self.body);
+        };
+        let mut reader = BufReader::with_capacity(crate::STREAM_BUFFER_SIZE, reader.take(len));
+        if io::copy(&mut reader, writer)? < len {
+            return Err(io::Error::new(
+                io::ErrorKind::UnexpectedEof,
+                "body stream ended early",
+            ));
+        }
+        Ok(())
     }
 
     #[cfg(feature = "cgi")]
-    pub(crate) fn write_to_cgi_stdout(&self, stdout: &mut dyn Write) {
+    pub(crate) fn write_to_cgi_stdout(&mut self, stdout: &mut dyn Write, req: &Request) {
         _ = writeln!(stdout, "Status: {}", self.status);
         self.headers.write_to(stdout, "\n");
         _ = writeln!(stdout);
-        _ = stdout.write_all(&self.body);
+        if req.method != Method::Head {
+            _ = self.write_body(stdout);
+        }
     }
 
     fn finish_headers(&mut self, req: &Request, keep_alive: bool) {
@@ -184,8 +261,15 @@ impl Response {
                 .timestamp_to_rfc9110_string(&jiff::Timestamp::now())
                 .expect("the current year is printable"),
         );
-        self.headers
-            .insert("Content-Length".to_string(), self.body.len().to_string());
+        // Without a body this would have to be the length of the file that is not modified
+        if self.status != Status::NotModified {
+            let content_length = match &self.stream {
+                Some(stream) => stream.len,
+                None => self.body.len() as u64,
+            };
+            self.headers
+                .insert("Content-Length".to_string(), content_length.to_string());
+        }
         if req.version == Version::Http1_1 {
             self.headers
                 .insert_connection(keep_alive && req.headers.get("Connection") != Some("close"));
@@ -294,7 +378,9 @@ mod test {
             Response::with_status(Status::SwitchingProtocols).header("Connection", "Upgrade");
         let mut buffer = Vec::new();
 
-        response.write_to_stream(&mut buffer, &request, false);
+        response
+            .write_to_stream(&mut buffer, &request, false)
+            .unwrap();
 
         let response = String::from_utf8(buffer).unwrap();
         assert!(response.contains("\r\nConnection: Upgrade\r\n"));
@@ -362,7 +448,9 @@ mod test {
             version: Version::Http1_1,
             ..Default::default()
         };
-        response.write_to_stream(&mut response_stream, &request, true);
+        response
+            .write_to_stream(&mut response_stream, &request, true)
+            .unwrap();
 
         let response_text = String::from_utf8(response_stream).unwrap();
         assert!(response_text.contains("HTTP/1.1 200 OK"));
@@ -380,7 +468,9 @@ mod test {
             version: Version::Http1_1,
             ..Default::default()
         };
-        response.write_to_stream(&mut response_stream, &request, true);
+        response
+            .write_to_stream(&mut response_stream, &request, true)
+            .unwrap();
 
         let response_text = String::from_utf8(response_stream).unwrap();
         assert!(response_text.contains("HTTP/1.1 404 Not Found"));
@@ -395,7 +485,9 @@ mod test {
         let mut response_stream = Vec::new();
         let request = Request::default();
 
-        response.write_to_stream(&mut response_stream, &request, false);
+        response
+            .write_to_stream(&mut response_stream, &request, false)
+            .unwrap();
 
         let response_text = String::from_utf8(response_stream).unwrap();
         let content_lengths = response_text
@@ -414,7 +506,9 @@ mod test {
             version: Version::Http1_1,
             ..Default::default()
         };
-        response.write_to_stream(&mut response_stream, &request, true);
+        response
+            .write_to_stream(&mut response_stream, &request, true)
+            .unwrap();
 
         let response_text = String::from_utf8(response_stream).unwrap();
         assert!(response_text.contains("HTTP/1.1 200 OK"));

@@ -163,7 +163,8 @@ impl Client {
     /// Fetch a request, following redirects
     pub fn fetch(&mut self, mut request: Request) -> Result<Response, FetchError> {
         self.apply_default_headers(&mut request);
-        fetch_with_redirects(request, |request| self.fetch_once(request))
+        fetch_with_redirects(request, |request| Ok((self.fetch_once(request)?, ())))
+            .map(|(res, ())| res)
     }
 
     fn fetch_once(&mut self, request: &mut Request) -> Result<Response, FetchError> {
@@ -191,8 +192,7 @@ impl Client {
 
         // Send request and read response
         request.write_to_stream(stream.get_mut(), true);
-        let res = Response::read_from_buffered_stream(&mut stream)
-            .map_err(|e| FetchError(e.to_string()))?;
+        let res = Response::read_from_reader(&mut stream, request.method)?;
 
         // Return connection
         self.connection_pool

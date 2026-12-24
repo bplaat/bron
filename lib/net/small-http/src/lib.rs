@@ -16,6 +16,7 @@ pub use crate::enums::{Method, Status};
 pub use crate::header_map::HeaderMap;
 pub use crate::request::Request;
 pub use crate::response::Response;
+pub use crate::response_stream::ResponseStream;
 #[cfg(feature = "cgi")]
 pub use crate::serve::serve_cgi;
 pub use crate::serve::serve_single_threaded;
@@ -24,16 +25,21 @@ pub use crate::serve::{serve, serve_with_options};
 
 mod client;
 mod enums;
+mod file;
 mod header_map;
 mod parse;
 mod request;
 mod response;
+mod response_stream;
 mod serve;
 
 // MARK: Constants
 pub(crate) const KEEP_ALIVE_TIMEOUT: Duration = Duration::from_secs(5);
 pub(crate) const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 pub(crate) const IO_TIMEOUT: Duration = Duration::from_secs(30);
+/// Longest pause of a client that reads a streamed body, TCP itself gives up earlier on lost peers
+pub(crate) const STREAM_WRITE_TIMEOUT: Duration = Duration::from_secs(60 * 60);
+pub(crate) const STREAM_BUFFER_SIZE: usize = 64 * 1024;
 pub(crate) const MAX_REDIRECTS: usize = 5;
 pub(crate) const MAX_REQUEST_BODY: usize = 64 * 1024 * 1024;
 pub(crate) const MAX_RESPONSE_BODY: usize = 64 * 1024 * 1024;

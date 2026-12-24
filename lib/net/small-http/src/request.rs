@@ -7,9 +7,10 @@
 use std::collections::HashMap;
 use std::error::Error;
 use std::fmt::{self, Display, Formatter};
-use std::io::{self, BufRead, Write};
+use std::io::{self, BufRead, BufReader, Write};
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::str::{self, FromStr};
+use std::time::Duration;
 
 use url::Url;
 
@@ -17,8 +18,9 @@ use crate::MAX_REDIRECTS;
 use crate::client::MaybeHttpsStream;
 use crate::enums::{Method, Status, Version};
 use crate::header_map::HeaderMap;
-use crate::parse::{ParseError, read_body, read_headers, read_line};
-use crate::response::Response;
+use crate::parse::{BodyReader, ParseError, read_body, read_headers, read_line};
+use crate::response::{InvalidResponseError, Response};
+use crate::response_stream::ResponseStream;
 
 // MARK: Request
 /// HTTP request
@@ -463,18 +465,39 @@ impl Request {
         fetch_with_redirects(self, |request| {
             let mut stream = MaybeHttpsStream::connect(&request.url)?;
             request.write_to_stream(&mut stream, false);
-            Response::read_from_stream(&mut stream).map_err(|e| FetchError(e.to_string()))
+            let res = Response::read_from_reader(&mut BufReader::new(stream), request.method)?;
+            Ok((res, ()))
         })
+        .map(|(res, ())| res)
+    }
+
+    /// Fetch request with http client, following redirects, and stream the response body.
+    ///
+    /// The body has no size limit. `timeout` is the longest wait for the server to send more data,
+    /// not the time of the whole download.
+    pub fn fetch_stream(self, timeout: Duration) -> Result<ResponseStream, FetchError> {
+        let (res, body) = fetch_with_redirects(self, |request| {
+            let mut stream = MaybeHttpsStream::connect(&request.url)?;
+            stream.set_read_timeout(Some(timeout))?;
+            request.write_to_stream(&mut stream, false);
+            let mut reader = BufReader::new(stream);
+            let res = Response::read_head(&mut reader)?;
+            let body = BodyReader::for_response(reader, &res.headers, res.has_body(request.method))
+                .map_err(|err| FetchError(err.to_string()))?;
+            Ok((res, body))
+        })?;
+        Ok(ResponseStream::new(res, body))
     }
 }
 
-/// Fetch a request with `fetch_once`, following redirects
-pub(crate) fn fetch_with_redirects(
+/// Fetch a request with `fetch_once`, following redirects. The response comes with a `T` for the
+/// parts that `fetch_once` did not read yet.
+pub(crate) fn fetch_with_redirects<T>(
     mut request: Request,
-    mut fetch_once: impl FnMut(&mut Request) -> Result<Response, FetchError>,
-) -> Result<Response, FetchError> {
+    mut fetch_once: impl FnMut(&mut Request) -> Result<(Response, T), FetchError>,
+) -> Result<(Response, T), FetchError> {
     for _ in 0..=MAX_REDIRECTS {
-        let res = fetch_once(&mut request)?;
+        let (res, rest) = fetch_once(&mut request)?;
         if !matches!(
             res.status,
             Status::MovedPermanently
@@ -483,7 +506,7 @@ pub(crate) fn fetch_with_redirects(
                 | Status::TemporaryRedirect
                 | Status::PermanentRedirect
         ) {
-            return Ok(res);
+            return Ok((res, rest));
         }
 
         let location = res
@@ -551,6 +574,12 @@ impl From<io::Error> for FetchError {
     }
 }
 
+impl From<InvalidResponseError> for FetchError {
+    fn from(err: InvalidResponseError) -> Self {
+        Self(err.to_string())
+    }
+}
+
 impl Error for FetchError {}
 
 // MARK: Tests
@@ -569,7 +598,7 @@ mod test {
             .name("test-http-server".to_string())
             .spawn(move || {
                 let (stream, client_addr) = listener.accept().unwrap();
-                let mut reader = io::BufReader::new(stream);
+                let mut reader = BufReader::new(stream);
                 Request::read_from_reader(&mut reader, client_addr).unwrap();
                 let mut stream = reader.into_inner();
                 stream.write_all(response).unwrap();
@@ -624,7 +653,7 @@ mod test {
     #[test]
     fn test_read_chunked_request_trailers_before_pipelined_request() {
         let input = b"POST /first HTTP/1.1\r\nHost: localhost\r\nTransfer-Encoding: chunked\r\n\r\n4\r\ntest\r\n0\r\nX-Checksum: valid\r\n\r\nGET /second HTTP/1.1\r\nHost: localhost\r\n\r\n";
-        let mut reader = io::BufReader::new(&input[..]);
+        let mut reader = BufReader::new(&input[..]);
         let client_addr = (Ipv4Addr::LOCALHOST, 12345).into();
 
         let first = Request::read_from_reader(&mut reader, client_addr).unwrap();
@@ -842,7 +871,7 @@ mod test {
                 responses
                     .map(|response| {
                         let (stream, client_addr) = listener.accept().unwrap();
-                        let mut reader = io::BufReader::new(stream);
+                        let mut reader = BufReader::new(stream);
                         let req = Request::read_from_reader(&mut reader, client_addr).unwrap();
                         reader.into_inner().write_all(response.as_bytes()).unwrap();
                         req

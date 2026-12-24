@@ -43,6 +43,48 @@ fn main() {
 redirects. They refuse HTTPS to HTTP downgrades and drop `Authorization` and `Cookie` headers on
 cross-origin redirects.
 
+### Serving files
+
+`Response::with_file` streams a file and handles the `Range`, `If-Range`, `If-None-Match` and
+`If-Modified-Since` headers, so audio and video players can seek and downloads can resume:
+
+```rs
+use std::fs::File;
+use small_http::{Request, Response, Status};
+
+fn handler(req: &Request) -> Response {
+    File::open("song.mp3")
+        .and_then(|file| Response::with_file(req, file, "audio/mpeg", None))
+        .unwrap_or_else(|_| Response::with_status(Status::NotFound))
+}
+```
+
+Use `Response::with_stream` for other bodies with a known length that don't have to be in memory.
+Streamed bodies are sent on their own thread, so slow or paused clients don't hold a worker of the
+thread pool. A client that reads nothing for an hour is disconnected.
+
+`HEAD` requests get the headers of the response without its body.
+
+### Downloading files
+
+`Request::fetch_stream` returns a response that implements `Read`, without a limit on the size of the
+body. The timeout is the longest wait for more data. Reading fails when the connection closes early,
+continue the download with a `Range` header:
+
+```rs
+use std::fs::File;
+use std::io;
+use std::time::Duration;
+use small_http::{Request, Status};
+
+let mut res = Request::get("https://example.com/song.mp3")
+    .header("Authorization", "Bearer token")
+    .header("Range", "bytes=1000-")
+    .fetch_stream(Duration::from_secs(30))?;
+assert_eq!(res.status, Status::PartialContent);
+io::copy(&mut res, &mut File::options().append(true).open("song.mp3")?)?;
+```
+
 See the [examples](examples/) for many more examples.
 
 The multi-threaded server uses a scalable thread pool by default. Use

@@ -45,6 +45,10 @@ required-features = ["json", "tls"]
 name = "small-http-client-pool"
 required-features = ["tls"]
 
+[[example]]
+name = "small-http-download"
+required-features = ["tls"]
+
 [[test]]
 name = "fuzz_response"
 path = "fuzz/response.rs"
