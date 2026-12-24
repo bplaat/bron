@@ -95,7 +95,7 @@ Various Android apps that I created for myself and others, built with [bob](tool
 
 ### Websites
 
-Various websites, the deployed ones are listed on [bron.bplaat.nl](https://bron.bplaat.nl/).
+Various websites, the deployed static example ones are listed on [bron.bplaat.nl](https://bron.bplaat.nl/).
 
 <table>
 <tr>
