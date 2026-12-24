@@ -42,7 +42,7 @@ fn schema_generate_code(
 
     if let Some(r#enum) = &schema.r#enum {
         let mut code = format!(
-            "#[derive(Copy, Clone, Eq, PartialEq, serde::Deserialize, serde::Serialize)]\npub(crate) enum {name} {{\n"
+            "#[allow(unreachable_pub)]\n#[derive(Copy, Clone, Eq, PartialEq, serde::Deserialize, serde::Serialize)]\npub enum {name} {{\n"
         );
         for variant in r#enum {
             _ = writeln!(
@@ -60,7 +60,7 @@ fn schema_generate_code(
     if let Some(additional_properties) = &schema.additional_properties {
         let field_type = schema_generate_code(code_schemas, name.clone(), additional_properties);
         let code = format!(
-            "#[derive(Clone, serde::Deserialize, serde::Serialize)]\npub(crate) struct {name}(pub std::collections::HashMap<String, {field_type}>);\n\n",
+            "#[allow(unreachable_pub)]\n#[derive(Clone, serde::Deserialize, serde::Serialize)]\npub struct {name}(pub std::collections::HashMap<String, {field_type}>);\n\n",
         );
         code_schemas.insert(name.clone(), code);
         return name;
@@ -69,7 +69,7 @@ fn schema_generate_code(
     let r#type = schema.r#type.as_ref().expect("Schema should have type");
     if r#type == "object" {
         let mut code = format!(
-            "#[derive(Clone, serde::Deserialize, serde::Serialize)]\npub(crate) struct {name} {{\n",
+            "#[allow(unreachable_pub)]\n#[derive(Clone, serde::Deserialize, serde::Serialize)]\npub struct {name} {{\n",
         );
         if let Some(properties) = &schema.properties {
             for (prop_name, prop_schema) in properties {

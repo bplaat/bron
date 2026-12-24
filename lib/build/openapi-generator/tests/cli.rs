@@ -29,7 +29,7 @@ fn generates_rust_with_default_arguments() {
         String::from_utf8_lossy(&output.stderr)
     );
     let generated = fs::read_to_string(root.join("api.rs")).expect("read generated Rust");
-    assert!(generated.contains("pub(crate) struct Person"));
+    assert!(generated.contains("pub struct Person"));
     assert!(generated.contains("pub name: String"));
 }
 
