@@ -228,7 +228,8 @@ impl<T: Clone> RouterBuilder<T> {
             handler,
         )
     }
-    /// Add route for GET method
+
+    /// Add route for GET method, also used for HEAD requests when the route has no HEAD handler
     pub fn get(
         self,
         route: impl Into<String>,
@@ -433,9 +434,18 @@ impl<T: Clone> InnerRouter<T> {
             // Find a matching method among routes with the same parsed path shape. Parameter names
             // may differ between method-specific route registrations.
             let mut req = req.clone();
-            if let Some(route) = self.routes.iter().find(|route| {
-                route.has_same_shape(first_match) && route.methods.contains(&req.method)
-            }) {
+            let find_route = |method: Method| {
+                self.routes.iter().find(|route| {
+                    route.has_same_shape(first_match) && route.methods.contains(&method)
+                })
+            };
+            // The server leaves the body out of responses to HEAD requests
+            let route = find_route(req.method).or_else(|| {
+                (req.method == Method::Head)
+                    .then(|| find_route(Method::Get))
+                    .flatten()
+            });
+            if let Some(route) = route {
                 req.params = if std::ptr::eq(route, first_match) {
                     params
                 } else {
@@ -581,6 +591,26 @@ mod test {
         let post = router.handle(&Request::post("http://localhost/users/20"));
         assert_eq!(post.status, Status::Ok);
         assert_eq!(post.body, b"20");
+    }
+
+    #[test]
+    fn test_head_uses_get_route() {
+        let router = RouterBuilder::new()
+            .get("/hello/:name", hello)
+            .get("/custom", |_, _| Ok(Response::with_body("get")))
+            .head("/custom", |_, _| Ok(Response::with_header("X-Head", "1")))
+            .post("/post", home)
+            .build();
+
+        let res = router.handle(&Request::head("http://localhost/hello/Bassie"));
+        assert_eq!(res.status, Status::Ok);
+        assert_eq!(res.body, b"Hello, Bassie!");
+
+        let res = router.handle(&Request::head("http://localhost/custom"));
+        assert_eq!(res.headers.get("X-Head"), Some("1"));
+
+        let res = router.handle(&Request::head("http://localhost/post"));
+        assert_eq!(res.status, Status::MethodNotAllowed);
     }
 
     #[test]

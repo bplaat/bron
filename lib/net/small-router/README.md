@@ -35,6 +35,9 @@ fn main() {
 }
 ```
 
+Routes added with `get` also answer `HEAD` requests, unless the same route has a `head` handler. The
+server leaves out the body.
+
 See the [examples](examples/) for many more examples.
 
 ## License
