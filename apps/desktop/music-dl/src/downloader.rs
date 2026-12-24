@@ -261,7 +261,8 @@ fn download_track(job: TrackJob) -> Result<()> {
             .arg("--newline")
             .arg("--progress")
             .arg("-f")
-            .arg("bestaudio[ext=m4a]")
+            // Without the codec this can also be Dolby audio, which most players do not support
+            .arg("bestaudio[ext=m4a][acodec^=mp4a]")
             .arg(format!("https://www.youtube.com/watch?v={video_id}"))
             .arg("-o")
             // yt-dlp expands % fields in the output template
