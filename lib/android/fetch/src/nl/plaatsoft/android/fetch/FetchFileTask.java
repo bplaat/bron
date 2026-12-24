@@ -13,6 +13,7 @@ import java.io.InterruptedIOException;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URI;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.StandardCopyOption;
 import java.util.LinkedHashMap;
@@ -29,8 +30,9 @@ import android.util.Log;
 
 import org.jspecify.annotations.Nullable;
 
-// Downloads a large file without holding it in memory, and continues where a stopped download was. Add an `If-Range`
-// header with the ETag of the stopped download to start again when the file has changed on the server.
+// Downloads a large file without holding it in memory, and continues where a stopped download was. A download into a
+// file starts again when the file has changed on the server, for that its ETag is kept next to it. Add an `If-Range`
+// header with the ETag to do the same for a download into an output.
 public class FetchFileTask {
     public static interface OnProgressListener {
         // The total is -1 when the server doesn't tell it
@@ -187,10 +189,24 @@ public class FetchFileTask {
 
     private void downloadFile(File file) throws Exception {
         var partFile = new File(file.getPath() + ".part");
-        download(isAppended -> new FileOutputStream(partFile, isAppended), partFile.length());
+        var etagPath = new File(file.getPath() + ".etag").toPath();
+        if (partFile.length() > 0 && Files.exists(etagPath))
+            headers.put("If-Range", new String(Files.readAllBytes(etagPath), StandardCharsets.UTF_8));
+        download(isAppended -> {
+            if (!isAppended) {
+                var etag = Objects.requireNonNull(connection).getHeaderField("ETag");
+                // A weak ETag is not allowed in `If-Range`
+                if (etag != null && !etag.startsWith("W/"))
+                    Files.write(etagPath, etag.getBytes(StandardCharsets.UTF_8));
+                else
+                    Files.deleteIfExists(etagPath);
+            }
+            return new FileOutputStream(partFile, isAppended);
+        }, partFile.length());
         synchronized (this) {
             throwIfCancelled();
             Files.move(partFile.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING);
+            Files.deleteIfExists(etagPath);
         }
     }
 
