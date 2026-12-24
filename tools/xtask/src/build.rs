@@ -596,9 +596,9 @@ mod tests {
     fn bundle_output_uses_configured_name_when_old_bundle_exists() -> Result<()> {
         let temp = tempfile::tempdir()?;
         let root = temp.path();
-        let directory = root.join("target/bundle/bastiaan-app");
+        let directory = root.join("target/bundle/bastiaan-desktop");
         let expected = directory.join("Bastiaan.app");
-        fs::create_dir_all(directory.join("bastiaan-app.app"))?;
+        fs::create_dir_all(directory.join("bastiaan-desktop.app"))?;
         fs::create_dir_all(&expected)?;
 
         let xtask = Xtask {
@@ -606,7 +606,7 @@ mod tests {
             os: Os::Macos,
         };
         let app = InstallableApp {
-            package: "bastiaan-app".to_owned(),
+            package: "bastiaan-desktop".to_owned(),
             directory: PathBuf::new(),
             name: "Bastiaan".to_owned(),
             bundle_name: "Bastiaan".to_owned(),

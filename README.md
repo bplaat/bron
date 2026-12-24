@@ -9,7 +9,7 @@ My personal monorepo for most of my hobby projects
 <table>
 <tr>
 <td width="50%" valign="top"><a href="apps/desktop/bassielight"><img align="left" src="apps/desktop/bassielight/docs/images/icon.png" alt="BassieLight icon" width="52" height="52"/></a><a href="apps/desktop/bassielight"><b>BassieLight</b></a><br/><sub>A simple lights controller with GUI</sub></td>
-<td width="50%" valign="top"><a href="apps/desktop/bastiaan-app"><img align="left" src="apps/desktop/bastiaan-app/docs/images/icon.png" alt="Bastiaan App icon" width="52" height="52"/></a><a href="apps/desktop/bastiaan-app"><b>Bastiaan App</b></a><br/><sub>My personal website as a native canvas app, which also runs on Windows XP</sub></td>
+<td width="50%" valign="top"><a href="apps/desktop/bastiaan"><img align="left" src="apps/desktop/bastiaan/docs/images/icon.png" alt="Bastiaan icon" width="52" height="52"/></a><a href="apps/desktop/bastiaan"><b>Bastiaan</b></a><br/><sub>My personal website as a native canvas app, which also runs on Windows XP</sub></td>
 </tr>
 <tr>
 <td width="50%" valign="top"><a href="apps/windows/binman"><img align="left" src="apps/windows/binman/docs/images/icon.png" alt="Binman icon" width="52" height="52"/></a><a href="apps/windows/binman"><b>Binman</b></a><br/><sub>A safe and minimal Windows cleanup tool</sub></td>
@@ -100,7 +100,7 @@ Various websites, the deployed static example ones are listed on [bron.bplaat.nl
 <table>
 <tr>
 <td width="50%" valign="top"><a href="apps/web/baksteen"><img align="left" src="apps/web/baksteen/docs/images/icon.png" alt="Baksteen icon" width="52" height="52"/></a><a href="apps/web/baksteen"><b>Baksteen</b></a><br/><sub>A brick-laying robot simulator</sub></td>
-<td width="50%" valign="top"><a href="apps/web/bastiaan"><img align="left" src="apps/desktop/bastiaan-app/docs/images/icon.png" alt="Bastiaan icon" width="52" height="52"/></a><a href="apps/web/bastiaan"><b>Bastiaan</b></a><br/><sub>My personal website, a Windows XP desktop in the browser with v86 and a LAN relay server</sub></td>
+<td width="50%" valign="top"><a href="apps/web/bastiaan"><img align="left" src="apps/desktop/bastiaan/docs/images/icon.png" alt="Bastiaan icon" width="52" height="52"/></a><a href="apps/web/bastiaan"><b>Bastiaan</b></a><br/><sub>My personal website, a Windows XP desktop in the browser with v86 and a LAN relay server</sub></td>
 </tr>
 <tr>
 <td width="50%" valign="top"><a href="apps/web/plaat2fa"><img align="left" src="apps/web/plaat2fa/docs/images/icon-squircle.png" alt="Plaat2FA icon" width="52" height="52"/></a><a href="apps/web/plaat2fa"><b>Plaat2FA</b></a><br/><sub>A self-hosted two-factor authentication (2FA) app with mass import and export</sub></td>

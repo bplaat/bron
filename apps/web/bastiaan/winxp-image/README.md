@@ -82,7 +82,7 @@ Generated: `winxp-image/out/` (install images, screenshots), the built `.exe`/`.
 - Notification balloons, the XP tour, Desktop Cleanup Wizard, low disk warnings, AutoRun and first-run prompts disabled.
 - Windows Media Player with its menu bar, album art from MP3 covers (`Folder.jpg`), My Music and Windows MIDI files.
 - Desktop shortcuts for My Computer, My Documents, Media Player, Bastiaan, Reversi, Frogger, RedSquare, 2048, ImageView,
-  Minesweeper, Pinball and the games below. [Bastiaan](../../../desktop/bastiaan-app), the website as a native app,
+  Minesweeper, Pinball and the games below. [Bastiaan](../../../desktop/bastiaan), the website as a native app,
   starts at logon.
   These native apps are installed by their NSIS setup wizards, which `build.sh` builds into `software/*/*-setup.exe`
   and the software stage runs with `/S`. Run the same EXE without `/S` for the interactive wizard. Use

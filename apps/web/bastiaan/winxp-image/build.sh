@@ -31,7 +31,7 @@ for dir in software/*/; do [ ! -f "$dir/Makefile" ] || make -s -C "$dir"; done
 
 # The native apps of the repository, built with its Windows XP toolchain and NASM, packed into the setup wizards
 # that the software stage runs silently
-"$xp/cargo" build --release --locked -p bastiaan-app -p reversi -p game2048 -p frogger -p imageview \
+"$xp/cargo" build --release --locked -p bastiaan-desktop -p reversi -p game2048 -p frogger -p imageview \
     -p imageview-windows-shell
 release=$PWD/$root/target/$target/release
 miniblink=$PWD/${CARGO_BUILD_BUILD_DIR:-$root/target/cargo-build/winxp}/$target/release/miniblink.dll
@@ -45,7 +45,7 @@ installer() {
     shift 3
     makensis -V2 -DAPP="$app" -DOUTPUT="$PWD/software/$dir/$dir-setup.exe" "$@" "$nsi"
 }
-installer bastiaan "$root/apps/desktop/bastiaan-app/meta/windows/installer.nsi" "$release/bastiaan-app.exe"
+installer bastiaan "$root/apps/desktop/bastiaan/meta/windows/installer.nsi" "$release/bastiaan-desktop.exe"
 installer reversi "$root/games/reversi/meta/windows/installer.nsi" "$release/reversi.exe"
 installer frogger "$root/games/frogger/meta/windows/installer.nsi" "$release/frogger.exe"
 installer game2048 "$root/games/game2048/meta/windows/installer.nsi" "$release/game2048.exe" -DMINIBLINK="$miniblink"
@@ -91,7 +91,7 @@ fi
 
 # 4. The freshly built native apps over the installed ones, on a copy so the stages above stay as they are
 clone out/disk.img out/site.img
-./disk.mjs apps out/site.img "$release/bastiaan-app.exe=Bastiaan/bastiaan.exe" \
+./disk.mjs apps out/site.img "$release/bastiaan-desktop.exe=Bastiaan/bastiaan.exe" \
     "$release/reversi.exe=Reversi/reversi.exe" "$release/frogger.exe=Frogger/frogger.exe" \
     "$release/game2048.exe=2048/game2048.exe" "$miniblink=2048/miniblink.dll" \
     "$release/imageview.exe=ImageView/imageview.exe" \

@@ -1,5 +1,5 @@
 [package]
-name = "bastiaan-app"
+name = "bastiaan-desktop"
 version = "0.1.0"
 authors.workspace = true
 edition.workspace = true
