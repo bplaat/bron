@@ -120,8 +120,14 @@ fn main() {
     }
     env::set_current_dir(bob_dir).expect("Failed to change working directory");
 
-    // Read .env file
-    _ = dotenvy::dotenv();
+    // Read the .env file of the project, a missing file is fine but a broken one would silently leave
+    // variables empty
+    if let Err(err) = dotenvy::from_path(".env")
+        && !err.not_found()
+    {
+        eprintln!("Can't read .env file: {err}");
+        exit(1);
+    }
 
     args.manifest_dir = ".".to_string();
     let (manifest, source_files, krate) = read_manifest(&args, ".", true, false);
