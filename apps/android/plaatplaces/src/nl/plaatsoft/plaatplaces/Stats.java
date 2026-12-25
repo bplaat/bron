@@ -4,14 +4,14 @@
  * SPDX-License-Identifier: MIT
  */
 
-package nl.bplaat.plaatplaces;
+package nl.plaatsoft.plaatplaces;
 
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 
-import nl.bplaat.plaatplaces.models.Place;
-import nl.bplaat.plaatplaces.models.Trip;
+import nl.plaatsoft.plaatplaces.models.Place;
+import nl.plaatsoft.plaatplaces.models.Trip;
 
 import org.jspecify.annotations.Nullable;
 

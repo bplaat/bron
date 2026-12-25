@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: MIT
  */
 
-package nl.bplaat.plaatplaces.activities;
+package nl.plaatsoft.plaatplaces.activities;
 
 import java.io.IOException;
 import java.time.LocalDate;
@@ -38,18 +38,18 @@ import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.recyclerview.widget.RecyclerView;
 
-import nl.bplaat.plaatplaces.MapData;
-import nl.bplaat.plaatplaces.MapRenderer;
-import nl.bplaat.plaatplaces.Places;
-import nl.bplaat.plaatplaces.R;
-import nl.bplaat.plaatplaces.ShareImage;
-import nl.bplaat.plaatplaces.Stats;
-import nl.bplaat.plaatplaces.components.CountriesAdapter;
-import nl.bplaat.plaatplaces.components.GlobeView;
-import nl.bplaat.plaatplaces.components.MapView;
-import nl.bplaat.plaatplaces.components.PassportView;
-import nl.bplaat.plaatplaces.components.TripsAdapter;
-import nl.bplaat.plaatplaces.models.Place;
+import nl.plaatsoft.plaatplaces.MapData;
+import nl.plaatsoft.plaatplaces.MapRenderer;
+import nl.plaatsoft.plaatplaces.Places;
+import nl.plaatsoft.plaatplaces.R;
+import nl.plaatsoft.plaatplaces.ShareImage;
+import nl.plaatsoft.plaatplaces.Stats;
+import nl.plaatsoft.plaatplaces.components.CountriesAdapter;
+import nl.plaatsoft.plaatplaces.components.GlobeView;
+import nl.plaatsoft.plaatplaces.components.MapView;
+import nl.plaatsoft.plaatplaces.components.PassportView;
+import nl.plaatsoft.plaatplaces.components.TripsAdapter;
+import nl.plaatsoft.plaatplaces.models.Place;
 import nl.plaatsoft.android.alerts.UpdateAlert;
 import nl.plaatsoft.android.material.BottomNavigationView;
 import nl.plaatsoft.android.material.EdgeToEdgeUtils;

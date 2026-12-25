@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: MIT
  */
 
-package nl.bplaat.plaatplaces.models;
+package nl.plaatsoft.plaatplaces.models;
 
 import org.jspecify.annotations.Nullable;
 

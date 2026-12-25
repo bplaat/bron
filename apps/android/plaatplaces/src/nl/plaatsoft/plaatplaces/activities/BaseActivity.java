@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: MIT
  */
 
-package nl.bplaat.plaatplaces.activities;
+package nl.plaatsoft.plaatplaces.activities;
 
 import java.util.Locale;
 import java.util.function.Consumer;
@@ -18,10 +18,10 @@ import android.os.PowerManager;
 import androidx.activity.ComponentActivity;
 import androidx.activity.EdgeToEdge;
 
-import nl.bplaat.plaatplaces.MapData;
-import nl.bplaat.plaatplaces.Places;
-import nl.bplaat.plaatplaces.R;
-import nl.bplaat.plaatplaces.Settings;
+import nl.plaatsoft.plaatplaces.MapData;
+import nl.plaatsoft.plaatplaces.Places;
+import nl.plaatsoft.plaatplaces.R;
+import nl.plaatsoft.plaatplaces.Settings;
 
 import org.jspecify.annotations.Nullable;
 

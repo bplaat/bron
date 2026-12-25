@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: MIT
  */
 
-package nl.bplaat.plaatplaces.activities;
+package nl.plaatsoft.plaatplaces.activities;
 
 import java.time.LocalDate;
 import java.time.ZoneId;
@@ -24,12 +24,12 @@ import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
-import nl.bplaat.plaatplaces.MapData;
-import nl.bplaat.plaatplaces.Places;
-import nl.bplaat.plaatplaces.R;
-import nl.bplaat.plaatplaces.components.CountriesDialogBuilder;
-import nl.bplaat.plaatplaces.components.TripsAdapter;
-import nl.bplaat.plaatplaces.models.Trip;
+import nl.plaatsoft.plaatplaces.MapData;
+import nl.plaatsoft.plaatplaces.Places;
+import nl.plaatsoft.plaatplaces.R;
+import nl.plaatsoft.plaatplaces.components.CountriesDialogBuilder;
+import nl.plaatsoft.plaatplaces.components.TripsAdapter;
+import nl.plaatsoft.plaatplaces.models.Trip;
 import nl.plaatsoft.android.material.EdgeToEdgeUtils;
 import nl.plaatsoft.android.material.Snackbar;
 

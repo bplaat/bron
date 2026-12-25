@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: MIT
  */
 
-package nl.bplaat.plaatplaces.components;
+package nl.plaatsoft.plaatplaces.components;
 
 import java.text.Collator;
 import java.util.ArrayList;
@@ -25,13 +25,13 @@ import android.widget.LinearLayout;
 import android.widget.ProgressBar;
 import android.widget.TextView;
 
-import nl.bplaat.plaatplaces.MapData;
-import nl.bplaat.plaatplaces.MapRenderer;
-import nl.bplaat.plaatplaces.Places;
-import nl.bplaat.plaatplaces.R;
-import nl.bplaat.plaatplaces.ShareImage;
-import nl.bplaat.plaatplaces.Stats;
-import nl.bplaat.plaatplaces.models.Place;
+import nl.plaatsoft.plaatplaces.MapData;
+import nl.plaatsoft.plaatplaces.MapRenderer;
+import nl.plaatsoft.plaatplaces.Places;
+import nl.plaatsoft.plaatplaces.R;
+import nl.plaatsoft.plaatplaces.ShareImage;
+import nl.plaatsoft.plaatplaces.Stats;
+import nl.plaatsoft.plaatplaces.models.Place;
 import nl.plaatsoft.android.material.MaxWidthLinearLayout;
 
 import org.jspecify.annotations.Nullable;

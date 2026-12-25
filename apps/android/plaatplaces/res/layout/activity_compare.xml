@@ -19,7 +19,7 @@
         </HorizontalScrollView>
     </nl.plaatsoft.android.material.AppBarLayout>
 
-    <nl.bplaat.plaatplaces.components.MapView android:id="@+id/compare_map"
+    <nl.plaatsoft.plaatplaces.components.MapView android:id="@+id/compare_map"
         style="@style/Flex" />
 
     <LinearLayout android:id="@+id/compare_legend"

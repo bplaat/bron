@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: MIT
  */
 
-package nl.bplaat.plaatplaces.components;
+package nl.plaatsoft.plaatplaces.components;
 
 import android.content.Context;
 import android.graphics.Canvas;
@@ -17,9 +17,9 @@ import android.view.ScaleGestureDetector;
 import android.view.View;
 import android.widget.OverScroller;
 
-import nl.bplaat.plaatplaces.MapData;
-import nl.bplaat.plaatplaces.MapRenderer;
-import nl.bplaat.plaatplaces.Places;
+import nl.plaatsoft.plaatplaces.MapData;
+import nl.plaatsoft.plaatplaces.MapRenderer;
+import nl.plaatsoft.plaatplaces.Places;
 
 import org.jspecify.annotations.Nullable;
 

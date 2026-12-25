@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: MIT
  */
 
-package nl.bplaat.plaatplaces.components;
+package nl.plaatsoft.plaatplaces.components;
 
 import java.time.format.DateTimeFormatter;
 import java.time.format.FormatStyle;
@@ -20,9 +20,9 @@ import android.widget.ImageView;
 import android.widget.TextView;
 import androidx.recyclerview.widget.RecyclerView;
 
-import nl.bplaat.plaatplaces.MapData;
-import nl.bplaat.plaatplaces.R;
-import nl.bplaat.plaatplaces.models.Trip;
+import nl.plaatsoft.plaatplaces.MapData;
+import nl.plaatsoft.plaatplaces.R;
+import nl.plaatsoft.plaatplaces.models.Trip;
 
 public class TripsAdapter extends RecyclerView.Adapter<TripsAdapter.ViewHolder> {
     private static final int[] TRANSPORT_ICONS = {R.drawable.ic_airplane, R.drawable.ic_car, R.drawable.ic_train,

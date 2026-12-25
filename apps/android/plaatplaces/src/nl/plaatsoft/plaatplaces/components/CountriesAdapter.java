@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: MIT
  */
 
-package nl.bplaat.plaatplaces.components;
+package nl.plaatsoft.plaatplaces.components;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -19,12 +19,12 @@ import android.view.ViewGroup;
 import android.widget.TextView;
 import androidx.recyclerview.widget.RecyclerView;
 
-import nl.bplaat.plaatplaces.MapData;
-import nl.bplaat.plaatplaces.MapRenderer;
-import nl.bplaat.plaatplaces.Places;
-import nl.bplaat.plaatplaces.R;
-import nl.bplaat.plaatplaces.Stats;
-import nl.bplaat.plaatplaces.models.Place;
+import nl.plaatsoft.plaatplaces.MapData;
+import nl.plaatsoft.plaatplaces.MapRenderer;
+import nl.plaatsoft.plaatplaces.Places;
+import nl.plaatsoft.plaatplaces.R;
+import nl.plaatsoft.plaatplaces.Stats;
+import nl.plaatsoft.plaatplaces.models.Place;
 
 /// The countries with their status, filtered by status and a search query
 public class CountriesAdapter extends RecyclerView.Adapter<CountriesAdapter.ViewHolder> {

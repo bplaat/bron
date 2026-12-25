@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: MIT
  */
 
-package nl.bplaat.plaatplaces.components;
+package nl.plaatsoft.plaatplaces.components;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -17,7 +17,7 @@ import android.widget.CheckBox;
 import android.widget.TextView;
 import androidx.recyclerview.widget.RecyclerView;
 
-import nl.bplaat.plaatplaces.R;
+import nl.plaatsoft.plaatplaces.R;
 
 /// The header of a country with sections of regions, cities and airports that can be checked as visited
 public class CountryAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {

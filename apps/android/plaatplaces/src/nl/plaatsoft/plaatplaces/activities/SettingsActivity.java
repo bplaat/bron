@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: MIT
  */
 
-package nl.bplaat.plaatplaces.activities;
+package nl.plaatsoft.plaatplaces.activities;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -24,8 +24,8 @@ import android.widget.Toast;
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
 
-import nl.bplaat.plaatplaces.Places;
-import nl.bplaat.plaatplaces.R;
+import nl.plaatsoft.plaatplaces.Places;
+import nl.plaatsoft.plaatplaces.R;
 import nl.plaatsoft.android.material.EdgeToEdgeUtils;
 import nl.plaatsoft.android.material.Snackbar;
 

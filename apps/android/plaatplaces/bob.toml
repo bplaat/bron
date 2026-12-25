@@ -1,6 +1,6 @@
 [package]
 name = "plaatplaces"
-id = "nl.bplaat.plaatplaces"
+id = "nl.plaatsoft.plaatplaces"
 version = "0.1.0"
 
 [dependencies]

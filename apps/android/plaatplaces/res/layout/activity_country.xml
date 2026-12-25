@@ -13,7 +13,7 @@
             style="@style/Widget.Material3.Toolbar.Title" />
     </nl.plaatsoft.android.material.AppBarLayout>
 
-    <nl.bplaat.plaatplaces.components.MapView android:id="@+id/country_map"
+    <nl.plaatsoft.plaatplaces.components.MapView android:id="@+id/country_map"
         style="@style/CountryMap" />
 
     <androidx.recyclerview.widget.RecyclerView android:id="@+id/country_list"

@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    package="nl.bplaat.plaatplaces">
+    package="nl.plaatsoft.plaatplaces">
     <uses-permission android:name="android.permission.INTERNET" />
 
     <application android:allowBackup="true"
@@ -44,7 +44,7 @@
             android:exported="false" />
 
         <provider android:name="androidx.core.content.FileProvider"
-            android:authorities="nl.bplaat.plaatplaces.files"
+            android:authorities="nl.plaatsoft.plaatplaces.files"
             android:grantUriPermissions="true"
             android:exported="false">
             <meta-data android:name="android.support.FILE_PROVIDER_PATHS"

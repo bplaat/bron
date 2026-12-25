@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: MIT
  */
 
-package nl.bplaat.plaatplaces;
+package nl.plaatsoft.plaatplaces;
 
 import android.app.LocaleManager;
 import android.content.Context;

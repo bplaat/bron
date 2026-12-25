@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: MIT
  */
 
-package nl.bplaat.plaatplaces;
+package nl.plaatsoft.plaatplaces;
 
 import java.io.File;
 import java.io.FileOutputStream;
@@ -23,7 +23,7 @@ import android.graphics.Shader;
 import android.graphics.Typeface;
 import androidx.core.content.FileProvider;
 
-import nl.bplaat.plaatplaces.models.Place;
+import nl.plaatsoft.plaatplaces.models.Place;
 
 /// The travel map as an image to share, and the map bitmap of the widget
 public class ShareImage {

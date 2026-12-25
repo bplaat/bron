@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: MIT
  */
 
-package nl.bplaat.plaatplaces;
+package nl.plaatsoft.plaatplaces;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -20,9 +20,9 @@ import android.graphics.RectF;
 import android.graphics.Typeface;
 import android.util.TypedValue;
 
-import nl.bplaat.plaatplaces.MapData.Country;
-import nl.bplaat.plaatplaces.MapData.Region;
-import nl.bplaat.plaatplaces.models.Place;
+import nl.plaatsoft.plaatplaces.MapData.Country;
+import nl.plaatsoft.plaatplaces.MapData.Region;
+import nl.plaatsoft.plaatplaces.models.Place;
 
 import org.jspecify.annotations.Nullable;
 

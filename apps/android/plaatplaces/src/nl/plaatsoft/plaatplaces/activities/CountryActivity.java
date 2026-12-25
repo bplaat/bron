@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: MIT
  */
 
-package nl.bplaat.plaatplaces.activities;
+package nl.plaatsoft.plaatplaces.activities;
 
 import java.text.NumberFormat;
 import java.time.LocalDate;
@@ -22,14 +22,14 @@ import android.widget.NumberPicker;
 import android.widget.TextView;
 import androidx.recyclerview.widget.RecyclerView;
 
-import nl.bplaat.plaatplaces.MapData;
-import nl.bplaat.plaatplaces.MapRenderer;
-import nl.bplaat.plaatplaces.Places;
-import nl.bplaat.plaatplaces.R;
-import nl.bplaat.plaatplaces.Stats;
-import nl.bplaat.plaatplaces.components.CountryAdapter;
-import nl.bplaat.plaatplaces.components.MapView;
-import nl.bplaat.plaatplaces.models.Place;
+import nl.plaatsoft.plaatplaces.MapData;
+import nl.plaatsoft.plaatplaces.MapRenderer;
+import nl.plaatsoft.plaatplaces.Places;
+import nl.plaatsoft.plaatplaces.R;
+import nl.plaatsoft.plaatplaces.Stats;
+import nl.plaatsoft.plaatplaces.components.CountryAdapter;
+import nl.plaatsoft.plaatplaces.components.MapView;
+import nl.plaatsoft.plaatplaces.models.Place;
 import nl.plaatsoft.android.material.EdgeToEdgeUtils;
 
 import org.jspecify.annotations.Nullable;

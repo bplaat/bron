@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: MIT
  */
 
-package nl.bplaat.plaatplaces;
+package nl.plaatsoft.plaatplaces;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -26,9 +26,9 @@ import android.database.sqlite.SQLiteDatabase;
 import android.database.sqlite.SQLiteOpenHelper;
 import android.net.Uri;
 
-import nl.bplaat.plaatplaces.models.Place;
-import nl.bplaat.plaatplaces.models.Profile;
-import nl.bplaat.plaatplaces.models.Trip;
+import nl.plaatsoft.plaatplaces.models.Place;
+import nl.plaatsoft.plaatplaces.models.Profile;
+import nl.plaatsoft.plaatplaces.models.Trip;
 
 import org.json.JSONArray;
 import org.json.JSONException;

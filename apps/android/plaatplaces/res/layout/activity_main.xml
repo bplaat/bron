@@ -51,10 +51,10 @@
         style="@style/Flex">
         <!-- Map -->
         <FrameLayout style="@style/Fill">
-            <nl.bplaat.plaatplaces.components.MapView android:id="@+id/main_map"
+            <nl.plaatsoft.plaatplaces.components.MapView android:id="@+id/main_map"
                 style="@style/Fill" />
 
-            <nl.bplaat.plaatplaces.components.GlobeView android:id="@+id/main_globe"
+            <nl.plaatsoft.plaatplaces.components.GlobeView android:id="@+id/main_globe"
                 android:visibility="gone"
                 style="@style/Fill" />
 
