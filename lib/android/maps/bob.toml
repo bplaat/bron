@@ -1,7 +1,10 @@
 [package]
 name = "maps"
 version = "0.1.0"
+authors = ["Bastiaan van der Plaat <bastiaan.v.d.plaat@gmail.com>"]
 id = "nl.plaatsoft.android.maps"
+license = "MIT"
+repository = "https://github.com/bplaat/bron"
 
 [lib]
 

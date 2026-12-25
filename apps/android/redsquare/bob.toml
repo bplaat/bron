@@ -1,7 +1,10 @@
 [package]
 name = "redsquare"
 version = "2.0.0"
+authors = ["Bastiaan van der Plaat <bastiaan.v.d.plaat@gmail.com>"]
 id = "nl.plaatsoft.redsquare.android"
+license = "MIT"
+repository = "https://github.com/bplaat/bron"
 
 [dependencies]
 alerts = { path = "../../../lib/android/alerts" }

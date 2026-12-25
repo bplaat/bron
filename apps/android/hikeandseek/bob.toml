@@ -1,7 +1,10 @@
 [package]
 name = "hikeandseek"
 version = "0.2.1"
+authors = ["Bastiaan van der Plaat <bastiaan.v.d.plaat@gmail.com>"]
 id = "nl.bplaat.hikeandseek"
+license = "MIT"
+repository = "https://github.com/bplaat/bron"
 
 [dependencies]
 activity = { maven = "androidx.activity:activity:1.13.1" }

@@ -1,7 +1,10 @@
 [package]
 name = "hackernews"
 version = "2.0.0"
+authors = ["Bastiaan van der Plaat <bastiaan.v.d.plaat@gmail.com>"]
 id = "com.ycombinator.news"
+license = "MIT"
+repository = "https://github.com/bplaat/bron"
 
 [dependencies]
 activity = { maven = "androidx.activity:activity:1.13.1" }
