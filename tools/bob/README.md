@@ -241,6 +241,8 @@ proguard_keep = ["class com.example.hello.Plugin { <init>(); }"]
 
 The names in the stack traces of a release build are shortened, you can read them again with `retrace target/release/mapping.txt stacktrace.txt`.
 
+Add `--aab` to a release build to also get an App Bundle for Google Play, `bob build --release --aab` signs it with the same key as the APK. Google Play builds the APKs for each device from it, and reads the stack traces of crashes again with the mapping inside it. The bundle is packed by [bundletool](https://developer.android.com/tools/bundletool), which bob downloads from Google's Maven repository.
+
 ### Android libraries
 
 Add an empty `[lib]` table to make an Android library. `bob build` then creates an `.aar` file, but in your own apps you just use it as a `path` dependency.
@@ -443,6 +445,7 @@ The libraries that they use are in [examples/lib](examples/lib).
 - Android libraries with JARs inside them (`libs/`) are not supported, and their baseline profiles are ignored
 - The `tools:` attributes in an `AndroidManifest.xml`, like `tools:node="remove"`, are ignored
 - Android apps can't be built on Windows when they are native
+- Native Android apps can't become an App Bundle, only apps with Java or Kotlin
 
 ## License
 

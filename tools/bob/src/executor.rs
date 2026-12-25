@@ -19,8 +19,8 @@ use sha1::Sha1;
 use threadpool::ThreadPool;
 
 use crate::artifacts::{
-    add_to_apk, create_classes_jar, create_zip, download_jar, extract_all, extract_jar,
-    list_classes, remove_package_classes, valid_jar,
+    add_to_apk, create_bundle_module, create_classes_jar, create_zip, download_jar, extract_all,
+    extract_jar, list_classes, remove_package_classes, valid_jar,
 };
 use crate::command::Cmd;
 use crate::log::{Log, LogEntry};
@@ -61,6 +61,13 @@ pub(crate) enum TaskAction {
     /// Adds the files of archives and uncompressed files with their names to an APK
     AddToApk {
         source: String,
+        archives: Vec<String>,
+        files: Vec<(String, String)>,
+        destination: String,
+    },
+    /// Creates the base module of an App Bundle from the files of APKs and files with their names
+    /// in an APK
+    BundleModule {
         archives: Vec<String>,
         files: Vec<(String, String)>,
         destination: String,
@@ -300,6 +307,17 @@ impl TaskAction {
                     exit(1);
                 });
                 format!("add {names} to {destination}")
+            }
+            TaskAction::BundleModule {
+                archives,
+                files,
+                destination,
+            } => {
+                create_bundle_module(archives, files, destination).unwrap_or_else(|error| {
+                    eprintln!("Failed to create {destination}: {error}");
+                    exit(1);
+                });
+                format!("bundle module {destination}")
             }
             TaskAction::Zip(entries, destination) => {
                 create_zip(entries, destination).unwrap_or_else(|error| {

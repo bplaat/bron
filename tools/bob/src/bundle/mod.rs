@@ -184,6 +184,8 @@ fn check_args(args: &Args, platform: Platform) {
         "Web apps can't be run, build them and serve their directory over HTTP"
     } else if (args.zip || args.dmg) && platform != Platform::Macos {
         "--zip and --dmg are only supported for macOS apps"
+    } else if args.aab {
+        "--aab is only supported for Android apps with Java or Kotlin"
     } else if args.device.is_some() && !(platform == Platform::Ios && args.is_run()) {
         "--device is only supported for running with --ios"
     } else if args.target.is_some() {

@@ -64,6 +64,7 @@ pub(crate) struct Args {
     pub device: Option<String>,
     pub zip: bool,
     pub dmg: bool,
+    pub aab: bool,
 }
 
 impl Args {
@@ -99,6 +100,7 @@ impl Default for Args {
             device: None,
             zip: false,
             dmg: false,
+            aab: false,
         }
     }
 }
@@ -154,6 +156,7 @@ pub(crate) fn parse_args() -> Args {
             "--device" => args.device = Some(args_iter.next().expect("Invalid argument")),
             "--zip" => args.zip = true,
             "--dmg" => args.dmg = true,
+            "--aab" => args.aab = true,
             _ => {
                 eprintln!("Unknown argument: {arg}");
                 exit(1);
@@ -183,7 +186,8 @@ Options for apps:
   --web                                 Build a static website
   --device <name-or-UDID>               Select the simulator for running with --ios
   --zip                                 Also create a zip archive of the macOS app
-  --dmg                                 Also create a DMG installer of the macOS app"
+  --dmg                                 Also create a DMG installer of the macOS app
+  --aab                                 Also create an Android App Bundle of a release Java or Kotlin app"
     );
 
     println!(

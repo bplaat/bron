@@ -29,7 +29,7 @@ use crate::utils::cache_dir;
 mod errorprone;
 pub(crate) mod maven;
 
-const CLASSPATH_SEPARATOR: &str = if cfg!(windows) { ";" } else { ":" };
+pub(crate) const CLASSPATH_SEPARATOR: &str = if cfg!(windows) { ";" } else { ":" };
 
 // MARK: Java/Kotlin tasks
 pub(crate) fn detect_java_kotlin(source_files: &[String]) -> bool {

@@ -18,10 +18,10 @@ use crate::command::Cmd;
 use crate::executor::{ExecutorBuilder, TaskAction};
 use crate::manifest::AndroidMetadata;
 use crate::target::Target;
-use crate::tasks::jvm::maven::Aar;
+use crate::tasks::jvm::maven::{self, Aar, Coordinate};
 use crate::tasks::jvm::{
-    external_jar_dirs, external_jar_outputs, external_jar_rules, find_modules, get_class_name, jdk,
-    jdk_bin,
+    CLASSPATH_SEPARATOR, external_jar_dirs, external_jar_outputs, external_jar_rules, find_modules,
+    get_class_name, jdk, jdk_bin,
 };
 use crate::utils::{index_files, write_file_when_different};
 use crate::{Bobje, artifacts};
@@ -31,6 +31,9 @@ pub(crate) mod xml;
 
 /// The Java version of the code of Android apps, newer APIs are missing on older phones
 pub(crate) const JAVA_VERSION: &str = "17";
+
+/// Packs App Bundles for Google Play
+const BUNDLETOOL: &str = "com.android.tools.build:bundletool:1.18.3";
 
 // MARK: Android vars
 struct AndroidVars {
@@ -392,7 +395,7 @@ pub(crate) fn generate_android_dex_tasks(bobje: &Bobje, executor: &mut ExecutorB
 
         // Add r8 task, which also removes the resources that the remaining code doesn't use
         let linked_apk = linked_apk_path(bobje);
-        let shrunk_apk = format!("{}/{}-shrunk.apk", bobje.out_dir(), bobje.name);
+        let shrunk_apk = shrunk_apk_path(bobje);
         let mut r8_command = Cmd::new("r8")
             .args(["--release", "--dex", "--min-api"])
             .arg(vars.android_metadata.min_sdk_version.to_string())
@@ -401,8 +404,7 @@ pub(crate) fn generate_android_dex_tasks(bobje: &Bobje, executor: &mut ExecutorB
             .args(["--pg-conf", &proguard_config_path])
             .args(["--android-resources", &linked_apk, &shrunk_apk])
             // The mapping to read stack traces, without it R8 keeps larger line tables in the DEX
-            .arg("--pg-map-output")
-            .arg(format!("{}/mapping.txt", bobje.out_dir()))
+            .args(["--pg-map-output", &mapping_path(bobje)])
             // Don't list the rules of dependencies that match nothing
             .args(["--map-diagnostics", "info", "none"]);
         // R8 uses sun.misc.Unsafe, JDK 24 and newer warn about that and JDK 23 added this flag
@@ -498,6 +500,16 @@ fn linked_apk_path(bobje: &Bobje) -> String {
         "unaligned"
     };
     format!("{}/{}-{suffix}.apk", bobje.out_dir(), bobje.name)
+}
+
+/// The APK with the used resources of a release in the proto format
+fn shrunk_apk_path(bobje: &Bobje) -> String {
+    format!("{}/{}-shrunk.apk", bobje.out_dir(), bobje.name)
+}
+
+/// The mapping of the shortened names of a release
+fn mapping_path(bobje: &Bobje) -> String {
+    format!("{}/mapping.txt", bobje.out_dir())
 }
 
 /// The APK with only the used resources of a release
@@ -618,6 +630,9 @@ pub(crate) fn generate_android_final_apk_tasks(bobje: &Bobje, executor: &mut Exe
             *path = stripped;
         }
     }
+    if bobje.aab {
+        generate_aab_tasks(bobje, executor, &vars.android_metadata, &native_libraries);
+    }
     let mut inputs = vec![unaligned_apk.clone()];
     inputs.extend(archives.iter().cloned());
     inputs.extend(native_libraries.iter().map(|(path, _)| path.clone()));
@@ -651,6 +666,79 @@ pub(crate) fn generate_android_final_apk_tasks(bobje: &Bobje, executor: &mut Exe
     );
 }
 
+// MARK: Android App Bundle
+/// Packs a release in an App Bundle for Google Play, which builds the APKs for each device from it
+fn generate_aab_tasks(
+    bobje: &Bobje,
+    executor: &mut ExecutorBuilder,
+    android: &AndroidMetadata,
+    native_libraries: &[(String, String)],
+) {
+    let module = format!("{}/{}-base.zip", bobje.out_dir(), bobje.name);
+    let archives = vec![shrunk_apk_path(bobje), dex_zip_path(bobje)];
+    let mut inputs = archives.clone();
+    inputs.extend(native_libraries.iter().map(|(path, _)| path.clone()));
+    executor.add_task(
+        TaskAction::BundleModule {
+            archives,
+            files: native_libraries.to_vec(),
+            destination: module.clone(),
+        },
+        inputs,
+        vec![module.clone()],
+    );
+
+    // Google Play reads the stack traces of crashes again with the mapping
+    let bundletool = maven::resolve(&[Coordinate::parse(BUNDLETOOL).expect("valid coordinate")])
+        .into_iter()
+        .filter_map(|artifact| artifact.jar)
+        .collect::<Vec<_>>()
+        .join(CLASSPATH_SEPARATOR);
+    let unsigned_aab = format!("{}/{}-unsigned.aab", bobje.out_dir(), bobje.name);
+    executor.add_task_cmd(
+        Cmd::new(jdk_bin("java"))
+            // Its protobuf uses sun.misc.Unsafe, JDK 24 and newer warn about that
+            .args(
+                (jdk().major_version() >= Some(23))
+                    .then_some("--sun-misc-unsafe-memory-access=allow"),
+            )
+            .args(["-cp", &bundletool])
+            .args([
+                "com.android.tools.build.bundletool.BundleToolMain",
+                "build-bundle",
+            ])
+            .arg(format!("--modules={module}"))
+            .arg(format!(
+                "--metadata-file=com.android.tools.build.obfuscation/proguard.map:{}",
+                mapping_path(bobje)
+            ))
+            .args(["--overwrite", &format!("--output={unsigned_aab}")]),
+        vec![module, mapping_path(bobje)],
+        vec![unsigned_aab.clone()],
+    );
+
+    // An App Bundle only has the v1 signature, Google Play signs the APKs itself
+    let aab = format!("{}/{}-{}.aab", bobje.out_dir(), bobje.name, bobje.version);
+    executor.add_task_cmd(
+        signer_command(android)
+            .args([
+                "--v1-signing-enabled",
+                "true",
+                "--v2-signing-enabled",
+                "false",
+            ])
+            .args([
+                "--v3-signing-enabled",
+                "false",
+                "--v4-signing-enabled",
+                "false",
+            ])
+            .args(["--in", &unsigned_aab, "--out", &aab]),
+        vec![unsigned_aab],
+        vec![aab],
+    );
+}
+
 fn signed_apk_path(bobje: &Bobje) -> String {
     format!("{}/{}-{}.apk", bobje.out_dir(), bobje.name, bobje.version)
 }
@@ -666,6 +754,22 @@ pub(crate) fn zipalign_command(source: &str, destination: &str, small: bool) -> 
 
 /// Signs an APK with the keystore of the package, or else with the debug keystore
 pub(crate) fn sign_command(source: &str, destination: &str, android: &AndroidMetadata) -> Cmd {
+    // Android 7 and later don't need the v1 signature with its META-INF files
+    signer_command(android)
+        .arg("--v1-signing-enabled")
+        .arg((android.min_sdk_version < 24).to_string())
+        .args([
+            "--v4-signing-enabled",
+            "false",
+            "--in",
+            source,
+            "--out",
+            destination,
+        ])
+}
+
+/// An apksigner command with the keystore of the package, or else with the debug keystore
+fn signer_command(android: &AndroidMetadata) -> Cmd {
     let (keystore, key_alias, keystore_password, key_password) =
         if Path::new(&android.keystore_file).exists() {
             (
@@ -677,15 +781,12 @@ pub(crate) fn sign_command(source: &str, destination: &str, android: &AndroidMet
         } else {
             (debug_keystore(), "androiddebugkey", "android", "android")
         };
-    // Android 7 and later don't need the v1 signature with its META-INF files
     let mut command = Cmd::new("apksigner")
         // Lets its Conscrypt load a native library without warnings of JDK 24 and newer
         .arg("-J-enable-native-access=ALL-UNNAMED")
         .args(["sign", "--min-sdk-version"])
         .arg(android.min_sdk_version.to_string())
-        .arg("--v1-signing-enabled")
-        .arg((android.min_sdk_version < 24).to_string())
-        .args(["--v4-signing-enabled", "false", "--ks", &keystore]);
+        .args(["--ks", &keystore]);
     if !key_alias.is_empty() {
         command = command.args(["--ks-key-alias", key_alias]);
     }
@@ -694,7 +795,6 @@ pub(crate) fn sign_command(source: &str, destination: &str, android: &AndroidMet
         .args(["--key-pass", "env:BOB_KEY_PASSWORD"])
         .env("BOB_KEYSTORE_PASSWORD", keystore_password)
         .env("BOB_KEY_PASSWORD", key_password)
-        .args(["--in", source, "--out", destination])
 }
 
 // The debug keystore that all Android tools share, created like Android Studio does when missing

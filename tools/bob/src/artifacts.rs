@@ -319,6 +319,50 @@ pub(crate) fn add_to_apk(
     Ok(())
 }
 
+/// Creates the base module of an Android App Bundle from the files of archives and files with
+/// their names in an APK
+pub(crate) fn create_bundle_module(
+    archives: &[String],
+    files: &[(String, String)],
+    destination: &str,
+) -> io::Result<()> {
+    let mut module = empty_zip();
+    for archive in archives {
+        let mut archive = ZipArchive::new(File::open(archive)?).map_err(io::Error::other)?;
+        for index in 0..archive.len() {
+            let mut entry = archive.by_index(index).map_err(io::Error::other)?;
+            if entry.is_dir() {
+                continue;
+            }
+            let mut data = Vec::new();
+            entry.read_to_end(&mut data)?;
+            zip::append_file(&mut module, &bundle_module_name(entry.name()), &data)
+                .map_err(io::Error::other)?;
+        }
+    }
+    for (path, name) in files {
+        zip::append_file(&mut module, &bundle_module_name(name), &fs::read(path)?)
+            .map_err(io::Error::other)?;
+    }
+    fs::write(destination, module.into_inner())
+}
+
+/// The name of a file of an APK in a module of an Android App Bundle
+fn bundle_module_name(name: &str) -> String {
+    let is_kept = ["res/", "assets/", "lib/"]
+        .iter()
+        .any(|dir| name.starts_with(dir));
+    if name == "AndroidManifest.xml" {
+        "manifest/AndroidManifest.xml".to_string()
+    } else if is_kept || name == "resources.pb" {
+        name.to_string()
+    } else if !name.contains('/') && name.ends_with(".dex") {
+        format!("dex/{name}")
+    } else {
+        format!("root/{name}")
+    }
+}
+
 // Files are appended to an empty archive
 fn empty_zip() -> Cursor<Vec<u8>> {
     Cursor::new([b"PK\x05\x06".as_slice(), &[0; 18]].concat())
@@ -356,6 +400,24 @@ mod tests {
     use std::time::{Duration, Instant};
 
     use super::*;
+
+    #[test]
+    fn places_apk_files_in_the_bundle_module() {
+        for (name, module_name) in [
+            ("AndroidManifest.xml", "manifest/AndroidManifest.xml"),
+            ("resources.pb", "resources.pb"),
+            ("res/layout/main.xml", "res/layout/main.xml"),
+            ("assets/data.json", "assets/data.json"),
+            ("lib/arm64-v8a/libapp.so", "lib/arm64-v8a/libapp.so"),
+            ("classes2.dex", "dex/classes2.dex"),
+            (
+                "META-INF/services/Example",
+                "root/META-INF/services/Example",
+            ),
+        ] {
+            assert_eq!(bundle_module_name(name), module_name);
+        }
+    }
 
     fn jar() -> Vec<u8> {
         let mut bytes = b"PK\x05\x06".to_vec();

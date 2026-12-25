@@ -30,18 +30,26 @@ fn test_example(dir: &str) {
     };
     assert_bob(dir, &[&["rebuild"], platform].concat());
 
-    // Android apps contain the native libraries of all their dependencies
+    // Android apps contain the native libraries of all their dependencies, also in their App Bundle
     if name == "android-native-interop" {
-        let apk = File::open(format!("{dir}/target/debug/hello-0.1.0.apk")).expect("open APK");
-        let mut apk = ZipArchive::new(apk).expect("read APK");
-        let names = (0..apk.len())
-            .map(|index| apk.by_index(index).expect("read file").name().to_string())
-            .collect::<Vec<_>>();
+        let names = zip_names(&format!("{dir}/target/debug/hello-0.1.0.apk"));
+        assert_bob(dir, &["build", "--release", "--aab"]);
+        let bundle_names = zip_names(&format!("{dir}/target/release/hello-0.1.0.aab"));
         for abi in ["arm64-v8a", "x86_64"] {
             for library in ["hello", "rust-jni-lib", "calculator", "device"] {
                 let path = format!("lib/{abi}/lib{library}.so");
                 assert!(names.contains(&path), "no {path}");
+                let path = format!("base/{path}");
+                assert!(bundle_names.contains(&path), "no {path}");
             }
+        }
+        for path in [
+            "BundleConfig.pb",
+            "base/manifest/AndroidManifest.xml",
+            "base/resources.pb",
+            "base/dex/classes.dex",
+        ] {
+            assert!(bundle_names.contains(&path.to_string()), "no {path}");
         }
     }
 
@@ -59,6 +67,21 @@ fn test_example(dir: &str) {
     if name.contains("-with-tests") || matches!(name, "rust-c-cpp-interop" | "java-native-lib") {
         assert_bob(dir, &["retest"]);
     }
+}
+
+/// The names of the files in a ZIP archive
+fn zip_names(path: &str) -> Vec<String> {
+    let mut archive =
+        ZipArchive::new(File::open(path).expect("open archive")).expect("read archive");
+    (0..archive.len())
+        .map(|index| {
+            archive
+                .by_index(index)
+                .expect("read file")
+                .name()
+                .to_string()
+        })
+        .collect()
 }
 
 fn expected_output(name: &str) -> &'static [&'static str] {

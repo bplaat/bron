@@ -11,7 +11,7 @@ use std::process::exit;
 use std::time::Instant;
 use std::{env, fs};
 
-use crate::args::{Platform, Subcommand, parse_args, subcommand_help};
+use crate::args::{Platform, Profile, Subcommand, parse_args, subcommand_help};
 use crate::bobje::{Bobje, read_manifest};
 use crate::executor::ExecutorBuilder;
 use crate::tasks::android::{detect_android, is_android_dir, run_android_apk};
@@ -173,6 +173,10 @@ fn main() {
     }
     if args.device.is_some() || args.zip || args.dmg {
         eprintln!("--device, --zip and --dmg are only for apps");
+        exit(1);
+    }
+    if args.aab && !(is_java && is_android_dir(".") && args.profile == Profile::Release) {
+        eprintln!("--aab is only for release builds of Android apps with Java or Kotlin");
         exit(1);
     }
 

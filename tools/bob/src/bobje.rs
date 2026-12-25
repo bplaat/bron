@@ -82,6 +82,8 @@ pub(crate) struct Bobje {
     pub native_libraries: Vec<NativeLibrary>,
     /// The lowest Android version of the app or library that the package is built for
     pub android_min_sdk: Option<u16>,
+    /// Whether the Android app also gets an App Bundle for Google Play
+    pub aab: bool,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -273,6 +275,7 @@ impl Bobje {
             native_libs: Vec::new(),
             native_libraries,
             android_min_sdk,
+            aab: is_main && args.aab,
         };
 
         let mut visit_bobje = |bobje: &mut Bobje| {
@@ -365,6 +368,7 @@ impl Bobje {
             krate: None,
             native_libs: Vec::new(),
             android_min_sdk: None,
+            aab: false,
         };
         if let Some(jar) = jar {
             download_extract_jar_tasks(&bobje, executor, jar);
