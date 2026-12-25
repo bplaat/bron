@@ -25,8 +25,9 @@ import org.jspecify.annotations.Nullable;
 
 public class UpdateAlert {
     private static final String PLAY_STORE_PACKAGE = "com.android.vending";
+    private static final Pattern VERSION_PATTERN = Pattern.compile("(\\d+)\\.(\\d+)\\.(\\d+)");
 
-    /// Show an update alert when the version at versionUrl differs, the version is filled in at %s in updatePageUrl
+    /// Show an update alert when the version at versionUrl is newer, the version is filled in at %s in updatePageUrl
     @SuppressWarnings("unused")
     public static void checkAndShow(Context context, String versionUrl, String updatePageUrl) {
         // Google Play updates the apps that it installed itself, and signs them with another key than the APKs of
@@ -43,14 +44,13 @@ public class UpdateAlert {
                 if (context instanceof Activity activity && (activity.isFinishing() || activity.isDestroyed()))
                     return;
                 try {
-                    var matcher =
-                        Pattern.compile("(\\d+\\.\\d+\\.\\d+)").matcher(new String(data, StandardCharsets.UTF_8));
+                    var matcher = VERSION_PATTERN.matcher(new String(data, StandardCharsets.UTF_8));
                     if (matcher.find()) {
-                        var foundVersion = matcher.group(1);
+                        var foundVersion = matcher.group();
                         var appName = context.getPackageManager().getApplicationLabel(context.getApplicationInfo());
                         var appVersion =
                             context.getPackageManager().getPackageInfo(context.getPackageName(), 0).versionName;
-                        if (!foundVersion.equals(appVersion)) {
+                        if (isNewerVersion(foundVersion, appVersion)) {
                             new AlertDialog.Builder(context)
                                 .setTitle(context.getString(R.string.updatealert_title_label, appName))
                                 .setMessage(context.getString(
@@ -69,6 +69,23 @@ public class UpdateAlert {
                 }
             })
             .fetch();
+    }
+
+    /// Whether a major.minor.patch version is newer than the version of the app
+    private static boolean isNewerVersion(String version, @Nullable String appVersion) {
+        if (appVersion == null)
+            return true;
+        var matcher = VERSION_PATTERN.matcher(version);
+        var appMatcher = VERSION_PATTERN.matcher(appVersion);
+        if (!matcher.find() || !appMatcher.find())
+            return !version.equals(appVersion);
+        for (var group = 1; group <= 3; group++) {
+            var part = Integer.parseInt(matcher.group(group));
+            var appPart = Integer.parseInt(appMatcher.group(group));
+            if (part != appPart)
+                return part > appPart;
+        }
+        return false;
     }
 
     @SuppressWarnings("deprecation")
