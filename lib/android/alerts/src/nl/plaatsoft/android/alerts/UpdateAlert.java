@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2025 Bastiaan van der Plaat
+ * Copyright (c) 2025-2026 Bastiaan van der Plaat
  *
  * SPDX-License-Identifier: MIT
  */
@@ -24,12 +24,14 @@ import nl.plaatsoft.android.fetch.FetchDataTask;
 import org.jspecify.annotations.Nullable;
 
 public class UpdateAlert {
+    private static final String PLAY_STORE_PACKAGE = "com.android.vending";
+
     /// Show an update alert when the version at versionUrl differs, the version is filled in at %s in updatePageUrl
     @SuppressWarnings("unused")
     public static void checkAndShow(Context context, String versionUrl, String updatePageUrl) {
-        // Check if app is installed from direct .apk
-        var installerPackageName = getInstallerPackageName(context);
-        if (installerPackageName != null) {
+        // Google Play updates the apps that it installed itself, and signs them with another key than the APKs of
+        // the update page, so only an APK that is installed directly can be updated with them
+        if (PLAY_STORE_PACKAGE.equals(getInstallerPackageName(context))) {
             return;
         }
 
