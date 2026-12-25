@@ -13,7 +13,7 @@ use std::io::{BufRead, BufReader, IsTerminal};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio, exit};
 use std::rc::Rc;
-use std::{fs, io};
+use std::{env, fs, io};
 
 use serde::Deserialize;
 
@@ -110,7 +110,7 @@ fn metadata(manifest_path: &Path) -> Rc<Metadata> {
     {
         return metadata;
     }
-    let output = Command::new("cargo")
+    let output = cargo()
         .args(["metadata", "--no-deps", "--format-version=1"])
         .arg("--manifest-path")
         .arg(manifest_path)
@@ -239,7 +239,7 @@ fn collect_dependencies(
 // MARK: Cargo
 /// Builds, runs or tests the crate in the current directory
 pub(crate) fn run_cargo(args: &Args) -> ! {
-    let mut command = Command::new("cargo");
+    let mut command = cargo();
     command.arg(match args.subcommand {
         Subcommand::Run => "run",
         Subcommand::Test => "test",
@@ -249,7 +249,7 @@ pub(crate) fn run_cargo(args: &Args) -> ! {
         command.arg("--release");
     }
     if let Some(target) = &args.target {
-        command.args(["--target", &target.triple]);
+        command.args(["--target", target.cargo()]);
     }
     command.args(["--target-dir", &args.target_dir]);
     if let Some(count) = args.thread_count {
@@ -260,10 +260,15 @@ pub(crate) fn run_cargo(args: &Args) -> ! {
 
 /// Removes the artifacts of a crate from the target directory of its workspace
 pub(crate) fn clean_crate(name: &str) {
-    let code = status(Command::new("cargo").args(["clean", "--package", name]));
+    let code = status(cargo().args(["clean", "--package", name]));
     if code != 0 {
         exit(code);
     }
+}
+
+/// Cargo, or the one in `CARGO` like a wrapper for a custom toolchain
+fn cargo() -> Command {
+    Command::new(env::var_os("CARGO").unwrap_or_else(|| "cargo".into()))
 }
 
 fn status(command: &mut Command) -> i32 {
@@ -276,7 +281,7 @@ fn status(command: &mut Command) -> i32 {
 
 /// A `cargo rustc` command that reports its artifacts for [`run`]
 fn cargo_rustc(dir: &str, profile: Profile, target: Option<&Target>, is_app: bool) -> Command {
-    let mut command = Command::new("cargo");
+    let mut command = cargo();
     command.args([
         "rustc",
         "--manifest-path",
@@ -298,7 +303,7 @@ fn cargo_rustc(dir: &str, profile: Profile, target: Option<&Target>, is_app: boo
     let Some(target) = target else {
         return command;
     };
-    command.args(["--target", &target.triple]);
+    command.args(["--target", target.cargo()]);
     match (target.os(), &target.os_version) {
         (Os::Macos, Some(version)) => _ = command.env("MACOSX_DEPLOYMENT_TARGET", version),
         (Os::Ios, Some(version)) => _ = command.env("IPHONEOS_DEPLOYMENT_TARGET", version),
