@@ -4,8 +4,8 @@
  * SPDX-License-Identifier: MIT
  */
 
-// A minimal XML element tree for Android manifests: elements and attributes only,
-// comments and the declaration are skipped.
+//! A minimal XML element tree for manifests: elements, attributes and the text of elements without
+//! children, comments and the declaration are skipped.
 
 use std::fmt::Write;
 
@@ -14,6 +14,7 @@ pub(crate) struct Element {
     pub name: String,
     pub attributes: Vec<(String, String)>,
     pub children: Vec<Element>,
+    pub text: String,
 }
 
 impl Element {
@@ -22,6 +23,7 @@ impl Element {
             name: name.to_string(),
             attributes: Vec::new(),
             children: Vec::new(),
+            text: String::new(),
         }
     }
 
@@ -47,6 +49,27 @@ impl Element {
         match self.attributes.iter_mut().find(|(key, _)| key == name) {
             Some((_, existing)) => *existing = value,
             None => self.attributes.push((name.to_string(), value)),
+        }
+    }
+
+    /// Merges another element into this one: its attributes and text win, and its children merge
+    /// into the children that `is_same` matches or are added
+    pub(crate) fn merge(&mut self, other: Element, is_same: fn(&Element, &Element) -> bool) {
+        for (name, value) in other.attributes {
+            self.set(&name, value);
+        }
+        if !other.text.is_empty() {
+            self.text = other.text;
+        }
+        for child in other.children {
+            match self
+                .children
+                .iter_mut()
+                .find(|existing| is_same(existing, &child))
+            {
+                Some(existing) => existing.merge(child, is_same),
+                None => self.children.push(child),
+            }
         }
     }
 
@@ -77,6 +100,10 @@ impl Element {
         _ = write!(output, "{indent}<{}", self.name);
         for (name, value) in &self.attributes {
             _ = write!(output, " {name}=\"{}\"", escape(value));
+        }
+        if !self.text.is_empty() {
+            _ = writeln!(output, ">{}</{}>", escape(&self.text), self.name);
+            return;
         }
         if self.children.is_empty() {
             output.push_str(" />\n");
@@ -229,7 +256,19 @@ impl Parser<'_> {
         }
         loop {
             self.skip_misc()?;
+            if !self.rest().starts_with('<') {
+                let length = self
+                    .rest()
+                    .find('<')
+                    .ok_or_else(|| self.error(&format!("missing </{}>", element.name)))?;
+                element.text = unescape(self.rest()[..length].trim_end())?;
+                self.position += length;
+                continue;
+            }
             if self.rest().starts_with("</") {
+                if !element.text.is_empty() && !element.children.is_empty() {
+                    return Err(self.error("text next to elements is not supported"));
+                }
                 self.position += 2;
                 if self.name()? != element.name {
                     return Err(self.error(&format!("expected </{}>", element.name)));
@@ -238,8 +277,8 @@ impl Parser<'_> {
                 self.expect(">")?;
                 return Ok(element);
             }
-            if !self.rest().starts_with('<') || self.rest().starts_with("<!") {
-                return Err(self.error("text, CDATA, and DTD content is not supported"));
+            if self.rest().starts_with("<!") {
+                return Err(self.error("CDATA and DTD content is not supported"));
             }
             element.children.push(self.element()?);
         }
@@ -271,13 +310,21 @@ mod tests {
     }
 
     #[test]
+    fn parses_the_text_of_elements_without_children() {
+        let root = Element::parse("<a>\n    <b>\n        Tom &amp; Jerry\n    </b>\n</a>").unwrap();
+        assert_eq!(root.text, "");
+        assert_eq!(root.children[0].text, "Tom & Jerry");
+    }
+
+    #[test]
     fn rejects_malformed_documents() {
         for source in [
             "<a>",
             "<a></b>",
             "<a b=c />",
             "<a b=\"1\" b=\"2\" />",
-            "<a>text</a>",
+            "<a>text<b /></a>",
+            "<a><![CDATA[b]]></a>",
             "<a /><b />",
             "<a b=\"&unknown;\" />",
         ] {
@@ -287,13 +334,16 @@ mod tests {
 
     #[test]
     fn writes_escaped_indented_documents_that_parse_back() {
+        let mut name = Element::new("name");
+        name.text = "Tom & Jerry".to_string();
         let element = Element::new("manifest")
             .attr("package", "nl.bplaat.app")
-            .child(Element::new("application").attr("android:label", "\"Tom & Jerry\" <3"));
+            .child(Element::new("application").attr("android:label", "\"Tom & Jerry\" <3"))
+            .child(name);
         let document = element.to_document();
         assert_eq!(
             document,
-            "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<manifest package=\"nl.bplaat.app\">\n    <application android:label=\"&quot;Tom &amp; Jerry&quot; &lt;3\" />\n</manifest>\n"
+            "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<manifest package=\"nl.bplaat.app\">\n    <application android:label=\"&quot;Tom &amp; Jerry&quot; &lt;3\" />\n    <name>Tom &amp; Jerry</name>\n</manifest>\n"
         );
         assert_eq!(Element::parse(&document).unwrap(), element);
     }

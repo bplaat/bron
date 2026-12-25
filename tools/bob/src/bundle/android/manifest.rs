@@ -10,7 +10,7 @@ use std::path::Path;
 use super::ACTIVITY;
 use crate::bundle::support::fail;
 use crate::tasks::android::version_code;
-use crate::tasks::android::xml::Element;
+use crate::xml::Element;
 
 // The usual window size changes plus every other change, because recreating the activity
 // would end the app: the process runs one main and exits with the activity.
@@ -45,7 +45,7 @@ pub(super) fn write(info: &ManifestInfo, extension: Option<&str>, output: &Path)
                  extension, the build uses those levels"
             ));
         }
-        merge(&mut manifest, extension);
+        manifest.merge(extension, is_same_element);
     }
     fs::write(output, manifest.to_document()).expect("Failed to write AndroidManifest.xml");
 }
@@ -126,22 +126,6 @@ fn is_same_element(base: &Element, extension: &Element) -> bool {
                 .get("android:name")
                 .is_some_and(|name| base.get("android:name") == Some(name)),
         }
-}
-
-fn merge(base: &mut Element, extension: Element) {
-    for (name, value) in extension.attributes {
-        base.set(&name, value);
-    }
-    for child in extension.children {
-        match base
-            .children
-            .iter_mut()
-            .find(|existing| is_same_element(existing, &child))
-        {
-            Some(existing) => merge(existing, child),
-            None => base.children.push(child),
-        }
-    }
 }
 
 /// Convert bundle identifier dashes to underscores for Android application ids.
@@ -227,7 +211,7 @@ mod tests {
         ))
         .unwrap();
         assert_eq!(sdk_override(&extension), None);
-        merge(&mut manifest, extension);
+        manifest.merge(extension, is_same_element);
         assert_eq!(manifest.get("android:installLocation"), Some("auto"));
         assert_eq!(
             manifest.children[0].get("android:maxSdkVersion"),

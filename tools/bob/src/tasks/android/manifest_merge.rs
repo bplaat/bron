@@ -9,7 +9,7 @@
 
 use std::process::exit;
 
-use crate::tasks::android::xml::Element;
+use crate::xml::Element;
 
 /// Merges the library manifests into the app manifest, the elements of the app win
 pub(crate) fn merge_manifests(app: &str, libraries: &[String], application_id: &str) -> String {

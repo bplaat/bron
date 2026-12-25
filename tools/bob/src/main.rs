@@ -32,6 +32,7 @@ mod manifest;
 mod target;
 mod tasks;
 mod utils;
+mod xml;
 
 // MARK: Subcommands
 fn print_dir_remove_stats(path: &str) {

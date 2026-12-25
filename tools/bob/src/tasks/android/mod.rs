@@ -27,7 +27,6 @@ use crate::utils::{index_files, write_file_when_different};
 use crate::{Bobje, artifacts};
 
 pub(crate) mod manifest_merge;
-pub(crate) mod xml;
 
 /// The Java version of the code of Android apps, newer APIs are missing on older phones
 pub(crate) const JAVA_VERSION: &str = "17";
