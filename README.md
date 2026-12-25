@@ -214,6 +214,7 @@ Most of these libraries are intended primarily for personal use, but can still b
 
 - [copy_dir](lib/sys/copy_dir) A minimal replacement for the [copy_dir](https://crates.io/crates/copy_dir) crate
 - [directories](lib/sys/directories) A minimal replacement for the [directories](https://crates.io/crates/directories) crate
+- [dotenvy](lib/sys/dotenvy) A minimal replacement for the [dotenvy](https://crates.io/crates/dotenvy) crate that only reads the given `.env` file
 - [enable-ansi-support](lib/sys/enable-ansi-support) A minimal replacement for the [enable-ansi-support](https://crates.io/crates/enable-ansi-support) crate
 - [glib-ffi](lib/sys/glib-ffi) Shared GLib and GObject reference ownership, GError cleanup and signal connection
 - [jni](lib/sys/jni) A minimal replacement for the [jni](https://crates.io/crates/jni) crate

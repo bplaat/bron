@@ -71,6 +71,7 @@ crc = { path = "lib/data/crc" }
 criterion = { path = "lib/test/criterion" }
 digest = { path = "lib/crypto/digest" }
 directories = { path = "lib/sys/directories" }
+dotenvy = { path = "lib/sys/dotenvy" }
 enable-ansi-support = { path = "lib/sys/enable-ansi-support" }
 getrandom = { path = "lib/crypto/getrandom" }
 hmac = { path = "lib/crypto/hmac" }
