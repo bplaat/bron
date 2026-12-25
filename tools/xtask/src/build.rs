@@ -64,6 +64,12 @@ fn install_apk(adb: &Path, device: &str, apk: &Path) -> Result<()> {
 }
 
 pub(crate) fn bob_release(bob: &Path, project: &Path, args: &[&str]) -> Result<()> {
+    // The generator in the tools crate makes the assets that are not committed, it skips what it already has
+    let tools = project.join("tools");
+    if tools.join("src/main.rs").is_file() {
+        let (name, _) = manifest_package(&tools.join("Cargo.toml"))?;
+        run(Command::new("cargo").args(["run", "--release", "--locked", "-p", &name]))?;
+    }
     run(Command::new(bob)
         .args(["build", "--release", "-C"])
         .arg(project)

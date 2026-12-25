@@ -39,9 +39,6 @@ jobs:
       - name: Install Android Rust targets
         if: contains(fromJSON('["hikeandseek","plaat2fa"]'), inputs.project)
         run: rustup target add aarch64-linux-android x86_64-linux-android
-      - name: Generate assets
-        if: contains(fromJSON('["hikeandseek","plaatplaces"]'), inputs.project)
-        run: cargo run --release --locked -p ${{ inputs.project }}-tools
       - name: Build and publish release
         env:
           KEYSTORE: ${{ secrets[format('{0}_KEYSTORE', inputs.project)] }}

@@ -28,7 +28,8 @@ If you don't want to use the Google Play store, you can always download the late
 
 The map data comes from [Natural Earth](https://www.naturalearthdata.com/) 1:10m, public domain, with the countries
 from the Dutch point of view: 196 countries and 42 territories. The [tools](tools) crate downloads it and generates
-the TSV files in `assets`, which are not committed:
+the TSV files in `assets`, which are not committed. `cargo xtask install-android` and `release-android` run it before
+the build, or run it yourself:
 
 ```sh
 cargo run --release -p plaatplaces-tools
