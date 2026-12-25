@@ -12,12 +12,12 @@ use crate::bobje::Bobje;
 use crate::bundle::support::{check_file_name, fail, remove_path_if_exists};
 pub(crate) use crate::bundle::windows::appx_manifest::package_version;
 use crate::bundle::windows::appx_manifest::{
-    appx_manifest, asset_manifest_template, merge_manifest, shell_extension_library,
+    appx_manifest, asset_manifest_template, merge_manifest,
 };
 use crate::bundle::windows::publisher::publisher_name;
 use crate::bundle::{App, Binary};
 use crate::executor::ExecutorBuilder;
-use crate::manifest::{FileTypeIcon, LibraryType};
+use crate::manifest::LibraryType;
 use crate::tasks::cargo::build_script_libraries;
 use crate::xml::Element;
 
@@ -41,19 +41,16 @@ const HOST_ARCH: &str = "x86";
 #[cfg(target_arch = "aarch64")]
 const HOST_ARCH: &str = "arm64";
 
-/// Adds the builds of the libraries and the shell extension, and returns for each architecture
-/// their file names with the libraries that are built
+/// Adds the builds of the libraries, and returns for each architecture their file names with the
+/// libraries that are built
 pub(crate) fn prepare(app: &App, executor: &mut ExecutorBuilder) -> Vec<Vec<(String, String)>> {
     let windows = app.bundle.windows.clone().unwrap_or_default();
-    let mut packages: Vec<_> = (windows.libraries.iter())
+    let packages: Vec<_> = (windows.libraries.iter())
         .map(|(name, package)| {
             check_file_name(name, "The library name");
             (format!("{name}.dll"), package.clone())
         })
         .collect();
-    if let Some(shell) = &windows.shell_extension {
-        packages.push((shell_extension_library(shell), shell.package.clone()));
-    }
     app.binaries
         .iter()
         .map(|binary| {
@@ -107,57 +104,7 @@ pub(crate) fn bundle(app: &App, extra_libraries: &[Vec<(String, String)>]) {
         fail("An MSIX needs the assets of [bundle.windows] with its logos");
     };
     let asset_directory = app.path(assets);
-    let mut logos = logo_files(&asset_directory);
-    for file_type in windows.file_types.as_deref().unwrap_or_default() {
-        if let Some(FileTypeIcon::File(icon)) = &file_type.icon {
-            assert!(
-                !icon.is_empty()
-                    && Path::new(icon)
-                        .components()
-                        .all(|part| matches!(part, std::path::Component::Normal(_))),
-                "File type icons must be paths relative to the assets directory"
-            );
-            // Keep the artwork's licence alongside its packaged icons when supplied.
-            let license = Path::new(icon).with_file_name("license.txt");
-            if Path::new(&asset_directory).join(&license).is_file() {
-                logos.push(license.to_string_lossy().replace('\\', "/"));
-            }
-            if icon.ends_with(".ico") {
-                assert!(
-                    Path::new(&asset_directory).join(icon).is_file(),
-                    "Missing {asset_directory}/{icon}"
-                );
-                logos.push(icon.clone());
-                continue;
-            }
-            let icon_path = Path::new(icon);
-            let parent = icon_path.parent().unwrap_or_else(|| Path::new(""));
-            let stem = icon_path
-                .file_name()
-                .and_then(|name| name.to_str())
-                .expect("UTF-8 icon name")
-                .strip_suffix(".png")
-                .expect("File type icons must be PNG files");
-            assert!(
-                Path::new(&asset_directory).join(icon).is_file(),
-                "Missing {asset_directory}/{icon}"
-            );
-            for entry in fs::read_dir(Path::new(&asset_directory).join(parent))
-                .expect("Failed to read icon assets")
-            {
-                let entry = entry.expect("Failed to read icon asset");
-                let name = entry.file_name().into_string().expect("UTF-8 icon name");
-                if name
-                    .strip_prefix(stem)
-                    .is_some_and(|rest| rest.starts_with('.') && rest.ends_with(".png"))
-                {
-                    logos.push(parent.join(name).to_string_lossy().replace('\\', "/"));
-                }
-            }
-        }
-    }
-    logos.sort();
-    logos.dedup();
+    let logos = logo_files(&asset_directory);
     let msix_dir = format!("{target_dir}/msix");
     let packages = format!("{msix_dir}/packages");
     remove_path_if_exists(&msix_dir);
@@ -177,11 +124,11 @@ pub(crate) fn bundle(app: &App, extra_libraries: &[Vec<(String, String)>]) {
                 .unwrap_or_else(|error| panic!("Failed to copy {library}: {error}"));
         }
         for logo in &logos {
-            let destination = Path::new(&layout).join("Assets").join(logo);
-            fs::create_dir_all(destination.parent().expect("Icon asset directory"))
-                .expect("Failed to create icon asset directory");
-            fs::copy(format!("{asset_directory}/{logo}"), destination)
-                .unwrap_or_else(|error| panic!("Failed to copy {asset_directory}/{logo}: {error}"));
+            fs::copy(
+                format!("{asset_directory}/{logo}"),
+                format!("{layout}/Assets/{logo}"),
+            )
+            .unwrap_or_else(|error| panic!("Failed to copy {asset_directory}/{logo}: {error}"));
         }
         fs::write(format!("{layout}/AppxManifest.xml"), manifest(arch, 0))
             .expect("Failed to write AppxManifest.xml");

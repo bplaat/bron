@@ -6,7 +6,7 @@
 
 use std::fmt::Write as _;
 
-use crate::manifest::{BundleMetadata, FileTypeIcon, ShellExtensionMetadata};
+use crate::manifest::BundleMetadata;
 use crate::xml::Element;
 
 // Marks the package as unsigned so it can only be installed with `Add-AppxPackage -AllowUnsigned`
@@ -19,7 +19,7 @@ const MIN_OS_VERSION: &str = "10.0.19041.0";
 const MAX_OS_VERSION_TESTED: &str = "10.0.26100.0";
 
 // The extension namespaces of the manifest elements, by prefix
-const NAMESPACES: [(&str, &str); 10] = [
+const NAMESPACES: [(&str, &str); 8] = [
     (
         "uap",
         "http://schemas.microsoft.com/appx/manifest/uap/windows10",
@@ -45,10 +45,6 @@ const NAMESPACES: [(&str, &str); 10] = [
         "http://schemas.microsoft.com/appx/manifest/desktop/windows10",
     ),
     (
-        "desktop2",
-        "http://schemas.microsoft.com/appx/manifest/desktop/windows10/2",
-    ),
-    (
         "desktop6",
         "http://schemas.microsoft.com/appx/manifest/desktop/windows10/6",
     ),
@@ -56,39 +52,7 @@ const NAMESPACES: [(&str, &str); 10] = [
         "desktop7",
         "http://schemas.microsoft.com/appx/manifest/desktop/windows10/7",
     ),
-    (
-        "com",
-        "http://schemas.microsoft.com/appx/manifest/com/windows10",
-    ),
 ];
-
-// The publisher of the Windows App Runtime framework packages
-const MICROSOFT_PUBLISHER: &str =
-    "CN=Microsoft Corporation, O=Microsoft Corporation, L=Redmond, S=Washington, C=US";
-
-// The framework package and minimum package version of a Windows App SDK release, like
-// Microsoft.WindowsAppRuntime.2 2.0.0.0 for "2.0". Since 2.0 the framework is named after the
-// major version and its package version is the release version.
-fn windows_app_runtime(version: &str) -> (String, String) {
-    let parts = version
-        .split('.')
-        .map(|part| part.parse::<u16>().ok())
-        .collect::<Option<Vec<_>>>()
-        .filter(|parts| (1..=4).contains(&parts.len()))
-        .unwrap_or_else(|| panic!("Invalid Windows App SDK version: {version}"));
-    assert!(
-        parts[0] >= 2,
-        "Windows App SDK {version} is not supported, use 2.0 or newer"
-    );
-    let min_version = (0..4)
-        .map(|index| parts.get(index).copied().unwrap_or(0).to_string())
-        .collect::<Vec<_>>()
-        .join(".");
-    (
-        format!("Microsoft.WindowsAppRuntime.{}", parts[0]),
-        min_version,
-    )
-}
 
 pub(crate) fn appx_manifest(
     version: &str,
@@ -148,13 +112,6 @@ pub(crate) fn appx_manifest(
         xml,
         r#"        <TargetDeviceFamily Name="Windows.Desktop" MinVersion="{MIN_OS_VERSION}" MaxVersionTested="{MAX_OS_VERSION_TESTED}"/>"#
     );
-    if let Some(version) = &windows.windows_app_sdk {
-        let (name, min_version) = windows_app_runtime(version);
-        _ = writeln!(
-            xml,
-            r#"        <PackageDependency Name="{name}" MinVersion="{min_version}" Publisher="{MICROSOFT_PUBLISHER}"/>"#
-        );
-    }
     _ = writeln!(xml, "    </Dependencies>");
     _ = writeln!(xml, "    <Resources>");
     _ = writeln!(xml, r#"        <Resource Language="en-us"/>"#);
@@ -172,7 +129,6 @@ pub(crate) fn appx_manifest(
         description.map_or_else(|| name.clone(), xml_escape)
     );
     let file_types = windows.file_types.as_deref().unwrap_or_default();
-    let shell_extension = windows.shell_extension.as_ref();
     let executable = xml_escape(executable);
     _ = writeln!(xml, "            <Extensions>");
     for file_type in file_types {
@@ -190,28 +146,13 @@ pub(crate) fn appx_manifest(
             "                        <uap:DisplayName>{}</uap:DisplayName>",
             xml_escape(&file_type.name)
         );
-        match &file_type.icon {
-            Some(FileTypeIcon::Resource(id)) => {
-                // Windows copies this value into DefaultIcon: positive values are
-                // zero-based icon indexes, negative values select resource IDs.
-                _ = writeln!(
-                    xml,
-                    r#"                        <desktop7:Logo ResourceId="-{id}">{executable}</desktop7:Logo>"#
-                );
-            }
-            Some(FileTypeIcon::File(icon)) => {
-                let element = if icon.ends_with(".ico") {
-                    "desktop7:Logo"
-                } else {
-                    "uap:Logo"
-                };
-                _ = writeln!(
-                    xml,
-                    r#"                        <{element}>Assets\{}</{element}>"#,
-                    xml_escape(&icon.replace('/', "\\"))
-                );
-            }
-            None => {}
+        if let Some(id) = file_type.icon {
+            // Windows copies this value into DefaultIcon: positive values are
+            // zero-based icon indexes, negative values select resource IDs.
+            _ = writeln!(
+                xml,
+                r#"                        <desktop7:Logo ResourceId="-{id}">{executable}</desktop7:Logo>"#
+            );
         }
         _ = writeln!(xml, "                        <uap:SupportedFileTypes>");
         for extension in &file_type.extensions {
@@ -228,48 +169,8 @@ pub(crate) fn appx_manifest(
             );
         }
         _ = writeln!(xml, "                        </uap:SupportedFileTypes>");
-        if let Some(clsid) = shell_extension.and_then(|shell| shell.thumbnail_handler.as_deref()) {
-            _ = writeln!(
-                xml,
-                r#"                        <desktop2:ThumbnailHandler Clsid="{}"/>"#,
-                clsid_attribute(clsid)
-            );
-        }
-        if let Some(clsid) = shell_extension.and_then(|shell| shell.preview_handler.as_deref()) {
-            _ = writeln!(
-                xml,
-                r#"                        <desktop2:DesktopPreviewHandler Clsid="{}"/>"#,
-                clsid_attribute(clsid)
-            );
-        }
         _ = writeln!(xml, "                    </uap:FileTypeAssociation>");
         _ = writeln!(xml, "                </uap:Extension>");
-    }
-    if let Some(shell) = shell_extension {
-        // The handlers run out of process in a COM surrogate, like Explorer requires
-        _ = writeln!(
-            xml,
-            r#"                <com:Extension Category="windows.comServer">"#
-        );
-        _ = writeln!(xml, "                    <com:ComServer>");
-        _ = writeln!(
-            xml,
-            r#"                        <com:SurrogateServer DisplayName="{name}">"#
-        );
-        for clsid in [&shell.thumbnail_handler, &shell.preview_handler]
-            .into_iter()
-            .flatten()
-        {
-            _ = writeln!(
-                xml,
-                r#"                            <com:Class Id="{}" Path="{}" ThreadingModel="STA"/>"#,
-                clsid_attribute(clsid),
-                xml_escape(&shell_extension_library(shell))
-            );
-        }
-        _ = writeln!(xml, "                        </com:SurrogateServer>");
-        _ = writeln!(xml, "                    </com:ComServer>");
-        _ = writeln!(xml, "                </com:Extension>");
     }
     // The Run dialog and the command line find the program by its name
     if sandbox {
@@ -404,25 +305,6 @@ fn capability_namespace(capability: &str) -> &'static str {
     }
 }
 
-/// The file name of the shell extension DLL in the package.
-pub(crate) fn shell_extension_library(shell: &ShellExtensionMetadata) -> String {
-    format!("{}.dll", shell.library)
-}
-
-// Validates a CLSID and formats it without braces, like the manifest schema expects.
-fn clsid_attribute(clsid: &str) -> String {
-    let clsid = clsid.trim_start_matches('{').trim_end_matches('}');
-    let groups: Vec<_> = clsid.split('-').collect();
-    assert!(
-        groups.iter().map(|group| group.len()).eq([8, 4, 4, 4, 12])
-            && groups
-                .iter()
-                .all(|group| group.chars().all(|char| char.is_ascii_hexdigit())),
-        "Invalid shell extension CLSID {clsid}"
-    );
-    clsid.to_ascii_uppercase()
-}
-
 fn file_type_id(name: &str) -> String {
     name.chars()
         .filter(char::is_ascii_alphanumeric)
@@ -526,6 +408,8 @@ version = "1.2.3"
         assert!(xml.contains(r#"<desktop:ExecutionAlias Alias="app.exe"/>"#));
         assert!(xml.contains("xmlns:uap3=") && xml.contains("xmlns:desktop="));
         assert!(!xml.contains("xmlns:uap5="));
+        // Only the namespaces of the elements and attributes it has
+        assert!(xml.contains(r#"IgnorableNamespaces="uap uap3 uap10 rescap desktop">"#));
 
         let sandboxed = bundle(&format!("{source}sandbox = true\n"));
         let xml = appx_manifest("1.0.0", None, &sandboxed, "Publisher", "app.exe", "x64", 0);
@@ -596,7 +480,7 @@ version = "1.0.0"
 [bundle.windows]
 assets = "meta/windows"
 file_types = [
-    { name = "PNG Image", extensions = ["png", "apng"], icon = 2 },
+    { name = "PNG Image", extensions = ["png", "apng"], perceived_type = "image", icon = 2 },
     { name = "JPEG Image", extensions = ["jpg", "jpeg"], icon = 3 },
     { name = "Other Image", extensions = ["other"] },
 ]
@@ -619,100 +503,8 @@ file_types = [
         }
         assert_eq!(xml.matches("<desktop7:Logo").count(), 2);
         assert!(!xml.contains("Assets\\file-types"));
-        assert!(xml.contains("<uap:FileType>.apng</uap:FileType>"));
+        assert!(xml.contains(r#"<uap:FileType uap10:PerceivedType="image">.apng</uap:FileType>"#));
         assert!(xml.contains("<uap:FileType>.jpeg</uap:FileType>"));
-    }
-
-    #[test]
-    fn shell_extension_registers_its_handlers_for_every_file_type() {
-        let bundle = bundle(
-            r#"
-[package]
-name = "viewer"
-version = "1.0.0"
-[bundle.windows]
-assets = "meta/windows"
-file_types = [{ name = "PNG Image", extensions = ["png"], icon = "png.png" }, { name = "QOI Image", extensions = ["qoi"], perceived_type = "image", icon = "file-types/qoi.ico" }]
-[bundle.windows.shell_extension]
-package = "../viewer-shell"
-library = "viewer-shell"
-thumbnail_handler = "{a1b2c3d4-0000-4000-8000-000000000001}"
-preview_handler = "A1B2C3D4-0000-4000-8000-000000000002"
-"#,
-        );
-        let xml = appx_manifest("1.0.0", None, &bundle, "Publisher", "viewer.exe", "x64", 0);
-        assert!(xml.contains("<uap:FileType>.png</uap:FileType>"));
-        assert!(xml.contains(r#"<uap:FileType uap10:PerceivedType="image">.qoi</uap:FileType>"#));
-        assert!(xml.contains(r#"<desktop7:Logo>Assets\file-types\qoi.ico</desktop7:Logo>"#));
-        assert!(xml.contains(r#"<uap:Logo>Assets\png.png</uap:Logo>"#));
-        assert_eq!(
-            xml.matches(
-                r#"<desktop2:ThumbnailHandler Clsid="A1B2C3D4-0000-4000-8000-000000000001"/>"#
-            )
-            .count(),
-            2
-        );
-        assert_eq!(
-            xml.matches(
-                r#"<desktop2:DesktopPreviewHandler Clsid="A1B2C3D4-0000-4000-8000-000000000002"/>"#
-            )
-            .count(),
-            2
-        );
-        assert!(xml.contains(r#"<com:SurrogateServer DisplayName="viewer">"#));
-        assert!(xml.contains(
-            r#"<com:Class Id="A1B2C3D4-0000-4000-8000-000000000001" Path="viewer-shell.dll" ThreadingModel="STA"/>"#
-        ));
-        assert!(xml.contains(
-            r#"<com:Class Id="A1B2C3D4-0000-4000-8000-000000000002" Path="viewer-shell.dll" ThreadingModel="STA"/>"#
-        ));
-        // The handlers follow the file types inside each association.
-        assert!(xml.find("</uap:SupportedFileTypes>") < xml.find("<desktop2:ThumbnailHandler"));
-    }
-
-    #[test]
-    fn windows_app_sdk_adds_its_framework_dependency() {
-        let bundle = bundle(
-            r#"
-[package]
-name = "viewer"
-version = "1.0.0"
-[bundle.windows]
-assets = "meta/windows"
-windows_app_sdk = "2.0"
-"#,
-        );
-        let xml = appx_manifest("1.0.0", None, &bundle, "Publisher", "viewer.exe", "x64", 0);
-        assert!(xml.contains(
-            r#"<PackageDependency Name="Microsoft.WindowsAppRuntime.2" MinVersion="2.0.0.0" Publisher="CN=Microsoft Corporation, O=Microsoft Corporation, L=Redmond, S=Washington, C=US"/>"#
-        ));
-        assert!(xml.find("<TargetDeviceFamily") < xml.find("<PackageDependency"));
-        // Only the namespaces of the elements and attributes it has
-        assert!(xml.contains(r#"IgnorableNamespaces="uap uap3 uap10 rescap desktop">"#));
-        assert!(!xml.contains("xmlns:desktop2") && !xml.contains("xmlns:com="));
-    }
-
-    #[test]
-    fn windows_app_runtime_versions_have_four_parts() {
-        assert_eq!(
-            windows_app_runtime("2.4.1"),
-            (
-                "Microsoft.WindowsAppRuntime.2".to_owned(),
-                "2.4.1.0".to_owned()
-            )
-        );
-    }
-
-    #[test]
-    #[should_panic(expected = "use 2.0 or newer")]
-    fn windows_app_sdk_1_is_rejected() {
-        windows_app_runtime("1.8");
-    }
-
-    #[test]
-    #[should_panic(expected = "Invalid shell extension CLSID")]
-    fn malformed_clsids_are_rejected() {
-        clsid_attribute("not-a-clsid");
     }
 
     #[test]

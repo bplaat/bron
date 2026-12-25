@@ -310,7 +310,6 @@ nsis_script = "windows/installer.nsi" # replaces the generated setup wizard
 sandbox = true # run in an AppContainer
 capabilities = ["internetClient"]
 file_types = [{ name = "Hello Document", extensions = ["hello"], icon = 2 }]
-windows_app_sdk = "2.0" # when you use WinUI 3
 
 [bundle.web]
 public_dir = "public" # required, with your index.html
@@ -336,21 +335,19 @@ A native app is an APK without any Java code, it uses the `NativeActivity` of An
 
 ### Windows
 
-You get an `.msixbundle` for both x64 and ARM64. You can start your app by the name of its executable from the Run dialog or the command line, and the description of your package is the description of the app. The `assets` folder needs a `Square44x44Logo.png`, `Square150x150Logo.png` and `StoreLogo.png`, and you can add variants like `Square44x44Logo.scale-200.png`. The number of a file type icon is the id of an icon resource in your executable, or use the path of an icon in the `assets` folder.
+You get an `.msixbundle` for both x64 and ARM64. You can start your app by the name of its executable from the Run dialog or the command line, and the description of your package is the description of the app. The `assets` folder needs a `Square44x44Logo.png`, `Square150x150Logo.png` and `StoreLogo.png`, and you can add variants like `Square44x44Logo.scale-200.png`. The icon of a file type is the id of an icon resource in your executable.
 
 With a `[bundle.windows]` table your executable also gets the name, version and copyright of your app, its icons, and a manifest for sharp text on every screen and modern controls. This also works for a normal `bob build`. Rust projects do this in their `build.rs`, so `icon` and `icons` are only for a `bob.toml`.
 
 Do you want menus, dialogs or your own version information? Put a `.rc` file in your `src` folder, with the icons and manifests that it uses. It then replaces everything that bob generates for the executable, and you don't need a `[bundle.windows]` table for it.
 
-You can also write your own `AppxManifest.xml` with `manifest`, which bob merges into the generated one. Your values win, elements with the same name merge, those with a `Name` or `Id` only with the same one, and extensions like a file type with its own handlers or a startup task are always added. You can start with the one in `target/bundle/<package>/msix/x64` and keep only what you change. See [windows-c-resources](examples/bin/windows-c-resources) for both.
+You can also write your own `AppxManifest.xml` with `manifest`, which bob merges into the generated one. Your values win, elements with the same name merge, those with a `Name` or `Id` only with the same one, and extensions like a file type with its own handlers or a startup task are always added. You can start with the one in `target/bundle/<package>/msix/x64` and keep only what you change. See [windows-c-resources](examples/bin/windows-c-resources) for both, and [ImageView](../../apps/desktop/imageview/meta/windows/AppxManifest.xml) for WinUI 3 and the thumbnails and previews of its shell extension in `libraries`.
 
 The package isn't signed, but you can install it from an administrator PowerShell on Windows 11:
 
 ```powershell
 Add-AppxPackage -Path Hello.msixbundle -AllowUnsigned -ForceUpdateFromAnyVersion
 ```
-
-Thumbnails and previews in File Explorer are possible with a `[bundle.windows.shell_extension]` table, see [ImageView](../../apps/desktop/imageview/Cargo.toml).
 
 ### Windows setup wizards
 

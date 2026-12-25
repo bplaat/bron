@@ -163,17 +163,6 @@ pub(crate) struct WindowsMetadata {
     pub virtualization: Option<bool>,
     pub capabilities: Option<Vec<String>>,
     pub file_types: Option<Vec<FileTypeMetadata>>,
-    pub shell_extension: Option<ShellExtensionMetadata>,
-    pub windows_app_sdk: Option<String>,
-}
-
-#[derive(Clone, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub(crate) struct ShellExtensionMetadata {
-    pub package: String,
-    pub library: String,
-    pub thumbnail_handler: Option<String>,
-    pub preview_handler: Option<String>,
 }
 
 #[derive(Clone, Deserialize)]
@@ -182,14 +171,8 @@ pub(crate) struct FileTypeMetadata {
     pub name: String,
     pub extensions: Vec<String>,
     pub perceived_type: Option<String>,
-    pub icon: Option<FileTypeIcon>,
-}
-
-#[derive(Clone, Deserialize)]
-#[serde(untagged)]
-pub(crate) enum FileTypeIcon {
-    Resource(u16),
-    File(String),
+    /// The id of an icon resource in the executable
+    pub icon: Option<u16>,
 }
 
 #[derive(Default, Clone, Deserialize)]
