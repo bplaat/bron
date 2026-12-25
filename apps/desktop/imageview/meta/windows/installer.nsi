@@ -12,6 +12,8 @@ ManifestDPIAware true
 !define CAPABILITIES_KEY "Software\ImageView\Capabilities"
 !define APPROVED_KEY "Software\Microsoft\Windows\CurrentVersion\Shell Extensions\Approved"
 !define THUMBNAIL_CLSID "{80982B38-AE66-4D28-952E-410E1858801B}"
+!define PREVIEW_CLSID "{1D468AD5-F899-453B-8915-D19CD884DBAD}"
+!define PREVIEW_HANDLERS_KEY "Software\Microsoft\Windows\CurrentVersion\PreviewHandlers"
 !define OPEN_COMMAND '"$INSTDIR\imageview.exe" "%1"'
 
 Name "ImageView"
@@ -93,6 +95,7 @@ FunctionEnd
     WriteRegStr HKCR "ImageView.${EXT}\shell" "" "open"
     WriteRegStr HKCR "ImageView.${EXT}\shell\open\command" "" '${OPEN_COMMAND}'
     WriteRegStr HKCR "ImageView.${EXT}\ShellEx\{BB2E617C-0920-11D1-9A0B-00C04FC2D6C1}" "" "${THUMBNAIL_CLSID}"
+    WriteRegStr HKCR "ImageView.${EXT}\ShellEx\{8895B1C6-B41F-4C1C-A562-0D564250836F}" "" "${PREVIEW_CLSID}"
     WriteRegStr HKCR ".${EXT}" "PerceivedType" "image"
     WriteRegStr HKCR ".${EXT}\OpenWithList\imageview.exe" "" ""
     WriteRegStr HKCR "Applications\imageview.exe\SupportedTypes" ".${EXT}" ""
@@ -126,10 +129,10 @@ FunctionEnd
 !macroend
 
 ; A class of the shell extension, which Explorer loads as an approved extension
-!macro REGISTER_CLASS CLSID NAME
+!macro REGISTER_CLASS CLSID NAME THREADING_MODEL
     WriteRegStr HKCR "CLSID\${CLSID}" "" "${NAME}"
     WriteRegStr HKCR "CLSID\${CLSID}\InprocServer32" "" "$INSTDIR\imageview-shell.dll"
-    WriteRegStr HKCR "CLSID\${CLSID}\InprocServer32" "ThreadingModel" "Both"
+    WriteRegStr HKCR "CLSID\${CLSID}\InprocServer32" "ThreadingModel" "${THREADING_MODEL}"
     WriteRegStr HKLM "${APPROVED_KEY}" "${CLSID}" "${NAME}"
 !macroend
 
@@ -170,12 +173,22 @@ Section "ImageView and Start menu shortcut"
     WriteRegStr HKLM "${CAPABILITIES_KEY}" "ApplicationName" "ImageView"
     WriteRegStr HKLM "${CAPABILITIES_KEY}" "ApplicationDescription" "View images, animations and vector drawings"
     !insertmacro FILE_TYPES REGISTER_CAPABILITY
+    ; The preview pane of Explorer since Windows Vista
+    WriteRegStr HKLM "${PREVIEW_HANDLERS_KEY}" "${PREVIEW_CLSID}" "ImageView Preview Handler"
     !insertmacro DEFAULT_REGISTRY_VIEW
     ; Open With lists ImageView by its name
     WriteRegStr HKCR "Applications\imageview.exe" "FriendlyAppName" "ImageView"
     WriteRegStr HKCR "Applications\imageview.exe\shell\open\command" "" '${OPEN_COMMAND}'
-    ; The thumbnail extractor
-    !insertmacro REGISTER_CLASS ${THUMBNAIL_CLSID} "ImageView Thumbnail Provider"
+    ; The thumbnail extractor and the preview handler
+    !insertmacro REGISTER_CLASS ${THUMBNAIL_CLSID} "ImageView Thumbnail Provider" "Both"
+    !insertmacro REGISTER_CLASS ${PREVIEW_CLSID} "ImageView Preview Handler" "Apartment"
+    ; prevhost.exe runs the preview handler, its 32-bit version on 64-bit Windows for a 32-bit library
+    WriteRegStr HKCR "CLSID\${PREVIEW_CLSID}" "AppID" "{6D2B5079-2F0B-48DD-AB7F-97CEC514D30B}"
+    !ifndef X64
+        ${If} ${RunningX64}
+            WriteRegStr HKCR "CLSID\${PREVIEW_CLSID}" "AppID" "{534A1E02-D58F-44F0-B58B-36CBED287C7C}"
+        ${EndIf}
+    !endif
     !insertmacro FILE_TYPES REGISTER_TYPE
 
     ; Reset options on reinstall before applying the new selection.
@@ -214,11 +227,13 @@ FunctionEnd
 Section "Uninstall"
     !insertmacro FILE_TYPES UNREGISTER_TYPE
     !insertmacro UNREGISTER_CLASS ${THUMBNAIL_CLSID}
+    !insertmacro UNREGISTER_CLASS ${PREVIEW_CLSID}
     DeleteRegKey HKCR "Applications\imageview.exe"
     !insertmacro NATIVE_REGISTRY_VIEW
     DeleteRegKey HKLM "${APP_PATHS_KEY}"
     DeleteRegValue HKLM "Software\RegisteredApplications" "ImageView"
     DeleteRegKey HKLM "Software\ImageView"
+    DeleteRegValue HKLM "${PREVIEW_HANDLERS_KEY}" "${PREVIEW_CLSID}"
     !insertmacro DEFAULT_REGISTRY_VIEW
     DeleteRegKey HKLM "${UNINSTALL_KEY}"
     System::Call "shell32::SHChangeNotify(i 0x08000000, i 0, p 0, p 0)"
