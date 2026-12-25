@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Package xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
+    xmlns:desktop="http://schemas.microsoft.com/appx/manifest/desktop/windows10"
+    IgnorableNamespaces="desktop">
+    <Applications>
+        <Application Id="App">
+            <Extensions>
+                <desktop:Extension Category="windows.startupTask" Executable="bastiaan.exe"
+                    EntryPoint="Windows.FullTrustApplication">
+                    <desktop:StartupTask TaskId="Startup" Enabled="true" DisplayName="Bastiaan" />
+                </desktop:Extension>
+            </Extensions>
+        </Application>
+    </Applications>
+</Package>
