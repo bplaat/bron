@@ -64,11 +64,19 @@ impl Coordinate {
     }
 
     fn url(&self, extension: &str) -> String {
-        // Google Maven hosts the Android libraries, Maven Central all others
-        let repository = if ["androidx.", "com.android.", "com.google.android."]
-            .iter()
-            .any(|prefix| self.group.starts_with(prefix))
-        {
+        // Google Maven hosts the Android and Firebase libraries, Maven Central all others
+        let repository = if [
+            "androidx",
+            "com.android",
+            "com.google.android",
+            "com.google.firebase",
+        ]
+        .iter()
+        .any(|group| {
+            self.group
+                .strip_prefix(group)
+                .is_some_and(|rest| rest.is_empty() || rest.starts_with('.'))
+        }) {
             GOOGLE_MAVEN
         } else {
             MAVEN_CENTRAL
