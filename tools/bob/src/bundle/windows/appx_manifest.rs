@@ -18,10 +18,18 @@ const MIN_OS_VERSION: &str = "10.0.19041.0";
 const MAX_OS_VERSION_TESTED: &str = "10.0.26100.0";
 
 // The extension namespaces of the manifest elements, by prefix
-const NAMESPACES: [(&str, &str); 7] = [
+const NAMESPACES: [(&str, &str); 10] = [
     (
         "uap",
         "http://schemas.microsoft.com/appx/manifest/uap/windows10",
+    ),
+    (
+        "uap3",
+        "http://schemas.microsoft.com/appx/manifest/uap/windows10/3",
+    ),
+    (
+        "uap5",
+        "http://schemas.microsoft.com/appx/manifest/uap/windows10/5",
     ),
     (
         "uap10",
@@ -30,6 +38,10 @@ const NAMESPACES: [(&str, &str); 7] = [
     (
         "rescap",
         "http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities",
+    ),
+    (
+        "desktop",
+        "http://schemas.microsoft.com/appx/manifest/desktop/windows10",
     ),
     (
         "desktop2",
@@ -79,6 +91,7 @@ fn windows_app_runtime(version: &str) -> (String, String) {
 
 pub(crate) fn appx_manifest(
     version: &str,
+    description: Option<&str>,
     bundle: &BundleMetadata,
     publisher: &str,
     executable: &str,
@@ -154,114 +167,136 @@ pub(crate) fn appx_manifest(
     );
     _ = writeln!(
         xml,
-        r#"            <uap:VisualElements DisplayName="{name}" Description="{name}" BackgroundColor="transparent" Square150x150Logo="Assets\Square150x150Logo.png" Square44x44Logo="Assets\Square44x44Logo.png"/>"#
+        r#"            <uap:VisualElements DisplayName="{name}" Description="{}" BackgroundColor="transparent" Square150x150Logo="Assets\Square150x150Logo.png" Square44x44Logo="Assets\Square44x44Logo.png"/>"#,
+        description.map_or_else(|| name.clone(), xml_escape)
     );
     let file_types = windows.file_types.as_deref().unwrap_or_default();
     let shell_extension = windows.shell_extension.as_ref();
-    if !file_types.is_empty() || shell_extension.is_some() {
-        _ = writeln!(xml, "            <Extensions>");
-        for file_type in file_types {
-            _ = writeln!(
-                xml,
-                r#"                <uap:Extension Category="windows.fileTypeAssociation">"#
-            );
-            _ = writeln!(
-                xml,
-                r#"                    <uap:FileTypeAssociation Name="{}">"#,
-                file_type_id(&file_type.name)
-            );
-            _ = writeln!(
-                xml,
-                "                        <uap:DisplayName>{}</uap:DisplayName>",
-                xml_escape(&file_type.name)
-            );
-            match &file_type.icon {
-                Some(FileTypeIcon::Resource(id)) => {
-                    // Windows copies this value into DefaultIcon: positive values are
-                    // zero-based icon indexes, negative values select resource IDs.
-                    _ = writeln!(
-                        xml,
-                        r#"                        <desktop7:Logo ResourceId="-{id}">{}</desktop7:Logo>"#,
-                        xml_escape(executable)
-                    );
-                }
-                Some(FileTypeIcon::File(icon)) => {
-                    let element = if icon.ends_with(".ico") {
-                        "desktop7:Logo"
-                    } else {
-                        "uap:Logo"
-                    };
-                    _ = writeln!(
-                        xml,
-                        r#"                        <{element}>Assets\{}</{element}>"#,
-                        xml_escape(&icon.replace('/', "\\"))
-                    );
-                }
-                None => {}
+    let executable = xml_escape(executable);
+    _ = writeln!(xml, "            <Extensions>");
+    for file_type in file_types {
+        _ = writeln!(
+            xml,
+            r#"                <uap:Extension Category="windows.fileTypeAssociation">"#
+        );
+        _ = writeln!(
+            xml,
+            r#"                    <uap:FileTypeAssociation Name="{}">"#,
+            file_type_id(&file_type.name)
+        );
+        _ = writeln!(
+            xml,
+            "                        <uap:DisplayName>{}</uap:DisplayName>",
+            xml_escape(&file_type.name)
+        );
+        match &file_type.icon {
+            Some(FileTypeIcon::Resource(id)) => {
+                // Windows copies this value into DefaultIcon: positive values are
+                // zero-based icon indexes, negative values select resource IDs.
+                _ = writeln!(
+                    xml,
+                    r#"                        <desktop7:Logo ResourceId="-{id}">{executable}</desktop7:Logo>"#
+                );
             }
-            _ = writeln!(xml, "                        <uap:SupportedFileTypes>");
-            for extension in &file_type.extensions {
-                let attributes = match &file_type.perceived_type {
-                    Some(perceived_type) => {
-                        format!(r#" uap10:PerceivedType="{}""#, xml_escape(perceived_type))
-                    }
-                    None => String::new(),
+            Some(FileTypeIcon::File(icon)) => {
+                let element = if icon.ends_with(".ico") {
+                    "desktop7:Logo"
+                } else {
+                    "uap:Logo"
                 };
                 _ = writeln!(
                     xml,
-                    "                            <uap:FileType{attributes}>.{}</uap:FileType>",
-                    xml_escape(extension.trim_start_matches('.'))
+                    r#"                        <{element}>Assets\{}</{element}>"#,
+                    xml_escape(&icon.replace('/', "\\"))
                 );
             }
-            _ = writeln!(xml, "                        </uap:SupportedFileTypes>");
-            if let Some(clsid) =
-                shell_extension.and_then(|shell| shell.thumbnail_handler.as_deref())
-            {
-                _ = writeln!(
-                    xml,
-                    r#"                        <desktop2:ThumbnailHandler Clsid="{}"/>"#,
-                    clsid_attribute(clsid)
-                );
-            }
-            if let Some(clsid) = shell_extension.and_then(|shell| shell.preview_handler.as_deref())
-            {
-                _ = writeln!(
-                    xml,
-                    r#"                        <desktop2:DesktopPreviewHandler Clsid="{}"/>"#,
-                    clsid_attribute(clsid)
-                );
-            }
-            _ = writeln!(xml, "                    </uap:FileTypeAssociation>");
-            _ = writeln!(xml, "                </uap:Extension>");
+            None => {}
         }
-        if let Some(shell) = shell_extension {
-            // The handlers run out of process in a COM surrogate, like Explorer requires
+        _ = writeln!(xml, "                        <uap:SupportedFileTypes>");
+        for extension in &file_type.extensions {
+            let attributes = match &file_type.perceived_type {
+                Some(perceived_type) => {
+                    format!(r#" uap10:PerceivedType="{}""#, xml_escape(perceived_type))
+                }
+                None => String::new(),
+            };
             _ = writeln!(
                 xml,
-                r#"                <com:Extension Category="windows.comServer">"#
+                "                            <uap:FileType{attributes}>.{}</uap:FileType>",
+                xml_escape(extension.trim_start_matches('.'))
             );
-            _ = writeln!(xml, "                    <com:ComServer>");
+        }
+        _ = writeln!(xml, "                        </uap:SupportedFileTypes>");
+        if let Some(clsid) = shell_extension.and_then(|shell| shell.thumbnail_handler.as_deref()) {
             _ = writeln!(
                 xml,
-                r#"                        <com:SurrogateServer DisplayName="{name}">"#
+                r#"                        <desktop2:ThumbnailHandler Clsid="{}"/>"#,
+                clsid_attribute(clsid)
             );
-            for clsid in [&shell.thumbnail_handler, &shell.preview_handler]
-                .into_iter()
-                .flatten()
-            {
-                _ = writeln!(
-                    xml,
-                    r#"                            <com:Class Id="{}" Path="{}" ThreadingModel="STA"/>"#,
-                    clsid_attribute(clsid),
-                    xml_escape(&shell_extension_library(shell))
-                );
-            }
-            _ = writeln!(xml, "                        </com:SurrogateServer>");
-            _ = writeln!(xml, "                    </com:ComServer>");
-            _ = writeln!(xml, "                </com:Extension>");
         }
-        _ = writeln!(xml, "            </Extensions>");
+        if let Some(clsid) = shell_extension.and_then(|shell| shell.preview_handler.as_deref()) {
+            _ = writeln!(
+                xml,
+                r#"                        <desktop2:DesktopPreviewHandler Clsid="{}"/>"#,
+                clsid_attribute(clsid)
+            );
+        }
+        _ = writeln!(xml, "                    </uap:FileTypeAssociation>");
+        _ = writeln!(xml, "                </uap:Extension>");
     }
+    if let Some(shell) = shell_extension {
+        // The handlers run out of process in a COM surrogate, like Explorer requires
+        _ = writeln!(
+            xml,
+            r#"                <com:Extension Category="windows.comServer">"#
+        );
+        _ = writeln!(xml, "                    <com:ComServer>");
+        _ = writeln!(
+            xml,
+            r#"                        <com:SurrogateServer DisplayName="{name}">"#
+        );
+        for clsid in [&shell.thumbnail_handler, &shell.preview_handler]
+            .into_iter()
+            .flatten()
+        {
+            _ = writeln!(
+                xml,
+                r#"                            <com:Class Id="{}" Path="{}" ThreadingModel="STA"/>"#,
+                clsid_attribute(clsid),
+                xml_escape(&shell_extension_library(shell))
+            );
+        }
+        _ = writeln!(xml, "                        </com:SurrogateServer>");
+        _ = writeln!(xml, "                    </com:ComServer>");
+        _ = writeln!(xml, "                </com:Extension>");
+    }
+    // The Run dialog and the command line find the program by its name
+    if sandbox {
+        _ = writeln!(
+            xml,
+            r#"                <uap5:Extension Category="windows.appExecutionAlias">"#
+        );
+        _ = writeln!(xml, "                    <uap5:AppExecutionAlias>");
+        _ = writeln!(
+            xml,
+            r#"                        <uap5:ExecutionAlias Alias="{executable}"/>"#
+        );
+        _ = writeln!(xml, "                    </uap5:AppExecutionAlias>");
+        _ = writeln!(xml, "                </uap5:Extension>");
+    } else {
+        _ = writeln!(
+            xml,
+            r#"                <uap3:Extension Category="windows.appExecutionAlias" Executable="{executable}" EntryPoint="Windows.FullTrustApplication">"#
+        );
+        _ = writeln!(xml, "                    <uap3:AppExecutionAlias>");
+        _ = writeln!(
+            xml,
+            r#"                        <desktop:ExecutionAlias Alias="{executable}"/>"#
+        );
+        _ = writeln!(xml, "                    </uap3:AppExecutionAlias>");
+        _ = writeln!(xml, "                </uap3:Extension>");
+    }
+    _ = writeln!(xml, "            </Extensions>");
     _ = writeln!(xml, "        </Application>");
     _ = writeln!(xml, "    </Applications>");
     if capabilities.is_empty() {
@@ -419,6 +454,7 @@ version = "1.2.3"
         );
         let main = appx_manifest(
             "1.2.3",
+            None,
             &bundle,
             "Example & Publisher",
             "game.exe",
@@ -427,6 +463,7 @@ version = "1.2.3"
         );
         let asset = asset_manifest_template(&appx_manifest(
             "1.2.3",
+            None,
             &bundle,
             "Example & Publisher",
             "game.exe",
@@ -449,6 +486,31 @@ version = "1.2.3"
             )
         );
         assert!(!main.contains("AllowExecution"));
+    }
+
+    #[test]
+    fn has_the_description_and_alias_of_the_app() {
+        let source = "[package]\nname = \"app\"\nversion = \"1.0.0\"\n\
+                      [bundle.windows]\nassets = \"a\"\n";
+        let xml = appx_manifest(
+            "1.0.0",
+            Some("Does <things>"),
+            &bundle(source),
+            "Publisher",
+            "app.exe",
+            "x64",
+            0,
+        );
+        assert!(xml.contains(r#"Description="Does &lt;things&gt;""#));
+        assert!(xml.contains(r#"<desktop:ExecutionAlias Alias="app.exe"/>"#));
+        assert!(xml.contains("xmlns:uap3=") && xml.contains("xmlns:desktop="));
+        assert!(!xml.contains("xmlns:uap5="));
+
+        let sandboxed = bundle(&format!("{source}sandbox = true\n"));
+        let xml = appx_manifest("1.0.0", None, &sandboxed, "Publisher", "app.exe", "x64", 0);
+        assert!(xml.contains(r#"Description="app""#));
+        assert!(xml.contains(r#"<uap5:ExecutionAlias Alias="app.exe"/>"#));
+        assert!(!xml.contains("xmlns:desktop="));
     }
 
     #[test]
@@ -482,7 +544,15 @@ file_types = [
 ]
 "#,
         );
-        let xml = appx_manifest("1.0.0", &bundle, "Publisher", "viewer&app.exe", "arm64", 0);
+        let xml = appx_manifest(
+            "1.0.0",
+            None,
+            &bundle,
+            "Publisher",
+            "viewer&app.exe",
+            "arm64",
+            0,
+        );
         for id in [2, 3] {
             assert!(xml.contains(&format!(
                 r#"<desktop7:Logo ResourceId="-{id}">viewer&amp;app.exe</desktop7:Logo>"#
@@ -512,7 +582,7 @@ thumbnail_handler = "{a1b2c3d4-0000-4000-8000-000000000001}"
 preview_handler = "A1B2C3D4-0000-4000-8000-000000000002"
 "#,
         );
-        let xml = appx_manifest("1.0.0", &bundle, "Publisher", "viewer.exe", "x64", 0);
+        let xml = appx_manifest("1.0.0", None, &bundle, "Publisher", "viewer.exe", "x64", 0);
         assert!(xml.contains("<uap:FileType>.png</uap:FileType>"));
         assert!(xml.contains(r#"<uap:FileType uap10:PerceivedType="image">.qoi</uap:FileType>"#));
         assert!(xml.contains(r#"<desktop7:Logo>Assets\file-types\qoi.ico</desktop7:Logo>"#));
@@ -554,13 +624,13 @@ assets = "meta/windows"
 windows_app_sdk = "2.0"
 "#,
         );
-        let xml = appx_manifest("1.0.0", &bundle, "Publisher", "viewer.exe", "x64", 0);
+        let xml = appx_manifest("1.0.0", None, &bundle, "Publisher", "viewer.exe", "x64", 0);
         assert!(xml.contains(
             r#"<PackageDependency Name="Microsoft.WindowsAppRuntime.2" MinVersion="2.0.0.0" Publisher="CN=Microsoft Corporation, O=Microsoft Corporation, L=Redmond, S=Washington, C=US"/>"#
         ));
         assert!(xml.find("<TargetDeviceFamily") < xml.find("<PackageDependency"));
         // Only the namespaces of the elements and attributes it has
-        assert!(xml.contains(r#"IgnorableNamespaces="uap uap10 rescap">"#));
+        assert!(xml.contains(r#"IgnorableNamespaces="uap uap3 uap10 rescap desktop">"#));
         assert!(!xml.contains("xmlns:desktop2") && !xml.contains("xmlns:com="));
     }
 

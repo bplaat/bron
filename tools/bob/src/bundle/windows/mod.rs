@@ -73,7 +73,15 @@ pub(crate) fn bundle(app: &App, shell_libraries: &[String]) {
         Some(custom) => custom_manifest(custom, app.version, arch, revision),
         None => {
             let publisher = publisher_name(app.authors);
-            appx_manifest(app.version, bundle, &publisher, &executable, arch, revision)
+            appx_manifest(
+                app.version,
+                app.description,
+                bundle,
+                &publisher,
+                &executable,
+                arch,
+                revision,
+            )
         }
     };
     let Some(assets) = &windows.assets else {
