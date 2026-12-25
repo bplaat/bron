@@ -20,6 +20,7 @@ entitlements = { "com.apple.security.app-sandbox" = true }
 
 [package.metadata.bob.bundle.windows]
 assets = "meta/windows"
+nsis_icon = "meta/windows/icon.ico"
 sandbox = true
 
 [package.metadata.bob.bundle.ios]

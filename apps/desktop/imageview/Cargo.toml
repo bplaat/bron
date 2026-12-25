@@ -1,6 +1,7 @@
 [package]
 name = "imageview"
 version = "0.1.0"
+description = "A simple image viewer that opens common images, animations and vector drawings"
 authors.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -35,6 +36,7 @@ entitlements."com.apple.security.files.user-selected.read-only" = true
 
 [package.metadata.bob.bundle.windows]
 assets = "meta/windows"
+nsis_script = "meta/windows/installer.nsi"
 windows_app_sdk = "2.0"
 
 [[package.metadata.bob.bundle.windows.file_types]]

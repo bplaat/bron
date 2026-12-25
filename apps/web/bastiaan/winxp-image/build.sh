@@ -29,29 +29,28 @@ xp=$root/tools/winxp-toolchain/bin
 # Software that is unpacked on the host
 for dir in software/*/; do [ ! -f "$dir/Makefile" ] || make -s -C "$dir"; done
 
-# The native apps of the repository, built with its Windows XP toolchain and NASM, packed into the setup wizards
-# that the software stage runs silently
-"$xp/cargo" build --release --locked -p bastiaan-desktop -p reversi -p game2048 -p frogger -p imageview \
-    -p imageview-windows-shell
+# The native apps of the repository, built with its Windows XP toolchain and NASM, packed by bob into the setup
+# wizards that the software stage runs silently
+cargo build --quiet --locked --manifest-path "$root/Cargo.toml" -p bob
+bob=$PWD/$root/target/debug/bob
+# Usage: installer <software folder> <project> [bob options]
+installer() {
+    dir=$1 project=$2
+    shift 2
+    "$bob" build --nsis -C "$root/$project" -T "$PWD/out/bob/$dir" "$@"
+    cp out/bob/"$dir"/bundle/*/*-setup.exe "software/$dir/$dir-setup.exe"
+}
+# bob builds the crates with the cargo of the toolchain
+export CARGO="$PWD/$xp/cargo"
+for app in bastiaan:apps/desktop/bastiaan reversi:games/reversi frogger:games/frogger game2048:games/game2048 \
+    imageview:apps/desktop/imageview; do
+    installer "${app%%:*}" "${app#*:}" --target "$PWD/$root/tools/winxp-toolchain/$target.json"
+done
+unset CARGO
+installer redsquare examples/windows/redsquare --target i686-pc-windows-gnu
 release=$PWD/$root/target/$target/release
 miniblink=$PWD/${CARGO_BUILD_BUILD_DIR:-$root/target/cargo-build/winxp}/$target/release/miniblink.dll
-redsquare=$PWD/$root/examples/windows/redsquare
-cargo run --quiet --locked --manifest-path "$root/Cargo.toml" -p bob -- build --release -C "$redsquare" \
-    --target i686-pc-windows-gnu
-redsquare_exe=$redsquare/target/i686-pc-windows-gnu/release/redsquare.exe
-# Usage: installer <software folder> <installer.nsi> <app exe> [makensis defines]
-installer() {
-    dir=$1 nsi=$2 app=$3
-    shift 3
-    makensis -V2 -DAPP="$app" -DOUTPUT="$PWD/software/$dir/$dir-setup.exe" "$@" "$nsi"
-}
-installer bastiaan "$root/apps/desktop/bastiaan/meta/windows/installer.nsi" "$release/bastiaan-desktop.exe"
-installer reversi "$root/games/reversi/meta/windows/installer.nsi" "$release/reversi.exe"
-installer frogger "$root/games/frogger/meta/windows/installer.nsi" "$release/frogger.exe"
-installer game2048 "$root/games/game2048/meta/windows/installer.nsi" "$release/game2048.exe" -DMINIBLINK="$miniblink"
-installer imageview "$root/apps/desktop/imageview/meta/windows/installer.nsi" "$release/imageview.exe" \
-    -DSHELL_DLL="$release/imageview_windows_shell.dll"
-installer redsquare "$redsquare/installer.nsi" "$redsquare_exe"
+redsquare_exe=$PWD/out/bob/redsquare/i686-pc-windows-gnu/release/redsquare.exe
 
 # 1. Unattended Windows install in QEMU
 if [ ! -f out/install.img ]; then

@@ -1,6 +1,7 @@
 [package]
 name = "game2048"
 version = "0.1.0"
+description = "Slide the tiles, join the numbers and get to the 2048 tile, offline"
 authors.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -20,6 +21,7 @@ entitlements."com.apple.security.network.client" = true
 
 [package.metadata.bob.bundle.windows]
 assets = "meta/windows"
+nsis_icon = "meta/windows/icon.ico"
 sandbox = true
 
 [package.metadata.bob.bundle.ios]

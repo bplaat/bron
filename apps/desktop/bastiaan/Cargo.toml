@@ -1,6 +1,7 @@
 [package]
 name = "bastiaan-desktop"
 version = "0.1.0"
+description = "Explore Bastiaan van der Plaat's projects, websites and apps from your desktop"
 authors.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -17,6 +18,8 @@ icon = "meta/macos/icon.icon"
 
 [package.metadata.bob.bundle.windows]
 assets = "meta/windows"
+executable = "bastiaan"
+nsis_script = "meta/windows/installer.nsi"
 
 [lints]
 workspace = true

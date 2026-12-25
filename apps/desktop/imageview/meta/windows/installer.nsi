@@ -4,11 +4,9 @@ SetCompressor /SOLID lzma
 ManifestDPIAware true
 
 !include "FileFunc.nsh"
-!include "LogicLib.nsh"
 !include "MUI2.nsh"
 !include "WinVer.nsh"
-!include "x64.nsh"
-!searchparse /file "../../Cargo.toml" 'version = "' VERSION '"'
+!include "bob.nsh"
 !define UNINSTALL_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\ImageView"
 !define APP_PATHS_KEY "Software\Microsoft\Windows\CurrentVersion\App Paths\imageview.exe"
 !define CAPABILITIES_KEY "Software\ImageView\Capabilities"
@@ -18,9 +16,9 @@ ManifestDPIAware true
 
 Name "ImageView"
 OutFile "${OUTPUT}"
-InstallDir "$PROGRAMFILES\ImageView"
+InstallDir "${PROGRAM_FILES}\ImageView"
 BrandingText "ImageView ${VERSION}"
-VIProductVersion "${VERSION}.0"
+VIProductVersion "${PRODUCT_VERSION}"
 VIAddVersionKey "ProductName" "ImageView"
 VIAddVersionKey "FileDescription" "ImageView Setup"
 VIAddVersionKey "FileVersion" "${VERSION}"
@@ -30,7 +28,7 @@ VIAddVersionKey "LegalCopyright" "Copyright (c) 2026 Bastiaan van der Plaat"
 !define MUI_UNICON "icon.ico"
 !define MUI_ABORTWARNING
 !define MUI_WELCOMEPAGE_TITLE "Welcome to ImageView Setup"
-!define MUI_WELCOMEPAGE_TEXT "A simple image viewer that opens common images, animations and vector drawings.$\r$\n$\r$\nSetup will install ImageView for everyone who uses this computer.$\r$\n$\r$\nClick Next to choose your shortcuts and file types."
+!define MUI_WELCOMEPAGE_TEXT "${DESCRIPTION}.$\r$\n$\r$\nSetup will install ImageView for everyone who uses this computer.$\r$\n$\r$\nClick Next to choose your shortcuts and file types."
 !define MUI_FINISHPAGE_TITLE "ImageView is ready"
 !define MUI_FINISHPAGE_RUN "$INSTDIR\imageview.exe"
 !define MUI_FINISHPAGE_RUN_TEXT "Start ImageView now"
@@ -48,11 +46,11 @@ VIAddVersionKey "LegalCopyright" "Copyright (c) 2026 Bastiaan van der Plaat"
 !insertmacro MUI_LANGUAGE "English"
 
 Function .onInit
-    UserInfo::GetAccountType
-    Pop $0
-    StrCmp $0 "Admin" +3
-    MessageBox MB_ICONSTOP "Setup needs administrator rights to install ImageView for everyone who uses this computer." /SD IDOK
-    Quit
+    !insertmacro BOB_INIT
+FunctionEnd
+
+Function un.onInit
+    !insertmacro BOB_UN_INIT
 FunctionEnd
 
 ; Calls MACRO with the extension, icon resource of imageview.exe and type name of every supported format, see the file
@@ -127,13 +125,6 @@ FunctionEnd
     WriteRegStr HKLM "${CAPABILITIES_KEY}\FileAssociations" ".${EXT}" "ImageView.${EXT}"
 !macroend
 
-; Windows reads the keys of App Paths and Default apps from its own registry view, the 64-bit one on 64-bit Windows
-!macro NATIVE_REGISTRY_VIEW
-    ${If} ${RunningX64}
-        SetRegView 64
-    ${EndIf}
-!macroend
-
 ; A class of the shell extension, which Explorer loads as an approved extension
 !macro REGISTER_CLASS CLSID NAME
     WriteRegStr HKCR "CLSID\${CLSID}" "" "${NAME}"
@@ -149,11 +140,8 @@ FunctionEnd
 
 Section "ImageView and Start menu shortcut"
     SectionIn RO
-    SetShellVarContext all
-    SetOutPath "$INSTDIR"
-    File /oname=imageview.exe "${APP}"
-    ; The shell extension, which makes the thumbnails in Explorer
-    File /oname=imageview-shell.dll "${SHELL_DLL}"
+    ; With the shell extension, which makes the thumbnails in Explorer
+    !insertmacro INSTALL_FILES
     ; With the other accessories on Windows XP and 7, in the list of all apps of the Start menu since Windows 8
     ${If} ${AtLeastWin8}
         CreateShortcut "$SMPROGRAMS\ImageView.lnk" "$INSTDIR\imageview.exe"
@@ -182,7 +170,7 @@ Section "ImageView and Start menu shortcut"
     WriteRegStr HKLM "${CAPABILITIES_KEY}" "ApplicationName" "ImageView"
     WriteRegStr HKLM "${CAPABILITIES_KEY}" "ApplicationDescription" "View images, animations and vector drawings"
     !insertmacro FILE_TYPES REGISTER_CAPABILITY
-    SetRegView default
+    !insertmacro DEFAULT_REGISTRY_VIEW
     ; Open With lists ImageView by its name
     WriteRegStr HKCR "Applications\imageview.exe" "FriendlyAppName" "ImageView"
     WriteRegStr HKCR "Applications\imageview.exe\shell\open\command" "" '${OPEN_COMMAND}'
@@ -224,7 +212,6 @@ Function OpenDefaultApps
 FunctionEnd
 
 Section "Uninstall"
-    SetShellVarContext all
     !insertmacro FILE_TYPES UNREGISTER_TYPE
     !insertmacro UNREGISTER_CLASS ${THUMBNAIL_CLSID}
     DeleteRegKey HKCR "Applications\imageview.exe"
@@ -232,15 +219,13 @@ Section "Uninstall"
     DeleteRegKey HKLM "${APP_PATHS_KEY}"
     DeleteRegValue HKLM "Software\RegisteredApplications" "ImageView"
     DeleteRegKey HKLM "Software\ImageView"
-    SetRegView default
+    !insertmacro DEFAULT_REGISTRY_VIEW
     DeleteRegKey HKLM "${UNINSTALL_KEY}"
     System::Call "shell32::SHChangeNotify(i 0x08000000, i 0, p 0, p 0)"
     Delete "$DESKTOP\ImageView.lnk"
     Delete "$SMPROGRAMS\ImageView.lnk"
     Delete "$SMPROGRAMS\Accessories\ImageView.lnk"
-    ; A running ImageView and the shell extension that Explorer has loaded go at the next restart
-    Delete /REBOOTOK "$INSTDIR\imageview.exe"
-    Delete /REBOOTOK "$INSTDIR\imageview-shell.dll"
+    !insertmacro UNINSTALL_FILES
     Delete "$INSTDIR\uninstall.exe"
     RMDir /REBOOTOK "$INSTDIR"
 SectionEnd

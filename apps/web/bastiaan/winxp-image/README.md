@@ -84,9 +84,9 @@ Generated: `winxp-image/out/` (install images, screenshots), the built `.exe`/`.
 - Desktop shortcuts for My Computer, My Documents, Media Player, Bastiaan, Reversi, Frogger, RedSquare, 2048, ImageView,
   Minesweeper, Pinball and the games below. [Bastiaan](../../../desktop/bastiaan), the website as a native app,
   starts at logon.
-  These native apps are installed by their NSIS setup wizards, which `build.sh` builds into `software/*/*-setup.exe`
-  and the software stage runs with `/S`. Run the same EXE without `/S` for the interactive wizard. Use
-  `build.sh software` after changing an installer.
+  These native apps are installed by their NSIS setup wizards, which `build.sh` builds with `bob build --nsis` into
+  `software/*/*-setup.exe` and the software stage runs with `/S`. Run the same EXE without `/S` for the interactive
+  wizard. Use `build.sh software` after changing an app.
 - Age of Empires with The Rise of Rome and MIDI music; Age of Empires II with The Conquerors, CD music and videos;
   Civilization III Complete; LEGO Rock Raiders with its videos in `Program Files\LEGO Media\Games\Rock Raiders`.
 - Notepad++ without its updater, associated with text and source files; MiTeC EXE Explorer, Hexadecimal Editor and

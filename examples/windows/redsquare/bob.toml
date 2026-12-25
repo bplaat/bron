@@ -1,6 +1,7 @@
 [package]
 name = "redsquare"
 version = "1.0.0"
+description = "Move the red square and avoid the edge and the blue squares, in a game written in pure Win32 assembly"
 authors = ["Bastiaan van der Plaat <bastiaan.v.d.plaat@gmail.com>"]
 id = "nl.bplaat.RedSquare"
 license = "MIT"
@@ -9,3 +10,10 @@ repository = "https://github.com/bplaat/bron"
 [build]
 target = "x86_64-pc-windows-gnu"
 nasm_flags = "-f bin" # NASM writes the whole executable, without a linker
+
+[bundle]
+name = "RedSquare"
+copyright = "Copyright (c) 2026 Bastiaan van der Plaat"
+
+[bundle.windows]
+nsis_icon = "icon.ico"
