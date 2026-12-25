@@ -1,7 +1,7 @@
 [package]
 name = "fetch"
-id = "nl.plaatsoft.android.fetch"
 version = "0.1.0"
+id = "nl.plaatsoft.android.fetch"
 
 [lib]
 

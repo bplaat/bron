@@ -1,7 +1,7 @@
 [package]
 name = "bassietest"
-id = "nl.bplaat.BassieTest"
 version = "0.1.0"
+id = "nl.bplaat.BassieTest"
 
 [bundle]
 name = "BassieTest"

@@ -582,7 +582,7 @@ mod tests {
         let temp = tempfile::tempdir()?;
         fs::write(
             temp.path().join("bob.toml"),
-            "[package]\nname = \"example\"\nid = \"nl.bplaat.example\"\nversion = \"1.2.0\"\n\n\
+            "[package]\nname = \"example\"\nversion = \"1.2.0\"\nid = \"nl.bplaat.example\"\n\n\
              [dependencies]\nlib = { path = \"../lib\", version = \"0.1.0\" }\n",
         )?;
         assert_eq!(

@@ -1,7 +1,7 @@
 [package]
 name = "rfidviewer"
-id = "nl.plaatsoft.rfidviewer"
 version = "2.0.0"
+id = "nl.plaatsoft.rfidviewer"
 
 [dependencies]
 activity = { maven = "androidx.activity:activity:1.13.1" }

@@ -2,7 +2,7 @@
 name = "hello"
 version = "0.1.0"
 
-[bundle.jar]
-
 [dependencies]
 animals = { path = "../../lib/kotlin-lib-with-tests" }
+
+[bundle.jar]

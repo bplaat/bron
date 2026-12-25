@@ -11,11 +11,12 @@ use std::path::Path;
 use crate::ast::*;
 use crate::sorting::{section_end, sort_root_entries, sort_with_comments, value_sort_key};
 
+/// A Cargo.toml, or a bob.toml which has the same tables and follows its conventions
 pub(crate) fn is_cargo_toml_file(file_path: &Path) -> bool {
     // Cargo.toml always has this casing, see https://github.com/rust-lang/cargo/issues/45
     file_path
         .file_name()
-        .is_some_and(|name| name == "Cargo.toml")
+        .is_some_and(|name| name == "Cargo.toml" || name == "bob.toml")
 }
 
 /// A table whose contents the conventions rearrange.

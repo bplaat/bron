@@ -1,8 +1,8 @@
 [package]
 name = "hello"
-id = "com.example.HelloWindows"
 version = "0.1.0"
 authors = ["Bastiaan van der Plaat"]
+id = "com.example.HelloWindows"
 
 [dependencies]
 gdi32 = { library = "gdi32" }

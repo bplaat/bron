@@ -1,16 +1,16 @@
 [package]
 name = "blocks"
-id = "nl.bplaat.Blocks"
 version = "0.1.0"
-
-[build]
-cflags = "--embed-dir=src/assets -Wno-deprecated-declarations"
+id = "nl.bplaat.Blocks"
 
 [dependencies]
 cocoa = { framework = "Cocoa" }
 imageio = { framework = "ImageIO" }
 opengl = { framework = "OpenGL" }
 quartzcore = { framework = "QuartzCore" }
+
+[build]
+cflags = "--embed-dir=src/assets -Wno-deprecated-declarations"
 
 [bundle]
 name = "Blocks"

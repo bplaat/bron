@@ -1,7 +1,7 @@
 [package]
 name = "triangle"
-id = "nl.bplaat.Triangle"
 version = "0.1.0"
+id = "nl.bplaat.Triangle"
 
 [dependencies]
 cocoa = { framework = "Cocoa" }

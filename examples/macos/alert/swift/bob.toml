@@ -1,7 +1,7 @@
 [package]
 name = "alert"
-id = "nl.bplaat.Alert"
 version = "0.1.0"
+id = "nl.bplaat.Alert"
 
 [bundle]
 name = "Alert"

@@ -111,6 +111,8 @@ Rust projects don't need anything special. When you want to use something from b
 
 When you make a typo in a key you get an error, instead of a setting that silently does nothing.
 
+The `[package]` of a `bob.toml` has the keys of a Cargo package that bob knows: `name`, `version`, `description`, `authors`, `license` and `repository`, and `id` for the identifier of an app. Like in a `Cargo.toml` they start with `name`, `version` and `description`, and then the rest in alphabetical order.
+
 ### Dependencies
 
 ```toml
@@ -202,8 +204,8 @@ This is why I started with this, I think an Android app should be as simple as t
     ```toml
     [package]
     name = "hello"
-    id = "com.example.hello"
     version = "0.1.0"
+    id = "com.example.hello"
 
     [dependencies]
     activity = { maven = "androidx.activity:activity:1.13.1" }

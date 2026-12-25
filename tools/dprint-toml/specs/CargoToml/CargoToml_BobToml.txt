@@ -1,0 +1,30 @@
+-- bob.toml --
+== should apply the Cargo.toml conventions to a bob.toml file ==
+[bundle.android]
+main_activity = ".MainActivity"
+
+[dependencies]
+b = { path = "../b" }
+a = { maven = "a:a:1.0" }
+
+[package]
+version = "1.0.0"
+id = "com.example.app"
+name = "app"
+authors = ["Bob"]
+description = "An app"
+
+[expect]
+[package]
+name = "app"
+version = "1.0.0"
+description = "An app"
+authors = ["Bob"]
+id = "com.example.app"
+
+[dependencies]
+a = { maven = "a:a:1.0" }
+b = { path = "../b" }
+
+[bundle.android]
+main_activity = ".MainActivity"

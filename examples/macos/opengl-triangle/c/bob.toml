@@ -1,15 +1,15 @@
 [package]
 name = "triangle"
-id = "nl.bplaat.Triangle"
 version = "0.1.0"
-
-[build]
-cflags = "-Wno-cast-function-type-mismatch -Wno-deprecated-declarations"
+id = "nl.bplaat.Triangle"
 
 [dependencies]
 cocoa = { framework = "Cocoa" }
 opengl = { framework = "OpenGL" }
 quartzcore = { framework = "QuartzCore" }
+
+[build]
+cflags = "-Wno-cast-function-type-mismatch -Wno-deprecated-declarations"
 
 [bundle]
 name = "OpenGL Triangle"

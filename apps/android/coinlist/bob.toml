@@ -1,7 +1,7 @@
 [package]
 name = "coinlist"
-id = "nl.plaatsoft.coinlist"
 version = "2.0.0"
+id = "nl.plaatsoft.coinlist"
 
 [dependencies]
 activity = { maven = "androidx.activity:activity:1.13.1" }

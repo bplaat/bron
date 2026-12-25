@@ -1,6 +1,6 @@
 [package]
 name = "popup"
-id = "com.example.popup"
 version = "0.1.0"
+id = "com.example.popup"
 
 [lib]

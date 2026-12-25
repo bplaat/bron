@@ -1,14 +1,14 @@
 [package]
 name = "bassietest"
-id = "nl.bplaat.BassieTest"
 version = "0.1.0"
-
-[build]
-cflags = "-Wno-cast-function-type-mismatch"
+id = "nl.bplaat.BassieTest"
 
 [dependencies]
 foundation = { framework = "Foundation" }
 uikit = { framework = "UIKit" }
+
+[build]
+cflags = "-Wno-cast-function-type-mismatch"
 
 [bundle]
 name = "BassieTest"

@@ -1,7 +1,7 @@
 [package]
 name = "bible"
-id = "nl.plaatsoft.bible"
 version = "2.0.0"
+id = "nl.plaatsoft.bible"
 
 [dependencies]
 activity = { maven = "androidx.activity:activity:1.13.1" }

@@ -2,7 +2,7 @@
 
 The dprint plugin that formats the `.toml` files in this repo. It is a fork of the
 [dprint TOML plugin](https://github.com/dprint/dprint-plugin-toml) 0.10.0 with some extra rules for
-`Cargo.toml` files:
+`Cargo.toml` files, and for the `bob.toml` files of [bob](../bob) that have the same tables:
 
 - Put the tables in a fixed order: `package`, `workspace`, `lib`, `lints`, `features`, the dependencies each
   followed by their target specific ones, `[[bin]]`, `[[example]]`, `[[test]]`, `[[bench]]`, `patch` and `profile`.
