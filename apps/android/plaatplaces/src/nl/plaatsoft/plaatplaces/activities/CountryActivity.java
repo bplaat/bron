@@ -22,6 +22,7 @@ import android.widget.NumberPicker;
 import android.widget.TextView;
 import androidx.recyclerview.widget.RecyclerView;
 
+import nl.plaatsoft.android.material.EdgeToEdgeUtils;
 import nl.plaatsoft.plaatplaces.MapData;
 import nl.plaatsoft.plaatplaces.MapRenderer;
 import nl.plaatsoft.plaatplaces.Places;
@@ -30,7 +31,6 @@ import nl.plaatsoft.plaatplaces.Stats;
 import nl.plaatsoft.plaatplaces.components.CountryAdapter;
 import nl.plaatsoft.plaatplaces.components.MapView;
 import nl.plaatsoft.plaatplaces.models.Place;
-import nl.plaatsoft.android.material.EdgeToEdgeUtils;
 
 import org.jspecify.annotations.Nullable;
 

@@ -38,6 +38,10 @@ import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.recyclerview.widget.RecyclerView;
 
+import nl.plaatsoft.android.alerts.UpdateAlert;
+import nl.plaatsoft.android.material.BottomNavigationView;
+import nl.plaatsoft.android.material.EdgeToEdgeUtils;
+import nl.plaatsoft.android.material.Snackbar;
 import nl.plaatsoft.plaatplaces.MapData;
 import nl.plaatsoft.plaatplaces.MapRenderer;
 import nl.plaatsoft.plaatplaces.Places;
@@ -50,10 +54,6 @@ import nl.plaatsoft.plaatplaces.components.MapView;
 import nl.plaatsoft.plaatplaces.components.PassportView;
 import nl.plaatsoft.plaatplaces.components.TripsAdapter;
 import nl.plaatsoft.plaatplaces.models.Place;
-import nl.plaatsoft.android.alerts.UpdateAlert;
-import nl.plaatsoft.android.material.BottomNavigationView;
-import nl.plaatsoft.android.material.EdgeToEdgeUtils;
-import nl.plaatsoft.android.material.Snackbar;
 
 import org.jspecify.annotations.Nullable;
 

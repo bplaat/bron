@@ -24,14 +24,14 @@ import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
+import nl.plaatsoft.android.material.EdgeToEdgeUtils;
+import nl.plaatsoft.android.material.Snackbar;
 import nl.plaatsoft.plaatplaces.MapData;
 import nl.plaatsoft.plaatplaces.Places;
 import nl.plaatsoft.plaatplaces.R;
 import nl.plaatsoft.plaatplaces.components.CountriesDialogBuilder;
 import nl.plaatsoft.plaatplaces.components.TripsAdapter;
 import nl.plaatsoft.plaatplaces.models.Trip;
-import nl.plaatsoft.android.material.EdgeToEdgeUtils;
-import nl.plaatsoft.android.material.Snackbar;
 
 import org.jspecify.annotations.Nullable;
 

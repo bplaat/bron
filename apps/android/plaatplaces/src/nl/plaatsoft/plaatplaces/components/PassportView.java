@@ -25,6 +25,7 @@ import android.widget.LinearLayout;
 import android.widget.ProgressBar;
 import android.widget.TextView;
 
+import nl.plaatsoft.android.material.MaxWidthLinearLayout;
 import nl.plaatsoft.plaatplaces.MapData;
 import nl.plaatsoft.plaatplaces.MapRenderer;
 import nl.plaatsoft.plaatplaces.Places;
@@ -32,7 +33,6 @@ import nl.plaatsoft.plaatplaces.R;
 import nl.plaatsoft.plaatplaces.ShareImage;
 import nl.plaatsoft.plaatplaces.Stats;
 import nl.plaatsoft.plaatplaces.models.Place;
-import nl.plaatsoft.android.material.MaxWidthLinearLayout;
 
 import org.jspecify.annotations.Nullable;
 

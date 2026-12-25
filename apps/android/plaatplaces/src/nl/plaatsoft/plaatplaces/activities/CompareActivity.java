@@ -19,14 +19,14 @@ import android.widget.TextView;
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
 
+import nl.plaatsoft.android.material.EdgeToEdgeUtils;
+import nl.plaatsoft.android.material.Snackbar;
 import nl.plaatsoft.plaatplaces.MapData;
 import nl.plaatsoft.plaatplaces.MapRenderer;
 import nl.plaatsoft.plaatplaces.Places;
 import nl.plaatsoft.plaatplaces.R;
 import nl.plaatsoft.plaatplaces.components.MapView;
 import nl.plaatsoft.plaatplaces.models.Place;
-import nl.plaatsoft.android.material.EdgeToEdgeUtils;
-import nl.plaatsoft.android.material.Snackbar;
 
 import org.json.JSONException;
 import org.jspecify.annotations.Nullable;

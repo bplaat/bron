@@ -24,10 +24,10 @@ import android.widget.Toast;
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
 
-import nl.plaatsoft.plaatplaces.Places;
-import nl.plaatsoft.plaatplaces.R;
 import nl.plaatsoft.android.material.EdgeToEdgeUtils;
 import nl.plaatsoft.android.material.Snackbar;
+import nl.plaatsoft.plaatplaces.Places;
+import nl.plaatsoft.plaatplaces.R;
 
 import org.json.JSONException;
 import org.jspecify.annotations.Nullable;
