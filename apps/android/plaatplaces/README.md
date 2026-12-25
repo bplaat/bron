@@ -5,8 +5,11 @@ premium visited countries app sells built in for free. No account, no ads, no tr
 
 ## Install the app
 
-Download the latest `apk` file from the [releases](https://github.com/bplaat/bron/releases?q=plaatplaces&expanded=true) of this app.
+The easiest way to download the app is via the [Google Play Store](https://play.google.com/store/apps/details?id=nl.plaatsoft.plaatplaces).
 
+If you don't want to use the Google Play store, you can always download the latest `apk` file from the [releases](https://github.com/bplaat/bron/releases?q=plaatplaces&expanded=true) of this app.
+
+<a href="https://play.google.com/store/apps/details?id=nl.plaatsoft.plaatplaces"><img alt="Get it on Google Play" src="../../../docs/images/google-play-download.png" width="200"></a>
 <a href="https://github.com/bplaat/bron/releases?q=plaatplaces&expanded=true"><img alt="Direct apk download" src="../../../docs/images/direct-apk-download.png" width="200"></a>
 
 ## Features

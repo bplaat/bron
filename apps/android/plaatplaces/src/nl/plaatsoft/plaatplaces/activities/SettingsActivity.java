@@ -34,7 +34,8 @@ import org.jspecify.annotations.Nullable;
 
 @SuppressWarnings("this-escape")
 public class SettingsActivity extends BaseActivity {
-    public static final String STORE_PAGE_URL = "https://github.com/bplaat/bron/tree/master/apps/android/plaatplaces";
+    public static final String STORE_PAGE_URL =
+        "https://play.google.com/store/apps/details?id=nl.plaatsoft.plaatplaces";
     private static final String ABOUT_WEBSITE_URL = "https://bplaat.nl/";
 
     private final ActivityResultLauncher<String> exportLauncher =
