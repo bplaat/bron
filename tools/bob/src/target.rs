@@ -167,12 +167,9 @@ mod tests {
         let target = Target::parse("toolchain/i686-winxp-windows-gnu.json");
         assert_eq!(target.triple, "i686-winxp-windows-gnu");
         assert_eq!((target.os(), target.arch()), (Os::Windows, "i686"));
-        assert!(
-            target
-                .cargo()
-                .ends_with("toolchain/i686-winxp-windows-gnu.json")
-        );
-        assert!(Path::new(target.cargo()).is_absolute());
+        let spec = Path::new(target.cargo());
+        assert!(spec.ends_with("toolchain/i686-winxp-windows-gnu.json"));
+        assert!(spec.is_absolute());
         let builtin = Target::parse("x86_64-pc-windows-gnu");
         assert_eq!(builtin.cargo(), "x86_64-pc-windows-gnu");
     }
