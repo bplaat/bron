@@ -50,7 +50,7 @@ jobs:
           echo "$KEYSTORE" | base64 --decode > apps/android/${{ inputs.project }}/keystore.jks
           cargo xtask release-android ${{ inputs.project }}
       - name: Publish to Google Play
-        if: inputs.project == 'bassiemusic'
+        if: contains(fromJSON('["bassiemusic", "plaatplaces"]'), inputs.project)
         env:
           PLAY_SERVICE_ACCOUNT: ${{ secrets.PLAY_SERVICE_ACCOUNT }}
           PROJECT: ${{ inputs.project }}

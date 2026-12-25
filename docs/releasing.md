@@ -18,7 +18,7 @@ The changelogs go back to the very first version of each app, also from before t
 The workflow builds the app and creates its tag and release, with the changelog section of that version as release notes. `cargo xtask release-notes <folder>` prints those notes, and a test fails the CI when an app in these workflows has no changelog, or no section for its current version.
 
 - An Android release has the signed `.apk` file, signed with the `<APP>_KEYSTORE` secret
-- BassieMusic is also released on Google Play: the workflow uploads its App Bundle and rolls it out to everyone on the production track, with the changelog lines that fit in Play's 500 characters as release notes. `cargo xtask play-release-notes <folder>` prints them. It logs in with the service account key in the `PLAY_SERVICE_ACCOUNT` secret, the account only has release and store listing rights in Play Console
+- BassieMusic and PlaatPlaces are also released on Google Play: the workflow uploads their App Bundle and rolls it out to everyone on the production track, with the changelog lines that fit in Play's 500 characters as release notes. `cargo xtask play-release-notes <folder>` prints them. It logs in with the service account key in the `PLAY_SERVICE_ACCOUNT` secret, the account only has release and store listing rights in Play Console
 - A web release pushes the `ghcr.io/bplaat/<app>:<version>` and `latest` images for `linux/amd64` and `linux/arm64`
 
 ## Tags
