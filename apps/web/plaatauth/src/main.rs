@@ -180,7 +180,7 @@ fn seed_e2e(ctx: &Context) -> Result<()> {
 
 fn main() {
     // Load environment variables
-    _ = dotenvy::dotenv();
+    _ = dotenvy::from_path(".env");
 
     // Parse args
     let args = parse_args();

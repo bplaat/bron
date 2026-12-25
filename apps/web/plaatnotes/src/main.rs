@@ -78,7 +78,7 @@ pub(crate) fn router(ctx: Context) -> Router<Context> {
 
 fn main() {
     // Load environment variables
-    _ = dotenvy::dotenv();
+    _ = dotenvy::from_path(".env");
 
     // Parse args
     let args = parse_args();
