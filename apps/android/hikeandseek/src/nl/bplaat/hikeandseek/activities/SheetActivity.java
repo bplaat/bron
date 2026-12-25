@@ -17,6 +17,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
 import java.util.stream.Collectors;
 
 import android.app.AlertDialog;
@@ -51,7 +52,6 @@ import nl.bplaat.hikeandseek.models.Place;
 import nl.bplaat.hikeandseek.models.Point;
 import nl.bplaat.hikeandseek.models.Region;
 import nl.bplaat.hikeandseek.models.Sheet;
-import nl.plaatsoft.android.maps.LatLng;
 import nl.plaatsoft.android.maps.MapView;
 import nl.plaatsoft.android.maps.Marker;
 import nl.plaatsoft.android.material.EdgeToEdgeUtils;
@@ -74,8 +74,6 @@ public class SheetActivity
     private @SuppressWarnings({"null", "NullAway.Init"}) View header;
     private @SuppressWarnings({"null", "NullAway.Init"}) PointsAdapter adapter;
     private boolean onlyWarnings = false;
-    // The map shows the regions to choose from instead of the checkpoints
-    private boolean choosing = false;
     private String shownOnMap = "";
 
     public static void open(Context context, long id) {
@@ -110,10 +108,7 @@ public class SheetActivity
         var sideButton = header.findViewById(R.id.sheet_side_button);
         sideButton.setVisibility(Scanner.isAvailable(this) ? View.VISIBLE : View.GONE);
         sideButton.setOnClickListener(view -> ScanActivity.open(this, sheet.id));
-        header.findViewById(R.id.sheet_area_button).setOnClickListener(view -> {
-            choosing = !choosing;
-            update();
-        });
+        header.findViewById(R.id.sheet_area_button).setOnClickListener(view -> showAreaDialog());
         header.findViewById(R.id.sheet_warnings_chip).setOnClickListener(view -> {
             onlyWarnings = !onlyWarnings;
             update();
@@ -121,6 +116,8 @@ public class SheetActivity
         adapter = new PointsAdapter(header, this);
         list.setAdapter(adapter);
         update();
+        if (area.town() == null)
+            showAreaDialog();
     }
 
     // Another side can be added to the sheet
@@ -130,7 +127,6 @@ public class SheetActivity
         var savedSheet = Sheets.get(this).get(sheet.id);
         if (savedSheet != null) {
             sheet = savedSheet;
-            choosing = false;
             update();
         }
     }
@@ -142,7 +138,6 @@ public class SheetActivity
 
     private void update() {
         area = Native.resolve(sheet);
-        choosing |= area.town() == null;
         ((TextView)findViewById(R.id.sheet_title)).setText(sheet.name);
         updateMap();
 
@@ -168,12 +163,13 @@ public class SheetActivity
         missing.setText(getString(R.string.sheet_missing_label, String.join(", ", area.missing())));
         missing.setVisibility(area.missing().isEmpty() ? View.GONE : View.VISIBLE);
 
+        var town = area.town();
         ((TextView)header.findViewById(R.id.sheet_area_label))
             .setText(
-                choosing ? getString(R.string.sheet_choose_label) : getString(R.string.sheet_area_label, area.town()));
+                town == null ? getString(R.string.sheet_choose_label) : getString(R.string.sheet_area_label, town));
         Button areaButton = header.findViewById(R.id.sheet_area_button);
-        areaButton.setText(choosing ? R.string.dialog_cancel_button : R.string.sheet_area_button);
-        areaButton.setVisibility(area.town() != null && !area.complete() ? View.VISIBLE : View.GONE);
+        areaButton.setText(town == null ? R.string.sheet_choose_button : R.string.sheet_area_button);
+        areaButton.setVisibility(area.complete() ? View.GONE : View.VISIBLE);
     }
 
     private void showMessage(int messageId) {
@@ -237,31 +233,39 @@ public class SheetActivity
         if (area.town() != null)
             action.run();
         else
-            showMessage(R.string.sheet_no_area_message);
+            showAreaDialog();
     }
 
-    private void chooseRegion(Region region) {
-        sheet.square = new int[] {region.squareX(), region.squareY()};
-        choosing = false;
-        save();
+    // Choose the region of the hike on a map with the places where it can be
+    private void showAreaDialog() {
+        var builder = new AlertDialog.Builder(this);
+        var view = LayoutInflater.from(builder.getContext()).inflate(R.layout.dialog_area, null);
+        var dialog = builder.setTitle(R.string.area_title)
+                         .setView(view)
+                         .setNegativeButton(R.string.dialog_cancel_button, null)
+                         .show();
+        var regions = area.regions();
+        Consumer<Region> choose = region -> {
+            sheet.square = new int[] {region.squareX(), region.squareY()};
+            save();
+            dialog.dismiss();
+        };
+        MapView areaMap = view.findViewById(R.id.area_map);
+        var color = getColor(R.color.accent_color);
+        areaMap.setMarkers(regions.stream()
+                .map(region -> new Marker(region.position(), region.town(), color))
+                .collect(Collectors.toList()));
+        areaMap.setOnMarkerClickListener(index -> choose.accept(regions.get(index)));
+        areaMap.setOnMapClickListener(position
+            -> regions.stream()
+                .min(Comparator.comparingDouble(region -> region.position().distanceTo(position)))
+                .ifPresent(choose));
+        areaMap.fitMarkers();
     }
 
     private void updateMap() {
-        if (choosing) {
-            var regions = area.regions();
-            var color = getColor(R.color.accent_color);
-            mapView.setMarkers(regions.stream()
-                    .map(region -> new Marker(region.position(), region.town(), color))
-                    .collect(Collectors.toList()));
-            mapView.setOnMarkerClickListener(index -> chooseRegion(regions.get(index)));
-            mapView.setOnMapClickListener(position
-                -> regions.stream()
-                    .min(Comparator.comparingDouble(region -> region.position().distanceTo(position)))
-                    .ifPresent(this::chooseRegion));
-            fitMap(regions.stream().map(Region::position).collect(Collectors.toList()));
-            return;
-        }
-        var places = area.places();
+        // Without an area the places of the checkpoints are not known
+        var places = area.town() != null ? area.places() : List.<Place>of();
         var markers = new ArrayList<Marker>();
         for (var i = 0; i < places.size(); i++) {
             var place = places.get(i);
@@ -269,16 +273,13 @@ public class SheetActivity
         }
         mapView.setMarkers(markers);
         mapView.setOnMarkerClickListener(this::onMarkerClick);
-        mapView.setOnMapClickListener(null);
-        // A misread place far away would make the others small
-        fitMap(places.stream().filter(place -> !place.outlier()).map(Place::position).collect(Collectors.toList()));
-    }
-
-    // Only move the map when it shows something else, so an edit keeps the view of the user
-    private void fitMap(List<LatLng> positions) {
-        var shown = choosing + " " + Arrays.toString(sheet.square) + " " + sheet.points.size();
-        if (!shown.equals(shownOnMap))
-            mapView.fitPositions(positions);
+        // Only move the map when it shows something else, so an edit keeps the view of the user
+        var shown = Arrays.toString(sheet.square) + " " + sheet.points.size();
+        if (!shown.equals(shownOnMap)) {
+            // A misread place far away would make the others small
+            mapView.fitPositions(
+                places.stream().filter(place -> !place.outlier()).map(Place::position).collect(Collectors.toList()));
+        }
         shownOnMap = shown;
     }
 
@@ -307,7 +308,6 @@ public class SheetActivity
                              (which, button) -> {
                                  sheet.square = new int[] {Integer.parseInt(xInput.getText().toString()),
                                      Integer.parseInt(yInput.getText().toString())};
-                                 choosing = false;
                                  sheet.suffix = suffixInput.getText().toString();
                                  save();
                              })

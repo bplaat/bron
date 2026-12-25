@@ -4,7 +4,9 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
-_Placeholder_
+### Changed
+
+- Choose the area of the hike on a map in a dialog, instead of on the map of the sheet.
 
 ## [2.0.0] - 2026-12-25
 

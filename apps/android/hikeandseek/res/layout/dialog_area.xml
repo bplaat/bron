@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    style="@style/DialogContent">
+    <TextView android:text="@string/area_description"
+        style="@style/DialogText" />
+
+    <nl.plaatsoft.android.maps.MapView android:id="@+id/area_map"
+        android:contentDescription="@string/area_map_description"
+        style="@style/AreaDialogMap" />
+</LinearLayout>

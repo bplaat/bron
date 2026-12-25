@@ -50,10 +50,10 @@
     <string name="sheet_share_button">GPX-bestand delen</string>
     <string name="sheet_warnings_chip">Controleer %d</string>
     <string name="sheet_missing_label">Ontbreekt: %s</string>
-    <string name="sheet_choose_label">Waar is de hike? Tik op de dichtstbijzijnde plek op de kaart.</string>
+    <string name="sheet_choose_label">Waar is de hike? Kies het gebied om de checkpoints te plaatsen.</string>
     <string name="sheet_area_label">Rond %s</string>
-    <string name="sheet_no_area_message">Tik eerst op de kaart waar de hike is</string>
     <string name="sheet_area_button">Wijzig gebied</string>
+    <string name="sheet_choose_button">Kies gebied</string>
     <string name="sheet_side_button">Scan nog een kant</string>
     <string name="sheet_edit_title">Checkpoint bewerken</string>
     <string name="sheet_delete_alert_title">%s verwijderen?</string>
@@ -61,6 +61,11 @@
     <string name="sheet_no_map_app_message">Je hebt geen kaartapp</string>
     <string name="sheet_saved_message">GPX-bestand opgeslagen</string>
     <string name="sheet_save_error_message">Kan het GPX-bestand niet opslaan</string>
+
+    <!-- Area dialog -->
+    <string name="area_title">Waar is de hike?</string>
+    <string name="area_description">Tik op de dichtstbijzijnde plek op de kaart</string>
+    <string name="area_map_description">Kaart van de plekken waar de hike kan zijn</string>
 
     <!-- Checkpoints -->
     <string name="point_map_button">Openen in een kaartapp</string>

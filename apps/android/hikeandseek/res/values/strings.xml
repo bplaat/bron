@@ -51,10 +51,10 @@
     <string name="sheet_share_button">Share GPX file</string>
     <string name="sheet_warnings_chip">Check %d</string>
     <string name="sheet_missing_label">Missing: %s</string>
-    <string name="sheet_choose_label">Where is the hike? Tap the closest place on the map.</string>
+    <string name="sheet_choose_label">Where is the hike? Choose the area to place the checkpoints.</string>
     <string name="sheet_area_label">Around %s</string>
-    <string name="sheet_no_area_message">First tap on the map where the hike is</string>
     <string name="sheet_area_button">Change area</string>
+    <string name="sheet_choose_button">Choose area</string>
     <string name="sheet_side_button">Scan another side</string>
     <string name="sheet_edit_title">Edit checkpoint</string>
     <string name="sheet_delete_alert_title">Delete %s?</string>
@@ -62,6 +62,11 @@
     <string name="sheet_no_map_app_message">You have no map app</string>
     <string name="sheet_saved_message">GPX file saved</string>
     <string name="sheet_save_error_message">Can\'t save the GPX file</string>
+
+    <!-- Area dialog -->
+    <string name="area_title">Where is the hike?</string>
+    <string name="area_description">Tap the closest place on the map</string>
+    <string name="area_map_description">Map of the places where the hike can be</string>
 
     <!-- Checkpoints -->
     <string name="point_details" translatable="false">%1$d, %2$d</string>
