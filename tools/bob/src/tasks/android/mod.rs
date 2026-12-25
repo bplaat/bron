@@ -250,6 +250,12 @@ pub(crate) fn generate_android_res_tasks(bobje: &mut Bobje, executor: &mut Execu
             "--debug-mode"
         });
     let mut link_outputs = vec![linked_apk];
+    // The classes that the manifest and layouts name, older R8 versions don't keep them itself
+    if !is_library && bobje.profile == Profile::Release {
+        let rules = aapt_rules_path(bobje);
+        link_command = link_command.args(["--proguard", &rules, "--proguard-minimal-keep-rules"]);
+        link_outputs.push(rules);
+    }
 
     // An app compiles its own R class with its sources, a library keeps all R classes out of its AAR
     let r_classes_dir = r_classes_dir(bobje);
@@ -383,8 +389,7 @@ pub(crate) fn generate_android_dex_tasks(bobje: &Bobje, executor: &mut ExecutorB
 
     // Compile classes.dex with r8 task
     if bobje.profile == Profile::Release {
-        // Write proguard config file, R8 keeps the classes that the manifest and used layouts
-        // reference itself
+        // Write proguard config file
         let mut proguard_config = include_str!("rules.pro").to_string();
         for keep in &vars.android_metadata.proguard_keep {
             proguard_config.push_str(&format!("-keep {keep}\n"));
@@ -402,6 +407,7 @@ pub(crate) fn generate_android_dex_tasks(bobje: &Bobje, executor: &mut ExecutorB
             .args(["--lib", &vars.platform_jar])
             .args(["--output", &dex_zip_path(bobje)])
             .args(["--pg-conf", &proguard_config_path])
+            .args(["--pg-conf", &aapt_rules_path(bobje)])
             .args(["--android-resources", &linked_apk, &shrunk_apk])
             // The mapping to read stack traces, without it R8 keeps larger line tables in the DEX
             .args(["--pg-map-output", &mapping_path(bobje)])
@@ -427,7 +433,7 @@ pub(crate) fn generate_android_dex_tasks(bobje: &Bobje, executor: &mut ExecutorB
             inputs.push(rules);
         }
         r8_command = r8_command.args([services.clone(), format!("@{classes_list}")]);
-        inputs.extend([linked_apk, proguard_config_path]);
+        inputs.extend([linked_apk, proguard_config_path, aapt_rules_path(bobje)]);
         executor.add_task(
             TaskAction::Multiple(vec![list_classes, TaskAction::Command(r8_command)]),
             inputs,
@@ -500,6 +506,11 @@ fn linked_apk_path(bobje: &Bobje) -> String {
         "unaligned"
     };
     format!("{}/{}-{suffix}.apk", bobje.out_dir(), bobje.name)
+}
+
+/// The R8 rules that aapt2 writes for the classes the manifest and layouts of a release name
+fn aapt_rules_path(bobje: &Bobje) -> String {
+    format!("{}/aapt-rules.pro", bobje.out_dir())
 }
 
 /// The APK with the used resources of a release in the proto format
