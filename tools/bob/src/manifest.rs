@@ -30,6 +30,9 @@ pub(crate) struct Package {
     pub id: Option<String>,
     pub version: String,
     pub authors: Vec<String>,
+    pub description: Option<String>,
+    pub license: Option<String>,
+    pub repository: Option<String>,
 }
 
 // MARK: Bundle
@@ -427,6 +430,20 @@ mod tests {
         let dependencies = parse(source).unwrap().dependencies;
         assert!(matches!(&dependencies["a"], Dependency::Git(git) if git.tag.is_some()));
         assert!(matches!(&dependencies["b"], Dependency::Path { .. }));
+    }
+
+    #[test]
+    fn the_package_has_the_keys_of_a_cargo_package() {
+        let source = "[package]\nname = \"app\"\nversion = \"1.0.0\"\ndescription = \"An app\"\n\
+                      authors = [\"Bob\"]\nid = \"com.example.app\"\nlicense = \"MIT\"\n\
+                      repository = \"https://example.com/app\"\n";
+        let package = basic_toml::from_str::<Manifest>(source).unwrap().package;
+        assert_eq!(package.description.as_deref(), Some("An app"));
+        assert_eq!(package.license.as_deref(), Some("MIT"));
+        assert_eq!(
+            package.repository.as_deref(),
+            Some("https://example.com/app")
+        );
     }
 
     #[test]
