@@ -661,7 +661,7 @@ pub(crate) fn generate_android_final_apk_tasks(bobje: &Bobje, executor: &mut Exe
     let signed_apk = signed_apk_path(bobje);
     executor.add_task_cmd(
         sign_command(&unsigned_apk, &signed_apk, &vars.android_metadata),
-        vec![unsigned_apk],
+        signing_inputs(&unsigned_apk, &vars.android_metadata),
         vec![signed_apk],
     );
 }
@@ -734,7 +734,7 @@ fn generate_aab_tasks(
                 "false",
             ])
             .args(["--in", &unsigned_aab, "--out", &aab]),
-        vec![unsigned_aab],
+        signing_inputs(&unsigned_aab, android),
         vec![aab],
     );
 }
@@ -766,6 +766,15 @@ pub(crate) fn sign_command(source: &str, destination: &str, android: &AndroidMet
             "--out",
             destination,
         ])
+}
+
+/// The unsigned file and the keystore of the package, so another key signs it again
+fn signing_inputs(unsigned: &str, android: &AndroidMetadata) -> Vec<String> {
+    let mut inputs = vec![unsigned.to_string()];
+    if Path::new(&android.keystore_file).exists() {
+        inputs.push(android.keystore_file.clone());
+    }
+    inputs
 }
 
 /// An apksigner command with the keystore of the package, or else with the debug keystore
