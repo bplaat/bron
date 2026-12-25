@@ -563,6 +563,24 @@ mod tests {
     }
 
     #[test]
+    fn downloads_android_and_firebase_libraries_from_google_maven() {
+        for google in [
+            "androidx.core:core:1.17.0",
+            "com.google.android.gms:play-services-base:18.10.0",
+            "com.google.firebase:firebase-messaging:26.0.3",
+        ] {
+            assert!(coordinate(google).url("pom").starts_with(GOOGLE_MAVEN));
+        }
+        for central in [
+            "org.jspecify:jspecify:1.0.0",
+            "com.google.firebaseui:firebase-ui-auth:9.0.0",
+            "com.google.errorprone:error_prone_annotations:2.36.0",
+        ] {
+            assert!(coordinate(central).url("pom").starts_with(MAVEN_CENTRAL));
+        }
+    }
+
+    #[test]
     fn finds_the_native_libraries_of_an_aar() {
         let directory = tempfile::tempdir().unwrap();
         let dir = directory.path().display().to_string();
