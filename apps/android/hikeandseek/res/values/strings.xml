@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name" translatable="false">Hike and Seek</string>
+    <string name="app_name" translatable="false">Hike and Seek Scanner</string>
     <plurals name="checkpoints">
         <item quantity="one">%d checkpoint</item>
         <item quantity="other">%d checkpoints</item>

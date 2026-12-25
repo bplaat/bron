@@ -77,7 +77,7 @@ Various Android apps that I created for myself and others, built with [bob](tool
 <td width="50%" valign="top"><a href="apps/android/hackernews"><img align="left" src="apps/android/hackernews/docs/images/icon.png" alt="HackerNews icon" width="52" height="52"/></a><a href="apps/android/hackernews"><b>HackerNews</b></a><br/><sub>A simple HackerNews webview app because installed PWA's suck sadly</sub></td>
 </tr>
 <tr>
-<td width="50%" valign="top"><a href="apps/android/hikeandseek"><img align="left" src="apps/android/hikeandseek/docs/images/icon.png" alt="Hike and Seek icon" width="52" height="52"/></a><a href="apps/android/hikeandseek"><b>Hike and Seek</b></a><br/><sub>An app that turns photos of a Hike and Seek checkpoint sheet into a map and a GPX file</sub></td>
+<td width="50%" valign="top"><a href="apps/android/hikeandseek"><img align="left" src="apps/android/hikeandseek/docs/images/icon.png" alt="Hike and Seek Scanner icon" width="52" height="52"/></a><a href="apps/android/hikeandseek"><b>Hike and Seek Scanner</b></a><br/><sub>An app that turns photos of a Hike and Seek checkpoint sheet into a map and a GPX file</sub></td>
 <td width="50%" valign="top"><a href="apps/android/nos"><img align="left" src="apps/android/nos/docs/images/icon.png" alt="NOS icon" width="52" height="52"/></a><a href="apps/android/nos"><b>NOS</b></a><br/><sub>A simple sync-once NOS feed reader app</sub></td>
 </tr>
 <tr>

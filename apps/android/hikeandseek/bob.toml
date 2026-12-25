@@ -1,6 +1,6 @@
 [package]
 name = "hikeandseek"
-version = "0.2.1"
+version = "2.0.0"
 authors = ["Bastiaan van der Plaat <bastiaan.v.d.plaat@gmail.com>"]
 id = "nl.bplaat.hikeandseek"
 license = "MIT"
