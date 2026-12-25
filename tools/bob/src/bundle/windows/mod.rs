@@ -9,15 +9,16 @@ use std::path::Path;
 
 use crate::args::Args;
 use crate::bobje::Bobje;
-use crate::bundle::App;
 use crate::bundle::support::{fail, remove_path_if_exists};
 pub(crate) use crate::bundle::windows::appx_manifest::package_version;
 use crate::bundle::windows::appx_manifest::{
     appx_manifest, asset_manifest_template, custom_manifest, shell_extension_library,
 };
 use crate::bundle::windows::publisher::publisher_name;
+use crate::bundle::{App, Binary};
 use crate::executor::ExecutorBuilder;
 use crate::manifest::{FileTypeIcon, LibraryType};
+use crate::tasks::cargo::build_script_libraries;
 
 mod appx_manifest;
 mod assets;
@@ -135,7 +136,7 @@ pub(crate) fn bundle(app: &App, shell_libraries: &[String]) {
         fs::create_dir_all(format!("{layout}/Assets")).expect("Failed to create MSIX layout");
         fs::copy(&binary.path, format!("{layout}/{executable}"))
             .expect("Failed to copy executable");
-        for library in &binary.libraries {
+        for library in &libraries(binary) {
             let name = Path::new(library).file_name().expect("library has a name");
             fs::copy(library, Path::new(&layout).join(name))
                 .unwrap_or_else(|error| panic!("Failed to copy {library}: {error}"));
@@ -227,6 +228,13 @@ pub(crate) fn bundle(app: &App, shell_libraries: &[String]) {
         &package_version(app.version, revision),
     );
     println!("Created {msix_bundle}");
+}
+
+/// The DLLs that a program needs next to it
+fn libraries(binary: &Binary) -> Vec<String> {
+    let mut libraries = binary.libraries.clone();
+    libraries.extend(build_script_libraries(&binary.path));
+    libraries
 }
 
 fn logo_files(assets: &str) -> Vec<String> {

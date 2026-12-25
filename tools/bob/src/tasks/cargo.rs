@@ -337,6 +337,16 @@ struct Message {
     filenames: Vec<String>,
     #[serde(default)]
     manifest_path: String,
+    out_dir: Option<String>,
+}
+
+/// What a [`cargo_rustc`] command built
+struct Artifact {
+    path: String,
+    /// The system libraries that a static library needs
+    native_libs: Vec<String>,
+    /// The `OUT_DIR` of every build script
+    out_dirs: Vec<String>,
 }
 
 #[derive(Deserialize)]
@@ -346,8 +356,8 @@ struct Diagnostic {
 }
 
 /// Runs a [`cargo_rustc`] command, prints its diagnostics, and returns the artifact of the crate with a
-/// suffix or else its executable, and the system libraries that its static library needs
-fn run(command: &mut Command, dir: &str, suffix: Option<&str>) -> (String, Vec<String>) {
+/// suffix or else its executable
+fn run(command: &mut Command, dir: &str, suffix: Option<&str>) -> Artifact {
     let manifest_path = canonicalize(format!("{dir}/Cargo.toml")).expect("crate has a manifest");
     let mut child = command
         .stdout(Stdio::piped())
@@ -358,6 +368,7 @@ fn run(command: &mut Command, dir: &str, suffix: Option<&str>) -> (String, Vec<S
         });
     let mut artifact = None;
     let mut native_libs = Vec::new();
+    let mut out_dirs = Vec::new();
     for line in BufReader::new(child.stdout.take().expect("cargo has output")).lines() {
         let line = line.expect("Can't read the output of cargo");
         let Ok(message) = serde_json::from_str::<Message>(&line) else {
@@ -383,6 +394,8 @@ fn run(command: &mut Command, dir: &str, suffix: Option<&str>) -> (String, Vec<S
                 None => message.executable,
             };
             artifact = file.or(artifact);
+        } else if message.reason == "build-script-executed" {
+            out_dirs.extend(message.out_dir);
         }
     }
     let status = child.wait().expect("Can't wait for cargo");
@@ -390,11 +403,15 @@ fn run(command: &mut Command, dir: &str, suffix: Option<&str>) -> (String, Vec<S
         eprintln!("Cargo failed to build {dir}");
         exit(1);
     }
-    let artifact = artifact.unwrap_or_else(|| {
+    let path = artifact.unwrap_or_else(|| {
         eprintln!("Cargo built no artifact for {dir}");
         exit(1);
     });
-    (artifact, native_libs)
+    Artifact {
+        path,
+        native_libs,
+        out_dirs,
+    }
 }
 
 // An unchanged file keeps its modified time, and the file can already be at its destination
@@ -419,6 +436,37 @@ fn copy_artifact(source: &str, destination: &str) {
         eprintln!("Can't copy {source} to {destination}: {error}");
         exit(1);
     });
+}
+
+/// The file next to a Windows program with the DLLs that its build scripts put in their `OUT_DIR`
+fn build_script_libraries_list(program: &str) -> String {
+    format!("{program}.dlls")
+}
+
+fn write_build_script_libraries(program: &str, out_dirs: &[String]) {
+    let mut libraries = Vec::new();
+    for dir in out_dirs {
+        let Ok(entries) = fs::read_dir(dir) else {
+            continue;
+        };
+        for path in entries.filter_map(|entry| Some(entry.ok()?.path())) {
+            if path.extension().is_some_and(|extension| extension == "dll") && path.is_file() {
+                libraries.push(path.display().to_string());
+            }
+        }
+    }
+    libraries.sort();
+    let list = build_script_libraries_list(program);
+    fs::write(&list, libraries.join("\n"))
+        .unwrap_or_else(|error| panic!("Failed to write {list}: {error}"));
+}
+
+/// The DLLs that a Windows program of a crate loads from its own folder, like MiniBlink that the
+/// build script of bwebview downloads
+pub(crate) fn build_script_libraries(program: &str) -> Vec<String> {
+    fs::read_to_string(build_script_libraries_list(program))
+        .map(|list| list.lines().map(str::to_string).collect())
+        .unwrap_or_default()
 }
 
 // MARK: Tasks
@@ -470,7 +518,11 @@ pub(crate) fn build_crate_library(bobje: &mut Bobje, r#type: LibraryType) {
             command.args(cargo_args).arg("--").args(rustc_args);
         }
     }
-    let (artifact, mut native_libs) = run(&mut command, &bobje.manifest_dir, Some(suffix));
+    let Artifact {
+        path: artifact,
+        mut native_libs,
+        ..
+    } = run(&mut command, &bobje.manifest_dir, Some(suffix));
     copy_artifact(&artifact, &path);
     // Every program of Apple platforms links this already
     native_libs.retain(|library| library != "-lSystem");
@@ -579,8 +631,15 @@ impl CrateBuild {
         for argument in libraries.iter().chain(&self.flags) {
             command.arg("-C").arg(format!("link-arg={argument}"));
         }
-        let (artifact, _) = run(&mut command, &self.dir, self.suffix);
-        copy_artifact(&artifact, &self.output);
+        let artifact = run(&mut command, &self.dir, self.suffix);
+        copy_artifact(&artifact.path, &self.output);
+        if self
+            .target
+            .as_ref()
+            .is_some_and(|target| target.os() == Os::Windows)
+        {
+            write_build_script_libraries(&self.output, &artifact.out_dirs);
+        }
         format!("cargo rustc {}", self.output)
     }
 
