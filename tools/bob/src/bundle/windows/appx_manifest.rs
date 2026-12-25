@@ -7,6 +7,7 @@
 use std::fmt::Write as _;
 
 use crate::manifest::{BundleMetadata, FileTypeIcon, ShellExtensionMetadata};
+use crate::xml::Element;
 
 // Marks the package as unsigned so it can only be installed with `Add-AppxPackage -AllowUnsigned`
 // https://learn.microsoft.com/en-us/windows/msix/package/unsigned-package
@@ -346,17 +347,37 @@ pub(crate) fn appx_manifest(
     package + &xml
 }
 
-/// Fills in a custom manifest, only bob knows the version and architecture of each package.
-pub(crate) fn custom_manifest(contents: &str, version: &str, arch: &str, revision: u16) -> String {
-    for name in ["@VERSION@", "@ARCHITECTURE@"] {
-        assert!(
-            contents.contains(name),
-            "The custom AppxManifest.xml must have {name} in its Identity"
-        );
+/// Merges the manifest of an app into the generated one, with the ignorable namespaces of both
+pub(crate) fn merge_manifest(generated: &str, extension: Element) -> String {
+    let mut manifest = Element::parse(generated).expect("The generated manifest is valid");
+    let mut ignorable = Vec::new();
+    for element in [&manifest, &extension] {
+        for prefix in element
+            .get("IgnorableNamespaces")
+            .unwrap_or_default()
+            .split_whitespace()
+        {
+            if !ignorable.contains(&prefix) {
+                ignorable.push(prefix);
+            }
+        }
     }
-    contents
-        .replace("@VERSION@", &package_version(version, revision))
-        .replace("@ARCHITECTURE@", arch)
+    let ignorable = ignorable.join(" ");
+    manifest.merge(extension, is_same_element);
+    manifest.set("IgnorableNamespaces", ignorable);
+    manifest.to_document()
+}
+
+// Elements with the same name merge, with a Name or Id only when it is the same, and extensions
+// are always added
+fn is_same_element(base: &Element, extension: &Element) -> bool {
+    base.name == extension.name
+        && !extension.name.ends_with("Extension")
+        && ["Name", "Id"].iter().all(|key| {
+            extension
+                .get(key)
+                .is_none_or(|value| base.get(key) == Some(value))
+        })
 }
 
 /// MakeAppx /r derives the neutral resource manifest from this main-package template.
@@ -514,11 +535,48 @@ version = "1.2.3"
     }
 
     #[test]
-    fn fills_in_a_custom_manifest() {
+    fn merges_the_manifest_of_the_app() {
+        let source = "[package]\nname = \"app\"\nversion = \"1.0.0\"\n\
+                      [bundle.windows]\nassets = \"a\"\ncapabilities = [\"internetClient\"]\n";
+        let generated = appx_manifest("1.0.0", None, &bundle(source), "P", "app.exe", "x64", 7);
+        let extension = Element::parse(
+            r#"<Package xmlns:desktop="http://schemas.microsoft.com/appx/manifest/desktop/windows10"
+    xmlns:desktop2="http://schemas.microsoft.com/appx/manifest/desktop/windows10/2"
+    IgnorableNamespaces="desktop desktop2">
+    <Properties>
+        <DisplayName>Other</DisplayName>
+    </Properties>
+    <Applications>
+        <Application Id="App">
+            <uap:VisualElements Description="Does things" />
+            <Extensions>
+                <desktop:Extension Category="windows.startupTask" Executable="app.exe" />
+            </Extensions>
+        </Application>
+    </Applications>
+    <Capabilities>
+        <Capability Name="internetClient" />
+        <Capability Name="privateNetworkClientServer" />
+    </Capabilities>
+</Package>"#,
+        )
+        .unwrap();
+        let xml = merge_manifest(&generated, extension);
+        let manifest = Element::parse(&xml).unwrap();
+        // The generated identity stays and the values of the app win
+        assert!(xml.contains(r#"Version="1.0.0.7" ProcessorArchitecture="x64""#));
+        assert!(xml.contains("<DisplayName>Other</DisplayName>"));
+        assert!(xml.contains(r#"DisplayName="app" Description="Does things""#));
+        // Extensions are added and elements with the same name aren't repeated
+        assert_eq!(xml.matches("Extension Category=").count(), 2);
+        assert_eq!(xml.matches(r#"Name="internetClient""#).count(), 1);
+        assert!(xml.contains(r#"Name="privateNetworkClientServer""#));
+        assert_eq!(manifest.children.len(), 6);
         assert_eq!(
-            custom_manifest("@VERSION@ @ARCHITECTURE@ @OTHER@", "1.2.3", "x64", 7),
-            "1.2.3.7 x64 @OTHER@"
+            manifest.get("IgnorableNamespaces"),
+            Some("uap uap3 uap10 rescap desktop desktop2")
         );
+        assert!(manifest.get("xmlns:desktop2").is_some());
     }
 
     #[test]

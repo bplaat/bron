@@ -12,13 +12,14 @@ use crate::bobje::Bobje;
 use crate::bundle::support::{check_file_name, fail, remove_path_if_exists};
 pub(crate) use crate::bundle::windows::appx_manifest::package_version;
 use crate::bundle::windows::appx_manifest::{
-    appx_manifest, asset_manifest_template, custom_manifest, shell_extension_library,
+    appx_manifest, asset_manifest_template, merge_manifest, shell_extension_library,
 };
 use crate::bundle::windows::publisher::publisher_name;
 use crate::bundle::{App, Binary};
 use crate::executor::ExecutorBuilder;
 use crate::manifest::{FileTypeIcon, LibraryType};
 use crate::tasks::cargo::build_script_libraries;
+use crate::xml::Element;
 
 mod appx_manifest;
 mod assets;
@@ -64,24 +65,31 @@ pub(crate) fn bundle(app: &App, shell_libraries: &[String]) {
     let target_dir = &app.dir;
     let windows = bundle.windows.clone().unwrap_or_default();
     let executable = executable_name(app);
-    let custom = windows.manifest.as_ref().map(|path| {
+    let extension = windows.manifest.as_ref().map(|path| {
         let path = app.path(path);
-        fs::read_to_string(&path)
-            .unwrap_or_else(|error| fail(&format!("Can't read {path}: {error}")))
+        let source = fs::read_to_string(&path)
+            .unwrap_or_else(|error| fail(&format!("Can't read {path}: {error}")));
+        let extension = Element::parse(&source)
+            .unwrap_or_else(|error| fail(&format!("Invalid manifest {path}: {error}")));
+        if extension.name != "Package" {
+            fail(&format!("The root element of {path} must be <Package>"));
+        }
+        extension
     });
-    let manifest = |arch: &str, revision: u16| match &custom {
-        Some(custom) => custom_manifest(custom, app.version, arch, revision),
-        None => {
-            let publisher = publisher_name(app.authors);
-            appx_manifest(
-                app.version,
-                app.description,
-                bundle,
-                &publisher,
-                &executable,
-                arch,
-                revision,
-            )
+    let publisher = publisher_name(app.authors);
+    let manifest = |arch: &str, revision: u16| {
+        let manifest = appx_manifest(
+            app.version,
+            app.description,
+            bundle,
+            &publisher,
+            &executable,
+            arch,
+            revision,
+        );
+        match &extension {
+            Some(extension) => merge_manifest(&manifest, extension.clone()),
+            None => manifest,
         }
     };
     let Some(assets) = &windows.assets else {

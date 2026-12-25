@@ -300,7 +300,7 @@ assets_dir = "android/assets"
 
 [bundle.windows]
 assets = "windows" # required for an MSIX, with the logos
-manifest = "windows/AppxManifest.xml" # replaces the generated one
+manifest = "windows/AppxManifest.xml" # merged into the generated manifest
 executable = "hello" # the name of the installed executable, defaults to the name of the package
 icon = "windows/icon.ico" # the icon of the executable
 icons = { 2 = "windows/document.ico" } # more icons by their resource id
@@ -341,7 +341,7 @@ With a `[bundle.windows]` table your executable also gets the name, version and 
 
 Do you want menus, dialogs or your own version information? Put a `.rc` file in your `src` folder, with the icons and manifests that it uses. It then replaces everything that bob generates for the executable, and you don't need a `[bundle.windows]` table for it.
 
-You can also write your own `AppxManifest.xml` with `manifest`. Use `@VERSION@` and `@ARCHITECTURE@` in the `Identity`, bob fills them in for every package. Settings like `sandbox`, `capabilities` and `windows_app_sdk` do nothing then, because they are only for the generated one. You can start with the one in `target/bundle/<package>/msix/x64`. See [windows-c-resources](examples/bin/windows-c-resources) for both.
+You can also write your own `AppxManifest.xml` with `manifest`, which bob merges into the generated one. Your values win, elements with the same name merge, those with a `Name` or `Id` only with the same one, and extensions like a file type with its own handlers or a startup task are always added. You can start with the one in `target/bundle/<package>/msix/x64` and keep only what you change. See [windows-c-resources](examples/bin/windows-c-resources) for both.
 
 The package isn't signed, but you can install it from an administrator PowerShell on Windows 11:
 

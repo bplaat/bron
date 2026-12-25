@@ -145,7 +145,7 @@ pub(crate) struct WindowsMetadata {
     pub assets: Option<String>,
     /// The name of the installed executable without `.exe`, the package name by default
     pub executable: Option<String>,
-    /// An AppxManifest.xml that replaces the generated one
+    /// An AppxManifest.xml that is merged into the generated one
     pub manifest: Option<String>,
     /// The icon of the executable, which is resource 1
     pub icon: Option<String>,
