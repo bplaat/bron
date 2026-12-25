@@ -88,7 +88,7 @@ fn play_release_notes(notes: &str) -> String {
         .lines()
         .map(str::trim)
         .filter(|line| !line.is_empty() && !line.starts_with('#'));
-    for line in lines {
+    for line in lines.map(plain_text) {
         let separator = usize::from(!text.is_empty());
         if text.chars().count() + separator + line.chars().count() > PLAY_RELEASE_NOTES_LIMIT {
             break;
@@ -96,9 +96,39 @@ fn play_release_notes(notes: &str) -> String {
         if separator == 1 {
             text.push('\n');
         }
-        text.push_str(line);
+        text.push_str(&line);
     }
     text
+}
+
+// Play shows release notes as plain text, so drop the Markdown of emphasis, code and link targets
+fn plain_text(line: &str) -> String {
+    let mut text = String::new();
+    let mut rest = line;
+    while let Some(start) = rest.find("](") {
+        let Some(end) = rest[start..].find(')') else {
+            break;
+        };
+        text.push_str(&rest[..start]);
+        rest = &rest[start + end + 1..];
+    }
+    text.push_str(rest);
+    let chars = text.chars().collect::<Vec<_>>();
+    let is_word = |index: Option<usize>| {
+        index
+            .and_then(|i| chars.get(i))
+            .is_some_and(|c| c.is_alphanumeric())
+    };
+    chars
+        .iter()
+        .enumerate()
+        .filter(|&(i, &c)| match c {
+            '*' | '`' | '[' => false,
+            '_' => is_word(i.checked_sub(1)) && is_word(Some(i + 1)),
+            _ => true,
+        })
+        .map(|(_, &c)| c)
+        .collect()
 }
 
 // The tag must point to the code that is released
@@ -192,6 +222,15 @@ mod tests {
         let notes = format!("### Added\n\n- {}\n- Second.\n", "a".repeat(495));
         assert_eq!(play_release_notes(&notes), format!("- {}", "a".repeat(495)));
         Ok(())
+    }
+
+    #[test]
+    fn play_release_notes_are_plain_text() {
+        assert_eq!(play_release_notes("_Initial release_"), "Initial release");
+        assert_eq!(
+            play_release_notes("- **Fix** the `snake_case` [list](https://example.com) *view*"),
+            "- Fix the snake_case list view"
+        );
     }
 
     // A version bump without a changelog section would fail its release
