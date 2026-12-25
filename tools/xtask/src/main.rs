@@ -92,6 +92,7 @@ impl Xtask {
                     | "install-wiiu"
                     | "release-android"
                     | "release-notes"
+                    | "play-release-notes"
                     | "build-wii-bundle"
                     | "build-wiiu-bundle"
             )
@@ -122,6 +123,7 @@ impl Xtask {
             "install-wiiu" => self.install_homebrew(Console::WiiU, package),
             "release-android" => self.release_android(package),
             "release-notes" => self.print_release_notes(package),
+            "play-release-notes" => self.print_play_release_notes(package),
             "help" | "--help" | "-h" => {
                 Self::print_help();
                 Ok(())
@@ -167,6 +169,9 @@ impl Xtask {
         println!("  release-android <name>    Release a signed bob Android app on GitHub");
         println!(
             "  release-notes <folder>    Print the changelog section of an app's current version"
+        );
+        println!(
+            "  play-release-notes <folder>  Print the release notes of an app's current version for Google Play"
         );
     }
 

@@ -49,3 +49,38 @@ jobs:
         run: |
           echo "$KEYSTORE" | base64 --decode > apps/android/${{ inputs.project }}/keystore.jks
           cargo xtask release-android ${{ inputs.project }}
+      - name: Publish to Google Play
+        if: inputs.project == 'bassiemusic'
+        env:
+          PLAY_SERVICE_ACCOUNT: ${{ secrets.PLAY_SERVICE_ACCOUNT }}
+          PROJECT: ${{ inputs.project }}
+        run: |
+          set -euo pipefail
+          app=apps/android/$PROJECT
+          package=$(sed -n 's/^id = "\(.*\)"/\1/p' $app/bob.toml | head -1)
+          version=$(sed -n 's/^version = "\(.*\)"/\1/p' $app/bob.toml | head -1)
+          notes=$(cargo xtask play-release-notes $app)
+
+          base64url() { openssl base64 -A | tr '+/' '-_' | tr -d '='; }
+          key=$(mktemp)
+          jq -r .private_key <<<"$PLAY_SERVICE_ACCOUNT" > "$key"
+          now=$(date +%s)
+          header=$(printf '{"alg":"RS256","typ":"JWT"}' | base64url)
+          claims=$(jq -nc --arg iss "$(jq -r .client_email <<<"$PLAY_SERVICE_ACCOUNT")" --argjson now "$now" \
+            '{iss: $iss, scope: "https://www.googleapis.com/auth/androidpublisher", aud: "https://oauth2.googleapis.com/token", iat: $now, exp: ($now + 3600)}' | base64url)
+          signature=$(printf '%s.%s' "$header" "$claims" | openssl dgst -sha256 -sign "$key" | base64url)
+          rm "$key"
+          token=$(curl -sS --fail-with-body https://oauth2.googleapis.com/token \
+            -d grant_type=urn:ietf:params:oauth:grant-type:jwt-bearer -d "assertion=$header.$claims.$signature" | jq -r .access_token)
+          play() { curl -sS --fail-with-body -H "Authorization: Bearer $token" "$@"; }
+
+          edits=https://androidpublisher.googleapis.com/androidpublisher/v3/applications/$package/edits
+          edit=$(play -X POST --json '{}' "$edits" | jq -r .id)
+          version_code=$(play -X POST -H 'Content-Type: application/octet-stream' \
+            --data-binary @"$app/target/release/$PROJECT-$version.aab" \
+            "https://androidpublisher.googleapis.com/upload/androidpublisher/v3/applications/$package/edits/$edit/bundles?uploadType=media" | jq -r .versionCode)
+          jq -n --arg name "$version" --arg code "$version_code" --arg notes "$notes" \
+            '{releases: [{name: $name, versionCodes: [$code], status: "completed", releaseNotes: [{language: "en-US", text: $notes}]}]}' |
+            play -X PUT --json @- "$edits/$edit/tracks/production" > /dev/null
+          play -X POST -H 'Content-Length: 0' "$edits/$edit:commit" > /dev/null
+          echo "Released $package $version ($version_code) on Google Play"

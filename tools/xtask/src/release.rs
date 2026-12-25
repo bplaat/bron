@@ -30,7 +30,8 @@ impl Xtask {
         let (tag, title) = self.android_tag_and_title(&name, &title, &version);
         let notes = release_notes(&fs::read_to_string(app.join("CHANGELOG.md"))?, &version)?;
 
-        bob_release(&self.build_bob()?, &app, &[])?;
+        // The App Bundle is for Google Play
+        bob_release(&self.build_bob()?, &app, &["--aab"])?;
         run(Command::new("gh")
             .args(["release", "create", &tag])
             .args(["--target", &commit])
@@ -66,6 +67,38 @@ impl Xtask {
         println!("{}", app_release_notes(&app)?);
         Ok(())
     }
+
+    /// Prints the release notes of an app's current version for Google Play
+    pub(crate) fn print_play_release_notes(&self, app: Option<&str>) -> Result<()> {
+        let app = self
+            .root
+            .join(app.context("play-release-notes needs the folder of an app")?);
+        println!("{}", play_release_notes(&app_release_notes(&app)?));
+        Ok(())
+    }
+}
+
+/// Google Play shows at most this many characters of release notes
+const PLAY_RELEASE_NOTES_LIMIT: usize = 500;
+
+/// The lines of release notes without their headings, as many whole lines as Google Play shows
+fn play_release_notes(notes: &str) -> String {
+    let mut text = String::new();
+    let lines = notes
+        .lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty() && !line.starts_with('#'));
+    for line in lines {
+        let separator = usize::from(!text.is_empty());
+        if text.chars().count() + separator + line.chars().count() > PLAY_RELEASE_NOTES_LIMIT {
+            break;
+        }
+        if separator == 1 {
+            text.push('\n');
+        }
+        text.push_str(line);
+    }
+    text
 }
 
 // The tag must point to the code that is released
@@ -147,6 +180,17 @@ mod tests {
         assert_eq!(release_notes(CHANGELOG, "1.0.0")?, "_Initial release_");
         assert!(release_notes(CHANGELOG, "1.1").is_err());
         assert!(release_notes(CHANGELOG, "2.0.0").is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn play_release_notes_keep_whole_lines_without_headings() -> Result<()> {
+        assert_eq!(
+            play_release_notes(&release_notes(CHANGELOG, "1.1.0")?),
+            "- Add a thing."
+        );
+        let notes = format!("### Added\n\n- {}\n- Second.\n", "a".repeat(495));
+        assert_eq!(play_release_notes(&notes), format!("- {}", "a".repeat(495)));
         Ok(())
     }
 
