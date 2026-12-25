@@ -176,12 +176,12 @@ pub(crate) fn bundle(args: &Args, manifest: &Manifest, platform: Platform) {
             apple::ios::bundle(&app);
         }
         Platform::Windows => {
-            let extensions = windows::prepare(&app, &mut executor);
+            let libraries = windows::prepare(&app, &mut executor);
             execute(args, executor);
             if args.nsis {
-                windows::nsis::bundle(&app, &extensions);
+                windows::nsis::bundle(&app, &libraries);
             } else {
-                windows::bundle(&app, &extensions);
+                windows::bundle(&app, &libraries);
             }
         }
         Platform::Android => {

@@ -14,7 +14,7 @@ use std::fs;
 use std::path::Path;
 use std::process::Command;
 
-use super::appx_manifest::{package_version, shell_extension_library};
+use super::appx_manifest::package_version;
 use super::{executable_name, libraries};
 use crate::bundle::support::{fail, remove_path_if_exists};
 use crate::bundle::{App, assets};
@@ -69,7 +69,7 @@ const MACROS: &str = r#"
 !macroend
 "#;
 
-pub(crate) fn bundle(app: &App, shell_libraries: &[String]) {
+pub(crate) fn bundle(app: &App, extra_libraries: &[Vec<(String, String)>]) {
     let binary = &app.binaries[0];
     let windows = app.bundle.windows.clone().unwrap_or_default();
     let mut files = vec![(executable_name(app), absolute(&binary.path))];
@@ -77,8 +77,8 @@ pub(crate) fn bundle(app: &App, shell_libraries: &[String]) {
         let name = Path::new(&library).file_name().expect("library has a name");
         files.push((name.display().to_string(), absolute(&library)));
     }
-    if let (Some(shell), Some(library)) = (&windows.shell_extension, shell_libraries.first()) {
-        files.push((shell_extension_library(shell), absolute(library)));
+    for (name, library) in extra_libraries.first().into_iter().flatten() {
+        files.push((name.clone(), absolute(library)));
     }
 
     let dir = format!("{}/nsis", app.dir);

@@ -41,12 +41,19 @@ const HOST_ARCH: &str = "x86";
 #[cfg(target_arch = "aarch64")]
 const HOST_ARCH: &str = "arm64";
 
-/// Adds the build of the shell extension, and returns its library for each architecture
-pub(crate) fn prepare(app: &App, executor: &mut ExecutorBuilder) -> Vec<String> {
+/// Adds the builds of the libraries and the shell extension, and returns for each architecture
+/// their file names with the libraries that are built
+pub(crate) fn prepare(app: &App, executor: &mut ExecutorBuilder) -> Vec<Vec<(String, String)>> {
     let windows = app.bundle.windows.clone().unwrap_or_default();
-    let Some(shell) = windows.shell_extension else {
-        return Vec::new();
-    };
+    let mut packages: Vec<_> = (windows.libraries.iter())
+        .map(|(name, package)| {
+            check_file_name(name, "The library name");
+            (format!("{name}.dll"), package.clone())
+        })
+        .collect();
+    if let Some(shell) = &windows.shell_extension {
+        packages.push((shell_extension_library(shell), shell.package.clone()));
+    }
     app.binaries
         .iter()
         .map(|binary| {
@@ -54,13 +61,17 @@ pub(crate) fn prepare(app: &App, executor: &mut ExecutorBuilder) -> Vec<String> 
                 target: binary.target.clone(),
                 ..app.args.clone()
             };
-            Bobje::dynamic_library(&args, &app.path(&shell.package), executor)
-                .library_path(LibraryType::Dynamic)
+            (packages.iter())
+                .map(|(name, package)| {
+                    let library = Bobje::dynamic_library(&args, &app.path(package), executor);
+                    (name.clone(), library.library_path(LibraryType::Dynamic))
+                })
+                .collect()
         })
         .collect()
 }
 
-pub(crate) fn bundle(app: &App, shell_libraries: &[String]) {
+pub(crate) fn bundle(app: &App, extra_libraries: &[Vec<(String, String)>]) {
     let bundle = &app.bundle;
     let target_dir = &app.dir;
     let windows = bundle.windows.clone().unwrap_or_default();
@@ -161,13 +172,9 @@ pub(crate) fn bundle(app: &App, shell_libraries: &[String]) {
             fs::copy(library, Path::new(&layout).join(name))
                 .unwrap_or_else(|error| panic!("Failed to copy {library}: {error}"));
         }
-        if let (Some(shell), Some(library)) = (&windows.shell_extension, shell_libraries.get(index))
-        {
-            fs::copy(
-                library,
-                format!("{layout}/{}", shell_extension_library(shell)),
-            )
-            .unwrap_or_else(|error| panic!("Failed to copy {library}: {error}"));
+        for (name, library) in extra_libraries.get(index).into_iter().flatten() {
+            fs::copy(library, format!("{layout}/{name}"))
+                .unwrap_or_else(|error| panic!("Failed to copy {library}: {error}"));
         }
         for logo in &logos {
             let destination = Path::new(&layout).join("Assets").join(logo);

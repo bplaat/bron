@@ -304,6 +304,7 @@ manifest = "windows/AppxManifest.xml" # merged into the generated manifest
 executable = "hello" # the name of the installed executable, defaults to the name of the package
 icon = "windows/icon.ico" # the icon of the executable
 icons = { 2 = "windows/document.ico" } # more icons by their resource id
+libraries = { hello-shell = "../shell" } # the dynamic libraries of other packages next to the executable
 nsis_icon = "windows/setup.ico" # the icon of the setup wizard, defaults to icon
 nsis_script = "windows/installer.nsi" # replaces the generated setup wizard
 sandbox = true # run in an AppContainer

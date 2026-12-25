@@ -152,6 +152,9 @@ pub(crate) struct WindowsMetadata {
     /// More icons for the executable by their resource id
     #[serde(default)]
     pub icons: BTreeMap<String, String>,
+    /// The dynamic libraries of other packages by their name, which go next to the executable
+    #[serde(default)]
+    pub libraries: BTreeMap<String, String>,
     /// The icon of the setup wizard, the icon of the executable by default
     pub nsis_icon: Option<String>,
     /// An NSIS script that replaces the generated one
