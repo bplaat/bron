@@ -56,8 +56,9 @@ fn main() {
     }
 
     if target_os == "windows" {
-        // The file type icons are resources 100 and on, as the file types in Cargo.toml name
-        // them, the toolbar icons of the classic view 200 and on, in the order of its `Icon`.
+        // The file type icons are resources 100 and on, as the file types of its AppxManifest.xml and
+        // installer.nsi name them, the toolbar icons of the classic view 200 and on, in the order
+        // of its `Icon`.
         let mut icons = Vec::new();
         for (id, name) in (100..).zip(FILE_TYPE_ICONS) {
             icons.push((

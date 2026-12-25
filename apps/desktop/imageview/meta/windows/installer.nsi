@@ -53,8 +53,8 @@ Function un.onInit
     !insertmacro BOB_UN_INIT
 FunctionEnd
 
-; Calls MACRO with the extension, icon resource of imageview.exe and type name of every supported format, see the file
-; types in Cargo.toml
+; Calls MACRO with the extension, icon resource of imageview.exe and type name of every supported format, like the file
+; types in AppxManifest.xml
 !macro FILE_TYPES MACRO
     !insertmacro ${MACRO} apng 100 "Animated PNG Image"
     !insertmacro ${MACRO} bmp 101 "BMP Image"

@@ -1,0 +1,207 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Package xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
+    xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
+    xmlns:uap10="http://schemas.microsoft.com/appx/manifest/uap/windows10/10"
+    xmlns:desktop2="http://schemas.microsoft.com/appx/manifest/desktop/windows10/2"
+    xmlns:desktop7="http://schemas.microsoft.com/appx/manifest/desktop/windows10/7"
+    xmlns:com="http://schemas.microsoft.com/appx/manifest/com/windows10"
+    IgnorableNamespaces="uap uap10 desktop2 desktop7 com">
+    <Dependencies>
+        <PackageDependency Name="Microsoft.WindowsAppRuntime.2" MinVersion="2.0.0.0"
+            Publisher="CN=Microsoft Corporation, O=Microsoft Corporation, L=Redmond, S=Washington, C=US" />
+    </Dependencies>
+    <Applications>
+        <Application Id="App">
+            <Extensions>
+                <uap:Extension Category="windows.fileTypeAssociation">
+                    <uap:FileTypeAssociation Name="animatedpngimage">
+                        <uap:DisplayName>Animated PNG Image</uap:DisplayName>
+                        <desktop7:Logo ResourceId="-100">imageview.exe</desktop7:Logo>
+                        <uap:SupportedFileTypes>
+                            <uap:FileType uap10:PerceivedType="image">.apng</uap:FileType>
+                        </uap:SupportedFileTypes>
+                        <desktop2:ThumbnailHandler Clsid="80982B38-AE66-4D28-952E-410E1858801B" />
+                        <desktop2:DesktopPreviewHandler Clsid="1D468AD5-F899-453B-8915-D19CD884DBAD" />
+                    </uap:FileTypeAssociation>
+                </uap:Extension>
+                <uap:Extension Category="windows.fileTypeAssociation">
+                    <uap:FileTypeAssociation Name="bmpimage">
+                        <uap:DisplayName>BMP Image</uap:DisplayName>
+                        <desktop7:Logo ResourceId="-101">imageview.exe</desktop7:Logo>
+                        <uap:SupportedFileTypes>
+                            <uap:FileType uap10:PerceivedType="image">.bmp</uap:FileType>
+                            <uap:FileType uap10:PerceivedType="image">.dib</uap:FileType>
+                        </uap:SupportedFileTypes>
+                        <desktop2:ThumbnailHandler Clsid="80982B38-AE66-4D28-952E-410E1858801B" />
+                        <desktop2:DesktopPreviewHandler Clsid="1D468AD5-F899-453B-8915-D19CD884DBAD" />
+                    </uap:FileTypeAssociation>
+                </uap:Extension>
+                <uap:Extension Category="windows.fileTypeAssociation">
+                    <uap:FileTypeAssociation Name="gifimage">
+                        <uap:DisplayName>GIF Image</uap:DisplayName>
+                        <desktop7:Logo ResourceId="-102">imageview.exe</desktop7:Logo>
+                        <uap:SupportedFileTypes>
+                            <uap:FileType uap10:PerceivedType="image">.gif</uap:FileType>
+                        </uap:SupportedFileTypes>
+                        <desktop2:ThumbnailHandler Clsid="80982B38-AE66-4D28-952E-410E1858801B" />
+                        <desktop2:DesktopPreviewHandler Clsid="1D468AD5-F899-453B-8915-D19CD884DBAD" />
+                    </uap:FileTypeAssociation>
+                </uap:Extension>
+                <uap:Extension Category="windows.fileTypeAssociation">
+                    <uap:FileTypeAssociation Name="appleicon">
+                        <uap:DisplayName>Apple Icon</uap:DisplayName>
+                        <desktop7:Logo ResourceId="-103">imageview.exe</desktop7:Logo>
+                        <uap:SupportedFileTypes>
+                            <uap:FileType uap10:PerceivedType="image">.icns</uap:FileType>
+                        </uap:SupportedFileTypes>
+                        <desktop2:ThumbnailHandler Clsid="80982B38-AE66-4D28-952E-410E1858801B" />
+                        <desktop2:DesktopPreviewHandler Clsid="1D468AD5-F899-453B-8915-D19CD884DBAD" />
+                    </uap:FileTypeAssociation>
+                </uap:Extension>
+                <uap:Extension Category="windows.fileTypeAssociation">
+                    <uap:FileTypeAssociation Name="icon">
+                        <uap:DisplayName>Icon</uap:DisplayName>
+                        <desktop7:Logo ResourceId="-104">imageview.exe</desktop7:Logo>
+                        <uap:SupportedFileTypes>
+                            <uap:FileType uap10:PerceivedType="image">.ico</uap:FileType>
+                        </uap:SupportedFileTypes>
+                        <desktop2:ThumbnailHandler Clsid="80982B38-AE66-4D28-952E-410E1858801B" />
+                        <desktop2:DesktopPreviewHandler Clsid="1D468AD5-F899-453B-8915-D19CD884DBAD" />
+                    </uap:FileTypeAssociation>
+                </uap:Extension>
+                <uap:Extension Category="windows.fileTypeAssociation">
+                    <uap:FileTypeAssociation Name="jpeg2000image">
+                        <uap:DisplayName>JPEG 2000 Image</uap:DisplayName>
+                        <desktop7:Logo ResourceId="-105">imageview.exe</desktop7:Logo>
+                        <uap:SupportedFileTypes>
+                            <uap:FileType uap10:PerceivedType="image">.j2c</uap:FileType>
+                            <uap:FileType uap10:PerceivedType="image">.j2k</uap:FileType>
+                            <uap:FileType uap10:PerceivedType="image">.jp2</uap:FileType>
+                            <uap:FileType uap10:PerceivedType="image">.jpc</uap:FileType>
+                        </uap:SupportedFileTypes>
+                        <desktop2:ThumbnailHandler Clsid="80982B38-AE66-4D28-952E-410E1858801B" />
+                        <desktop2:DesktopPreviewHandler Clsid="1D468AD5-F899-453B-8915-D19CD884DBAD" />
+                    </uap:FileTypeAssociation>
+                </uap:Extension>
+                <uap:Extension Category="windows.fileTypeAssociation">
+                    <uap:FileTypeAssociation Name="jpegimage">
+                        <uap:DisplayName>JPEG Image</uap:DisplayName>
+                        <desktop7:Logo ResourceId="-106">imageview.exe</desktop7:Logo>
+                        <uap:SupportedFileTypes>
+                            <uap:FileType uap10:PerceivedType="image">.jfif</uap:FileType>
+                            <uap:FileType uap10:PerceivedType="image">.jpe</uap:FileType>
+                            <uap:FileType uap10:PerceivedType="image">.jpeg</uap:FileType>
+                            <uap:FileType uap10:PerceivedType="image">.jpg</uap:FileType>
+                        </uap:SupportedFileTypes>
+                        <desktop2:ThumbnailHandler Clsid="80982B38-AE66-4D28-952E-410E1858801B" />
+                        <desktop2:DesktopPreviewHandler Clsid="1D468AD5-F899-453B-8915-D19CD884DBAD" />
+                    </uap:FileTypeAssociation>
+                </uap:Extension>
+                <uap:Extension Category="windows.fileTypeAssociation">
+                    <uap:FileTypeAssociation Name="netpbmimage">
+                        <uap:DisplayName>Netpbm Image</uap:DisplayName>
+                        <desktop7:Logo ResourceId="-107">imageview.exe</desktop7:Logo>
+                        <uap:SupportedFileTypes>
+                            <uap:FileType uap10:PerceivedType="image">.pam</uap:FileType>
+                            <uap:FileType uap10:PerceivedType="image">.pbm</uap:FileType>
+                            <uap:FileType uap10:PerceivedType="image">.pgm</uap:FileType>
+                            <uap:FileType uap10:PerceivedType="image">.pnm</uap:FileType>
+                            <uap:FileType uap10:PerceivedType="image">.ppm</uap:FileType>
+                        </uap:SupportedFileTypes>
+                        <desktop2:ThumbnailHandler Clsid="80982B38-AE66-4D28-952E-410E1858801B" />
+                        <desktop2:DesktopPreviewHandler Clsid="1D468AD5-F899-453B-8915-D19CD884DBAD" />
+                    </uap:FileTypeAssociation>
+                </uap:Extension>
+                <uap:Extension Category="windows.fileTypeAssociation">
+                    <uap:FileTypeAssociation Name="pngimage">
+                        <uap:DisplayName>PNG Image</uap:DisplayName>
+                        <desktop7:Logo ResourceId="-108">imageview.exe</desktop7:Logo>
+                        <uap:SupportedFileTypes>
+                            <uap:FileType uap10:PerceivedType="image">.png</uap:FileType>
+                        </uap:SupportedFileTypes>
+                        <desktop2:ThumbnailHandler Clsid="80982B38-AE66-4D28-952E-410E1858801B" />
+                        <desktop2:DesktopPreviewHandler Clsid="1D468AD5-F899-453B-8915-D19CD884DBAD" />
+                    </uap:FileTypeAssociation>
+                </uap:Extension>
+                <uap:Extension Category="windows.fileTypeAssociation">
+                    <uap:FileTypeAssociation Name="qoiimage">
+                        <uap:DisplayName>QOI Image</uap:DisplayName>
+                        <desktop7:Logo ResourceId="-109">imageview.exe</desktop7:Logo>
+                        <uap:SupportedFileTypes>
+                            <uap:FileType uap10:PerceivedType="image">.qoi</uap:FileType>
+                        </uap:SupportedFileTypes>
+                        <desktop2:ThumbnailHandler Clsid="80982B38-AE66-4D28-952E-410E1858801B" />
+                        <desktop2:DesktopPreviewHandler Clsid="1D468AD5-F899-453B-8915-D19CD884DBAD" />
+                    </uap:FileTypeAssociation>
+                </uap:Extension>
+                <uap:Extension Category="windows.fileTypeAssociation">
+                    <uap:FileTypeAssociation Name="svgimage">
+                        <uap:DisplayName>SVG Image</uap:DisplayName>
+                        <desktop7:Logo ResourceId="-110">imageview.exe</desktop7:Logo>
+                        <uap:SupportedFileTypes>
+                            <uap:FileType uap10:PerceivedType="image">.svg</uap:FileType>
+                            <uap:FileType uap10:PerceivedType="image">.svgz</uap:FileType>
+                        </uap:SupportedFileTypes>
+                        <desktop2:ThumbnailHandler Clsid="80982B38-AE66-4D28-952E-410E1858801B" />
+                        <desktop2:DesktopPreviewHandler Clsid="1D468AD5-F899-453B-8915-D19CD884DBAD" />
+                    </uap:FileTypeAssociation>
+                </uap:Extension>
+                <uap:Extension Category="windows.fileTypeAssociation">
+                    <uap:FileTypeAssociation Name="tgaimage">
+                        <uap:DisplayName>TGA Image</uap:DisplayName>
+                        <desktop7:Logo ResourceId="-111">imageview.exe</desktop7:Logo>
+                        <uap:SupportedFileTypes>
+                            <uap:FileType uap10:PerceivedType="image">.tga</uap:FileType>
+                        </uap:SupportedFileTypes>
+                        <desktop2:ThumbnailHandler Clsid="80982B38-AE66-4D28-952E-410E1858801B" />
+                        <desktop2:DesktopPreviewHandler Clsid="1D468AD5-F899-453B-8915-D19CD884DBAD" />
+                    </uap:FileTypeAssociation>
+                </uap:Extension>
+                <uap:Extension Category="windows.fileTypeAssociation">
+                    <uap:FileTypeAssociation Name="tiffimage">
+                        <uap:DisplayName>TIFF Image</uap:DisplayName>
+                        <desktop7:Logo ResourceId="-112">imageview.exe</desktop7:Logo>
+                        <uap:SupportedFileTypes>
+                            <uap:FileType uap10:PerceivedType="image">.tif</uap:FileType>
+                            <uap:FileType uap10:PerceivedType="image">.tiff</uap:FileType>
+                        </uap:SupportedFileTypes>
+                        <desktop2:ThumbnailHandler Clsid="80982B38-AE66-4D28-952E-410E1858801B" />
+                        <desktop2:DesktopPreviewHandler Clsid="1D468AD5-F899-453B-8915-D19CD884DBAD" />
+                    </uap:FileTypeAssociation>
+                </uap:Extension>
+                <uap:Extension Category="windows.fileTypeAssociation">
+                    <uap:FileTypeAssociation Name="tinyvgimage">
+                        <uap:DisplayName>TinyVG Image</uap:DisplayName>
+                        <desktop7:Logo ResourceId="-113">imageview.exe</desktop7:Logo>
+                        <uap:SupportedFileTypes>
+                            <uap:FileType uap10:PerceivedType="image">.tvg</uap:FileType>
+                        </uap:SupportedFileTypes>
+                        <desktop2:ThumbnailHandler Clsid="80982B38-AE66-4D28-952E-410E1858801B" />
+                        <desktop2:DesktopPreviewHandler Clsid="1D468AD5-F899-453B-8915-D19CD884DBAD" />
+                    </uap:FileTypeAssociation>
+                </uap:Extension>
+                <uap:Extension Category="windows.fileTypeAssociation">
+                    <uap:FileTypeAssociation Name="webpimage">
+                        <uap:DisplayName>WebP Image</uap:DisplayName>
+                        <desktop7:Logo ResourceId="-114">imageview.exe</desktop7:Logo>
+                        <uap:SupportedFileTypes>
+                            <uap:FileType uap10:PerceivedType="image">.webp</uap:FileType>
+                        </uap:SupportedFileTypes>
+                        <desktop2:ThumbnailHandler Clsid="80982B38-AE66-4D28-952E-410E1858801B" />
+                        <desktop2:DesktopPreviewHandler Clsid="1D468AD5-F899-453B-8915-D19CD884DBAD" />
+                    </uap:FileTypeAssociation>
+                </uap:Extension>
+                <com:Extension Category="windows.comServer">
+                    <com:ComServer>
+                        <com:SurrogateServer DisplayName="ImageView">
+                            <com:Class Id="80982B38-AE66-4D28-952E-410E1858801B" Path="imageview-shell.dll"
+                                ThreadingModel="STA" />
+                            <com:Class Id="1D468AD5-F899-453B-8915-D19CD884DBAD" Path="imageview-shell.dll"
+                                ThreadingModel="STA" />
+                        </com:SurrogateServer>
+                    </com:ComServer>
+                </com:Extension>
+            </Extensions>
+        </Application>
+    </Applications>
+</Package>
