@@ -267,6 +267,7 @@ And then choose your platform:
 | `bob run --android` | An Android app on your phone or emulator                                              |
 | `bob build --web`   | A folder with a website, always a release build                                       |
 | `bob build -r`      | On macOS a universal app, on Windows an MSIX when there is a `[bundle.windows]` table |
+| `bob build --nsis`  | A Windows setup wizard, for every version of Windows                                  |
 
 You find the apps in `target/bundle/<package>/`. These are all the settings, almost everything is optional. In a `Cargo.toml` they start with `package.metadata.bob.`:
 
@@ -298,10 +299,13 @@ resources_dir = "android/res" # a mipmap/ic_launcher becomes the icon
 assets_dir = "android/assets"
 
 [bundle.windows]
-assets = "windows" # required, with the logos
+assets = "windows" # required for an MSIX, with the logos
 manifest = "windows/AppxManifest.xml" # replaces the generated one
+executable = "hello" # the name of the installed executable, defaults to the name of the package
 icon = "windows/icon.ico" # the icon of the executable
 icons = { 2 = "windows/document.ico" } # more icons by their resource id
+nsis_icon = "windows/setup.ico" # the icon of the setup wizard, defaults to icon
+nsis_script = "windows/installer.nsi" # replaces the generated setup wizard
 sandbox = true # run in an AppContainer
 capabilities = ["internetClient"]
 file_types = [{ name = "Hello Document", extensions = ["hello"], icon = 2 }]
@@ -347,6 +351,18 @@ Add-AppxPackage -Path Hello.msixbundle -AllowUnsigned -ForceUpdateFromAnyVersion
 
 Thumbnails and previews in File Explorer are possible with a `[bundle.windows.shell_extension]` table, see [ImageView](../../apps/desktop/imageview/Cargo.toml).
 
+### Windows setup wizards
+
+MSIX needs Windows 10, so `bob build --nsis` creates a classic setup wizard with [NSIS](https://nsis.sourceforge.io/) instead: `target/bundle/<package>/<name>-setup.exe`. It is for one target, the one of `--target`, of your `[build]` table, or else x64. It installs your app for everyone who uses the computer, with a Start menu shortcut, an optional desktop shortcut and an uninstaller, also with `/S` without asking anything. The DLLs that your app needs go next to it, also the ones that a build script puts in its `OUT_DIR`. The description of your package is on its first page, and the first of your authors is the publisher.
+
+It can start your app by its name from the Run dialog. For more, like file types or starting with Windows, write your own `nsis_script`. bob puts a `bob.nsh` next to the generated script, which your script includes with `!include "bob.nsh"`: it defines `NAME`, `VERSION`, `PRODUCT_VERSION`, `EXECUTABLE`, `OUTPUT`, `PROGRAM_FILES` and when they are known `DESCRIPTION`, `PUBLISHER`, `URL`, `COPYRIGHT`, `ICON` and `X64`. Its macros `INSTALL_FILES` and `UNINSTALL_FILES` install and remove the files of your app, `BOB_INIT` and `BOB_UN_INIT` belong in `.onInit` and `un.onInit`, and between `NATIVE_REGISTRY_VIEW` and `DEFAULT_REGISTRY_VIEW` you write keys that Windows reads from its own registry view. See the [default script](src/bundle/windows/installer.nsi) and the one of [ImageView](../../apps/desktop/imageview/meta/windows/installer.nsi).
+
+For a Windows version that Rust doesn't support, like Windows XP, `--target` also takes the JSON file of a custom target. bob runs the Cargo of the `CARGO` variable, so a wrapper can give it the toolchain:
+
+```sh
+CARGO=tools/winxp-toolchain/bin/cargo bob build --nsis --target tools/winxp-toolchain/i686-winxp-windows-gnu.json
+```
+
 ### Web
 
 Your code becomes WebAssembly. bob copies your `public_dir` and puts a `<package>.js` file next to it, that you import in your `index.html`:
@@ -388,6 +404,7 @@ Only the tools for what you build:
 | Metal shaders                          | Xcode with the Metal Toolchain                                                             |
 | Android apps                           | Android SDK with platform 37, JDK 21 or newer, and the NDK for native code                 |
 | Windows apps                           | Windows SDK, and the x64 and ARM64 build tools of Visual Studio                            |
+| Windows setup wizards                  | NSIS (`makensis`), on macOS `brew install makensis`                                        |
 | Web apps                               | Binaryen                                                                                   |
 | Web apps in C and C++                  | LLVM (`clang`, `wasm-ld`), on macOS only `brew install lld`                                |
 | Web apps in Rust with wasm-bindgen     | `wasm-bindgen-cli` with the version of your `Cargo.lock`, and `esbuild` from npm           |

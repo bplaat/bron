@@ -171,8 +171,8 @@ fn main() {
         bundle::bundle(&args, &manifest, platform);
         return;
     }
-    if args.device.is_some() || args.zip || args.dmg {
-        eprintln!("--device, --zip and --dmg are only for apps");
+    if args.device.is_some() || args.zip || args.dmg || args.nsis {
+        eprintln!("--device, --zip, --dmg and --nsis are only for apps");
         exit(1);
     }
     if args.aab && !(is_java && is_android_dir(".") && args.profile == Profile::Release) {

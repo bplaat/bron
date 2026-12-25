@@ -141,7 +141,10 @@ pub(crate) struct IosMetadata {
 #[derive(Default, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct WindowsMetadata {
-    pub assets: String,
+    /// The logos of the MSIX
+    pub assets: Option<String>,
+    /// The name of the installed executable without `.exe`, the package name by default
+    pub executable: Option<String>,
     /// An AppxManifest.xml that replaces the generated one
     pub manifest: Option<String>,
     /// The icon of the executable, which is resource 1
@@ -149,6 +152,10 @@ pub(crate) struct WindowsMetadata {
     /// More icons for the executable by their resource id
     #[serde(default)]
     pub icons: BTreeMap<String, String>,
+    /// The icon of the setup wizard, the icon of the executable by default
+    pub nsis_icon: Option<String>,
+    /// An NSIS script that replaces the generated one
+    pub nsis_script: Option<String>,
     pub sandbox: Option<bool>,
     pub virtualization: Option<bool>,
     pub capabilities: Option<Vec<String>>,
@@ -423,16 +430,6 @@ mod tests {
     }
 
     #[test]
-    fn a_git_dependency_can_have_a_path() {
-        let source = "[dependencies]\n\
-                      a = { git = \"https://a.b/c\", tag = \"v1\", path = \"d\" }\n\
-                      b = { path = \"../b\" }\n";
-        let dependencies = parse(source).unwrap().dependencies;
-        assert!(matches!(&dependencies["a"], Dependency::Git(git) if git.tag.is_some()));
-        assert!(matches!(&dependencies["b"], Dependency::Path { .. }));
-    }
-
-    #[test]
     fn the_package_has_the_keys_of_a_cargo_package() {
         let source = "[package]\nname = \"app\"\nversion = \"1.0.0\"\ndescription = \"An app\"\n\
                       authors = [\"Bob\"]\nid = \"com.example.app\"\nlicense = \"MIT\"\n\
@@ -444,6 +441,16 @@ mod tests {
             package.repository.as_deref(),
             Some("https://example.com/app")
         );
+    }
+
+    #[test]
+    fn a_git_dependency_can_have_a_path() {
+        let source = "[dependencies]\n\
+                      a = { git = \"https://a.b/c\", tag = \"v1\", path = \"d\" }\n\
+                      b = { path = \"../b\" }\n";
+        let dependencies = parse(source).unwrap().dependencies;
+        assert!(matches!(&dependencies["a"], Dependency::Git(git) if git.tag.is_some()));
+        assert!(matches!(&dependencies["b"], Dependency::Path { .. }));
     }
 
     #[test]

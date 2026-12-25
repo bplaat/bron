@@ -9,7 +9,7 @@ use std::path::Path;
 
 use crate::args::Args;
 use crate::bobje::Bobje;
-use crate::bundle::support::{fail, remove_path_if_exists};
+use crate::bundle::support::{check_file_name, fail, remove_path_if_exists};
 pub(crate) use crate::bundle::windows::appx_manifest::package_version;
 use crate::bundle::windows::appx_manifest::{
     appx_manifest, asset_manifest_template, custom_manifest, shell_extension_library,
@@ -22,6 +22,7 @@ use crate::tasks::cargo::build_script_libraries;
 
 mod appx_manifest;
 mod assets;
+pub(crate) mod nsis;
 mod publisher;
 mod sdk;
 
@@ -62,7 +63,7 @@ pub(crate) fn bundle(app: &App, shell_libraries: &[String]) {
     let bundle = &app.bundle;
     let target_dir = &app.dir;
     let windows = bundle.windows.clone().unwrap_or_default();
-    let executable = format!("{}.exe", app.package);
+    let executable = executable_name(app);
     let custom = windows.manifest.as_ref().map(|path| {
         let path = app.path(path);
         fs::read_to_string(&path)
@@ -75,7 +76,10 @@ pub(crate) fn bundle(app: &App, shell_libraries: &[String]) {
             appx_manifest(app.version, bundle, &publisher, &executable, arch, revision)
         }
     };
-    let asset_directory = app.path(&windows.assets);
+    let Some(assets) = &windows.assets else {
+        fail("An MSIX needs the assets of [bundle.windows] with its logos");
+    };
+    let asset_directory = app.path(assets);
     let mut logos = logo_files(&asset_directory);
     for file_type in windows.file_types.as_deref().unwrap_or_default() {
         if let Some(FileTypeIcon::File(icon)) = &file_type.icon {
@@ -228,6 +232,15 @@ pub(crate) fn bundle(app: &App, shell_libraries: &[String]) {
         &package_version(app.version, revision),
     );
     println!("Created {msix_bundle}");
+}
+
+/// The file name of the installed program
+fn executable_name(app: &App) -> String {
+    let windows = app.bundle.windows.as_ref();
+    let name = windows.and_then(|windows| windows.executable.as_deref());
+    let name = name.unwrap_or(app.package);
+    check_file_name(name, "The executable name");
+    format!("{name}.exe")
 }
 
 /// The DLLs that a program needs next to it

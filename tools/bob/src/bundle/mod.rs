@@ -28,6 +28,8 @@ pub(crate) struct App<'a> {
     pub args: &'a Args,
     pub version: &'a str,
     pub authors: &'a [String],
+    pub description: Option<&'a str>,
+    pub repository: Option<&'a str>,
     /// The name of the package, the bundle has the name of the app
     pub package: &'a str,
     pub bundle: BundleMetadata,
@@ -82,8 +84,15 @@ pub(crate) fn platform(args: &Args, manifest: &Manifest) -> Option<Platform> {
     if args.platform.is_some() {
         return args.platform;
     }
+    if args.nsis {
+        return Some(Platform::Windows);
+    }
+    // A project with its own target isn't for this computer
     let is_app = manifest.bundle.as_ref().is_some_and(|bundle| {
-        bundle.jar.is_none() && manifest.library.is_none() && args.target.is_none()
+        bundle.jar.is_none()
+            && manifest.library.is_none()
+            && args.target.is_none()
+            && manifest.build.target.is_none()
     });
     match args.subcommand {
         Subcommand::Build | Subcommand::Run if is_app && Os::HOST == Os::Macos => {
@@ -123,6 +132,8 @@ pub(crate) fn bundle(args: &Args, manifest: &Manifest, platform: Platform) {
         args,
         version: &manifest.package.version,
         authors: &manifest.package.authors,
+        description: manifest.package.description.as_deref(),
+        repository: manifest.package.repository.as_deref(),
         package: &manifest.package.name,
         dir: format!("{}/bundle/{}", args.target_dir, manifest.package.name),
         bundle,
@@ -134,6 +145,16 @@ pub(crate) fn bundle(args: &Args, manifest: &Manifest, platform: Platform) {
         Platform::Ios => vec![Some(Target::new("aarch64-apple-ios-sim", IOS_VERSION))],
         Platform::Android => android::targets(&app),
         Platform::Web => vec![Some(Target::parse("wasm32-unknown-unknown"))],
+        // A setup wizard has one program, MSIX bundles one for each architecture
+        Platform::Windows if args.nsis => vec![Some(args.target.clone().unwrap_or_else(|| {
+            Target::parse(
+                manifest
+                    .build
+                    .target
+                    .as_deref()
+                    .unwrap_or("x86_64-pc-windows-msvc"),
+            )
+        }))],
         Platform::Windows => ["x86_64-pc-windows-msvc", "aarch64-pc-windows-msvc"]
             .map(|triple| Some(Target::parse(triple)))
             .to_vec(),
@@ -157,7 +178,11 @@ pub(crate) fn bundle(args: &Args, manifest: &Manifest, platform: Platform) {
         Platform::Windows => {
             let extensions = windows::prepare(&app, &mut executor);
             execute(args, executor);
-            windows::bundle(&app, &extensions);
+            if args.nsis {
+                windows::nsis::bundle(&app, &extensions);
+            } else {
+                windows::bundle(&app, &extensions);
+            }
         }
         Platform::Android => {
             execute(args, executor);
@@ -188,8 +213,17 @@ fn check_args(args: &Args, platform: Platform) {
         "--aab is only supported for Android apps with Java or Kotlin"
     } else if args.device.is_some() && !(platform == Platform::Ios && args.is_run()) {
         "--device is only supported for running with --ios"
-    } else if args.target.is_some() {
-        "--target can't be used for apps, a platform has its own targets"
+    } else if args.nsis && (platform != Platform::Windows || args.is_run()) {
+        "--nsis is only supported for building Windows apps"
+    } else if args.nsis
+        && args
+            .target
+            .as_ref()
+            .is_some_and(|target| target.os() != Os::Windows)
+    {
+        "--nsis needs a Windows target"
+    } else if args.target.is_some() && !args.nsis {
+        "--target can't be used for apps, a platform has its own targets, except with --nsis"
     } else {
         return;
     };

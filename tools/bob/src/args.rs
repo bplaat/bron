@@ -65,6 +65,7 @@ pub(crate) struct Args {
     pub zip: bool,
     pub dmg: bool,
     pub aab: bool,
+    pub nsis: bool,
 }
 
 impl Args {
@@ -101,6 +102,7 @@ impl Default for Args {
             zip: false,
             dmg: false,
             aab: false,
+            nsis: false,
         }
     }
 }
@@ -157,6 +159,7 @@ pub(crate) fn parse_args() -> Args {
             "--zip" => args.zip = true,
             "--dmg" => args.dmg = true,
             "--aab" => args.aab = true,
+            "--nsis" => args.nsis = true,
             _ => {
                 eprintln!("Unknown argument: {arg}");
                 exit(1);
@@ -187,7 +190,8 @@ Options for apps:
   --device <name-or-UDID>               Select the simulator for running with --ios
   --zip                                 Also create a zip archive of the macOS app
   --dmg                                 Also create a DMG installer of the macOS app
-  --aab                                 Also create an Android App Bundle of a release Java or Kotlin app"
+  --aab                                 Also create an Android App Bundle of a release Java or Kotlin app
+  --nsis                                Build an NSIS setup wizard of a Windows app, for --target or x64"
     );
 
     println!(
