@@ -7,6 +7,8 @@
 use std::env;
 use std::process::exit;
 
+use small_auth::cli::{API_HELP, ApiArgs};
+
 #[derive(Default, PartialEq, Eq)]
 pub(crate) enum Subcommand {
     #[default]
@@ -14,6 +16,7 @@ pub(crate) enum Subcommand {
     ServeE2e,
     Scan,
     Backup,
+    Api(ApiArgs),
     Help,
     Version,
 }
@@ -38,6 +41,13 @@ pub(crate) fn parse_args() -> Args {
                 args.subcommand = Subcommand::Backup;
                 args.path = args_iter.next();
             }
+            "api" => match ApiArgs::parse(args_iter.by_ref()) {
+                Ok(api) => args.subcommand = Subcommand::Api(api),
+                Err(error) => {
+                    eprintln!("{error}");
+                    exit(1);
+                }
+            },
             "help" | "-h" | "--help" => args.subcommand = Subcommand::Help,
             "version" | "--version" => args.subcommand = Subcommand::Version,
             _ => {
@@ -59,6 +69,7 @@ Subcommands:
   scan                    Scan the music folder, also while the server is running
     --full                  Also read the files that did not change
   backup <path>           Write a copy of the database, also while the server is running
+{API_HELP}
   help                    Print this help message
   version                 Print the version number"
     );

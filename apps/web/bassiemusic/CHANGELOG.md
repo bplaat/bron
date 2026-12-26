@@ -4,7 +4,9 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
-_Placeholder_
+### Added
+
+- Add an `api` command that sends requests to the API as an admin, for agents and scripts.
 
 ## [0.2.0] - 2026-12-24
 

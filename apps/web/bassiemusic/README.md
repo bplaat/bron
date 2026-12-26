@@ -84,6 +84,19 @@ To restore it, stop the server, replace `database.db` in `DATA_PATH` with the co
 `database.db-shm` and start the server again. The covers are not in the database, a full scan makes them again.
 Back up your music folder separately.
 
+## Admin from the command line
+
+The `api` command sends a request to the API as an admin, so agents and scripts can do everything
+the admin pages can. It runs next to the server, with the same database, and prints the JSON of the
+response. The endpoints are described in [openapi.yaml](openapi.yaml). The request uses a session of
+the first admin, or of the admin of `--as <email>`, that is removed afterwards. A body of `@<file>`
+is read from that file and `-` from stdin. The command fails when the response is an error.
+
+```sh
+docker exec bassiemusic /app/bassiemusic api GET /api/users
+docker exec bassiemusic /app/bassiemusic api POST /api/library/scan
+```
+
 ## Login methods
 
 `AUTH_METHODS` is a comma separated list of login methods: `password` (default), `oidc` or

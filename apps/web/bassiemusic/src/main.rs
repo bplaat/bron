@@ -47,7 +47,10 @@ fn main() {
 }
 
 fn run(args: &Args) -> Result<()> {
-    simple_logger::init()?;
+    // The api command only prints the response
+    if !matches!(args.subcommand, Subcommand::Api(_)) {
+        simple_logger::init()?;
+    }
 
     if args.subcommand == Subcommand::ServeE2e {
         let ctx = e2e::context()?;
@@ -79,6 +82,11 @@ fn run(args: &Args) -> Result<()> {
     let server_origin = env::var("SERVER_ORIGIN").unwrap_or_else(|_| "*".to_string());
     let auth = Auth::from_env(AUTH_OPTIONS, database, server_origin)?;
     let ctx = Context::new(auth, library);
+    if let Subcommand::Api(api) = &args.subcommand {
+        let router = router(ctx.clone()).build();
+        let success = small_auth::cli::run_api(api, &ctx.auth, |req| router.handle(req))?;
+        exit(i32::from(!success));
+    }
 
     let interval = env_number("SCAN_INTERVAL")?.unwrap_or(DEFAULT_SCAN_INTERVAL_MINUTES);
     let interval = (interval > 0).then(|| Duration::from_secs(interval * 60));
