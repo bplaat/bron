@@ -31,7 +31,7 @@ counters are increased on the device and synced like any other change.
 ## Native code
 
 The code generation from the [otp](../../../lib/crypto/otp) crate, the imports and exports from the
-[plaat2fa-shared](../../web/plaat2fa/shared) crate and the QR code decoder are Rust code, called over JNI from the
+[plaat2fa-shared](../../web/plaat2fa-shared) crate and the QR code decoder are Rust code, called over JNI from the
 `native` crate that bob builds for every Android ABI.
 
 ## License

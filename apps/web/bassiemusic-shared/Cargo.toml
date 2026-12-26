@@ -16,10 +16,10 @@ test-utils = ["dep:tempfile"]
 
 [dependencies]
 anyhow = "1.0"
-audio-metadata = { path = "../../../../lib/audio/audio-metadata" }
+audio-metadata = { path = "../../../lib/audio/audio-metadata" }
 bsql = { version = "0.1.2", features = ["jiff", "uuid"] }
-from_derive = { path = "../../../../lib/data/from_derive" }
-image = { path = "../../../../lib/graphics/image", default-features = false, features = ["std", "jpeg", "png", "webp"] }
+from_derive = { path = "../../../lib/data/from_derive" }
+image = { path = "../../../lib/graphics/image", default-features = false, features = ["std", "jpeg", "png", "webp"] }
 jiff = { version = "1.1", default-features = false, features = ["serde", "std"] }
 log = "0.4.35"
 mime_guess = { version = "2.0", default-features = false }
@@ -33,14 +33,14 @@ small-http = { version = "0.2.1", features = ["date", "json"] }
 small-router = "0.2.1"
 tempfile = { version = "3.27", optional = true }
 uuid = { version = "1.29", features = ["v7", "serde"] }
-validate = { path = "../../../../lib/data/validate" }
+validate = { path = "../../../lib/data/validate" }
 
 [target.'cfg(any(target_vendor = "winxp", target_vendor = "win7", not(any(target_os = "macos", windows))))'.dependencies]
 bsql = { version = "0.1.2", features = ["jiff", "uuid", "sqlite-bundled"] }
 
 [build-dependencies]
-build-utils = { path = "../../../../lib/build/build-utils" }
-openapi-generator = { path = "../../../../lib/build/openapi-generator" }
+build-utils = { path = "../../../lib/build/build-utils" }
+openapi-generator = { path = "../../../lib/build/openapi-generator" }
 
 [dev-dependencies]
 tempfile = "3.27"

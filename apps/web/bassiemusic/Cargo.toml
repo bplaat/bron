@@ -13,7 +13,7 @@ workspace = true
 [dependencies]
 anyhow = "1.0"
 base64 = "0.23.1"
-bassiemusic-shared = { path = "shared" }
+bassiemusic-shared = { path = "../bassiemusic-shared" }
 bsql = { version = "0.1.2", features = ["jiff", "uuid", "sqlite-fts5"] }
 dotenvy = "0.15.7"
 hmac = "0.13.0"
@@ -37,4 +37,4 @@ bsql = { version = "0.1.2", features = ["jiff", "uuid", "sqlite-bundled"] }
 small-http = { version = "0.2.1", features = ["tls-vendored"] }
 
 [dev-dependencies]
-bassiemusic-shared = { path = "shared", features = ["test-utils"] }
+bassiemusic-shared = { path = "../bassiemusic-shared", features = ["test-utils"] }

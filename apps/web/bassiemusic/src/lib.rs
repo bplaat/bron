@@ -24,7 +24,7 @@ mod test_utils;
 
 /// The tables of the shared library with those of the users
 pub const TABLES: &str = concat!(
-    include_str!("../shared/src/tables.sql"),
+    include_str!("../../bassiemusic-shared/src/tables.sql"),
     include_str!("users.sql")
 );
 

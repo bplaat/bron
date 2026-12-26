@@ -2,7 +2,7 @@
 
 BassieMusic has one API, described in [openapi.yaml](../openapi.yaml), and three clients that follow the rules on this page.
 
-- **Shared library**: the crate in [shared](../shared). It reads the files, scans a music folder, keeps the library in SQLite, and matches and merges music. The server and desktop app are built on it.
+- **Shared library**: the crate in [bassiemusic-shared](../../bassiemusic-shared). It reads the files, scans a music folder, keeps the library in SQLite, and matches and merges music. The server and desktop app are built on it.
 - **Server**: the binary in this folder. It adds users, logins, the API and the web app to the shared library.
 - **Web app**: the Preact app in [web](../web). It has no music of its own and shows the library of the API it gets.
 - **Desktop app**: [apps/desktop/bassiemusic](../../../desktop/bassiemusic) shows the web app in a webview and answers its requests in the same process with the shared library. It has no server, port, users or sessions. It has a local music folder and can log in to a server.
@@ -103,7 +103,7 @@ A track can be in a playlist more than once, then its first place is compared wi
 
 ### Shared test cases
 
-The rules for [file names](#file-names), [identities](#identity), search texts and merging playlists are also in the JSON files in [shared/tests](../shared/tests). The tests of the shared library and the Android app both use them.
+The rules for [file names](#file-names), [identities](#identity), search texts and merging playlists are also in the JSON files in [shared/tests](../../bassiemusic-shared/tests). The tests of the shared library and the Android app both use them.
 
 ### Local and server music
 

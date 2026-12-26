@@ -10,4 +10,4 @@ The backup imports and exports of the [Plaat2FA](..) server and its [Android app
 
 Copyright © 2026 [Bastiaan van der Plaat](https://bplaat.nl/)
 
-Licensed under the [MIT](../../../../LICENSE) license.
+Licensed under the [MIT](../../../LICENSE) license.

@@ -23,7 +23,7 @@ workspace = true
 
 [dependencies]
 anyhow = "1.0"
-bassiemusic-shared = { path = "../../web/bassiemusic/shared" }
+bassiemusic-shared = { path = "../../web/bassiemusic-shared" }
 bsql = { version = "0.1.2", features = ["jiff", "uuid"] }
 bwebview = { path = "../../../lib/ui/bwebview", features = ["custom_protocol"] }
 bwindow = { path = "../../../lib/ui/bwindow", features = ["dialog", "menu"] }
@@ -47,6 +47,6 @@ build-utils = { path = "../../../lib/build/build-utils" }
 
 [dev-dependencies]
 bassiemusic = { path = "../../web/bassiemusic" }
-bassiemusic-shared = { path = "../../web/bassiemusic/shared", features = ["test-utils"] }
+bassiemusic-shared = { path = "../../web/bassiemusic-shared", features = ["test-utils"] }
 small-auth = { path = "../../../lib/net/small-auth" }
 tempfile = "3.27"

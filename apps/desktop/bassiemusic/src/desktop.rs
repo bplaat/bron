@@ -31,7 +31,7 @@ use crate::sync::Sync;
 
 /// The tables of the shared library with those of this app
 pub(crate) const TABLES: &str = concat!(
-    include_str!("../../../web/bassiemusic/shared/src/tables.sql"),
+    include_str!("../../../web/bassiemusic-shared/src/tables.sql"),
     include_str!("tables.sql")
 );
 

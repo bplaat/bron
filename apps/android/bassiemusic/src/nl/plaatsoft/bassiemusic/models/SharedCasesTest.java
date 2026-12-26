@@ -24,7 +24,7 @@ import org.junit.Test;
 
 /** Runs the test cases of the shared library of the server, so both follow the same rules */
 public class SharedCasesTest {
-    private static final Path FOLDER = Path.of("../../web/bassiemusic/shared/tests");
+    private static final Path FOLDER = Path.of("../../web/bassiemusic-shared/tests");
     private static final Pattern TOKEN = Pattern.compile("(?:\"([^\"]*)\"|(\\d+))\\s*(:?)");
 
     /** The strings and numbers of a case by their key */
