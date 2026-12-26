@@ -469,6 +469,13 @@
     </style>
 
     <!-- Playlists -->
+    <style name="SpotifyDialogHelp">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_marginBottom">16dp</item>
+        <item name="android:textColor">@color/secondary_text_color</item>
+    </style>
+
     <style name="PlaylistNameDialog">
         <item name="android:theme">@style/ThemeOverlay.App.Dialog</item>
         <item name="android:layout_width">match_parent</item>

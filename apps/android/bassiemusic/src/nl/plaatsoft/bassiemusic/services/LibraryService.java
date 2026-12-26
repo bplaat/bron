@@ -56,6 +56,7 @@ public class LibraryService {
     private final NetworkState networkState;
     private final Sync sync;
     private final Downloads downloads;
+    private final ArtistPhotos artistPhotos;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final ExecutorService executor = Executors.newSingleThreadExecutor();
     private final Runnable loadChanges = this::load;
@@ -75,6 +76,7 @@ public class LibraryService {
         networkState = NetworkState.getInstance(context);
         sync = new Sync(context, this::onSynced);
         downloads = new Downloads(context, this);
+        artistPhotos = new ArtistPhotos(context, settings);
         networkState.addListener(this::onNetworkChanged);
         context.getContentResolver().registerContentObserver(
             MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, true, new ContentObserver(handler) {
@@ -169,10 +171,10 @@ public class LibraryService {
                     .filter(file -> paths.contains(file.path()) || MusicFolder.exists(context, file.uri()))
                     .collect(Collectors.toList()));
         }
-        var library = Library.of(localTracks, serverTracks);
+        var library = Library.of(localTracks, serverTracks, artistPhotos::getPhoto);
         var oldLibrary = this.library;
         if (oldLibrary != null) {
-            if (library.tracks().equals(oldLibrary.tracks()))
+            if (library.tracks().equals(oldLibrary.tracks()) && library.artists().equals(oldLibrary.artists()))
                 library = oldLibrary;
             else
                 library.addOldIds(oldLibrary);
@@ -196,7 +198,14 @@ public class LibraryService {
 
         notifyListeners(library);
         downloads.update(library, false);
+        artistPhotos.lookUp(library, this::load);
         return library;
+    }
+
+    /** Looks up the photos of the artists on the device again, after other Spotify credentials */
+    public void lookUpArtistPhotos() {
+        if (library != null)
+            artistPhotos.lookUp(library, this::load);
     }
 
     private Library withServer(Library library) {

@@ -118,6 +118,19 @@ public class Settings {
         prefs.edit().putBoolean("shuffling", shuffling).apply();
     }
 
+    // Client ID and secret of the Spotify app of the user, which finds photos of artists
+    public @Nullable String getSpotifyClientId() {
+        return prefs.getString("spotify_client_id", null);
+    }
+
+    public @Nullable String getSpotifyClientSecret() {
+        return prefs.getString("spotify_client_secret", null);
+    }
+
+    public void setSpotify(@Nullable String clientId, @Nullable String clientSecret) {
+        prefs.edit().putString("spotify_client_id", clientId).putString("spotify_client_secret", clientSecret).apply();
+    }
+
     // Last server URL, to log in again
     public String getServerUrl() {
         return Objects.requireNonNull(prefs.getString("server_url", ""));

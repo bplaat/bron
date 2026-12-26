@@ -14,8 +14,11 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
+
+import android.net.Uri;
 
 import org.jspecify.annotations.Nullable;
 
@@ -55,8 +58,12 @@ public final class Library {
     }
 
     // MARK: Merging
-    /** The artists are sorted by name, the albums by title and the tracks by the artist of their album */
-    public static Library of(List<LocalTrack> localTracks, List<ServerTrack> serverTracks) {
+    /**
+     * The artists are sorted by name, the albums by title and the tracks by the artist of their album. The artists on
+     * the device get their photo, null when they have none.
+     */
+    public static Library of(
+        List<LocalTrack> localTracks, List<ServerTrack> serverTracks, Function<String, @Nullable Uri> artistPhotos) {
         var tracksById = new HashMap<String, Track>();
         var tracks = merge(localTracks, serverTracks, tracksById);
 
@@ -81,7 +88,8 @@ public final class Library {
         var artistAlbums = new LinkedHashMap<String, Artist>();
         albums.stream().sorted(Comparator.comparingInt(Album::year).reversed()).forEach(album -> {
             for (var artist : album.info().artists())
-                artistAlbums.computeIfAbsent(artist.id(), id -> new Artist(artist, new ArrayList<>()))
+                artistAlbums
+                    .computeIfAbsent(artist.id(), id -> new Artist(withPhoto(artist, artistPhotos), new ArrayList<>()))
                     .albums()
                     .add(album);
         });
@@ -97,6 +105,13 @@ public final class Library {
         albums.sort(Comparator.comparing(Album::title, String.CASE_INSENSITIVE_ORDER));
         return new Library(
             artists, albums, sortedTracks, artistsById, albumsById, tracksById, UserData.EMPTY, false, false);
+    }
+
+    private static ArtistInfo withPhoto(ArtistInfo artist, Function<String, @Nullable Uri> artistPhotos) {
+        if (artist.coverUri() != null || Track.isServerId(artist.id()))
+            return artist;
+        var photo = artistPhotos.apply(artist.id());
+        return photo != null ? new ArtistInfo(artist.id(), artist.localId(), artist.name(), photo) : artist;
     }
 
     private static List<Track> merge(

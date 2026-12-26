@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:orientation="vertical"
+    style="@style/PlaylistNameDialog">
+    <TextView android:text="@string/spotify_help_label"
+        style="@style/SpotifyDialogHelp" />
+
+    <nl.plaatsoft.android.material.TextInputLayout
+        android:hint="@string/spotify_client_id_input"
+        style="@style/Widget.Material3.TextInputLayout.OutlinedBox">
+        <EditText android:id="@+id/spotify_client_id_input"
+            android:inputType="text"
+            android:importantForAutofill="no"
+            style="@style/Widget.Material3.TextInputEditText.OutlinedBox" />
+    </nl.plaatsoft.android.material.TextInputLayout>
+
+    <nl.plaatsoft.android.material.TextInputLayout
+        android:hint="@string/spotify_client_secret_input"
+        style="@style/Widget.Material3.TextInputLayout.OutlinedBox">
+        <EditText android:id="@+id/spotify_client_secret_input"
+            android:inputType="textPassword"
+            android:importantForAutofill="no"
+            style="@style/Widget.Material3.TextInputEditText.OutlinedBox" />
+    </nl.plaatsoft.android.material.TextInputLayout>
+</LinearLayout>

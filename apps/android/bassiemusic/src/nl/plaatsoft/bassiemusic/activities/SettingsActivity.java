@@ -19,8 +19,10 @@ import android.provider.DocumentsContract;
 import android.text.format.DateUtils;
 import android.text.format.Formatter;
 import android.util.Log;
+import android.view.LayoutInflater;
 import android.view.View;
 import android.widget.CompoundButton;
+import android.widget.EditText;
 import android.widget.ImageButton;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
@@ -85,6 +87,10 @@ public class SettingsActivity extends BaseActivity {
 
         // Rescan button
         findViewById(R.id.settings_rescan_button).setOnClickListener(view -> rescanDialog = RescanDialog.show(this));
+
+        // Artist photos button
+        updateArtistPhotosLabel();
+        findViewById(R.id.settings_artist_photos_button).setOnClickListener(view -> showArtistPhotosDialog());
 
         showServerSettings();
 
@@ -194,6 +200,40 @@ public class SettingsActivity extends BaseActivity {
     }
 
     // MARK: Server
+    private void updateArtistPhotosLabel() {
+        ((TextView)findViewById(R.id.settings_artist_photos_label))
+            .setText(settings.getSpotifyClientId() != null ? R.string.settings_artist_photos_on
+                                                           : R.string.settings_artist_photos_off);
+    }
+
+    // The credentials of a Spotify app of the user, the artists on the device get their photo from Spotify
+    private void showArtistPhotosDialog() {
+        var view = LayoutInflater.from(this).inflate(R.layout.dialog_spotify, null);
+        var clientIdInput = (EditText)view.findViewById(R.id.spotify_client_id_input);
+        var clientSecretInput = (EditText)view.findViewById(R.id.spotify_client_secret_input);
+        clientIdInput.setText(settings.getSpotifyClientId());
+        clientSecretInput.setText(settings.getSpotifyClientSecret());
+        var builder = new AlertDialog.Builder(this)
+                          .setTitle(R.string.spotify_title_label)
+                          .setView(view)
+                          .setNegativeButton(R.string.dialog_cancel_button, null)
+                          .setPositiveButton(R.string.dialog_save_button, (dialog, which) -> {
+                              var clientId = clientIdInput.getText().toString().trim();
+                              var clientSecret = clientSecretInput.getText().toString().trim();
+                              if (clientId.isEmpty() || clientSecret.isEmpty())
+                                  return;
+                              settings.setSpotify(clientId, clientSecret);
+                              updateArtistPhotosLabel();
+                              libraryService.lookUpArtistPhotos();
+                          });
+        if (settings.getSpotifyClientId() != null)
+            builder.setNeutralButton(R.string.spotify_off_button, (dialog, which) -> {
+                settings.setSpotify(null, null);
+                updateArtistPhotosLabel();
+            });
+        builder.show();
+    }
+
     private void showServerSettings() {
         serverLabel = findViewById(R.id.settings_server_label);
         syncLabel = findViewById(R.id.settings_sync_label);

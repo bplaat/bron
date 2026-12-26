@@ -4,6 +4,10 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Added
+
+- Show photos of the artists on the device from Spotify, with the client ID and secret of your Spotify app in the settings.
+
 ### Fixed
 
 - Show times and durations with digits of one width on phones too, so they don't move while playing or seeking.

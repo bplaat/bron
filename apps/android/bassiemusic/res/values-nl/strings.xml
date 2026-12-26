@@ -132,6 +132,15 @@
     <string name="settings_behaviour_label">Gedrag</string>
     <string name="settings_remember_music_button">Onthoud de laatste track</string>
     <string name="settings_rescan_button">Muziekbestanden opnieuw scannen</string>
+    <string name="settings_artist_photos_button">Foto\'s van artiesten</string>
+    <string name="settings_artist_photos_on">Spotify</string>
+    <string name="settings_artist_photos_off">Uit</string>
+    <string name="spotify_title_label">Foto\'s van artiesten van Spotify</string>
+    <string
+        name="spotify_help_label">Artiesten op dit apparaat krijgen hun foto van Spotify. Maak een app op developer.spotify.com en vul de client-ID en het geheim ervan in.</string>
+    <string name="spotify_client_id_input">Client-ID</string>
+    <string name="spotify_client_secret_input">Clientgeheim</string>
+    <string name="spotify_off_button">Uitzetten</string>
     <string name="settings_fast_scroll_button">Schakel snel scrollen in</string>
 
     <string name="settings_server_label">Server</string>

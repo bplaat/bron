@@ -42,6 +42,19 @@
                     <TextView android:text="@string/settings_rescan_button"
                         style="@style/Widget.Material3.ListItem.Label" />
                 </LinearLayout>
+
+                <!-- Artist photos button -->
+                <LinearLayout android:id="@+id/settings_artist_photos_button"
+                    style="@style/Widget.Material3.ListItem.Button">
+                    <ImageView android:src="@drawable/ic_account_music"
+                        style="@style/Widget.Material3.ListItem.Icon" />
+
+                    <TextView android:text="@string/settings_artist_photos_button"
+                        style="@style/Widget.Material3.ListItem.Label" />
+
+                    <TextView android:id="@+id/settings_artist_photos_label"
+                        style="@style/Widget.Material3.ListItem.TrailingText" />
+                </LinearLayout>
             </LinearLayout>
 
             <TextView android:text="@string/settings_server_label"
