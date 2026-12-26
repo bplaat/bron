@@ -12,6 +12,7 @@ All notable changes to this project will be documented in this file.
 ### Fixed
 
 - Skip Dutch name particles like "van der" and "vd" in avatar initials, so Bastiaan van der Plaat gives BP.
+- Allow app addresses without a scheme, which get `http://` for local addresses and `https://` for others.
 
 ## [0.2.0] - 2026-12-31
 
