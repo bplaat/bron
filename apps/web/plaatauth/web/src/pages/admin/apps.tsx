@@ -39,6 +39,7 @@ import {
     showToast,
     SmallIconButton,
     Table,
+    withHttps,
 } from 'plaatui';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import {
@@ -103,10 +104,10 @@ function bodyFromForm(form: AppBody): AppBody {
     const oidc = form.kind === 'oidc';
     return {
         ...form,
-        launchUrl: form.launchUrl || undefined,
+        launchUrl: withHttps(form.launchUrl ?? '') || undefined,
         category: form.category || undefined,
         publicClient: oidc && form.publicClient,
-        redirectUris: oidc ? form.redirectUris.map((uri) => uri.trim()).filter(Boolean) : [],
+        redirectUris: oidc ? form.redirectUris.map(withHttps).filter(Boolean) : [],
         host: oidc ? undefined : form.host || undefined,
     };
 }
@@ -380,7 +381,8 @@ export function AdminApps() {
                         >
                             <FormInput
                                 id="launchUrl"
-                                type="url"
+                                inputMode="url"
+                                autoCapitalize="off"
                                 maxLength={2048}
                                 placeholder={t('admin.apps.launch_url_help')}
                                 value={form.launchUrl}
