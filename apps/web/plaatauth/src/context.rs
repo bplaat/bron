@@ -67,7 +67,12 @@ impl Context {
         log::info!("Running database migrations...");
         run_migrations!(database, "src/migrations")?;
         let mailer = Mailer::from_env("PlaatAuth")?;
-        Self::new(database, server_origin, trusted_proxies_from_env()?, mailer)
+        Self::new(
+            database,
+            server_origin,
+            small_http::trusted_proxies_from_env()?.into(),
+            mailer,
+        )
     }
 
     pub(crate) fn with_memory_database(server_origin: String) -> Result<Self> {
@@ -103,23 +108,6 @@ pub(crate) fn server_origin_from_env() -> Result<String> {
         log::warn!("SERVER_ORIGIN is not HTTPS, cookies are sent without the Secure flag");
     }
     Ok(origin)
-}
-
-fn trusted_proxies_from_env() -> Result<Arc<[IpAddr]>> {
-    let Ok(value) = std::env::var("TRUSTED_PROXIES") else {
-        return Ok(Arc::from([]));
-    };
-    value
-        .split(',')
-        .map(str::trim)
-        .filter(|value| !value.is_empty())
-        .map(|value| {
-            value
-                .parse()
-                .with_context(|| format!("invalid trusted proxy IP address: {value}"))
-        })
-        .collect::<Result<Vec<_>>>()
-        .map(Arc::from)
 }
 
 // MARK: Database helpers
