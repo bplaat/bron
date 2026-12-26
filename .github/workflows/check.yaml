@@ -108,6 +108,7 @@ jobs:
           HOMEBREW_NO_INSTALLED_DEPENDENTS_CHECK: '1'
         run: |
           brew install cunit nasm
+          rustup target add aarch64-apple-ios-sim
           bin=$HOME/.local/bin
           mkdir -p "$bin"
           ln -s "$(rustc --print sysroot)/lib/rustlib/$(rustc --print host-tuple)/bin/rust-lld" "$bin/wasm-ld"
@@ -175,7 +176,7 @@ jobs:
         if: matrix.runner == 'ubuntu-26.04'
         run: cargo xtask check-android
 
-      - name: Build macOS examples
+      - name: Build macOS and iOS examples
         if: runner.os == 'macOS'
         run: cargo xtask check-macos-examples
 

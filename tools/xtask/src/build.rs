@@ -501,7 +501,7 @@ function Install-Bundle($Path) {{
         }
     }
 
-    fn installable_apps(&self, bundle_only: bool) -> Result<Vec<InstallableApp>> {
+    pub(crate) fn installable_apps(&self, bundle_only: bool) -> Result<Vec<InstallableApp>> {
         let metadata = self.cargo_metadata()?;
         let mut apps = Vec::new();
         for package in packages(&metadata)? {

@@ -460,28 +460,39 @@ impl Xtask {
     }
 
     pub(crate) fn check_macos_examples(&self) -> Result<()> {
-        println!("Building macOS application examples...");
+        println!("Building macOS and iOS application examples...");
         let bob = self.build_bob()?;
-        for example in self.macos_examples()? {
-            run(Command::new(&bob).args(["build", "-C"]).arg(example))?;
+        for (example, ios) in self.macos_examples()? {
+            let mut command = Command::new(&bob);
+            command.args(["build", "-C"]).arg(example);
+            if ios {
+                command.arg("--ios");
+            }
+            run(&mut command)?;
+        }
+        for app in self.installable_apps(true)? {
+            if app.ios {
+                run(Command::new(&bob)
+                    .args(["build", "--ios", "-C"])
+                    .arg(app.directory))?;
+            }
         }
         Ok(())
     }
 
-    /// The folders of the examples that bob builds, the ones for iOS need an SDK that is optional
-    fn macos_examples(&self) -> Result<Vec<PathBuf>> {
+    /// The folders of the examples that bob builds, and whether they are iOS apps
+    fn macos_examples(&self) -> Result<Vec<(PathBuf, bool)>> {
         let mut examples = Vec::new();
         for topic in fs::read_dir(self.root.join("examples/macos"))? {
             let topic = topic?;
-            if !topic.file_type()?.is_dir()
-                || topic.file_name().display().to_string().starts_with("ios")
-            {
+            if !topic.file_type()?.is_dir() {
                 continue;
             }
+            let ios = topic.file_name().display().to_string().starts_with("ios");
             for example in fs::read_dir(topic.path())? {
                 let example = example?.path();
                 if example.join("bob.toml").is_file() || example.join("Cargo.toml").is_file() {
-                    examples.push(example);
+                    examples.push((example, ios));
                 }
             }
         }
