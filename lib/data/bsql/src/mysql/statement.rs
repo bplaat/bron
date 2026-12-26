@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: MIT
  */
 
+use super::utils::protocol_error;
 use crate::connection::InnerConnection;
 use crate::statement::PreparedStatement;
 use crate::{ColumnType, StatementError, Value};
@@ -118,4 +119,112 @@ pub(crate) const fn column_type(value: &Value) -> ColumnType {
         Value::Text(_) => ColumnType::Text,
         Value::Blob(_) => ColumnType::Blob,
     }
+}
+
+pub(super) fn rewrite_named_parameters(
+    query: &str,
+) -> Result<(String, Vec<Option<String>>), StatementError> {
+    #[derive(Clone, Copy, PartialEq, Eq)]
+    enum State {
+        Normal,
+        Single,
+        Double,
+        Backtick,
+        LineComment,
+        BlockComment,
+    }
+    let bytes = query.as_bytes();
+    let mut output = Vec::with_capacity(query.len());
+    let mut names = Vec::new();
+    let mut state = State::Normal;
+    let mut index = 0;
+    while index < bytes.len() {
+        let byte = bytes[index];
+        match state {
+            State::Normal => {
+                if byte == b'\'' {
+                    state = State::Single;
+                } else if byte == b'"' {
+                    state = State::Double;
+                } else if byte == b'`' {
+                    state = State::Backtick;
+                } else if byte == b'#'
+                    || (byte == b'-'
+                        && bytes.get(index + 1) == Some(&b'-')
+                        && bytes.get(index + 2).is_none_or(u8::is_ascii_whitespace))
+                {
+                    state = State::LineComment;
+                } else if byte == b'/' && bytes.get(index + 1) == Some(&b'*') {
+                    state = State::BlockComment;
+                } else if byte == b'?' {
+                    names.push(None);
+                } else if byte == b':'
+                    && bytes
+                        .get(index + 1)
+                        .is_some_and(|next| next.is_ascii_alphabetic() || *next == b'_')
+                {
+                    let start = index;
+                    index += 1;
+                    while bytes
+                        .get(index)
+                        .is_some_and(|next| next.is_ascii_alphanumeric() || *next == b'_')
+                    {
+                        index += 1;
+                    }
+                    names.push(Some(query[start..index].to_string()));
+                    output.push(b'?');
+                    continue;
+                }
+            }
+            State::Single if byte == b'\'' => {
+                if bytes.get(index + 1) == Some(&b'\'') {
+                    output.push(b'\'');
+                    index += 1;
+                } else {
+                    state = State::Normal;
+                }
+            }
+            State::Single | State::Double if byte == b'\\' => {
+                output.push(b'\\');
+                if let Some(next) = bytes.get(index + 1) {
+                    output.push(*next);
+                    index += 2;
+                    continue;
+                }
+            }
+            State::Double if byte == b'"' => {
+                if bytes.get(index + 1) == Some(&b'"') {
+                    output.push(b'"');
+                    index += 1;
+                } else {
+                    state = State::Normal;
+                }
+            }
+            State::Backtick if byte == b'`' => {
+                if bytes.get(index + 1) == Some(&b'`') {
+                    output.push(b'`');
+                    index += 1;
+                } else {
+                    state = State::Normal;
+                }
+            }
+            State::LineComment if byte == b'\n' => state = State::Normal,
+            State::BlockComment if byte == b'*' && bytes.get(index + 1) == Some(&b'/') => {
+                output.push(b'*');
+                output.push(b'/');
+                index += 2;
+                state = State::Normal;
+                continue;
+            }
+            _ => {}
+        }
+        output.push(byte);
+        index += 1;
+    }
+    if state == State::BlockComment {
+        return Err(protocol_error("unterminated SQL block comment"));
+    }
+    let output = String::from_utf8(output)
+        .map_err(|_| protocol_error("rewritten SQL is not valid UTF-8"))?;
+    Ok((output, names))
 }
