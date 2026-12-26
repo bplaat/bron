@@ -13,6 +13,7 @@ workspace = true
 [features]
 default = ["accounts"]
 accounts = [
+    "cli",
     "dep:from_derive",
     "dep:gzip",
     "dep:log",
@@ -28,6 +29,7 @@ accounts = [
     "dep:validate",
     "dep:zeroize",
 ]
+cli = ["dep:small-http"]
 
 [dependencies]
 anyhow = "1.0"

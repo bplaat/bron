@@ -22,6 +22,8 @@ pub use crate::{
     password::password_hash,
 };
 
+#[cfg(feature = "cli")]
+pub mod cli;
 mod crypto;
 mod language;
 pub mod password_reset;

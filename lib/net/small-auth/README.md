@@ -54,6 +54,13 @@ features off only `password_resets` is needed.
 The app also documents the routes in its own `openapi.yaml`, with the bodies in
 [src/api.rs](src/api.rs).
 
+## Command line
+
+The `cli` feature, which `accounts` turns on, has the `api` subcommand of the servers:
+`cli::ApiArgs` parses `api <method> <path> [<body>] [--as <email>]` and `cli::run_api` sends the
+request to the router with a short session of an admin and prints the response. Apps with their own
+user model use `ApiArgs::request` and `cli::print_response` with their own session.
+
 ## Settings
 
 | Variable          | Description                                                                           |
