@@ -40,12 +40,6 @@ const WRITE_TIMEOUT: Duration = Duration::from_secs(5);
 // datagrams come from.
 type Guests = Arc<Mutex<HashMap<ClientId, (u64, Option<SocketAddr>)>>>;
 
-fn random() -> u64 {
-    let mut bytes = [0; 8];
-    getrandom::fill(&mut bytes).expect("Can't get random bytes");
-    u64::from_ne_bytes(bytes)
-}
-
 /// A world opened to the LAN, dropping it stops accepting and announcing.
 pub(crate) struct Lan {
     pub(crate) port: u16,
@@ -234,7 +228,7 @@ fn serve_guest(
         Err(reason) => return reject(&mut stream, &reason),
     };
     let id = welcome.id;
-    let token = random();
+    let token = plaatcraft::random();
     guests
         .lock()
         .expect("Guests poisoned")

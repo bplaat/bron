@@ -549,7 +549,7 @@ impl<P: Platform> Game<P> {
     }
 
     fn create(&mut self, name: &str) -> Result<(), String> {
-        let name = self.storage.create(name, P::random())?;
+        let name = self.storage.create(name, crate::random())?;
         self.open(&name);
         Ok(())
     }
@@ -1241,7 +1241,7 @@ impl<P: Platform> Game<P> {
                     let frame = match joined {
                         Ok(welcome) => ServerFrame::Accepted {
                             welcome,
-                            token: P::random() ^ u64::from(id),
+                            token: crate::random() ^ u64::from(id),
                             udp_port: GAME_PORT,
                         },
                         Err(error) => ServerFrame::Rejected(error),
@@ -2023,9 +2023,6 @@ pub(crate) mod tests {
         fn spawn(_: Thread, _: Box<dyn FnOnce() + Send>) {}
         fn seconds() -> f64 {
             0.0
-        }
-        fn random() -> u64 {
-            1
         }
         fn idle() {}
         fn connect_network() -> Result<[u8; 4], i32> {

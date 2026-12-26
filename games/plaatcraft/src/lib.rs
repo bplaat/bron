@@ -23,3 +23,10 @@ pub mod sound;
 pub mod tiles;
 
 pub use plaatcraft_engine::world;
+
+/// A random number, for world seeds and connection tokens.
+pub fn random() -> u64 {
+    let mut bytes = [0; 8];
+    getrandom::fill(&mut bytes).expect("Can't get random bytes");
+    u64::from_ne_bytes(bytes)
+}

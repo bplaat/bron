@@ -67,14 +67,6 @@ impl Platform for WiiU {
         system::seconds()
     }
 
-    fn random() -> u64 {
-        let mut random = [0u8; 8];
-        if unsafe { getentropy(random.as_mut_ptr().cast(), random.len()) } != 0 {
-            return (unsafe { OSGetTime() } as u64).wrapping_mul(6_364_136_223_846_793_005);
-        }
-        u64::from_ne_bytes(random)
-    }
-
     fn idle() {
         system::sleep_frame();
     }

@@ -49,8 +49,6 @@ pub trait Platform: Sized + 'static {
     fn spawn(thread: Thread, entry: Box<dyn FnOnce() + Send>);
     /// The seconds since some time in the past, which only go forward.
     fn seconds() -> f64;
-    /// A random number, for world seeds and connection tokens.
-    fn random() -> u64;
     /// Waits about a frame, the network thread polls its sockets in between.
     fn idle();
     /// Connects to the network, returns the console's IPv4 address or an error code.

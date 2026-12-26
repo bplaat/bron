@@ -73,10 +73,6 @@ impl Platform for Wii {
         system::seconds()
     }
 
-    fn random() -> u64 {
-        unsafe { gettime() }.wrapping_mul(6_364_136_223_846_793_005)
-    }
-
     fn idle() {
         unsafe { VIDEO_WaitVSync() };
     }
