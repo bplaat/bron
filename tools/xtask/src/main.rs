@@ -109,6 +109,7 @@ impl Xtask {
             "check-editor" => self.check_editor(),
             "check-shared" => self.check_shared(),
             "check-rust" => self.check_rust(),
+            "check-rust-tests" => self.check_rust_tests(),
             "check-android" => self.check_android(),
             "check-e2e" => self.check_e2e(),
             "check-macos-examples" => self.check_macos_examples(),
@@ -145,6 +146,7 @@ impl Xtask {
         println!("  check-editor     Check Rust code for the editor");
         println!("  check-shared     Run platform-independent checks");
         println!("  check-rust       Format, lint, and test Rust code");
+        println!("  check-rust-tests Test Rust code without the JVM and Android bob tests");
         println!("  check-android    Build the Android apps with bob");
         println!("  check-e2e        Run the browser tests");
         println!("  check-macos-examples      Build native macOS examples");

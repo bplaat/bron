@@ -79,8 +79,11 @@ jobs:
             runner: ubuntu-26.04-arm
           - name: macOS aarch64
             runner: macos-26
+          # Slow runner that only adds its CPU architecture to the other runners, so it skips the lints
+          # and address sanitizer
           - name: macOS x86_64
             runner: macos-26-intel
+            tests-only: true
           - name: Windows x86_64
             runner: windows-2025
           - name: Windows aarch64
@@ -117,6 +120,7 @@ jobs:
           xcrun --find metal >/dev/null 2>&1 || xcodebuild -downloadComponent MetalToolchain
 
       - name: Install nightly Rust
+        if: ${{ !matrix.tests-only }}
         run: rustup toolchain install ${{ env.RUST_NIGHTLY }} --profile minimal --component rust-src --component rustfmt
 
       - name: Install Android and web Rust targets
@@ -165,7 +169,7 @@ jobs:
           key: downloads-${{ runner.os }}-${{ hashFiles('lib/lang/js/tests/test262.rs') }}
           restore-keys: downloads-${{ runner.os }}-
 
-      - run: cargo xtask check-rust
+      - run: cargo xtask ${{ matrix.tests-only && 'check-rust-tests' || 'check-rust' }}
 
       - name: Build Android apps
         if: matrix.runner == 'ubuntu-26.04'

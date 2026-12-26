@@ -204,10 +204,7 @@ impl Xtask {
         add_excludes(&mut command, &(&excludes | &doctest_excludes(&metadata)));
         run(&mut command)?;
 
-        let mut command = nextest_command();
-        command.args(["--all-features", "--workspace"]);
-        add_excludes(&mut command, &excludes);
-        run(&mut command)?;
+        run(&mut workspace_nextest_command(&excludes))?;
 
         let swaps = BACKEND_SWAP_PAIRS
             .into_iter()
@@ -270,6 +267,17 @@ impl Xtask {
         }
 
         self.check_address_sanitizer(&metadata)
+    }
+
+    // Only the tests, for a slow runner that adds just its CPU architecture to the other runners,
+    // without the bob tests that build JVM and Android apps
+    pub(crate) fn check_rust_tests(&self) -> Result<()> {
+        let excludes = platform_excludes(&self.cargo_metadata()?, self.os);
+        println!("Running Rust tests...");
+        run(workspace_nextest_command(&excludes).args([
+            "-E",
+            "not (package(bob) & test(/java|kotlin|android|failed_build/))",
+        ]))
     }
 
     fn check_address_sanitizer(&self, metadata: &Value) -> Result<()> {
@@ -766,6 +774,13 @@ fn nextest_command() -> Command {
     if env::var("CI").is_ok_and(|value| !value.is_empty()) {
         command.args(["--profile", "ci"]);
     }
+    command
+}
+
+fn workspace_nextest_command(excludes: &std::collections::BTreeSet<String>) -> Command {
+    let mut command = nextest_command();
+    command.args(["--all-features", "--workspace"]);
+    add_excludes(&mut command, excludes);
     command
 }
 
