@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: MIT
  */
 
-//! Development tasks for the workspace.
+#![doc = include_str!("../README.md")]
 
 use std::env;
 use std::path::{Path, PathBuf};
