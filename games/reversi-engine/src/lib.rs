@@ -5,11 +5,7 @@
  * SPDX-License-Identifier: MIT
  */
 
-//! Bitboard Othello engine derived from Hans Wennborg's C implementation:
-//! https://www.hanshq.net/othello.html
-//!
-//! Adapted to safe Rust. Search is bounded and cancellable.
-
+#![doc = include_str!("../README.md")]
 #![cfg_attr(not(test), no_std)]
 
 extern crate alloc;
