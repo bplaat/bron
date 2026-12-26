@@ -11,7 +11,7 @@ export function cx(...values: unknown[]): string {
     return values.filter(Boolean).join(' ');
 }
 
-// Dutch family-name particles (tussenvoegsels) sorted longest-first
+// Dutch family-name particles (tussenvoegsels) and their abbreviations, sorted longest-first
 // so that multi-word particles are matched before their shorter components.
 // oxfmt-ignore
 const SURNAME_PARTICLES = [
@@ -21,7 +21,8 @@ const SURNAME_PARTICLES = [
     'aan het', "aan 't", 'aan de', 'aan den',
     'uit het', "uit 't", 'uit de', 'uit den',
     'voor de', 'voor den', 'over de', 'over den', 'bij de', 'bij den',
-    'van', 'de', 'den', 'der', 'het', "'t", 'te', 'ter', 'ten',
+    'v.d.', 'v.d', 'v/d', 'vd.', 'vd', 'v.',
+    'van', 'de', 'den', 'der', 'het', "'t", 'te', 'ter', 'ten', 'v',
     'in', 'op', 'aan', 'uit', 'voor', 'over', 'bij',
 ];
 
@@ -37,13 +38,27 @@ export function lastNameInitial(lastName: string): string {
             // Particle must be followed by a space and leave at least one character
             const prefix = particle + ' ';
             if (lower.startsWith(prefix) && name.length > prefix.length) {
-                name = name.slice(prefix.length);
+                name = name.slice(prefix.length).trimStart();
                 progress = true;
                 break;
             }
         }
     }
-    return (name[0] ?? lastName[0] ?? '').toUpperCase();
+    return (name[0] ?? lastName.trim()[0] ?? '').toUpperCase();
+}
+
+// The initials of a user for avatars, Bastiaan van der Plaat gives BP
+export function userInitials(firstName: string, lastName: string): string {
+    return (firstName.trim()[0] ?? '').toUpperCase() + lastNameInitial(lastName) || '?';
+}
+
+// The initials of a full name for avatars: the first word and the last name, which starts at
+// its first particle or else is the last word
+export function nameInitials(name: string): string {
+    const [first = '', ...rest] = name.trim().split(/\s+/);
+    const particle = rest.findIndex((word) => SURNAME_PARTICLES.includes(word.toLowerCase()));
+    const lastName = particle >= 0 ? rest.slice(particle).join(' ') : (rest.at(-1) ?? '');
+    return userInitials(first, lastName);
 }
 
 // Copies text to the clipboard, with a fallback for insecure contexts without the clipboard API.

@@ -43,6 +43,7 @@ import {
     LoginLayout,
     LogoutIcon,
     MagnifyIcon,
+    nameInitials,
     Navbar,
     NavbarBrand,
     NavbarSearch,
@@ -400,10 +401,7 @@ export function App() {
                             <tr key={row.email}>
                                 <td>
                                     <div class="cell-name">
-                                        <Avatar>
-                                            {row.name[0]}
-                                            {row.name.split(' ')[1][0]}
-                                        </Avatar>
+                                        <Avatar>{nameInitials(row.name)}</Avatar>
                                         <span class="cell-name-text">{row.name}</span>
                                         {row.admin && <Badge accent>Admin</Badge>}
                                     </div>
