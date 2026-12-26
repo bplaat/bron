@@ -42,8 +42,8 @@ enum AppEvent {
 /// The background of the web app, before it is loaded
 const fn background_color(theme: Theme) -> u32 {
     match theme {
-        Theme::Light => 0xffffff,
-        Theme::Dark => 0x0a0a0a,
+        Theme::Light => 0xf7f8fa,
+        Theme::Dark => 0x111318,
     }
 }
 
