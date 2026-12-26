@@ -9,6 +9,7 @@ import {
     DropdownDivider,
     DropdownItem,
     LogoutIcon,
+    nameInitials,
     Navbar,
     NavbarBrand,
     NavbarSpacer,
@@ -18,7 +19,6 @@ import {
 import { useLocation } from 'wouter-preact';
 import { $authUser, logout } from '../services/auth.service.ts';
 import { t } from '../services/i18n.service.ts';
-import { initials } from '../utils.ts';
 
 export function PlaatAuthNavbar() {
     const user = $authUser.value;
@@ -44,7 +44,7 @@ export function PlaatAuthNavbar() {
             <NavbarSpacer />
 
             {user && (
-                <NavbarUserMenu name={user.name} initials={initials(user.name)}>
+                <NavbarUserMenu name={user.name} initials={nameInitials(user.name)}>
                     {user.role === 'admin' && (
                         <DropdownItem onClick={() => navigate('/admin/users')}>
                             <SecurityIcon class="is-sm" />

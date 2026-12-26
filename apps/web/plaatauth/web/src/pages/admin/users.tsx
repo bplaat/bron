@@ -23,6 +23,7 @@ import {
     FormSelect,
     IconText,
     LoadingText,
+    nameInitials,
     Page,
     PageTitle,
     PencilIcon,
@@ -38,7 +39,6 @@ import { AdminLayout } from '../../components/admin-layout.tsx';
 import { createUser, deleteUser, listUsers, resetUserMfa, updateUser } from '../../services/admin.service.ts';
 import { $authUser } from '../../services/auth.service.ts';
 import { errorText, formatDate, t } from '../../services/i18n.service.ts';
-import { initials } from '../../utils.ts';
 
 const EMPTY_FORM: UserBody = {
     username: '',
@@ -144,7 +144,7 @@ export function AdminUsers() {
                                     <tr key={user.id}>
                                         <td>
                                             <div class="cell-name">
-                                                <Avatar>{initials(user.name)}</Avatar>
+                                                <Avatar>{nameInitials(user.name)}</Avatar>
                                                 <span class="cell-name-text">{user.name}</span>
                                                 <span class="has-text-subtle">{user.username}</span>
                                             </div>

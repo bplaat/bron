@@ -9,6 +9,10 @@ All notable changes to this project will be documented in this file.
 - Add an `api` command that sends requests to the API as an admin, for agents and scripts.
 - Show the arguments and options of each command with `help <command>`.
 
+### Fixed
+
+- Skip Dutch name particles like "van der" and "vd" in avatar initials, so Bastiaan van der Plaat gives BP.
+
 ## [0.3.0] - 2026-12-31
 
 ### Added

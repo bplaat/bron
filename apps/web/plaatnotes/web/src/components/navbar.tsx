@@ -8,7 +8,7 @@ import {
     CogIcon,
     DropdownDivider,
     DropdownItem,
-    lastNameInitial,
+    userInitials,
     LogoutIcon,
     Navbar,
     NavbarBrand,
@@ -66,7 +66,7 @@ export function PlaatNotesNavbar({ showSearch = false }: { showSearch?: boolean 
             {user && (
                 <NavbarUserMenu
                     name={`${user.firstName} ${user.lastName}`}
-                    initials={user.firstName[0].toUpperCase() + lastNameInitial(user.lastName)}
+                    initials={userInitials(user.firstName, user.lastName)}
                 >
                     {user.role === 'admin' && (
                         <DropdownItem onClick={() => navigate('/admin/users')}>
