@@ -101,6 +101,7 @@ pub(crate) fn auth_login(req: &Request, ctx: &Auth) -> Result<Response> {
 #[serde(rename_all = "camelCase")]
 struct OidcAuthorizeQuery {
     app_challenge: Option<String>,
+    app_port: Option<u16>,
 }
 
 pub(crate) fn auth_oidc_authorize(req: &Request, ctx: &Auth) -> Result<Response> {
@@ -116,14 +117,18 @@ pub(crate) fn auth_oidc_authorize(req: &Request, ctx: &Auth) -> Result<Response>
         Some(Ok(query)) => query,
         Some(Err(_)) => return Ok(Response::with_status(Status::BadRequest)),
     };
-    if query
+    let invalid_challenge = query
         .app_challenge
         .as_deref()
-        .is_some_and(|challenge| !ctx.options.app_logins || !is_code_challenge(challenge))
-    {
+        .is_some_and(|challenge| !ctx.options.app_logins || !is_code_challenge(challenge));
+    // A desktop app waits on a port of this computer, only for a login that it started
+    let invalid_port = query
+        .app_port
+        .is_some_and(|port| port == 0 || query.app_challenge.is_none());
+    if invalid_challenge || invalid_port {
         return Ok(Response::with_status(Status::BadRequest));
     }
-    match oidc.start_login(query.app_challenge) {
+    match oidc.start_login(query.app_challenge, query.app_port) {
         Ok((url, cookie)) => Ok(Response::with_redirect(url).header("Set-Cookie", cookie)),
         Err(err) => {
             log::warn!("Can't start OIDC login: {err:#}");
@@ -177,6 +182,7 @@ pub(crate) fn auth_oidc_callback(req: &Request, ctx: &Auth) -> Result<Response> 
             user_id: None,
             token: None,
             app_code: Some(app_code),
+            app_port: login.app_port,
         }));
     }
 
@@ -186,6 +192,7 @@ pub(crate) fn auth_oidc_callback(req: &Request, ctx: &Auth) -> Result<Response> 
         user_id: Some(user.id),
         token: Some(token),
         app_code: None,
+        app_port: None,
     }))
 }
 
@@ -586,6 +593,24 @@ mod test {
             "http://localhost/api/auth/oidc/authorize?appChallenge=short",
         ));
         assert_eq!(res.status, Status::BadRequest);
+
+        // A desktop app also gives the port where it waits for the login
+        let res = router.handle(&Request::get(format!(
+            "http://localhost/api/auth/oidc/authorize?appChallenge={challenge}&appPort=49152"
+        )));
+        assert_eq!(res.status, Status::TemporaryRedirect);
+        let cookie = res.headers.get("Set-Cookie").unwrap();
+        assert!(cookie.contains(&format!(".{challenge}.49152;")));
+        for query in [
+            "appPort=49152".to_string(),
+            format!("appChallenge={challenge}&appPort=0"),
+            format!("appChallenge={challenge}&appPort=70000"),
+        ] {
+            let res = router.handle(&Request::get(format!(
+                "http://localhost/api/auth/oidc/authorize?{query}"
+            )));
+            assert_eq!(res.status, Status::BadRequest, "{query}");
+        }
     }
 
     #[test]

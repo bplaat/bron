@@ -130,7 +130,7 @@ paths:
           in: query
           required: false
           description: >
-            Set by the Android app that opens this login in a browser: the base64url SHA-256 hash,
+            Set by an app that opens this login in a browser: the base64url SHA-256 hash,
             without padding, of a random code verifier that the app keeps. The callback then hands
             the login over to the app with an `appCode`, which the app collects at
             `/api/auth/oidc/app-login` with its code verifier.
@@ -139,6 +139,17 @@ paths:
             minLength: 43
             maxLength: 43
             pattern: '^[A-Za-z0-9_-]{43}$'
+        - name: appPort
+          in: query
+          required: false
+          description: >
+            Set by a desktop app together with `appChallenge`: the port on `127.0.0.1` where it waits
+            for the login. The callback then returns it with the `appCode`, so the browser can hand
+            the login over to `http://127.0.0.1:{appPort}/oidc?code={appCode}`.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 65535
       responses:
         '307':
           description: Redirect to the OIDC provider authorization endpoint
@@ -1925,7 +1936,7 @@ components:
 
     OidcCallbackResponse:
       type: object
-      description: A session for the browser, or the `appCode` of a login started by the Android app
+      description: A session for the browser, or the `appCode` of a login started by an app
       properties:
         userId:
           type: string
@@ -1934,7 +1945,10 @@ components:
           type: string
         appCode:
           type: string
-          description: Code to hand over to the Android app, which collects the login with it
+          description: Code to hand over to the app, which collects the login with it
+        appPort:
+          type: integer
+          description: Port on `127.0.0.1` where the desktop app that started the login waits for the `appCode`
 
     AuthValidateResponse:
       type: object

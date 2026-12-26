@@ -160,12 +160,15 @@ struct LoginCookie {
     code_verifier: Zeroizing<String>,
     created_at: i64,
     app_challenge: Option<String>,
+    /// Port on this computer where a desktop app waits for the login
+    app_port: Option<u16>,
 }
 
 /// A login confirmed by the provider, with the challenge of the app that started it.
 pub(crate) struct FinishedLogin {
     pub identity: OidcIdentity,
     pub app_challenge: Option<String>,
+    pub app_port: Option<u16>,
 }
 
 /// The identity of a user as confirmed by the OIDC provider.
@@ -288,8 +291,13 @@ impl OidcClient {
     }
 
     /// Start a login: returns the provider authorization URL and the `Set-Cookie` value that
-    /// binds the login to this browser. A login with an app challenge is handed over to that app.
-    pub(crate) fn start_login(&self, app_challenge: Option<String>) -> Result<(String, String)> {
+    /// binds the login to this browser. A login with an app challenge is handed over to that app,
+    /// on the port of this computer where a desktop app waits for it.
+    pub(crate) fn start_login(
+        &self,
+        app_challenge: Option<String>,
+        app_port: Option<u16>,
+    ) -> Result<(String, String)> {
         let authorization_endpoint = &self.discovery()?.authorization_endpoint;
         let login = LoginCookie {
             state: random_token(),
@@ -297,6 +305,7 @@ impl OidcClient {
             code_verifier: Zeroizing::new(random_token()),
             created_at: Timestamp::now().as_second(),
             app_challenge,
+            app_port,
         };
         let code_challenge = code_challenge(&login.code_verifier);
 
@@ -399,6 +408,7 @@ impl OidcClient {
         Ok(FinishedLogin {
             identity: user_info.into(),
             app_challenge: login.app_challenge,
+            app_port: login.app_port,
         })
     }
 
@@ -426,14 +436,18 @@ impl OidcClient {
 
 impl LoginCookie {
     fn encode(&self) -> Zeroizing<String> {
-        Zeroizing::new(format!(
+        let mut value = format!(
             "{}.{}.{}.{}.{}",
             self.state,
             self.nonce,
             *self.code_verifier,
             self.created_at,
             self.app_challenge.as_deref().unwrap_or_default()
-        ))
+        );
+        if let Some(port) = self.app_port {
+            value.push_str(&format!(".{port}"));
+        }
+        Zeroizing::new(value)
     }
 
     fn decode(value: &str) -> Option<Self> {
@@ -444,8 +458,10 @@ impl LoginCookie {
             Some(code_verifier),
             Some(created_at),
             Some(app_challenge),
+            app_port,
             None,
         ) = (
+            parts.next(),
             parts.next(),
             parts.next(),
             parts.next(),
@@ -456,12 +472,14 @@ impl LoginCookie {
         else {
             return None;
         };
+        let app_port = app_port.map(str::parse).transpose().ok()?;
         Some(Self {
             state: state.to_string(),
             nonce: nonce.to_string(),
             code_verifier: Zeroizing::new(code_verifier.to_string()),
             created_at: created_at.parse().ok()?,
             app_challenge: Some(app_challenge.to_string()).filter(|value| !value.is_empty()),
+            app_port,
         })
     }
 
@@ -610,7 +628,7 @@ pub(crate) mod test {
     #[test]
     fn test_start_login() {
         let client = test_oidc_client();
-        let (url, set_cookie) = client.start_login(None).unwrap();
+        let (url, set_cookie) = client.start_login(None, None).unwrap();
         assert!(url.starts_with("https://auth.example.com/application/o/authorize/?"));
         let query: HashMap<String, String> =
             serde_urlencoded::from_str(url.split_once('?').unwrap().1).unwrap();
@@ -643,11 +661,23 @@ pub(crate) mod test {
     fn test_start_login_for_app() {
         let client = test_oidc_client();
         let app_challenge = code_challenge("app verifier");
-        let (_, set_cookie) = client.start_login(Some(app_challenge.clone())).unwrap();
+        let (_, set_cookie) = client
+            .start_login(Some(app_challenge.clone()), None)
+            .unwrap();
+        let login =
+            LoginCookie::decode(cookie_value(&set_cookie, "small_auth_oidc_login").unwrap())
+                .unwrap();
+        assert_eq!(login.app_challenge, Some(app_challenge.clone()));
+        assert_eq!(login.app_port, None);
+
+        let (_, set_cookie) = client
+            .start_login(Some(app_challenge.clone()), Some(49152))
+            .unwrap();
         let login =
             LoginCookie::decode(cookie_value(&set_cookie, "small_auth_oidc_login").unwrap())
                 .unwrap();
         assert_eq!(login.app_challenge, Some(app_challenge));
+        assert_eq!(login.app_port, Some(49152));
     }
 
     #[test]
@@ -686,6 +716,7 @@ pub(crate) mod test {
             code_verifier: Zeroizing::new("verifier".to_string()),
             created_at: Timestamp::now().as_second(),
             app_challenge: None,
+            app_port: None,
         };
         let cookie = format!("other=1; small_auth_oidc_login={}", *login.encode());
 
