@@ -45,6 +45,8 @@
 /* MARK: Theme, quiet ink surfaces so that the covers bring the color */
 :root {
     color-scheme: light;
+    /* Poppins has no digits of one width, numbers that count use the system font that has them */
+    --font-numbers: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
     --page: #f7f8fa;
     --panel: #eef0f4;
     --surface: #fff;
@@ -1431,6 +1433,7 @@ ul.sidebar-user a {
     display: grid;
     place-items: center;
     color: var(--text-muted);
+    font-family: var(--font-numbers);
     font-variant-numeric: tabular-nums;
 }
 
@@ -1483,6 +1486,7 @@ ul.sidebar-user a {
 .track-duration,
 .track-plays {
     white-space: nowrap;
+    font-family: var(--font-numbers);
     font-variant-numeric: tabular-nums;
     text-align: right;
 }
@@ -1644,6 +1648,7 @@ ul.sidebar-user a {
     align-items: center;
     gap: 0.75rem;
     font-size: 0.8125rem;
+    font-family: var(--font-numbers);
     font-variant-numeric: tabular-nums;
 }
 

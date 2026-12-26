@@ -309,6 +309,7 @@
         <item name="android:layout_height">match_parent</item>
         <item name="android:textColor">@color/secondary_text_color</item>
         <item name="android:gravity">right</item>
+        <item name="android:fontFeatureSettings">tnum</item>
     </style>
 
     <style name="MusicPlayerLikeButton">
@@ -347,12 +348,14 @@
         <item name="android:layout_width">match_parent</item>
         <item name="android:layout_height">match_parent</item>
         <item name="android:gravity">center_vertical</item>
+        <item name="android:fontFeatureSettings">tnum</item>
     </style>
 
     <style name="MusicPlayerRightTimeLabelText">
         <item name="android:layout_width">match_parent</item>
         <item name="android:layout_height">match_parent</item>
         <item name="android:gravity">right|center_vertical</item>
+        <item name="android:fontFeatureSettings">tnum</item>
     </style>
 
     <style name="MusicPlayerIconButton">
@@ -509,5 +512,10 @@
         <item name="android:paddingTop">4dp</item>
         <item name="android:paddingBottom">4dp</item>
         <item name="android:textSize">12sp</item>
+    </style>
+
+    <!-- Durations with digits of one width, so they don't move while they count -->
+    <style name="TrackDurationText" parent="Widget.Material3.ListItem.TrailingText">
+        <item name="android:fontFeatureSettings">tnum</item>
     </style>
 </resources>

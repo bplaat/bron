@@ -14,6 +14,7 @@ All notable changes to this project will be documented in this file.
 - Skip Dutch name particles like "van der" and "vd" in avatar initials, so Bastiaan van der Plaat gives BP.
 - Hand an OIDC login over to the app also when the browser is already logged in.
 - Allow a server address without `https://` in the desktop app.
+- Show times and durations with digits of one width, so they don't move while playing or seeking.
 
 ## [0.2.0] - 2026-12-24
 
