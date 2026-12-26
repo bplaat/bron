@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: MIT
  */
 
-//! Block compression for GPU textures.
+#![doc = include_str!("../README.md")]
 
 use std::array;
 
