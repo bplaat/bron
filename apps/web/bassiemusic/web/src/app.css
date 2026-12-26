@@ -71,7 +71,7 @@
     --tint-strong: oklch(0.48 var(--tint-chroma) var(--tint-hue));
 
     --radius: 8px;
-    --radius-cover: 6px;
+    --radius-cover: 8px;
     --radius-panel: 14px;
     --ease: cubic-bezier(0.22, 1, 0.36, 1);
     --sidebar-width: 15.5rem;
