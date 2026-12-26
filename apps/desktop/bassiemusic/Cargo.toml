@@ -34,7 +34,9 @@ log = "0.4.35"
 percent-encoding = "2.3"
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
+serde_urlencoded = "0.7.1"
 simple_logger = "5.2"
+small-auth = { path = "../../../lib/net/small-auth", default-features = false }
 small-http = { version = "0.2.1", features = ["json", "log", "tls"] }
 small-router = { version = "0.2.1", features = ["log"] }
 url = "2.5"

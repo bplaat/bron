@@ -127,6 +127,10 @@ login with a PKCE style `appChallenge`, the callback page hands the finished log
 with a one-time `appCode`, and the app collects it with its code verifier within 5 minutes. Another
 app that catches the link to the app can't collect the login without that verifier.
 
+The desktop app also logs in with OIDC in the browser: it waits for the login on a port of
+`127.0.0.1` that it gives as `appPort`, and the callback page hands the login over to
+`http://127.0.0.1:{appPort}/oidc`. It collects the login with its code verifier like the Android app.
+
 In [Authentik](https://goauthentik.io/) create an OAuth2/OpenID Provider with client type
 _Confidential_, redirect URI `{SERVER_ORIGIN}/auth/callback` and the `openid`, `email` and `profile`
 scopes. The default email scope mapping returns `email_verified: false`, so use a mapping that returns

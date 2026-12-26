@@ -367,45 +367,100 @@ pub(crate) enum LoginResult {
     Unreachable,
 }
 
+/// Whether a BassieMusic server answers at the address, other websites get no logins
+fn is_bassiemusic(url: &str) -> bool {
+    let name = fetch(url, Method::Get, "/api", &[], None).and_then(read_text);
+    name.is_ok_and(|name| name.starts_with("BassieMusic API"))
+}
+
+/// The login methods of a server
+pub(crate) fn server_config(url: String) -> Result<api::DesktopServerConfig, ServerError> {
+    if !is_bassiemusic(&url) {
+        return Err(ServerError::Unreachable);
+    }
+    let res = fetch(&url, Method::Get, "/api/auth/config", &[], None)?;
+    if res.status != Status::Ok {
+        return Err(ServerError::Status(res.status));
+    }
+    let config: api::AuthConfigResponse =
+        serde_json::from_str(&read_text(res)?).map_err(|_| ServerError::Unreachable)?;
+    Ok(api::DesktopServerConfig {
+        url,
+        password_enabled: config.password_enabled,
+        password_reset_enabled: config.password_reset_enabled,
+        oidc_name: config.oidc_name,
+    })
+}
+
 /// Log in to a server with a password
 pub(crate) fn login(url: String, email: String, password: String) -> LoginResult {
-    // Another website does not get the password
-    let name = fetch(&url, Method::Get, "/api", &[], None).and_then(read_text);
-    if !name.is_ok_and(|name| name.starts_with("BassieMusic API")) {
+    if !is_bassiemusic(&url) {
         return LoginResult::Unreachable;
     }
     let body = api::LoginBody {
         email: email.clone(),
         password,
     };
-    let Ok(body) = serde_json::to_vec(&body) else {
-        return LoginResult::Unreachable;
+    match post_login(&url, "/api/auth/login", &body) {
+        Ok(session) => LoginResult::Success(Account {
+            url,
+            email,
+            user_id: session.user_id,
+            token: Some(session.token),
+        }),
+        Err(result) => result,
+    }
+}
+
+/// Collect a login that the browser finished with OIDC, with the verifier of its challenge
+pub(crate) fn login_with_oidc(url: String, code: String, code_verifier: String) -> LoginResult {
+    let body = api::OidcAppLoginBody {
+        code,
+        code_verifier,
     };
+    let session = match post_login(&url, "/api/auth/oidc/app-login", &body) {
+        Ok(session) => session,
+        Err(result) => return result,
+    };
+    // The account is known by its email, which the login does not give
+    let authorization = format!("Bearer {}", session.token);
+    let headers = [("Authorization", authorization.as_str())];
+    let user = fetch(&url, Method::Get, "/api/auth/validate", &headers, None)
+        .and_then(read_text)
+        .ok()
+        .and_then(|json| serde_json::from_str::<api::AuthValidateResponse>(&json).ok());
+    match user {
+        Some(validated) => LoginResult::Success(Account {
+            url,
+            email: validated.user.email,
+            user_id: session.user_id,
+            token: Some(session.token),
+        }),
+        None => LoginResult::Unreachable,
+    }
+}
+
+/// Post a login and read the session it gives
+fn post_login(
+    url: &str,
+    path: &str,
+    body: &impl Serialize,
+) -> Result<api::LoginResponse, LoginResult> {
+    let body = serde_json::to_vec(body).map_err(|_| LoginResult::Unreachable)?;
     let headers = [("Content-Type", "application/json")];
-    let Ok(res) = fetch(&url, Method::Post, "/api/auth/login", &headers, Some(body)) else {
-        return LoginResult::Unreachable;
-    };
+    let res = fetch(url, Method::Post, path, &headers, Some(body))
+        .map_err(|_| LoginResult::Unreachable)?;
     let status = res.status;
-    let Ok(json) = read_text(res) else {
-        return LoginResult::Unreachable;
-    };
+    let json = read_text(res).map_err(|_| LoginResult::Unreachable)?;
     match status {
-        Status::Ok => match serde_json::from_str::<api::LoginResponse>(&json) {
-            Ok(session) => LoginResult::Success(Account {
-                url,
-                email,
-                user_id: session.user_id,
-                token: Some(session.token),
-            }),
-            Err(_) => LoginResult::Unreachable,
-        },
+        Status::Ok => serde_json::from_str(&json).map_err(|_| LoginResult::Unreachable),
         Status::BadRequest => {
-            serde_json::from_str(&json).map_or(LoginResult::Unreachable, LoginResult::Invalid)
+            Err(serde_json::from_str(&json).map_or(LoginResult::Unreachable, LoginResult::Invalid))
         }
         Status::Unauthorized | Status::Forbidden | Status::TooManyRequests => {
-            LoginResult::Refused(status)
+            Err(LoginResult::Refused(status))
         }
-        _ => LoginResult::Unreachable,
+        _ => Err(LoginResult::Unreachable),
     }
 }
 

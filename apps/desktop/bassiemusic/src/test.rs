@@ -287,6 +287,7 @@ impl TestApp {
             music_path: folder.path().join("music"),
             secrets: Box::new(secrets.clone()),
             pick_folder: Box::new(|| {}),
+            open_url: Box::new(|_| {}),
         };
         Arc::new(Desktop::new(database, options).unwrap())
     }
@@ -488,6 +489,77 @@ fn test_password_is_only_sent_to_bassiemusic() {
     let res = TestApp::new().login_response(&url, PASSWORD);
     assert_eq!(res.status, Status::BadGateway);
     assert!(!has_password.load(Ordering::Relaxed));
+}
+
+#[test]
+fn test_server_config() {
+    let server = TestServer::new();
+    let app = TestApp::new();
+    let config = |url: &str| {
+        app.send(Request::get(format!(
+            "app://localhost/api/desktop/server/config?url={url}"
+        )))
+    };
+    let res = config(&format!("{}/login", server.url));
+    assert_eq!(res.status, Status::Ok);
+    let config_body = body(&res);
+    assert_eq!(config_body["url"], server.url);
+    assert_eq!(config_body["passwordEnabled"], true);
+    assert_eq!(config_body["oidcName"], Value::Null);
+    assert_eq!(
+        config("http://music.example.com").status,
+        Status::BadRequest
+    );
+    server.set_offline(true);
+    assert_eq!(config(&server.url).status, Status::BadGateway);
+}
+
+#[test]
+fn test_oidc_login_waits_for_the_browser() {
+    let server = TestServer::new();
+    let app = TestApp::new();
+    let res = app.json(
+        Method::Post,
+        "/desktop/server/oidc",
+        &json!({ "url": server.url }),
+    );
+    assert_eq!(res.status, Status::Ok);
+    let authorize_url = body(&res)["authorizeUrl"].as_str().unwrap().to_string();
+    let prefix = format!("{}/api/auth/oidc/authorize?appChallenge=", server.url);
+    assert!(authorize_url.starts_with(&prefix), "{authorize_url}");
+    assert_eq!(app.state()["oidcLogin"], "waiting");
+
+    // Other requests of the browser are ignored, a code that the server doesn't know fails
+    let port = authorize_url.rsplit_once("appPort=").unwrap().1;
+    let browser = |path: &str| {
+        Request::get(format!("http://127.0.0.1:{port}{path}"))
+            .fetch()
+            .unwrap()
+            .status
+    };
+    assert_eq!(browser("/favicon.ico"), Status::NotFound);
+    assert_eq!(app.state()["oidcLogin"], "waiting");
+    assert_eq!(browser("/oidc?code=unknown"), Status::Ok);
+    let mut state = app.state();
+    for _ in 0..100 {
+        if state["oidcLogin"] != "waiting" {
+            break;
+        }
+        thread::sleep(Duration::from_millis(20));
+        state = app.state();
+    }
+    assert_eq!(state["oidcLogin"], "failed");
+    assert_eq!(state["server"], Value::Null);
+
+    // A login with a password ends the OIDC login
+    app.json(
+        Method::Post,
+        "/desktop/server/oidc",
+        &json!({ "url": server.url }),
+    );
+    app.log_in(&server);
+    assert_eq!(app.state()["oidcLogin"], Value::Null);
+    assert_eq!(app.state()["server"]["loggedIn"], true);
 }
 
 #[test]

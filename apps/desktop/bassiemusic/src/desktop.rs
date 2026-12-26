@@ -23,6 +23,7 @@ use jiff::Timestamp;
 use uuid::Uuid;
 
 use crate::downloads::Downloads;
+use crate::oidc::OidcLogins;
 use crate::secrets::Secrets;
 use crate::server::Server;
 use crate::settings::{self, LAST_SYNC_AT, MUSIC_PATH};
@@ -45,6 +46,8 @@ pub(crate) struct Options {
     pub secrets: Box<dyn Secrets>,
     /// Asks the user for a folder, which then goes to [`Desktop::use_folder`]
     pub pick_folder: Box<dyn Fn() + Send + std::marker::Sync>,
+    /// Opens a page in the browser
+    pub open_url: Box<dyn Fn(String) + Send + std::marker::Sync>,
 }
 
 // MARK: Desktop
@@ -53,7 +56,9 @@ pub(crate) struct Desktop {
     pub server: Server,
     pub sync: Sync,
     pub downloads: Downloads,
+    pub oidc: OidcLogins,
     pick_folder: Box<dyn Fn() + Send + std::marker::Sync>,
+    pub open_url: Box<dyn Fn(String) + Send + std::marker::Sync>,
 }
 
 impl Desktop {
@@ -71,7 +76,9 @@ impl Desktop {
             library,
             sync: Sync::default(),
             downloads: Downloads::default(),
+            oidc: OidcLogins::default(),
             pick_folder: options.pick_folder,
+            open_url: options.open_url,
         })
     }
 
@@ -124,6 +131,7 @@ impl Desktop {
             total_bytes: progress.total_bytes,
             last_sync_at: settings::get::<Timestamp>(db, LAST_SYNC_AT)?,
             library_pinned: is_pinned(db, ItemType::Library, Uuid::nil())?,
+            oidc_login: self.oidc.status(),
             error: self.sync.error().or_else(|| self.downloads.error()),
         })
     }

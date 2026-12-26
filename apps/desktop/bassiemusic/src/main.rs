@@ -26,6 +26,7 @@ use crate::secrets::{Keyring, MemorySecrets, Secrets};
 mod controllers;
 mod desktop;
 mod downloads;
+mod oidc;
 mod secrets;
 mod server;
 mod settings;
@@ -37,6 +38,8 @@ enum AppEvent {
     Webview(WebviewEvent),
     /// Ask the user for a music folder
     PickFolder,
+    /// Open a page in the browser
+    OpenUrl(String),
 }
 
 /// The background of the web app, before it is loaded
@@ -83,7 +86,9 @@ fn main() {
 
     let proxy = event_loop.create_proxy();
     let pick_folder = move || _ = proxy.send_user_event(AppEvent::PickFolder);
-    let desktop = match start(test_data_path, Box::new(pick_folder)) {
+    let proxy = event_loop.create_proxy();
+    let open_url = move |url| _ = proxy.send_user_event(AppEvent::OpenUrl(url));
+    let desktop = match start(test_data_path, Box::new(pick_folder), Box::new(open_url)) {
         Ok(desktop) => desktop,
         Err(error) => {
             log::error!("Can't start: {error:#}");
@@ -176,6 +181,7 @@ fn main() {
                 log::error!("Can't use the folder: {error}");
             }
         }
+        Event::UserEvent(AppEvent::OpenUrl(url)) => bwindow::open_url(&url),
         _ => {}
     });
 }
@@ -184,6 +190,7 @@ fn main() {
 fn start(
     test_data_path: Option<PathBuf>,
     pick_folder: Box<dyn Fn() + Send + Sync>,
+    open_url: Box<dyn Fn(String) + Send + Sync>,
 ) -> Result<Arc<Desktop>> {
     let secrets: Box<dyn Secrets> = if test_data_path.is_some() {
         Box::new(MemorySecrets::default())
@@ -213,6 +220,7 @@ fn start(
             music_path,
             secrets,
             pick_folder,
+            open_url,
         },
     )?);
     desktop.start()?;

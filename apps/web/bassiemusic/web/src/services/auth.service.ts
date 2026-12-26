@@ -90,8 +90,14 @@ export function loginWithOidc() {
     window.location.href = '/api/auth/oidc/authorize';
 }
 
-// The Android app opens this link to collect a login that it started in the browser
+// The Android app opens this link to collect a login that it started in the browser, the desktop app
+// waits for it on a port of this computer
 const APP_LOGIN_URL = 'nl.plaatsoft.bassiemusic://oidc';
+
+function appLoginUrl(appCode: string, appPort?: number): string {
+    const url = appPort ? `http://127.0.0.1:${appPort}/oidc` : APP_LOGIN_URL;
+    return `${url}?code=${encodeURIComponent(appCode)}`;
+}
 
 export type OidcLoginResult = { type: 'success' | 'error' | 'rejected' } | { type: 'app'; url: string };
 
@@ -99,8 +105,8 @@ export async function finishOidcLogin(code: string, state: string): Promise<Oidc
     const res = await request('/api/auth/oidc/callback', { method: 'POST', body: { code, state } });
     if (res.status === 403) return { type: 'rejected' };
     if (!res.ok) return { type: 'error' };
-    const { token, appCode }: OidcCallbackResponse = await res.json();
-    if (appCode) return { type: 'app', url: `${APP_LOGIN_URL}?code=${encodeURIComponent(appCode)}` };
+    const { token, appCode, appPort }: OidcCallbackResponse = await res.json();
+    if (appCode) return { type: 'app', url: appLoginUrl(appCode, appPort) };
     if (!token) return { type: 'error' };
     await startSessionWith(token);
     return { type: 'success' };

@@ -130,7 +130,7 @@ paths:
           in: query
           required: false
           description: >
-            Set by the Android app that opens this login in a browser: the base64url SHA-256 hash,
+            Set by an app that opens this login in a browser: the base64url SHA-256 hash,
             without padding, of a random code verifier that the app keeps. The callback then hands
             the login over to the app with an `appCode`, which the app collects at
             `/api/auth/oidc/app-login` with its code verifier.
@@ -139,6 +139,17 @@ paths:
             minLength: 43
             maxLength: 43
             pattern: '^[A-Za-z0-9_-]{43}$'
+        - name: appPort
+          in: query
+          required: false
+          description: >
+            Set by a desktop app together with `appChallenge`: the port on `127.0.0.1` where it waits
+            for the login. The callback then returns it with the `appCode`, so the browser can hand
+            the login over to `http://127.0.0.1:{appPort}/oidc?code={appCode}`.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 65535
       responses:
         '307':
           description: Redirect to the OIDC provider authorization endpoint
@@ -1311,6 +1322,67 @@ paths:
         '404':
           description: Not found
 
+  /api/desktop/server/config:
+    get:
+      tags: [Desktop]
+      summary: Get the login methods of a server
+      description: >
+        Only in the desktop app, the server answers 404.
+      parameters:
+        - name: url
+          in: query
+          required: true
+          description: Address of the server
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Login methods
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DesktopServerConfig'
+        '400':
+          description: Validation errors
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Report'
+        '404':
+          description: Not found
+        '502':
+          description: There is no BassieMusic server at the address
+
+  /api/desktop/server/oidc:
+    post:
+      tags: [Desktop]
+      summary: Start an OIDC login to a server
+      description: >
+        Only in the desktop app, the server answers 404. The app waits on a port of `127.0.0.1` for
+        the login, which the user finishes at the returned URL in the browser. The `oidcLogin` of
+        the state tells whether it still waits or failed, the state has the server when it worked.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DesktopOidcBody'
+      responses:
+        '200':
+          description: The login is started
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DesktopOidcResponse'
+        '400':
+          description: Validation errors
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Report'
+        '404':
+          description: Not found
+
   /api/desktop/tracks/{trackId}/url:
     get:
       tags: [Desktop]
@@ -2314,6 +2386,46 @@ components:
       required:
         - plays
 
+    DesktopServerConfig:
+      type: object
+      properties:
+        url:
+          type: string
+          description: Origin of the server
+        passwordEnabled:
+          type: boolean
+        passwordResetEnabled:
+          type: boolean
+        oidcName:
+          type: string
+          description: Name of the OIDC provider, only when OIDC login is enabled
+      required:
+        - url
+        - passwordEnabled
+        - passwordResetEnabled
+
+    DesktopOidcBody:
+      type: object
+      properties:
+        url:
+          type: string
+      required:
+        - url
+
+    DesktopOidcResponse:
+      type: object
+      properties:
+        authorizeUrl:
+          type: string
+          description: Page where the user logs in, to open in the browser
+      required:
+        - authorizeUrl
+
+    DesktopOidcLogin:
+      type: string
+      description: An OIDC login that waits for the browser, or that failed
+      enum: [waiting, failed]
+
     DesktopServerBody:
       type: object
       properties:
@@ -2643,7 +2755,7 @@ components:
 
     OidcCallbackResponse:
       type: object
-      description: A session for the browser, or the `appCode` of a login started by the Android app
+      description: A session for the browser, or the `appCode` of a login started by an app
       properties:
         userId:
           type: string
@@ -2652,7 +2764,10 @@ components:
           type: string
         appCode:
           type: string
-          description: Code to hand over to the Android app, which collects the login with it
+          description: Code to hand over to the app, which collects the login with it
+        appPort:
+          type: integer
+          description: Port on `127.0.0.1` where the desktop app that started the login waits for the `appCode`
 
     AuthValidateResponse:
       type: object
@@ -3027,6 +3142,8 @@ components:
           format: date-time
         libraryPinned:
           type: boolean
+        oidcLogin:
+          $ref: '#/components/schemas/DesktopOidcLogin'
         error:
           type: string
       required:

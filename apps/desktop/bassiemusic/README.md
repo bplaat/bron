@@ -18,7 +18,7 @@
 
 - Plays the mp3, m4a, ogg, opus and webm files in your music folder, no account needed
 - Gapless playback
-- Log in to your BassieMusic server to see its music, playlists and likes together with your own
+- Log in to your BassieMusic server with a password or OIDC in the browser, to see its music, playlists and likes together with your own
 - Playlist changes of two devices are merged, so no added track gets lost
 - Keep albums, artists, playlists or everything offline, the files are downloaded to your music folder
 - Works without a connection, changes are synced later

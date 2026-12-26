@@ -5,8 +5,8 @@
  */
 
 import { signal } from '@preact/signals';
-import { type DesktopResponse, type ItemType, type User } from '../../src-gen/api.ts';
-import { getJson, request, type Result, sendJson } from './api.service.ts';
+import { type DesktopOidcResponse, type DesktopResponse, type ItemType, type User } from '../../src-gen/api.ts';
+import { getJson, request, type Result, sendJson, withQuery } from './api.service.ts';
 import { t } from './i18n.service.ts';
 import { resetLikes } from './library.service.ts';
 import { showToast } from './toast.service.ts';
@@ -59,6 +59,18 @@ export async function loginToServer(url: string, email: string, password: string
         resetChanges();
     }
     return res;
+}
+
+// The login methods of a server
+export function getServerConfig(url: string): Promise<Response> {
+    return request(withQuery('/api/desktop/server/config', { url }));
+}
+
+// The app opens the login page in the browser, returns it to open it again
+export async function startOidcLogin(url: string): Promise<string | null> {
+    const { data } = await sendJson<DesktopOidcResponse>('/api/desktop/server/oidc', 'POST', { url });
+    await loadDesktop();
+    return data?.authorizeUrl ?? null;
 }
 
 export async function logoutOfServer() {

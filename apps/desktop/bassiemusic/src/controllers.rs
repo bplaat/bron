@@ -20,7 +20,7 @@ use small_router::{Router, RouterBuilder};
 use uuid::Uuid;
 
 use crate::desktop::Desktop;
-use crate::server::{LoginResult, login, parse_url};
+use crate::server::{LoginResult, ServerError, login, parse_url, server_config};
 
 /// The audio elements of WebKitGTK only play files and what is on a server
 const PLAYS_URLS: bool = cfg!(not(any(target_os = "macos", windows)));
@@ -47,6 +47,8 @@ impl Desktop {
             .get("/api/desktop", desktop_show)
             .post("/api/desktop/folder", desktop_folder)
             .post("/api/desktop/server", desktop_login)
+            .get("/api/desktop/server/config", desktop_server_config)
+            .post("/api/desktop/server/oidc", desktop_oidc_login)
             .delete("/api/desktop/server", desktop_logout)
             .get("/api/desktop/tracks/:track_id/url", desktop_track_url)
             .post("/api/desktop/sync", desktop_sync)
@@ -165,7 +167,10 @@ fn desktop_login(req: &Request, desktop: &Arc<Desktop>) -> Result<Response> {
         return Ok(field_error("url", "url_invalid"));
     };
     match login(url, body.email.trim().to_string(), body.password) {
-        LoginResult::Success(account) => desktop.log_in(account)?,
+        LoginResult::Success(account) => {
+            desktop.oidc.cancel();
+            desktop.log_in(account)?;
+        }
         LoginResult::Invalid(report) => {
             return Ok(Response::with_status(Status::BadRequest).json(report));
         }
@@ -173,6 +178,37 @@ fn desktop_login(req: &Request, desktop: &Arc<Desktop>) -> Result<Response> {
         LoginResult::Unreachable => return Ok(Response::with_status(Status::BadGateway)),
     }
     desktop_show(req, desktop)
+}
+
+fn desktop_server_config(req: &Request, _: &Arc<Desktop>) -> Result<Response> {
+    #[derive(serde::Deserialize)]
+    struct Query {
+        url: String,
+    }
+    let query = req.url.query().unwrap_or_default();
+    let address = serde_urlencoded::from_str::<Query>(query).ok();
+    let Some(url) = address.and_then(|query| parse_url(&query.url)) else {
+        return Ok(field_error("url", "url_invalid"));
+    };
+    match server_config(url) {
+        Ok(config) => Ok(Response::with_json(config)),
+        Err(ServerError::Status(status)) => Ok(Response::with_status(status)),
+        Err(_) => Ok(Response::with_status(Status::BadGateway)),
+    }
+}
+
+fn desktop_oidc_login(req: &Request, desktop: &Arc<Desktop>) -> Result<Response> {
+    let body = match req.parse_body::<api::DesktopOidcBody>() {
+        Ok(body) => body,
+        Err(status) => return Ok(Response::with_status(status)),
+    };
+    let Some(url) = parse_url(&body.url) else {
+        return Ok(field_error("url", "url_invalid"));
+    };
+    let authorize_url = desktop.start_oidc_login(url)?;
+    Ok(Response::with_json(api::DesktopOidcResponse {
+        authorize_url,
+    }))
 }
 
 fn desktop_logout(req: &Request, desktop: &Arc<Desktop>) -> Result<Response> {

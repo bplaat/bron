@@ -5,20 +5,27 @@
  */
 
 import { useEffect, useState } from 'preact/hooks';
-import { type DesktopResponse, type Report } from '../../../src-gen/api.ts';
+import {
+    type DesktopOidcLogin,
+    type DesktopResponse,
+    type DesktopServerConfig,
+    type Report,
+} from '../../../src-gen/api.ts';
 import { AppearanceSettings } from '../../components/appearance-settings.tsx';
 import { SubmitButton, TextField } from '../../components/form.tsx';
-import { FolderIcon, LogoutIcon, SyncIcon } from '../../components/icons.tsx';
+import { FolderIcon, LoginIcon, LogoutIcon, SyncIcon } from '../../components/icons.tsx';
 import { PageHeader } from '../../components/page-header.tsx';
 import { Loading } from '../../components/states.tsx';
 import { usePageTitle } from '../../navigation.ts';
 import {
     $desktop,
+    getServerConfig,
     loadDesktop,
     loginToServer,
     logoutOfServer,
     pickFolder,
     setPinned,
+    startOidcLogin,
     syncNow,
 } from '../../services/desktop.service.ts';
 import { errorText, formatDateTime, formatNumber, t, type TranslationKey } from '../../services/i18n.service.ts';
@@ -56,6 +63,7 @@ export function SettingsDesktopPage() {
                             key={desktop.server?.url}
                             url={desktop.server?.url}
                             email={desktop.server?.email}
+                            oidcLogin={desktop.oidcLogin}
                         />
                     )}
                 </>
@@ -81,66 +89,151 @@ function FolderSettings({ folder }: { folder: string }) {
     );
 }
 
-function ServerLogin({ url: serverUrl, email: serverEmail }: { url?: string; email?: string }) {
+interface ServerLoginProps {
+    url?: string;
+    email?: string;
+    oidcLogin?: DesktopOidcLogin;
+}
+
+// Like the login of the web app: first the address, then the login methods of that server
+function ServerLogin({ url: serverUrl, email: serverEmail, oidcLogin }: ServerLoginProps) {
     const [url, setUrl] = useState(serverUrl ?? '');
+    const [config, setConfig] = useState<DesktopServerConfig | null>(null);
     const [email, setEmail] = useState(serverEmail ?? '');
     const [password, setPassword] = useState('');
+    const [authorizeUrl, setAuthorizeUrl] = useState<string | null>(null);
     const [report, setReport] = useState<Report | null>(null);
     const [error, setError] = useState<string | null>(serverUrl ? t('desktop.session_ended') : null);
     const [loading, setLoading] = useState(false);
 
-    async function handleSubmit(event: Event) {
-        event.preventDefault();
-        setLoading(true);
-        const res = await loginToServer(url.trim(), email, password);
-        setLoading(false);
-        if (res.ok) return;
+    async function showError(res: Response) {
         setReport(res.status === 400 ? await res.json().catch(() => null) : null);
-        if (res.status === 400) setError(null);
-        else setError(t(LOGIN_ERRORS[res.status] ?? 'app.save_error'));
+        setError(res.status === 400 ? null : t(LOGIN_ERRORS[res.status] ?? 'app.save_error'));
     }
 
+    async function handleContinue(event: Event) {
+        event.preventDefault();
+        setLoading(true);
+        const res = await getServerConfig(url.trim());
+        setLoading(false);
+        if (!res.ok) return showError(res);
+        setConfig(await res.json());
+        setReport(null);
+        setError(null);
+    }
+
+    async function handleLogin(event: Event) {
+        event.preventDefault();
+        setLoading(true);
+        const res = await loginToServer(config!.url, email, password);
+        setLoading(false);
+        if (!res.ok) await showError(res);
+    }
+
+    async function handleOidcLogin() {
+        setError(null);
+        setAuthorizeUrl(await startOidcLogin(config!.url));
+    }
+
+    if (!config) {
+        return (
+            <form class="box" onSubmit={handleContinue}>
+                <h2 class="title is-5">{t('desktop.server')}</h2>
+                <p class="block">{t('desktop.server_help')}</p>
+                <ErrorMessage error={error} />
+                <TextField
+                    id="server-url"
+                    label={t('desktop.server_url')}
+                    error={errorText(report, 'url')}
+                    type="url"
+                    placeholder="https://music.example.com"
+                    required
+                    value={url}
+                    onValue={setUrl}
+                />
+                <SubmitButton loading={loading}>{t('desktop.continue')}</SubmitButton>
+            </form>
+        );
+    }
+
+    const { passwordEnabled, passwordResetEnabled, oidcName } = config;
     return (
-        <form class="box" onSubmit={handleSubmit}>
+        <section class="box">
             <h2 class="title is-5">{t('desktop.server')}</h2>
-            <p class="block">{t('desktop.server_help')}</p>
-            {error && (
-                <div class="notification is-danger" role="alert">
-                    {error}
-                </div>
+            <p class="block">{t('desktop.log_in_to', config.url)}</p>
+            <ErrorMessage error={error ?? (oidcLogin === 'failed' ? t('login.oidc_error') : null)} />
+            {passwordEnabled && (
+                <form onSubmit={handleLogin}>
+                    <TextField
+                        id="server-email"
+                        label={t('user.email')}
+                        error={errorText(report, 'email')}
+                        type="email"
+                        autocomplete="username"
+                        required
+                        value={email}
+                        onValue={setEmail}
+                    />
+                    <TextField
+                        id="server-password"
+                        label={t('login.password')}
+                        error={errorText(report, 'password')}
+                        type="password"
+                        autocomplete="current-password"
+                        required
+                        value={password}
+                        onValue={setPassword}
+                    />
+                    <div class="auth-buttons">
+                        <SubmitButton loading={loading}>{t('login.submit')}</SubmitButton>
+                        {passwordResetEnabled && (
+                            <a
+                                class="link"
+                                href={`${config.url}/auth/forgot-password`}
+                                target="_blank"
+                                rel="noreferrer"
+                            >
+                                {t('login.forgot')}
+                            </a>
+                        )}
+                    </div>
+                </form>
             )}
-            <TextField
-                id="server-url"
-                label={t('desktop.server_url')}
-                error={errorText(report, 'url')}
-                type="url"
-                placeholder="https://music.example.com"
-                required
-                value={url}
-                onValue={setUrl}
-            />
-            <TextField
-                id="server-email"
-                label={t('user.email')}
-                error={errorText(report, 'email')}
-                type="email"
-                autocomplete="username"
-                required
-                value={email}
-                onValue={setEmail}
-            />
-            <TextField
-                id="server-password"
-                label={t('login.password')}
-                error={errorText(report, 'password')}
-                type="password"
-                autocomplete="current-password"
-                required
-                value={password}
-                onValue={setPassword}
-            />
-            <SubmitButton loading={loading}>{t('login.submit')}</SubmitButton>
-        </form>
+            {oidcName &&
+                (oidcLogin === 'waiting' ? (
+                    <p class="block oidc-button">
+                        {t('desktop.oidc_waiting')}{' '}
+                        {authorizeUrl && (
+                            <a class="link" href={authorizeUrl} target="_blank" rel="noreferrer">
+                                {t('desktop.oidc_open')}
+                            </a>
+                        )}
+                    </p>
+                ) : (
+                    <button
+                        class={cx('button is-fullwidth oidc-button', !passwordEnabled && 'is-link')}
+                        type="button"
+                        onClick={() => void handleOidcLogin()}
+                    >
+                        <LoginIcon />
+                        <span>{t('login.oidc', oidcName)}</span>
+                    </button>
+                ))}
+            <p class="block oidc-button">
+                <button class="link" type="button" onClick={() => setConfig(null)}>
+                    {t('desktop.change_server')}
+                </button>
+            </p>
+        </section>
+    );
+}
+
+function ErrorMessage({ error }: { error: string | null }) {
+    if (!error) return null;
+    return (
+        <div class="notification is-danger" role="alert">
+            {error}
+        </div>
     );
 }
 

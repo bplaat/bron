@@ -129,6 +129,7 @@ dependencies = [
  "percent-encoding",
  "serde",
  "serde_json",
+ "serde_urlencoded",
  "simple_logger",
  "small-auth",
  "small-http",

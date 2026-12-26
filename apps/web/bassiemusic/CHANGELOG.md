@@ -7,6 +7,7 @@ All notable changes to this project will be documented in this file.
 ### Added
 
 - Add an `api` command that sends requests to the API as an admin, for agents and scripts.
+- Log in to the server from the desktop app with OIDC in the browser, and see which login methods it has.
 
 ## [0.2.0] - 2026-12-24
 
