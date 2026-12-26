@@ -61,6 +61,21 @@ export function nameInitials(name: string): string {
     return userInitials(first, lastName);
 }
 
+// Puts a scheme in front of an address without one, like music.example.com or localhost:8080. Like
+// browsers, local addresses are secure origins without TLS, so they get http:// and others https://
+export function withScheme(address: string): string {
+    const value = address.trim();
+    const scheme = /^[a-z][a-z0-9+.-]*:(.*)$/i.exec(value);
+    if (value === '' || value.includes('://') || (scheme && !/^\d/.test(scheme[1]))) return value;
+    const host = value
+        .replace(/[/?#].*$/, '')
+        .replace(/:\d+$/, '')
+        .toLowerCase();
+    const isLocal =
+        host === 'localhost' || host.endsWith('.localhost') || host === '[::1]' || /^127(\.\d{1,3}){3}$/.test(host);
+    return `${isLocal ? 'http' : 'https'}://${value}`;
+}
+
 // Copies text to the clipboard, with a fallback for insecure contexts without the clipboard API.
 export async function copyText(text: string): Promise<boolean> {
     try {
