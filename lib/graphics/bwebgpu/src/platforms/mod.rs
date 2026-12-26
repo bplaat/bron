@@ -5,6 +5,8 @@
  */
 
 //! Select once per surface. All resources belong to the selected context.
+use std::rc::Rc;
+
 use super::*;
 
 #[cfg(target_os = "windows")]

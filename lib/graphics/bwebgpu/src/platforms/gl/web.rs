@@ -4,6 +4,8 @@
  * SPDX-License-Identifier: MIT
  */
 
+use std::cell::Cell;
+
 use wasm_bindgen::{JsCast, JsValue};
 use web_sys::{HtmlCanvasElement, WebGl2RenderingContext};
 

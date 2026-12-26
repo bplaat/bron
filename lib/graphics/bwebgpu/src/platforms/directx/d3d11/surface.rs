@@ -4,6 +4,8 @@
  * SPDX-License-Identifier: MIT
  */
 
+use std::cell::RefCell;
+
 use super::*;
 
 pub(crate) struct Surface {

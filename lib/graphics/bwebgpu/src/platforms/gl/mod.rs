@@ -5,6 +5,8 @@
  */
 
 //! One GL 3.3 core / GLES 3.0 / WebGL2 renderer.
+#[cfg(any(target_family = "wasm", target_os = "android"))]
+use std::cell::RefCell;
 use std::rc::Rc;
 
 use headers as gl;

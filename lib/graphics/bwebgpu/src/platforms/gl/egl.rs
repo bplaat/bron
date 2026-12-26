@@ -5,6 +5,7 @@
  */
 
 //! EGL pbuffer, X11, Wayland and Android surfaces.
+use std::cell::Cell;
 use std::ffi::{c_char, c_void};
 use std::ptr;
 

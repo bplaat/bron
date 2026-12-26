@@ -5,6 +5,7 @@
  */
 
 //! Direct3D 11.0 immediate context. No D3D11.1 interfaces are required.
+use std::cell::RefCell;
 use std::ffi::c_void;
 use std::ptr;
 use std::rc::Rc;
