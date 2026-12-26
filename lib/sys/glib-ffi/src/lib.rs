@@ -4,13 +4,7 @@
  * SPDX-License-Identifier: MIT
  */
 
-//! GLib and GObject ownership for hand-written GTK, WebKitGTK and libsecret bindings.
-//!
-//! Declares object reference counting, floating-reference sinking, owned object references,
-//! owned strings, GError cleanup and the signal connection ABI and links glib-2.0 and gobject-2.0. Each crate
-//! keeps its toolkit declarations in its own headers and links their libraries from its build
-//! script.
-
+#![doc = include_str!("../README.md")]
 #![no_std]
 #![allow(unsafe_code)]
 
