@@ -6,6 +6,7 @@
 
 package nl.plaatsoft.android.fetch;
 
+import java.io.File;
 import java.io.IOException;
 import java.net.URI;
 import java.nio.file.Files;
@@ -266,6 +267,10 @@ public class FetchImageTask {
         if ("content".equals(uri.getScheme())) {
             try (var file = appContext.getContentResolver().openFileDescriptor(Uri.parse(uri.toString()), "r")) {
                 image = decodeFile(Objects.requireNonNull(file));
+            }
+        } else if ("file".equals(uri.getScheme())) {
+            try (var file = ParcelFileDescriptor.open(new File(uri), ParcelFileDescriptor.MODE_READ_ONLY)) {
+                image = decodeFile(file);
             }
         } else if (isSavedToCache
             || (isLoadedFomCache && FetchCache.getFile(appContext, uri.toString(), headers).exists())) {
