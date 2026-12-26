@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: MIT
  */
 
-use small_http::{Request, Response};
+use small_http::Response;
 
 /// The session cookie of the PlaatAuth web app
 pub(crate) const fn session_cookie_name(secure: bool) -> &'static str {
@@ -33,16 +33,6 @@ pub(crate) const fn proxy_state_cookie_name(secure: bool) -> &'static str {
     }
 }
 
-/// The value of a cookie in the Cookie header
-pub(crate) fn get_cookie<'a>(req: &'a Request, name: &str) -> Option<&'a str> {
-    req.headers
-        .get_all("Cookie")
-        .flat_map(|header| header.split(';'))
-        .filter_map(|pair| pair.trim().split_once('='))
-        .find(|(key, _)| *key == name)
-        .map(|(_, value)| value)
-}
-
 /// A host-only HttpOnly cookie for the whole site
 pub(crate) fn set_cookie(name: &str, value: &str, max_age_seconds: u64, secure: bool) -> String {
     format!(
@@ -65,14 +55,6 @@ pub(crate) fn with_cookie(mut res: Response, cookie: String) -> Response {
 #[cfg(test)]
 mod test {
     use super::*;
-
-    #[test]
-    fn test_get_cookie() {
-        let req =
-            Request::get("http://localhost/").header("Cookie", "a=1; plaatauth_session=abc; b=2");
-        assert_eq!(get_cookie(&req, "plaatauth_session"), Some("abc"));
-        assert_eq!(get_cookie(&req, "c"), None);
-    }
 
     #[test]
     fn test_set_cookie() {

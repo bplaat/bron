@@ -9,7 +9,7 @@ use jiff::Timestamp;
 use small_http::{Request, Response, Status};
 
 use crate::Context;
-use crate::cookies::{get_cookie, session_cookie_name};
+use crate::cookies::session_cookie_name;
 use crate::crypto::hash_token;
 use crate::models::{Session, User, UserRole};
 
@@ -54,7 +54,7 @@ pub(crate) fn admin_required_pre_layer(_: &Request, ctx: &mut Context) -> Result
 /// The valid session of the session cookie and its active user, extending a session that is
 /// about to expire
 pub(crate) fn lookup_session(req: &Request, ctx: &Context) -> Result<Option<(Session, User)>> {
-    let Some(token) = get_cookie(req, session_cookie_name(ctx.is_secure())) else {
+    let Some(token) = req.cookie(session_cookie_name(ctx.is_secure())) else {
         return Ok(None);
     };
     let db = &ctx.database;

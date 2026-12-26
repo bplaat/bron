@@ -24,7 +24,7 @@ use crate::context::Context;
 use crate::controllers::oidc::{insert_auth_code, use_auth_code};
 use crate::controllers::{client_ip, redirect};
 use crate::cookies::{
-    clear_cookie, get_cookie, proxy_cookie_name, proxy_state_cookie_name, set_cookie, with_cookie,
+    clear_cookie, proxy_cookie_name, proxy_state_cookie_name, set_cookie, with_cookie,
 };
 use crate::crypto::{hash_token, random_token};
 use crate::layers::lookup_session;
@@ -84,7 +84,7 @@ pub(crate) fn forward_auth_traefik(req: &Request, ctx: &Context) -> Result<Respo
         return finish_login(req, ctx, &app, query, secure);
     }
     if path == PROXY_LOGOUT_PATH {
-        if let Some(token) = get_cookie(req, cookie_name) {
+        if let Some(token) = req.cookie(cookie_name) {
             ctx.database.execute(
                 "DELETE FROM proxy_sessions WHERE token_hash = ?",
                 hash_token(token),
@@ -96,7 +96,7 @@ pub(crate) fn forward_auth_traefik(req: &Request, ctx: &Context) -> Result<Respo
         ));
     }
 
-    if let Some(user) = proxy_session_user(ctx, &app, get_cookie(req, cookie_name))? {
+    if let Some(user) = proxy_session_user(ctx, &app, req.cookie(cookie_name))? {
         let groups = ctx
             .database
             .query::<String>(
@@ -120,7 +120,8 @@ pub(crate) fn forward_auth_traefik(req: &Request, ctx: &Context) -> Result<Respo
     // else a callback link that logs them in as another user. An open login keeps its state, so
     // logging in from two tabs works
     let state_cookie = proxy_state_cookie_name(secure);
-    let state = get_cookie(req, state_cookie)
+    let state = req
+        .cookie(state_cookie)
         .filter(|state| state.len() <= 64)
         .map_or_else(random_token, str::to_string);
     let start = format!(
@@ -196,7 +197,7 @@ fn finish_login(
     };
     // The code must come back to the browser that started the login
     let state_cookie = proxy_state_cookie_name(secure);
-    let state_hash = get_cookie(req, state_cookie).map(hash_token);
+    let state_hash = req.cookie(state_cookie).map(hash_token);
     let Some(auth_code) = auth_code.filter(|code| code.nonce.is_some() && code.nonce == state_hash)
     else {
         return Ok(Response::with_status(Status::BadRequest)
