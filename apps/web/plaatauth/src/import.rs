@@ -329,10 +329,9 @@ mod test {
                   "groups": [], "users": [], "kind": "forward_auth", "host": "music.example.com" }
             ]
         });
-        let dir = std::env::temp_dir().join(format!("plaatauth-import-{}", Uuid::now_v7()));
-        std::fs::write(&dir, export.to_string()).unwrap();
-        let result = run(dir.to_str().unwrap(), &ctx.database);
-        std::fs::remove_file(&dir).unwrap();
+        let file = tempfile::NamedTempFile::new().unwrap();
+        std::fs::write(file.path(), export.to_string()).unwrap();
+        let result = run(file.path().to_str().unwrap(), &ctx.database);
         assert_eq!(result.unwrap(), "Imported 2 users, 1 groups and 3 apps");
 
         let (password, subject, totp_secret, role) = ctx
@@ -366,8 +365,6 @@ mod test {
         assert_eq!(music_bindings, 2);
 
         // A second import is refused
-        std::fs::write(&dir, export.to_string()).unwrap();
-        assert!(run(dir.to_str().unwrap(), &ctx.database).is_err());
-        std::fs::remove_file(&dir).unwrap();
+        assert!(run(file.path().to_str().unwrap(), &ctx.database).is_err());
     }
 }
