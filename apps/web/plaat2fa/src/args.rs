@@ -7,11 +7,14 @@
 use std::env;
 use std::process::exit;
 
+use small_auth::cli::{API_HELP, ApiArgs};
+
 #[derive(PartialEq, Eq)]
 pub(crate) enum Subcommand {
     Serve,
     ServeE2e,
     Import,
+    Api(ApiArgs),
     Help,
     Version,
 }
@@ -46,6 +49,13 @@ pub(crate) fn parse_args() -> Args {
             "--email" => {
                 args.email = args_iter.next();
             }
+            "api" => match ApiArgs::parse(args_iter.by_ref()) {
+                Ok(api) => args.subcommand = Subcommand::Api(api),
+                Err(error) => {
+                    eprintln!("{error}");
+                    exit(1);
+                }
+            },
             "help" | "-h" | "--help" => args.subcommand = Subcommand::Help,
             "version" | "--version" => args.subcommand = Subcommand::Version,
             _ => {
@@ -66,6 +76,7 @@ Subcommands:
   serve-e2e               Start the HTTP server with in-memory test database (for E2E testing)
   import <path>           Import the accounts of a 2FAuth or otpauth backup
     --email <email>         Email of the user to import the accounts for
+{API_HELP}
   help                    Print this help message
   version                 Print the version number"
     );
