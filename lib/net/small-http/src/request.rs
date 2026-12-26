@@ -414,6 +414,16 @@ impl Request {
             .unwrap_or_else(|| self.ip())
     }
 
+    /// Get the value of a cookie from the `Cookie` headers.
+    pub fn cookie(&self, name: &str) -> Option<&str> {
+        self.headers
+            .get_all("Cookie")
+            .flat_map(|header| header.split(';'))
+            .filter_map(|pair| pair.trim().split_once('='))
+            .find(|(key, _)| *key == name)
+            .map(|(_, value)| value)
+    }
+
     /// Write request to TCP stream
     pub fn write_to_stream(&mut self, stream: &mut dyn Write, keep_alive: bool) {
         // Finish headers
@@ -820,6 +830,18 @@ mod test {
             request.ip_from_trusted_proxies(&[]),
             IpAddr::V4(Ipv4Addr::LOCALHOST)
         );
+    }
+
+    #[test]
+    fn test_cookie() {
+        let mut request = Request::new().header("Cookie", "a=1; session=abc");
+        request
+            .headers
+            .append("Cookie".to_string(), "b=2".to_string());
+        assert_eq!(request.cookie("session"), Some("abc"));
+        assert_eq!(request.cookie("b"), Some("2"));
+        assert_eq!(request.cookie("sess"), None);
+        assert_eq!(Request::new().cookie("a"), None);
     }
 
     #[test]
