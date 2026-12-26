@@ -21,7 +21,7 @@ import {
     FormRow,
     FormSelect,
     IconText,
-    lastNameInitial,
+    userInitials,
     LoadingText,
     LoginIcon,
     Page,
@@ -187,10 +187,7 @@ export function AdminUsers() {
                                     <tr key={user.id}>
                                         <td>
                                             <div class="cell-name">
-                                                <Avatar>
-                                                    {user.firstName[0].toUpperCase()}
-                                                    {lastNameInitial(user.lastName)}
-                                                </Avatar>
+                                                <Avatar>{userInitials(user.firstName, user.lastName)}</Avatar>
                                                 <span class="cell-name-text">
                                                     {user.firstName} {user.lastName}
                                                 </span>
