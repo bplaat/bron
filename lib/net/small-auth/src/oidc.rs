@@ -344,21 +344,16 @@ impl OidcClient {
         &self,
         code: &str,
         state: &str,
-        cookie_header: Option<&str>,
+        req: &Request,
     ) -> Option<FinishedLogin> {
-        self.try_finish_login(code, state, cookie_header)
+        self.try_finish_login(code, state, req)
             .inspect_err(|err| log::warn!("OIDC login rejected: {err:#}"))
             .ok()
     }
 
-    fn try_finish_login(
-        &self,
-        code: &str,
-        state: &str,
-        cookie_header: Option<&str>,
-    ) -> Result<FinishedLogin> {
-        let login = cookie_header
-            .and_then(|header| cookie_value(header, self.login_cookie))
+    fn try_finish_login(&self, code: &str, state: &str, req: &Request) -> Result<FinishedLogin> {
+        let login = req
+            .cookie(self.login_cookie)
             .and_then(LoginCookie::decode)
             .context("no login started in this browser")?;
         ensure!(
@@ -506,12 +501,6 @@ impl From<UserInfo> for OidcIdentity {
 // MARK: Utils
 fn required_env(name: &str) -> Result<String> {
     env::var(name).map_err(|_| anyhow!("{name} must be set when OIDC login is enabled"))
-}
-
-fn cookie_value<'a>(header: &'a str, name: &str) -> Option<&'a str> {
-    header
-        .split(';')
-        .find_map(|cookie| cookie.trim().strip_prefix(name)?.strip_prefix('='))
 }
 
 fn fetch_json<T: DeserializeOwned>(req: Request) -> Result<T> {

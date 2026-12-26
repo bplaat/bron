@@ -9,6 +9,10 @@ use std::collections::HashMap;
 use super::*;
 use crate::crypto::is_code_challenge;
 
+fn with_cookie(cookie: &str) -> Request {
+    Request::new().header("Cookie", cookie)
+}
+
 pub(crate) fn test_oidc_client() -> OidcClient {
     OidcClient {
         name: "Authentik".to_string(),
@@ -92,8 +96,12 @@ fn test_start_login() {
             "; Path=/api/auth/oidc/callback; Max-Age=600; HttpOnly; SameSite=Lax; Secure"
         )
     );
-    let login =
-        LoginCookie::decode(cookie_value(&set_cookie, "small_auth_oidc_login").unwrap()).unwrap();
+    let login = LoginCookie::decode(
+        with_cookie(&set_cookie)
+            .cookie("small_auth_oidc_login")
+            .unwrap(),
+    )
+    .unwrap();
     assert_eq!(login.state, query["state"]);
     assert_eq!(login.nonce, query["nonce"]);
     assert_eq!(
@@ -109,8 +117,12 @@ fn test_start_login_for_app() {
     let client = test_oidc_client();
     let app_challenge = code_challenge("app verifier");
     let (_, set_cookie) = client.start_login(Some(app_challenge.clone())).unwrap();
-    let login =
-        LoginCookie::decode(cookie_value(&set_cookie, "small_auth_oidc_login").unwrap()).unwrap();
+    let login = LoginCookie::decode(
+        with_cookie(&set_cookie)
+            .cookie("small_auth_oidc_login")
+            .unwrap(),
+    )
+    .unwrap();
     assert_eq!(login.app_challenge, Some(app_challenge));
 }
 
@@ -154,15 +166,19 @@ fn test_finish_login_rejects_unbound_state() {
     let cookie = format!("other=1; small_auth_oidc_login={}", *login.encode());
 
     // No cookie, another state or a garbage cookie fail before contacting the provider
-    assert!(client.finish_login("code", "state", None).is_none());
     assert!(
         client
-            .finish_login("code", "other", Some(&cookie))
+            .finish_login("code", "state", &Request::new())
             .is_none()
     );
     assert!(
         client
-            .finish_login("code", "state", Some("small_auth_oidc_login=a.b"))
+            .finish_login("code", "other", &with_cookie(&cookie))
+            .is_none()
+    );
+    assert!(
+        client
+            .finish_login("code", "state", &with_cookie("small_auth_oidc_login=a.b"))
             .is_none()
     );
 
@@ -174,16 +190,9 @@ fn test_finish_login_rejects_unbound_state() {
     let cookie = format!("small_auth_oidc_login={}", *expired.encode());
     assert!(
         client
-            .finish_login("code", "state", Some(&cookie))
+            .finish_login("code", "state", &with_cookie(&cookie))
             .is_none()
     );
-}
-
-#[test]
-fn test_cookie_value() {
-    assert_eq!(cookie_value("a=1; b=2", "b"), Some("2"));
-    assert_eq!(cookie_value("ab=1", "a"), None);
-    assert_eq!(cookie_value("", "a"), None);
 }
 
 #[test]

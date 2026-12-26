@@ -158,7 +158,7 @@ pub(crate) fn auth_oidc_callback(req: &Request, ctx: &Auth) -> Result<Response> 
     }
 
     // Exchange code for the identity confirmed by the provider
-    let Some(login) = oidc.finish_login(&body.code, &body.state, req.headers.get("Cookie")) else {
+    let Some(login) = oidc.finish_login(&body.code, &body.state, req) else {
         return respond(Response::with_status(Status::Unauthorized));
     };
     let role = oidc.synced_role(&login.identity);
