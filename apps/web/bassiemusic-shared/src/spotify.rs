@@ -30,6 +30,8 @@ const RETRY_AFTER: Duration = Duration::from_secs(30 * 24 * 60 * 60);
 const LOOKUP_INTERVAL: Duration = Duration::from_millis(200);
 /// The photo nearest above the size of the largest thumbnail
 const MIN_IMAGE_SIZE: u32 = 512;
+/// A run stops after this many failed lookups in a row, like when Spotify can't be reached
+const MAX_FAILURES: usize = 3;
 /// Artists that are not one person or band
 const SKIPPED_ARTISTS: &[&str] = &["Various Artists", "Unknown Artist"];
 
@@ -107,7 +109,7 @@ impl Spotify {
                 ORDER BY sort_name",
             Timestamp::now() - RETRY_AFTER,
         )?;
-        let mut found = 0;
+        let (mut found, mut failures) = (0, 0);
         for (index, (id, name)) in artists.iter().enumerate() {
             if index > 0 {
                 thread::sleep(LOOKUP_INTERVAL);
@@ -116,11 +118,18 @@ impl Spotify {
                 None
             } else {
                 match self.artist_image(name) {
-                    Ok(image) => image.and_then(|image| covers.store(&image).ok().flatten()),
+                    Ok(image) => {
+                        failures = 0;
+                        image.and_then(|image| covers.store(&image).ok().flatten())
+                    }
                     Err(error) => {
-                        // Try again after the next scan
-                        log::warn!("Can't look up artist photos at Spotify: {error:#}");
-                        break;
+                        // The artist is looked up again after the next scan
+                        log::warn!("Can't look up {name:?} at Spotify: {error:#}");
+                        failures += 1;
+                        if failures == MAX_FAILURES {
+                            break;
+                        }
+                        continue;
                     }
                 }
             };
