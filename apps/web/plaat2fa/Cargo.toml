@@ -20,7 +20,7 @@ jiff = { version = "1.1", default-features = false, features = ["serde", "std"] 
 log = "0.4.35"
 mime_guess = { version = "2.0", default-features = false }
 otp = { path = "../../../lib/crypto/otp" }
-plaat2fa-shared = { path = "shared" }
+plaat2fa-shared = { path = "../plaat2fa-shared" }
 rust-embed = { version = "8.14", features = ["interpolate-folder-path"] }
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"

@@ -6,7 +6,6 @@ members = [
     "apps/android/hikeandseek/tools",
     "apps/android/plaat2fa/native",
     "apps/android/plaatplaces/tools",
-    "apps/web/plaat2fa/shared",
     "games/*",
     "lib/*/*",
     "lib/*/*/examples/*",
