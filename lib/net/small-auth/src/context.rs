@@ -86,7 +86,7 @@ impl Auth {
                 &server_origin,
                 options.oidc_login_cookie,
             )?),
-            trusted_proxies: trusted_proxies_from_env()?,
+            trusted_proxies: small_http::trusted_proxies_from_env()?.into(),
             rate_limiter: Some(Arc::default()),
             mailer,
             server_origin: server_origin.trim_end_matches('/').to_string(),
@@ -236,23 +236,6 @@ fn env_flag(name: &str, default: bool) -> Result<bool> {
             .with_context(|| format!("invalid {name}: {value}")),
         Err(_) => Ok(default),
     }
-}
-
-fn trusted_proxies_from_env() -> Result<Arc<[IpAddr]>> {
-    let Ok(value) = std::env::var("TRUSTED_PROXIES") else {
-        return Ok(Arc::from([]));
-    };
-    value
-        .split(',')
-        .map(str::trim)
-        .filter(|value| !value.is_empty())
-        .map(|value| {
-            value
-                .parse()
-                .with_context(|| format!("invalid trusted proxy IP address: {value}"))
-        })
-        .collect::<Result<Vec<_>>>()
-        .map(Arc::from)
 }
 
 // MARK: Tests
