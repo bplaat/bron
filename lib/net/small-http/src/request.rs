@@ -557,6 +557,40 @@ impl Display for InvalidRequestError {
 
 impl Error for InvalidRequestError {}
 
+// MARK: Trusted proxies
+/// Parse the comma-separated IP addresses of trusted reverse proxies in the `TRUSTED_PROXIES`
+/// environment variable, for [`Request::ip_from_trusted_proxies`]. Unset means no trusted proxies.
+pub fn trusted_proxies_from_env() -> Result<Vec<IpAddr>, InvalidTrustedProxyError> {
+    std::env::var("TRUSTED_PROXIES")
+        .map(|value| parse_trusted_proxies(&value))
+        .unwrap_or_else(|_| Ok(Vec::new()))
+}
+
+fn parse_trusted_proxies(value: &str) -> Result<Vec<IpAddr>, InvalidTrustedProxyError> {
+    value
+        .split(',')
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .map(|value| {
+            value
+                .parse()
+                .map_err(|_| InvalidTrustedProxyError(value.to_string()))
+        })
+        .collect()
+}
+
+/// Invalid trusted proxy IP address error
+#[derive(Debug)]
+pub struct InvalidTrustedProxyError(String);
+
+impl Display for InvalidTrustedProxyError {
+    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
+        write!(f, "invalid trusted proxy IP address: {}", self.0)
+    }
+}
+
+impl Error for InvalidTrustedProxyError {}
+
 // MARK: FetchError
 /// HTTP client fetch error
 #[derive(Debug)]
@@ -786,6 +820,19 @@ mod test {
             request.ip_from_trusted_proxies(&[]),
             IpAddr::V4(Ipv4Addr::LOCALHOST)
         );
+    }
+
+    #[test]
+    fn test_parse_trusted_proxies() {
+        assert_eq!(
+            parse_trusted_proxies(" 172.20.0.19, ::1,").unwrap(),
+            [
+                IpAddr::from([172, 20, 0, 19]),
+                IpAddr::from(std::net::Ipv6Addr::LOCALHOST)
+            ]
+        );
+        assert!(parse_trusted_proxies("").unwrap().is_empty());
+        assert!(parse_trusted_proxies("127.0.0.1, proxy").is_err());
     }
 
     #[test]
