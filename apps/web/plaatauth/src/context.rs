@@ -5,7 +5,6 @@
  */
 
 use std::net::IpAddr;
-use std::path::Path;
 use std::sync::Arc;
 
 use anyhow::{Context as _, Result, bail};
@@ -60,7 +59,10 @@ impl Context {
         })
     }
 
-    pub(crate) fn with_database(path: impl AsRef<Path>, server_origin: String) -> Result<Self> {
+    /// The context of the database in `DATA_PATH`, for the `SERVER_ORIGIN`
+    pub(crate) fn from_env() -> Result<Self> {
+        let path = small_web_framework::data_path()?.join("database.db");
+        let server_origin = server_origin_from_env()?;
         let database = small_web_framework::open_database(path)?;
         log::info!("Running database migrations...");
         run_migrations!(database, "src/migrations")?;

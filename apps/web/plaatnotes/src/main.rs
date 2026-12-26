@@ -6,14 +6,12 @@
 
 #![doc = include_str!("../README.md")]
 
-use std::env;
-use std::process::exit;
+use std::process::ExitCode;
 
 use rust_embed::Embed;
 use small_web_framework::RouterBuilderExt;
 use small_web_framework::prelude::*;
 
-use crate::args::{Subcommand, parse_args, subcommand_help};
 use crate::context::Context;
 use crate::controllers::*;
 
@@ -21,7 +19,7 @@ use crate::controllers::*;
 mod api {
     include!(concat!(env!("OUT_DIR"), "/api.rs"));
 }
-mod args;
+mod commands;
 mod consts;
 mod context;
 mod controllers;
@@ -79,63 +77,10 @@ pub(crate) fn router(ctx: Context) -> Router<Context> {
         .build()
 }
 
-fn main() {
-    // Load environment variables
-    _ = dotenvy::from_path(".env");
-
-    // Parse args
-    let args = parse_args();
-    if args.subcommand == Subcommand::Help {
-        subcommand_help();
-        return;
-    }
-    if args.subcommand == Subcommand::Version {
-        println!("plaatnotes v{}", env!("CARGO_PKG_VERSION"));
-        return;
-    }
-
-    // Init logger
-    simple_logger::init().expect("Failed to init logger");
-
-    // Init context
-    let data_path = env::var("DATA_PATH").unwrap_or_else(|_| ".".to_string());
-    if let Err(e) = std::fs::create_dir_all(&data_path) {
-        log::warn!("Could not create data directory {data_path}: {e}");
-    }
-
-    let e2e = args.subcommand == Subcommand::ServeE2e;
-    let context = if e2e {
-        let ctx = Context::with_test_database().expect("Can't create E2E test database");
-        ctx.auth.seed_e2e_users().expect("Database error");
-        ctx
-    } else {
-        Context::with_database(
-            format!("{data_path}/database.db"),
-            env::var("SERVER_ORIGIN").unwrap_or_else(|_| "*".to_string()),
-        )
-        .expect("Can't create context")
-    };
-
-    context
-        .auth
-        .load_ip_database(format!("{data_path}/dbip-city-lite.mmdb"));
-    tasks::start_tasks(&context);
-
-    if args.subcommand == Subcommand::ImportGoogleKeep {
-        let path = args.path.unwrap_or_else(|| {
-            eprintln!("Usage: plaatnotes import-google-keep <path> --email <email>");
-            exit(1);
-        });
-        let email = args.email.unwrap_or_else(|| {
-            eprintln!("Error: --email <email> is required for import-google-keep");
-            exit(1);
-        });
-        imports::google_keep::run(&path, &email, &context)
-            .unwrap_or_else(|error| panic!("Google Keep import failed: {error}"));
-        return;
-    }
-
-    small_web_framework::serve(small_web_framework::bind(e2e), router(context));
+fn main() -> ExitCode {
+    small_web_framework::commands::cli("plaatnotes", env!("CARGO_PKG_VERSION"))
+        .commands(commands::all())
+        .run()
 }
 
 // MARK: Tests

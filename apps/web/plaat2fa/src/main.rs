@@ -6,14 +6,12 @@
 
 #![doc = include_str!("../README.md")]
 
-use std::env;
-use std::process::exit;
+use std::process::ExitCode;
 
 use rust_embed::Embed;
 use small_web_framework::RouterBuilderExt;
 use small_web_framework::prelude::*;
 
-use crate::args::{Subcommand, parse_args, subcommand_help};
 use crate::context::Context;
 use crate::controllers::*;
 
@@ -21,7 +19,7 @@ use crate::controllers::*;
 mod api {
     include!(concat!(env!("OUT_DIR"), "/api.rs"));
 }
-mod args;
+mod commands;
 mod context;
 mod controllers;
 mod imports;
@@ -75,62 +73,10 @@ pub(crate) fn router(ctx: Context) -> Router<Context> {
         .build()
 }
 
-fn main() {
-    // Load environment variables
-    _ = dotenvy::from_path(".env");
-
-    // Parse args
-    let args = parse_args();
-    if args.subcommand == Subcommand::Help {
-        subcommand_help();
-        return;
-    }
-    if args.subcommand == Subcommand::Version {
-        println!("plaat2fa v{}", env!("CARGO_PKG_VERSION"));
-        return;
-    }
-
-    // Init logger
-    simple_logger::init().expect("Failed to init logger");
-
-    // Init context
-    let data_path = env::var("DATA_PATH").unwrap_or_else(|_| ".".to_string());
-    if let Err(e) = std::fs::create_dir_all(&data_path) {
-        log::warn!("Could not create data directory {data_path}: {e}");
-    }
-
-    let e2e = args.subcommand == Subcommand::ServeE2e;
-    let context = if e2e {
-        let ctx = Context::with_test_database().expect("Can't create E2E test database");
-        ctx.auth.seed_e2e_users().expect("Database error");
-        ctx
-    } else {
-        Context::with_database(
-            format!("{data_path}/database.db"),
-            env::var("SERVER_ORIGIN").unwrap_or_else(|_| "*".to_string()),
-        )
-        .expect("Can't create context")
-    };
-
-    if args.subcommand == Subcommand::Import {
-        let (Some(path), Some(email)) = (args.path, args.email) else {
-            eprintln!("Usage: plaat2fa import <path> --email <email>");
-            exit(1);
-        };
-        match imports::run(&path, &email, &context) {
-            Ok(count) => println!("Imported {count} accounts"),
-            Err(error) => {
-                eprintln!("Import failed: {error:#}");
-                exit(1);
-            }
-        }
-        return;
-    }
-
-    context
-        .auth
-        .load_ip_database(format!("{data_path}/dbip-city-lite.mmdb"));
-    small_web_framework::serve(small_web_framework::bind(e2e), router(context));
+fn main() -> ExitCode {
+    small_web_framework::commands::cli("plaat2fa", env!("CARGO_PKG_VERSION"))
+        .commands(commands::all())
+        .run()
 }
 
 // MARK: Tests

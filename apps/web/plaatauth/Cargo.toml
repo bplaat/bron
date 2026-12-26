@@ -14,7 +14,6 @@ workspace = true
 anyhow = "1.0"
 base64 = "0.23.1"
 bsql = { version = "0.1.2", features = ["jiff", "uuid"] }
-dotenvy = "0.15.7"
 from_derive = { path = "../../../lib/data/from_derive" }
 getrandom = "0.4.4"
 # FIXME: graviola has no fallback for CPUs without aes, pclmulqdq, bmi1, adx, avx and avx2 (x86_64)
@@ -31,7 +30,6 @@ serde_json = "1.0"
 serde_urlencoded = "0.7.1"
 sha2 = "0.11.3"
 simple-useragent = { version = "0.1.4", features = ["serde"] }
-simple_logger = "5.2"
 small-http = { version = "0.2.1", features = ["json", "form", "log", "tls"] }
 small-router = { version = "0.2.1", features = ["log"] }
 small-web-framework = { path = "../../../lib/net/small-web-framework", default-features = false, features = [

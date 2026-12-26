@@ -6,13 +6,11 @@
 
 #![doc = include_str!("../README.md")]
 
-use std::env;
-use std::process::exit;
+use std::process::ExitCode;
 
 use small_web_framework::RouterBuilderExt;
 use small_web_framework::prelude::*;
 
-use crate::args::{Subcommand, parse_args, subcommand_help};
 use crate::context::Context;
 use crate::controllers::*;
 
@@ -20,7 +18,7 @@ use crate::controllers::*;
 mod api {
     include!(concat!(env!("OUT_DIR"), "/api.rs"));
 }
-mod args;
+mod commands;
 mod consts;
 mod context;
 mod controllers;
@@ -114,147 +112,8 @@ pub(crate) fn router(ctx: Context) -> Router<Context> {
         .build()
 }
 
-/// Test users and an OIDC app they may use for the E2E tests
-fn seed_e2e(ctx: &Context) -> Result<()> {
-    use crate::context::DatabaseHelpers;
-    use crate::crypto::{hash_token, password_hash};
-    use crate::models::{App, AppKind, Group, User, UserRole};
-
-    let group = Group {
-        name: "everyone".to_string(),
-        ..Default::default()
-    };
-    ctx.database.execute(
-        format!(
-            "INSERT INTO groups ({}) VALUES ({})",
-            Group::columns(),
-            Group::values()
-        ),
-        group.clone(),
-    )?;
-    for (username, role) in [
-        ("test", UserRole::Normal),
-        ("admin", UserRole::Admin),
-        ("mfa", UserRole::Normal),
-    ] {
-        let user = User {
-            username: username.to_string(),
-            email: format!("{username}@example.com"),
-            name: format!("Test {username}"),
-            password: password_hash("Password123!"),
-            email_verified_at: (username != "test").then(jiff::Timestamp::now),
-            role,
-            ..Default::default()
-        };
-        ctx.database.insert_user(&user)?;
-        ctx.database.execute(
-            "INSERT INTO group_users (group_id, user_id) VALUES (?, ?)",
-            (group.id, user.id),
-        )?;
-    }
-
-    let app = App {
-        slug: "e2e".to_string(),
-        name: "E2E App".to_string(),
-        kind: AppKind::Oidc,
-        launch_url: Some(format!("{}/e2e", ctx.server_origin)),
-        client_id: Some("e2e-client".to_string()),
-        client_secret_hash: Some(hash_token("e2e-secret")),
-        redirect_uris: format!("{}/e2e/callback", ctx.server_origin),
-        ..Default::default()
-    };
-    ctx.database.execute(
-        format!(
-            "INSERT INTO apps ({}) VALUES ({})",
-            App::columns(),
-            App::values()
-        ),
-        app.clone(),
-    )?;
-    ctx.database.execute(
-        "INSERT INTO app_bindings (app_id, group_id) VALUES (?, ?)",
-        (app.id, group.id),
-    )?;
-    Ok(())
-}
-
-fn main() {
-    // Load environment variables
-    _ = dotenvy::from_path(".env");
-
-    // Parse args
-    let args = parse_args();
-    if args.subcommand == Subcommand::Help {
-        subcommand_help();
-        return;
-    }
-    if args.subcommand == Subcommand::Version {
-        println!("plaatauth v{}", env!("CARGO_PKG_VERSION"));
-        return;
-    }
-
-    // Init logger
-    simple_logger::init().expect("Failed to init logger");
-
-    // E2E server binds first, so the origin has the random port
-    let e2e = args.subcommand == Subcommand::ServeE2e;
-    let (context, listener) = if e2e {
-        let listener = small_web_framework::bind(true);
-        let port = listener
-            .local_addr()
-            .expect("Can't get server address")
-            .port();
-        let ctx = Context::with_memory_database(format!("http://127.0.0.1:{port}"))
-            .expect("Can't create E2E test database");
-        seed_e2e(&ctx).expect("Can't seed E2E test database");
-        (ctx, Some(listener))
-    } else {
-        let data_path = env::var("DATA_PATH").unwrap_or_else(|_| ".".to_string());
-        if let Err(err) = std::fs::create_dir_all(&data_path) {
-            log::warn!("Could not create data directory {data_path}: {err}");
-        }
-        let origin = context::server_origin_from_env().unwrap_or_else(|err| {
-            eprintln!("{err}");
-            exit(1);
-        });
-        let ctx = Context::with_database(format!("{data_path}/database.db"), origin)
-            .expect("Can't create context");
-        (ctx, None)
-    };
-
-    match args.subcommand {
-        Subcommand::ImportAuthentik => {
-            let Some(path) = args.path else {
-                eprintln!("Usage: plaatauth import-authentik <path>");
-                exit(1);
-            };
-            match import::run(&path, &context.database) {
-                Ok(message) => println!("{message}"),
-                Err(err) => {
-                    eprintln!("Import failed: {err:#}");
-                    exit(1);
-                }
-            }
-            return;
-        }
-        Subcommand::RotateKey => {
-            match keys::SigningKeys::rotate(&context.database) {
-                Ok(kid) => println!("Added signing key {kid}, restart the server to use it"),
-                Err(err) => {
-                    eprintln!("Key rotation failed: {err:#}");
-                    exit(1);
-                }
-            }
-            return;
-        }
-        _ => {}
-    }
-
-    if !e2e {
-        context::seed_admin(&context.database).expect("Can't create admin account");
-    }
-    tasks::start_cleanup_task(context.database.clone());
-
-    let listener = listener.unwrap_or_else(|| small_web_framework::bind(false));
-    small_web_framework::serve(listener, router(context));
+fn main() -> ExitCode {
+    small_web_framework::commands::cli("plaatauth", env!("CARGO_PKG_VERSION"))
+        .commands(commands::all())
+        .run()
 }
