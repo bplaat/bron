@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: MIT
  */
 
+import { userInitials } from 'plaatui/utils';
 import { type ComponentChildren } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import { useLocation } from 'wouter-preact';
@@ -99,8 +100,7 @@ export function Sidebar({ open, onClose }: { open: boolean; onClose: () => void 
                 ) : (
                     <div class="sidebar-user">
                         <span class="avatar" aria-hidden="true">
-                            {user.firstName.charAt(0)}
-                            {user.lastName.charAt(0)}
+                            {userInitials(user.firstName, user.lastName)}
                         </span>
                         <div>
                             <strong class="ellipsis">
