@@ -223,6 +223,7 @@ impl Scan<'_> {
                     "SELECT cover_id FROM tracks WHERE cover_id IS NOT NULL
                         UNION SELECT cover_id FROM albums WHERE cover_id IS NOT NULL
                         UNION SELECT cover_id FROM artists WHERE cover_id IS NOT NULL
+                        UNION SELECT image_id FROM artists WHERE image_id IS NOT NULL
                         UNION SELECT cover_id FROM images WHERE cover_id IS NOT NULL",
                     (),
                 )?

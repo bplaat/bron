@@ -30,6 +30,7 @@ mod oidc;
 mod secrets;
 mod server;
 mod settings;
+mod spotify;
 mod sync;
 #[cfg(test)]
 mod test;

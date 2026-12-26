@@ -1272,6 +1272,49 @@ paths:
         '404':
           description: Not found
 
+  /api/desktop/spotify:
+    put:
+      tags: [Desktop]
+      summary: Look up photos of artists at Spotify with the credentials of an app of the user
+      description: >
+        Only in the desktop app, the server answers 404. The secret is kept in the keyring of the system, the
+        artists without a photo are looked up right away.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DesktopSpotifyBody'
+      responses:
+        '200':
+          description: The new state
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DesktopResponse'
+        '400':
+          description: Validation errors
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Report'
+        '404':
+          description: Not found
+    delete:
+      tags: [Desktop]
+      summary: Stop looking up photos of artists, the photos that were found stay
+      description: >
+        Only in the desktop app, the server answers 404.
+      responses:
+        '200':
+          description: The new state
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DesktopResponse'
+        '404':
+          description: Not found
+
   /api/desktop/server:
     post:
       tags: [Desktop]
@@ -3120,11 +3163,27 @@ components:
       required:
         - url
 
+    DesktopSpotifyBody:
+      type: object
+      properties:
+        clientId:
+          type: string
+          minLength: 1
+          maxLength: 128
+        clientSecret:
+          type: string
+          minLength: 1
+          maxLength: 128
+      required: [clientId, clientSecret]
+
     DesktopResponse:
       type: object
       properties:
         folder:
           type: string
+        spotifyClientId:
+          type: string
+          description: Client ID of the app at Spotify that finds photos of artists
         server:
           $ref: '#/components/schemas/DesktopServer'
         syncing:

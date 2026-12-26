@@ -57,6 +57,8 @@ pub(crate) struct Desktop {
     pub sync: Sync,
     pub downloads: Downloads,
     pub oidc: OidcLogins,
+    /// The keyring of the system
+    pub secrets: Arc<dyn Secrets>,
     pick_folder: Box<dyn Fn() + Send + std::marker::Sync>,
     pub open_url: Box<dyn Fn(String) + Send + std::marker::Sync>,
 }
@@ -71,15 +73,19 @@ impl Desktop {
             id: Uuid::nil(),
             is_admin: true,
         };
-        Ok(Self {
-            server: Server::new(library.clone(), options.secrets)?,
+        let secrets: Arc<dyn Secrets> = Arc::from(options.secrets);
+        let desktop = Self {
+            server: Server::new(library.clone(), secrets.clone())?,
             library,
             sync: Sync::default(),
             downloads: Downloads::default(),
             oidc: OidcLogins::default(),
+            secrets,
             pick_folder: options.pick_folder,
             open_url: options.open_url,
-        })
+        };
+        desktop.load_spotify()?;
+        Ok(desktop)
     }
 
     // MARK: Background
@@ -118,6 +124,7 @@ impl Desktop {
         let progress = self.download_progress()?;
         Ok(api::DesktopResponse {
             folder: self.library.music_path().display().to_string(),
+            spotify_client_id: self.library.spotify.client_id(),
             server: self.server.account().map(|account| api::DesktopServer {
                 online: self.library.is_remote_online(),
                 logged_in: account.token.is_some(),
@@ -222,7 +229,7 @@ fn is_pinned(db: &Connection, item_type: ItemType, id: Uuid) -> Result<bool> {
 }
 
 /// Start a thread that runs as long as the app
-fn spawn(name: &str, run: impl FnOnce() + Send + 'static) -> io::Result<()> {
+pub(crate) fn spawn(name: &str, run: impl FnOnce() + Send + 'static) -> io::Result<()> {
     thread::Builder::new().name(name.to_string()).spawn(run)?;
     Ok(())
 }

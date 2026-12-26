@@ -13,6 +13,7 @@ use anyhow::Result;
 use bassiemusic_shared::controllers::media::{self, music_file_path};
 use bassiemusic_shared::database::find;
 use bassiemusic_shared::models::{ItemType, Track};
+use bassiemusic_shared::spotify::SpotifyCredentials;
 use bassiemusic_shared::{api, web};
 use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, utf8_percent_encode};
 use small_http::{Method, Request, Response, Status};
@@ -49,6 +50,8 @@ impl Desktop {
             .post("/api/desktop/server", desktop_login)
             .get("/api/desktop/server/config", desktop_server_config)
             .post("/api/desktop/server/oidc", desktop_oidc_login)
+            .put("/api/desktop/spotify", desktop_spotify_update)
+            .delete("/api/desktop/spotify", desktop_spotify_delete)
             .delete("/api/desktop/server", desktop_logout)
             .get("/api/desktop/tracks/:track_id/url", desktop_track_url)
             .post("/api/desktop/sync", desktop_sync)
@@ -209,6 +212,29 @@ fn desktop_oidc_login(req: &Request, desktop: &Arc<Desktop>) -> Result<Response>
     Ok(Response::with_json(api::DesktopOidcResponse {
         authorize_url,
     }))
+}
+
+fn desktop_spotify_update(req: &Request, desktop: &Arc<Desktop>) -> Result<Response> {
+    let body = match req.parse_body::<api::DesktopSpotifyBody>() {
+        Ok(body) => body,
+        Err(status) => return Ok(Response::with_status(status)),
+    };
+    let (client_id, client_secret) = (body.client_id.trim(), body.client_secret.trim());
+    for (field, value) in [("client_id", client_id), ("client_secret", client_secret)] {
+        if value.is_empty() || value.len() > 128 {
+            return Ok(field_error(field, "required"));
+        }
+    }
+    desktop.set_spotify(Some(SpotifyCredentials {
+        client_id: client_id.to_string(),
+        client_secret: client_secret.to_string(),
+    }))?;
+    desktop_show(req, desktop)
+}
+
+fn desktop_spotify_delete(req: &Request, desktop: &Arc<Desktop>) -> Result<Response> {
+    desktop.set_spotify(None)?;
+    desktop_show(req, desktop)
 }
 
 fn desktop_logout(req: &Request, desktop: &Arc<Desktop>) -> Result<Response> {

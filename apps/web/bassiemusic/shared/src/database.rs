@@ -48,10 +48,17 @@ fn migrate(database: &Connection, tables: &'static str) -> Result<()> {
     // The writer waits for the scan and backup commands of other processes
     database.execute_script("PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 30000")?;
     log::info!("Running database migrations...");
-    database.migration(&[Migration {
-        name: "v1__create_tables",
-        sql: tables,
-    }])?;
+    database.migration(&[
+        Migration {
+            name: "v1__create_tables",
+            sql: tables,
+        },
+        Migration {
+            name: "v2__artist_images",
+            sql: "ALTER TABLE artists ADD COLUMN image_id TEXT;
+                ALTER TABLE artists ADD COLUMN image_checked_at INTEGER;",
+        },
+    ])?;
     Ok(())
 }
 

@@ -31,6 +31,7 @@ pub mod models;
 mod queries;
 pub mod samples;
 pub mod scanner;
+pub mod spotify;
 #[cfg(any(test, feature = "test-utils"))]
 pub mod test_utils;
 pub mod text;

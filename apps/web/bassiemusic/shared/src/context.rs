@@ -17,6 +17,7 @@ use uuid::Uuid;
 use crate::covers::Covers;
 use crate::library;
 use crate::scanner::Scanner;
+use crate::spotify::Spotify;
 
 // MARK: User
 /// Whose likes, plays and playlists a request is about
@@ -38,6 +39,8 @@ pub struct Context {
     pub covers: Arc<Covers>,
     /// The scanner of the music folder
     pub scanner: Arc<Scanner>,
+    /// Finds photos of the artists
+    pub spotify: Arc<Spotify>,
     /// The user of the request
     pub user: User,
     /// The SQL expression for the name of the owner of the playlist `p`
@@ -55,6 +58,7 @@ impl Context {
             database,
             covers: Arc::new(Covers::new(data_path.join("covers"))),
             scanner: Arc::default(),
+            spotify: Arc::default(),
             user: User {
                 id: Uuid::nil(),
                 is_admin: false,
@@ -91,10 +95,12 @@ impl Context {
         self.remote_online.store(online, Ordering::Relaxed);
     }
 
-    /// Scan the music folder, see [`Scanner::scan`]
+    /// Scan the music folder, see [`Scanner::scan`], then look up the photos of new artists
     pub fn scan(&self, full: bool) -> Result<()> {
         self.scanner
-            .scan(&self.database, &self.covers, &self.music_path(), full)
+            .scan(&self.database, &self.covers, &self.music_path(), full)?;
+        self.spotify
+            .find_artist_images(&self.database, &self.covers)
     }
 
     /// Delete the tracks of which the file is gone, with their user data

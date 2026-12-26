@@ -600,6 +600,39 @@ fn test_ended_session_keeps_everything() {
     assert_eq!(app.state()["downloadedFiles"], 3);
 }
 
+#[test]
+fn test_spotify_secret_is_only_in_the_secrets() {
+    let mut app = TestApp::new();
+    let res = app.json(
+        Method::Put,
+        "/desktop/spotify",
+        &json!({ "clientId": " ", "clientSecret": "secret" }),
+    );
+    assert_eq!(res.status, Status::BadRequest);
+    assert!(body(&res)["client_id"].is_array());
+
+    let credentials = json!({ "clientId": "id", "clientSecret": "spotify secret" });
+    let res = app.json(Method::Put, "/desktop/spotify", &credentials);
+    assert_eq!(res.status, Status::Ok);
+    assert_eq!(body(&res)["spotifyClientId"], "id");
+    assert_eq!(
+        app.secrets.get("spotify").as_deref(),
+        Some("spotify secret")
+    );
+    let settings = all::<String>(app.db(), "SELECT value FROM settings", ()).unwrap();
+    assert!(
+        !settings
+            .iter()
+            .any(|value| value.contains("spotify secret"))
+    );
+    app.restart();
+    assert_eq!(app.state()["spotifyClientId"], "id");
+
+    let res = app.json(Method::Delete, "/desktop/spotify", &Value::Null);
+    assert_eq!(body(&res)["spotifyClientId"], Value::Null);
+    assert_eq!(app.secrets.get("spotify"), None);
+}
+
 // MARK: Library tests
 #[test]
 fn test_server_tracks_are_streamed() {

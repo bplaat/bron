@@ -23,6 +23,8 @@ import {
     loadDesktop,
     loginToServer,
     logoutOfServer,
+    removeSpotify,
+    saveSpotify,
     pickFolder,
     setPinned,
     startOidcLogin,
@@ -56,6 +58,7 @@ export function SettingsDesktopPage() {
             {desktop ? (
                 <>
                     <FolderSettings folder={desktop.folder} />
+                    <SpotifySettings clientId={desktop.spotifyClientId} />
                     {desktop.server?.loggedIn ? (
                         <ServerSettings desktop={desktop} server={desktop.server} />
                     ) : (
@@ -85,6 +88,66 @@ function FolderSettings({ folder }: { folder: string }) {
                 <FolderIcon />
                 <span>{t('desktop.folder_pick')}</span>
             </button>
+        </section>
+    );
+}
+
+// Photos of the artists of the music on this computer, the server finds those of its own artists
+function SpotifySettings({ clientId: savedClientId }: { clientId?: string }) {
+    const [clientId, setClientId] = useState('');
+    const [clientSecret, setClientSecret] = useState('');
+    const [report, setReport] = useState<Report | null>(null);
+    const [loading, setLoading] = useState(false);
+
+    async function handleSave(event: Event) {
+        event.preventDefault();
+        setLoading(true);
+        const { report } = await saveSpotify(clientId, clientSecret);
+        setLoading(false);
+        setReport(report);
+        if (!report) setClientSecret('');
+    }
+
+    return (
+        <section class="box">
+            <h2 class="title is-5">{t('desktop.spotify')}</h2>
+            <p class="block">
+                {t('desktop.spotify_help')}{' '}
+                <a class="link" href="https://developer.spotify.com/dashboard" target="_blank" rel="noreferrer">
+                    {t('desktop.spotify_dashboard')}
+                </a>
+            </p>
+            {savedClientId ? (
+                <>
+                    <p class="block">{t('desktop.spotify_connected', savedClientId)}</p>
+                    <button class="button" type="button" onClick={() => void removeSpotify()}>
+                        {t('desktop.spotify_remove')}
+                    </button>
+                </>
+            ) : (
+                <form onSubmit={handleSave}>
+                    <TextField
+                        id="spotify-client-id"
+                        label={t('desktop.spotify_client_id')}
+                        error={errorText(report, 'client_id')}
+                        autocomplete="off"
+                        required
+                        value={clientId}
+                        onValue={setClientId}
+                    />
+                    <TextField
+                        id="spotify-client-secret"
+                        label={t('desktop.spotify_client_secret')}
+                        error={errorText(report, 'client_secret')}
+                        type="password"
+                        autocomplete="off"
+                        required
+                        value={clientSecret}
+                        onValue={setClientSecret}
+                    />
+                    <SubmitButton loading={loading}>{t('app.save')}</SubmitButton>
+                </form>
+            )}
         </section>
     );
 }

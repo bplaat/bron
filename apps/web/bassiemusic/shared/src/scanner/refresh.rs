@@ -149,8 +149,8 @@ fn album_kind(title: &str, tracks: &[Track], metadata: &[TrackMetadata]) -> Albu
 }
 
 // MARK: Artists
-/// Set the covers of all the artists: the image in their folder, else the cover of their newest
-/// album, else that of the newest album they appear on
+/// Set the covers of all the artists: the image in their folder, else their photo from Spotify, else
+/// the cover of their newest album, else that of the newest album they appear on
 pub(crate) fn refresh_artists(database: &Connection) -> Result<()> {
     let mut covers = HashMap::new();
     for (folder, (_, cover_id)) in FolderCovers::new(database, true)?.0 {
@@ -177,7 +177,7 @@ pub(crate) fn refresh_artists(database: &Connection) -> Result<()> {
     let artists = all::<(Uuid, Option<String>, Option<String>)>(
         database,
         format!(
-            "SELECT ar.id, ar.cover_id, COALESCE({}, {}) FROM artists ar WHERE ar.cover_id IS NULL
+            "SELECT ar.id, ar.cover_id, COALESCE(ar.image_id, {}, {}) FROM artists ar WHERE ar.cover_id IS NULL
                 OR ar.id NOT IN (SELECT l.artist_id FROM album_artists l
                         JOIN tracks t ON t.album_id = l.album_id WHERE t.remote = 1
                     UNION SELECT l.artist_id FROM track_artists l

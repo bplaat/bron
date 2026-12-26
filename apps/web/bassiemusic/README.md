@@ -52,16 +52,24 @@ docker build --platform linux/amd64,linux/arm64 --tag ghcr.io/bplaat/bassiemusic
 
 BassieMusic is configured with environment variables, or an `.env` file in the working directory:
 
-| Variable          | Default             | Description                                                                             |
-| ----------------- | ------------------- | --------------------------------------------------------------------------------------- |
-| `MUSIC_PATH`      | `music`             | Folder with your music, `/music` in the Docker image                                    |
-| `DATA_PATH`       | `.`                 | Folder for the database and covers, `/data` in the Docker image                         |
-| `SCAN_INTERVAL`   | `5`                 | Minutes between scans of the music folder, `0` to only scan at the start and on request |
-| `SERVER_PORT`     | `8080`              | HTTP port                                                                               |
-| `SERVER_ORIGIN`   |                     | Public origin, e.g. `https://music.example.com`, needed for OIDC and mail               |
-| `ADMIN_EMAIL`     | `admin@example.com` | Email of the admin that is created on the first start                                   |
-| `ADMIN_PASSWORD`  | `Password123!`      | Password of that admin, change it after the first login when you don't set it           |
-| `TRUSTED_PROXIES` |                     | Comma separated IP addresses of your reverse proxies                                    |
+| Variable                | Default             | Description                                                                             |
+| ----------------------- | ------------------- | --------------------------------------------------------------------------------------- |
+| `MUSIC_PATH`            | `music`             | Folder with your music, `/music` in the Docker image                                    |
+| `DATA_PATH`             | `.`                 | Folder for the database and covers, `/data` in the Docker image                         |
+| `SCAN_INTERVAL`         | `5`                 | Minutes between scans of the music folder, `0` to only scan at the start and on request |
+| `SERVER_PORT`           | `8080`              | HTTP port                                                                               |
+| `SERVER_ORIGIN`         |                     | Public origin, e.g. `https://music.example.com`, needed for OIDC and mail               |
+| `ADMIN_EMAIL`           | `admin@example.com` | Email of the admin that is created on the first start                                   |
+| `ADMIN_PASSWORD`        | `Password123!`      | Password of that admin, change it after the first login when you don't set it           |
+| `TRUSTED_PROXIES`       |                     | Comma separated IP addresses of your reverse proxies                                    |
+| `SPOTIFY_CLIENT_ID`     |                     | Client ID of your app at Spotify, to show photos of artists                             |
+| `SPOTIFY_CLIENT_SECRET` |                     | Client secret of that app                                                               |
+
+Artists get the image in their folder, else their photo from Spotify, else the cover of their newest album.
+For the photos, create an app at the [Spotify developer dashboard](https://developer.spotify.com/dashboard)
+and set its client ID and secret. Each artist is looked up once after a scan, artists that Spotify doesn't
+know again after 30 days. The desktop and Android apps look up the artists of their own music with their own
+credentials in their settings.
 
 Admins can also start a scan and see the files that could not be read in the web app. Tracks of which the
 file is gone are hidden, and come back with their likes and plays when the file does. The scanner

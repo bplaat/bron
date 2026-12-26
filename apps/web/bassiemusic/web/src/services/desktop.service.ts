@@ -79,6 +79,16 @@ export async function logoutOfServer() {
     else showToast(t('app.save_error'), { error: true });
 }
 
+// Artists without a photo are looked up at Spotify with the app of the user
+export function saveSpotify(clientId: string, clientSecret: string): Promise<Result<DesktopResponse>> {
+    return update('/api/desktop/spotify', 'PUT', { clientId, clientSecret });
+}
+
+export async function removeSpotify() {
+    const { data } = await update('/api/desktop/spotify', 'DELETE');
+    if (!data) showToast(t('app.save_error'), { error: true });
+}
+
 export async function syncNow() {
     await request('/api/desktop/sync', { method: 'POST' });
     await loadDesktop();

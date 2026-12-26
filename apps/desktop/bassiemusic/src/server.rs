@@ -8,7 +8,7 @@
 
 use std::fmt::{self, Display, Formatter};
 use std::io::{self, Read};
-use std::sync::{PoisonError, RwLock};
+use std::sync::{Arc, PoisonError, RwLock};
 use std::time::Duration;
 
 use anyhow::Result;
@@ -113,13 +113,13 @@ pub(crate) fn parse_url(address: &str) -> Option<String> {
 /// Sends requests with the session of the user
 pub(crate) struct Server {
     library: Context,
-    secrets: Box<dyn Secrets>,
+    secrets: Arc<dyn Secrets>,
     account: RwLock<Option<Account>>,
 }
 
 impl Server {
     /// Load the account of the last time
-    pub(crate) fn new(library: Context, secrets: Box<dyn Secrets>) -> Result<Self> {
+    pub(crate) fn new(library: Context, secrets: Arc<dyn Secrets>) -> Result<Self> {
         let database = &library.database;
         let mut account = match (
             settings::get(database, SERVER_URL)?,

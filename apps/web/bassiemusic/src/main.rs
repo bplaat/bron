@@ -15,6 +15,7 @@ use std::time::Duration;
 use anyhow::{Context as _, Result, bail};
 use bassiemusic::context::{AUTH_OPTIONS, Context};
 use bassiemusic::{TABLES, e2e, router, tasks};
+use bassiemusic_shared::spotify::SpotifyCredentials;
 use bassiemusic_shared::{context, database};
 use small_auth::Auth;
 
@@ -76,6 +77,15 @@ fn run(args: &Args) -> Result<()> {
     let music_path =
         env::var_os("MUSIC_PATH").map_or_else(|| PathBuf::from("music"), PathBuf::from);
     let library = context::Context::new(database.clone(), music_path, &data_path);
+    if let (Ok(client_id), Ok(client_secret)) = (
+        env::var("SPOTIFY_CLIENT_ID"),
+        env::var("SPOTIFY_CLIENT_SECRET"),
+    ) {
+        library.spotify.set_credentials(Some(SpotifyCredentials {
+            client_id,
+            client_secret,
+        }));
+    }
     if args.subcommand == Subcommand::Scan {
         return library.scan(args.full);
     }

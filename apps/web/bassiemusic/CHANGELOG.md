@@ -8,6 +8,7 @@ All notable changes to this project will be documented in this file.
 
 - Add an `api` command that sends requests to the API as an admin, for agents and scripts.
 - Log in to the server from the desktop app with OIDC in the browser, and see which login methods it has.
+- Show photos of artists from Spotify, with the client ID and secret of your Spotify app in `SPOTIFY_CLIENT_ID` and `SPOTIFY_CLIENT_SECRET`, or in the settings of the desktop app.
 
 ### Changed
 
