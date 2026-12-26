@@ -8,6 +8,11 @@ All notable changes to this project will be documented in this file.
 
 - Add an `api` command that sends requests to the API as an admin, for agents and scripts.
 
+### Fixed
+
+- Skip Dutch name particles like "van der" and "vd" in avatar initials, so Bastiaan van der Plaat gives BP.
+- Finish an OIDC login also when the browser is already logged in.
+
 ## [0.2.0] - 2026-12-23
 
 ### Added
