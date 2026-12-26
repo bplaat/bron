@@ -15,8 +15,8 @@ use anyhow::{Context as _, Result};
 use bassiemusic_shared::database;
 use bwebview::{Responder, WebviewBuilder, WebviewEvent};
 use bwindow::{
-    Event, EventLoopBuilder, FileDialog, LogicalSize, MessageDialog, Theme, WindowBuilder,
-    WindowEvent,
+    Accelerator, Event, EventLoopBuilder, FileDialog, KeyCode, LogicalSize, MenuBarBuilder,
+    MenuBuilder, MenuItem, MessageDialog, Modifiers, Theme, WindowBuilder, WindowEvent,
 };
 use directories::{ProjectDirs, UserDirs};
 
@@ -47,12 +47,35 @@ const fn background_color(theme: Theme) -> u32 {
     }
 }
 
+/// The commands of the app, the page handles their actions
+fn menu_bar() -> MenuBarBuilder {
+    let settings = MenuItem::new("Settings…", "settings")
+        .accelerator(Accelerator::new(Modifiers::PRIMARY, KeyCode::Comma));
+    let search = MenuItem::new("Search", "search")
+        .accelerator(Accelerator::new(Modifiers::PRIMARY, KeyCode::KeyF));
+    // macOS has the settings in the menu with the name of the app
+    let menu_bar = if cfg!(target_os = "macos") {
+        MenuBarBuilder::new()
+            .menu(MenuBuilder::new("BassieMusic").item(settings))
+            .menu(MenuBuilder::new("Edit").item(search))
+    } else {
+        MenuBarBuilder::new().menu(MenuBuilder::new("Edit").item(search).item(settings))
+    };
+    menu_bar.menu(
+        MenuBuilder::new("Playback")
+            .item(MenuItem::new("Play/Pause", "playPause"))
+            .item(MenuItem::new("Next", "next"))
+            .item(MenuItem::new("Previous", "previous")),
+    )
+}
+
 fn main() {
     simple_logger::init_with_level(log::LevelFilter::Info).expect("Failed to init logger");
 
     let event_loop = EventLoopBuilder::new()
         .with_user_event::<AppEvent>()
         .app_id("nl", "bplaat", "BassieMusic")
+        .menu(menu_bar())
         .build();
     // Another folder keeps the data and keyring of the user out of tests
     let test_data_path = env::var_os("BASSIEMUSIC_DATA_PATH").map(PathBuf::from);
@@ -103,8 +126,6 @@ fn main() {
         }
     };
 
-    // Only macOS sends scripts to the page
-    #[allow(unused)]
     let mut webview = WebviewBuilder::new(&window)
         .on_event(event_loop.create_proxy(), |_, event| {
             AppEvent::Webview(event)
@@ -134,6 +155,11 @@ fn main() {
                 "doubleClick" => window.macos_perform_titlebar_double_click(),
                 _ => {}
             }
+        }
+        Event::Action(action) => {
+            webview.evaluate_script(format!(
+                "dispatchEvent(new CustomEvent('menuaction', {{ detail: '{action}' }}))"
+            ));
         }
         Event::UserEvent(AppEvent::Webview(WebviewEvent::PageTitleChange(title))) => {
             window.set_title(title);

@@ -10,7 +10,7 @@ import { useLocation, useSearch } from 'wouter-preact';
 import { isRestored, navigate } from '../navigation.ts';
 import { t } from '../services/i18n.service.ts';
 import { resetLikes } from '../services/library.service.ts';
-import { handlePlayerKey, resetPlayer, restorePlayer } from '../services/player.service.ts';
+import { handlePlayerKey, next, previous, resetPlayer, restorePlayer, togglePlay } from '../services/player.service.ts';
 import { hasInsetTitleBar, isDesktop } from '../services/session.service.ts';
 import { HistoryButtons } from './history-buttons.tsx';
 import { MenuIcon } from './icons.tsx';
@@ -52,7 +52,11 @@ export function AppLayout({ children }: { children: ComponentChildren }) {
     useEffect(() => {
         if (!isDesktop()) return;
         window.addEventListener('keydown', handleHistoryKey);
-        return () => window.removeEventListener('keydown', handleHistoryKey);
+        window.addEventListener('menuaction', handleMenuAction);
+        return () => {
+            window.removeEventListener('keydown', handleHistoryKey);
+            window.removeEventListener('menuaction', handleMenuAction);
+        };
     }, []);
 
     // Directly after rendering, so the first key is not missed
@@ -66,8 +70,7 @@ export function AppLayout({ children }: { children: ComponentChildren }) {
             if (event.key === ' ' && target.matches('button:focus-visible')) return;
             if (event.key === '/') {
                 event.preventDefault();
-                if (window.location.pathname === '/search') document.querySelector<HTMLElement>('#search')?.focus();
-                else navigate('/search');
+                openSearch();
                 return;
             }
             handlePlayerKey(event);
@@ -145,6 +148,21 @@ function TitleBar() {
             {!$playerOpen.value && <HistoryButtons />}
         </div>
     );
+}
+
+function openSearch() {
+    if (window.location.pathname === '/search') document.querySelector<HTMLElement>('#search')?.focus();
+    else navigate('/search');
+}
+
+// The items of the menu bar of the desktop app
+function handleMenuAction(event: Event) {
+    const action = (event as CustomEvent<string>).detail;
+    if (action === 'settings') navigate('/settings');
+    else if (action === 'search') openSearch();
+    else if (action === 'playPause') togglePlay();
+    else if (action === 'next') next();
+    else if (action === 'previous') previous();
 }
 
 // The keys of a browser to go back and forward
