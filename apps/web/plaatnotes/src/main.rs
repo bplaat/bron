@@ -91,8 +91,10 @@ fn main() {
         return;
     }
 
-    // Init logger
-    simple_logger::init().expect("Failed to init logger");
+    // Init logger, the api command only prints the response
+    if !matches!(args.subcommand, Subcommand::Api(_)) {
+        simple_logger::init().expect("Failed to init logger");
+    }
 
     // Init context
     let data_path = env::var("DATA_PATH").unwrap_or_else(|_| ".".to_string());
@@ -127,6 +129,16 @@ fn main() {
         )
         .expect("Can't create context")
     };
+
+    if let Subcommand::Api(api) = &args.subcommand {
+        let router = router(context.clone());
+        let success = small_auth::cli::run_api(api, &context.auth, |req| router.handle(req))
+            .unwrap_or_else(|error| {
+                eprintln!("Error: {error:#}");
+                exit(1);
+            });
+        exit(i32::from(!success));
+    }
 
     // Start task runner (also handles DB-IP database download on startup)
     let mmdb_path = format!("{data_path}/dbip-city-lite.mmdb");

@@ -66,6 +66,19 @@ When PlaatNotes runs behind a reverse proxy, set `TRUSTED_PROXIES` to a comma-se
 proxy IP addresses. Forwarded client IP headers are ignored unless the direct connection comes from
 one of these addresses.
 
+## Admin from the command line
+
+The `api` command sends a request to the API as an admin, so agents and scripts can do everything
+the admin pages can. It runs next to the server, with the same database, and prints the JSON of the
+response. The endpoints are described in [openapi.yaml](openapi.yaml). The request uses a session of
+the first admin, or of the admin of `--as <email>`, that is removed afterwards. A body of `@<file>`
+is read from that file and `-` from stdin. The command fails when the response is an error.
+
+```sh
+docker exec plaatnotes /app/plaatnotes api GET /api/users
+docker exec plaatnotes /app/plaatnotes api DELETE /api/users/<user-id>
+```
+
 ## Docker image
 
 Every release publishes the `ghcr.io/bplaat/plaatnotes:<version>` and `ghcr.io/bplaat/plaatnotes:latest` images on the [GitHub Container Registry](https://github.com/bplaat/bron/pkgs/container/plaatnotes), see the [releases](https://github.com/bplaat/bron/releases?q=plaatnotes&expanded=true) for the changes of each version.
