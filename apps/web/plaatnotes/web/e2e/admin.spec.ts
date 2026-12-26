@@ -38,7 +38,7 @@ test.describe('Admin - Users', () => {
         await expect(dialog.getByRole('heading', { name: 'Create user' })).toBeVisible();
 
         await dialog.getByLabel('First name').fill('New');
-        await dialog.getByLabel('Last name').fill('Person');
+        await dialog.getByLabel('Last name').fill('van der Person');
         await dialog.getByLabel('Email').fill(`newperson-${Date.now()}@example.com`);
         await dialog.getByLabel('Password').fill('Password123!');
 
@@ -48,7 +48,10 @@ test.describe('Admin - Users', () => {
 
         // Dialog should close and user should appear in the table
         await expect(dialog).not.toBeVisible();
-        await expect(page.getByText('New Person')).toBeVisible();
+        const row = page.getByRole('row', { name: /New van der Person/ });
+        await expect(row).toBeVisible();
+        // Dutch name particles are skipped in the avatar
+        await expect(row.getByText('NP', { exact: true })).toBeVisible();
 
         // Cleanup: find and delete the created user
         const { headers } = await authState(page);
