@@ -6,13 +6,12 @@
 
 #![doc = include_str!("../README.md")]
 
+use std::env;
+use std::fs::{self, File};
 use std::net::{Ipv4Addr, TcpListener};
 use std::path::{Path, PathBuf};
-use std::time::UNIX_EPOCH;
-use std::{env, fs};
 
 use jiff::Timestamp;
-use jiff::fmt::rfc2822::DateTimePrinter;
 use jiff::tz::TimeZone;
 use small_http::{Method, Request, Response, Status};
 
@@ -44,7 +43,8 @@ fn main() {
 }
 
 // Vite's hashed assets never change. The home page is rendered on each request, and the remaining
-// files are checked with their Last-Modified date. The disk chunks and snapshot are zstd already.
+// files are revalidated with their ETag or Last-Modified date. The disk chunks and snapshot are zstd
+// already.
 fn static_file(dist: &Path, request: &Request) -> Response {
     if request.method != Method::Get {
         return Response::with_status(Status::MethodNotAllowed);
@@ -60,16 +60,9 @@ fn static_file(dist: &Path, request: &Request) -> Response {
         return Response::with_status(Status::NotFound);
     }
     let path = dist.join(&relative);
-    let Some(modified) = fs::metadata(&path)
-        .ok()
-        .filter(|metadata| metadata.is_file())
-        .and_then(|metadata| metadata.modified().ok())
-    else {
-        return Response::with_status(Status::NotFound);
-    };
     if relative == "index.html" {
         let Ok(html) = fs::read_to_string(&path) else {
-            return Response::with_status(Status::InternalServerError);
+            return Response::with_status(Status::NotFound);
         };
         let today = Timestamp::now().to_zoned_datetime(TimeZone::UTC).date();
         let age = today.year() - 2002 - i16::from(today.month() < 7);
@@ -77,37 +70,16 @@ fn static_file(dist: &Path, request: &Request) -> Response {
             .header("Content-Type", "text/html; charset=utf-8")
             .body(html.replace("%AGE%", &age.to_string()));
     }
-    let last_modified = modified
-        .duration_since(UNIX_EPOCH)
-        .ok()
-        .and_then(|duration| Timestamp::from_second(duration.as_secs() as i64).ok())
-        .and_then(|timestamp| {
-            DateTimePrinter::new()
-                .timestamp_to_rfc9110_string(&timestamp)
-                .ok()
-        })
-        .unwrap_or_default();
     let cache_control = if relative.starts_with("assets/") {
         "public, max-age=31536000, immutable"
     } else {
         "no-cache"
     };
-
-    let mut response = Response::with_header("Cache-Control", cache_control)
-        .header("Last-Modified", &last_modified);
-    if request.headers.get("If-Modified-Since") == Some(last_modified.as_str()) {
-        response.status = Status::NotModified;
-        return response;
-    }
-    match fs::read(&path) {
-        Ok(body) => response
-            .header(
-                "Content-Type",
-                mime_guess::from_path(&path)
-                    .first_or_octet_stream()
-                    .to_string(),
-            )
-            .body(body),
-        Err(_) => Response::with_status(Status::InternalServerError),
-    }
+    let content_type = mime_guess::from_path(&path).first_or_octet_stream();
+    File::open(&path)
+        .and_then(|file| Response::with_file(request, file, content_type.as_ref(), None))
+        .map_or_else(
+            |_| Response::with_status(Status::NotFound),
+            |response| response.header("Cache-Control", cache_control),
+        )
 }
