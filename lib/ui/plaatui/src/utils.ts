@@ -61,6 +61,14 @@ export function nameInitials(name: string): string {
     return userInitials(first, lastName);
 }
 
+// Puts https:// in front of an address without a scheme, like music.example.com or localhost:8080
+export function withHttps(address: string): string {
+    const value = address.trim();
+    const scheme = /^[a-z][a-z0-9+.-]*:(.*)$/i.exec(value);
+    if (value === '' || value.includes('://') || (scheme && !/^\d/.test(scheme[1]))) return value;
+    return `https://${value}`;
+}
+
 // Copies text to the clipboard, with a fallback for insecure contexts without the clipboard API.
 export async function copyText(text: string): Promise<boolean> {
     try {
