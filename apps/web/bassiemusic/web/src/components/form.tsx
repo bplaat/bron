@@ -33,6 +33,9 @@ function Field({ id, label, error, help, children }: FieldProps & { children: Co
 interface TextFieldProps extends FieldProps {
     type?: 'text' | 'email' | 'password' | 'url';
     autocomplete?: 'off' | 'email' | 'username' | 'given-name' | 'family-name' | 'current-password' | 'new-password';
+    // An address without https:// is allowed, so the browser doesn't check it as a URL
+    inputMode?: 'url';
+    autocapitalize?: 'off';
     placeholder?: string;
     required?: boolean;
     disabled?: boolean;

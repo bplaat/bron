@@ -22,6 +22,18 @@ test.describe('Login', () => {
         await expect(page.getByText('Wrong email or password.')).toBeVisible();
     });
 
+    test('hands an OIDC login of the desktop app over even when the browser is logged in', async ({ page }) => {
+        await login(page, 'test@example.com', 'password');
+        await expect(page.getByRole('button', { name: 'Log out' })).toBeVisible();
+        await page.route('/api/auth/oidc/callback', (route) =>
+            route.fulfill({ json: { appCode: 'app code', appPort: 49152 } }),
+        );
+        await page.route('http://127.0.0.1:49152/**', (route) => route.fulfill({ body: 'Done' }));
+        await page.goto('/auth/callback?code=code&state=state');
+        await page.getByRole('button', { name: 'Open the BassieMusic app' }).click();
+        await expect(page).toHaveURL('http://127.0.0.1:49152/oidc?code=app%20code');
+    });
+
     test('logs out', async ({ page }) => {
         await login(page, 'test@example.com', 'password');
         await page.getByRole('button', { name: 'Log out' }).click();

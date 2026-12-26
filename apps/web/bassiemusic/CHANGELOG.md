@@ -9,6 +9,12 @@ All notable changes to this project will be documented in this file.
 - Add an `api` command that sends requests to the API as an admin, for agents and scripts.
 - Log in to the server from the desktop app with OIDC in the browser, and see which login methods it has.
 
+### Fixed
+
+- Skip Dutch name particles like "van der" and "vd" in avatar initials, so Bastiaan van der Plaat gives BP.
+- Hand an OIDC login over to the app also when the browser is already logged in.
+- Allow a server address without `https://` in the desktop app.
+
 ## [0.2.0] - 2026-12-24
 
 ### Added

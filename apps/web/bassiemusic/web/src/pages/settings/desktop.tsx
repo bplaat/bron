@@ -145,8 +145,9 @@ function ServerLogin({ url: serverUrl, email: serverEmail, oidcLogin }: ServerLo
                     id="server-url"
                     label={t('desktop.server_url')}
                     error={errorText(report, 'url')}
-                    type="url"
-                    placeholder="https://music.example.com"
+                    inputMode="url"
+                    autocapitalize="off"
+                    placeholder="music.example.com"
                     required
                     value={url}
                     onValue={setUrl}

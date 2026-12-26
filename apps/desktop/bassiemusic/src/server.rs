@@ -82,7 +82,14 @@ impl Account {
 /// The origin of the address of a server, none when it is not valid or not encrypted. Only this
 /// computer is trusted without encryption.
 pub(crate) fn parse_url(address: &str) -> Option<String> {
-    let url = Url::parse(address.trim()).ok()?;
+    // The scheme is optional, like in the address bar of a browser
+    let address = address.trim();
+    let url = if address.contains("://") {
+        Url::parse(address)
+    } else {
+        Url::parse(&format!("https://{address}"))
+    }
+    .ok()?;
     let host = url.host().filter(|host| !host.is_empty())?;
     let is_local = matches!(host, "localhost" | "127.0.0.1" | "::1");
     if url.userinfo().is_some() || !(url.scheme() == "https" || url.scheme() == "http" && is_local)
@@ -481,12 +488,14 @@ mod test {
             ("http://localhost:8080/", "http://localhost:8080"),
             ("http://127.0.0.1", "http://127.0.0.1"),
             ("http://[::1]:80", "http://[::1]:80"),
+            ("music.example.com", "https://music.example.com"),
+            (" music.example.com/login ", "https://music.example.com"),
+            ("localhost:8443", "https://localhost:8443"),
         ] {
             assert_eq!(parse_url(address).as_deref(), Some(expected), "{address}");
         }
         for address in [
             "",
-            "music.example.com",
             "http://music.example.com",
             "http://localhost.example.com",
             "http://127.0.0.1.example.com",

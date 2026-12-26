@@ -80,10 +80,10 @@ export function App() {
     // Pages that work with and without a session
     if (location === '/auth/forgot-password') return <ForgotPasswordPage />;
     if (location === '/auth/reset-password') return <ResetPasswordPage />;
+    // The callback also works with a session: a login of an app can come from a browser that is logged in
+    if (location === '/auth/callback') return <CallbackPage />;
 
-    if (user === null) {
-        return location === '/auth/callback' ? <CallbackPage /> : <LoginPage />;
-    }
+    if (user === null) return <LoginPage />;
 
     return (
         <AppLayout key={user.id}>
