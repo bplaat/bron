@@ -9,6 +9,10 @@ All notable changes to this project will be documented in this file.
 - Add an `api` command that sends requests to the API as an admin, for agents and scripts.
 - Log in to the server from the desktop app with OIDC in the browser, and see which login methods it has.
 
+### Changed
+
+- Use the system font instead of Poppins, like the other apps.
+
 ### Fixed
 
 - Skip Dutch name particles like "van der" and "vd" in avatar initials, so Bastiaan van der Plaat gives BP.
