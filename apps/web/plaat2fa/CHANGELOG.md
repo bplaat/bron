@@ -12,6 +12,7 @@ All notable changes to this project will be documented in this file.
 ### Fixed
 
 - Skip Dutch name particles like "van der" and "vd" in avatar initials, so Bastiaan van der Plaat gives BP.
+- Hand an OIDC login over to the app also when the browser is already logged in.
 
 ## [0.2.0] - 2026-12-31
 

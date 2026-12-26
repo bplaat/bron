@@ -49,11 +49,13 @@ export function App() {
     // Pages that work with and without a session
     if (location === '/auth/forgot-password') return <AuthForgotPassword />;
     if (location === '/auth/reset-password') return <AuthResetPassword />;
+    // The callback also works with a session: a login of an app can come from a browser that is logged in
+    if (location === '/auth/callback') return <AuthCallback />;
 
     // Render login directly when unauthenticated so no authenticated page ever
     // renders with a null user (e.g. after logout while on a protected page)
     if (authUser === null) {
-        return location === '/auth/callback' ? <AuthCallback /> : <AuthLogin />;
+        return <AuthLogin />;
     }
 
     return (
@@ -68,9 +70,6 @@ export function App() {
             <Route path="/settings/exports" component={SettingsExports} />
             <Route path="/admin/users" component={AdminUsers} />
             <Route path="/auth/login">
-                <Redirect to="/" replace />
-            </Route>
-            <Route path="/auth/callback">
                 <Redirect to="/" replace />
             </Route>
             <Route component={NotFound} />
