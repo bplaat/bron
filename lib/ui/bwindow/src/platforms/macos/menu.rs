@@ -475,7 +475,10 @@ impl MenuBar {
                 index
             };
 
-            let mut insertion_index = 0;
+            // In the application menu new items go below About, in their own section
+            let is_application = matches!(self.0[menu_index].role, MenuRole::Application);
+            let mut insertion_index = if is_application { 2 } else { 0 };
+            let start_index = insertion_index;
             for entry in custom_menu.entries {
                 match entry {
                     crate::MenuBuilderEntry::Separator => {
@@ -507,6 +510,11 @@ impl MenuBar {
                         }
                     }
                 }
+            }
+            if is_application && insertion_index > start_index {
+                self.0[menu_index]
+                    .entries
+                    .insert(insertion_index, MenuEntry::Separator);
             }
         }
         self
