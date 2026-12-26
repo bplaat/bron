@@ -31,13 +31,13 @@
     <string name="main_albums_tab">Albums</string>
     <string name="main_tracks_tab">Tracks</string>
     <string name="main_playlists_tab">Playlists</string>
-    <string name="main_shuffle_button">Play random song</string>
+    <string name="main_shuffle_button">Play random track</string>
     <string name="main_access_title_label">No access</string>
     <string
         name="main_access_description_label">BassieMusic needs access to your music files on your device, without this access the app can\'t load your music</string>
     <string name="main_access_hero_button">Ask again</string>
 
-    <string name="main_empty_title_label">No music</string>
+    <string name="main_empty_title_label">There is no music yet</string>
     <string
         name="main_empty_description_label">BassieMusic can\'t find any music files on your device, maybe you need to transfer some music from your computer to your device</string>
     <string name="main_empty_hero_button">Refresh music</string>
@@ -46,19 +46,19 @@
     <string name="detail_shuffle_button">Shuffle</string>
     <string name="album_disc_label">Disc %d</string>
     <string name="like_button">Like</string>
-    <string name="unlike_button">Unlike</string>
+    <string name="unlike_button">Remove like</string>
     <string name="offline_add_button">Keep offline</string>
-    <string name="offline_remove_button">Remove offline music</string>
-    <string name="offline_remove_title_label">Remove offline music?</string>
+    <string name="offline_remove_button">Remove offline files</string>
+    <string name="offline_remove_title_label">Remove offline files?</string>
     <string
         name="offline_remove_message">The downloaded files are deleted from this device. The music stays on the server.</string>
 
     <!-- Playlists -->
-    <string name="playlist_liked_label">Liked tracks</string>
-    <string name="playlist_played_label">Recently played</string>
+    <string name="playlist_liked_label">Liked</string>
+    <string name="playlist_played_label">History</string>
     <string name="playlist_name_input">Name</string>
-    <string name="playlist_create_button">New playlist</string>
-    <string name="playlist_create_title_label">New playlist</string>
+    <string name="playlist_create_button">Create playlist</string>
+    <string name="playlist_create_title_label">Create playlist</string>
     <string name="playlist_rename_title_label">Rename playlist</string>
     <string name="playlist_delete_button">Delete playlist</string>
     <string name="playlist_delete_message">\"%s\" is deleted on all your devices.</string>
@@ -69,14 +69,14 @@
     <string name="dialog_delete_button">Delete</string>
 
     <!-- Music player -->
-    <string name="music_player_previous_button">Previous song</string>
-    <string name="music_player_next_button">Next song</string>
+    <string name="music_player_previous_button">Previous</string>
+    <string name="music_player_next_button">Next</string>
     <string name="music_player_play_button">Play</string>
     <string name="music_player_pause_button">Pause</string>
 
     <!-- Playback service -->
-    <string name="playback_seek_back_button">Rewind 10 seconds</string>
-    <string name="playback_seek_forward_button">Fast forward 10 seconds</string>
+    <string name="playback_seek_back_button">Back 10 seconds</string>
+    <string name="playback_seek_forward_button">Forward 10 seconds</string>
     <string name="playback_offline_message">This music isn\'t available offline.</string>
     <string name="playback_error_message">Can\'t play this music.</string>
 
@@ -105,8 +105,8 @@
     <string name="login_email_input">Email</string>
     <string name="login_password_input">Password</string>
     <string name="login_submit_button">Log in</string>
-    <string name="login_forgot_password_button">Forgot your password?</string>
-    <string name="login_error_invalid">Invalid email or password.</string>
+    <string name="login_forgot_password_button">Forgot password?</string>
+    <string name="login_error_invalid">Wrong email or password.</string>
     <string name="login_error_rate_limited">Too many attempts. Please try again later.</string>
     <string name="login_error_server">Can\'t connect to this server.</string>
     <string name="login_or_label">or</string>
@@ -117,9 +117,9 @@
     <!-- Search activity -->
     <string name="search_input_hint">Search</string>
 
-    <string name="search_start_title_label">Start searching...</string>
+    <string name="search_start_title_label">What do you want to listen to?</string>
     <string
-        name="search_start_description_label">Type your search query and BassieMusic will try to find the right artist, album, track or playlist...</string>
+        name="search_start_description_label">Type your search query and BassieMusic will try to find the right artist, album, track or playlist…</string>
 
     <string name="search_show_all_button">Show all</string>
 
@@ -132,7 +132,7 @@
     <string name="settings_title_label">Settings</string>
 
     <string name="settings_behaviour_label">Behaviour</string>
-    <string name="settings_remember_music_button">Remember last song</string>
+    <string name="settings_remember_music_button">Remember last track</string>
     <string name="settings_rescan_button">Rescan music files</string>
     <string name="settings_fast_scroll_button">Enable fast scroll</string>
 
@@ -141,7 +141,7 @@
     <string name="settings_server_button">Server</string>
     <string name="settings_sync_button">Sync now</string>
     <string name="settings_sync_never">Never</string>
-    <string name="settings_sync_running">Syncing...</string>
+    <string name="settings_sync_running">Syncing…</string>
     <string name="settings_logout_button">Log out</string>
     <string
         name="settings_logout_message">The music, likes and playlists of the server disappear from this device. Downloaded files stay.</string>
@@ -153,9 +153,9 @@
     <string name="settings_offline_wifi_button">Only download on Wi-Fi</string>
     <string name="settings_offline_folder_button">Download folder</string>
     <string name="settings_offline_folder_default" translatable="false">Music</string>
-    <string name="settings_offline_folder_choose">Choose a folder...</string>
+    <string name="settings_offline_folder_choose">Choose a folder…</string>
 
-    <string name="settings_display_label">Display</string>
+    <string name="settings_display_label">Appearance</string>
 
     <string name="settings_language_button">Language</string>
     <string name="settings_language_english">English</string>
@@ -186,7 +186,7 @@
 
     <!-- Rescan dialog -->
     <string name="rescan_title_label">Rescan music files</string>
-    <string name="rescan_searching_label">Searching folders...</string>
+    <string name="rescan_searching_label">Searching folders…</string>
     <plurals name="rescan_finished_label">
         <item quantity="one">%d music file found</item>
         <item quantity="other">%d music files found</item>
