@@ -4,8 +4,7 @@
  * SPDX-License-Identifier: MIT
  */
 
-//! Decode a single gzip member into memory.
-
+#![doc = include_str!("../README.md")]
 #![cfg_attr(not(test), no_std)]
 
 extern crate alloc;
