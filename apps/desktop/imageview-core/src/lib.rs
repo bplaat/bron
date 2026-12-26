@@ -4,8 +4,7 @@
  * SPDX-License-Identifier: MIT
  */
 
-//! Media decoding, sizing, zooming and folder browsing for ImageView and its file manager
-//! extensions, with a native renderer for each platform.
+#![doc = include_str!("../README.md")]
 
 use std::time::SystemTime;
 
