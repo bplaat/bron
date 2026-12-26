@@ -7,12 +7,15 @@
 use std::env;
 use std::process::exit;
 
+use small_auth::cli::{API_HELP, ApiArgs};
+
 #[derive(PartialEq, Eq)]
 pub(crate) enum Subcommand {
     Serve,
     ServeE2e,
     ImportAuthentik,
     RotateKey,
+    Api(ApiArgs),
     Help,
     Version,
 }
@@ -37,6 +40,13 @@ pub(crate) fn parse_args() -> Args {
                 args.path = args_iter.next();
             }
             "rotate-key" => args.subcommand = Subcommand::RotateKey,
+            "api" => match ApiArgs::parse(args_iter.by_ref()) {
+                Ok(api) => args.subcommand = Subcommand::Api(api),
+                Err(error) => {
+                    eprintln!("{error}");
+                    exit(1);
+                }
+            },
             "help" | "-h" | "--help" => args.subcommand = Subcommand::Help,
             "version" | "--version" => args.subcommand = Subcommand::Version,
             _ => {
@@ -57,6 +67,7 @@ Subcommands:
   serve-e2e                 Start the HTTP server with in-memory test database (for E2E testing)
   import-authentik <path>   Import an Authentik export into an empty database
   rotate-key                Add a new signing key, restart the server to use it
+{API_HELP}
   help                      Print this help message
   version                   Print the version number"
     );

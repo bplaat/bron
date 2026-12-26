@@ -142,6 +142,22 @@ is used after a restart, the previous key stays in the JWKS so tokens signed wit
 > The RSA signing uses [graviola](https://github.com/ctz/graviola), which needs a CPU with AES, PCLMULQDQ, BMI1/2,
 > ADX and AVX2 (x86_64) or AES, PMULL, SHA2 and NEON (aarch64).
 
+## Admin from the command line
+
+The `api` command sends a request to the API as an admin, so agents and scripts can do everything
+the admin pages can. It runs next to the server, with the same database, and prints the JSON of the
+response. The endpoints are described in [openapi.yaml](openapi.yaml). The request uses a session of
+the first admin, or of the admin of `--as <email>`, that is removed afterwards. A body of `@<file>`
+is read from that file and `-` from stdin. The command fails when the response is an error.
+
+```sh
+docker exec plaatauth /app/plaatauth api GET /api/admin/apps
+docker exec plaatauth /app/plaatauth api POST /api/admin/apps '{"slug": "music", "name": "Music",
+    "kind": "oidc", "publicClient": false, "redirectUris": ["https://music.example.com/auth/callback"],
+    "subjectMode": "user_id", "groupIds": [], "userIds": []}'
+docker exec plaatauth /app/plaatauth api POST /api/admin/apps/<app-id>/secret
+```
+
 ## Docker image
 
 Every release publishes the `ghcr.io/bplaat/plaatauth:<version>` and `ghcr.io/bplaat/plaatauth:latest` images on the [GitHub Container Registry](https://github.com/bplaat/bron/pkgs/container/plaatauth), see the [releases](https://github.com/bplaat/bron/releases?q=plaatauth&expanded=true) for the changes of each version.

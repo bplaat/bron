@@ -22,6 +22,7 @@ mod api {
     include!(concat!(env!("OUT_DIR"), "/api.rs"));
 }
 mod args;
+mod cli;
 mod consts;
 mod context;
 mod controllers;
@@ -193,8 +194,10 @@ fn main() {
         return;
     }
 
-    // Init logger
-    simple_logger::init().expect("Failed to init logger");
+    // Init logger, the api command only prints the response
+    if !matches!(args.subcommand, Subcommand::Api(_)) {
+        simple_logger::init().expect("Failed to init logger");
+    }
 
     // E2E server binds first, so the origin has the random port
     let e2e = args.subcommand == Subcommand::ServeE2e;
@@ -251,6 +254,13 @@ fn main() {
             }
             return;
         }
+        Subcommand::Api(api) => match cli::run_api(&api, &context) {
+            Ok(success) => exit(i32::from(!success)),
+            Err(err) => {
+                eprintln!("Error: {err:#}");
+                exit(1);
+            }
+        },
         Subcommand::RotateKey => {
             match keys::SigningKeys::rotate(&context.database) {
                 Ok(kid) => println!("Added signing key {kid}, restart the server to use it"),
