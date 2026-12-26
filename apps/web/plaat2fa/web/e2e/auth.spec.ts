@@ -38,6 +38,18 @@ test.describe('Auth', () => {
         await expect(page).toHaveURL('/auth/callback?code=code&state=state');
     });
 
+    test('hands an OIDC login of the app over even when the browser is signed in', async ({ page }) => {
+        await page.goto('/');
+        await page.getByLabel('Email').fill('test@example.com');
+        await page.getByLabel('Password').fill('password');
+        await page.getByRole('button', { name: 'Sign in' }).click();
+        await expect(page).toHaveTitle('Plaat2FA');
+        await page.route('/api/auth/oidc/callback', (route) => route.fulfill({ json: { appCode: 'app-code' } }));
+        await page.goto('/auth/callback?code=code&state=state');
+        await expect(page.getByRole('button', { name: 'Open the Plaat2FA app' })).toBeVisible();
+        await expect(page).toHaveURL('/auth/callback?code=code&state=state');
+    });
+
     test('shows error on invalid credentials', async ({ page }) => {
         await page.goto('/');
         await page.getByLabel('Email').fill('wrong@example.com');
