@@ -21,6 +21,8 @@
         <item name="android:overlapAnchor">true</item>
         <item name="android:popupMenuStyle">@style/Widget.Material3.PopupMenu</item>
         <item name="android:alertDialogTheme">@style/ThemeOverlay.Material3.MaterialAlertDialog</item>
+        <!-- The date dialog doesn't use the alert dialog theme, so it would get the platform colors -->
+        <item name="android:datePickerDialogTheme">@style/ThemeOverlay.Material3.DatePickerDialog</item>
         <item name="android:buttonStyle">@style/Widget.Material3.Button</item>
         <item name="android:switchStyle">@style/Widget.Material3.CompoundButton.MaterialSwitch</item>
     </style>
@@ -32,6 +34,10 @@
         <item name="android:windowElevation">6dp</item>
         <item name="android:windowTitleStyle">@style/MaterialAlertDialog.Material3.Title.Text</item>
         <item name="android:buttonBarButtonStyle">@style/Widget.Material3.Button.TextButton.Dialog</item>
+    </style>
+
+    <style name="ThemeOverlay.Material3.DatePickerDialog" parent="ThemeOverlay.Material3.MaterialAlertDialog">
+        <item name="android:datePickerStyle">@style/Widget.Material3.DatePicker</item>
     </style>
 
     <!-- The action is on an inverse surface, where the normal highlight is hardly visible -->

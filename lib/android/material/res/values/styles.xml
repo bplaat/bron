@@ -100,6 +100,16 @@
         <item name="android:ellipsize">end</item>
     </style>
 
+    <!-- The header is on the dialog surface, its unselected label is dimmed by the date picker itself -->
+    <style name="Widget.Material3.DatePicker" parent="@android:style/Widget.Material.DatePicker">
+        <item name="android:headerBackground">@android:color/transparent</item>
+        <item name="android:headerMonthTextAppearance">@style/TextAppearance.Material3.DatePicker.Header</item>
+    </style>
+
+    <style name="TextAppearance.Material3.DatePicker.Header" parent="">
+        <item name="android:textColor">?attr/colorOnSurface</item>
+    </style>
+
     <!-- Lists -->
     <style name="Widget.Material3.List" parent="">
         <item name="android:layout_width">match_parent</item>
