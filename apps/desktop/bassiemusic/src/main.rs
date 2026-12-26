@@ -21,13 +21,11 @@ use bwindow::{
 use directories::{ProjectDirs, UserDirs};
 
 use crate::desktop::{Desktop, Options, TABLES};
-use crate::secrets::{Keyring, MemorySecrets, Secrets};
 
 mod controllers;
 mod desktop;
 mod downloads;
 mod oidc;
-mod secrets;
 mod server;
 mod settings;
 mod spotify;
@@ -81,7 +79,7 @@ fn main() {
         .app_id("nl", "bplaat", "BassieMusic")
         .menu(menu_bar())
         .build();
-    // Another folder keeps the data and keyring of the user out of tests
+    // Another folder keeps the data of the user out of tests
     let test_data_path = env::var_os("BASSIEMUSIC_DATA_PATH").map(PathBuf::from);
     let is_test = test_data_path.is_some();
 
@@ -193,11 +191,6 @@ fn start(
     pick_folder: Box<dyn Fn() + Send + Sync>,
     open_url: Box<dyn Fn(String) + Send + Sync>,
 ) -> Result<Arc<Desktop>> {
-    let secrets: Box<dyn Secrets> = if test_data_path.is_some() {
-        Box::new(MemorySecrets::default())
-    } else {
-        Box::new(Keyring)
-    };
     let data_path = match test_data_path {
         Some(path) => path,
         None => ProjectDirs::from("nl", "bplaat", "BassieMusic")
@@ -219,7 +212,6 @@ fn start(
         Options {
             data_path,
             music_path,
-            secrets,
             pick_folder,
             open_url,
         },

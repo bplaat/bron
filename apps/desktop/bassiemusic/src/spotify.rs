@@ -15,14 +15,14 @@ use crate::desktop::{Desktop, spawn};
 use crate::settings;
 
 const CLIENT_ID: &str = "desktop_spotify_client_id";
-/// The name of the client secret in the keyring
-const SECRET_NAME: &str = "spotify";
+const CLIENT_SECRET: &str = "desktop_spotify_client_secret";
 
 impl Desktop {
     /// Use the saved credentials
     pub(crate) fn load_spotify(&self) -> Result<()> {
         let client_id = settings::get::<String>(&self.library.database, CLIENT_ID)?;
-        let credentials = client_id.zip(self.secrets.get(SECRET_NAME));
+        let client_secret = settings::get::<String>(&self.library.database, CLIENT_SECRET)?;
+        let credentials = client_id.zip(client_secret);
         self.library
             .spotify
             .set_credentials(
@@ -46,7 +46,7 @@ impl Desktop {
         let secret = credentials
             .as_ref()
             .map(|credentials| credentials.client_secret.as_str());
-        self.secrets.set(SECRET_NAME, secret);
+        settings::set(&self.library.database, CLIENT_SECRET, secret)?;
         let is_set = credentials.is_some();
         self.library.spotify.set_credentials(credentials);
         if is_set {

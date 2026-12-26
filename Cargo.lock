@@ -124,7 +124,6 @@ dependencies = [
  "bwindow",
  "directories",
  "jiff",
- "keyring",
  "log",
  "percent-encoding",
  "serde",

@@ -1277,8 +1277,7 @@ paths:
       tags: [Desktop]
       summary: Look up photos of artists at Spotify with the credentials of an app of the user
       description: >
-        Only in the desktop app, the server answers 404. The secret is kept in the keyring of the system, the
-        artists without a photo are looked up right away.
+        Only in the desktop app, the server answers 404. The artists without a photo are looked up right away.
       requestBody:
         required: true
         content:

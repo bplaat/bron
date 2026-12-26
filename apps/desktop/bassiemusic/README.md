@@ -43,7 +43,7 @@ The app shows the web app of the [server](../../web/bassiemusic/docs/architectur
 
 On Linux this needs WebKitGTK 4.1. Its audio elements can't ask the app for music, so there they play the files directly, or stream from your server.
 
-The database and covers are in the data folder of the app, and the session of your server is in the keyring of the system. A server needs https, except when it runs on the same computer.
+The database and covers are in the data folder of the app, together with the session of your server. A server needs https, except when it runs on the same computer.
 
 ## Development
 

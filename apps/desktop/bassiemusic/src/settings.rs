@@ -17,6 +17,7 @@ pub(crate) const MUSIC_PATH: &str = "desktop_music_path";
 pub(crate) const SERVER_URL: &str = "desktop_server_url";
 pub(crate) const SERVER_EMAIL: &str = "desktop_server_email";
 pub(crate) const SERVER_USER_ID: &str = "desktop_server_user_id";
+pub(crate) const SERVER_TOKEN: &str = "desktop_server_token";
 /// The last revision of the server that was synced, none when everything still has to
 pub(crate) const LIBRARY_CURSOR: &str = "desktop_library_cursor";
 pub(crate) const USER_CURSOR: &str = "desktop_user_cursor";

@@ -8,7 +8,7 @@
 
 use std::fmt::{self, Display, Formatter};
 use std::io::{self, Read};
-use std::sync::{Arc, PoisonError, RwLock};
+use std::sync::{PoisonError, RwLock};
 use std::time::Duration;
 
 use anyhow::Result;
@@ -20,8 +20,7 @@ use small_http::{Method, Request, Response, ResponseStream, Status};
 use url::Url;
 use uuid::Uuid;
 
-use crate::secrets::Secrets;
-use crate::settings::{self, SERVER_EMAIL, SERVER_URL, SERVER_USER_ID};
+use crate::settings::{self, SERVER_EMAIL, SERVER_TOKEN, SERVER_URL, SERVER_USER_ID};
 
 const TIMEOUT: Duration = Duration::from_secs(30);
 const MAX_JSON_SIZE: u64 = 256 * 1024 * 1024;
@@ -73,12 +72,6 @@ pub(crate) struct Account {
     pub token: Option<String>,
 }
 
-impl Account {
-    fn secret_name(&self) -> String {
-        format!("{} {}", self.url, self.email)
-    }
-}
-
 /// The origin of the address of a server, none when it is not valid or not encrypted. Only this
 /// computer is trusted without encryption.
 pub(crate) fn parse_url(address: &str) -> Option<String> {
@@ -113,15 +106,14 @@ pub(crate) fn parse_url(address: &str) -> Option<String> {
 /// Sends requests with the session of the user
 pub(crate) struct Server {
     library: Context,
-    secrets: Arc<dyn Secrets>,
     account: RwLock<Option<Account>>,
 }
 
 impl Server {
     /// Load the account of the last time
-    pub(crate) fn new(library: Context, secrets: Arc<dyn Secrets>) -> Result<Self> {
+    pub(crate) fn new(library: Context) -> Result<Self> {
         let database = &library.database;
-        let mut account = match (
+        let account = match (
             settings::get(database, SERVER_URL)?,
             settings::get(database, SERVER_EMAIL)?,
             settings::get(database, SERVER_USER_ID)?,
@@ -130,16 +122,12 @@ impl Server {
                 url,
                 email,
                 user_id,
-                token: None,
+                token: settings::get(database, SERVER_TOKEN)?,
             }),
             _ => None,
         };
-        if let Some(account) = &mut account {
-            account.token = secrets.get(&account.secret_name());
-        }
         Ok(Self {
             library,
-            secrets,
             account: RwLock::new(account),
         })
     }
@@ -158,9 +146,6 @@ impl Server {
 
     /// Save a new account with its session, or forget the current one
     pub(crate) fn set_account(&self, account: Option<Account>) -> Result<()> {
-        if let Some(old) = self.account() {
-            self.secrets.set(&old.secret_name(), None);
-        }
         let new = account.as_ref();
         for (key, value) in [
             (SERVER_URL, new.map(|account| account.url.clone())),
@@ -169,12 +154,9 @@ impl Server {
                 SERVER_USER_ID,
                 new.map(|account| account.user_id.to_string()),
             ),
+            (SERVER_TOKEN, new.and_then(|account| account.token.clone())),
         ] {
             settings::set(&self.library.database, key, value)?;
-        }
-        if let Some(account) = new {
-            self.secrets
-                .set(&account.secret_name(), account.token.as_deref());
         }
         self.library.set_remote_online(account.is_some());
         *self.account.write().unwrap_or_else(PoisonError::into_inner) = account;
@@ -190,7 +172,10 @@ impl Server {
         {
             log::info!("The session on the server has ended");
             account.token = None;
-            self.secrets.set(&account.secret_name(), None);
+            if let Err(error) = settings::set(&self.library.database, SERVER_TOKEN, None::<String>)
+            {
+                log::error!("Can't forget the session: {error:#}");
+            }
             self.library.set_remote_online(false);
         }
     }

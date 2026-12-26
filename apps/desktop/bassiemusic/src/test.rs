@@ -15,7 +15,7 @@ use std::{fs, thread};
 
 use bassiemusic::context::AUTH_OPTIONS;
 use bassiemusic_shared::context::Context;
-use bassiemusic_shared::database::{all, change, find, first, open_memory};
+use bassiemusic_shared::database::{change, find, first, open_memory};
 use bassiemusic_shared::models::{Album, ItemType, Playlist, Track};
 use bassiemusic_shared::samples::{cover, mp3};
 use bassiemusic_shared::user_data::{
@@ -30,8 +30,7 @@ use tempfile::TempDir;
 use uuid::Uuid;
 
 use crate::desktop::{Desktop, Options, TABLES};
-use crate::secrets::{MemorySecrets, Secrets};
-use crate::settings;
+use crate::settings::{self, SERVER_TOKEN};
 
 const EMAIL: &str = "test@example.com";
 const PASSWORD: &str = "password";
@@ -231,23 +230,8 @@ impl TestServer {
 }
 
 // MARK: App
-/// The secrets that are still there after a restart of the app
-#[derive(Clone, Default)]
-struct SharedSecrets(Arc<MemorySecrets>);
-
-impl Secrets for SharedSecrets {
-    fn get(&self, account: &str) -> Option<String> {
-        self.0.get(account)
-    }
-
-    fn set(&self, account: &str, secret: Option<&str>) {
-        self.0.set(account, secret);
-    }
-}
-
 struct TestApp {
     folder: TempDir,
-    secrets: SharedSecrets,
     desktop: Arc<Desktop>,
 }
 
@@ -265,13 +249,8 @@ impl TestApp {
     fn new() -> Self {
         let folder = tempfile::tempdir().unwrap();
         fs::create_dir(folder.path().join("music")).unwrap();
-        let secrets = SharedSecrets::default();
-        let desktop = Self::open(open_memory(TABLES).unwrap(), &folder, &secrets);
-        Self {
-            folder,
-            secrets,
-            desktop,
-        }
+        let desktop = Self::open(open_memory(TABLES).unwrap(), &folder);
+        Self { folder, desktop }
     }
 
     /// An app that is logged in and synced
@@ -281,20 +260,23 @@ impl TestApp {
         app
     }
 
-    fn open(database: Connection, folder: &TempDir, secrets: &SharedSecrets) -> Arc<Desktop> {
+    fn open(database: Connection, folder: &TempDir) -> Arc<Desktop> {
         let options = Options {
             data_path: folder.path().join("data"),
             music_path: folder.path().join("music"),
-            secrets: Box::new(secrets.clone()),
             pick_folder: Box::new(|| {}),
             open_url: Box::new(|_| {}),
         };
         Arc::new(Desktop::new(database, options).unwrap())
     }
 
+    fn setting(&self, key: &str) -> Option<String> {
+        settings::get(self.db(), key).unwrap()
+    }
+
     /// Close the app and start it again
     fn restart(&mut self) {
-        self.desktop = Self::open(self.db().clone(), &self.folder, &self.secrets);
+        self.desktop = Self::open(self.db().clone(), &self.folder);
     }
 
     fn send(&self, req: Request) -> Response {
@@ -563,12 +545,10 @@ fn test_oidc_login_waits_for_the_browser() {
 }
 
 #[test]
-fn test_token_is_only_in_the_secrets() {
+fn test_session_stays_after_a_restart() {
     let server = TestServer::new();
     let mut app = TestApp::with_server(&server);
-    let token = app.secrets.get(&format!("{} {EMAIL}", server.url)).unwrap();
-    let settings = all::<String>(app.db(), "SELECT value FROM settings", ()).unwrap();
-    assert!(!settings.contains(&token));
+    assert!(app.setting(SERVER_TOKEN).is_some());
     app.restart();
     app.sync();
     assert_eq!(app.state()["server"]["loggedIn"], true);
@@ -601,7 +581,7 @@ fn test_ended_session_keeps_everything() {
 }
 
 #[test]
-fn test_spotify_secret_is_only_in_the_secrets() {
+fn test_spotify_credentials_stay_after_a_restart() {
     let mut app = TestApp::new();
     let res = app.json(
         Method::Put,
@@ -615,22 +595,16 @@ fn test_spotify_secret_is_only_in_the_secrets() {
     let res = app.json(Method::Put, "/desktop/spotify", &credentials);
     assert_eq!(res.status, Status::Ok);
     assert_eq!(body(&res)["spotifyClientId"], "id");
-    assert_eq!(
-        app.secrets.get("spotify").as_deref(),
-        Some("spotify secret")
-    );
-    let settings = all::<String>(app.db(), "SELECT value FROM settings", ()).unwrap();
-    assert!(
-        !settings
-            .iter()
-            .any(|value| value.contains("spotify secret"))
-    );
     app.restart();
     assert_eq!(app.state()["spotifyClientId"], "id");
+    assert_eq!(
+        app.desktop.library.spotify.client_id().as_deref(),
+        Some("id")
+    );
 
     let res = app.json(Method::Delete, "/desktop/spotify", &Value::Null);
     assert_eq!(body(&res)["spotifyClientId"], Value::Null);
-    assert_eq!(app.secrets.get("spotify"), None);
+    assert_eq!(app.setting("desktop_spotify_client_secret"), None);
 }
 
 // MARK: Library tests
@@ -920,8 +894,7 @@ fn test_logout_and_login() {
     assert_eq!(server.count(COUNT_LIKES), 1);
     let sessions = "SELECT COUNT(*) FROM sessions WHERE expires_at > unixepoch()";
     assert_eq!(server.count(sessions), 0);
-    let secret = format!("{} {EMAIL}", server.url);
-    assert_eq!(app.secrets.get(&secret), None);
+    assert_eq!(app.setting(SERVER_TOKEN), None);
 
     // The files stay as local music
     assert_eq!(app.count("SELECT COUNT(*) FROM tracks"), 3);

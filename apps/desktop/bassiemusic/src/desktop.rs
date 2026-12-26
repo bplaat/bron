@@ -24,7 +24,6 @@ use uuid::Uuid;
 
 use crate::downloads::Downloads;
 use crate::oidc::OidcLogins;
-use crate::secrets::Secrets;
 use crate::server::Server;
 use crate::settings::{self, LAST_SYNC_AT, MUSIC_PATH};
 use crate::sync::Sync;
@@ -43,7 +42,6 @@ pub(crate) struct Options {
     pub data_path: PathBuf,
     /// Music folder when the user did not pick one
     pub music_path: PathBuf,
-    pub secrets: Box<dyn Secrets>,
     /// Asks the user for a folder, which then goes to [`Desktop::use_folder`]
     pub pick_folder: Box<dyn Fn() + Send + std::marker::Sync>,
     /// Opens a page in the browser
@@ -57,8 +55,6 @@ pub(crate) struct Desktop {
     pub sync: Sync,
     pub downloads: Downloads,
     pub oidc: OidcLogins,
-    /// The keyring of the system
-    pub secrets: Arc<dyn Secrets>,
     pick_folder: Box<dyn Fn() + Send + std::marker::Sync>,
     pub open_url: Box<dyn Fn(String) + Send + std::marker::Sync>,
 }
@@ -73,14 +69,12 @@ impl Desktop {
             id: Uuid::nil(),
             is_admin: true,
         };
-        let secrets: Arc<dyn Secrets> = Arc::from(options.secrets);
         let desktop = Self {
-            server: Server::new(library.clone(), secrets.clone())?,
+            server: Server::new(library.clone())?,
             library,
             sync: Sync::default(),
             downloads: Downloads::default(),
             oidc: OidcLogins::default(),
-            secrets,
             pick_folder: options.pick_folder,
             open_url: options.open_url,
         };
