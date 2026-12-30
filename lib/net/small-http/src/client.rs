@@ -246,7 +246,7 @@ impl ConnectionPool {
 // MARK: Tests
 #[cfg(test)]
 mod test {
-    use std::io::{Read, Write};
+    use std::io::{BufRead, Read, Write};
     use std::net::{Ipv4Addr, TcpListener};
     use std::thread;
 
@@ -282,9 +282,13 @@ mod test {
             .name("test-http-server".to_string())
             .spawn(move || {
                 for stream in listener.incoming() {
+                    // Read the whole request head, closing with unread data resets the connection on Windows
                     let mut stream = stream.unwrap();
-                    let mut buf = [0; 512];
-                    _ = stream.read(&mut buf);
+                    let mut reader = BufReader::new(&stream);
+                    let mut line = String::new();
+                    while reader.read_line(&mut line).unwrap() > 2 {
+                        line.clear();
+                    }
                     stream
                         .write_all(
                             b"HTTP/1.1 200 OK\r\nContent-Length: 4\r\nConnection: close\r\n\r\ntest",
