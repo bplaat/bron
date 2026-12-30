@@ -65,6 +65,8 @@ public final class Sync {
                 -> {
                     try {
                         vault.applySync(body, new JSONObject(new String(data, StandardCharsets.UTF_8)));
+                        if (Vault.isFullSyncBody(body))
+                            again = true;
                         finish(context, onDone, null);
                     } catch (JSONException exception) {
                         Log.e(TAG, "Can't parse sync response", exception);

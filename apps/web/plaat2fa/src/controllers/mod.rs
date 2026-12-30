@@ -6,6 +6,7 @@
 
 use bsql::Connection;
 use jiff::Timestamp;
+use small_web_framework::field_error;
 use small_web_framework::prelude::*;
 use uuid::Uuid;
 
@@ -21,6 +22,17 @@ pub(crate) use crate::controllers::groups::{
 };
 pub(crate) use crate::controllers::imports::imports_parse;
 pub(crate) use crate::controllers::sync::users_sync;
+
+/// The most items of a list in a batch or sync body, so one request can't hold the database long
+pub(crate) const MAX_BATCH_ITEMS: usize = 1000;
+
+/// Check that a list of a batch or sync body has at most `MAX_BATCH_ITEMS` items
+pub(crate) fn check_batch_size<T>(field: &str, items: &[T]) -> Result<(), HttpError> {
+    if items.len() > MAX_BATCH_ITEMS {
+        return Err(field_error(field, &format!("length_max:{MAX_BATCH_ITEMS}")));
+    }
+    Ok(())
+}
 
 mod accounts;
 mod exports;

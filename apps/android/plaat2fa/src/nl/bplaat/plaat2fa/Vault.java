@@ -49,6 +49,8 @@ public final class Vault {
     private static final String TRANSFORMATION = "AES/GCM/NoPadding";
     private static final int IV_LENGTH = 12;
     private static final int TAG_LENGTH = 128;
+    /// The most items of each list the sync endpoint takes, more changes are sent by the next sync
+    private static final int MAX_SYNC_ITEMS = 1000;
     private static final Comparator<Group> GROUP_ORDER =
         Comparator.<Group>comparingInt(group -> group.position).thenComparing(group -> group.createdAt);
     private static final Comparator<Account> ACCOUNT_ORDER =
@@ -218,22 +220,33 @@ public final class Vault {
     public JSONObject createSyncBody() throws JSONException {
         var jsonGroups = new JSONArray();
         for (var group : groups) {
-            if (group.dirty)
+            if (group.dirty && jsonGroups.length() < MAX_SYNC_ITEMS)
                 jsonGroups.put(group.toJSON());
         }
         var jsonAccounts = new JSONArray();
         for (var account : accounts) {
-            if (account.dirty)
+            if (account.dirty && jsonAccounts.length() < MAX_SYNC_ITEMS)
                 jsonAccounts.put(account.toJSON());
         }
         var jsonDeletions = new JSONArray();
-        for (var deletion : deletions.entrySet())
-            jsonDeletions.put(new JSONObject().put("id", deletion.getKey()).put("deletedAt", deletion.getValue()));
+        for (var deletion : deletions.entrySet()) {
+            if (jsonDeletions.length() < MAX_SYNC_ITEMS)
+                jsonDeletions.put(new JSONObject().put("id", deletion.getKey()).put("deletedAt", deletion.getValue()));
+        }
         return new JSONObject()
             .putOpt("since", syncedAt)
             .put("groups", jsonGroups)
             .put("accounts", jsonAccounts)
             .put("deletions", jsonDeletions);
+    }
+
+    /// Whether a sync body is full, so more changes may wait for the next sync
+    public static boolean isFullSyncBody(JSONObject body) throws JSONException {
+        for (var key : new String[] {"groups", "accounts", "deletions"}) {
+            if (body.getJSONArray(key).length() >= MAX_SYNC_ITEMS)
+                return true;
+        }
+        return false;
     }
 
     /// Merge the response of the server, records that changed during the request stay to be sent the next time

@@ -1495,14 +1495,17 @@ components:
           description: The syncedAt time of the last sync, absent for the first sync
         groups:
           type: array
+          maxItems: 1000
           items:
             $ref: '#/components/schemas/SyncGroup'
         accounts:
           type: array
+          maxItems: 1000
           items:
             $ref: '#/components/schemas/SyncAccount'
         deletions:
           type: array
+          maxItems: 1000
           items:
             $ref: '#/components/schemas/SyncDeletion'
       required:

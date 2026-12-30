@@ -15,7 +15,7 @@ use validate::Validate;
 
 use crate::api;
 use crate::context::{Context, DatabaseHelpers, delete_synced, next_position};
-use crate::controllers::reorder_rows;
+use crate::controllers::{check_batch_size, reorder_rows};
 use crate::models::account::policies;
 use crate::models::account::validators::{is_base32, is_icon_data_url};
 use crate::models::{Account, OtpAlgorithm, OtpType};
@@ -108,6 +108,7 @@ pub(crate) fn users_accounts_create(req: &Request, ctx: &Context) -> Result<Resp
 pub(crate) fn users_accounts_batch(req: &Request, ctx: &Context) -> Result<Response> {
     let user = find_target_user(req, &ctx.auth, user_policies::can_update)?;
     let body = req.parse_body::<api::AccountBatchCreateBody>()?;
+    check_batch_size("accounts", &body.accounts)?;
 
     // Validate all accounts first, the report keys are prefixed with the index of the account
     let mut report = validate::Report::new();
@@ -263,6 +264,7 @@ mod tests {
     use small_web_framework::auth::UserRole;
 
     use super::*;
+    use crate::controllers::MAX_BATCH_ITEMS;
     use crate::models::Group;
     use crate::router;
     use crate::test_utils::{
@@ -467,6 +469,28 @@ mod tests {
         assert_eq!(res.status, Status::BadRequest);
         let report = serde_json::from_slice::<validate::Report>(&res.body).unwrap();
         assert!(report.0.contains_key("accounts.1.secret"));
+        assert!(list(&router, user.id, &token).is_empty());
+    }
+
+    #[test]
+    fn test_users_accounts_batch_too_many() {
+        let ctx = Context::with_test_database().expect("Can't create test database");
+        let router = router(ctx.clone());
+        let (user, token) = create_test_user_with_session(&ctx);
+        let account = r#"{"otpType":"totp","service":"Service","secret":"JBSWY3DPEHPK3PXP"}"#;
+        let accounts = vec![account; MAX_BATCH_ITEMS + 1].join(",");
+        let res = send_json(
+            &router,
+            Request::post(format!(
+                "http://localhost/api/users/{}/accounts/batch",
+                user.id
+            )),
+            &token,
+            &format!(r#"{{"accounts":[{accounts}]}}"#),
+        );
+        assert_eq!(res.status, Status::BadRequest);
+        let report = serde_json::from_slice::<validate::Report>(&res.body).unwrap();
+        assert!(report.0.contains_key("accounts"));
         assert!(list(&router, user.id, &token).is_empty());
     }
 

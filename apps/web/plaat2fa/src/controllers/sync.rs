@@ -14,6 +14,7 @@ use validate::Validate;
 use crate::api;
 use crate::context::{Context, DatabaseHelpers, delete_synced};
 use crate::controllers::accounts::AccountCreateBody;
+use crate::controllers::check_batch_size;
 use crate::controllers::groups::GroupBody;
 use crate::models::{Account, Group};
 
@@ -21,6 +22,9 @@ use crate::models::{Account, Group};
 pub(crate) fn users_sync(req: &Request, ctx: &Context) -> Result<Response> {
     let user = find_target_user(req, &ctx.auth, user_policies::can_update)?;
     let body = req.parse_body::<api::SyncBody>()?;
+    check_batch_size("groups", &body.groups)?;
+    check_batch_size("accounts", &body.accounts)?;
+    check_batch_size("deletions", &body.deletions)?;
 
     // Merge the changes of the client, groups first because accounts refer to them
     let synced_at = ctx.database.transaction(|db| -> Result<Timestamp> {
