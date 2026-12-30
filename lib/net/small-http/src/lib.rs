@@ -37,6 +37,11 @@ mod serve;
 
 // MARK: Constants
 pub(crate) const KEEP_ALIVE_TIMEOUT: Duration = Duration::from_secs(5);
+/// Longest time to read a whole request, like the default read timeout of Traefik
+pub(crate) const REQUEST_READ_TIMEOUT: Duration = Duration::from_secs(60);
+pub(crate) const ACCEPT_ERROR_DELAY: Duration = Duration::from_millis(100);
+/// Most threads of streamed responses and taken over connections like WebSockets at once
+pub(crate) const MAX_CONNECTION_THREADS: usize = 1024;
 pub(crate) const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 /// Connect timeout of an address with another resolved address to try after it
 pub(crate) const FALLBACK_CONNECT_TIMEOUT: Duration = Duration::from_secs(2);

@@ -5,11 +5,10 @@
  */
 
 use std::fmt::Arguments;
-#[cfg(feature = "multi-threaded")]
-use std::io::BufRead;
-use std::io::{self, BufReader, Write};
+use std::io::{self, BufRead, BufReader, Read, Write};
 use std::net::{Ipv4Addr, Ipv6Addr, TcpListener, TcpStream};
-use std::time::Duration;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::time::{Duration, Instant};
 
 use crate::enums::{Method, Version};
 use crate::request::{InvalidRequestError, Request};
@@ -29,7 +28,9 @@ pub fn serve_single_threaded(
 ) {
     // Listen for incoming tcp clients
     for stream in listener.incoming() {
-        let stream = stream.expect("Failed to accept connection");
+        let Some(stream) = accepted(stream) else {
+            continue;
+        };
         if set_timeouts(&stream, Duration::from_secs(1)).is_err() {
             continue; // Client is already gone
         }
@@ -39,7 +40,7 @@ pub fn serve_single_threaded(
         let Ok(client_addr) = reader.get_ref().peer_addr() else {
             continue;
         };
-        match Request::read_from_reader(&mut reader, client_addr) {
+        match read_request(&mut reader, client_addr) {
             Ok(request) => {
                 let response = handler(&request);
                 if streams_body(&request, &response) {
@@ -76,7 +77,9 @@ pub fn serve_with_options(
 
     // Listen for incoming tcp clients
     for stream in listener.incoming() {
-        let stream = stream.expect("Failed to accept connection");
+        let Some(stream) = accepted(stream) else {
+            continue;
+        };
         if set_timeouts(&stream, crate::KEEP_ALIVE_TIMEOUT).is_err() {
             continue; // Client is already gone
         }
@@ -135,12 +138,76 @@ fn read_next_request(reader: &mut BufReader<TcpStream>) -> Option<Request> {
         }
     }
     let client_addr = reader.get_ref().peer_addr().ok()?;
-    match Request::read_from_reader(reader, client_addr) {
+    match read_request(reader, client_addr) {
         Ok(request) => Some(request),
         Err(err) => {
             reject(reader, &err);
             None
         }
+    }
+}
+
+/// Accept errors like running out of file descriptors pass, so log them and wait a moment instead
+/// of stopping the server
+fn accepted(stream: io::Result<TcpStream>) -> Option<TcpStream> {
+    stream
+        .inspect_err(|err| {
+            log_error(format_args!("Accepting tcp connection: {err}"));
+            std::thread::sleep(crate::ACCEPT_ERROR_DELAY);
+        })
+        .ok()
+}
+
+/// Read a request within [`crate::REQUEST_READ_TIMEOUT`] in total, so a client that sends a byte
+/// just before every read timeout can't keep a worker forever
+fn read_request(
+    reader: &mut BufReader<TcpStream>,
+    client_addr: std::net::SocketAddr,
+) -> Result<Request, InvalidRequestError> {
+    let read_timeout = reader.get_ref().read_timeout().ok().flatten();
+    let mut reader = DeadlineReader {
+        reader,
+        read_timeout: read_timeout.unwrap_or(crate::KEEP_ALIVE_TIMEOUT),
+        deadline: Instant::now() + crate::REQUEST_READ_TIMEOUT,
+    };
+    let request = Request::read_from_reader(&mut reader, client_addr);
+    _ = reader.reader.get_ref().set_read_timeout(read_timeout);
+    request
+}
+
+/// Reader that shortens the read timeout of its stream to the time left until a deadline
+struct DeadlineReader<'a> {
+    reader: &'a mut BufReader<TcpStream>,
+    read_timeout: Duration,
+    deadline: Instant,
+}
+
+impl BufRead for DeadlineReader<'_> {
+    fn fill_buf(&mut self) -> io::Result<&[u8]> {
+        if self.reader.buffer().is_empty() {
+            let left = self.deadline.saturating_duration_since(Instant::now());
+            if left.is_zero() {
+                return Err(io::ErrorKind::TimedOut.into());
+            }
+            self.reader
+                .get_ref()
+                .set_read_timeout(Some(left.min(self.read_timeout)))?;
+        }
+        self.reader.fill_buf()
+    }
+
+    fn consume(&mut self, amount: usize) {
+        self.reader.consume(amount);
+    }
+}
+
+impl Read for DeadlineReader<'_> {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        let available = self.fill_buf()?;
+        let amount = available.len().min(buf.len());
+        buf[..amount].copy_from_slice(&available[..amount]);
+        self.consume(amount);
+        Ok(amount)
     }
 }
 
@@ -169,11 +236,31 @@ fn spawn_stream_thread(
     }
 }
 
-/// Spawn a thread for a connection, which is closed when the system is out of threads
+/// Spawn a thread for a connection, which is closed when [`crate::MAX_CONNECTION_THREADS`] are
+/// running or the system is out of threads
 fn spawn_thread(name: &str, run: impl FnOnce() + Send + 'static) {
+    static RUNNING: AtomicUsize = AtomicUsize::new(0);
+    struct Running;
+    impl Drop for Running {
+        fn drop(&mut self) {
+            RUNNING.fetch_sub(1, Ordering::Relaxed);
+        }
+    }
+
+    if RUNNING.fetch_add(1, Ordering::Relaxed) >= crate::MAX_CONNECTION_THREADS {
+        RUNNING.fetch_sub(1, Ordering::Relaxed);
+        log_error(format_args!(
+            "Too many connection threads, closing {name} connection"
+        ));
+        return;
+    }
+    let running = Running;
     if let Err(err) = std::thread::Builder::new()
         .name(name.to_string())
-        .spawn(run)
+        .spawn(move || {
+            let _running = running;
+            run();
+        })
     {
         log_error(format_args!("Can't spawn {name} thread: {err}"));
     }
@@ -252,6 +339,36 @@ mod tests {
             .name(name.to_string())
             .spawn(function)
             .expect("Failed to spawn test thread");
+    }
+
+    #[test]
+    fn test_deadline_stops_slow_requests() {
+        let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+        let mut client = TcpStream::connect(listener.local_addr().unwrap()).unwrap();
+        let mut reader = BufReader::new(listener.accept().unwrap().0);
+        spawn_test_thread("test-slow-client", move || {
+            // A byte every 50 ms never hits the read timeout of a second
+            for byte in b"GET / HTTP/1.1\r\n".repeat(10) {
+                if client.write_all(&[byte]).is_err() {
+                    return;
+                }
+                thread::sleep(Duration::from_millis(50));
+            }
+        });
+
+        let started = Instant::now();
+        let mut slow = DeadlineReader {
+            reader: &mut reader,
+            read_timeout: Duration::from_secs(1),
+            deadline: started + Duration::from_millis(200),
+        };
+        // The last read before the deadline can time out on its own, with WouldBlock on Unix
+        let err = slow.read_to_end(&mut Vec::new()).unwrap_err();
+        assert!(matches!(
+            err.kind(),
+            io::ErrorKind::TimedOut | io::ErrorKind::WouldBlock
+        ));
+        assert!(started.elapsed() < Duration::from_secs(1));
     }
 
     #[test]
