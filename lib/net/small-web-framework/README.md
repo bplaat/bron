@@ -17,7 +17,10 @@ A small web framework made from [small-http](../small-http), [small-router](../s
 - User accounts (`auth` feature):
     - Email and password and/or OpenID Connect (OIDC) login, also for native apps
     - User management with a normal and an admin role
-    - Sessions with their device and location, only the hashes of their tokens are stored
+    - Sessions with their device and location, only the hashes of their tokens are stored. They
+      last 6 months, sessions of OIDC logins are checked with the provider every day with its
+      refresh token (`offline_access` scope), which applies its roles and ends sessions it ended.
+      OIDC users without such a check, like password logins of linked users, get 2 weeks
     - Rate limits for logins and password resets, per IPv4 address and IPv6 /64 network
     - Password reset links by mail
     - Mails about logins from new devices or countries

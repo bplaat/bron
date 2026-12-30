@@ -24,6 +24,8 @@ CREATE TABLE sessions(
     client_name TEXT,
     client_version TEXT,
     client_os TEXT,
+    oidc_refresh_token TEXT,
+    oidc_checked_at INTEGER,
     expires_at INTEGER NOT NULL,
     created_at INTEGER NOT NULL,
     updated_at INTEGER NOT NULL,

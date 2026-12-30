@@ -18,7 +18,7 @@ use validate::Validate;
 use zeroize::Zeroizing;
 
 use crate::RequestExt;
-use crate::auth::consts::SESSION_EXPIRY_SECONDS;
+use crate::auth::consts::{OIDC_UNCHECKED_SESSION_EXPIRY_SECONDS, SESSION_EXPIRY_SECONDS};
 use crate::auth::controllers::users::{get_user, revoke_user_sessions};
 use crate::auth::models::session::Session;
 use crate::auth::models::user::{User, UserRole};
@@ -80,7 +80,7 @@ pub(crate) fn auth_login(req: &Request, ctx: &Auth) -> Result<Response> {
     };
 
     // Create a new session for the user
-    let token = create_session(req, ctx, user)?;
+    let token = create_session(req, ctx, user, None)?;
 
     // Only failed logins count. Clearing the counter would let any user guess on forever by
     // logging in to their own account in between
@@ -160,7 +160,9 @@ pub(crate) fn auth_oidc_callback(req: &Request, ctx: &Auth) -> Result<Response> 
 
     // A login started by a native app is handed over, the app creates its own session
     if let Some(app_challenge) = login.app_challenge {
-        let app_code = ctx.oidc_app_logins.insert(app_challenge, user.id)?;
+        let app_code = ctx
+            .oidc_app_logins
+            .insert(app_challenge, user.id, login.refresh_token)?;
         return respond(Response::with_json(api::OidcCallbackResponse {
             user_id: None,
             token: None,
@@ -169,7 +171,7 @@ pub(crate) fn auth_oidc_callback(req: &Request, ctx: &Auth) -> Result<Response> 
     }
 
     // Create a new session for the user
-    let token = create_session(req, ctx, &user)?;
+    let token = create_session(req, ctx, &user, login.refresh_token)?;
     respond(Response::with_json(api::OidcCallbackResponse {
         user_id: Some(user.id),
         token: Some(token),
@@ -199,16 +201,16 @@ pub(crate) fn auth_oidc_app_login(req: &Request, ctx: &Auth) -> Result<Response>
     }
 
     // Collect the login that the browser finished for this app
-    let user = match ctx.oidc_app_logins.take(&body.code, &body.code_verifier) {
-        Some(user_id) => get_user(user_id, ctx)?,
-        None => None,
+    let Some((user_id, refresh_token)) = ctx.oidc_app_logins.take(&body.code, &body.code_verifier)
+    else {
+        return Ok(Response::with_status(Status::Unauthorized));
     };
-    let Some(user) = user else {
+    let Some(user) = get_user(user_id, ctx)? else {
         return Ok(Response::with_status(Status::Unauthorized));
     };
 
     // Create a new session for the app
-    let token = create_session(req, ctx, &user)?;
+    let token = create_session(req, ctx, &user, refresh_token)?;
     ctx.forgive_ip_attempt(LOGIN_ATTEMPTS, &ip_address);
     Ok(Response::with_json(api::LoginResponse {
         user_id: user.id,
@@ -255,8 +257,14 @@ pub(crate) fn auth_logout(_req: &Request, ctx: &Auth) -> Result<Response> {
 const LOGIN_ATTEMPTS: &str = "login";
 
 /// Create a new session for the given user and return its token. The session is enriched with
-/// IP geolocation and User-Agent information derived from the request.
-pub(crate) fn create_session(req: &Request, ctx: &Auth, user: &User) -> Result<String> {
+/// IP geolocation and User-Agent information derived from the request. An OIDC login gives a
+/// refresh token to check the session with the provider.
+pub(crate) fn create_session(
+    req: &Request,
+    ctx: &Auth,
+    user: &User,
+    oidc_refresh_token: Option<String>,
+) -> Result<String> {
     let token = random_token();
 
     // Get IP information
@@ -308,7 +316,10 @@ pub(crate) fn create_session(req: &Request, ctx: &Auth, user: &User) -> Result<S
         client_name,
         client_version,
         client_os,
-        expires_at: Timestamp::now() + Duration::from_secs(SESSION_EXPIRY_SECONDS),
+        expires_at: Timestamp::now()
+            + Duration::from_secs(session_expiry(ctx, user, &oidc_refresh_token)),
+        oidc_checked_at: oidc_refresh_token.as_ref().map(|_| Timestamp::now()),
+        oidc_refresh_token,
         ..Default::default()
     };
     let alert = ctx.options.login_alerts && is_new_device(ctx, &session)?;
@@ -318,6 +329,17 @@ pub(crate) fn create_session(req: &Request, ctx: &Auth, user: &User) -> Result<S
     }
 
     Ok(token)
+}
+
+/// Seconds a new session lasts, sessions of OIDC users that can't be checked with the provider end
+/// sooner
+fn session_expiry(ctx: &Auth, user: &User, oidc_refresh_token: &Option<String>) -> u64 {
+    if ctx.auth_config.oidc.is_some() && user.oidc_subject.is_some() && oidc_refresh_token.is_none()
+    {
+        OIDC_UNCHECKED_SESSION_EXPIRY_SECONDS
+    } else {
+        SESSION_EXPIRY_SECONDS
+    }
 }
 
 /// Whether the user logged in before, but never with this browser or app from this country
@@ -397,10 +419,11 @@ fn find_or_create_oidc_user(ctx: &Auth, identity: OidcIdentity) -> Result<Option
     Ok(Some(user))
 }
 
-/// Apply the role from the OIDC provider groups, a demoted user loses its sessions.
-fn sync_user_role(ctx: &Auth, user: &mut User, role: UserRole) -> Result<()> {
+/// Apply the role from the OIDC provider groups, a demoted user loses its sessions. Returns
+/// whether the user is demoted.
+pub(crate) fn sync_user_role(ctx: &Auth, user: &mut User, role: UserRole) -> Result<bool> {
     if user.role == role {
-        return Ok(());
+        return Ok(false);
     }
     let demoted = user.role == UserRole::Admin;
     user.role = role;
@@ -425,7 +448,7 @@ fn sync_user_role(ctx: &Auth, user: &mut User, role: UserRole) -> Result<()> {
         if demoted { "demoted" } else { "promoted" },
         user.email
     );
-    Ok(())
+    Ok(demoted)
 }
 
 // MARK: Tests
@@ -593,6 +616,7 @@ mod tests {
             .insert(
                 "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM".to_string(),
                 user.id,
+                None,
             )
             .unwrap();
         assert_eq!(
@@ -604,12 +628,28 @@ mod tests {
             .insert(
                 "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM".to_string(),
                 user.id,
+                Some("refresh".to_string()),
             )
             .unwrap();
         let res = app_login(&code, verifier);
         assert_eq!(res.status, Status::Ok);
         let login = serde_json::from_slice::<api::LoginResponse>(&res.body).unwrap();
         assert_eq!(login.user_id, user.id);
+
+        // The session of the app is checked with the provider with the refresh token of the login
+        let session = ctx
+            .database
+            .query_first::<Session>(
+                format!(
+                    "SELECT {} FROM sessions WHERE token_hash = ?",
+                    Session::columns()
+                ),
+                hash_token(&login.token),
+            )
+            .unwrap()
+            .unwrap();
+        assert_eq!(session.oidc_refresh_token.as_deref(), Some("refresh"));
+        assert!(session.oidc_checked_at.is_some());
         assert_eq!(app_login(&code, verifier).status, Status::Unauthorized);
     }
 

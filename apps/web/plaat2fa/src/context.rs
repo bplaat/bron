@@ -166,4 +166,40 @@ mod tests {
         assert_eq!(count("expires_at > unixepoch()"), 0);
         assert_eq!(count("expires_at = 5"), 1);
     }
+
+    #[test]
+    fn test_migration_ends_unchecked_oidc_sessions() {
+        let database = Connection::open_sqlite_memory().unwrap();
+        for script in [
+            include_str!("migrations/v1__create_base_tables.sql"),
+            include_str!("migrations/v3__add_password_resets.sql"),
+        ] {
+            database.execute_script(script).unwrap();
+        }
+        database
+            .execute_script(
+                "INSERT INTO users (id, first_name, last_name, email, password, oidc_subject, theme, language, role, created_at, updated_at)
+                    VALUES (x'01', 'Oidc', 'User', 'oidc@example.com', '!', 'subject', 0, 'en', 0, 1, 1),
+                        (x'02', 'Password', 'User', 'password@example.com', '!', NULL, 0, 'en', 0, 1, 1);
+                INSERT INTO sessions (id, user_id, token_hash, ip_address, expires_at, created_at, updated_at)
+                    VALUES (x'03', x'01', 'oidc', '127.0.0.1', 9999999999, 1000, 1000),
+                        (x'04', x'02', 'password', '127.0.0.1', 9999999999, 1000, 1000);",
+            )
+            .unwrap();
+        database
+            .execute_script(include_str!("migrations/v4__add_oidc_session_checks.sql"))
+            .unwrap();
+
+        // Sessions of OIDC users have no refresh token, so they end 2 weeks after login
+        let expires_at = |token_hash: &str| {
+            database
+                .query_some::<i64>(
+                    "SELECT expires_at FROM sessions WHERE token_hash = ?",
+                    token_hash.to_string(),
+                )
+                .unwrap()
+        };
+        assert_eq!(expires_at("oidc"), 1000 + 14 * 24 * 60 * 60);
+        assert_eq!(expires_at("password"), 9_999_999_999);
+    }
 }

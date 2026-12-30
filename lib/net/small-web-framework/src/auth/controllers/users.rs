@@ -278,7 +278,7 @@ pub(crate) fn users_login(req: &Request, ctx: &Auth) -> Result<Response> {
     let user = find_target_user(req, ctx, |auth_user, _| policies::can_login_as(auth_user))?;
 
     // Create a new session for the target user and return its token
-    let token = create_session(req, ctx, &user)?;
+    let token = create_session(req, ctx, &user, None)?;
     Ok(Response::with_json(api::LoginResponse {
         user_id: user.id,
         token,

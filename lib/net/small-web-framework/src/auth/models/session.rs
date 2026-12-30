@@ -36,6 +36,10 @@ pub struct Session {
     pub client_version: Option<String>,
     /// Operating system
     pub client_os: Option<String>,
+    /// Refresh token of the OIDC provider to check the session with
+    pub oidc_refresh_token: Option<String>,
+    /// When the session was last checked with the OIDC provider
+    pub oidc_checked_at: Option<Timestamp>,
     /// When the session expires
     pub expires_at: Timestamp,
     /// When the user logged in
@@ -59,6 +63,8 @@ impl Default for Session {
             client_name: None,
             client_version: None,
             client_os: None,
+            oidc_refresh_token: None,
+            oidc_checked_at: None,
             expires_at: now,
             created_at: now,
             updated_at: now,

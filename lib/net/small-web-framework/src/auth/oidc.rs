@@ -107,6 +107,7 @@ pub(crate) struct AppLogins(Mutex<HashMap<String, AppLogin>>);
 struct AppLogin {
     challenge: String,
     user_id: Uuid,
+    refresh_token: Option<String>,
     created_at: Instant,
 }
 
@@ -118,7 +119,12 @@ impl AppLogin {
 
 impl AppLogins {
     /// Keep the login of the user for the app with the challenge, returns the code to collect it.
-    pub(crate) fn insert(&self, challenge: String, user_id: Uuid) -> Result<String> {
+    pub(crate) fn insert(
+        &self,
+        challenge: String,
+        user_id: Uuid,
+        refresh_token: Option<String>,
+    ) -> Result<String> {
         let code = random_token();
         let mut logins = self.0.lock().unwrap_or_else(|p| p.into_inner());
         logins.retain(|_, login| !login.is_expired());
@@ -127,21 +133,23 @@ impl AppLogins {
             AppLogin {
                 challenge,
                 user_id,
+                refresh_token,
                 created_at: Instant::now(),
             },
         );
         Ok(code)
     }
 
-    /// Collect a login once, returns the user when the code verifier matches its challenge.
-    pub(crate) fn take(&self, code: &str, code_verifier: &str) -> Option<Uuid> {
+    /// Collect a login once, returns the user and its refresh token when the code verifier
+    /// matches its challenge.
+    pub(crate) fn take(&self, code: &str, code_verifier: &str) -> Option<(Uuid, Option<String>)> {
         let login = self
             .0
             .lock()
             .unwrap_or_else(|p| p.into_inner())
             .remove(code)?;
         (!login.is_expired() && code_challenge(code_verifier) == login.challenge)
-            .then_some(login.user_id)
+            .then_some((login.user_id, login.refresh_token))
     }
 }
 
@@ -170,6 +178,8 @@ struct LoginCookie {
 /// A login confirmed by the provider, with the challenge of the app that started it.
 pub(crate) struct FinishedLogin {
     pub identity: OidcIdentity,
+    /// Refresh token to check the session with the provider, when it gave one
+    pub refresh_token: Option<String>,
     pub app_challenge: Option<String>,
 }
 
@@ -191,11 +201,18 @@ struct Discovery {
     userinfo_endpoint: String,
 }
 
+/// Tokens of the provider, a refresh gives no ID token and may give no new refresh token
 #[derive(Deserialize)]
-struct TokenResponse {
-    access_token: String,
+pub(crate) struct TokenResponse {
+    pub access_token: String,
     token_type: String,
-    id_token: String,
+    id_token: Option<String>,
+    pub refresh_token: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct OAuthError {
+    error: String,
 }
 
 #[derive(Deserialize)]
@@ -309,7 +326,7 @@ impl OidcClient {
             ("response_type", "code"),
             ("client_id", &self.client_id),
             ("redirect_uri", &self.redirect_uri),
-            ("scope", "openid email profile"),
+            ("scope", "openid email profile offline_access"),
             ("state", &login.state),
             ("nonce", &login.nonce),
             ("code_challenge", &code_challenge),
@@ -367,38 +384,77 @@ impl OidcClient {
         );
         ensure!(!login.is_expired(), "login is expired");
 
-        let discovery = self.discovery()?;
-        let tokens: TokenResponse =
-            fetch_json(Request::post(&discovery.token_endpoint).urlencoded(&[
+        let tokens = self
+            .request_tokens(&[
                 ("grant_type", "authorization_code"),
                 ("code", code),
                 ("redirect_uri", &self.redirect_uri),
                 ("code_verifier", &login.code_verifier),
-                ("client_id", &self.client_id),
-                ("client_secret", &self.client_secret),
-            ]))
-            .context("token request failed")?;
+            ])?
+            .context("provider rejected the code")?;
+        let claims = decode_id_token(tokens.id_token.as_deref().context("no ID token")?)?;
+        self.validate_claims(&claims, &login.nonce)?;
+
+        let identity = self.user_info(&tokens.access_token)?;
+        ensure!(
+            identity.subject == claims.sub,
+            "userinfo subject does not match ID token subject"
+        );
+        Ok(FinishedLogin {
+            identity,
+            refresh_token: tokens.refresh_token,
+            app_challenge: login.app_challenge,
+        })
+    }
+
+    /// Get new tokens with the refresh token of a session, `None` when the provider ended the
+    /// grant, like for a disabled user or one that lost access to this app.
+    pub(crate) fn refresh(&self, refresh_token: &str) -> Result<Option<TokenResponse>> {
+        self.request_tokens(&[
+            ("grant_type", "refresh_token"),
+            ("refresh_token", refresh_token),
+        ])
+    }
+
+    /// The identity of the user of an access token
+    pub(crate) fn user_info(&self, access_token: &str) -> Result<OidcIdentity> {
+        let user_info: UserInfo = fetch_json(
+            Request::get(&self.discovery()?.userinfo_endpoint).bearer_auth(access_token),
+        )
+        .context("userinfo request failed")?;
+        Ok(user_info.into())
+    }
+
+    /// Request tokens for a grant, `None` when the provider rejects the grant
+    fn request_tokens(&self, grant: &[(&str, &str)]) -> Result<Option<TokenResponse>> {
+        let mut params = grant.to_vec();
+        params.extend([
+            ("client_id", self.client_id.as_str()),
+            ("client_secret", self.client_secret.as_str()),
+        ]);
+        let res = Request::post(&self.discovery()?.token_endpoint)
+            .header("Accept", "application/json")
+            .urlencoded(&params)
+            .fetch()
+            .map_err(|err| anyhow!("token request failed: {err}"))?;
+        if res.status == Status::BadRequest
+            && serde_json::from_slice::<OAuthError>(&res.body)
+                .is_ok_and(|err| err.error == "invalid_grant")
+        {
+            return Ok(None);
+        }
+        ensure!(
+            res.status == Status::Ok,
+            "token request failed: status {}",
+            res.status as u16
+        );
+        let tokens: TokenResponse = serde_json::from_slice(&res.body)?;
         ensure!(
             tokens.token_type.eq_ignore_ascii_case("bearer"),
             "unsupported token type {}",
             tokens.token_type
         );
-
-        let claims = decode_id_token(&tokens.id_token)?;
-        self.validate_claims(&claims, &login.nonce)?;
-
-        let user_info: UserInfo = fetch_json(
-            Request::get(&discovery.userinfo_endpoint).bearer_auth(&tokens.access_token),
-        )
-        .context("userinfo request failed")?;
-        ensure!(
-            user_info.sub == claims.sub,
-            "userinfo subject does not match ID token subject"
-        );
-        Ok(FinishedLogin {
-            identity: user_info.into(),
-            app_challenge: login.app_challenge,
-        })
+        Ok(Some(tokens))
     }
 
     fn validate_claims(&self, claims: &IdTokenClaims, nonce: &str) -> Result<()> {
@@ -542,6 +598,11 @@ pub(crate) mod tests {
     }
 
     pub(crate) fn test_oidc_client() -> OidcClient {
+        test_oidc_client_with_provider("https://auth.example.com/application/o")
+    }
+
+    /// A test client of the provider with the endpoints `/authorize`, `/token` and `/userinfo`
+    pub(crate) fn test_oidc_client_with_provider(provider: &str) -> OidcClient {
         OidcClient {
             name: "Authentik".to_string(),
             admin_group: None,
@@ -552,10 +613,9 @@ pub(crate) mod tests {
             login_cookie: "small_web_framework_oidc_login",
             discovery: OnceLock::from(Discovery {
                 issuer: "https://auth.example.com/application/o/app/".to_string(),
-                authorization_endpoint: "https://auth.example.com/application/o/authorize/"
-                    .to_string(),
-                token_endpoint: "https://auth.example.com/application/o/token/".to_string(),
-                userinfo_endpoint: "https://auth.example.com/application/o/userinfo/".to_string(),
+                authorization_endpoint: format!("{provider}/authorize/"),
+                token_endpoint: format!("{provider}/token"),
+                userinfo_endpoint: format!("{provider}/userinfo"),
             }),
         }
     }
@@ -617,7 +677,7 @@ pub(crate) mod tests {
             query["redirect_uri"],
             "https://2fa.example.com/auth/callback"
         );
-        assert_eq!(query["scope"], "openid email profile");
+        assert_eq!(query["scope"], "openid email profile offline_access");
         assert_eq!(query["code_challenge_method"], "S256");
 
         assert!(set_cookie.ends_with(
@@ -669,13 +729,18 @@ pub(crate) mod tests {
         let challenge = code_challenge("verifier");
 
         // The code is collected once and only with the verifier of the challenge
-        let code = logins.insert(challenge.clone(), user_id).unwrap();
+        let code = logins
+            .insert(challenge.clone(), user_id, Some("refresh".to_string()))
+            .unwrap();
         assert_eq!(logins.take("other", "verifier"), None);
-        assert_eq!(logins.take(&code, "verifier"), Some(user_id));
+        assert_eq!(
+            logins.take(&code, "verifier"),
+            Some((user_id, Some("refresh".to_string())))
+        );
         assert_eq!(logins.take(&code, "verifier"), None);
 
         // A wrong verifier uses up the code too
-        let code = logins.insert(challenge, user_id).unwrap();
+        let code = logins.insert(challenge, user_id, None).unwrap();
         assert_eq!(logins.take(&code, "other verifier"), None);
         assert_eq!(logins.take(&code, "verifier"), None);
     }
