@@ -394,13 +394,19 @@ impl<T: Clone> RouterBuilder<T> {
             }),
             error_handler: self.error_handler.unwrap_or_else(|| {
                 Arc::new(|req: &Request, _: &T, err: &dyn Error| {
+                    // The whole chain of causes, but only the path because queries can hold secrets
+                    let causes = std::iter::successors(Some(err), |&err| err.source())
+                        .map(ToString::to_string)
+                        .collect::<Vec<_>>()
+                        .join(": ");
+                    let path = req.url.path();
                     cfg_select! {
                         feature = "log" => {
-                            log::error!("Handling request {} {}: {}", req.method, req.url, err)
+                            log::error!("Handling request {} {path}: {causes}", req.method)
                         }
                         _ => eprintln!(
-                            "[small-router] Error handling request {} {}: {}",
-                            req.method, req.url, err
+                            "[small-router] Error handling request {} {path}: {causes}",
+                            req.method
                         ),
                     }
                     Response::with_status(Status::InternalServerError)

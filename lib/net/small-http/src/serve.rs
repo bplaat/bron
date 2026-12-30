@@ -6,7 +6,7 @@
 
 use std::fmt::Arguments;
 use std::io::{self, BufRead, BufReader, Read, Write};
-use std::net::{Ipv4Addr, Ipv6Addr, TcpListener, TcpStream};
+use std::net::{Ipv4Addr, Ipv6Addr, SocketAddr, TcpListener, TcpStream};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
@@ -51,7 +51,7 @@ pub fn serve_single_threaded(
                     respond(reader, &request, response, false);
                 }
             }
-            Err(err) => reject(&mut reader, &err),
+            Err(err) => reject(&mut reader, client_addr, &err),
         }
     }
 }
@@ -130,7 +130,10 @@ fn read_next_request(reader: &mut BufReader<TcpStream>) -> Option<Request> {
         Err(err) => {
             if !matches!(
                 err.kind(),
-                io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut
+                io::ErrorKind::WouldBlock
+                    | io::ErrorKind::TimedOut
+                    | io::ErrorKind::ConnectionReset
+                    | io::ErrorKind::ConnectionAborted
             ) {
                 log_error(format_args!("Peeking tcp stream: {err:?}"));
             }
@@ -141,7 +144,7 @@ fn read_next_request(reader: &mut BufReader<TcpStream>) -> Option<Request> {
     match read_request(reader, client_addr) {
         Ok(request) => Some(request),
         Err(err) => {
-            reject(reader, &err);
+            reject(reader, client_addr, &err);
             None
         }
     }
@@ -162,7 +165,7 @@ fn accepted(stream: io::Result<TcpStream>) -> Option<TcpStream> {
 /// just before every read timeout can't keep a worker forever
 fn read_request(
     reader: &mut BufReader<TcpStream>,
-    client_addr: std::net::SocketAddr,
+    client_addr: SocketAddr,
 ) -> Result<Request, InvalidRequestError> {
     let read_timeout = reader.get_ref().read_timeout().ok().flatten();
     let mut reader = DeadlineReader {
@@ -291,9 +294,16 @@ fn respond(
 }
 
 /// Answer an invalid request
-fn reject(reader: &mut BufReader<TcpStream>, err: &InvalidRequestError) {
+fn reject(reader: &mut BufReader<TcpStream>, client_addr: SocketAddr, err: &InvalidRequestError) {
     _ = write!(reader.get_mut(), "HTTP/1.0 400 Bad Request\r\n\r\n");
-    log_error(format_args!("Invalid http request: {err:?}"));
+    log_warn(format_args!("{err} from {}", client_addr.ip()));
+}
+
+fn log_warn(message: Arguments) {
+    cfg_select! {
+        feature = "log" => log::warn!("{message}"),
+        _ => eprintln!("[small-http] Warning: {message}"),
+    }
 }
 
 fn log_error(message: Arguments) {
