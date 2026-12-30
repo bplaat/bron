@@ -19,10 +19,12 @@ pub enum Version {
 impl FromStr for Version {
     type Err = ();
 
+    /// Parse an HTTP/1 version, newer minor versions are understood as HTTP/1.1
     fn from_str(s: &str) -> Result<Self, Self::Err> {
-        match s {
-            "HTTP/1.0" => Ok(Version::Http1_0),
-            _ => Ok(Version::Http1_1),
+        match s.strip_prefix("HTTP/1.").map(str::as_bytes) {
+            Some(b"0") => Ok(Version::Http1_0),
+            Some([minor]) if minor.is_ascii_digit() => Ok(Version::Http1_1),
+            _ => Err(()),
         }
     }
 }

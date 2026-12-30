@@ -195,11 +195,7 @@ impl Client {
         let res = Response::read_from_reader(&mut stream, request.method)?;
 
         // Return connection, unless the server closes it
-        let closed = res
-            .headers
-            .get("Connection")
-            .is_some_and(|value| value.eq_ignore_ascii_case("close"));
-        if !closed {
+        if !res.headers.closes_connection() {
             self.connection_pool
                 .lock()
                 .expect("Can't lock connection pool")

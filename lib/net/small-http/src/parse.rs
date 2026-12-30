@@ -78,8 +78,6 @@ pub(crate) struct BodyReader<R> {
     /// Bytes left of the body, or of the current chunk.
     remaining: u64,
     in_chunks: bool,
-    /// Headers sent after a chunked body.
-    trailers: HeaderMap,
 }
 
 impl<R: BufRead> BodyReader<R> {
@@ -129,13 +127,12 @@ impl<R: BufRead> BodyReader<R> {
             .unwrap_or_else(|reader| Self::with_framing(reader, Framing::Close, u64::MAX)))
     }
 
-    fn with_framing(reader: R, framing: Framing, remaining: u64) -> Self {
+    const fn with_framing(reader: R, framing: Framing, remaining: u64) -> Self {
         Self {
             reader,
             framing,
             remaining,
             in_chunks: false,
-            trailers: HeaderMap::new(),
         }
     }
 
@@ -161,7 +158,8 @@ impl<R: BufRead> BodyReader<R> {
         }
         self.remaining = u64::from_str_radix(size, 16).map_err(|_| "invalid chunk size")?;
         if self.remaining == 0 {
-            read_headers(&mut self.reader, &mut self.trailers, &FRAMING_HEADERS)?;
+            // Validated and dropped, see read_body
+            read_headers(&mut self.reader, &mut HeaderMap::new(), &FRAMING_HEADERS)?;
             self.framing = Framing::Length;
         }
         Ok(())
@@ -190,11 +188,11 @@ impl<R: BufRead> Read for BodyReader<R> {
     }
 }
 
-/// Read a framed body of at most `limit` bytes, adding chunked trailers to `headers`. Returns
-/// `None` without a body.
+/// Read a framed body of at most `limit` bytes. Returns `None` without a body. Chunked trailers
+/// are dropped, so a client can't add headers like `X-Forwarded-For` after the proxy checked them.
 pub(crate) fn read_body(
     reader: &mut dyn BufRead,
-    headers: &mut HeaderMap,
+    headers: &HeaderMap,
     limit: usize,
 ) -> Result<Option<Vec<u8>>, ParseError> {
     let Ok(mut body_reader) = BodyReader::new(reader, headers)? else {
@@ -214,9 +212,6 @@ pub(crate) fn read_body(
         .map_err(|_| "invalid or truncated body")?;
     if body.len() as u64 > limit {
         return Err("body too large");
-    }
-    for (name, value) in body_reader.trailers {
-        headers.append(name, value);
     }
     Ok(Some(body))
 }
@@ -252,7 +247,7 @@ mod tests {
         let mut reader = input.as_bytes();
         let mut headers = HeaderMap::new();
         read_headers(&mut reader, &mut headers, &[])?;
-        read_body(&mut reader, &mut headers, 1024)
+        read_body(&mut reader, &headers, 1024)
     }
 
     #[test]

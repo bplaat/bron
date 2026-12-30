@@ -85,6 +85,15 @@ impl HeaderMap {
         self.0.iter()
     }
 
+    /// Whether the Connection header has the close option, its options are case-insensitive
+    pub(crate) fn closes_connection(&self) -> bool {
+        self.get_all("Connection").any(|value| {
+            value
+                .split(',')
+                .any(|option| option.trim().eq_ignore_ascii_case("close"))
+        })
+    }
+
     /// Set the Connection and Keep-Alive headers when no Connection header is set yet
     pub(crate) fn insert_connection(&mut self, keep_alive: bool) {
         if self.contains_key("Connection") {
@@ -181,5 +190,20 @@ mod tests {
         assert_eq!(headers.remove("x-Test"), Some("first".to_string()));
         assert!(!headers.contains_key("X-Test"));
         assert!(headers.is_empty());
+    }
+
+    #[test]
+    fn closes_connection_matches_the_close_option() {
+        let closes = |value: &str| {
+            let mut headers = HeaderMap::new();
+            headers.insert("Connection".to_string(), value.to_string());
+            headers.closes_connection()
+        };
+        assert!(closes("close"));
+        assert!(closes("Close"));
+        assert!(closes("keep-alive, CLOSE"));
+        assert!(!closes("keep-alive"));
+        assert!(!closes("closed"));
+        assert!(!HeaderMap::new().closes_connection());
     }
 }

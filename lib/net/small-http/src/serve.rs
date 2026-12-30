@@ -192,10 +192,8 @@ fn respond(
     }
 
     // Close connection if HTTP/1.0 or Connection: close
-    (keep_alive
-        && request.version != Version::Http1_0
-        && request.headers.get("Connection") != Some("close"))
-    .then_some(reader)
+    (keep_alive && request.version != Version::Http1_0 && !request.headers.closes_connection())
+        .then_some(reader)
 }
 
 /// Answer an invalid request

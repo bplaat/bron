@@ -278,7 +278,13 @@ impl Request {
         {
             return Err(InvalidRequestError("Invalid Host header".to_string()));
         }
-        let body = read_body(reader, &mut headers, crate::MAX_REQUEST_BODY)?;
+        // HTTP/1.0 has no Transfer-Encoding, so a proxy may frame such a body differently
+        if version == Version::Http1_0 && headers.contains_key("Transfer-Encoding") {
+            return Err(InvalidRequestError(
+                "HTTP/1.0 request with Transfer-Encoding".to_string(),
+            ));
+        }
+        let body = read_body(reader, &headers, crate::MAX_REQUEST_BODY)?;
 
         // Parse URL
         let url = Url::from_str(&if version == Version::Http1_1 {
@@ -403,8 +409,9 @@ impl Request {
     ///
     /// Proxy forwarding headers are intentionally ignored because they can be supplied by any
     /// client. Use [`Self::ip_from_trusted_proxies`] when the server runs behind a trusted proxy.
+    /// IPv4 clients of a dual stack socket are given as IPv4, not as IPv4-mapped IPv6 addresses.
     pub const fn ip(&self) -> IpAddr {
-        self.client_addr.ip()
+        self.client_addr.ip().to_canonical()
     }
 
     /// Get the forwarded client IP address when the direct peer is a trusted proxy.
@@ -412,9 +419,15 @@ impl Request {
     /// Proxies append the address they received a request from to `X-Forwarded-For`, so only
     /// its last address that is not a trusted proxy is the client, earlier values can be forged
     /// by it. Without that header `X-Real-IP` is used. Forwarding headers are ignored unless the
-    /// direct peer address appears in `trusted_proxies`.
+    /// direct peer address appears in `trusted_proxies`. Addresses are compared and returned in
+    /// their canonical form, so an IPv4-mapped peer still matches an IPv4 proxy.
     pub fn ip_from_trusted_proxies(&self, trusted_proxies: &[IpAddr]) -> IpAddr {
-        if !trusted_proxies.contains(&self.client_addr.ip()) {
+        let is_trusted = |ip: IpAddr| {
+            trusted_proxies
+                .iter()
+                .any(|proxy| proxy.to_canonical() == ip)
+        };
+        if !is_trusted(self.ip()) {
             return self.ip();
         }
         let forwarded = self
@@ -426,15 +439,15 @@ impl Request {
             return self
                 .headers
                 .get("X-Real-IP")
-                .and_then(|value| value.trim().parse().ok())
+                .and_then(parse_forwarded_ip)
                 .unwrap_or_else(|| self.ip());
         }
         forwarded
             .iter()
             .rev()
-            .map(|value| value.trim().parse::<IpAddr>())
-            .find(|ip| !ip.as_ref().is_ok_and(|ip| trusted_proxies.contains(ip)))
-            .and_then(Result::ok)
+            .map(|value| parse_forwarded_ip(value))
+            .find(|ip| !ip.is_some_and(is_trusted))
+            .flatten()
             .unwrap_or_else(|| self.ip())
     }
 
@@ -600,6 +613,17 @@ pub fn trusted_proxies_from_env() -> Result<Vec<IpAddr>, InvalidTrustedProxyErro
         .unwrap_or_else(|_| Ok(Vec::new()))
 }
 
+/// Parse an address of a forwarding header in its canonical form, some proxies add a port like
+/// `203.0.113.10:5678` or `[2001:db8::1]:443`
+fn parse_forwarded_ip(value: &str) -> Option<IpAddr> {
+    let value = value.trim();
+    value
+        .parse::<IpAddr>()
+        .or_else(|_| value.parse::<SocketAddr>().map(|addr| addr.ip()))
+        .ok()
+        .map(|ip| ip.to_canonical())
+}
+
 fn parse_trusted_proxies(value: &str) -> Result<Vec<IpAddr>, InvalidTrustedProxyError> {
     value
         .split(',')
@@ -607,7 +631,8 @@ fn parse_trusted_proxies(value: &str) -> Result<Vec<IpAddr>, InvalidTrustedProxy
         .filter(|value| !value.is_empty())
         .map(|value| {
             value
-                .parse()
+                .parse::<IpAddr>()
+                .map(|ip| ip.to_canonical())
                 .map_err(|_| InvalidTrustedProxyError(value.to_string()))
         })
         .collect()
@@ -786,7 +811,7 @@ mod tests {
         let first = Request::read_from_reader(&mut reader, client_addr).unwrap();
         assert_eq!(first.url.path(), "/first");
         assert_eq!(first.body.as_deref(), Some(b"test".as_slice()));
-        assert_eq!(first.headers.get("X-Checksum"), Some("valid"));
+        assert_eq!(first.headers.get("X-Checksum"), None);
 
         let second = Request::read_from_reader(&mut reader, client_addr).unwrap();
         assert_eq!(second.url.path(), "/second");
@@ -805,12 +830,29 @@ mod tests {
             "POST / HTTP/1.1\r\nHost: localhost\r\nContent-Length: 0\r\nContent-Length: 0\r\n\r\n",
             "POST / HTTP/1.1\r\nHost: localhost\r\nContent-Length: 4\r\nTransfer-Encoding: chunked\r\n\r\n0\r\n\r\n",
             "GET / HTTP/1.1\r\nHost: localhost\r\nHost: example.com\r\n\r\n",
+            "POST / HTTP/1.0\r\nTransfer-Encoding: chunked\r\n\r\n0\r\n\r\n",
         ] {
             let mut stream = input.as_bytes();
             assert!(
                 Request::read_from_reader(&mut stream, (Ipv4Addr::LOCALHOST, 12345).into())
                     .is_err()
             );
+        }
+    }
+
+    #[test]
+    fn test_parses_only_http1_versions() {
+        let version = |version: &str| {
+            let input = format!("GET / {version}\r\nHost: localhost\r\n\r\n");
+            Request::read_from_reader(&mut input.as_bytes(), (Ipv4Addr::LOCALHOST, 12345).into())
+                .map(|request| request.version)
+                .ok()
+        };
+        assert_eq!(version("HTTP/1.0"), Some(Version::Http1_0));
+        assert_eq!(version("HTTP/1.1"), Some(Version::Http1_1));
+        assert_eq!(version("HTTP/1.2"), Some(Version::Http1_1));
+        for invalid in ["HTTP/2.0", "HTTP/1.1x", "HTTP/1.", "FTP/1.1", "http/1.1"] {
+            assert_eq!(version(invalid), None, "{invalid}");
         }
     }
 
@@ -936,6 +978,10 @@ mod tests {
                 IpAddr::from(std::net::Ipv6Addr::LOCALHOST)
             ]
         );
+        assert_eq!(
+            parse_trusted_proxies("::ffff:172.20.0.19").unwrap(),
+            [IpAddr::from([172, 20, 0, 19])]
+        );
         assert!(parse_trusted_proxies("").unwrap().is_empty());
         assert!(parse_trusted_proxies("127.0.0.1, proxy").is_err());
     }
@@ -970,6 +1016,35 @@ mod tests {
         assert_eq!(
             request.ip_from_trusted_proxies(&[localhost]),
             "203.0.113.11".parse::<IpAddr>().unwrap()
+        );
+
+        // Forwarded IPv6 clients and addresses with a port
+        let request = Request::new().header("X-Forwarded-For", "2001:db8::1, [2001:db8::2]:443");
+        assert_eq!(
+            request.ip_from_trusted_proxies(&[localhost]),
+            "2001:db8::2".parse::<IpAddr>().unwrap()
+        );
+        let request = Request::new().header("X-Forwarded-For", "203.0.113.10:5678");
+        assert_eq!(
+            request.ip_from_trusted_proxies(&[localhost]),
+            "203.0.113.10".parse::<IpAddr>().unwrap()
+        );
+    }
+
+    #[test]
+    fn test_ip_canonicalizes_ipv4_mapped_addresses() {
+        // A dual stack socket gives IPv4 peers as IPv4-mapped IPv6 addresses
+        let mut request = Request::new().header("X-Forwarded-For", "::ffff:203.0.113.10");
+        request.client_addr = "[::ffff:172.20.0.19]:1234".parse().unwrap();
+        let proxy = "172.20.0.19".parse::<IpAddr>().unwrap();
+        assert_eq!(request.ip(), proxy);
+        assert_eq!(
+            request.ip_from_trusted_proxies(&[proxy]),
+            "203.0.113.10".parse::<IpAddr>().unwrap()
+        );
+        assert_eq!(
+            request.ip_from_trusted_proxies(&["::ffff:172.20.0.19".parse().unwrap()]),
+            "203.0.113.10".parse::<IpAddr>().unwrap()
         );
     }
 

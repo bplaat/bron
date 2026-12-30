@@ -174,7 +174,7 @@ impl Response {
         let mut res = Self::read_head(reader)?;
         if res.has_body(method) {
             res.body =
-                read_body(reader, &mut res.headers, crate::MAX_RESPONSE_BODY)?.unwrap_or_default();
+                read_body(reader, &res.headers, crate::MAX_RESPONSE_BODY)?.unwrap_or_default();
         }
         Ok(res)
     }
@@ -272,7 +272,7 @@ impl Response {
         }
         if req.version == Version::Http1_1 {
             self.headers
-                .insert_connection(keep_alive && req.headers.get("Connection") != Some("close"));
+                .insert_connection(keep_alive && !req.headers.closes_connection());
         }
     }
 }
@@ -407,7 +407,7 @@ mod tests {
 
         let first = Response::read_from_buffered_stream(&mut reader).unwrap();
         assert_eq!(first.body, b"test");
-        assert_eq!(first.headers.get("X-Checksum"), Some("valid"));
+        assert_eq!(first.headers.get("X-Checksum"), None);
 
         let second = Response::read_from_buffered_stream(&mut reader).unwrap();
         assert_eq!(second.status, Status::NoContent);
