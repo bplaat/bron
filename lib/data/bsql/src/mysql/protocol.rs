@@ -96,13 +96,15 @@ pub(super) fn parse_column(packet: &[u8]) -> Result<Column, StatementError> {
     reader.u32()?;
     let type_code = reader.u8()?;
     let flags = ColumnFlags::from_bits_retain(reader.u16()?);
-    reader.skip(fixed_len - 9)?;
+    let decimals = reader.u8()?;
+    reader.skip(fixed_len - 10)?;
     Ok(Column {
         name,
         table,
         origin_name,
         type_code,
         flags,
+        decimals,
         charset,
     })
 }
@@ -162,8 +164,8 @@ pub(super) fn decode_binary_value(
         }
         16 | 255 => Ok(Value::Blob(reader.lenenc_bytes()?.to_vec())),
         10 => Ok(Value::Text(decode_date(reader)?)),
-        7 | 12 | 17 | 18 => Ok(Value::Text(decode_date_time(reader)?)),
-        11 | 19 => Ok(Value::Text(decode_time(reader)?)),
+        7 | 12 | 17 | 18 => Ok(Value::Text(decode_date_time(reader, column.decimals)?)),
+        11 | 19 => Ok(Value::Text(decode_time(reader, column.decimals)?)),
         6 => Ok(Value::Null),
         code => Err(protocol_error(format!(
             "unsupported MySQL binary column type {code}"
@@ -187,10 +189,15 @@ pub(super) fn integer_value(raw: u64, unsigned: bool, bits: u32) -> Result<Value
     Ok(Value::Integer(signed))
 }
 
-pub(super) fn decode_date_time(reader: &mut Reader<'_>) -> Result<String, StatementError> {
+pub(super) fn decode_date_time(
+    reader: &mut Reader<'_>,
+    decimals: u8,
+) -> Result<String, StatementError> {
     let length = reader.u8()? as usize;
     if length == 0 {
-        return Ok("0000-00-00 00:00:00".to_string());
+        let mut value = "0000-00-00 00:00:00".to_string();
+        write_fraction(&mut value, None, decimals);
+        return Ok(value);
     }
     if !matches!(length, 4 | 7 | 11) {
         return Err(protocol_error("invalid MySQL date/time length"));
@@ -198,17 +205,19 @@ pub(super) fn decode_date_time(reader: &mut Reader<'_>) -> Result<String, Statem
     let year = reader.u16()?;
     let month = reader.u8()?;
     let day = reader.u8()?;
-    if length == 4 {
-        return Ok(format!("{year:04}-{month:02}-{day:02}"));
-    }
-    let hour = reader.u8()?;
-    let minute = reader.u8()?;
-    let second = reader.u8()?;
+    // The server leaves out zero parts, like the time of midnight
+    let (hour, minute, second) = if length >= 7 {
+        (reader.u8()?, reader.u8()?, reader.u8()?)
+    } else {
+        (0, 0, 0)
+    };
+    let microseconds = if length == 11 {
+        Some(reader.u32()?)
+    } else {
+        None
+    };
     let mut value = format!("{year:04}-{month:02}-{day:02} {hour:02}:{minute:02}:{second:02}");
-    if length == 11 {
-        let microseconds = reader.u32()?;
-        write!(value, ".{microseconds:06}").expect("writing to a string cannot fail");
-    }
+    write_fraction(&mut value, microseconds, decimals);
     Ok(value)
 }
 
@@ -226,10 +235,12 @@ pub(super) fn decode_date(reader: &mut Reader<'_>) -> Result<String, StatementEr
     Ok(format!("{year:04}-{month:02}-{day:02}"))
 }
 
-pub(super) fn decode_time(reader: &mut Reader<'_>) -> Result<String, StatementError> {
+pub(super) fn decode_time(reader: &mut Reader<'_>, decimals: u8) -> Result<String, StatementError> {
     let length = reader.u8()? as usize;
     if length == 0 {
-        return Ok("00:00:00".to_string());
+        let mut value = "00:00:00".to_string();
+        write_fraction(&mut value, None, decimals);
+        return Ok(value);
     }
     if !matches!(length, 8 | 12) {
         return Err(protocol_error("invalid MySQL time length"));
@@ -243,11 +254,26 @@ pub(super) fn decode_time(reader: &mut Reader<'_>) -> Result<String, StatementEr
         "{}{hours:02}:{minute:02}:{second:02}",
         if negative { "-" } else { "" }
     );
-    if length == 12 {
-        let microseconds = reader.u32()?;
-        write!(value, ".{microseconds:06}").expect("writing to a string cannot fail");
-    }
+    let microseconds = if length == 12 {
+        Some(reader.u32()?)
+    } else {
+        None
+    };
+    write_fraction(&mut value, microseconds, decimals);
     Ok(value)
+}
+
+/// Appends fractional seconds like the server's text format: exactly `decimals` digits for
+/// columns like DATETIME(3), or all six when the precision is unknown and there are any
+fn write_fraction(value: &mut String, microseconds: Option<u32>, decimals: u8) {
+    let digits = match decimals {
+        1..=6 => decimals as usize,
+        0 => return,
+        _ if microseconds.is_some() => 6,
+        _ => return,
+    };
+    let fraction = format!("{:06}", microseconds.unwrap_or(0));
+    write!(value, ".{}", &fraction[..digits]).expect("writing to a string cannot fail");
 }
 
 pub(super) const fn mysql_type_name(code: u8, charset: u16) -> &'static str {

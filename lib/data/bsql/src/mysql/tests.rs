@@ -216,6 +216,7 @@ fn date_and_json_binary_values_keep_their_logical_types() {
         origin_name: None,
         type_code: 245,
         flags: ColumnFlags::empty(),
+        decimals: 0,
         charset: BINARY_CHARSET,
     };
     let row = [0x00, 0x00, 0x07, b'{', b'"', b'a', b'"', b':', b'1', b'}'];
@@ -233,6 +234,7 @@ fn string_protocol_types_use_the_column_charset() {
         origin_name: None,
         type_code: 252,
         flags: ColumnFlags::empty(),
+        decimals: 0,
         charset: 45,
     };
     let blob_column = Column {
@@ -297,6 +299,7 @@ fn binary_row_decodes_signed_unsigned_and_null() {
             origin_name: None,
             type_code: 3,
             flags: ColumnFlags::empty(),
+            decimals: 0,
             charset: 63,
         },
         Column {
@@ -305,6 +308,7 @@ fn binary_row_decodes_signed_unsigned_and_null() {
             origin_name: None,
             type_code: 8,
             flags: ColumnFlags::UNSIGNED,
+            decimals: 0,
             charset: 63,
         },
         Column {
@@ -313,6 +317,7 @@ fn binary_row_decodes_signed_unsigned_and_null() {
             origin_name: None,
             type_code: 253,
             flags: ColumnFlags::empty(),
+            decimals: 0,
             charset: 45,
         },
     ];
@@ -333,6 +338,7 @@ fn binary_row_rejects_unsigned_integers() {
         origin_name: None,
         type_code: 8,
         flags: ColumnFlags::UNSIGNED,
+        decimals: 0,
         charset: 63,
     };
     let mut packet = vec![0, 0];
@@ -342,5 +348,38 @@ fn binary_row_rejects_unsigned_integers() {
             .unwrap_err()
             .to_string(),
         "Statement error: MySQL protocol error: unsigned MySQL integer exceeds the supported signed 64-bit range"
+    );
+}
+
+#[test]
+fn date_times_follow_the_column_precision() {
+    let micros = [11, 0xe8, 0x07, 8, 30, 1, 2, 3, 0x40, 0xe2, 0x01, 0x00]; // .123456
+    assert_eq!(
+        decode_date_time(&mut Reader::new(&micros), 3).unwrap(),
+        "2024-08-30 01:02:03.123"
+    );
+    assert_eq!(
+        decode_date_time(&mut Reader::new(&micros), 31).unwrap(),
+        "2024-08-30 01:02:03.123456"
+    );
+    let whole = [7, 0xe8, 0x07, 8, 30, 1, 2, 3];
+    assert_eq!(
+        decode_date_time(&mut Reader::new(&whole), 6).unwrap(),
+        "2024-08-30 01:02:03.000000"
+    );
+    assert_eq!(
+        decode_date_time(&mut Reader::new(&whole), 0).unwrap(),
+        "2024-08-30 01:02:03"
+    );
+    // The server sends only the date of a datetime at midnight
+    let midnight = [4, 0xe8, 0x07, 8, 30];
+    assert_eq!(
+        decode_date_time(&mut Reader::new(&midnight), 0).unwrap(),
+        "2024-08-30 00:00:00"
+    );
+    let time = [12, 0, 0, 0, 0, 0, 1, 2, 3, 0x40, 0xe2, 0x01, 0x00];
+    assert_eq!(
+        decode_time(&mut Reader::new(&time), 2).unwrap(),
+        "01:02:03.12"
     );
 }

@@ -16,6 +16,7 @@ pub(crate) struct Column {
     pub(crate) origin_name: Option<String>,
     pub(crate) type_code: u8,
     pub(crate) flags: super::ColumnFlags,
+    pub(crate) decimals: u8,
     pub(crate) charset: u16,
 }
 
