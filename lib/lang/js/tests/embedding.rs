@@ -189,16 +189,10 @@ fn call_from_rust() -> Result<(), String> {
 #[test]
 fn grid_and_tile() {
     let mut ctx = Context::new();
-    ctx.eval_named(
-        "grid.js",
-        include_str!("../../../../games/game2048/web/js/grid.js"),
-    )
-    .expect("grid");
-    ctx.eval_named(
-        "tile.js",
-        include_str!("../../../../games/game2048/web/js/tile.js"),
-    )
-    .expect("tile");
+    ctx.eval_named("grid.js", include_str!("data/grid.js"))
+        .expect("grid");
+    ctx.eval_named("tile.js", include_str!("data/tile.js"))
+        .expect("tile");
     let result = ctx
         .eval(
             "

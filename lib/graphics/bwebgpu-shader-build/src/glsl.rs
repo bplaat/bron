@@ -207,7 +207,7 @@ mod tests {
     fn storage_and_instance_offsets() {
         for source in [
             include_str!("../../bwebgpu/examples/blocks/src/blocks.wgsl"),
-            include_str!("../../../../games/plaatcraft/src/desktop/shaders/terrain.wgsl"),
+            include_str!("../tests/terrain.wgsl"),
             "@group(0) @binding(3) var<storage, read> data: array<u32>;
             fn fetch_data(i:u32) -> u32 { return data [ data[i] ]; }
             @vertex fn vs_main(@builtin(instance_index) i:u32) -> @builtin(position) vec4<f32> {

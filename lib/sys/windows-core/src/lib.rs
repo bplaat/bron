@@ -8,7 +8,7 @@
 //!
 //! Implements the base interface, GUIDs, status types and COM apartment helpers
 //! (`init_sta`, `init_mta`) from windows-core.
-//! The `raw` module contains extensions for Bron's hand-written vtables.
+//! The `raw` module contains extensions for hand-written vtables.
 
 #![allow(unsafe_code)]
 #![cfg_attr(not(any(test, feature = "std")), no_std)]
@@ -132,7 +132,7 @@ pub struct IUnknownVtable<Status> {
 #[allow(non_camel_case_types)]
 pub type IUnknown_Vtbl = IUnknownVtable<HRESULT>;
 
-/// Helpers for Bron's hand-written interfaces that return raw HRESULT values.
+/// Helpers for hand-written interfaces that return raw HRESULT values.
 pub mod raw {
     use core::ops::Deref;
 

@@ -418,7 +418,7 @@ mod tests {
 
     #[test]
     fn disposed_ball_frames_stay_transparent_despite_opaque_background() {
-        let bytes = include_bytes!("../../../../../apps/desktop/imageview/examples/ball.webp");
+        let bytes = include_bytes!("../../tests/images/webp/ball.webp");
         let image = crate::decode(bytes).expect("animated ball WebP");
         assert_eq!((image.width(), image.height()), (100, 100));
         assert_eq!(image.frames().len(), 20);

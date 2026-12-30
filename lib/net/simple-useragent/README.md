@@ -44,7 +44,7 @@ Inspect one or more quoted user-agent strings with the installed tool:
 simple-useragent 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10.15; rv:134.0) Gecko/20100101 Firefox/134.0'
 ```
 
-Or run it from this repository:
+Or run it with Cargo:
 
 ```sh
 cargo run -p simple-useragent --bin simple-useragent -- 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10.15; rv:134.0) Gecko/20100101 Firefox/134.0'

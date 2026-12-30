@@ -1,6 +1,6 @@
 # Build utils
 
-Some helpers that I share between the Cargo build scripts in this repo: finding Unix libraries at
+Helpers for Cargo build scripts: finding Unix libraries at
 runtime, linking exact files, checking symbols, search paths, GTK capability flags, and embedding a
 custom Info.plist in unbundled macOS binaries with `macos::embed_info_plist`. The `windows` module
 makes application manifests and compiles resources with winresource, the build script decides for

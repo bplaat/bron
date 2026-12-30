@@ -295,8 +295,8 @@ impl Drop for Key {
     }
 }
 
-/// `Software\<organization>\<application>` for reverse-DNS IDs, like `nl.bplaat.Reversi` to
-/// `Software\bplaat\Reversi`, otherwise `Software\<id>`.
+/// `Software\<organization>\<application>` for reverse-DNS IDs, like `nl.bplaat.Example` to
+/// `Software\bplaat\Example`, otherwise `Software\<id>`.
 fn registry_path(id: &str) -> String {
     match id.splitn(3, '.').collect::<Vec<_>>()[..] {
         [_, organization, application] if !organization.is_empty() && !application.is_empty() => {
@@ -494,8 +494,8 @@ mod tests {
     #[test]
     fn registry_path_uses_organization_and_application() {
         assert_eq!(
-            registry_path("nl.bplaat.Reversi"),
-            "Software\\bplaat\\Reversi"
+            registry_path("nl.bplaat.Example"),
+            "Software\\bplaat\\Example"
         );
         assert_eq!(
             registry_path("com.example.my.app"),

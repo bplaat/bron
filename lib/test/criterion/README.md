@@ -1,8 +1,8 @@
 # criterion
 
 A minimal replacement for the [criterion](https://crates.io/crates/criterion) crate. It is a small
-benchmark runner without any dependencies, and it only has the Criterion APIs that the benchmarks in
-this repo use.
+benchmark runner without any dependencies, and it only has the
+Criterion APIs listed below.
 
 Supported APIs: `Criterion`, `BenchmarkGroup`, `BenchmarkId`, `Throughput`,
 `Bencher::iter`, `iter_batched`, `iter_batched_ref`, `iter_custom`,

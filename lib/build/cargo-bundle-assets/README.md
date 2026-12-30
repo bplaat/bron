@@ -1,7 +1,7 @@
 # cargo-bundle-assets
 
 A simple way to use assets in an app that is packaged by [bob](../../../tools/bob). It has the same `get()`,
-`iter()` and `file.data` as the `rust-embed` crate in this repo, and you don't need a build script.
+`iter()` and `file.data` as the `rust-embed` crate, and you don't need a build script.
 
 ```rust,ignore
 use cargo_bundle_assets::Assets;
@@ -45,8 +45,8 @@ Variable values are inserted literally; missing variables produce a compile erro
 Existing file edits and changes to `CARGO_BUNDLE` are tracked by rustc. Stable
 Rust does not yet expose directory dependency tracking to procedural macros:
 packages with an existing build script can emit
-`println!("cargo:rerun-if-changed=assets");` to watch the collection directory,
-as Plaatcraft does. Otherwise, after adding a new asset, touch the source
+`println!("cargo:rerun-if-changed=assets");` to watch the collection directory.
+Otherwise, after adding a new asset, touch the source
 containing the derive (or clean that package) before an ordinary Cargo build.
 `bob` refreshes collection membership before building. Files and folders reached through symlinks are
 rejected to avoid including resources outside the declared collection.

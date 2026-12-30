@@ -387,7 +387,7 @@ mod tests {
 
     fn test_sender() -> Sender {
         Sender {
-            name: "PlaatAuth".to_string(),
+            name: "Example".to_string(),
             address: "auth@example.com".to_string(),
         }
     }
@@ -411,7 +411,7 @@ mod tests {
         assert_eq!(req.headers.get("Authorization"), Some("Bearer re_test"));
         let body =
             serde_json::from_slice::<serde_json::Value>(req.body.as_deref().unwrap()).unwrap();
-        assert_eq!(body["from"], "PlaatAuth <auth@example.com>");
+        assert_eq!(body["from"], "Example <auth@example.com>");
         assert_eq!(body["to"], serde_json::json!(["user@example.com"]));
         assert_eq!(body["text"], "Hello\n.\nworld");
     }
@@ -461,7 +461,7 @@ mod tests {
         assert_eq!(lines[0], "EHLO example.com");
         assert_eq!(lines[1], "MAIL FROM:<auth@example.com>");
         assert_eq!(lines[2], "RCPT TO:<user@example.com>");
-        assert!(lines.contains(&"From: PlaatAuth <auth@example.com>".to_string()));
+        assert!(lines.contains(&"From: Example <auth@example.com>".to_string()));
         assert!(lines.contains(&"To: <user@example.com>".to_string()));
         assert!(lines.contains(&BASE64_STANDARD.encode("Hello\n.\nworld")));
         // The only line with a lone dot ends the data

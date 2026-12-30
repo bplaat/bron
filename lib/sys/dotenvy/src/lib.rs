@@ -116,7 +116,7 @@ mod tests {
     #[test]
     fn parses_variables_comments_and_quotes() {
         let variables = parse(
-            "# Settings\n\nAPP_NAME=BassieMusic\nexport PORT = 8080 # the port\nEMPTY=\n\
+            "# Settings\n\nAPP_NAME=Example\nexport PORT = 8080 # the port\nEMPTY=\n\
              SINGLE='a \"b\" #c'\nDOUBLE=\"line\\none \\\"two\\\"\"\n",
         )
         .unwrap();
@@ -126,7 +126,7 @@ mod tests {
         assert_eq!(
             variables,
             [
-                ("APP_NAME", "BassieMusic"),
+                ("APP_NAME", "Example"),
                 ("PORT", "8080"),
                 ("EMPTY", ""),
                 ("SINGLE", "a \"b\" #c"),

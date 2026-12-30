@@ -545,13 +545,13 @@ pub(crate) mod tests {
         OidcClient {
             name: "Authentik".to_string(),
             admin_group: None,
-            issuer: "https://auth.example.com/application/o/plaat2fa/".to_string(),
+            issuer: "https://auth.example.com/application/o/app/".to_string(),
             client_id: "client".to_string(),
             client_secret: Zeroizing::new("secret".to_string()),
             redirect_uri: "https://2fa.example.com/auth/callback".to_string(),
             login_cookie: "small_web_framework_oidc_login",
             discovery: OnceLock::from(Discovery {
-                issuer: "https://auth.example.com/application/o/plaat2fa/".to_string(),
+                issuer: "https://auth.example.com/application/o/app/".to_string(),
                 authorization_endpoint: "https://auth.example.com/application/o/authorize/"
                     .to_string(),
                 token_endpoint: "https://auth.example.com/application/o/token/".to_string(),
@@ -562,7 +562,7 @@ pub(crate) mod tests {
 
     fn claims(aud: Audience, azp: Option<&str>, exp: i64, nonce: Option<&str>) -> IdTokenClaims {
         IdTokenClaims {
-            iss: "https://auth.example.com/application/o/plaat2fa/".to_string(),
+            iss: "https://auth.example.com/application/o/app/".to_string(),
             sub: "subject".to_string(),
             aud,
             azp: azp.map(str::to_string),

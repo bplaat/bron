@@ -29,7 +29,7 @@ Use `compress` and `decompress` for raw Deflate streams, as in gzip and ZIP file
 which keeps short matches without walking chains full of them.
 
 Total PNG sizes and single-threaded times when compressing the filtered scanlines of
-20 images from this repository (screenshots, icons, pixel art, a photo and vector
+20 test images (screenshots, icons, pixel art, a photo and vector
 art), compared with other compressors:
 
 | Compressor            | Size   | Time   |

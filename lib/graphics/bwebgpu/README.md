@@ -4,7 +4,7 @@ A simple GPU rendering library for [bwindow](../../ui/bwindow) windows and offsc
 Metal, Direct3D, Vulkan, OpenGL, WebGPU or WebGL2, depending on the target.
 
 The API looks a lot like WebGPU and `wgpu`, but it is not compatible with them and not a replacement.
-It only has the features that I need in this repo: surfaces, buffers, textures, bind groups, shaders,
+It only has the core features: surfaces, buffers, textures, bind groups, shaders,
 pipelines, render passes and reading back bitmaps.
 
 ## Features

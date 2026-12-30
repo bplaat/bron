@@ -7,7 +7,7 @@
 //! Core Foundation ownership, strings and geometry for hand-written Apple bindings.
 //!
 //! Implements the retained-object, immutable-string, and geometry subset of
-//! objc2-core-foundation. The `cfstr!` macro is a Bron extension for Mach-O literals.
+//! objc2-core-foundation. The `cfstr!` macro is an extension for Mach-O literals.
 
 #![cfg(target_vendor = "apple")]
 #![allow(unsafe_code)]

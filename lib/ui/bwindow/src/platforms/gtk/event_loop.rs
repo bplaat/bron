@@ -529,7 +529,7 @@ mod tests {
     #[test]
     fn application_ids_escape_numeric_components_for_dbus() {
         for (application, expected) in [
-            ("Reversi", "nl.bplaat.Reversi"),
+            ("Example", "nl.bplaat.Example"),
             ("2048", "nl.bplaat._2048"),
         ] {
             let id = AppId {

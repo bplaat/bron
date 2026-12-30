@@ -1,7 +1,7 @@
 # cpal
 
 A minimal replacement for the [`cpal`](https://crates.io/crates/cpal) crate, with only the audio
-input and output streams that I use in this repo.
+input and output streams listed below.
 
 ## Supported API
 

@@ -7,7 +7,7 @@
 //! Windows UTF-16 string pointers, literals and native path conversion.
 //!
 //! Implements the borrowed `PCWSTR` subset of windows-strings. The
-//! `wide_literal!` and `wide` extensions serve Bron's raw Win32 bindings.
+//! `wide_literal!` and `wide` extensions serve raw Win32 bindings.
 //! Without the `alloc` feature, which `std` enables, the crate needs only core.
 
 #![cfg_attr(not(any(test, feature = "std")), no_std)]
