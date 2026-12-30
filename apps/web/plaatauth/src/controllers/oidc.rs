@@ -9,12 +9,11 @@
 
 use std::time::Duration;
 
-use anyhow::Result;
 use base64::prelude::*;
 use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 use sha2::Sha256;
-use small_http::{Method, Request, Response, Status};
+use small_web_framework::prelude::*;
 use uuid::Uuid;
 
 use crate::consts::{
@@ -968,11 +967,7 @@ mod test {
     const VERIFIER: &str = "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk";
     const CHALLENGE: &str = "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM";
 
-    fn authorize(
-        router: &small_router::Router<Context>,
-        token: Option<&str>,
-        query: &str,
-    ) -> Response {
+    fn authorize(router: &Router<Context>, token: Option<&str>, query: &str) -> Response {
         let mut req = Request::get(format!("http://localhost/oauth/authorize?{query}"));
         if let Some(token) = token {
             req = req.header("Cookie", session_cookie(token));
@@ -997,7 +992,7 @@ mod test {
     }
 
     fn token_request(
-        router: &small_router::Router<Context>,
+        router: &Router<Context>,
         client: &TestClient,
         form: &[(&str, &str)],
     ) -> Response {
@@ -1009,12 +1004,7 @@ mod test {
         router.handle(&Request::post("http://localhost/oauth/token").urlencoded(&form))
     }
 
-    fn get_code(
-        router: &small_router::Router<Context>,
-        client: &TestClient,
-        token: &str,
-        extra: &str,
-    ) -> String {
+    fn get_code(router: &Router<Context>, client: &TestClient, token: &str, extra: &str) -> String {
         let res = authorize(
             router,
             Some(token),

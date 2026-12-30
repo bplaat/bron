@@ -4,12 +4,11 @@
  * SPDX-License-Identifier: MIT
  */
 
-use anyhow::Result;
 use base64::prelude::*;
 use bsql::Connection;
 use from_derive::FromStruct;
 use jiff::Timestamp;
-use small_http::{HttpError, Request, Response, Status};
+use small_web_framework::prelude::*;
 use small_web_framework::{RequestExt, field_error};
 use uuid::Uuid;
 use validate::Validate;
@@ -615,7 +614,7 @@ mod test {
         let group = insert_test_group(&ctx, "admins", &[]);
         bind_app_to_group(&ctx, restricted.id, group);
 
-        let names = |router: &small_router::Router<Context>| {
+        let names = |router: &Router<Context>| {
             let res = router.handle(
                 &Request::get("http://localhost/api/apps").header("Cookie", session_cookie(&token)),
             );

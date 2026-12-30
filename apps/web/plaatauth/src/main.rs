@@ -9,9 +9,8 @@
 use std::env;
 use std::process::exit;
 
-use anyhow::Result;
-use small_router::{Router, RouterBuilder};
 use small_web_framework::RouterBuilderExt;
+use small_web_framework::prelude::*;
 
 use crate::args::{Subcommand, parse_args, subcommand_help};
 use crate::context::Context;

@@ -7,12 +7,11 @@
 use std::sync::LazyLock;
 use std::time::Duration;
 
-use anyhow::Result;
 use from_derive::FromStruct;
 use jiff::Timestamp;
 use simple_useragent::UserAgentParser;
-use small_http::{Request, Response, Status};
 use small_web_framework::auth::password_reset;
+use small_web_framework::prelude::*;
 use small_web_framework::{RequestExt, field_error};
 use uuid::Uuid;
 use validate::Validate;
@@ -372,7 +371,7 @@ mod test {
     use crate::router;
     use crate::test_utils::*;
 
-    fn login(router: &small_router::Router<Context>, login: &str, password: &str) -> Response {
+    fn login(router: &Router<Context>, login: &str, password: &str) -> Response {
         router.handle(
             &Request::post("http://localhost/api/auth/login")
                 .header(CSRF_HEADER.0, CSRF_HEADER.1)
@@ -381,7 +380,7 @@ mod test {
         )
     }
 
-    fn login_mfa(router: &small_router::Router<Context>, token: &str, code: &str) -> Response {
+    fn login_mfa(router: &Router<Context>, token: &str, code: &str) -> Response {
         router.handle(
             &Request::post("http://localhost/api/auth/login/mfa")
                 .header(CSRF_HEADER.0, CSRF_HEADER.1)

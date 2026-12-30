@@ -4,8 +4,7 @@
  * SPDX-License-Identifier: MIT
  */
 
-use anyhow::Result;
-use small_http::{Request, Response};
+use small_web_framework::prelude::*;
 
 use crate::Context;
 pub(crate) use crate::controllers::imports::imports_google_keep;

@@ -4,12 +4,11 @@
  * SPDX-License-Identifier: MIT
  */
 
-use anyhow::Result;
 use bsql::Connection;
 use from_derive::FromStruct;
 use jiff::Timestamp;
-use small_http::{Request, Response, Status};
 use small_web_framework::RequestExt;
+use small_web_framework::prelude::*;
 use uuid::Uuid;
 use validate::Validate;
 

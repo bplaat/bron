@@ -10,10 +10,9 @@
 
 use std::time::Duration;
 
-use anyhow::Result;
 use jiff::Timestamp;
 use serde::Deserialize;
-use small_http::{Method, Request, Response, Status};
+use small_web_framework::prelude::*;
 use uuid::Uuid;
 
 use crate::consts::{
@@ -354,11 +353,7 @@ mod test {
         ctx
     }
 
-    fn traefik(
-        router: &small_router::Router<Context>,
-        uri: &str,
-        cookie: Option<&str>,
-    ) -> Response {
+    fn traefik(router: &Router<Context>, uri: &str, cookie: Option<&str>) -> Response {
         let mut req = Request::get("http://localhost/forward-auth/traefik")
             .header("X-Forwarded-Host", "radarr.example.com")
             .header("X-Forwarded-Proto", "https")

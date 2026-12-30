@@ -4,10 +4,9 @@
  * SPDX-License-Identifier: MIT
  */
 
-use anyhow::Result;
 use bsql::Connection;
-use small_http::{HttpError, Request, Response, Status};
 use small_web_framework::auth::password_reset as reset_links;
+use small_web_framework::prelude::*;
 use uuid::Uuid;
 
 use crate::Context;

@@ -4,9 +4,8 @@
  * SPDX-License-Identifier: MIT
  */
 
-use anyhow::Result;
 use rust_embed::Embed;
-use small_http::{Method, Request, Response, Status};
+use small_web_framework::prelude::*;
 
 use crate::Context;
 pub(crate) use crate::layers::auth::{

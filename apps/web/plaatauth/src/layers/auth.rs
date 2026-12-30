@@ -4,9 +4,8 @@
  * SPDX-License-Identifier: MIT
  */
 
-use anyhow::Result;
 use jiff::Timestamp;
-use small_http::{Request, Response, Status};
+use small_web_framework::prelude::*;
 
 use crate::Context;
 use crate::cookies::session_cookie_name;

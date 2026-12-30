@@ -4,10 +4,9 @@
  * SPDX-License-Identifier: MIT
  */
 
-use anyhow::Result;
 use serde::Deserialize;
-use small_http::{Request, Response};
 use small_web_framework::RequestExt;
+use small_web_framework::prelude::*;
 use uuid::Uuid;
 use validate::Validate;
 
