@@ -69,7 +69,8 @@ public final class Sync {
                             again = true;
                         finish(context, onDone, null);
                     } catch (JSONException exception) {
-                        Log.e(TAG, "Can't parse sync response", exception);
+                        // JSON errors contain the parsed text, which can hold secrets, so they are logged without it
+                        Log.e(TAG, "Can't parse sync response");
                         finish(context, onDone, R.string.sync_error_message);
                     }
                 },

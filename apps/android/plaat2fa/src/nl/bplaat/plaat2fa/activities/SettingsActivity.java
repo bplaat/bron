@@ -268,7 +268,8 @@ public class SettingsActivity extends BaseActivity {
             output.write(content.getBytes(StandardCharsets.UTF_8));
             Snackbar.make(view, R.string.settings_exported_message, Snackbar.LENGTH_SHORT).show();
         } catch (IOException | JSONException | RuntimeException exception) {
-            Log.e(getPackageName(), "Can't export", exception);
+            // JSON errors contain the parsed text, which can hold secrets, so they are logged without it
+            Log.e(getPackageName(), "Can't export", exception instanceof JSONException ? null : exception);
             Snackbar.make(view, R.string.settings_export_error_message, Snackbar.LENGTH_LONG).show();
         }
     }

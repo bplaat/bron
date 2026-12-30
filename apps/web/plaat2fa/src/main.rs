@@ -120,7 +120,7 @@ fn main() {
         match imports::run(&path, &email, &context) {
             Ok(count) => println!("Imported {count} accounts"),
             Err(error) => {
-                eprintln!("Import failed: {error}");
+                eprintln!("Import failed: {error:#}");
                 exit(1);
             }
         }

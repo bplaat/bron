@@ -384,7 +384,8 @@ public final class Vault {
             syncedAt = json.isNull("syncedAt") ? null : json.getString("syncedAt");
         } catch (IOException | GeneralSecurityException | JSONException exception) {
             // Keep the unreadable file instead of overwriting it with an empty vault on the next save
-            Log.e(TAG, "Can't load vault", exception);
+            // JSON errors contain the parsed text, which can hold secrets, so they are logged without it
+            Log.e(TAG, "Can't load vault", exception instanceof JSONException ? null : exception);
             groups.clear();
             accounts.clear();
             deletions.clear();

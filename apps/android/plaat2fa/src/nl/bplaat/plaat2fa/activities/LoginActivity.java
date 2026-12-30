@@ -144,7 +144,7 @@ public class LoginActivity extends BaseActivity {
                             showMethodsPage(json.getBoolean("passwordEnabled"), json.optBoolean("passwordResetEnabled"),
                                 json.isNull("oidcName") ? null : json.getString("oidcName"));
                         } catch (JSONException exception) {
-                            Log.e(getPackageName(), "Can't parse login methods", exception);
+                            Log.e(getPackageName(), "Can't parse login methods");
                             showError(R.string.login_error_server);
                         }
                     },
@@ -322,7 +322,8 @@ public class LoginActivity extends BaseActivity {
             Sync.run(this, null);
             finish();
         } catch (JSONException exception) {
-            Log.e(getPackageName(), "Can't parse login response", exception);
+            // JSON errors contain the parsed text, which can hold secrets, so they are logged without it
+            Log.e(getPackageName(), "Can't parse login response");
             showError(R.string.login_error_server);
         }
     }
