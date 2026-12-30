@@ -8,8 +8,8 @@ use anyhow::Result;
 use from_derive::FromStruct;
 use jiff::Timestamp;
 use small_http::{Request, Response, Status};
-use small_mailer::Mail;
 use small_web_framework::auth::{password_reset, resolve_language};
+use small_web_framework::mail::Mail;
 use small_web_framework::{RequestExt, field_error};
 use uuid::Uuid;
 use validate::Validate;
@@ -147,9 +147,9 @@ pub(crate) fn auth_reset_password(req: &Request, ctx: &Context) -> Result<Respon
 // MARK: Tests
 #[cfg(test)]
 mod test {
-    use small_mailer::Mailer;
     use small_router::Router;
     use small_web_framework::auth::RateLimiter;
+    use small_web_framework::mail::Mailer;
 
     use super::*;
     use crate::crypto::password_verify;

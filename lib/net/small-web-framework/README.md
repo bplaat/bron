@@ -12,12 +12,13 @@ A small web framework for the web apps in this repository, made from [small-http
 - Serves the embedded files of a single page app (`spa` feature)
 - Opens the SQLite database, serves the router, also as a CGI script (`cgi` feature), and runs
   background tasks
+- Sends plain text mails with the [Resend](https://resend.com/) API or over SMTP (`mail` feature)
 - Pagination of list routes
 - User accounts (`auth` feature):
     - Email and password and/or OpenID Connect (OIDC) login, also for native apps
     - User management with a normal and an admin role
     - Sessions with their device and location, only the hashes of their tokens are stored
-    - Password reset links by mail with [small-mailer](../small-mailer)
+    - Password reset links by mail
     - Mails about logins from new devices or countries
     - Rate limits for logins and password resets
 - Test users with sessions for the tests of apps (`test-utils` feature)
@@ -152,7 +153,20 @@ The app also documents the routes in its own `openapi.yaml`, with the bodies in
 | `TRUSTED_PROXIES` | Comma separated IP addresses of reverse proxies, whose forwarding headers are trusted |
 | `OIDC_*`          | Issuer, client and admin group of the OIDC provider, see the README of the app        |
 
-Mail is set up with the settings of [small-mailer](../small-mailer).
+### Mail
+
+The mailer is set up with these settings and sends mails in the background, `Mailer::outbox()` keeps
+them for tests to check with `sent()`. Mail is off without `RESEND_API_KEY` or `SMTP_HOST`.
+
+| Variable         | Description                                                                                   |
+| ---------------- | --------------------------------------------------------------------------------------------- |
+| `RESEND_API_KEY` | Send mail with Resend and this API key                                                        |
+| `SMTP_HOST`      | Send mail with SMTP instead, set either this or `RESEND_API_KEY`                              |
+| `SMTP_SECURITY`  | `starttls` (default), `tls` or `none`. `none` is only for a relay on the same host or network |
+| `SMTP_PORT`      | SMTP port (default `587` for `starttls`, `465` for `tls` and `25` for `none`)                 |
+| `SMTP_USERNAME`  | Login of the SMTP server, only sent over TLS so it needs `starttls` or `tls`                  |
+| `SMTP_PASSWORD`  | Password of the SMTP login                                                                    |
+| `MAIL_FROM`      | Address the mails are sent from, needed to send mail                                          |
 
 ## License
 

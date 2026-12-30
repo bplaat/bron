@@ -1450,7 +1450,6 @@ dependencies = [
  "simple-useragent",
  "simple_logger",
  "small-http",
- "small-mailer",
  "small-router",
  "small-web-framework",
  "tempfile",
@@ -2045,23 +2044,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "small-mailer"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "base64",
- "getrandom 0.4.4+patch",
- "jiff",
- "log",
- "rustls",
- "rustls-graviola",
- "rustls-platform-verifier",
- "serde_json",
- "small-http",
- "zeroize",
-]
-
-[[package]]
 name = "small-router"
 version = "0.2.1"
 dependencies = [
@@ -2087,13 +2069,15 @@ dependencies = [
  "mime_guess",
  "pbkdf2",
  "rust-embed",
+ "rustls",
+ "rustls-graviola",
+ "rustls-platform-verifier",
  "serde",
  "serde_json",
  "serde_urlencoded",
  "sha2",
  "simple-useragent",
  "small-http",
- "small-mailer",
  "small-router",
  "subtle",
  "uuid",

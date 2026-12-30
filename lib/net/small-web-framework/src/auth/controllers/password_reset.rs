@@ -107,12 +107,12 @@ pub(crate) fn auth_reset_password(req: &Request, ctx: &Auth) -> Result<Response>
 // MARK: Tests
 #[cfg(test)]
 mod test {
-    use small_mailer::Mailer;
     use small_router::Router;
 
     use super::*;
     use crate::auth::RateLimiter;
     use crate::auth::test_utils::{insert_test_session, insert_test_user, router};
+    use crate::mail::Mailer;
 
     fn post(router: &Router<Auth>, path: &str, body: serde_json::Value) -> Response {
         router.handle(

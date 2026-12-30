@@ -10,7 +10,6 @@ use std::sync::{Arc, OnceLock};
 use anyhow::{Context as _, Result, ensure};
 use bsql::Connection;
 use small_http::{HttpError, Request, Status};
-use small_mailer::{Mail, Mailer};
 use uuid::Uuid;
 use zeroize::Zeroizing;
 
@@ -19,6 +18,7 @@ use crate::auth::models::user::{User, UserRole};
 use crate::auth::oidc::{AppLogins, AuthConfig};
 use crate::auth::password::{UNUSABLE_PASSWORD_HASH, password_hash};
 use crate::auth::{RateLimiter, ip_database};
+use crate::mail::{Mail, Mailer};
 
 // MARK: AuthOptions
 /// How an app uses its accounts

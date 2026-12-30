@@ -11,8 +11,8 @@ use std::sync::Arc;
 use anyhow::{Context as _, Result, bail};
 use bsql::{Connection, run_migrations};
 use small_http::{HttpError, Status};
-use small_mailer::Mailer;
 use small_web_framework::auth::RateLimiter;
+use small_web_framework::mail::Mailer;
 use uuid::Uuid;
 
 use crate::keys::SigningKeys;

@@ -4,7 +4,8 @@
  * SPDX-License-Identifier: MIT
  */
 
-#![doc = include_str!("../README.md")]
+//! Plain text transactional mails with the [Resend](https://resend.com/) API or over SMTP:
+//! implicit TLS, STARTTLS or a plain connection to a local relay, see the settings in the README
 
 use std::io::{Read, Write};
 use std::net::{TcpStream, ToSocketAddrs};
@@ -207,7 +208,7 @@ fn resend_request(config: &ResendConfig, mail: &Mail) -> Request {
         .header("Authorization", format!("Bearer {}", *config.api_key))
         .header(
             "User-Agent",
-            concat!("small-mailer/", env!("CARGO_PKG_VERSION")),
+            concat!("small-web-framework/", env!("CARGO_PKG_VERSION")),
         )
         .json(serde_json::json!({
             "from": format!("{} <{}>", config.sender.name, config.sender.address),

@@ -20,6 +20,8 @@ pub use crate::tasks::{spawn_periodic_task, spawn_task};
 pub mod auth;
 mod database;
 pub mod layers;
+#[cfg(feature = "mail")]
+pub mod mail;
 mod pagination;
 mod request;
 mod router;
