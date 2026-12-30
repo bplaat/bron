@@ -6,8 +6,8 @@
 
 //! COM primitives and ownership for hand-written Windows interfaces.
 //!
-//! Implements the base interface, GUIDs, status types and COM apartment helpers
-//! (`init_sta`, `init_mta`) from windows-core.
+//! Implements the base interface, GUIDs, status types, COM apartment helpers
+//! (`init_sta`, `init_mta`) and `create_instance` from windows-core.
 //! The `raw` module contains extensions for hand-written vtables.
 
 #![allow(unsafe_code)]
@@ -26,6 +26,8 @@ pub use windows_strings::{PCWSTR, w};
 
 #[cfg(windows)]
 mod apartment;
+#[cfg(windows)]
+mod com;
 
 /// A Windows globally unique identifier.
 #[repr(C)]
@@ -137,6 +139,8 @@ pub mod raw {
     use core::ops::Deref;
 
     use super::{GUID, IUnknownVtable, NonNull, PhantomData, c_void, null_mut};
+    #[cfg(windows)]
+    pub use crate::com::create_instance;
 
     /// A vtable prefix for declarations using a raw i32 status.
     pub type IUnknownVtbl = IUnknownVtable<i32>;
