@@ -194,11 +194,17 @@ impl Client {
         request.write_to_stream(stream.get_mut(), true);
         let res = Response::read_from_reader(&mut stream, request.method)?;
 
-        // Return connection
-        self.connection_pool
-            .lock()
-            .expect("Can't lock connection pool")
-            .return_connection(&conn_key, stream);
+        // Return connection, unless the server closes it
+        let closed = res
+            .headers
+            .get("Connection")
+            .is_some_and(|value| value.eq_ignore_ascii_case("close"));
+        if !closed {
+            self.connection_pool
+                .lock()
+                .expect("Can't lock connection pool")
+                .return_connection(&conn_key, stream);
+        }
         Ok(res)
     }
 }
@@ -265,6 +271,35 @@ mod test {
         assert_eq!(first, "https://[::1]:443");
         assert_eq!(second, "https://[::1:443]:443");
         assert_ne!(first, second);
+    }
+
+    #[test]
+    fn test_client_reconnects_after_connection_close() {
+        // Start test server that closes every connection after one response
+        let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+        let server_addr = listener.local_addr().unwrap();
+        thread::Builder::new()
+            .name("test-http-server".to_string())
+            .spawn(move || {
+                for stream in listener.incoming() {
+                    let mut stream = stream.unwrap();
+                    let mut buf = [0; 512];
+                    _ = stream.read(&mut buf);
+                    stream
+                        .write_all(
+                            b"HTTP/1.1 200 OK\r\nContent-Length: 4\r\nConnection: close\r\n\r\ntest",
+                        )
+                        .unwrap();
+                }
+            })
+            .expect("Failed to spawn test HTTP server thread");
+
+        let mut client = Client::new();
+        for _ in 0..3 {
+            client
+                .fetch(Request::get(format!("http://{server_addr}/")))
+                .unwrap();
+        }
     }
 
     #[test]
