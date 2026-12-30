@@ -297,6 +297,17 @@ impl Client {
         Ok(())
     }
 
+    /// Checks that the server still has the connection open
+    pub(crate) fn ping(&mut self) -> Result<(), StatementError> {
+        let mut sequence = 0;
+        write_packet(&mut *self.stream, &mut sequence, &[COM_PING]).map_err(statement_io)?;
+        let packet = read_packet(&mut *self.stream, &mut sequence).map_err(statement_io)?;
+        if packet.first() == Some(&0xff) {
+            return Err(server_error(&packet));
+        }
+        parse_ok(&packet).map(|_| ())
+    }
+
     pub(crate) fn reset(&mut self, statement: &mut Prepared) -> Result<(), StatementError> {
         let mut payload = Vec::with_capacity(5);
         payload.push(COM_STMT_RESET);

@@ -49,6 +49,7 @@ pub(super) const BINARY_CHARSET: u16 = 63;
 pub(super) const MAX_PACKET_PAYLOAD: usize = 0x00ff_ffff;
 
 pub(super) const COM_QUERY: u8 = 0x03;
+pub(super) const COM_PING: u8 = 0x0e;
 pub(super) const COM_STMT_PREPARE: u8 = 0x16;
 pub(super) const COM_STMT_EXECUTE: u8 = 0x17;
 pub(super) const COM_STMT_CLOSE: u8 = 0x19;

@@ -5,6 +5,8 @@
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar, Mutex};
+#[cfg(feature = "mysql")]
+use std::time::{Duration, Instant};
 
 use super::*;
 
@@ -192,6 +194,10 @@ pub(super) fn prepare_on_lease<T: FromRow>(
     result
 }
 
+/// Idle MySQL connections are pinged before reuse after this long
+#[cfg(feature = "mysql")]
+const MYSQL_PING_AFTER_IDLE: Duration = Duration::from_secs(1);
+
 #[cfg(feature = "mysql")]
 pub(super) struct MysqlPool {
     state: Mutex<MysqlState>,
@@ -202,7 +208,7 @@ pub(super) struct MysqlPool {
 
 #[cfg(feature = "mysql")]
 pub(super) struct MysqlState {
-    idle: Vec<InnerConnection>,
+    idle: Vec<(InnerConnection, Instant)>,
     total: usize,
 }
 
@@ -216,7 +222,7 @@ impl MysqlPool {
         let client = crate::mysql::Client::connect(&options).map_err(ConnectionError::new)?;
         Ok(Arc::new(Self {
             state: Mutex::new(MysqlState {
-                idle: vec![InnerConnection::Mysql(client)],
+                idle: vec![(InnerConnection::Mysql(client), Instant::now())],
                 total: 1,
             }),
             available: Condvar::new(),
@@ -228,9 +234,20 @@ impl MysqlPool {
     fn acquire(self: &Arc<Self>) -> Result<Arc<ConnectionLease>, StatementError> {
         let mut state = self.state.lock().map_err(|_| pool_lock_error())?;
         loop {
-            if let Some(connection) = state.idle.pop() {
+            if let Some((mut connection, idle_since)) = state.idle.pop() {
                 drop(state);
-                return Ok(self.lease(connection));
+                // The server may have closed an idle connection, after `wait_timeout` or a restart
+                if idle_since.elapsed() < MYSQL_PING_AFTER_IDLE
+                    || connection
+                        .mysql_mut()
+                        .and_then(|client| client.ping())
+                        .is_ok()
+                {
+                    return Ok(self.lease(connection));
+                }
+                state = self.state.lock().map_err(|_| pool_lock_error())?;
+                state.total -= 1;
+                continue;
             }
             if state.total < self.max_connections {
                 state.total += 1;
@@ -257,7 +274,7 @@ impl MysqlPool {
 
     fn put_back(&self, connection: InnerConnection) {
         if let Ok(mut state) = self.state.lock() {
-            state.idle.push(connection);
+            state.idle.push((connection, Instant::now()));
             self.available.notify_one();
         }
     }
