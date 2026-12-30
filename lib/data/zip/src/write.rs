@@ -53,17 +53,21 @@ fn append<R: Read + Write + Seek>(
         ));
     }
     reader.rewind()?;
-    let mut archive = ZipArchive::new(&mut reader)?;
+    let archive = ZipArchive::new(&mut reader)?;
     let count = u16::try_from(archive.len() + 1)
         .ok()
         .filter(|count| *count != u16::MAX)
         .ok_or(ZipError::InvalidZip("too many entries"))?;
-    for index in 0..archive.len() {
-        if archive.by_index(index)?.name() == name {
-            return Err(ZipError::InvalidZip("file already exists"));
-        }
+    // The central directory has the names and sizes, without extracting the entries
+    if archive.entries.iter().any(|entry| entry.name == name) {
+        return Err(ZipError::InvalidZip("file already exists"));
     }
-    if archive.extracted_size + data.len() > MAX_TOTAL_UNCOMPRESSED_SIZE {
+    let total_size: usize = archive
+        .entries
+        .iter()
+        .map(|entry| entry.uncompressed_size as usize)
+        .sum();
+    if total_size + data.len() > MAX_TOTAL_UNCOMPRESSED_SIZE {
         return Err(ZipError::InvalidZip(
             "total uncompressed archive size exceeds limit",
         ));
