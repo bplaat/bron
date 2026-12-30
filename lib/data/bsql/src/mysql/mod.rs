@@ -5,6 +5,7 @@
  */
 
 use std::net::{TcpStream, ToSocketAddrs};
+use std::time::Duration;
 
 pub use crate::mysql::connection::MysqlTransport;
 pub(crate) use crate::mysql::connection::{Client, MysqlOptions, OpenedStream, Stream};
@@ -357,13 +358,7 @@ fn tls_connect(
 fn open_stream(options: &MysqlOptions) -> Result<OpenedStream, String> {
     match &options.transport {
         MysqlTransport::Tcp { host, port, tls: _ } => {
-            let address = (host.as_str(), *port)
-                .to_socket_addrs()
-                .map_err(|error| error.to_string())?
-                .next()
-                .ok_or_else(|| format!("could not resolve MySQL host '{host}'"))?;
-            let stream = TcpStream::connect_timeout(&address, options.timeout)
-                .map_err(|error| error.to_string())?;
+            let stream = connect_tcp(host, *port, options.timeout)?;
             stream
                 .set_read_timeout(Some(options.timeout))
                 .map_err(|error| error.to_string())?;
@@ -385,6 +380,22 @@ fn open_stream(options: &MysqlOptions) -> Result<OpenedStream, String> {
             Ok((Box::new(stream), None, true))
         }
     }
+}
+
+/// Connects to the first resolved address that accepts, like both `::1` and `127.0.0.1` for
+/// `localhost`
+fn connect_tcp(host: &str, port: u16, timeout: Duration) -> Result<TcpStream, String> {
+    let mut last_error = format!("could not resolve MySQL host '{host}'");
+    for address in (host, port)
+        .to_socket_addrs()
+        .map_err(|error| error.to_string())?
+    {
+        match TcpStream::connect_timeout(&address, timeout) {
+            Ok(stream) => return Ok(stream),
+            Err(error) => last_error = error.to_string(),
+        }
+    }
+    Err(last_error)
 }
 
 // MARK: Tests
