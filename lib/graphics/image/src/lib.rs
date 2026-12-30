@@ -416,6 +416,14 @@ impl Image {
         self.largest_frame().pixels()
     }
 
+    /// Consumes the image and returns the largest frame's RGBA8 pixels.
+    pub fn into_pixels(mut self) -> Vec<u8> {
+        self.frames
+            .swap_remove(self.largest_frame)
+            .into_bitmap()
+            .into_data()
+    }
+
     /// Returns whether the image has animation frames or playback metadata.
     pub const fn is_animated(&self) -> bool {
         self.is_animated
