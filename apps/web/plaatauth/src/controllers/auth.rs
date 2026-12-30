@@ -11,8 +11,8 @@ use anyhow::Result;
 use from_derive::FromStruct;
 use jiff::Timestamp;
 use simple_useragent::UserAgentParser;
-use small_auth::password_reset;
 use small_http::{Request, Response, Status};
+use small_web_framework::password_reset;
 use uuid::Uuid;
 use validate::Validate;
 use zeroize::Zeroizing;
@@ -448,7 +448,7 @@ mod test {
         let ctx = Context::with_test_database().unwrap();
         let router = router(ctx.clone());
         insert_test_user(&ctx, "carol");
-        for _ in 0..small_auth::RateLimiter::MAX_ATTEMPTS {
+        for _ in 0..small_web_framework::RateLimiter::MAX_ATTEMPTS {
             assert_eq!(
                 login(&router, "carol", "wrong-password").status,
                 Status::Unauthorized

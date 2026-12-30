@@ -8,8 +8,8 @@ use anyhow::Result;
 use bsql::{execute_args, preprocess_fts_query, query_args};
 use from_derive::FromStruct;
 use jiff::Timestamp;
-use small_auth::{User, UserRole};
 use small_http::{Request, Response, Status};
+use small_web_framework::{User, UserRole};
 use uuid::Uuid;
 use validate::Validate;
 
@@ -58,7 +58,7 @@ pub(crate) fn notes_create(req: &Request, ctx: &Context) -> Result<Response> {
     let body = parse_body!(req, api::NoteAdminCreateBody, NoteAdminCreateBody);
 
     // Verify the target user exists
-    let target_user = match small_auth::get_user(body.user_id, &ctx.auth)? {
+    let target_user = match small_web_framework::get_user(body.user_id, &ctx.auth)? {
         Some(user) => user,
         None => return not_found(req, ctx),
     };
@@ -134,7 +134,7 @@ pub(crate) fn notes_update(req: &Request, ctx: &Context) -> Result<Response> {
         if user.role != UserRole::Admin {
             return Ok(Response::with_status(Status::Forbidden));
         }
-        if small_auth::get_user(new_user_id, &ctx.auth)?.is_none() {
+        if small_web_framework::get_user(new_user_id, &ctx.auth)?.is_none() {
             return not_found(req, ctx);
         }
         note.user_id = new_user_id;

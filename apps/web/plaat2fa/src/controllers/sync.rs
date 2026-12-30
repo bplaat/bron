@@ -7,8 +7,8 @@
 use anyhow::Result;
 use bsql::Connection;
 use jiff::Timestamp;
-use small_auth::{find_target_user, policies as user_policies};
 use small_http::{Request, Response};
+use small_web_framework::{find_target_user, policies as user_policies};
 use uuid::Uuid;
 use validate::Validate;
 

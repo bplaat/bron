@@ -9,7 +9,7 @@ use std::path::Path;
 use anyhow::Result;
 use bsql::{Connection, PoolOptions, SqliteMode, run_migrations};
 use jiff::Timestamp;
-use small_auth::{Auth, AuthOptions, HasAuth};
+use small_web_framework::{Auth, AuthOptions, HasAuth};
 use uuid::Uuid;
 
 use crate::models::{Account, Group};

@@ -21,7 +21,7 @@ pub(crate) fn test_oidc_client() -> OidcClient {
         client_id: "client".to_string(),
         client_secret: Zeroizing::new("secret".to_string()),
         redirect_uri: "https://2fa.example.com/auth/callback".to_string(),
-        login_cookie: "small_auth_oidc_login",
+        login_cookie: "small_web_framework_oidc_login",
         discovery: OnceLock::from(Discovery {
             issuer: "https://auth.example.com/application/o/plaat2fa/".to_string(),
             authorization_endpoint: "https://auth.example.com/application/o/authorize/".to_string(),
@@ -98,7 +98,7 @@ fn test_start_login() {
     );
     let login = LoginCookie::decode(
         with_cookie(&set_cookie)
-            .cookie("small_auth_oidc_login")
+            .cookie("small_web_framework_oidc_login")
             .unwrap(),
     )
     .unwrap();
@@ -119,7 +119,7 @@ fn test_start_login_for_app() {
     let (_, set_cookie) = client.start_login(Some(app_challenge.clone())).unwrap();
     let login = LoginCookie::decode(
         with_cookie(&set_cookie)
-            .cookie("small_auth_oidc_login")
+            .cookie("small_web_framework_oidc_login")
             .unwrap(),
     )
     .unwrap();
@@ -163,7 +163,10 @@ fn test_finish_login_rejects_unbound_state() {
         created_at: Timestamp::now().as_second(),
         app_challenge: None,
     };
-    let cookie = format!("other=1; small_auth_oidc_login={}", *login.encode());
+    let cookie = format!(
+        "other=1; small_web_framework_oidc_login={}",
+        *login.encode()
+    );
 
     // No cookie, another state or a garbage cookie fail before contacting the provider
     assert!(
@@ -178,7 +181,11 @@ fn test_finish_login_rejects_unbound_state() {
     );
     assert!(
         client
-            .finish_login("code", "state", &with_cookie("small_auth_oidc_login=a.b"))
+            .finish_login(
+                "code",
+                "state",
+                &with_cookie("small_web_framework_oidc_login=a.b")
+            )
             .is_none()
     );
 
@@ -187,7 +194,7 @@ fn test_finish_login_rejects_unbound_state() {
         ..login
     };
     assert!(expired.is_expired());
-    let cookie = format!("small_auth_oidc_login={}", *expired.encode());
+    let cookie = format!("small_web_framework_oidc_login={}", *expired.encode());
     assert!(
         client
             .finish_login("code", "state", &with_cookie(&cookie))

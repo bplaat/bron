@@ -6,8 +6,8 @@
 
 use anyhow::Result;
 use jiff::Timestamp;
-use small_auth::{User, find_target_user, policies as user_policies, resolve_language};
 use small_http::{Request, Response};
+use small_web_framework::{User, find_target_user, policies as user_policies, resolve_language};
 use uuid::Uuid;
 
 use crate::api;

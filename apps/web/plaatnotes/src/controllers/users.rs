@@ -6,8 +6,8 @@
 
 use anyhow::Result;
 use bsql::execute_args;
-use small_auth::{find_target_user, policies};
 use small_http::{Request, Response, Status};
+use small_web_framework::{find_target_user, policies};
 
 use crate::api;
 use crate::context::Context;
@@ -118,7 +118,7 @@ fn users_notes_filtered(req: &Request, ctx: &Context, filter: &str) -> Result<Re
 // MARK: Tests
 #[cfg(test)]
 mod test {
-    use small_auth::UserRole;
+    use small_web_framework::UserRole;
 
     use super::*;
     use crate::context::DatabaseHelpers;

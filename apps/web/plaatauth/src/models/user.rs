@@ -49,7 +49,7 @@ impl Default for User {
             role: UserRole::Normal,
             active: true,
             theme: UserTheme::System,
-            language: small_auth::SYSTEM_LANGUAGE.to_string(),
+            language: small_web_framework::SYSTEM_LANGUAGE.to_string(),
             totp_secret: None,
             totp_last_step: None,
             created_at: now,
@@ -131,7 +131,7 @@ pub(crate) mod validators {
     }
 
     pub(crate) fn is_language(value: &str, _: &Context) -> validate::Result {
-        if [small_auth::SYSTEM_LANGUAGE, "en", "nl"].contains(&value) {
+        if [small_web_framework::SYSTEM_LANGUAGE, "en", "nl"].contains(&value) {
             Ok(())
         } else {
             Err(validate::Error::new("language_invalid"))

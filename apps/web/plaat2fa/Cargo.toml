@@ -25,9 +25,9 @@ rust-embed = { version = "8.14", features = ["interpolate-folder-path"] }
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
 simple_logger = "5.2"
-small-auth = { path = "../../../lib/net/small-auth" }
 small-http = { version = "0.2.1", features = ["json", "form", "log", "tls"] }
 small-router = { version = "0.2.1", features = ["log"] }
+small-web-framework = { path = "../../../lib/net/small-web-framework" }
 uuid = { version = "1.29", features = ["v7", "serde"] }
 validate = { path = "../../../lib/data/validate" }
 

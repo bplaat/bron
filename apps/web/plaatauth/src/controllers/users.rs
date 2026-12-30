@@ -7,8 +7,8 @@
 use anyhow::Result;
 use from_derive::FromStruct;
 use jiff::Timestamp;
-use small_auth::password_reset;
 use small_http::{Request, Response, Status};
+use small_web_framework::password_reset;
 use uuid::Uuid;
 use validate::Validate;
 use zeroize::Zeroizing;

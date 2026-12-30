@@ -8,7 +8,7 @@ use std::path::Path;
 
 use anyhow::Result;
 use bsql::{Connection, PoolOptions, SqliteMode, run_migrations};
-use small_auth::{Auth, AuthOptions, HasAuth};
+use small_web_framework::{Auth, AuthOptions, HasAuth};
 
 use crate::models::Note;
 

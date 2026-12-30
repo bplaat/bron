@@ -10,8 +10,8 @@ use std::sync::Arc;
 
 use anyhow::{Context as _, Result, bail};
 use bsql::{Connection, PoolOptions, SqliteMode, run_migrations};
-use small_auth::RateLimiter;
 use small_mailer::Mailer;
+use small_web_framework::RateLimiter;
 use uuid::Uuid;
 
 use crate::keys::SigningKeys;

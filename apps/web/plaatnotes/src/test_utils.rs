@@ -7,7 +7,7 @@
 use std::time::Duration;
 
 use jiff::Timestamp;
-use small_auth::{Session, User, UserRole, hash_token};
+use small_web_framework::{Session, User, UserRole, hash_token};
 
 use crate::context::{Context, DatabaseHelpers};
 use crate::models::Note;

@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: MIT
  */
 
-pub(crate) use small_auth::{
+pub(crate) use small_web_framework::{
     code_challenge, ct_eq, hash_token, is_code_challenge, is_code_verifier, random_token,
 };
 

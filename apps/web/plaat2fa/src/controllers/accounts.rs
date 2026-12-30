@@ -8,8 +8,8 @@ use anyhow::Result;
 use bsql::execute_args;
 use from_derive::FromStruct;
 use jiff::Timestamp;
-use small_auth::{find_target_user, policies as user_policies};
 use small_http::{Request, Response, Status};
+use small_web_framework::{find_target_user, policies as user_policies};
 use uuid::Uuid;
 use validate::Validate;
 
@@ -306,7 +306,7 @@ fn check_group(ctx: &Context, user_id: Uuid, group_id: Option<Uuid>) -> Result<O
 // MARK: Tests
 #[cfg(test)]
 mod test {
-    use small_auth::UserRole;
+    use small_web_framework::UserRole;
 
     use super::*;
     use crate::models::Group;

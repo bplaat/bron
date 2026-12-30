@@ -6,8 +6,8 @@
 
 use anyhow::Result;
 use bsql::Connection;
-use small_auth::password_reset as reset_links;
 use small_http::{Request, Response, Status};
+use small_web_framework::password_reset as reset_links;
 use uuid::Uuid;
 
 use crate::Context;

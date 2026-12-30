@@ -1,4 +1,4 @@
-# Small-Auth Rust library
+# Small-Web-Framework Rust library
 
 User accounts for the web apps in this repository, made for [small-http](../small-http),
 [small-router](../small-router) and [bsql](../../data/bsql).
@@ -20,7 +20,7 @@ tokens, the rate limiter and the password reset tokens.
 Add the accounts to the request context of your app and add their routes to your router:
 
 ```rs
-use small_auth::{Auth, AuthOptions, HasAuth};
+use small_web_framework::{Auth, AuthOptions, HasAuth};
 use small_router::{Router, RouterBuilder};
 
 #[derive(Clone)]
@@ -39,9 +39,9 @@ impl HasAuth for Context {
 }
 
 fn router(ctx: Context) -> Router<Context> {
-    let router = RouterBuilder::with(ctx).pre_layer(small_auth::auth_optional_pre_layer);
-    let router = small_auth::guest_routes(router).pre_layer(small_auth::auth_required_pre_layer);
-    small_auth::user_routes(router).build()
+    let router = RouterBuilder::with(ctx).pre_layer(small_web_framework::auth_optional_pre_layer);
+    let router = small_web_framework::guest_routes(router).pre_layer(small_web_framework::auth_required_pre_layer);
+    small_web_framework::user_routes(router).build()
 }
 ```
 

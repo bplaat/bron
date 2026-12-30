@@ -8,8 +8,8 @@ use anyhow::Result;
 use bsql::execute_args;
 use from_derive::FromStruct;
 use jiff::Timestamp;
-use small_auth::{find_target_user, policies as user_policies};
 use small_http::{Request, Response, Status};
+use small_web_framework::{find_target_user, policies as user_policies};
 use validate::Validate;
 
 use crate::api;

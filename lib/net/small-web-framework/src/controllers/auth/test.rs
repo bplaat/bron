@@ -122,7 +122,7 @@ fn test_auth_oidc_authorize() {
     let location = res.headers.get("Location").unwrap();
     assert!(location.starts_with("https://auth.example.com/application/o/authorize/?"));
     let cookie = res.headers.get("Set-Cookie").unwrap();
-    assert!(cookie.starts_with("small_auth_oidc_login="));
+    assert!(cookie.starts_with("small_web_framework_oidc_login="));
     assert!(cookie.contains("; HttpOnly; SameSite=Lax; Secure"));
 }
 
@@ -214,7 +214,7 @@ fn test_auth_oidc_callback_not_started_in_browser() {
         res.headers
             .get("Set-Cookie")
             .unwrap()
-            .starts_with("small_auth_oidc_login=; ")
+            .starts_with("small_web_framework_oidc_login=; ")
     );
 
     // A login cookie for another state is rejected too
@@ -224,7 +224,7 @@ fn test_auth_oidc_callback_not_started_in_browser() {
             .header(
                 "Cookie",
                 format!(
-                    "small_auth_oidc_login=other.nonce.verifier.{}.",
+                    "small_web_framework_oidc_login=other.nonce.verifier.{}.",
                     Timestamp::now().as_second()
                 ),
             )
