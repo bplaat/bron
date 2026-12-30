@@ -18,9 +18,9 @@ A small web framework made from [small-http](../small-http), [small-router](../s
     - Email and password and/or OpenID Connect (OIDC) login, also for native apps
     - User management with a normal and an admin role
     - Sessions with their device and location, only the hashes of their tokens are stored
+    - Rate limits for logins and password resets, per IPv4 address and IPv6 /64 network
     - Password reset links by mail
     - Mails about logins from new devices or countries
-    - Rate limits for logins and password resets
 - Test users with sessions for the tests of apps (`test-utils` feature)
 
 The accounts are for apps that log in their own users, with a password or with OIDC. An app that

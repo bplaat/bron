@@ -18,7 +18,7 @@
 //! visitor's address is the last X-Forwarded-For entry that is not a trusted proxy.
 
 use std::collections::HashMap;
-use std::net::IpAddr;
+use std::net::{IpAddr, Ipv6Addr};
 use std::sync::mpsc::{self, RecvTimeoutError, SyncSender};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
@@ -29,7 +29,9 @@ use small_websocket::{Message, WebSocket};
 
 const MAX_FRAME: usize = 1536;
 const QUEUE: usize = 256; // frames waiting for a slow visitor, more are dropped
-const MAX_PER_ADDRESS: usize = 4; // browser tabs per visitor address
+const MAX_PER_ADDRESS: usize = 4; // browser tabs per visitor address or IPv6 /64 network
+// Every visitor costs two threads and a frame queue, a LAN much larger than this can't be served
+const MAX_VISITORS: usize = 512;
 // Bytes, frames and broadcasts per visitor per second
 const LIMITS: [f64; 3] = [1024.0 * 1024.0, 1000.0, 100.0];
 const PING_INTERVAL: Duration = Duration::from_secs(30);
@@ -45,7 +47,6 @@ const SUBNET_MASK: [u8; 4] = [255, 255, 0, 0];
 const RELAY_IP: [u8; 4] = host_ip(1);
 const FIRST_HOST: u16 = 2;
 const LAST_HOST: u16 = u16::MAX - 1;
-const MAX_VISITORS: usize = (LAST_HOST - FIRST_HOST + 1) as usize;
 const RELAY_MAC: [u8; 6] = [0x02, 0x86, 0x86, 0x86, 0x86, 0x01]; // locally administered
 const DHCP_MAGIC: [u8; 4] = [0x63, 0x82, 0x53, 0x63];
 const DHCP_DISCOVER: u8 = 1;
@@ -202,9 +203,19 @@ impl Budget {
     }
 }
 
+/// The address a visitor is counted by: an IPv4 address, or the /64 network of an IPv6 address,
+/// as one client can use all its addresses
+fn visitor_network(address: IpAddr) -> IpAddr {
+    match address.to_canonical() {
+        IpAddr::V6(ip) => IpAddr::V6(Ipv6Addr::from_bits(ip.to_bits() & !u128::from(u64::MAX))),
+        ip => ip,
+    }
+}
+
 struct Visitor {
     frames: SyncSender<Vec<u8>>,
-    address: IpAddr,
+    /// The network counted by `per_address`
+    network: IpAddr,
     mac: Option<[u8; 6]>,
     host: Option<u16>,
     budget: Budget,
@@ -225,7 +236,8 @@ impl Switch {
         if self.visitors.len() >= MAX_VISITORS {
             return None;
         }
-        let count = self.per_address.entry(address).or_default();
+        let network = visitor_network(address);
+        let count = self.per_address.entry(network).or_default();
         if *count >= MAX_PER_ADDRESS {
             return None;
         }
@@ -233,7 +245,7 @@ impl Switch {
         self.next_id += 1;
         let visitor = Visitor {
             frames,
-            address,
+            network,
             mac: None,
             host: None,
             budget: Budget::new(),
@@ -250,10 +262,10 @@ impl Switch {
         if let Some(mac) = visitor.mac {
             self.by_mac.remove(&mac);
         }
-        if let Some(count) = self.per_address.get_mut(&visitor.address) {
+        if let Some(count) = self.per_address.get_mut(&visitor.network) {
             *count -= 1;
             if *count == 0 {
-                self.per_address.remove(&visitor.address);
+                self.per_address.remove(&visitor.network);
             }
         }
     }
@@ -514,9 +526,31 @@ fn dhcp_reply(mac: [u8; 6], request: &[u8], kind: u8, host: Option<u16>) -> Vec<
 // MARK: Tests
 #[cfg(test)]
 mod tests {
+    use std::collections::VecDeque;
     use std::net::Ipv4Addr;
 
     use super::*;
+
+    #[test]
+    fn visitors_are_limited_per_address_and_ipv6_network() {
+        let mut switch = Switch::default();
+        let (frames, _replies) = mpsc::sync_channel(1);
+        let ip = |address: &str| address.parse::<IpAddr>().unwrap();
+        for host in 1..=MAX_PER_ADDRESS {
+            assert!(
+                switch
+                    .join(ip(&format!("2001:db8::{host}")), frames.clone())
+                    .is_some()
+            );
+        }
+        assert_eq!(switch.join(ip("2001:db8::ffff"), frames.clone()), None);
+        assert!(switch.join(ip("2001:db8:0:1::1"), frames.clone()).is_some());
+
+        for _ in 0..MAX_PER_ADDRESS {
+            assert!(switch.join(ip("203.0.113.10"), frames.clone()).is_some());
+        }
+        assert_eq!(switch.join(ip("::ffff:203.0.113.10"), frames), None);
+    }
 
     #[test]
     fn dhcp_allocates_and_reuses_the_full_subnet() {
@@ -529,12 +563,16 @@ mod tests {
         discover[236..240].copy_from_slice(&DHCP_MAGIC);
         discover[240..].copy_from_slice(&[53, 1, DHCP_DISCOVER, 255]);
 
+        // Visitors come and go, so the hosts of the whole subnet get used in turn
         let address = |host| IpAddr::V4(Ipv4Addr::from(u32::from(host)));
-        let mut first = None;
+        let mut joined = VecDeque::new();
         for host in FIRST_HOST..=LAST_HOST {
+            if joined.len() == MAX_VISITORS {
+                switch.leave(joined.pop_front().unwrap());
+            }
             let id = switch.join(address(host), frames.clone()).unwrap();
+            joined.push_back(id);
             if host == FIRST_HOST {
-                first = Some(id);
                 for reserved in [[10, 86, 0, 0], RELAY_IP, [10, 86, 255, 255], [10, 87, 0, 2]] {
                     assert!(!switch.claim(id, &reserved));
                 }
@@ -549,10 +587,11 @@ mod tests {
                 assert!(!switch.claim(id, &[10, 86, 0, 2]));
             }
         }
-        assert_eq!(switch.visitors.len(), 65_533);
+        assert_eq!(switch.visitors.len(), MAX_VISITORS);
         assert_eq!(switch.join(address(1), frames.clone()), None);
 
-        switch.leave(first.unwrap());
+        // After the last host the allocation wraps around to the first free one
+        switch.leave(joined.pop_front().unwrap());
         let id = switch.join(address(1), frames).unwrap();
         switch.dhcp(id, mac, &discover);
         assert_eq!(switch.host(id), Some(FIRST_HOST));

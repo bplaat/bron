@@ -8,7 +8,6 @@
 
 use std::env;
 use std::fs::{self, File};
-use std::net::{Ipv4Addr, TcpListener};
 use std::path::{Path, PathBuf};
 
 use jiff::Timestamp;
@@ -30,7 +29,7 @@ fn main() {
     );
     let relay = Relay::new(Config::from_env());
 
-    let listener = TcpListener::bind((Ipv4Addr::UNSPECIFIED, port))
+    let listener = small_http::bind_all_interfaces(port)
         .unwrap_or_else(|err| panic!("Can't bind to port {port}: {err}"));
     println!("Serving {} on http://localhost:{port}", dist.display());
     small_http::serve(listener, move |request| {

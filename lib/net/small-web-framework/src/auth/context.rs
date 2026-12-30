@@ -252,10 +252,18 @@ impl Auth {
         self.session.as_ref().map(|session| session.id)
     }
 
-    /// Give back an attempt that succeeded, so only failures use up the limit
-    pub(crate) fn forgive_attempt(&self, key: &str) {
+    /// Count an attempt of a client IP address, returns `false` when it or its network made too
+    /// many attempts, see [`RateLimiter::hit_ip`]
+    pub(crate) fn record_ip_attempt(&self, prefix: &str, ip_address: &str) -> bool {
+        self.rate_limiter
+            .as_ref()
+            .is_none_or(|limiter| limiter.hit_ip(prefix, ip_address))
+    }
+
+    /// Give back an attempt of a client IP address that succeeded
+    pub(crate) fn forgive_ip_attempt(&self, prefix: &str, ip_address: &str) {
         if let Some(limiter) = &self.rate_limiter {
-            limiter.forgive(key);
+            limiter.forgive_ip(prefix, ip_address);
         }
     }
 

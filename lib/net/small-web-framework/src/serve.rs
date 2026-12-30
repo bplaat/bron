@@ -9,19 +9,19 @@ use std::net::{Ipv4Addr, TcpListener};
 
 use small_router::Router;
 
-/// Bind the HTTP server to the `SERVER_PORT` port of all interfaces, 8080 by default. For
-/// end-to-end tests `e2e` binds only to localhost, on a free port by default.
+/// Bind the HTTP server to the `SERVER_PORT` port of all interfaces, IPv6 and IPv4, 8080 by
+/// default. For end-to-end tests `e2e` binds only to localhost, on a free port by default.
 pub fn bind(e2e: bool) -> TcpListener {
     let port = env::var("SERVER_PORT")
         .ok()
         .and_then(|port| port.parse::<u16>().ok())
         .unwrap_or(if e2e { 0 } else { 8080 });
-    let host = if e2e {
-        Ipv4Addr::LOCALHOST
+    if e2e {
+        TcpListener::bind((Ipv4Addr::LOCALHOST, port))
     } else {
-        Ipv4Addr::UNSPECIFIED
-    };
-    TcpListener::bind((host, port)).unwrap_or_else(|_| panic!("Can't bind to port: {port}"))
+        small_http::bind_all_interfaces(port)
+    }
+    .unwrap_or_else(|err| panic!("Can't bind to port {port}: {err}"))
 }
 
 /// Serve the router on the listener of [`bind`]

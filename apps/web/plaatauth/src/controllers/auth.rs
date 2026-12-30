@@ -28,7 +28,7 @@ use crate::mfa::{use_recovery_code, verify_totp};
 use crate::models::app::find_app;
 use crate::models::event::log_event;
 use crate::models::{EventKind, Session, User};
-use crate::rate_limit::{ip_key, mfa_key};
+use crate::rate_limit::{IP_ATTEMPTS, mfa_key};
 
 static USER_AGENT_PARSER: LazyLock<UserAgentParser> = LazyLock::new(UserAgentParser::new);
 static DUMMY_PASSWORD_HASH: LazyLock<String> =
@@ -55,9 +55,10 @@ pub(crate) fn auth_login(req: &Request, ctx: &Context) -> Result<Response> {
     let body: LoginBody = req.validated_body::<api::LoginBody, _>()?;
     let ip_address = client_ip(req, ctx);
 
-    // Limit the attempts per IP address before checking anything. There is no limit per account,
-    // as anybody could then lock out any user, guessing is slowed by PBKDF2 and stopped by MFA
-    if !ctx.rate_limiter.hit(&ip_key(&ip_address)) {
+    // Limit the attempts per IP address and IPv6 network before checking anything. There is no
+    // limit per account, as anybody could then lock out any user, guessing is slowed by PBKDF2
+    // and stopped by MFA
+    if !ctx.rate_limiter.hit_ip(IP_ATTEMPTS, &ip_address) {
         return Ok(Response::with_status(Status::TooManyRequests));
     }
 
@@ -95,7 +96,7 @@ pub(crate) fn auth_login(req: &Request, ctx: &Context) -> Result<Response> {
     };
 
     // Users with TOTP finish the login with a code, the codes are rate limited per user
-    ctx.rate_limiter.forgive(&ip_key(&ip_address));
+    ctx.rate_limiter.forgive_ip(IP_ATTEMPTS, &ip_address);
     if user.totp_secret.is_some() {
         return Ok(Response::with_json(api::LoginResponse {
             user: None,
@@ -118,7 +119,7 @@ struct LoginMfaBody {
 pub(crate) fn auth_login_mfa(req: &Request, ctx: &Context) -> Result<Response> {
     let body: LoginMfaBody = req.validated_body::<api::LoginMfaBody, _>()?;
     let ip_address = client_ip(req, ctx);
-    if !ctx.rate_limiter.hit(&ip_key(&ip_address)) {
+    if !ctx.rate_limiter.hit_ip(IP_ATTEMPTS, &ip_address) {
         return Ok(Response::with_status(Status::TooManyRequests));
     }
 
@@ -154,7 +155,7 @@ pub(crate) fn auth_login_mfa(req: &Request, ctx: &Context) -> Result<Response> {
         return Ok(Response::with_status(Status::Unauthorized));
     }
     ctx.mfa_logins.remove(&body.mfa_token);
-    ctx.rate_limiter.forgive(&ip_key(&ip_address));
+    ctx.rate_limiter.forgive_ip(IP_ATTEMPTS, &ip_address);
     ctx.rate_limiter.clear(&mfa_key(user.id));
     login_response(req, ctx, user, true, &ip_address)
 }

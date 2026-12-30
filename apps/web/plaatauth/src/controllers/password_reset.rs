@@ -21,7 +21,7 @@ use crate::crypto::password_hash;
 use crate::models::event::log_event;
 use crate::models::user::validators;
 use crate::models::{EventKind, User};
-use crate::rate_limit::password_reset_key;
+use crate::rate_limit::PASSWORD_RESET_ATTEMPTS;
 
 // MARK: Handlers
 #[derive(Validate, FromStruct)]
@@ -39,7 +39,7 @@ pub(crate) fn auth_forgot_password(req: &Request, ctx: &Context) -> Result<Respo
     let body: ForgotPasswordBody = req.validated_body::<api::ForgotPasswordBody, _>()?;
     if !ctx
         .rate_limiter
-        .hit(&password_reset_key(&client_ip(req, ctx)))
+        .hit_ip(PASSWORD_RESET_ATTEMPTS, &client_ip(req, ctx))
     {
         return Ok(Response::with_status(Status::TooManyRequests));
     }

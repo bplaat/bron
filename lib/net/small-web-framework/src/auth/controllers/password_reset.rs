@@ -16,7 +16,7 @@ use crate::auth::controllers::users::revoke_user_sessions;
 use crate::auth::models::user::User;
 use crate::auth::models::user::validators::has_password_complexity;
 use crate::auth::password::{UNUSABLE_PASSWORD_HASH, password_hash};
-use crate::auth::{Auth, api, ip_network, mails, password_reset};
+use crate::auth::{Auth, api, mails, password_reset};
 use crate::{RequestExt, field_error};
 
 // MARK: Handlers
@@ -33,10 +33,7 @@ pub(crate) fn auth_forgot_password(req: &Request, ctx: &Auth) -> Result<Response
         return Ok(Response::with_status(Status::Forbidden));
     }
     let body: ForgotPasswordBody = req.validated_body::<api::ForgotPasswordBody, _>()?;
-    if !ctx.record_attempt(&format!(
-        "password-reset:{}",
-        ip_network(&ctx.client_ip(req))
-    )) {
+    if !ctx.record_ip_attempt("password-reset", &ctx.client_ip(req)) {
         return Ok(Response::with_status(Status::TooManyRequests));
     }
 

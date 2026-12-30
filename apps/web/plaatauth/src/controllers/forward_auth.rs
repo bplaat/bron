@@ -32,12 +32,19 @@ use crate::models::event::log_event;
 use crate::models::{App, AuthCode, EventKind, ProxySession, User};
 
 fn find_forward_auth_app(ctx: &Context, host: &str) -> Result<Option<App>> {
-    // The host without port, Traefik sends the Host header of the request
-    let host = host
-        .rsplit_once(':')
-        .map_or(host, |(host, _)| host)
-        .to_lowercase();
-    find_app(&ctx.database, "host = ? AND kind = 1", host)
+    find_app(
+        &ctx.database,
+        "host = ? AND kind = 1",
+        host_without_port(host).to_lowercase(),
+    )
+}
+
+/// The host without port, Traefik sends the Host header of the request, like `[::1]:8080`
+fn host_without_port(host: &str) -> &str {
+    match host.rsplit_once(':') {
+        Some((name, port)) if !port.contains(']') => name,
+        _ => host,
+    }
 }
 
 /// A path on the protected host to return to: absolute, without scheme or authority
@@ -65,7 +72,7 @@ fn header_value(value: &str) -> String {
 // MARK: Traefik
 pub(crate) fn forward_auth_traefik(req: &Request, ctx: &Context) -> Result<Response> {
     // The forwarded headers are only trusted from the proxy itself
-    if !ctx.trusted_proxies.contains(&req.client_addr.ip()) {
+    if !ctx.trusted_proxies.contains(&req.ip()) {
         return Ok(Response::with_status(Status::Forbidden));
     }
     let Some(host) = req.headers.get("X-Forwarded-Host") else {
@@ -383,6 +390,32 @@ mod tests {
         assert_eq!(safe_path(Some("https://evil.example.com")), "/");
         assert_eq!(safe_path(Some("/.plaatauth/callback?code=x")), "/");
         assert_eq!(safe_path(None), "/");
+    }
+
+    #[test]
+    fn test_host_without_port() {
+        assert_eq!(
+            host_without_port("radarr.example.com"),
+            "radarr.example.com"
+        );
+        assert_eq!(
+            host_without_port("radarr.example.com:443"),
+            "radarr.example.com"
+        );
+        assert_eq!(host_without_port("[2001:db8::1]"), "[2001:db8::1]");
+        assert_eq!(host_without_port("[2001:db8::1]:443"), "[2001:db8::1]");
+    }
+
+    #[test]
+    fn test_ipv4_mapped_trusted_proxy() {
+        // A dual stack listener sees the IPv4 proxy as an IPv4-mapped IPv6 address
+        let ctx = test_context();
+        insert_test_forward_auth_app(&ctx, "radarr", "radarr.example.com");
+        let mut req = Request::get("http://localhost/forward-auth/traefik")
+            .header("X-Forwarded-Host", "radarr.example.com")
+            .header("X-Forwarded-Uri", "/");
+        req.client_addr = "[::ffff:127.0.0.1]:1234".parse().unwrap();
+        assert_ne!(router(ctx).handle(&req).status, Status::Forbidden);
     }
 
     #[test]

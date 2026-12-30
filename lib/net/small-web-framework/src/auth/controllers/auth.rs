@@ -24,7 +24,7 @@ use crate::auth::models::session::Session;
 use crate::auth::models::user::{User, UserRole};
 use crate::auth::oidc::OidcIdentity;
 use crate::auth::password::{UNUSABLE_PASSWORD_HASH, password_verify};
-use crate::auth::{Auth, api, hash_token, ip_network, is_code_challenge, mails, random_token};
+use crate::auth::{Auth, api, hash_token, is_code_challenge, mails, random_token};
 
 static USER_AGENT_PARSER: LazyLock<UserAgentParser> = LazyLock::new(UserAgentParser::new);
 
@@ -56,8 +56,8 @@ pub(crate) fn auth_login(req: &Request, ctx: &Auth) -> Result<Response> {
     let body: LoginBody = req.validated_body::<api::LoginBody, _>()?;
 
     // Check login rate limit
-    let attempts_key = login_attempts_key(req, ctx);
-    if !ctx.record_attempt(&attempts_key) {
+    let ip_address = ctx.client_ip(req);
+    if !ctx.record_ip_attempt(LOGIN_ATTEMPTS, &ip_address) {
         return Ok(Response::with_status(Status::TooManyRequests));
     }
 
@@ -84,7 +84,7 @@ pub(crate) fn auth_login(req: &Request, ctx: &Auth) -> Result<Response> {
 
     // Only failed logins count. Clearing the counter would let any user guess on forever by
     // logging in to their own account in between
-    ctx.forgive_attempt(&attempts_key);
+    ctx.forgive_ip_attempt(LOGIN_ATTEMPTS, &ip_address);
 
     // Return session token
     Ok(Response::with_json(api::LoginResponse {
@@ -140,8 +140,8 @@ pub(crate) fn auth_oidc_callback(req: &Request, ctx: &Auth) -> Result<Response> 
     let respond = |res: Response| Ok(res.header("Set-Cookie", clear_cookie.clone()));
 
     // Check login rate limit
-    let attempts_key = login_attempts_key(req, ctx);
-    if !ctx.record_attempt(&attempts_key) {
+    let ip_address = ctx.client_ip(req);
+    if !ctx.record_ip_attempt(LOGIN_ATTEMPTS, &ip_address) {
         return respond(Response::with_status(Status::TooManyRequests));
     }
 
@@ -156,7 +156,7 @@ pub(crate) fn auth_oidc_callback(req: &Request, ctx: &Auth) -> Result<Response> 
     if let Some(role) = role {
         sync_user_role(ctx, &mut user, role)?;
     }
-    ctx.forgive_attempt(&attempts_key);
+    ctx.forgive_ip_attempt(LOGIN_ATTEMPTS, &ip_address);
 
     // A login started by a native app is handed over, the app creates its own session
     if let Some(app_challenge) = login.app_challenge {
@@ -193,8 +193,8 @@ pub(crate) fn auth_oidc_app_login(req: &Request, ctx: &Auth) -> Result<Response>
     let body: OidcAppLoginBody = req.validated_body::<api::OidcAppLoginBody, _>()?;
 
     // Check login rate limit
-    let attempts_key = login_attempts_key(req, ctx);
-    if !ctx.record_attempt(&attempts_key) {
+    let ip_address = ctx.client_ip(req);
+    if !ctx.record_ip_attempt(LOGIN_ATTEMPTS, &ip_address) {
         return Ok(Response::with_status(Status::TooManyRequests));
     }
 
@@ -209,7 +209,7 @@ pub(crate) fn auth_oidc_app_login(req: &Request, ctx: &Auth) -> Result<Response>
 
     // Create a new session for the app
     let token = create_session(req, ctx, &user)?;
-    ctx.forgive_attempt(&attempts_key);
+    ctx.forgive_ip_attempt(LOGIN_ATTEMPTS, &ip_address);
     Ok(Response::with_json(api::LoginResponse {
         user_id: user.id,
         token,
@@ -251,9 +251,8 @@ pub(crate) fn auth_logout(_req: &Request, ctx: &Auth) -> Result<Response> {
 }
 
 // MARK: Utils
-fn login_attempts_key(req: &Request, ctx: &Auth) -> String {
-    format!("login:{}", ip_network(&ctx.client_ip(req)))
-}
+/// The rate limit key prefix of logins per client IP address
+const LOGIN_ATTEMPTS: &str = "login";
 
 /// Create a new session for the given user and return its token. The session is enriched with
 /// IP geolocation and User-Agent information derived from the request.
