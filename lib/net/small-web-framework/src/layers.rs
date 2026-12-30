@@ -10,10 +10,11 @@ use anyhow::Result;
 use small_http::{Method, Request, Response, Status};
 
 // MARK: Log layer
-/// Log the method and path of each request
-pub fn log_pre_layer<C>(req: &Request, _: &mut C) -> Result<Option<Response>> {
-    log::info!("{} {}", req.method, req.url.path());
-    Ok(None)
+/// Log the method, path and response status of each request, failed requests are logged by the
+/// error handler of the router
+pub fn log_post_layer<C>(req: &Request, _: &C, res: Response) -> Result<Response> {
+    log::info!("{} {} {}", req.method, req.url.path(), res.status);
+    Ok(res)
 }
 
 // MARK: Security headers layer

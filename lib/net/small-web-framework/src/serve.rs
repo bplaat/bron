@@ -12,10 +12,10 @@ use small_router::Router;
 /// Bind the HTTP server to the `SERVER_PORT` port of all interfaces, IPv6 and IPv4, 8080 by
 /// default. For end-to-end tests `e2e` binds only to localhost, on a free port by default.
 pub fn bind(e2e: bool) -> TcpListener {
-    let port = env::var("SERVER_PORT")
-        .ok()
-        .and_then(|port| port.parse::<u16>().ok())
-        .unwrap_or(if e2e { 0 } else { 8080 });
+    let port = env::var("SERVER_PORT").map_or(if e2e { 0 } else { 8080 }, |port| {
+        port.parse::<u16>()
+            .unwrap_or_else(|_| panic!("Invalid SERVER_PORT: {port}"))
+    });
     if e2e {
         TcpListener::bind((Ipv4Addr::LOCALHOST, port))
     } else {
@@ -26,11 +26,17 @@ pub fn bind(e2e: bool) -> TcpListener {
 
 /// Serve the router on the listener of [`bind`]
 pub fn serve<C: Clone + Send + Sync + 'static>(listener: TcpListener, router: Router<C>) {
-    let port = listener
-        .local_addr()
-        .expect("Can't get server address")
-        .port();
-    log::info!("Server is listening on: http://localhost:{port}/");
+    let addr = listener.local_addr().expect("Can't get server address");
+    if addr.ip().is_loopback() {
+        log::info!("Server is listening on: http://localhost:{}/", addr.port());
+    } else if addr.ip().is_unspecified() {
+        log::info!(
+            "Server is listening on port {} of all interfaces",
+            addr.port()
+        );
+    } else {
+        log::info!("Server is listening on: http://{addr}/");
+    }
     small_http::serve(listener, move |req| router.handle(req));
 }
 

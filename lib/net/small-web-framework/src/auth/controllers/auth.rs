@@ -76,6 +76,11 @@ pub(crate) fn auth_login(req: &Request, ctx: &Auth) -> Result<Response> {
         .as_ref()
         .filter(|_| password_verify(&body.password, hash))
     else {
+        // An unknown email is not logged, it can be a password typed in the wrong field
+        match &user {
+            Some(user) => log::warn!("Failed login of {} from {ip_address}", user.email),
+            None => log::warn!("Failed login of an unknown user from {ip_address}"),
+        }
         return Ok(Response::with_status(Status::Unauthorized));
     };
 

@@ -19,10 +19,10 @@ use crate::relay::{Config, Relay};
 mod relay;
 
 fn main() {
-    let port = env::var("PORT")
-        .ok()
-        .and_then(|port| port.parse().ok())
-        .unwrap_or(8080);
+    let port = env::var("PORT").map_or(8080, |port| {
+        port.parse::<u16>()
+            .unwrap_or_else(|_| panic!("Invalid PORT: {port}"))
+    });
     let dist = env::var_os("DIST_PATH").map_or_else(
         || Path::new(env!("CARGO_MANIFEST_DIR")).join("web/dist"),
         PathBuf::from,
@@ -31,7 +31,10 @@ fn main() {
 
     let listener = small_http::bind_all_interfaces(port)
         .unwrap_or_else(|err| panic!("Can't bind to port {port}: {err}"));
-    println!("Serving {} on http://localhost:{port}", dist.display());
+    println!(
+        "Serving {} on port {port} of all interfaces",
+        dist.display()
+    );
     small_http::serve(listener, move |request| {
         if request.url.path() == "/relay" {
             relay.handler(request)

@@ -109,8 +109,8 @@ fn check_oidc_session(
         return Ok(true);
     }
 
-    let end_session = || -> Result<bool> {
-        log::info!("OIDC provider ended a session of {}", user.email);
+    let end_session = |reason: &str| -> Result<bool> {
+        log::info!("Ended a session of {}: {reason}", user.email);
         auth.database.execute(
             "UPDATE sessions SET expires_at = ?, updated_at = ? WHERE id = ?",
             (now, now, session.id),
@@ -119,9 +119,9 @@ fn check_oidc_session(
     };
     let tokens = match oidc.refresh(refresh_token) {
         Ok(Some(tokens)) => tokens,
-        Ok(None) => return end_session(),
+        Ok(None) => return end_session("the OIDC provider revoked it"),
         Err(err) => {
-            log::warn!("Can't check OIDC session: {err:#}");
+            log::warn!("Can't check the OIDC session of {}: {err:#}", user.email);
             return Ok(true);
         }
     };
@@ -134,12 +134,12 @@ fn check_oidc_session(
     let identity = match oidc.user_info(&tokens.access_token) {
         Ok(identity) => identity,
         Err(err) => {
-            log::warn!("Can't check OIDC session: {err:#}");
+            log::warn!("Can't check the OIDC session of {}: {err:#}", user.email);
             return Ok(true);
         }
     };
     if user.oidc_subject.as_ref() != Some(&identity.subject) {
-        return end_session();
+        return end_session("the OIDC provider names another user");
     }
     if let Some(role) = oidc.synced_role(&identity)
         && sync_user_role(auth, user, role)?

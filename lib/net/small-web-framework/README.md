@@ -155,6 +155,7 @@ The app also documents the routes in its own `openapi.yaml`, with the bodies in
 | Variable          | Description                                                                           |
 | ----------------- | ------------------------------------------------------------------------------------- |
 | `SERVER_PORT`     | Port of the HTTP server (default `8080`)                                              |
+| `RUST_LOG`        | Log level: `error`, `warn`, `info` (default), `debug` or `trace`                      |
 | `AUTH_METHODS`    | Comma separated list of login methods: `password` (default), `oidc` or both           |
 | `PASSWORD_RESET`  | Whether users can reset their password by mail, the default is up to the app          |
 | `ADMIN_SEED`      | Whether to create an admin on first start (default `true`)                            |

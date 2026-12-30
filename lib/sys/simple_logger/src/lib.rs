@@ -8,7 +8,6 @@
 //!
 //! Android discards stdout, so debug builds log to logcat there and release builds stay silent.
 
-#[cfg(not(target_os = "android"))]
 use std::env;
 #[cfg(not(target_os = "android"))]
 use std::io::{self, IsTerminal};
@@ -29,12 +28,18 @@ pub struct SimpleLogger {
 
 impl Default for SimpleLogger {
     fn default() -> Self {
-        Self::new_with_level(LevelFilter::Info)
+        Self::new_with_level(
+            env::var("RUST_LOG")
+                .ok()
+                .and_then(|level| level.parse().ok())
+                .unwrap_or(LevelFilter::Info),
+        )
     }
 }
 
 impl SimpleLogger {
-    /// Create a new logger with debug log level
+    /// Create a new logger with the level of the `RUST_LOG` environment variable, like `debug`,
+    /// info by default
     pub fn new() -> Self {
         SimpleLogger::default()
     }
@@ -158,7 +163,7 @@ mod logcat {
 
 // MARK: Utils
 
-/// Initialize the global logger with default settings
+/// Initialize the global logger with the level of `RUST_LOG`, info by default
 pub fn init() -> Result<(), log::SetLoggerError> {
     SimpleLogger::new().init()
 }

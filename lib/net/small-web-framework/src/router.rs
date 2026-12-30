@@ -29,7 +29,7 @@ use crate::layers;
 ///     .build()
 /// ```
 pub trait RouterBuilderExt<C>: Sized {
-    /// Log the method and path of each request
+    /// Log the method, path and response status of each request
     fn log_requests(self) -> Self;
 
     /// Add the security headers of [`layers::security_headers_post_layer`]
@@ -72,7 +72,7 @@ pub trait RouterBuilderExt<C>: Sized {
 
 impl<C: Clone + Send + Sync + 'static> RouterBuilderExt<C> for RouterBuilder<C> {
     fn log_requests(self) -> Self {
-        self.pre_layer(layers::log_pre_layer)
+        self.post_layer(layers::log_post_layer)
     }
 
     fn security_headers(self) -> Self {

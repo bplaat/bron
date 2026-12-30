@@ -71,6 +71,9 @@ impl RateLimiter {
             *entry = (0, now);
         }
         entry.0 = entry.0.saturating_add(1);
+        if entry.0 == max_attempts + 1 {
+            log::warn!("Too many attempts of {key}, refusing it for the rest of 15 minutes");
+        }
         entry.0 <= max_attempts
     }
 

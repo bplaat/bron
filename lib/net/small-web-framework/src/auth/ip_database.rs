@@ -28,8 +28,11 @@ fn try_download_mmdb(mmdb_path: &str) {
                 },
                 None => log::warn!("Failed to decompress DB-IP database"),
             },
-            Ok(_) => log::warn!("Unexpected HTTP response when downloading DB-IP database"),
-            Err(_) => log::warn!("Failed to connect to download.db-ip.com"),
+            Ok(res) => log::warn!(
+                "Unexpected {} response when downloading DB-IP database",
+                res.status
+            ),
+            Err(err) => log::warn!("Failed to download DB-IP database: {err}"),
         }
     }
     log::warn!("Could not download DB-IP city lite database, sessions get no IP location");

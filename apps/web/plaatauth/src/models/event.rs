@@ -4,6 +4,8 @@
  * SPDX-License-Identifier: MIT
  */
 
+use std::fmt::Write;
+
 use anyhow::Result;
 use bsql::{Connection, FromRow, FromValue};
 use from_derive::FromEnum;
@@ -58,7 +60,17 @@ pub(crate) fn log_event(
             | EventKind::AccessDenied
             | EventKind::TokenReuse
     ) {
-        log::warn!("{kind:?} user={user_id:?} app={app_id:?} ip={ip_address} {detail:?}");
+        let mut message = format!("{kind:?} from {ip_address}");
+        if let Some(user_id) = user_id {
+            _ = write!(message, " user={user_id}");
+        }
+        if let Some(app_id) = app_id {
+            _ = write!(message, " app={app_id}");
+        }
+        if let Some(detail) = &detail {
+            _ = write!(message, " detail={detail}");
+        }
+        log::warn!("{message}");
     }
     let event = Event {
         id: Uuid::now_v7(),

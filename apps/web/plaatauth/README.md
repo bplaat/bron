@@ -23,6 +23,7 @@ on your home server.
 | ----------------- | -------------------------------------------------------------------------------------------------------------- |
 | `SERVER_ORIGIN`   | Required, the public origin, e.g. `https://auth.example.com`. Cookies are only `Secure` with an `https` origin |
 | `SERVER_PORT`     | HTTP port (default `8080`)                                                                                     |
+| `RUST_LOG`        | Log level: `error`, `warn`, `info` (default), `debug` or `trace`                                               |
 | `DATA_PATH`       | Directory of the SQLite database (default `.`, `/data` in Docker)                                              |
 | `TRUSTED_PROXIES` | Comma separated IP addresses of reverse proxies, whose `X-Forwarded-*` headers are trusted                     |
 | `ADMIN_USERNAME`  | Username of the admin created on first start (default `admin`)                                                 |
