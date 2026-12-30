@@ -601,6 +601,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "example-blog-api"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "bsql",
+ "dotenvy",
+ "from_derive",
+ "jiff",
+ "openapi-generator",
+ "serde",
+ "serde_json",
+ "simple_logger",
+ "small-web-framework",
+ "uuid",
+ "validate",
+]
+
+[[package]]
 name = "example-bwebgpu-blocks"
 version = "0.1.0"
 dependencies = [
