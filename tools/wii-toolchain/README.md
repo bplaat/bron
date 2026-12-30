@@ -186,6 +186,9 @@ The libogc patches:
 - `0020` sends and receives in single IOS transfers, a stream gets a partial count above 64 KiB,
   and adds `net_getpeername` and `net_getsockopt` with `SO_ERROR` translated to `errno` values,
   for the Rust networking backend
+- `0021` stops closing a USBv5 device from running the removal callback of another driver that
+  uses it, IOS58 gives all openers the same handle, so the keyboard and mouse drivers probing
+  each other's device kept disconnecting each other
 
 The libdvm patches:
 

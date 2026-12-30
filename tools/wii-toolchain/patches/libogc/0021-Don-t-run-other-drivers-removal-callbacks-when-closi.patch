@@ -1,0 +1,40 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Bastiaan van der Plaat <bastiaan.v.d.plaat@gmail.com>
+Date: Wed, 30 Dec 2026 10:49:43 +0100
+Subject: [PATCH] Don't run other drivers' removal callbacks when closing USBv5
+ devices
+
+IOS58's USBv5 interfaces give every opener of a device the same device
+ID as handle. Closing one ran the removal callback registered for that
+ID, so the keyboard driver probing the mouse disconnected the mouse
+driver and the other way around, and both kept reopening each other's
+device. Forget the callbacks on close, a driver still notices a real
+removal from its failing interrupt transfers.
+---
+ libogc/usb.c | 11 ++++-------
+ 1 file changed, 4 insertions(+), 7 deletions(-)
+
+diff --git a/libogc/usb.c b/libogc/usb.c
+index c3df42f..6306f83 100644
+--- a/libogc/usb.c
++++ b/libogc/usb.c
+@@ -733,15 +733,12 @@ s32 USBV5_CloseDevice(s32 device_id)
+ 	else
+ 		return IPC_EINVAL;
+ 
++	// The device ID is shared by everyone that opened the device, so a driver that probes and
++	// closes it would run the removal callback of the driver using it. Forget the callbacks
++	// instead, their drivers notice a real removal from their failing transfers.
+ 	for (i=0; i < USB_MAX_DEVICES; i++) {
+-		if (host->remove_cb[i].cb==NULL)
+-			continue;
+-
+-		if (host->remove_cb[i].device_id==device_id) {
+-			host->remove_cb[i].cb(0, host->remove_cb[i].userdata);
++		if (host->remove_cb[i].device_id==device_id)
+ 			host->remove_cb[i].cb = NULL;
+-			break;
+-		}
+ 	}
+ 	//return USB_SuspendDevice(device_id);
+ 	return 0;
