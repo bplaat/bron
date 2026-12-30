@@ -1,7 +1,7 @@
 # Small-Web-Framework Rust library
 
-A small web framework for the web apps in this repository, made from [small-http](../small-http),
-[small-router](../small-router), [bsql](../../data/bsql) and [validate](../../data/validate).
+A small web framework made from [small-http](../small-http), [small-router](../small-router),
+[bsql](../../data/bsql) and [validate](../../data/validate).
 
 ## Features
 
@@ -23,8 +23,12 @@ A small web framework for the web apps in this repository, made from [small-http
     - Rate limits for logins and password resets
 - Test users with sessions for the tests of apps (`test-utils` feature)
 
-Apps with their own user model can turn off the default `auth` feature. They then only get the
-tokens, the rate limiter and the password reset tokens of the [`auth`](src/auth.rs) module.
+The accounts are for apps that log in their own users, with a password or with OIDC. An app that
+only logs in through an external identity provider sets `AUTH_METHODS=oidc`.
+
+Apps with their own user model, like an identity provider, turn off the default `auth` feature.
+They then only get the tokens, the rate limiter and the password reset tokens of the
+[`auth`](src/auth.rs) module.
 
 ## Getting Started
 
