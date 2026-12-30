@@ -17,7 +17,7 @@ use crate::auth::models::session::Session;
 use crate::auth::models::user::{User, UserRole};
 use crate::auth::oidc::{AppLogins, AuthConfig};
 use crate::auth::password::{UNUSABLE_PASSWORD_HASH, password_hash};
-use crate::auth::{RateLimiter, ip_database};
+use crate::auth::{RateLimiter, ip_database, random_token};
 use crate::mail::{Mail, Mailer};
 
 // MARK: AuthOptions
@@ -137,11 +137,19 @@ impl Auth {
         }
         let email =
             std::env::var("ADMIN_EMAIL").unwrap_or_else(|_| "admin@example.com".to_string());
-        // Without password login the admin gets no default password, it links on OIDC login
+        // Without password login the admin gets no password, it links on OIDC login. Otherwise a
+        // random password is generated and logged once
         let password = match std::env::var("ADMIN_PASSWORD") {
             Ok(password) => password_hash(&Zeroizing::new(password)),
             Err(_) if !self.auth_config.password_enabled => UNUSABLE_PASSWORD_HASH.to_string(),
-            Err(_) => password_hash("Password123!"),
+            Err(_) => {
+                let password = Zeroizing::new(random_token());
+                log::warn!(
+                    "Created admin {email} with generated password: {}, change it after logging in",
+                    *password
+                );
+                password_hash(&password)
+            }
         };
         self.insert_user(User {
             first_name: "Admin".to_string(),
@@ -297,8 +305,11 @@ mod tests {
                 .query_some::<String>("SELECT password FROM users", ())
                 .unwrap()
         };
+        // Without ADMIN_PASSWORD a random password is generated
         let auth = Auth::with_test_database();
-        assert!(pbkdf2::password_verify("Password123!", &seeded_password(auth)).unwrap());
+        let password = seeded_password(auth);
+        assert_ne!(password, UNUSABLE_PASSWORD_HASH);
+        assert!(!pbkdf2::password_verify("Password123!", &password).unwrap());
 
         let auth = Auth {
             auth_config: Arc::new(AuthConfig {

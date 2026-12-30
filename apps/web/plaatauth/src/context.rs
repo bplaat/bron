@@ -14,6 +14,7 @@ use small_http::{HttpError, Status};
 use small_web_framework::auth::RateLimiter;
 use small_web_framework::mail::Mailer;
 use uuid::Uuid;
+use zeroize::Zeroizing;
 
 use crate::keys::SigningKeys;
 use crate::mfa::{MfaLogins, TotpSetups};
@@ -152,15 +153,17 @@ pub(crate) fn seed_admin(database: &Connection) -> Result<()> {
     if database.query_some::<i64>("SELECT COUNT(id) FROM users", ())? != 0 {
         return Ok(());
     }
-    let password = match std::env::var("ADMIN_PASSWORD") {
+    let username = std::env::var("ADMIN_USERNAME").unwrap_or_else(|_| "admin".to_string());
+    let password = Zeroizing::new(match std::env::var("ADMIN_PASSWORD") {
         Ok(password) => password,
         Err(_) => {
             let password = crate::crypto::random_token();
-            log::warn!("Created admin with generated password: {password}");
+            log::warn!(
+                "Created admin {username} with generated password: {password}, change it after logging in"
+            );
             password
         }
-    };
-    let username = std::env::var("ADMIN_USERNAME").unwrap_or_else(|_| "admin".to_string());
+    });
     database.insert_user(&User {
         email: std::env::var("ADMIN_EMAIL").unwrap_or_else(|_| format!("{username}@localhost")),
         name: "Admin".to_string(),

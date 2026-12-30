@@ -12,11 +12,12 @@ accounts of the framework next to an app model:
 
 ## Getting Started
 
-The first start creates the admin `admin@example.com` with the password `Password123!`, the admin
-creates the other users with `POST /api/users`.
+The first start creates the admin `admin@example.com` with the password of `ADMIN_PASSWORD`, or
+else a random password that is logged once. The admin creates the other users with
+`POST /api/users`.
 
 ```sh
-cargo run --bin example-blog-api
+ADMIN_PASSWORD=Password123! cargo run --bin example-blog-api
 
 curl -X POST http://localhost:8080/api/auth/login -H 'Content-Type: application/json' \
     -d '{"email":"admin@example.com","password":"Password123!"}'
@@ -45,7 +46,7 @@ The `users`, `sessions` and `password_resets` tables of the accounts are in
 | `DATABASE_PATH`  | Path of the SQLite database (default `database.db`)    |
 | `SERVER_PORT`    | Port of the HTTP server (default `8080`)               |
 | `ADMIN_EMAIL`    | Email of the first admin (default `admin@example.com`) |
-| `ADMIN_PASSWORD` | Password of the first admin (default `Password123!`)   |
+| `ADMIN_PASSWORD` | Password of the first admin (default random, logged)   |
 
 The settings can also be in a `.env` file.
 

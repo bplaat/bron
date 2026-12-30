@@ -156,7 +156,7 @@ The app also documents the routes in its own `openapi.yaml`, with the bodies in
 | `PASSWORD_RESET`  | Whether users can reset their password by mail, the default is up to the app          |
 | `ADMIN_SEED`      | Whether to create an admin on first start (default `true`)                            |
 | `ADMIN_EMAIL`     | Email of the admin created on first start (default `admin@example.com`)               |
-| `ADMIN_PASSWORD`  | Password of the admin created on first start (default `Password123!`)                 |
+| `ADMIN_PASSWORD`  | Password of the admin created on first start (default random, logged once)            |
 | `TRUSTED_PROXIES` | Comma separated IP addresses of reverse proxies, whose forwarding headers are trusted |
 | `OIDC_*`          | Issuer, client and admin group of the OIDC provider, see the README of the app        |
 
