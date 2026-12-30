@@ -546,7 +546,7 @@ pub(crate) fn oidc_token(req: &Request, ctx: &Context) -> Result<Response> {
             if !pkce_ok {
                 return invalid_grant();
             }
-            let Some(user) = active_user(ctx, auth_code.user_id)? else {
+            let Some(user) = grant_user(ctx, &app, auth_code.user_id)? else {
                 return invalid_grant();
             };
             let grant = Grant {
@@ -598,13 +598,9 @@ pub(crate) fn oidc_token(req: &Request, ctx: &Context) -> Result<Response> {
             if token.expires_at <= Timestamp::now() {
                 return invalid_grant();
             }
-            // Users that lost access to the app get no new tokens
-            let Some(user) = active_user(ctx, token.user_id)? else {
+            let Some(user) = grant_user(ctx, &app, token.user_id)? else {
                 return invalid_grant();
             };
-            if !can_access(&ctx.database, app.id, user.id)? {
-                return invalid_grant();
-            }
             // A refresh may narrow the scope, never widen it
             let scope = match &params.scope {
                 Some(requested) => {
@@ -640,14 +636,20 @@ pub(crate) fn oidc_token(req: &Request, ctx: &Context) -> Result<Response> {
     }
 }
 
-fn active_user(ctx: &Context, user_id: Uuid) -> Result<Option<User>> {
-    Ok(ctx.database.query_first::<User>(
+/// The user of a grant when still active with access to the app, users that lost access get no
+/// new tokens
+fn grant_user(ctx: &Context, app: &App, user_id: Uuid) -> Result<Option<User>> {
+    let user = ctx.database.query_first::<User>(
         format!(
             "SELECT {} FROM users WHERE id = ? AND active = 1 LIMIT 1",
             User::columns()
         ),
         user_id,
-    )?)
+    )?;
+    Ok(match user {
+        Some(user) if can_access(&ctx.database, app.id, user.id)? => Some(user),
+        _ => None,
+    })
 }
 
 struct Grant {
@@ -826,15 +828,12 @@ pub(crate) fn oidc_userinfo(req: &Request, ctx: &Context) -> Result<Response> {
     if !scopes.contains(&"openid") {
         return Ok(bearer_error(Status::Forbidden, "insufficient_scope"));
     }
-    let (Some(user), Some(app)) = (
-        active_user(ctx, token.user_id)?,
-        find_app(&ctx.database, "id = ?", token.app_id)?,
-    ) else {
+    let Some(app) = find_app(&ctx.database, "id = ?", token.app_id)? else {
         return Ok(bearer_error(Status::Unauthorized, "invalid_token"));
     };
-    if !can_access(&ctx.database, app.id, user.id)? {
+    let Some(user) = grant_user(ctx, &app, token.user_id)? else {
         return Ok(bearer_error(Status::Unauthorized, "invalid_token"));
-    }
+    };
     Ok(Response::with_json(user_claims(ctx, &app, &user, &scopes)?))
 }
 
@@ -1193,6 +1192,30 @@ mod tests {
         add_user_to_group(&ctx, group, user.id);
         let res = authorize(&router, Some(&token), &query);
         assert!(location_params(&res).contains_key("code"));
+    }
+
+    #[test]
+    fn test_code_exchange_needs_access() {
+        let ctx = Context::with_test_database().unwrap();
+        let router = router(ctx.clone());
+        let client = insert_test_oidc_app(&ctx, "notes", false);
+        let (user, token) = user_with_access(&ctx, &client);
+
+        // Access removed between the authorization and the code exchange
+        let code = get_code(&router, &client, &token, "");
+        ctx.database
+            .execute("DELETE FROM app_bindings WHERE user_id = ?", user.id)
+            .unwrap();
+        let res = token_request(
+            &router,
+            &client,
+            &[
+                ("grant_type", "authorization_code"),
+                ("code", &code),
+                ("redirect_uri", REDIRECT_URI),
+            ],
+        );
+        assert_eq!(res.status, Status::BadRequest);
     }
 
     #[test]

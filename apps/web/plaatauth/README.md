@@ -76,7 +76,8 @@ clients only need it and their credentials:
 - Clients authenticate with `client_secret_basic` or `client_secret_post`
 - Scopes: `openid`, `profile` (`name`, `preferred_username`, `groups`), `email` (`email`, `email_verified`),
   `groups` (`groups`, for apps that don't want the profile) and `offline_access` for a refresh token
-- The subject is a stable user id, or the username for apps that link accounts by username
+- The subject is a stable user id, or the username for apps that link accounts by username. In those apps a renamed
+  user loses its account, and a new user with an old username gets the account of the old user
 - Access tokens are valid for 1 hour, refresh tokens for 30 days and rotate on every use. Reusing an authorization
   code or refresh token revokes all tokens of its login, and tokens stop working when the user loses access
 - ID tokens are signed with RS256, `prompt=none`, `prompt=login` and `max_age` are supported

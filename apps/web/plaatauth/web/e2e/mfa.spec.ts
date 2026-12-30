@@ -5,13 +5,16 @@
  */
 
 import { expect, test } from '@playwright/test';
-import { login, loginAndWait, totp } from './helpers.ts';
+import { PASSWORD, login, loginAndWait, totp } from './helpers.ts';
 
 test.describe('Two-factor authentication', () => {
     test('enables TOTP and signs in with a code and a recovery code', async ({ page, browser }) => {
         await loginAndWait(page, 'mfa');
         await page.goto('/settings/security');
         await page.getByRole('button', { name: 'Set up two-factor authentication' }).click();
+        const dialog = page.getByRole('dialog');
+        await dialog.getByLabel('Current password').fill(PASSWORD);
+        await dialog.getByRole('button', { name: 'Set up two-factor authentication' }).click();
         await expect(page.getByRole('img', { name: 'QR code for your authenticator app' })).toBeVisible();
         const secret = (await page.locator('.code-block').textContent())!.trim();
         await page.getByRole('textbox', { name: 'Code' }).fill(totp(secret));

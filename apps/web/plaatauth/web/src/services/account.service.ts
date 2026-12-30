@@ -31,8 +31,8 @@ export function changePassword(currentPassword: string, newPassword: string) {
     return apiJson<void>('/api/account/change-password', 'POST', { currentPassword, newPassword });
 }
 
-export function setupMfa() {
-    return apiJson<MfaSetupResponse>('/api/account/mfa/setup', 'POST');
+export function setupMfa(password: string) {
+    return apiJson<MfaSetupResponse>('/api/account/mfa/setup', 'POST', { password });
 }
 
 export function enableMfa(code: string) {

@@ -454,9 +454,15 @@ paths:
   /api/account/mfa/setup:
     post:
       tags: [Account]
-      summary: Start TOTP setup, the secret is used once enabled with a code
+      summary: Start TOTP setup after checking the password, the secret is used once enabled with a code
       security:
         - CookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PasswordBody'
       responses:
         '200':
           description: New TOTP secret
@@ -464,6 +470,10 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/MfaSetupResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '429':
+          description: Too many wrong passwords
         '409':
           description: TOTP is already enabled
 

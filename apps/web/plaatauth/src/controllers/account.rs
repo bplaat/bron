@@ -232,11 +232,21 @@ pub(crate) fn account_change_password(req: &Request, ctx: &Context) -> Result<Re
 }
 
 // MARK: MFA
-pub(crate) fn account_mfa_setup(_: &Request, ctx: &Context) -> Result<Response> {
+#[derive(Validate, FromStruct)]
+#[from_struct(api::PasswordBody, only_from)]
+struct PasswordBody {
+    #[validate(length(min = 1, max = 128))]
+    password: Zeroizing<String>,
+}
+
+/// Start TOTP setup, the password is asked so a stolen session can't lock the user out with MFA
+pub(crate) fn account_mfa_setup(req: &Request, ctx: &Context) -> Result<Response> {
     let (user, _) = ctx.require_auth()?;
     if user.totp_secret.is_some() {
         return Ok(Response::with_status(Status::Conflict));
     }
+    let body: PasswordBody = req.validated_body::<api::PasswordBody, _>()?;
+    check_password(ctx, user, &body.password, "password")?;
     let secret = new_totp_secret();
     ctx.totp_setups.insert(user.id, secret.clone());
     Ok(Response::with_json(api::MfaSetupResponse {
@@ -281,13 +291,6 @@ pub(crate) fn account_mfa_enable(req: &Request, ctx: &Context) -> Result<Respons
         None,
     )?;
     Ok(Response::with_json(api::RecoveryCodesResponse { codes }))
-}
-
-#[derive(Validate, FromStruct)]
-#[from_struct(api::PasswordBody, only_from)]
-struct PasswordBody {
-    #[validate(length(min = 1, max = 128))]
-    password: Zeroizing<String>,
 }
 
 pub(crate) fn account_mfa_disable(req: &Request, ctx: &Context) -> Result<Response> {
@@ -582,11 +585,20 @@ mod tests {
         ));
         assert_eq!(res.status, Status::BadRequest);
 
+        // Setup needs the password
         let res = router.handle(&api_request(
             "POST",
             "/api/account/mfa/setup",
             &token,
-            serde_json::json!({}),
+            serde_json::json!({ "password": "wrong" }),
+        ));
+        assert_eq!(res.status, Status::BadRequest);
+
+        let res = router.handle(&api_request(
+            "POST",
+            "/api/account/mfa/setup",
+            &token,
+            serde_json::json!({ "password": TEST_PASSWORD }),
         ));
         assert_eq!(res.status, Status::Ok);
         let setup = serde_json::from_slice::<api::MfaSetupResponse>(&res.body).unwrap();
@@ -613,7 +625,7 @@ mod tests {
             "POST",
             "/api/account/mfa/setup",
             &token,
-            serde_json::json!({}),
+            serde_json::json!({ "password": TEST_PASSWORD }),
         ));
         assert_eq!(res.status, Status::Conflict);
 

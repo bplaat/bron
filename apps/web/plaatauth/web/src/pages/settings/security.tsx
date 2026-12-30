@@ -223,11 +223,14 @@ function MfaCard() {
     const [code, setCode] = useState('');
     const [codeError, setCodeError] = useState<string | null>(null);
     const [recoveryCodes, setRecoveryCodes] = useState<string[] | null>(null);
-    const [dialog, setDialog] = useState<'disable' | 'recovery' | null>(null);
+    const [dialog, setDialog] = useState<'setup' | 'disable' | 'recovery' | null>(null);
 
-    async function startSetup() {
-        const { data } = await setupMfa();
-        if (data) setSetup(data);
+    async function handleSetup(password: string) {
+        const { data, report } = await setupMfa(password);
+        if (!data) return report;
+        setDialog(null);
+        setSetup(data);
+        return null;
     }
 
     async function handleEnable(e: SubmitEvent) {
@@ -272,7 +275,7 @@ function MfaCard() {
 
             {!user.mfaEnabled && !setup && (
                 <FormActions>
-                    <Button onClick={startSetup}>
+                    <Button onClick={() => setDialog('setup')}>
                         <IconText>
                             <ShieldKeyIcon class="is-sm" />
                             {t('mfa.setup')}
@@ -329,6 +332,14 @@ function MfaCard() {
                 </FormActions>
             )}
 
+            {dialog === 'setup' && (
+                <PasswordDialog
+                    title={t('mfa.setup')}
+                    action={t('mfa.setup')}
+                    onSubmit={handleSetup}
+                    onClose={() => setDialog(null)}
+                />
+            )}
             {dialog === 'disable' && (
                 <PasswordDialog
                     title={t('mfa.disable')}

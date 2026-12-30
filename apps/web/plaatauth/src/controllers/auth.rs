@@ -83,13 +83,16 @@ pub(crate) fn auth_login(req: &Request, ctx: &Context) -> Result<Response> {
     let user = match user {
         Some(user) if valid && user.active => user,
         user => {
+            // A login that matches no user is not stored, it can be a password typed in the
+            // wrong field
+            let user_id = user.map(|user| user.id);
             log_event(
                 &ctx.database,
                 EventKind::LoginFailed,
-                user.map(|user| user.id),
+                user_id,
                 None,
                 &ip_address,
-                Some(body.login),
+                user_id.map(|_| body.login),
             )?;
             return Ok(Response::with_status(Status::Unauthorized));
         }
@@ -432,6 +435,14 @@ mod tests {
             .query_some::<i64>("SELECT COUNT(id) FROM events WHERE kind = 1", ())
             .unwrap();
         assert_eq!(failed, 3);
+        let details = ctx
+            .database
+            .query_some::<i64>(
+                "SELECT COUNT(id) FROM events WHERE kind = 1 AND detail IS NOT NULL",
+                (),
+            )
+            .unwrap();
+        assert_eq!(details, 2, "the login of an unknown user is not stored");
     }
 
     #[test]
