@@ -89,7 +89,7 @@ fn users_notes_reorder_handler(req: &Request, ctx: &Context, filter: &str) -> Re
 
     let body = match req.parse_body::<api::NoteReorderBody>() {
         Ok(body) => body,
-        Err(e) => return Ok(Response::with_status(e)),
+        Err(e) => return Ok(e.into()),
     };
     crate::controllers::notes::notes_reorder_for(ctx, &user, &body.ids, filter)?;
     Ok(Response::with_status(Status::NoContent))

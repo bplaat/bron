@@ -18,7 +18,7 @@ pub(crate) fn imports_parse(req: &Request, ctx: &Context) -> Result<Response> {
     let user = require_auth!(ctx);
     let body = match req.parse_body::<api::ImportParseBody>() {
         Ok(body) => body,
-        Err(e) => return Ok(Response::with_status(e)),
+        Err(e) => return Ok(e.into()),
     };
 
     let (format, accounts) = match imports::parse(&body.content) {

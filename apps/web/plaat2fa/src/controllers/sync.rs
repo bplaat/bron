@@ -26,7 +26,7 @@ pub(crate) fn users_sync(req: &Request, ctx: &Context) -> Result<Response> {
     };
     let body = match req.parse_body::<api::SyncBody>() {
         Ok(body) => body,
-        Err(e) => return Ok(Response::with_status(e)),
+        Err(e) => return Ok(e.into()),
     };
 
     // Merge the changes of the client, groups first because accounts refer to them

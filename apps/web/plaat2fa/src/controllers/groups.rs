@@ -76,7 +76,7 @@ pub(crate) fn users_groups_reorder(req: &Request, ctx: &Context) -> Result<Respo
     };
     let body = match req.parse_body::<api::ReorderBody>() {
         Ok(body) => body,
-        Err(e) => return Ok(Response::with_status(e)),
+        Err(e) => return Ok(e.into()),
     };
     reorder_rows(&ctx.database, "groups", user.id, &body.ids)?;
     Ok(Response::with_status(Status::NoContent))

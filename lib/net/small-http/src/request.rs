@@ -17,6 +17,7 @@ use url::Url;
 use crate::MAX_REDIRECTS;
 use crate::client::MaybeHttpsStream;
 use crate::enums::{Method, Status, Version};
+use crate::error::HttpError;
 use crate::header_map::HeaderMap;
 use crate::parse::{BodyReader, ParseError, read_body, read_headers, read_line};
 use crate::response::{InvalidResponseError, Response};
@@ -150,6 +151,11 @@ impl Request {
         self
     }
 
+    /// Set the `Authorization` header to a bearer token
+    pub fn bearer_auth(self, token: impl Display) -> Self {
+        self.header("Authorization", format!("Bearer {token}"))
+    }
+
     /// Set body
     pub fn body(mut self, body: impl Into<Vec<u8>>) -> Self {
         self.body = Some(body.into());
@@ -190,10 +196,10 @@ impl Request {
     /// - `application/json` (requires `json` feature)
     /// - `application/x-www-form-urlencoded` (requires `form` feature)
     ///
-    /// Returns `Status::UnsupportedMediaType` if the Content-Type is missing or unsupported.
-    /// Returns `Status::BadRequest` if the body cannot be deserialized.
+    /// Fails with `Status::UnsupportedMediaType` if the Content-Type is missing or unsupported.
+    /// Fails with `Status::BadRequest` if the body cannot be deserialized.
     #[cfg(any(feature = "json", feature = "form"))]
-    pub fn parse_body<T: serde::de::DeserializeOwned>(&self) -> Result<T, Status> {
+    pub fn parse_body<T: serde::de::DeserializeOwned>(&self) -> Result<T, HttpError> {
         let content_type = self
             .headers
             .get("Content-Type")
@@ -208,13 +214,31 @@ impl Request {
 
         match content_type.as_str() {
             #[cfg(feature = "json")]
-            "application/json" => serde_json::from_slice(body).map_err(|_| Status::BadRequest),
+            "application/json" => {
+                serde_json::from_slice(body).map_err(|_| Status::BadRequest.into())
+            }
             #[cfg(feature = "form")]
             "application/x-www-form-urlencoded" => {
-                serde_urlencoded::from_bytes(body).map_err(|_| Status::BadRequest)
+                serde_urlencoded::from_bytes(body).map_err(|_| Status::BadRequest.into())
             }
-            _ => Err(Status::UnsupportedMediaType),
+            _ => Err(Status::UnsupportedMediaType.into()),
         }
+    }
+
+    /// Parse the query string, fails with `Status::BadRequest` when it doesn't fit. Give `T`
+    /// `#[serde(default)]` for requests without a query string.
+    #[cfg(feature = "form")]
+    pub fn parse_query<T: serde::de::DeserializeOwned>(&self) -> Result<T, HttpError> {
+        serde_urlencoded::from_str(self.url.query().unwrap_or_default())
+            .map_err(|_| Status::BadRequest.into())
+    }
+
+    /// Parse a route parameter, fails with `Status::BadRequest` when it is missing or invalid
+    pub fn param<T: FromStr>(&self, name: &str) -> Result<T, HttpError> {
+        self.params
+            .get(name)
+            .and_then(|value| value.parse().ok())
+            .ok_or(Status::BadRequest.into())
     }
 }
 
@@ -634,6 +658,65 @@ mod test {
     use std::thread;
 
     use super::*;
+
+    #[test]
+    fn test_bearer_auth() {
+        let req = Request::get("http://localhost/").bearer_auth("token");
+        assert_eq!(req.headers.get("Authorization"), Some("Bearer token"));
+    }
+
+    #[test]
+    fn test_param() {
+        let mut req = Request::get("http://localhost/");
+        req.params.insert("id".to_string(), "42".to_string());
+        assert_eq!(req.param::<u64>("id").unwrap(), 42);
+        assert_eq!(
+            req.param::<u64>("other").unwrap_err().status(),
+            Status::BadRequest
+        );
+        req.params.insert("id".to_string(), "nope".to_string());
+        assert_eq!(
+            req.param::<u64>("id").unwrap_err().status(),
+            Status::BadRequest
+        );
+    }
+
+    #[test]
+    #[cfg(feature = "json")]
+    fn test_parse_body() {
+        let req = Request::post("http://localhost/").json(vec![1, 2]);
+        assert_eq!(req.parse_body::<Vec<u8>>().unwrap(), [1, 2]);
+        assert_eq!(
+            req.parse_body::<String>().unwrap_err().status(),
+            Status::BadRequest
+        );
+        let req = Request::post("http://localhost/").body("[]");
+        assert_eq!(
+            req.parse_body::<Vec<u8>>().unwrap_err().status(),
+            Status::UnsupportedMediaType
+        );
+    }
+
+    #[test]
+    #[cfg(feature = "form")]
+    fn test_parse_query() {
+        let req = Request::get("http://localhost/?page=2");
+        let query = req.parse_query::<HashMap<String, u64>>().unwrap();
+        assert_eq!(query.get("page"), Some(&2));
+        let req = Request::get("http://localhost/?page=two");
+        assert_eq!(
+            req.parse_query::<HashMap<String, u64>>()
+                .unwrap_err()
+                .status(),
+            Status::BadRequest
+        );
+        let req = Request::get("http://localhost/");
+        assert!(
+            req.parse_query::<HashMap<String, u64>>()
+                .unwrap()
+                .is_empty()
+        );
+    }
 
     fn fetch_from_local_server(response: &'static [u8]) -> Response {
         let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();

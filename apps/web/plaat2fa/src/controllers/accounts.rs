@@ -120,7 +120,7 @@ pub(crate) fn users_accounts_batch(req: &Request, ctx: &Context) -> Result<Respo
     };
     let body = match req.parse_body::<api::AccountBatchCreateBody>() {
         Ok(body) => body,
-        Err(e) => return Ok(Response::with_status(e)),
+        Err(e) => return Ok(e.into()),
     };
 
     // Validate all accounts first, the report keys are prefixed with the index of the account
@@ -165,7 +165,7 @@ pub(crate) fn users_accounts_reorder(req: &Request, ctx: &Context) -> Result<Res
     };
     let body = match req.parse_body::<api::ReorderBody>() {
         Ok(body) => body,
-        Err(e) => return Ok(Response::with_status(e)),
+        Err(e) => return Ok(e.into()),
     };
     reorder_rows(&ctx.database, "accounts", user.id, &body.ids)?;
     Ok(Response::with_status(Status::NoContent))

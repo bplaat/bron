@@ -122,9 +122,7 @@ macro_rules! parse_body {
         let body = match $req.parse_body::<$api_type>() {
             Ok(b) => Into::<$internal_type>::into(b),
             Err(e) => {
-                return Ok(small_http::Response::with_status(small_http::Status::from(
-                    e,
-                )));
+                return Ok(small_http::Response::from(e));
             }
         };
         if let Err(report) = body.validate() {
@@ -141,9 +139,7 @@ macro_rules! parse_body_ctx {
         let body = match $req.parse_body::<$api_type>() {
             Ok(b) => Into::<$internal_type>::into(b),
             Err(e) => {
-                return Ok(small_http::Response::with_status(small_http::Status::from(
-                    e,
-                )));
+                return Ok(small_http::Response::from(e));
             }
         };
         if let Err(report) = body.validate_with($ctx) {

@@ -13,6 +13,7 @@ pub use threadpool::Options as ThreadPoolOptions;
 
 pub use crate::client::Client;
 pub use crate::enums::{Method, Status};
+pub use crate::error::HttpError;
 pub use crate::header_map::HeaderMap;
 pub use crate::request::{InvalidTrustedProxyError, Request, trusted_proxies_from_env};
 pub use crate::response::Response;
@@ -25,6 +26,7 @@ pub use crate::serve::{serve, serve_with_options};
 
 mod client;
 mod enums;
+mod error;
 mod file;
 mod header_map;
 mod parse;

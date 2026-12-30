@@ -101,7 +101,7 @@ pub(crate) fn persons_create(req: &Request, ctx: &Context) -> Result<Response> {
     // Parse and validate body
     let body = match req.parse_body::<api::PersonCreateUpdateBody>() {
         Ok(body) => PersonCreateUpdateBody::from(body),
-        Err(status) => return Ok(Response::with_status(status)),
+        Err(error) => return Ok(error.into()),
     };
     if let Err(report) = body.validate() {
         return Ok(Response::with_status(Status::BadRequest).json(api::Report::from(report)));
@@ -151,7 +151,7 @@ pub(crate) fn persons_update(req: &Request, ctx: &Context) -> Result<Response> {
     // Parse and validate body
     let body = match req.parse_body::<api::PersonCreateUpdateBody>() {
         Ok(body) => PersonCreateUpdateBody::from(body),
-        Err(status) => return Ok(Response::with_status(status)),
+        Err(error) => return Ok(error.into()),
     };
     if let Err(report) = body.validate() {
         return Ok(Response::with_status(Status::BadRequest).json(api::Report::from(report)));

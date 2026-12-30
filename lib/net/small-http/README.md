@@ -43,6 +43,24 @@ fn main() {
 redirects. They refuse HTTPS to HTTP downgrades and drop `Authorization` and `Cookie` headers on
 cross-origin redirects.
 
+### Errors as responses
+
+`HttpError` is an error with a status and an optional JSON body that turns into a `Response`. The
+request helpers fail with it, so a handler can stop early with `?`:
+
+```rs
+use small_http::{HttpError, Request, Response, Status};
+
+fn handler(req: &Request) -> Result<Response, HttpError> {
+    let id = req.param::<u64>("id")?; // 400 Bad Request when it isn't a number
+    let body = req.parse_body::<serde_json::Value>()?; // 400 or 415 Unsupported Media Type
+    if id == 0 {
+        return Err(Status::NotFound.into());
+    }
+    Ok(Response::with_json(body))
+}
+```
+
 ### Serving files
 
 `Response::with_file` streams a file and handles the `Range`, `If-Range`, `If-None-Match` and
