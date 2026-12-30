@@ -8,12 +8,19 @@ use std::fmt::Arguments;
 #[cfg(feature = "multi-threaded")]
 use std::io::BufRead;
 use std::io::{self, BufReader, Write};
-use std::net::{TcpListener, TcpStream};
+use std::net::{Ipv4Addr, Ipv6Addr, TcpListener, TcpStream};
 use std::time::Duration;
 
 use crate::enums::{Method, Version};
 use crate::request::{InvalidRequestError, Request};
 use crate::response::Response;
+
+/// Bind a listener to a port of all interfaces, dual stack for IPv6 and IPv4 clients. Falls back
+/// to IPv4 only on systems without IPv6.
+pub fn bind_all_interfaces(port: u16) -> io::Result<TcpListener> {
+    TcpListener::bind((Ipv6Addr::UNSPECIFIED, port))
+        .or_else(|_| TcpListener::bind((Ipv4Addr::UNSPECIFIED, port)))
+}
 
 /// Start HTTP server single threaded
 pub fn serve_single_threaded(
@@ -230,7 +237,7 @@ pub fn serve_cgi(handler: impl Fn(&Request) -> Response) {
 #[cfg(test)]
 mod tests {
     use std::io::Read;
-    use std::net::{Ipv4Addr, TcpStream};
+    use std::net::TcpStream;
     use std::sync::mpsc;
     use std::thread;
 

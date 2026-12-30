@@ -20,7 +20,7 @@ pub use crate::response::Response;
 pub use crate::response_stream::ResponseStream;
 #[cfg(feature = "cgi")]
 pub use crate::serve::serve_cgi;
-pub use crate::serve::serve_single_threaded;
+pub use crate::serve::{bind_all_interfaces, serve_single_threaded};
 #[cfg(feature = "multi-threaded")]
 pub use crate::serve::{serve, serve_with_options};
 
@@ -38,6 +38,8 @@ mod serve;
 // MARK: Constants
 pub(crate) const KEEP_ALIVE_TIMEOUT: Duration = Duration::from_secs(5);
 pub(crate) const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
+/// Connect timeout of an address with another resolved address to try after it
+pub(crate) const FALLBACK_CONNECT_TIMEOUT: Duration = Duration::from_secs(2);
 pub(crate) const IO_TIMEOUT: Duration = Duration::from_secs(30);
 /// Longest pause of a client that reads a streamed body, TCP itself gives up earlier on lost peers
 pub(crate) const STREAM_WRITE_TIMEOUT: Duration = Duration::from_secs(60 * 60);

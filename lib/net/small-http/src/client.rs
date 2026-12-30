@@ -17,7 +17,7 @@ use url::Url;
 use crate::header_map::HeaderMap;
 use crate::request::{FetchError, Request, fetch_with_redirects};
 use crate::response::Response;
-use crate::{CONNECT_TIMEOUT, IO_TIMEOUT, KEEP_ALIVE_TIMEOUT};
+use crate::{CONNECT_TIMEOUT, FALLBACK_CONNECT_TIMEOUT, IO_TIMEOUT, KEEP_ALIVE_TIMEOUT};
 
 // MARK: MaybeHttpsStream
 #[allow(clippy::large_enum_variant)]
@@ -28,7 +28,9 @@ pub(crate) enum MaybeHttpsStream {
 }
 
 impl MaybeHttpsStream {
-    /// Connect to the host of an HTTP(S) URL, trying each resolved address with a timeout
+    /// Connect to the host of an HTTP(S) URL, trying each resolved address in turn. Addresses with
+    /// another one to fall back to get a shorter timeout, so an unreachable IPv6 or IPv4 route
+    /// doesn't hold up the other family for long.
     pub(crate) fn connect(url: &Url) -> Result<Self, FetchError> {
         let host = url
             .host()
@@ -41,8 +43,14 @@ impl MaybeHttpsStream {
         let port = url.port().unwrap_or(if is_https { 443 } else { 80 });
 
         let mut result = Err(io::Error::other("Host has no addresses"));
-        for address in (host, port).to_socket_addrs()? {
-            result = TcpStream::connect_timeout(&address, CONNECT_TIMEOUT);
+        let mut addresses = (host, port).to_socket_addrs()?.peekable();
+        while let Some(address) = addresses.next() {
+            let timeout = if addresses.peek().is_some() {
+                FALLBACK_CONNECT_TIMEOUT
+            } else {
+                CONNECT_TIMEOUT
+            };
+            result = TcpStream::connect_timeout(&address, timeout);
             if result.is_ok() {
                 break;
             }
