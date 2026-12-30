@@ -14,7 +14,7 @@
 use std::ffi::{c_char, c_void};
 
 use windows_core::GUID;
-use windows_core::raw::{ComPtr, IUnknownVtbl};
+use windows_core::raw::{ComInterface, ComPtr, IUnknownVtbl};
 
 // MARK: Base types
 pub(crate) const MAX_PATH: usize = 260;
@@ -699,13 +699,6 @@ unsafe extern "system" {
     pub(crate) fn OleInitialize(pvReserved: *mut c_void) -> HRESULT;
     pub(crate) fn OleUninitialize();
     pub(crate) fn CoTaskMemFree(pv: *mut c_void);
-    pub(crate) fn CoCreateInstance(
-        rclsid: *const GUID,
-        pUnkOuter: *mut c_void,
-        dwClsContext: u32,
-        riid: *const GUID,
-        ppv: *mut *mut c_void,
-    ) -> HRESULT;
 }
 
 // MARK: IStream
@@ -754,7 +747,6 @@ pub(crate) const FOS_ALLOWMULTISELECT: u32 = 0x00000200;
 pub(crate) const FOS_PATHMUSTEXIST: u32 = 0x00000800;
 pub(crate) const FOS_FILEMUSTEXIST: u32 = 0x00001000;
 pub(crate) const SIGDN_FILESYSPATH: i32 = 0x80058000u32 as i32;
-pub(crate) const CLSCTX_INPROC_SERVER: u32 = 1;
 
 pub(crate) const CLSID_FileOpenDialog: GUID = GUID {
     data1: 0xDC1C5A9C,
@@ -948,6 +940,10 @@ impl std::ops::Deref for IFileDialog {
 pub(crate) struct IFileOpenDialog {
     vtbl: *const IFileOpenDialogVtbl,
 }
+// SAFETY: IID_IFileOpenDialog identifies IFileOpenDialog, whose vtable starts with IUnknown.
+unsafe impl ComInterface for IFileOpenDialog {
+    const IID: GUID = IID_IFileOpenDialog;
+}
 
 #[repr(C)]
 struct IFileOpenDialogVtbl {
@@ -976,6 +972,10 @@ impl std::ops::Deref for IFileOpenDialog {
 #[repr(C)]
 pub(crate) struct IFileSaveDialog {
     vtbl: *const IFileSaveDialogVtbl,
+}
+// SAFETY: IID_IFileSaveDialog identifies IFileSaveDialog, whose vtable starts with IUnknown.
+unsafe impl ComInterface for IFileSaveDialog {
+    const IID: GUID = IID_IFileSaveDialog;
 }
 
 #[repr(C)]
@@ -1009,6 +1009,10 @@ pub(crate) const IID_TASKBAR_LIST3: GUID = GUID {
 #[repr(C)]
 pub(crate) struct ITaskbarList3 {
     pub(crate) vtbl: *const ITaskbarList3Vtbl,
+}
+// SAFETY: IID_TASKBAR_LIST3 identifies ITaskbarList3, whose vtable starts with IUnknown.
+unsafe impl ComInterface for ITaskbarList3 {
+    const IID: GUID = IID_TASKBAR_LIST3;
 }
 
 #[repr(C)]

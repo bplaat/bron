@@ -12,7 +12,7 @@ use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
 use std::ptr;
 use std::time::{Duration, Instant};
 
-use windows_core::raw::ComPtr;
+use windows_core::raw::{ComPtr, create_instance};
 
 use crate::blocking::{self, Transfer};
 use crate::{
@@ -28,7 +28,7 @@ mod sys {
     pub(super) type Handle = *mut c_void;
 
     pub(super) use windows_core::GUID as Guid;
-    pub(super) use windows_core::raw::IUnknownVtbl;
+    pub(super) use windows_core::raw::{ComInterface, IUnknownVtbl};
 
     pub(super) const CLSID_MM_DEVICE_ENUMERATOR: Guid = Guid::from_values(
         0xbcde0395,
@@ -108,6 +108,11 @@ mod sys {
     #[repr(C)]
     pub(super) struct IMMDeviceEnumerator {
         pub(super) vtbl: *const IMMDeviceEnumeratorVtbl,
+    }
+
+    // SAFETY: IID_IMM_DEVICE_ENUMERATOR identifies IMMDeviceEnumerator, whose vtable starts with IUnknown.
+    unsafe impl ComInterface for IMMDeviceEnumerator {
+        const IID: Guid = IID_IMM_DEVICE_ENUMERATOR;
     }
 
     #[repr(C)]
@@ -212,13 +217,6 @@ mod sys {
 
     #[link(name = "ole32")]
     unsafe extern "system" {
-        pub(super) fn CoCreateInstance(
-            clsid: *const Guid,
-            outer: *mut c_void,
-            context: u32,
-            iid: *const Guid,
-            object: *mut *mut c_void,
-        ) -> HResult;
         pub(super) fn CoTaskMemFree(pv: *mut c_void);
     }
 
@@ -289,15 +287,9 @@ fn default_endpoint(direction: Direction) -> Result<ComPtr<sys::IMMDevice>, Erro
     };
     // SAFETY: the GUIDs are valid and each object is written to its output pointer.
     unsafe {
-        let enumerator = create::<sys::IMMDeviceEnumerator>(|object| {
-            sys::CoCreateInstance(
-                &sys::CLSID_MM_DEVICE_ENUMERATOR,
-                ptr::null_mut(),
-                sys::CLSCTX_ALL,
-                &sys::IID_IMM_DEVICE_ENUMERATOR,
-                object.cast(),
-            )
-        })?;
+        let enumerator =
+            create_instance::<sys::IMMDeviceEnumerator>(&sys::CLSID_MM_DEVICE_ENUMERATOR)
+                .map_err(error)?;
         create(|object: *mut *mut sys::IMMDevice| {
             ((*enumerator.vtbl).GetDefaultAudioEndpoint)(
                 enumerator.as_ptr(),

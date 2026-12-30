@@ -4,9 +4,7 @@
  * SPDX-License-Identifier: MIT
  */
 
-use std::ptr::null_mut;
-
-use windows_core::raw::ComPtr;
+use windows_core::raw::{ComPtr, create_instance};
 
 use super::headers::*;
 use crate::WindowsProgressBarState;
@@ -66,17 +64,6 @@ impl ProgressBar {
 
 // The taskbar list of the shell, initialized for use
 fn taskbar_list() -> Option<ComPtr<ITaskbarList3>> {
-    let taskbar = unsafe {
-        ComPtr::create(|out: *mut *mut ITaskbarList3| {
-            CoCreateInstance(
-                &CLSID_TASKBAR_LIST,
-                null_mut(),
-                CLSCTX_INPROC_SERVER,
-                &IID_TASKBAR_LIST3,
-                out.cast(),
-            )
-        })
-    }
-    .ok()?;
+    let taskbar = create_instance::<ITaskbarList3>(&CLSID_TASKBAR_LIST).ok()?;
     unsafe { taskbar.init() }.is_ok().then_some(taskbar)
 }

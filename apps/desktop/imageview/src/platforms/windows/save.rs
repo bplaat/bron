@@ -375,28 +375,14 @@ impl Drop for SaveOptions {
 // MARK: Tests
 #[cfg(test)]
 mod tests {
-    use super::super::winrt::out;
     use super::*;
-
-    #[link(name = "ole32")]
-    unsafe extern "system" {
-        fn CoCreateInstance(
-            class: *const GUID,
-            outer: *mut c_void,
-            context: u32,
-            iid: *const GUID,
-            result: *mut *mut c_void,
-        ) -> HRESULT;
-    }
 
     #[test]
     fn jpeg_quality_tracks_the_native_file_type_and_keeps_its_value() {
         let _apartment = windows_core::init_sta().expect("COM apartment");
         let class = GUID::from_u128(0xc0b4e2f3_ba21_4773_8dba_335ec946eb8b);
-        let iid = GUID::from_u128(0x84bccd23_5fde_4cdb_aea4_af64b83d78ab);
-        // SAFETY: CLSID_FileSaveDialog implements IFileSaveDialog.
-        let dialog = out(|raw| unsafe { CoCreateInstance(&class, null_mut(), 1, &iid, raw) })
-            .expect("save dialog");
+        let dialog =
+            windows_core::raw::create_instance::<IFileDialog>(&class).expect("save dialog");
         let request = SaveRequest {
             directory: None,
             name: "image.png",
@@ -404,7 +390,7 @@ mod tests {
             formats: &[("PNG", "png"), ("JPEG", "jpg"), ("BMP", "bmp")],
             size: None,
         };
-        let options = SaveOptions::new(NativeFileDialog::Win32(dialog.as_raw()), &request)
+        let options = SaveOptions::new(NativeFileDialog::Win32(dialog.as_raw().cast()), &request)
             .expect("custom controls");
         let mut events = DialogEvents {
             vtbl: &EVENTS_VTABLE,

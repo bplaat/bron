@@ -11,7 +11,7 @@ use std::path::PathBuf;
 use std::ptr::{null, null_mut};
 
 use windows_core::GUID;
-use windows_core::raw::ComPtr;
+use windows_core::raw::{ComPtr, create_instance};
 use windows_strings::wide;
 #[cfg(test)]
 use windows_strings::wide_literal as w;
@@ -202,9 +202,7 @@ impl crate::FileDialogInterface for PlatformFileDialog {
     fn save_file(mut dialog: crate::FileDialog<'_>) -> Option<PathBuf> {
         unsafe {
             let _apartment = windows_core::init_sta().ok()?;
-            let Ok(dlg) =
-                create_dialog::<IFileSaveDialog>(&CLSID_FileSaveDialog, &IID_IFileSaveDialog)
-            else {
+            let Ok(dlg) = create_instance::<IFileSaveDialog>(&CLSID_FileSaveDialog) else {
                 #[cfg(target_vendor = "winxp")]
                 return fallback_file_dialog(&dialog, true, false)?
                     .into_iter()
@@ -243,8 +241,7 @@ fn run_open_dialog(dialog: &crate::FileDialog<'_>, options: u32) -> Option<Vec<P
     // interface.
     unsafe {
         let _apartment = windows_core::init_sta().ok()?;
-        let Ok(dlg) = create_dialog::<IFileOpenDialog>(&CLSID_FileOpenDialog, &IID_IFileOpenDialog)
-        else {
+        let Ok(dlg) = create_instance::<IFileOpenDialog>(&CLSID_FileOpenDialog) else {
             #[cfg(target_vendor = "winxp")]
             return if options & FOS_PICKFOLDERS != 0 {
                 fallback_folder_dialog(dialog).map(|path| vec![path])
@@ -327,14 +324,6 @@ fn build_com_filters(
         storage.push((name, spec));
     }
     (specs, storage)
-}
-
-unsafe fn create_dialog<T>(class: &GUID, iid: &GUID) -> Result<ComPtr<T>, HRESULT> {
-    unsafe {
-        ComPtr::create(|out: *mut *mut T| {
-            CoCreateInstance(class, null_mut(), CLSCTX_INPROC_SERVER, iid, out.cast())
-        })
-    }
 }
 
 unsafe fn make_shell_item_from_path(path: Option<&PathBuf>) -> Option<ComPtr<IShellItem>> {
