@@ -146,29 +146,23 @@ fn proxy_session_user(ctx: &Context, app: &App, token: Option<&str>) -> Result<O
     };
     let Some(session) = ctx
         .database
-        .query::<ProxySession>(
+        .query_first::<ProxySession>(
             format!(
                 "SELECT {} FROM proxy_sessions WHERE token_hash = ? AND app_id = ? AND expires_at > ? LIMIT 1",
                 ProxySession::columns()
             ),
             (hash_token(token), app.id, Timestamp::now()),
         )?
-        .next()
-        .transpose()?
     else {
         return Ok(None);
     };
-    let Some(user) = ctx
-        .database
-        .query::<User>(
-            format!(
-                "SELECT {} FROM users WHERE id = ? AND active = 1 LIMIT 1",
-                User::columns()
-            ),
-            session.user_id,
-        )?
-        .next()
-        .transpose()?
+    let Some(user) = ctx.database.query_first::<User>(
+        format!(
+            "SELECT {} FROM users WHERE id = ? AND active = 1 LIMIT 1",
+            User::columns()
+        ),
+        session.user_id,
+    )?
     else {
         return Ok(None);
     };

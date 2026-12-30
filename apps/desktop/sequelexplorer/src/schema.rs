@@ -207,12 +207,10 @@ pub(crate) fn db_table_operation(req: &Request, state: &State) -> Result<Respons
 
 fn load_sqlite_schema(connection: &Connection, table: &str) -> Result<TableSchema, StatementError> {
     let sql = connection
-        .query::<String>(
+        .query_first::<String>(
             "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = ?",
             table.to_string(),
         )?
-        .next()
-        .transpose()?
         .ok_or_else(|| StatementError::new("Table not found"))?;
     let has_auto_increment = sql.to_ascii_uppercase().contains("AUTOINCREMENT");
     let columns = connection
@@ -1123,15 +1121,13 @@ fn rebuild_sqlite_table(
         // New foreign keys must hold for the existing rows
         if check_foreign_keys
             && transaction
-                .query::<String>(
+                .query_first::<String>(
                     format!(
                         "SELECT \"table\" FROM pragma_foreign_key_check({})",
                         quote_text(table)
                     ),
                     (),
                 )?
-                .next()
-                .transpose()?
                 .is_some()
         {
             return Err(StatementError::new(

@@ -54,27 +54,21 @@ fn set_user<C: HasAuth>(req: &Request, ctx: &mut C) -> Result<bool> {
 }
 
 fn lookup_session_and_user(token: &str, db: &Connection) -> Result<Option<(Session, User)>> {
-    let Some(session) = db
-        .query::<Session>(
-            format!(
-                "SELECT {} FROM sessions WHERE token_hash = ? AND expires_at > ? LIMIT 1",
-                Session::columns()
-            ),
-            (hash_token(token), Timestamp::now()),
-        )?
-        .next()
-        .transpose()?
+    let Some(session) = db.query_first::<Session>(
+        format!(
+            "SELECT {} FROM sessions WHERE token_hash = ? AND expires_at > ? LIMIT 1",
+            Session::columns()
+        ),
+        (hash_token(token), Timestamp::now()),
+    )?
     else {
         return Ok(None);
     };
 
-    let Some(user) = db
-        .query::<User>(
-            format!("SELECT {} FROM users WHERE id = ? LIMIT 1", User::columns()),
-            session.user_id,
-        )?
-        .next()
-        .transpose()?
+    let Some(user) = db.query_first::<User>(
+        format!("SELECT {} FROM users WHERE id = ? LIMIT 1", User::columns()),
+        session.user_id,
+    )?
     else {
         return Ok(None);
     };

@@ -62,17 +62,13 @@ pub(crate) fn auth_login(req: &Request, ctx: &Auth) -> Result<Response> {
     }
 
     // Find user by email
-    let user = ctx
-        .database
-        .query::<User>(
-            format!(
-                "SELECT {} FROM users WHERE lower(email) = lower(?1) ORDER BY email = ?1 DESC LIMIT 1",
-                User::columns()
-            ),
-            body.email,
-        )?
-        .next()
-        .transpose()?;
+    let user = ctx.database.query_first::<User>(
+        format!(
+            "SELECT {} FROM users WHERE lower(email) = lower(?1) ORDER BY email = ?1 DESC LIMIT 1",
+            User::columns()
+        ),
+        body.email,
+    )?;
 
     // Verify password, unknown users take as long as wrong passwords
     let hash = user.as_ref().map(|user| user.password.as_str());
@@ -344,17 +340,13 @@ fn is_new_device(ctx: &Auth, session: &Session) -> Result<bool> {
 /// register a new user. Returns `None` when the identity can't log in.
 fn find_or_create_oidc_user(ctx: &Auth, identity: OidcIdentity) -> Result<Option<User>> {
     let find_user = |condition: &str, value: &str| -> Result<Option<User>> {
-        Ok(ctx
-            .database
-            .query::<User>(
-                format!(
-                    "SELECT {} FROM users WHERE {condition} LIMIT 1",
-                    User::columns()
-                ),
-                value.to_string(),
-            )?
-            .next()
-            .transpose()?)
+        Ok(ctx.database.query_first::<User>(
+            format!(
+                "SELECT {} FROM users WHERE {condition} LIMIT 1",
+                User::columns()
+            ),
+            value.to_string(),
+        )?)
     };
 
     // Known identity

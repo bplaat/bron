@@ -96,6 +96,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let person = person?;
         println!("{person:?}"); // -> Person { id: 1, name: "Alice", age: 31 }
     }
+    let bob = db.query_first::<Person>(
+        format!("SELECT {} FROM persons WHERE name = ?", Person::columns()),
+        "Bob".to_string(),
+    )?; // -> Some(Person { .. }), None when there is no Bob
     Ok(())
 }
 ```

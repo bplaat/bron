@@ -301,14 +301,10 @@ fn check_password(ctx: &Auth, user: &User, password: &str, field: &str) -> Resul
 
 /// Get a user by its id
 pub fn get_user(user_id: Uuid, ctx: &Auth) -> Result<Option<User>> {
-    Ok(ctx
-        .database
-        .query::<User>(
-            format!("SELECT {} FROM users WHERE id = ? LIMIT 1", User::columns()),
-            user_id,
-        )?
-        .next()
-        .transpose()?)
+    Ok(ctx.database.query_first::<User>(
+        format!("SELECT {} FROM users WHERE id = ? LIMIT 1", User::columns()),
+        user_id,
+    )?)
 }
 
 /// Get the user of the `user_id` path parameter when the authed user passes the policy, fails

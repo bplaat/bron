@@ -227,15 +227,13 @@ fn find_account(req: &Request, ctx: &Context) -> Result<Account> {
     let auth_user = ctx.auth.require_user()?;
     let account = ctx
         .database
-        .query::<Account>(
+        .query_first::<Account>(
             format!(
                 "SELECT {} FROM accounts WHERE id = ? LIMIT 1",
                 Account::columns()
             ),
             req.param::<Uuid>("account_id")?,
         )?
-        .next()
-        .transpose()?
         .filter(|account| policies::can_access(auth_user, account))
         .ok_or(HttpError::new(Status::NotFound))?;
     Ok(account)

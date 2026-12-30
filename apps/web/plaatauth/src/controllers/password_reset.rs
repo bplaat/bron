@@ -48,15 +48,13 @@ pub(crate) fn auth_forgot_password(req: &Request, ctx: &Context) -> Result<Respo
     // Only a verified address is known to belong to the user
     let user = ctx
         .database
-        .query::<User>(
+        .query_first::<User>(
             format!(
                 "SELECT {} FROM users WHERE (username = ?1 OR email = ?1) AND active = 1 AND email_verified_at IS NOT NULL LIMIT 1",
                 User::columns()
             ),
             body.login,
-        )?
-        .next()
-        .transpose()?;
+        )?;
     if let Some(user) = user
         && let Some(token) = password_reset::create(&ctx.database, user.id)?
     {

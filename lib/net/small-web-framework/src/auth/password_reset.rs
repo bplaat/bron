@@ -50,13 +50,10 @@ pub fn create(db: &Connection, user_id: Uuid) -> Result<Option<String>> {
 
 /// The user of a valid token
 pub fn find(db: &Connection, token: &str) -> Result<Option<Uuid>> {
-    Ok(db
-        .query::<Uuid>(
-            "SELECT user_id FROM password_resets WHERE token_hash = ? AND expires_at > ? LIMIT 1",
-            (hash_token(token), Timestamp::now()),
-        )?
-        .next()
-        .transpose()?)
+    Ok(db.query_first::<Uuid>(
+        "SELECT user_id FROM password_resets WHERE token_hash = ? AND expires_at > ? LIMIT 1",
+        (hash_token(token), Timestamp::now()),
+    )?)
 }
 
 /// Drop all links of a user, call this when the password or email of the user changes

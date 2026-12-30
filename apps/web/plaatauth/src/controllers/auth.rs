@@ -64,17 +64,13 @@ pub(crate) fn auth_login(req: &Request, ctx: &Context) -> Result<Response> {
 
     // Find the user by username or email, unknown users and users without a
     // password take as long as wrong passwords
-    let user = ctx
-        .database
-        .query::<User>(
-            format!(
-                "SELECT {} FROM users WHERE username = ?1 OR email = ?1 LIMIT 1",
-                User::columns()
-            ),
-            body.login.clone(),
-        )?
-        .next()
-        .transpose()?;
+    let user = ctx.database.query_first::<User>(
+        format!(
+            "SELECT {} FROM users WHERE username = ?1 OR email = ?1 LIMIT 1",
+            User::columns()
+        ),
+        body.login.clone(),
+    )?;
     let valid = match &user {
         Some(user) if user.password != UNUSABLE_PASSWORD_HASH => {
             password_verify(&body.password, &user.password)
@@ -133,17 +129,13 @@ pub(crate) fn auth_login_mfa(req: &Request, ctx: &Context) -> Result<Response> {
     if !ctx.rate_limiter.hit(&mfa_key(user_id)) {
         return Ok(Response::with_status(Status::TooManyRequests));
     }
-    let Some(user) = ctx
-        .database
-        .query::<User>(
-            format!(
-                "SELECT {} FROM users WHERE id = ? AND active = 1 LIMIT 1",
-                User::columns()
-            ),
-            user_id,
-        )?
-        .next()
-        .transpose()?
+    let Some(user) = ctx.database.query_first::<User>(
+        format!(
+            "SELECT {} FROM users WHERE id = ? AND active = 1 LIMIT 1",
+            User::columns()
+        ),
+        user_id,
+    )?
     else {
         return Ok(Response::with_status(Status::Unauthorized));
     };
@@ -278,12 +270,10 @@ pub(crate) fn auth_verify_email(req: &Request, ctx: &Context) -> Result<Response
     let body: VerifyEmailBody = req.validated_body::<api::VerifyEmailBody, _>()?;
     let Some((user_id, email)) = ctx
         .database
-        .query::<(Uuid, String)>(
+        .query_first::<(Uuid, String)>(
             "SELECT user_id, email FROM email_verifications WHERE token_hash = ? AND expires_at > ? LIMIT 1",
             (hash_token(&body.token), Timestamp::now()),
         )?
-        .next()
-        .transpose()?
     else {
         return Err(field_error("token", "link_invalid").into());
     };

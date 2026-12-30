@@ -96,27 +96,20 @@ fn decide_change(
     id: Uuid,
     changed_at: Timestamp,
 ) -> Result<Change> {
-    if let Some((owner_id, updated_at)) = db
-        .query::<(Uuid, Timestamp)>(
-            format!("SELECT user_id, updated_at FROM {table} WHERE id = ?"),
-            id,
-        )?
-        .next()
-        .transpose()?
-    {
+    if let Some((owner_id, updated_at)) = db.query_first::<(Uuid, Timestamp)>(
+        format!("SELECT user_id, updated_at FROM {table} WHERE id = ?"),
+        id,
+    )? {
         return Ok(if owner_id == user_id && changed_at > updated_at {
             Change::Update
         } else {
             Change::Skip
         });
     }
-    let deleted_at = db
-        .query::<Timestamp>(
-            "SELECT deleted_at FROM deletions WHERE id = ? AND user_id = ?",
-            (id, user_id),
-        )?
-        .next()
-        .transpose()?;
+    let deleted_at = db.query_first::<Timestamp>(
+        "SELECT deleted_at FROM deletions WHERE id = ? AND user_id = ?",
+        (id, user_id),
+    )?;
     match deleted_at {
         Some(deleted_at) if deleted_at >= changed_at => Ok(Change::Skip),
         Some(_) => {
@@ -167,13 +160,10 @@ fn merge_account(
 ) -> Result<()> {
     // Accounts of deleted or unknown groups are moved to no group
     let group_id = match account.group_id {
-        Some(group_id) => db
-            .query::<Uuid>(
-                "SELECT id FROM groups WHERE id = ? AND user_id = ?",
-                (group_id, user_id),
-            )?
-            .next()
-            .transpose()?,
+        Some(group_id) => db.query_first::<Uuid>(
+            "SELECT id FROM groups WHERE id = ? AND user_id = ?",
+            (group_id, user_id),
+        )?,
         None => None,
     };
     let body = AccountCreateBody::from(api::AccountCreateBody {
@@ -218,13 +208,10 @@ fn merge_account(
 
 fn merge_deletion(db: &Connection, user_id: Uuid, deletion: api::SyncDeletion) -> Result<()> {
     for table in ["groups", "accounts"] {
-        let updated_at = db
-            .query::<Timestamp>(
-                format!("SELECT updated_at FROM {table} WHERE id = ? AND user_id = ?"),
-                (deletion.id, user_id),
-            )?
-            .next()
-            .transpose()?;
+        let updated_at = db.query_first::<Timestamp>(
+            format!("SELECT updated_at FROM {table} WHERE id = ? AND user_id = ?"),
+            (deletion.id, user_id),
+        )?;
         match updated_at {
             // A change after the deletion wins
             Some(updated_at) if updated_at > deletion.deleted_at => return Ok(()),

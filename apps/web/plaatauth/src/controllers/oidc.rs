@@ -347,17 +347,13 @@ pub(crate) fn use_auth_code(
     code: &str,
     ip_address: &str,
 ) -> Result<Option<AuthCode>> {
-    let Some(auth_code) = ctx
-        .database
-        .query::<AuthCode>(
-            format!(
-                "SELECT {} FROM auth_codes WHERE code_hash = ? LIMIT 1",
-                AuthCode::columns()
-            ),
-            hash_token(code),
-        )?
-        .next()
-        .transpose()?
+    let Some(auth_code) = ctx.database.query_first::<AuthCode>(
+        format!(
+            "SELECT {} FROM auth_codes WHERE code_hash = ? LIMIT 1",
+            AuthCode::columns()
+        ),
+        hash_token(code),
+    )?
     else {
         return Ok(None);
     };
@@ -571,17 +567,13 @@ pub(crate) fn oidc_token(req: &Request, ctx: &Context) -> Result<Response> {
                     "Missing refresh_token",
                 ));
             };
-            let Some(token) = ctx
-                .database
-                .query::<Token>(
-                    format!(
-                        "SELECT {} FROM tokens WHERE token_hash = ? AND kind = 1 LIMIT 1",
-                        Token::columns()
-                    ),
-                    hash_token(refresh_token),
-                )?
-                .next()
-                .transpose()?
+            let Some(token) = ctx.database.query_first::<Token>(
+                format!(
+                    "SELECT {} FROM tokens WHERE token_hash = ? AND kind = 1 LIMIT 1",
+                    Token::columns()
+                ),
+                hash_token(refresh_token),
+            )?
             else {
                 return invalid_grant();
             };
@@ -650,17 +642,13 @@ pub(crate) fn oidc_token(req: &Request, ctx: &Context) -> Result<Response> {
 }
 
 fn active_user(ctx: &Context, user_id: Uuid) -> Result<Option<User>> {
-    Ok(ctx
-        .database
-        .query::<User>(
-            format!(
-                "SELECT {} FROM users WHERE id = ? AND active = 1 LIMIT 1",
-                User::columns()
-            ),
-            user_id,
-        )?
-        .next()
-        .transpose()?)
+    Ok(ctx.database.query_first::<User>(
+        format!(
+            "SELECT {} FROM users WHERE id = ? AND active = 1 LIMIT 1",
+            User::columns()
+        ),
+        user_id,
+    )?)
 }
 
 struct Grant {
@@ -825,17 +813,13 @@ pub(crate) fn oidc_userinfo(req: &Request, ctx: &Context) -> Result<Response> {
     else {
         return Ok(bearer_error(Status::Unauthorized, "invalid_token"));
     };
-    let Some(token) = ctx
-        .database
-        .query::<Token>(
-            format!(
-                "SELECT {} FROM tokens WHERE token_hash = ? AND kind = 0 AND expires_at > ? LIMIT 1",
-                Token::columns()
-            ),
-            (hash_token(access_token.trim()), Timestamp::now()),
-        )?
-        .next()
-        .transpose()?
+    let Some(token) = ctx.database.query_first::<Token>(
+        format!(
+            "SELECT {} FROM tokens WHERE token_hash = ? AND kind = 0 AND expires_at > ? LIMIT 1",
+            Token::columns()
+        ),
+        (hash_token(access_token.trim()), Timestamp::now()),
+    )?
     else {
         return Ok(bearer_error(Status::Unauthorized, "invalid_token"));
     };
@@ -891,14 +875,10 @@ pub(crate) fn oidc_revoke(req: &Request, ctx: &Context) -> Result<Response> {
         ));
     };
     // Revoking a refresh token revokes its whole grant, unknown tokens are no error (RFC 7009)
-    let found = ctx
-        .database
-        .query::<(Uuid, TokenKind)>(
-            "SELECT grant_id, kind FROM tokens WHERE token_hash = ? AND app_id = ? LIMIT 1",
-            (hash_token(&token), app.id),
-        )?
-        .next()
-        .transpose()?;
+    let found = ctx.database.query_first::<(Uuid, TokenKind)>(
+        "SELECT grant_id, kind FROM tokens WHERE token_hash = ? AND app_id = ? LIMIT 1",
+        (hash_token(&token), app.id),
+    )?;
     match found {
         Some((grant_id, TokenKind::Refresh)) => {
             ctx.database

@@ -271,15 +271,22 @@ impl Connection {
         Ok(statement)
     }
 
+    /// Read the first returned row, `None` when the query returns no rows.
+    pub fn query_first<T: FromRow>(
+        &self,
+        query: impl AsRef<str>,
+        params: impl Bind,
+    ) -> Result<Option<T>, StatementError> {
+        self.query::<T>(query, params)?.next().transpose()
+    }
+
     /// Read the first returned row.
     pub fn query_some<T: FromRow>(
         &self,
         query: impl AsRef<str>,
         params: impl Bind,
     ) -> Result<T, StatementError> {
-        self.query::<T>(query, params)?
-            .next()
-            .transpose()?
+        self.query_first::<T>(query, params)?
             .ok_or_else(|| StatementError::new("expected at least one row from query"))
     }
 

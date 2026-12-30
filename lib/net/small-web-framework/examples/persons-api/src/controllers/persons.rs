@@ -150,15 +150,13 @@ pub(crate) fn persons_delete(req: &Request, ctx: &Context) -> Result<Response> {
 fn find_person(req: &Request, ctx: &Context) -> Result<Person> {
     Ok(ctx
         .database
-        .query::<Person>(
+        .query_first::<Person>(
             format!(
                 "SELECT {} FROM persons WHERE id = ? LIMIT 1",
                 Person::columns()
             ),
             req.param::<Uuid>("person_id")?,
         )?
-        .next()
-        .transpose()?
         .ok_or(HttpError::new(Status::NotFound))?)
 }
 

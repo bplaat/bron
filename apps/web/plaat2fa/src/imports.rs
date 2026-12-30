@@ -16,9 +16,7 @@ pub(crate) fn run(path: &str, email: &str, ctx: &Context) -> Result<usize> {
     let content = std::fs::read_to_string(path).with_context(|| format!("Can't read {path}"))?;
     let user_id = ctx
         .database
-        .query::<Uuid>("SELECT id FROM users WHERE email = ?", email.to_string())?
-        .next()
-        .transpose()?
+        .query_first::<Uuid>("SELECT id FROM users WHERE email = ?", email.to_string())?
         .with_context(|| format!("No user with email {email}"))?;
     let (_, accounts) = parse(&content)?;
     ctx.database.append_accounts(user_id, accounts)

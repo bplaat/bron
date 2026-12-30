@@ -153,15 +153,13 @@ fn find_session(req: &Request, ctx: &Auth, policy: fn(&User, &Session) -> bool) 
     let auth_user = ctx.require_user()?;
     let session = ctx
         .database
-        .query::<Session>(
+        .query_first::<Session>(
             format!(
                 "SELECT {} FROM sessions WHERE id = ? LIMIT 1",
                 Session::columns()
             ),
             req.param::<Uuid>("session_id")?,
         )?
-        .next()
-        .transpose()?
         .ok_or(HttpError::new(Status::NotFound))?;
     authorize(policy(auth_user, &session))?;
     Ok(session)

@@ -123,9 +123,7 @@ pub(crate) fn apps_icon(req: &Request, ctx: &Context) -> Result<Response> {
     let app_id = path_id(req, "app_id")?;
     let Some(Some(icon)) = ctx
         .database
-        .query::<Option<Vec<u8>>>("SELECT icon FROM apps WHERE id = ?", app_id)?
-        .next()
-        .transpose()?
+        .query_first::<Option<Vec<u8>>>("SELECT icon FROM apps WHERE id = ?", app_id)?
     else {
         return Ok(Response::with_status(Status::NotFound));
     };

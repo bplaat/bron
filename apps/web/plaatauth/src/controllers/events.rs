@@ -48,7 +48,7 @@ pub(crate) fn admin_events_index(req: &Request, ctx: &Context) -> Result<Respons
         .map(|event| -> Result<api::Event> {
             let name = |sql: &str, id: Option<Uuid>| -> Result<Option<String>> {
                 match id {
-                    Some(id) => Ok(db.query::<String>(sql, id)?.next().transpose()?),
+                    Some(id) => Ok(db.query_first::<String>(sql, id)?),
                     None => Ok(None),
                 }
             };

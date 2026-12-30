@@ -112,16 +112,13 @@ pub(crate) fn find_app(
     condition: &str,
     value: impl bsql::Bind,
 ) -> Result<Option<App>> {
-    Ok(db
-        .query::<App>(
-            format!(
-                "SELECT {} FROM apps WHERE {condition} LIMIT 1",
-                App::columns()
-            ),
-            value,
-        )?
-        .next()
-        .transpose()?)
+    Ok(db.query_first::<App>(
+        format!(
+            "SELECT {} FROM apps WHERE {condition} LIMIT 1",
+            App::columns()
+        ),
+        value,
+    )?)
 }
 
 /// Whether the user may use the app: the user or one of its groups must be bound to it

@@ -108,12 +108,10 @@ pub(crate) fn restart_email_verification(req: &Request, ctx: &Context, user: &Us
 fn verification_sent_recently(ctx: &Context, user_id: Uuid) -> Result<bool> {
     let last_sent = ctx
         .database
-        .query::<Timestamp>(
+        .query_first::<Timestamp>(
             "SELECT created_at FROM email_verifications WHERE user_id = ? ORDER BY created_at DESC LIMIT 1",
             user_id,
-        )?
-        .next()
-        .transpose()?;
+        )?;
     Ok(last_sent.is_some_and(|sent| {
         Timestamp::now().as_second() - sent.as_second() < EMAIL_VERIFICATION_RESEND_SECONDS
     }))

@@ -118,12 +118,10 @@ pub(crate) fn posts_delete(req: &Request, ctx: &Context) -> Result<Response> {
 fn find_post(req: &Request, ctx: &Context) -> Result<Post> {
     Ok(ctx
         .database
-        .query::<Post>(
+        .query_first::<Post>(
             format!("SELECT {} FROM posts WHERE id = ? LIMIT 1", Post::columns()),
             req.param::<Uuid>("post_id")?,
         )?
-        .next()
-        .transpose()?
         .ok_or(HttpError::new(Status::NotFound))?)
 }
 

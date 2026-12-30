@@ -46,6 +46,22 @@ fn poisoned_lease_lock_is_recovered_before_reuse() -> Result<(), StatementError>
 }
 
 #[test]
+fn query_first_reads_an_optional_row() -> Result<(), StatementError> {
+    let database = Connection::open_sqlite_memory().expect("open SQLite");
+    database.execute("CREATE TABLE items (id INTEGER PRIMARY KEY) STRICT", ())?;
+    database.execute("INSERT INTO items VALUES (1)", ())?;
+    assert_eq!(
+        database.query_first::<i64>("SELECT id FROM items WHERE id = ?", 1_i64)?,
+        Some(1)
+    );
+    assert_eq!(
+        database.query_first::<i64>("SELECT id FROM items WHERE id = ?", 2_i64)?,
+        None
+    );
+    Ok(())
+}
+
+#[test]
 fn sqlite_memory_uses_one_serialized_connection() -> Result<(), StatementError> {
     let error = Connection::open_sqlite(
         ":memory:",

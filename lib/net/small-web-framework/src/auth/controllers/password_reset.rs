@@ -40,17 +40,13 @@ pub(crate) fn auth_forgot_password(req: &Request, ctx: &Auth) -> Result<Response
         return Ok(Response::with_status(Status::TooManyRequests));
     }
 
-    let user = ctx
-        .database
-        .query::<User>(
-            format!(
-                "SELECT {} FROM users WHERE lower(email) = lower(?1) ORDER BY email = ?1 DESC LIMIT 1",
-                User::columns()
-            ),
-            body.email,
-        )?
-        .next()
-        .transpose()?;
+    let user = ctx.database.query_first::<User>(
+        format!(
+            "SELECT {} FROM users WHERE lower(email) = lower(?1) ORDER BY email = ?1 DESC LIMIT 1",
+            User::columns()
+        ),
+        body.email,
+    )?;
     // Users without a password log in with OIDC, a mail must not give them a second way in
     if let Some(user) = user.filter(|user| user.password != UNUSABLE_PASSWORD_HASH)
         && let Some(token) = password_reset::create(&ctx.database, user.id)?

@@ -107,15 +107,13 @@ fn find_group(req: &Request, ctx: &Context) -> Result<Group> {
     let auth_user = ctx.auth.require_user()?;
     let group = ctx
         .database
-        .query::<Group>(
+        .query_first::<Group>(
             format!(
                 "SELECT {} FROM groups WHERE id = ? LIMIT 1",
                 Group::columns()
             ),
             req.param::<Uuid>("group_id")?,
         )?
-        .next()
-        .transpose()?
         .filter(|group| policies::can_access(auth_user, group))
         .ok_or(HttpError::new(Status::NotFound))?;
     Ok(group)

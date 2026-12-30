@@ -48,14 +48,10 @@ struct UserBody {
 }
 
 fn get_user(ctx: &Context, user_id: Uuid) -> Result<Option<User>> {
-    Ok(ctx
-        .database
-        .query::<User>(
-            format!("SELECT {} FROM users WHERE id = ? LIMIT 1", User::columns()),
-            user_id,
-        )?
-        .next()
-        .transpose()?)
+    Ok(ctx.database.query_first::<User>(
+        format!("SELECT {} FROM users WHERE id = ? LIMIT 1", User::columns()),
+        user_id,
+    )?)
 }
 
 pub(crate) fn admin_users_index(_: &Request, ctx: &Context) -> Result<Response> {

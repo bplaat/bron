@@ -44,17 +44,13 @@ fn group_to_api(db: &Connection, group: Group) -> Result<api::Group> {
 }
 
 fn get_group(ctx: &Context, group_id: Uuid) -> Result<Option<Group>> {
-    Ok(ctx
-        .database
-        .query::<Group>(
-            format!(
-                "SELECT {} FROM groups WHERE id = ? LIMIT 1",
-                Group::columns()
-            ),
-            group_id,
-        )?
-        .next()
-        .transpose()?)
+    Ok(ctx.database.query_first::<Group>(
+        format!(
+            "SELECT {} FROM groups WHERE id = ? LIMIT 1",
+            Group::columns()
+        ),
+        group_id,
+    )?)
 }
 
 /// Store a group and replace its members in one transaction
