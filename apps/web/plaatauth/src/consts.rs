@@ -4,8 +4,8 @@
  * SPDX-License-Identifier: MIT
  */
 
-// Browser session expiry in seconds (30 days), after that the user signs in again
-pub(crate) const SESSION_EXPIRY_SECONDS: u64 = 30 * 24 * 60 * 60;
+// Browser session expiry in seconds (6 months), after that the user signs in again
+pub(crate) const SESSION_EXPIRY_SECONDS: u64 = 180 * 24 * 60 * 60;
 
 // PBKDF2 iterations: full strength in production, minimal in tests for speed
 pub(crate) const PBKDF2_ITERATIONS: u32 = cfg_select! {
@@ -36,8 +36,9 @@ pub(crate) const AUTH_CODE_EXPIRY_SECONDS: u64 = 60;
 // Seconds an access token and ID token are valid (1 hour)
 pub(crate) const ACCESS_TOKEN_EXPIRY_SECONDS: u64 = 60 * 60;
 
-// Seconds a refresh token is valid (30 days)
-pub(crate) const REFRESH_TOKEN_EXPIRY_SECONDS: u64 = 30 * 24 * 60 * 60;
+// Seconds a refresh token is valid (6 months), every use gives a new one. Apps of the framework
+// use theirs daily to check their sessions, which end after 6 months too
+pub(crate) const REFRESH_TOKEN_EXPIRY_SECONDS: u64 = 180 * 24 * 60 * 60;
 
 // Seconds a forward auth session cookie is valid (1 day)
 pub(crate) const PROXY_SESSION_EXPIRY_SECONDS: u64 = 24 * 60 * 60;

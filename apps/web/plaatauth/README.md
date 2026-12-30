@@ -12,7 +12,7 @@ on your home server.
 - Two-factor authentication with TOTP and recovery codes
 - Email verification with Resend or SMTP, the `email_verified` claim is only true for verified addresses
 - Password reset by mail for users with a verified email
-- Every user gets an apps page, account settings, sessions and connected apps to sign out of an app
+- Every user gets an apps page, account settings, sessions and connected apps to sign out of an app, a sign-in lasts 6 months
 - Separate admin pages for users, groups, apps and the audit log
 - Audit log of logins, failures and app access
 - Import from Authentik, with users keeping their passwords and TOTP devices
@@ -78,7 +78,7 @@ clients only need it and their credentials:
   `groups` (`groups`, for apps that don't want the profile) and `offline_access` for a refresh token
 - The subject is a stable user id, or the username for apps that link accounts by username. In those apps a renamed
   user loses its account, and a new user with an old username gets the account of the old user
-- Access tokens are valid for 1 hour, refresh tokens for 30 days and rotate on every use. Reusing an authorization
+- Access tokens are valid for 1 hour, refresh tokens for 6 months and rotate on every use. Reusing an authorization
   code or refresh token revokes all tokens of its login, and tokens stop working when the user loses access
 - ID tokens are signed with RS256, `prompt=none`, `prompt=login` and `max_age` are supported
 - Logout finds the app by `client_id` or `id_token_hint` and only returns to an origin of its redirect URIs
