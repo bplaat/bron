@@ -114,11 +114,10 @@ pub(crate) fn collect_shared(binaries: &[PathBuf]) -> io::Result<BTreeMap<String
     for binary in binaries {
         for (name, source) in collect(&mut fs::read(binary)?)? {
             let data = fs::read(source)?;
-            if let Some(previous) = shared.insert(name, data.clone())
-                && previous != data
-            {
+            if shared.get(&name).is_some_and(|previous| *previous != data) {
                 return Err(io::Error::other("Conflicting assets across architectures"));
             }
+            shared.entry(name).or_insert(data);
         }
     }
     Ok(shared)
