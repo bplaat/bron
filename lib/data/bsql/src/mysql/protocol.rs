@@ -142,7 +142,10 @@ pub(super) fn decode_binary_value(
         2 | 13 => integer_value(reader.u16()? as u64, unsigned, 16),
         3 | 9 => integer_value(reader.u32()? as u64, unsigned, 32),
         8 => integer_value(reader.u64()?, unsigned, 64),
-        4 => Ok(Value::Float(reader.f32()? as f64)),
+        // Widen through the shortest decimal form, so FLOAT 1.1 reads as 1.1, not 1.100000023841858
+        4 => Ok(Value::Float(
+            reader.f32()?.to_string().parse().expect("valid float"),
+        )),
         5 => Ok(Value::Float(reader.f64()?)),
         0 | 246 => Ok(Value::Text(
             String::from_utf8(reader.lenenc_bytes()?.to_vec())

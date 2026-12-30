@@ -352,6 +352,25 @@ fn binary_row_rejects_unsigned_integers() {
 }
 
 #[test]
+fn float_columns_widen_without_binary_noise() {
+    let column = Column {
+        name: "ratio".to_string(),
+        table: None,
+        origin_name: None,
+        type_code: 4,
+        flags: ColumnFlags::empty(),
+        decimals: 31,
+        charset: 63,
+    };
+    let mut packet = vec![0, 0];
+    packet.extend_from_slice(&1.1_f32.to_le_bytes());
+    assert_eq!(
+        decode_binary_row(&packet, &[column]).unwrap(),
+        vec![Value::Float(1.1)]
+    );
+}
+
+#[test]
 fn date_times_follow_the_column_precision() {
     let micros = [11, 0xe8, 0x07, 8, 30, 1, 2, 3, 0x40, 0xe2, 0x01, 0x00]; // .123456
     assert_eq!(
