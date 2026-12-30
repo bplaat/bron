@@ -4,35 +4,24 @@
  * SPDX-License-Identifier: MIT
  */
 
-use anyhow::Result;
 use bsql::{execute_args, preprocess_fts_query, query_args};
 use from_derive::FromStruct;
 use jiff::Timestamp;
-use small_http::{Request, Response, Status};
+use small_web_framework::IndexQuery;
+use small_web_framework::prelude::*;
 use uuid::Uuid;
 use validate::Validate;
 
 use crate::context::{Context, DatabaseHelpers};
-use crate::controllers::not_found;
-use crate::models::{IndexQuery, Person, Relation};
+use crate::models::{Person, Relation};
 use crate::{api, validators};
 
 // MARK: Persons Index
 pub(crate) fn persons_index(req: &Request, ctx: &Context) -> Result<Response> {
-    // Parse request query
-    let query = match req.url.query() {
-        Some(query) => match serde_urlencoded::from_str::<IndexQuery>(query) {
-            Ok(query) => query,
-            Err(_) => return Ok(Response::with_status(Status::BadRequest)),
-        },
-        None => IndexQuery::default(),
-    };
-    if let Err(report) = query.validate() {
-        return Ok(Response::with_status(Status::BadRequest).json(api::Report::from(report)));
-    }
+    let query = req.validated_query::<IndexQuery>()?;
 
     // Get persons
-    let (total, persons) = if let Some(q) = query.query.as_deref().filter(|s| !s.is_empty()) {
+    let (total, persons) = if let Some(q) = query.search() {
         let fts_query = preprocess_fts_query(q, &["name"]);
         let total = ctx.database.query_some::<i64>(
             "SELECT COUNT(id) FROM persons WHERE id IN (SELECT id FROM persons_fts WHERE persons_fts MATCH ?)",
@@ -48,7 +37,7 @@ pub(crate) fn persons_index(req: &Request, ctx: &Context) -> Result<Response> {
             Args {
                 fts_query: fts_query,
                 limit: query.limit,
-                offset: (query.page - 1) * query.limit
+                offset: query.offset()
             }
         )?
         .map(|r| r.map(Into::into).map_err(anyhow::Error::from))
@@ -67,7 +56,7 @@ pub(crate) fn persons_index(req: &Request, ctx: &Context) -> Result<Response> {
             ),
             Args {
                 limit: query.limit,
-                offset: (query.page - 1) * query.limit
+                offset: query.offset()
             }
         )?
         .map(|r| r.map(Into::into).map_err(anyhow::Error::from))
@@ -77,11 +66,7 @@ pub(crate) fn persons_index(req: &Request, ctx: &Context) -> Result<Response> {
 
     // Return persons
     Ok(Response::with_json(api::PersonIndexResponse {
-        pagination: api::Pagination {
-            page: query.page,
-            limit: query.limit,
-            total,
-        },
+        pagination: query.pagination(total).into(),
         data: persons,
     }))
 }
@@ -98,14 +83,7 @@ struct PersonCreateUpdateBody {
 }
 
 pub(crate) fn persons_create(req: &Request, ctx: &Context) -> Result<Response> {
-    // Parse and validate body
-    let body = match req.parse_body::<api::PersonCreateUpdateBody>() {
-        Ok(body) => PersonCreateUpdateBody::from(body),
-        Err(error) => return Ok(error.into()),
-    };
-    if let Err(report) = body.validate() {
-        return Ok(Response::with_status(Status::BadRequest).json(api::Report::from(report)));
-    }
+    let body: PersonCreateUpdateBody = req.validated_body::<api::PersonCreateUpdateBody, _>()?;
 
     // Create person
     let person = Person {
@@ -122,15 +100,7 @@ pub(crate) fn persons_create(req: &Request, ctx: &Context) -> Result<Response> {
 
 // MARK: Persons Show
 pub(crate) fn persons_show(req: &Request, ctx: &Context) -> Result<Response> {
-    // Get person
-    let person_id = match parse_person_id(req) {
-        Ok(id) => id,
-        Err(_) => return Ok(Response::with_status(Status::BadRequest)),
-    };
-    let person = match get_person(person_id, ctx)? {
-        Some(person) => person,
-        None => return not_found(req, ctx),
-    };
+    let person = find_person(req, ctx)?;
 
     // Return person
     Ok(Response::with_json(api::Person::from(person)))
@@ -138,24 +108,9 @@ pub(crate) fn persons_show(req: &Request, ctx: &Context) -> Result<Response> {
 
 // MARK: Persons Update
 pub(crate) fn persons_update(req: &Request, ctx: &Context) -> Result<Response> {
-    // Get person
-    let person_id = match parse_person_id(req) {
-        Ok(id) => id,
-        Err(_) => return Ok(Response::with_status(Status::BadRequest)),
-    };
-    let mut person = match get_person(person_id, ctx)? {
-        Some(person) => person,
-        None => return not_found(req, ctx),
-    };
+    let mut person = find_person(req, ctx)?;
 
-    // Parse and validate body
-    let body = match req.parse_body::<api::PersonCreateUpdateBody>() {
-        Ok(body) => PersonCreateUpdateBody::from(body),
-        Err(error) => return Ok(error.into()),
-    };
-    if let Err(report) = body.validate() {
-        return Ok(Response::with_status(Status::BadRequest).json(api::Report::from(report)));
-    }
+    let body: PersonCreateUpdateBody = req.validated_body::<api::PersonCreateUpdateBody, _>()?;
 
     // Update person
     person.name = body.name;
@@ -180,15 +135,7 @@ pub(crate) fn persons_update(req: &Request, ctx: &Context) -> Result<Response> {
 
 // MARK: Persons Delete
 pub(crate) fn persons_delete(req: &Request, ctx: &Context) -> Result<Response> {
-    // Get person
-    let person_id = match parse_person_id(req) {
-        Ok(id) => id,
-        Err(_) => return Ok(Response::with_status(Status::BadRequest)),
-    };
-    let person = match get_person(person_id, ctx)? {
-        Some(person) => person,
-        None => return not_found(req, ctx),
-    };
+    let person = find_person(req, ctx)?;
 
     // Delete person
     ctx.database
@@ -199,18 +146,8 @@ pub(crate) fn persons_delete(req: &Request, ctx: &Context) -> Result<Response> {
 }
 
 // MARK: Helpers
-fn parse_person_id(req: &Request) -> Result<Uuid> {
-    match req
-        .params
-        .get("person_id")
-        .and_then(|id| id.parse::<Uuid>().ok())
-    {
-        Some(id) => Ok(id),
-        None => anyhow::bail!("Invalid UUID"),
-    }
-}
-
-fn get_person(person_id: Uuid, ctx: &Context) -> Result<Option<Person>> {
+/// The person of the `person_id` path parameter
+fn find_person(req: &Request, ctx: &Context) -> Result<Person> {
     Ok(ctx
         .database
         .query::<Person>(
@@ -218,11 +155,11 @@ fn get_person(person_id: Uuid, ctx: &Context) -> Result<Option<Person>> {
                 "SELECT {} FROM persons WHERE id = ? LIMIT 1",
                 Person::columns()
             ),
-            person_id,
+            req.param::<Uuid>("person_id")?,
         )?
         .next()
-        .transpose()
-        .map_err(Box::new)?)
+        .transpose()?
+        .ok_or(HttpError::new(Status::NotFound))?)
 }
 
 // MARK: Tests
@@ -239,7 +176,7 @@ mod test {
         let router = router(ctx.clone());
 
         // Fetch /persons check if empty
-        let res = router.handle(&Request::get("http://localhost/persons"));
+        let res = router.handle(&Request::get("http://localhost/api/persons"));
         assert_eq!(res.status, Status::Ok);
         let persons = serde_json::from_slice::<api::PersonIndexResponse>(&res.body)
             .unwrap()
@@ -256,7 +193,7 @@ mod test {
         ctx.database.insert_person(person.clone()).unwrap();
 
         // Fetch /persons check if person is there
-        let res = router.handle(&Request::get("http://localhost/persons"));
+        let res = router.handle(&Request::get("http://localhost/api/persons"));
         assert_eq!(res.status, Status::Ok);
         let persons = serde_json::from_slice::<api::PersonIndexResponse>(&res.body)
             .unwrap()
@@ -285,7 +222,7 @@ mod test {
             .unwrap();
 
         // Search for "Alice" (preprocessed to "Alice*")
-        let res = router.handle(&Request::get("http://localhost/persons?q=Alice"));
+        let res = router.handle(&Request::get("http://localhost/api/persons?q=Alice"));
         assert_eq!(res.status, Status::Ok);
         let response = serde_json::from_slice::<api::PersonIndexResponse>(&res.body).unwrap();
         assert_eq!(response.data.len(), 1);
@@ -323,26 +260,30 @@ mod test {
             .unwrap();
 
         // Prefix search (Al* preserved as-is)
-        let res = router.handle(&Request::get("http://localhost/persons?q=Al*"));
+        let res = router.handle(&Request::get("http://localhost/api/persons?q=Al*"));
         assert_eq!(res.status, Status::Ok);
         let response = serde_json::from_slice::<api::PersonIndexResponse>(&res.body).unwrap();
         assert_eq!(response.data.len(), 2);
 
         // AND search
-        let res = router.handle(&Request::get("http://localhost/persons?q=Alice AND Smith"));
+        let res = router.handle(&Request::get(
+            "http://localhost/api/persons?q=Alice AND Smith",
+        ));
         assert_eq!(res.status, Status::Ok);
         let response = serde_json::from_slice::<api::PersonIndexResponse>(&res.body).unwrap();
         assert_eq!(response.data.len(), 1);
         assert_eq!(response.data[0].name, "Alice Smith");
 
         // OR search
-        let res = router.handle(&Request::get("http://localhost/persons?q=Alice OR Bob"));
+        let res = router.handle(&Request::get("http://localhost/api/persons?q=Alice OR Bob"));
         assert_eq!(res.status, Status::Ok);
         let response = serde_json::from_slice::<api::PersonIndexResponse>(&res.body).unwrap();
         assert_eq!(response.data.len(), 3);
 
         // NOT search
-        let res = router.handle(&Request::get("http://localhost/persons?q=Alice NOT Smith"));
+        let res = router.handle(&Request::get(
+            "http://localhost/api/persons?q=Alice NOT Smith",
+        ));
         assert_eq!(res.status, Status::Ok);
         let response = serde_json::from_slice::<api::PersonIndexResponse>(&res.body).unwrap();
         assert_eq!(response.data.len(), 1);
@@ -354,13 +295,13 @@ mod test {
         let ctx = Context::with_test_database().expect("Can't create test database");
         let router = router(ctx.clone());
 
-        let res = router.handle(&Request::get("http://localhost/persons?page=0"));
+        let res = router.handle(&Request::get("http://localhost/api/persons?page=0"));
         assert_eq!(res.status, Status::BadRequest);
 
-        let res = router.handle(&Request::get("http://localhost/persons?limit=0"));
+        let res = router.handle(&Request::get("http://localhost/api/persons?limit=0"));
         assert_eq!(res.status, Status::BadRequest);
 
-        let res = router.handle(&Request::get("http://localhost/persons?limit=51"));
+        let res = router.handle(&Request::get("http://localhost/api/persons?limit=51"));
         assert_eq!(res.status, Status::BadRequest);
     }
 
@@ -385,7 +326,7 @@ mod test {
         }
 
         // Fetch /persons with limit 5 and page 1
-        let res = router.handle(&Request::get("http://localhost/persons?limit=5&page=1"));
+        let res = router.handle(&Request::get("http://localhost/api/persons?limit=5&page=1"));
         assert_eq!(res.status, Status::Ok);
         let response = serde_json::from_slice::<api::PersonIndexResponse>(&res.body).unwrap();
         assert_eq!(response.data.len(), 5);
@@ -408,7 +349,7 @@ mod test {
         );
 
         // Fetch /persons with limit 5 and page 2
-        let res = router.handle(&Request::get("http://localhost/persons?limit=5&page=2"));
+        let res = router.handle(&Request::get("http://localhost/api/persons?limit=5&page=2"));
         assert_eq!(res.status, Status::Ok);
         let response = serde_json::from_slice::<api::PersonIndexResponse>(&res.body).unwrap();
         assert_eq!(response.data.len(), 5);
@@ -438,7 +379,7 @@ mod test {
 
         // Create person
         let res = router.handle(
-            &Request::post("http://localhost/persons")
+            &Request::post("http://localhost/api/persons")
                 .json(json!({ "name": "Jan", "ageInYears": 40, "relation": "me" })),
         );
         assert_eq!(res.status, Status::Created);
@@ -447,7 +388,7 @@ mod test {
 
         // Create with invalid JSON
         let res = router.handle(
-            &Request::post("http://localhost/persons")
+            &Request::post("http://localhost/api/persons")
                 .header("Content-Type", "application/json")
                 .body("not-json"),
         );
@@ -455,21 +396,21 @@ mod test {
 
         // Create with age too low
         let res = router.handle(
-            &Request::post("http://localhost/persons")
+            &Request::post("http://localhost/api/persons")
                 .json(json!({ "name": "Jan", "ageInYears": 5, "relation": "me" })),
         );
         assert_eq!(res.status, Status::BadRequest);
 
         // Create with name too short
         let res = router.handle(
-            &Request::post("http://localhost/persons")
+            &Request::post("http://localhost/api/persons")
                 .json(json!({ "name": "Jo", "ageInYears": 40, "relation": "me" })),
         );
         assert_eq!(res.status, Status::BadRequest);
 
         // Create with forbidden name
         let res = router.handle(
-            &Request::post("http://localhost/persons")
+            &Request::post("http://localhost/api/persons")
                 .json(json!({ "name": "Bastiaan", "ageInYears": 40, "relation": "me" })),
         );
         assert_eq!(res.status, Status::BadRequest);
@@ -491,7 +432,7 @@ mod test {
 
         // Fetch /persons/:personId check if person is there
         let res = router.handle(&Request::get(format!(
-            "http://localhost/persons/{}",
+            "http://localhost/api/persons/{}",
             person.id
         )));
         assert_eq!(res.status, Status::Ok);
@@ -500,7 +441,7 @@ mod test {
 
         // Fetch other person by random id should be 404 Not Found
         let res = router.handle(&Request::get(format!(
-            "http://localhost/persons/{}",
+            "http://localhost/api/persons/{}",
             Uuid::now_v7()
         )));
         assert_eq!(res.status, Status::NotFound);
@@ -522,7 +463,7 @@ mod test {
 
         // Update person
         let res = router.handle(
-            &Request::put(format!("http://localhost/persons/{}", person.id)).urlencoded(&[
+            &Request::put(format!("http://localhost/api/persons/{}", person.id)).urlencoded(&[
                 ("name", "Jan"),
                 ("ageInYears", "41"),
                 ("relation", "me"),
@@ -534,7 +475,7 @@ mod test {
 
         // Update person with validation errors
         let res = router.handle(
-            &Request::put(format!("http://localhost/persons/{}", person.id)).urlencoded(&[
+            &Request::put(format!("http://localhost/api/persons/{}", person.id)).urlencoded(&[
                 ("name", "Bastiaan"),
                 ("ageInYears", "41"),
                 ("relation", "wrong"),
@@ -559,13 +500,13 @@ mod test {
 
         // Delete person
         let res = router.handle(&Request::delete(format!(
-            "http://localhost/persons/{}",
+            "http://localhost/api/persons/{}",
             person.id
         )));
         assert_eq!(res.status, Status::NoContent);
 
         // Fetch /persons check if empty
-        let res = router.handle(&Request::get("http://localhost/persons"));
+        let res = router.handle(&Request::get("http://localhost/api/persons"));
         assert_eq!(res.status, Status::Ok);
         let persons = serde_json::from_slice::<api::PersonIndexResponse>(&res.body)
             .unwrap()

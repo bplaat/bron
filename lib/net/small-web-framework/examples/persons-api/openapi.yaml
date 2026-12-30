@@ -9,7 +9,7 @@ servers:
 
 paths:
   # MARK: Misc
-  /:
+  /api:
     get:
       tags: [Misc]
       summary: Home route
@@ -22,7 +22,7 @@ paths:
                 type: string
 
   # MARK: Persons
-  /persons:
+  /api/persons:
     get:
       tags: [Persons]
       summary: Get all persons
@@ -63,12 +63,12 @@ paths:
               schema:
                 $ref: '#/components/schemas/Report'
 
-  /persons/{personId}:
+  /api/persons/{personId}:
     get:
       tags: [Persons]
       summary: Get a person by ID
       parameters:
-        - $ref: '#/components/parameters/Id'
+        - $ref: '#/components/parameters/PersonId'
       responses:
         '200':
           description: A single person
@@ -84,7 +84,7 @@ paths:
       tags: [Persons]
       summary: Update a person by ID
       parameters:
-        - $ref: '#/components/parameters/Id'
+        - $ref: '#/components/parameters/PersonId'
       requestBody:
         required: true
         content:
@@ -113,7 +113,7 @@ paths:
       tags: [Persons]
       summary: Delete a person by ID
       parameters:
-        - $ref: '#/components/parameters/Id'
+        - $ref: '#/components/parameters/PersonId'
       responses:
         '204':
           description: Person deleted
@@ -125,7 +125,7 @@ paths:
 components:
   # MARK: Parameters
   parameters:
-    Id:
+    PersonId:
       name: personId
       in: path
       required: true

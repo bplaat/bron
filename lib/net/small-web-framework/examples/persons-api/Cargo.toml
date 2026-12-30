@@ -16,13 +16,10 @@ bsql = { version = "0.1.2", features = ["jiff", "uuid", "sqlite-fts5"] }
 dotenvy = "0.15.7"
 from_derive = { path = "../../../../data/from_derive" }
 jiff = { version = "1.1", default-features = false, features = ["serde", "std"] }
-log = "0.4.35"
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
-serde_urlencoded = "0.7.1"
 simple_logger = "5.2"
-small-http = { version = "0.2.1", features = ["json", "form", "cgi", "log"] }
-small-router = { version = "0.2.1", features = ["log"] }
+small-web-framework = { path = "../..", default-features = false, features = ["cgi"] }
 uuid = { version = "1.29", features = ["v7", "serde"] }
 validate = { path = "../../../../data/validate" }
 

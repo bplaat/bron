@@ -28,6 +28,8 @@ tokens, the rate limiter and the password reset tokens of the [`auth`](src/auth.
 
 ## Getting Started
 
+See the [persons API example](examples/persons-api) for a REST API without accounts.
+
 An app with accounts and notes:
 
 ```rs
