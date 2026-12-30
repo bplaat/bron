@@ -8,7 +8,7 @@ use std::net::{TcpStream, ToSocketAddrs};
 use std::time::Duration;
 
 pub use crate::mysql::connection::MysqlTransport;
-pub(crate) use crate::mysql::connection::{Client, MysqlOptions, OpenedStream, Stream};
+pub(crate) use crate::mysql::connection::{Client, MysqlOptions, OpenedStream, Socket, Stream};
 pub(crate) use crate::mysql::statement::{Column, Prepared};
 use crate::mysql::utils::*;
 use crate::{StatementError, Value};
@@ -25,7 +25,11 @@ use self::statement::rewrite_named_parameters;
 
 impl Client {
     pub(crate) fn connect(options: &MysqlOptions) -> Result<Self, String> {
-        let (mut stream, tls_host, secure) = open_stream(options)?;
+        let (mut stream, socket, tls_host, secure) = open_stream(options)?;
+        // The timeout only guards connecting, queries may run longer
+        socket
+            .set_timeout(Some(options.timeout))
+            .map_err(|error| error.to_string())?;
         let mut sequence = 0;
         let handshake_packet =
             read_packet(&mut *stream, &mut sequence).map_err(|error| error.to_string())?;
@@ -79,6 +83,9 @@ impl Client {
             secure || wants_tls,
             plugin,
         )?;
+        socket
+            .set_timeout(None)
+            .map_err(|error| error.to_string())?;
 
         Ok(Self {
             stream,
@@ -359,25 +366,15 @@ fn open_stream(options: &MysqlOptions) -> Result<OpenedStream, String> {
     match &options.transport {
         MysqlTransport::Tcp { host, port, tls: _ } => {
             let stream = connect_tcp(host, *port, options.timeout)?;
-            stream
-                .set_read_timeout(Some(options.timeout))
-                .map_err(|error| error.to_string())?;
-            stream
-                .set_write_timeout(Some(options.timeout))
-                .map_err(|error| error.to_string())?;
-            Ok((Box::new(stream), Some(host.clone()), false))
+            let socket = Socket::Tcp(stream.try_clone().map_err(|error| error.to_string())?);
+            Ok((Box::new(stream), socket, Some(host.clone()), false))
         }
         #[cfg(unix)]
         MysqlTransport::Unix { path } => {
             use std::os::unix::net::UnixStream;
             let stream = UnixStream::connect(path).map_err(|error| error.to_string())?;
-            stream
-                .set_read_timeout(Some(options.timeout))
-                .map_err(|error| error.to_string())?;
-            stream
-                .set_write_timeout(Some(options.timeout))
-                .map_err(|error| error.to_string())?;
-            Ok((Box::new(stream), None, true))
+            let socket = Socket::Unix(stream.try_clone().map_err(|error| error.to_string())?);
+            Ok((Box::new(stream), socket, None, true))
         }
     }
 }

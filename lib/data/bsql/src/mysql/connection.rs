@@ -88,7 +88,30 @@ impl MysqlOptions {
 
 pub(crate) trait Stream: Read + Write + Send {}
 impl<T: Read + Write + Send> Stream for T {}
-pub(crate) type OpenedStream = (Box<dyn Stream>, Option<String>, bool);
+pub(crate) type OpenedStream = (Box<dyn Stream>, Socket, Option<String>, bool);
+
+/// The socket under a possible TLS stream, to change its timeouts
+pub(crate) enum Socket {
+    Tcp(std::net::TcpStream),
+    #[cfg(unix)]
+    Unix(std::os::unix::net::UnixStream),
+}
+
+impl Socket {
+    pub(crate) fn set_timeout(&self, timeout: Option<Duration>) -> std::io::Result<()> {
+        match self {
+            Self::Tcp(stream) => {
+                stream.set_read_timeout(timeout)?;
+                stream.set_write_timeout(timeout)
+            }
+            #[cfg(unix)]
+            Self::Unix(stream) => {
+                stream.set_read_timeout(timeout)?;
+                stream.set_write_timeout(timeout)
+            }
+        }
+    }
+}
 
 pub(crate) struct Client {
     pub(crate) stream: Box<dyn Stream>,
