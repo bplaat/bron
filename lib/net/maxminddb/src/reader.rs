@@ -61,91 +61,74 @@ impl<S: AsRef<[u8]>> Reader<S> {
         &self.metadata
     }
 
-    /// Look up an IP address in the database.
+    /// Look up an IP address in the database. IPv4-mapped IPv6 addresses are looked up as IPv4,
+    /// an IPv4-only database finds no IPv6 addresses.
     pub fn lookup(&self, addr: IpAddr) -> Result<LookupResult<'_>, MaxMindDbError> {
         let data = self.buf.as_ref();
         let node_count = self.metadata.node_count as usize;
-
-        // Convert IP address to bits.
-        let (bits, bit_count) = match addr {
-            IpAddr::V4(ipv4) => {
-                let octets = ipv4.octets();
-                let n = u32::from_be_bytes(octets);
-                (n as u128, 32usize)
-            }
-            IpAddr::V6(ipv6) => {
-                let octets = ipv6.octets();
-                let n = u128::from_be_bytes(octets);
-                // For IPv4-in-IPv6 (::ffff:x.x.x.x), use the IPv4 path if DB is IPv4-only.
-                (n, 128)
-            }
+        let (bits, bit_count) = match addr.to_canonical() {
+            IpAddr::V4(ipv4) => (u128::from(ipv4.to_bits()), 32),
+            IpAddr::V6(ipv6) if self.metadata.ip_version == 6 => (ipv6.to_bits(), 128),
+            IpAddr::V6(_) => return Ok(LookupResult { data_value: None }),
         };
 
-        // For IPv4 lookup in an IPv6 database, we start at the node pointed to
-        // by following 96 zero bits from node 0 (IPv4-in-IPv6 mapping).
-        let (start_node, effective_bits, bit_value) =
-            if self.metadata.ip_version == 6 && bit_count == 32 {
-                let root = if let Some(&node) = self.ipv4_start.get() {
-                    Some(node)
-                } else {
-                    let root = self.ipv4_start_node(data)?;
-                    if let Some(node) = root {
-                        _ = self.ipv4_start.set(node);
-                    }
-                    root
-                };
-                let Some(node) = root else {
-                    return Ok(LookupResult { data_value: None });
-                };
-                (node, 32usize, bits)
-            } else {
-                (0, bit_count, bits)
-            };
+        // IPv4 addresses are in the ::/96 subtree of an IPv6 database
+        let mut record = if self.metadata.ip_version == 6 && bit_count == 32 {
+            match self.ipv4_start.get() {
+                Some(&record) => record,
+                None => {
+                    let record = self.ipv4_start_record(data)?;
+                    _ = self.ipv4_start.set(record);
+                    record
+                }
+            }
+        } else {
+            0
+        };
 
-        // Walk the search tree.
-        let mut node = start_node;
-        for i in 0..effective_bits {
-            let bit = (bit_value >> (effective_bits - 1 - i)) & 1;
-            let record = self.read_record(data, node, bit != 0)?;
-            if record == node_count {
-                // No data for this IP.
-                return Ok(LookupResult { data_value: None });
+        // Walk the search tree until a record is not a node
+        for i in 0..bit_count {
+            if record >= node_count {
+                break;
             }
-            if record > node_count {
-                // This is a pointer into the data section.
-                // Pointer values within the data section are relative to the data section start.
-                // Records pointing into the 16 byte separator are invalid.
-                let data_record_offset =
-                    (record - node_count).checked_sub(16).ok_or_else(|| {
-                        MaxMindDbError::InvalidDatabase(
-                            "record points into the separator".to_string(),
-                        )
-                    })?;
-                let data_section = &data[self.data_offset..];
-                let (value, _) = decode_value_at(data_section, data_record_offset)?;
-                return Ok(LookupResult {
-                    data_value: Some(value),
-                });
-            }
-            node = record;
+            let bit = (bits >> (bit_count - 1 - i)) & 1;
+            record = self.read_record(data, record, bit != 0)?;
+        }
+        if record == node_count {
+            // No data for this IP.
+            return Ok(LookupResult { data_value: None });
+        }
+        if record < node_count {
+            return Err(MaxMindDbError::InvalidDatabase(
+                "search tree is deeper than the address".to_string(),
+            ));
         }
 
-        Err(MaxMindDbError::InvalidDatabase(
-            "search tree is deeper than the address".to_string(),
-        ))
+        // This is a pointer into the data section.
+        // Pointer values within the data section are relative to the data section start.
+        // Records pointing into the 16 byte separator are invalid.
+        let data_record_offset = (record - node_count).checked_sub(16).ok_or_else(|| {
+            MaxMindDbError::InvalidDatabase("record points into the separator".to_string())
+        })?;
+        let data_section = &data[self.data_offset..];
+        let (value, _) = decode_value_at(data_section, data_record_offset)?;
+        Ok(LookupResult {
+            data_value: Some(value),
+        })
     }
 
-    fn ipv4_start_node(&self, data: &[u8]) -> Result<Option<usize>, MaxMindDbError> {
+    /// The record after 96 zero bits, the IPv4 subtree of an IPv6 database. When it is no node
+    /// all IPv4 addresses have that record, the data of a larger network or no data.
+    fn ipv4_start_record(&self, data: &[u8]) -> Result<usize, MaxMindDbError> {
         let node_count = self.metadata.node_count as usize;
-        let mut node = 0;
+        let mut record = 0;
         for _ in 0..96 {
-            let record = self.read_record(data, node, false)?;
             if record >= node_count {
-                return Ok(None);
+                break;
             }
-            node = record;
+            record = self.read_record(data, record, false)?;
         }
-        Ok(Some(node))
+        Ok(record)
     }
 
     fn read_record(&self, data: &[u8], node: usize, right: bool) -> Result<usize, MaxMindDbError> {

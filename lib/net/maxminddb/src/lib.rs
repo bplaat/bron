@@ -80,6 +80,22 @@ mod tests {
     }
 
     #[test]
+    fn test_lookup_ipv6_and_ipv4_mapped() {
+        let reader = Reader::open_readfile(test_db_path()).expect("failed to open database");
+        let city = |ip: &str| {
+            reader
+                .lookup(ip.parse().unwrap())
+                .expect("lookup failed")
+                .decode::<geoip2::City>()
+                .expect("decode failed")
+                .and_then(|city| city.country.iso_code)
+        };
+        assert_eq!(city("2001:218::1").as_deref(), Some("JP"));
+        assert_eq!(city("::ffff:89.160.20.128"), city("89.160.20.128"));
+        assert_eq!(city("2001:db8::1"), None);
+    }
+
+    #[test]
     fn test_lookup_unknown_ip() {
         let reader = Reader::open_readfile(test_db_path()).expect("failed to open database");
         // 192.0.2.0/24 is reserved documentation range, not in the DB.
