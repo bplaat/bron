@@ -661,7 +661,7 @@ fn upload_materials(
                 MATERIAL_SIZE,
                 "Unexpected height for {name}"
             );
-            image.pixels().to_vec()
+            image.into_pixels()
         })
         .collect::<Vec<_>>();
 
