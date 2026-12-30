@@ -4,11 +4,10 @@
  * SPDX-License-Identifier: MIT
  */
 
-use anyhow::Result;
 use bsql::Connection;
 use jiff::Timestamp;
-use small_http::{Request, Response};
-use small_web_framework::{find_target_user, policies as user_policies};
+use small_web_framework::auth::{find_target_user, policies as user_policies};
+use small_web_framework::prelude::*;
 use uuid::Uuid;
 use validate::Validate;
 
@@ -20,14 +19,8 @@ use crate::models::{Account, Group};
 
 // MARK: Handlers
 pub(crate) fn users_sync(req: &Request, ctx: &Context) -> Result<Response> {
-    let user = match find_target_user(req, &ctx.auth, user_policies::can_update)? {
-        Ok(user) => user,
-        Err(res) => return Ok(res),
-    };
-    let body = match req.parse_body::<api::SyncBody>() {
-        Ok(body) => body,
-        Err(e) => return Ok(e.into()),
-    };
+    let user = find_target_user(req, &ctx.auth, user_policies::can_update)?;
+    let body = req.parse_body::<api::SyncBody>()?;
 
     // Merge the changes of the client, groups first because accounts refer to them
     let synced_at = ctx.database.transaction(|db| -> Result<Timestamp> {
@@ -254,14 +247,14 @@ mod test {
     const SECRET: &str = "JBSWY3DPEHPK3PXP";
 
     fn sync(
-        router: &small_router::Router<Context>,
+        router: &Router<Context>,
         user_id: Uuid,
         token: &str,
         body: serde_json::Value,
     ) -> api::SyncResponse {
         let res = router.handle(
             &Request::post(format!("http://localhost/api/users/{user_id}/sync"))
-                .header("Authorization", format!("Bearer {token}"))
+                .bearer_auth(token)
                 .header("Content-Type", "application/json")
                 .body(body.to_string()),
         );
@@ -381,7 +374,7 @@ mod test {
         // Deleting with the API also syncs
         let res = router.handle(
             &Request::delete(format!("http://localhost/api/accounts/{}", kept.id))
-                .header("Authorization", format!("Bearer {token}")),
+                .bearer_auth(&token),
         );
         assert_eq!(res.status, Status::NoContent);
         let res = sync(

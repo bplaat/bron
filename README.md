@@ -178,7 +178,7 @@ Most of these libraries are intended primarily for personal use, but can still b
 - [small-http](lib/net/small-http) A simple and small HTTP/1.1 server/client library
 - [small-mailer](lib/net/small-mailer) Sends plain text mails with the Resend API or SMTP
 - [small-router](lib/net/small-router) A simple and small router for the [small-http](lib/net/small-http) library
-- [small-web-framework](lib/net/small-web-framework) User accounts with password and OIDC login, sessions and password reset for web apps
+- [small-web-framework](lib/net/small-web-framework) A small web framework with validation, layers, single page app serving and user accounts for the web apps
 - [small-websocket](lib/net/small-websocket) A simple and small WebSocket library for the [small-http](lib/net/small-http) library
 - [url](lib/net/url) A minimal replacement for the [url](https://crates.io/crates/url) crate
 

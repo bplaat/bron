@@ -6,7 +6,8 @@
 
 use anyhow::Result;
 use serde::Deserialize;
-use small_http::{Request, Response, Status};
+use small_http::{Request, Response};
+use small_web_framework::RequestExt;
 use uuid::Uuid;
 use validate::Validate;
 
@@ -30,18 +31,7 @@ impl Default for IndexQuery {
 }
 
 pub(crate) fn admin_events_index(req: &Request, ctx: &Context) -> Result<Response> {
-    let query = match req
-        .url
-        .query()
-        .map(serde_urlencoded::from_str::<IndexQuery>)
-    {
-        None => IndexQuery::default(),
-        Some(Ok(query)) => query,
-        Some(Err(_)) => return Ok(Response::with_status(Status::BadRequest)),
-    };
-    if let Err(report) = query.validate() {
-        return Ok(crate::controllers::bad_request(report));
-    }
+    let query = req.validated_query::<IndexQuery>()?;
 
     let db = &ctx.database;
     let total = db.query_some::<i64>("SELECT COUNT(id) FROM events", ())?;
@@ -88,6 +78,8 @@ pub(crate) fn admin_events_index(req: &Request, ctx: &Context) -> Result<Respons
 // MARK: Tests
 #[cfg(test)]
 mod test {
+    use small_http::Status;
+
     use super::*;
     use crate::models::EventKind;
     use crate::models::event::log_event;

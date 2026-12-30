@@ -1271,10 +1271,8 @@ mod test {
         );
 
         let userinfo = |access_token: &str| {
-            router.handle(
-                &Request::get("http://localhost/oauth/userinfo")
-                    .header("Authorization", format!("Bearer {access_token}")),
-            )
+            router
+                .handle(&Request::get("http://localhost/oauth/userinfo").bearer_auth(access_token))
         };
         let res = userinfo(tokens["access_token"].as_str().unwrap());
         assert_eq!(res.status, Status::Ok);
@@ -1554,10 +1552,8 @@ mod test {
         form.push(("client_secret", client.secret.as_deref().unwrap()));
         let res = router.handle(&Request::post("http://localhost/oauth/revoke").urlencoded(&form));
         assert_eq!(res.status, Status::Ok);
-        let res = router.handle(
-            &Request::get("http://localhost/oauth/userinfo")
-                .header("Authorization", format!("Bearer {access_token}")),
-        );
+        let res = router
+            .handle(&Request::get("http://localhost/oauth/userinfo").bearer_auth(access_token));
         assert_eq!(res.status, Status::Unauthorized);
     }
 

@@ -4,17 +4,17 @@
  * SPDX-License-Identifier: MIT
  */
 
-use anyhow::Result;
 use bsql::execute_args;
 use from_derive::FromStruct;
 use jiff::Timestamp;
-use small_http::{Request, Response, Status};
-use small_web_framework::{find_target_user, policies as user_policies};
+use small_web_framework::auth::{find_target_user, policies as user_policies};
+use small_web_framework::prelude::*;
+use uuid::Uuid;
 use validate::Validate;
 
 use crate::api;
 use crate::context::{Context, DatabaseHelpers, delete_synced, next_position};
-use crate::controllers::{parse_body, parse_path_id, reorder_rows};
+use crate::controllers::reorder_rows;
 use crate::models::Group;
 use crate::models::group::policies;
 
@@ -28,10 +28,7 @@ pub(crate) struct GroupBody {
 
 // MARK: User handlers
 pub(crate) fn users_groups(req: &Request, ctx: &Context) -> Result<Response> {
-    let user = match find_target_user(req, &ctx.auth, user_policies::can_show)? {
-        Ok(user) => user,
-        Err(res) => return Ok(res),
-    };
+    let user = find_target_user(req, &ctx.auth, user_policies::can_show)?;
     let groups = ctx
         .database
         .query::<Group>(
@@ -49,11 +46,8 @@ pub(crate) fn users_groups(req: &Request, ctx: &Context) -> Result<Response> {
 }
 
 pub(crate) fn users_groups_create(req: &Request, ctx: &Context) -> Result<Response> {
-    let user = match find_target_user(req, &ctx.auth, user_policies::can_update)? {
-        Ok(user) => user,
-        Err(res) => return Ok(res),
-    };
-    let body = parse_body!(req, api::GroupBody, GroupBody);
+    let user = find_target_user(req, &ctx.auth, user_policies::can_update)?;
+    let body: GroupBody = req.validated_body::<api::GroupBody, _>()?;
 
     // Place the new group last
     let group = ctx.database.transaction(|db| -> Result<Group> {
@@ -70,33 +64,21 @@ pub(crate) fn users_groups_create(req: &Request, ctx: &Context) -> Result<Respon
 }
 
 pub(crate) fn users_groups_reorder(req: &Request, ctx: &Context) -> Result<Response> {
-    let user = match find_target_user(req, &ctx.auth, user_policies::can_update)? {
-        Ok(user) => user,
-        Err(res) => return Ok(res),
-    };
-    let body = match req.parse_body::<api::ReorderBody>() {
-        Ok(body) => body,
-        Err(e) => return Ok(e.into()),
-    };
+    let user = find_target_user(req, &ctx.auth, user_policies::can_update)?;
+    let body = req.parse_body::<api::ReorderBody>()?;
     reorder_rows(&ctx.database, "groups", user.id, &body.ids)?;
     Ok(Response::with_status(Status::NoContent))
 }
 
 // MARK: Group handlers
 pub(crate) fn groups_show(req: &Request, ctx: &Context) -> Result<Response> {
-    let group = match find_group(req, ctx)? {
-        Ok(group) => group,
-        Err(res) => return Ok(res),
-    };
+    let group = find_group(req, ctx)?;
     Ok(Response::with_json(api::Group::from(group)))
 }
 
 pub(crate) fn groups_update(req: &Request, ctx: &Context) -> Result<Response> {
-    let mut group = match find_group(req, ctx)? {
-        Ok(group) => group,
-        Err(res) => return Ok(res),
-    };
-    let body = parse_body!(req, api::GroupBody, GroupBody);
+    let mut group = find_group(req, ctx)?;
+    let body: GroupBody = req.validated_body::<api::GroupBody, _>()?;
     group.name = body.name.trim().to_string();
     group.updated_at = Timestamp::now();
     execute_args!(
@@ -112,10 +94,7 @@ pub(crate) fn groups_update(req: &Request, ctx: &Context) -> Result<Response> {
 }
 
 pub(crate) fn groups_delete(req: &Request, ctx: &Context) -> Result<Response> {
-    let group = match find_group(req, ctx)? {
-        Ok(group) => group,
-        Err(res) => return Ok(res),
-    };
+    let group = find_group(req, ctx)?;
     // The foreign key moves the accounts of the group to no group
     ctx.database
         .transaction(|db| delete_synced(db, "groups", group.user_id, group.id))?;
@@ -123,31 +102,23 @@ pub(crate) fn groups_delete(req: &Request, ctx: &Context) -> Result<Response> {
 }
 
 // MARK: Utils
-fn find_group(req: &Request, ctx: &Context) -> Result<Result<Group, Response>> {
-    let Some(auth_user) = ctx.auth.user.as_ref() else {
-        return Ok(Err(Response::with_status(Status::Unauthorized)));
-    };
-    let Some(group_id) = parse_path_id(req, "group_id") else {
-        return Ok(Err(Response::with_status(Status::BadRequest)));
-    };
-    let Some(group) = ctx
+/// The group of the `group_id` path parameter, other users can't see whether it exists
+fn find_group(req: &Request, ctx: &Context) -> Result<Group> {
+    let auth_user = ctx.auth.require_user()?;
+    let group = ctx
         .database
         .query::<Group>(
             format!(
                 "SELECT {} FROM groups WHERE id = ? LIMIT 1",
                 Group::columns()
             ),
-            group_id,
+            req.param::<Uuid>("group_id")?,
         )?
         .next()
         .transpose()?
-    else {
-        return Ok(Err(Response::with_status(Status::NotFound)));
-    };
-    if !policies::can_access(auth_user, &group) {
-        return Ok(Err(Response::with_status(Status::NotFound)));
-    }
-    Ok(Ok(group))
+        .filter(|group| policies::can_access(auth_user, group))
+        .ok_or(HttpError::new(Status::NotFound))?;
+    Ok(group)
 }
 
 // MARK: Tests
@@ -159,20 +130,15 @@ mod test {
     use crate::router;
     use crate::test_utils::{create_test_user_with_session, insert_test_account};
 
-    fn send(
-        router: &small_router::Router<Context>,
-        req: Request,
-        token: &str,
-        body: Option<String>,
-    ) -> Response {
-        let req = req.header("Authorization", format!("Bearer {token}"));
+    fn send(router: &Router<Context>, req: Request, token: &str, body: Option<String>) -> Response {
+        let req = req.bearer_auth(token);
         router.handle(&match body {
             Some(body) => req.header("Content-Type", "application/json").body(body),
             None => req,
         })
     }
 
-    fn list(router: &small_router::Router<Context>, user_id: Uuid, token: &str) -> Vec<api::Group> {
+    fn list(router: &Router<Context>, user_id: Uuid, token: &str) -> Vec<api::Group> {
         let res = send(
             router,
             Request::get(format!("http://localhost/api/users/{user_id}/groups")),
@@ -185,12 +151,7 @@ mod test {
             .data
     }
 
-    fn create(
-        router: &small_router::Router<Context>,
-        user_id: Uuid,
-        token: &str,
-        name: &str,
-    ) -> api::Group {
+    fn create(router: &Router<Context>, user_id: Uuid, token: &str, name: &str) -> api::Group {
         let res = send(
             router,
             Request::post(format!("http://localhost/api/users/{user_id}/groups")),

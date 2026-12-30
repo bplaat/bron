@@ -7,17 +7,17 @@
 #![doc = include_str!("../README.md")]
 
 use std::env;
-use std::net::{Ipv4Addr, TcpListener};
 use std::process::exit;
 
 use anyhow::Result;
-use log::info;
 use small_router::{Router, RouterBuilder};
+use small_web_framework::RouterBuilderExt;
 
 use crate::args::{Subcommand, parse_args, subcommand_help};
 use crate::context::Context;
 use crate::controllers::*;
 
+#[allow(dead_code)]
 mod api {
     include!(concat!(env!("OUT_DIR"), "/api.rs"));
 }
@@ -40,7 +40,8 @@ mod test_utils;
 pub(crate) fn router(ctx: Context) -> Router<Context> {
     // OIDC and forward auth routes, they check their own session cookies
     let router = RouterBuilder::<Context>::with(ctx)
-        .pre_layer(layers::log_pre_layer)
+        .log_requests()
+        .security_headers()
         .post_layer(layers::security_headers_post_layer)
         .pre_layer(layers::cors_pre_layer)
         .post_layer(layers::cors_post_layer)
@@ -59,7 +60,7 @@ pub(crate) fn router(ctx: Context) -> Router<Context> {
 
     // Guest routes
     let router = router
-        .pre_layer(layers::csrf_pre_layer)
+        .csrf(layers::CSRF_HEADER.0, layers::CSRF_HEADER.1)
         .pre_layer(layers::auth_optional_pre_layer)
         .get("/api", home)
         .get("/api/auth/config", auth_config)
@@ -68,7 +69,7 @@ pub(crate) fn router(ctx: Context) -> Router<Context> {
         .post("/api/auth/verify-email", auth_verify_email)
         .post("/api/auth/forgot-password", auth_forgot_password)
         .post("/api/auth/reset-password", auth_reset_password)
-        .pre_layer(layers::spa_file_server_pre_layer);
+        .spa::<layers::WebAssets>();
 
     // Authed routes
     let router = router
@@ -198,22 +199,8 @@ fn main() {
 
     // E2E server binds first, so the origin has the random port
     let e2e = args.subcommand == Subcommand::ServeE2e;
-    let http_port = env::var("SERVER_PORT")
-        .ok()
-        .and_then(|port| port.parse::<u16>().ok())
-        .unwrap_or(if e2e { 0 } else { 8080 });
-    let bind = || {
-        let host = if e2e {
-            Ipv4Addr::LOCALHOST
-        } else {
-            Ipv4Addr::UNSPECIFIED
-        };
-        TcpListener::bind((host, http_port))
-            .unwrap_or_else(|_| panic!("Can't bind to port: {http_port}"))
-    };
-
     let (context, listener) = if e2e {
-        let listener = bind();
+        let listener = small_web_framework::bind(true);
         let port = listener
             .local_addr()
             .expect("Can't get server address")
@@ -269,13 +256,6 @@ fn main() {
     }
     tasks::start_cleanup_task(context.database.clone());
 
-    // Start server
-    let listener = listener.unwrap_or_else(bind);
-    let port = listener
-        .local_addr()
-        .expect("Can't get server address")
-        .port();
-    info!("Server is listening on: http://localhost:{port}/");
-    let router = router(context);
-    small_http::serve(listener, move |req| router.handle(req));
+    let listener = listener.unwrap_or_else(|| small_web_framework::bind(false));
+    small_web_framework::serve(listener, router(context));
 }

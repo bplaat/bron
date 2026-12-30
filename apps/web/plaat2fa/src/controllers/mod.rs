@@ -4,10 +4,9 @@
  * SPDX-License-Identifier: MIT
  */
 
-use anyhow::Result;
 use bsql::Connection;
 use jiff::Timestamp;
-use small_http::{Request, Response};
+use small_web_framework::prelude::*;
 use uuid::Uuid;
 
 use crate::Context;
@@ -35,11 +34,6 @@ pub(crate) fn home(_: &Request, _: &Context) -> Result<Response> {
         "Plaat2FA API v",
         env!("CARGO_PKG_VERSION")
     )))
-}
-
-/// Parse a UUID path parameter
-pub(crate) fn parse_path_id(req: &Request, name: &str) -> Option<Uuid> {
-    req.params.get(name).and_then(|id| id.parse().ok())
 }
 
 /// Give the rows of a user in `table` the given order: the given ids first, then the other rows
@@ -76,38 +70,3 @@ pub(crate) fn reorder_rows(
         Ok(())
     })
 }
-
-// MARK: Macros
-
-/// Unwrap the authenticated user from context. All callers must be behind `auth_required_pre_layer`.
-macro_rules! require_auth {
-    ($ctx:expr) => {
-        match $ctx.auth.user.as_ref() {
-            Some(u) => u,
-            None => return Ok(Response::with_status(Status::Unauthorized)),
-        }
-    };
-}
-
-/// Parse and validate a JSON body. `$api_type` is the API struct, `$internal_type` the validated internal struct.
-macro_rules! parse_body {
-    ($req:expr, $api_type:ty, $internal_type:ty) => {{
-        use validate::Validate as _;
-        let body = match $req.parse_body::<$api_type>() {
-            Ok(b) => Into::<$internal_type>::into(b),
-            Err(e) => {
-                return Ok(small_http::Response::from(e));
-            }
-        };
-        if let Err(report) = body.validate() {
-            return Ok(
-                small_http::Response::with_status(small_http::Status::BadRequest)
-                    .json(crate::api::Report::from(report)),
-            );
-        }
-        body
-    }};
-}
-
-pub(crate) use parse_body;
-pub(crate) use require_auth;

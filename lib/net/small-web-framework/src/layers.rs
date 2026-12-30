@@ -1,109 +1,158 @@
 /*
- * Copyright (c) 2024-2026 Bastiaan van der Plaat
+ * Copyright (c) 2025-2026 Bastiaan van der Plaat
  *
  * SPDX-License-Identifier: MIT
  */
 
-use std::time::Duration;
+//! Layers for every web app, add them with [`crate::RouterBuilderExt`]
 
 use anyhow::Result;
-use bsql::Connection;
-use jiff::Timestamp;
-use small_http::{Request, Response, Status};
+use small_http::{Method, Request, Response, Status};
 
-use crate::HasAuth;
-use crate::consts::{SESSION_EXPIRY_SECONDS, SESSION_REFRESH_THRESHOLD_SECONDS};
-use crate::crypto::hash_token;
-use crate::models::session::Session;
-use crate::models::user::User;
-
-// MARK: Auth optional
-/// Set the user of the request when it has a valid session token
-pub fn auth_optional_pre_layer<C: HasAuth>(req: &Request, ctx: &mut C) -> Result<Option<Response>> {
-    let Some(authorization) = req.headers.get("Authorization") else {
-        return Ok(None);
-    };
-    let Some(token) = authorization.strip_prefix("Bearer ") else {
-        return Ok(None);
-    };
-
-    if let Some((session, user)) = lookup_session_and_user(token.trim(), &ctx.auth().database)? {
-        let auth = ctx.auth_mut();
-        auth.session = Some(session);
-        auth.user = Some(user);
-    }
-
+// MARK: Log layer
+/// Log the method and path of each request
+pub fn log_pre_layer<C>(req: &Request, _: &mut C) -> Result<Option<Response>> {
+    log::info!("{} {}", req.method, req.url.path());
     Ok(None)
 }
 
-// MARK: Auth required
-/// Set the user of the request, stops requests without a valid session token
-pub fn auth_required_pre_layer<C: HasAuth>(req: &Request, ctx: &mut C) -> Result<Option<Response>> {
-    let authorization = match req.headers.get("Authorization") {
-        Some(authorization) => authorization,
-        None => {
-            return Ok(Some(Response::new().status(Status::Unauthorized)));
-        }
-    };
-    let token = match authorization.strip_prefix("Bearer ") {
-        Some(t) => t.trim(),
-        None => {
-            return Ok(Some(Response::new().status(Status::Unauthorized)));
-        }
-    };
+// MARK: Security headers layer
+/// Keep browsers from sniffing, framing and leaking the pages, and from keeping API responses
+pub fn security_headers_post_layer<C>(req: &Request, _: &C, mut res: Response) -> Result<Response> {
+    let headers = &mut res.headers;
+    for (name, value) in [
+        ("X-Content-Type-Options", "nosniff"),
+        ("X-Frame-Options", "DENY"),
+        ("Referrer-Policy", "no-referrer"),
+    ] {
+        headers.insert(name.to_string(), value.to_string());
+    }
+    // API responses have private data, which no browser or proxy may keep
+    if req.url.path().starts_with("/api") && headers.get("Cache-Control").is_none() {
+        headers.insert("Cache-Control".to_string(), "no-store".to_string());
+    }
+    Ok(res)
+}
 
-    match lookup_session_and_user(token, &ctx.auth().database)? {
-        Some((session, user)) => {
-            let auth = ctx.auth_mut();
-            auth.session = Some(session);
-            auth.user = Some(user);
-            Ok(None)
+// MARK: CORS layers
+const CORS_REQUEST_HEADER: &str = "Access-Control-Request-Method";
+
+/// Answer CORS preflight requests from `origin`, which may be `*`
+pub fn cors_pre_layer<C>(
+    origin: impl Into<String>,
+) -> impl Fn(&Request, &mut C) -> Result<Option<Response>> + Send + Sync + 'static {
+    let origin = origin.into();
+    move |req, _| {
+        if !is_preflight(req) {
+            return Ok(None);
         }
-        None => Ok(Some(Response::new().status(Status::Unauthorized))),
+        Ok(Some(
+            Response::with_status(Status::NoContent)
+                .header("Access-Control-Allow-Origin", origin.clone())
+                .header(
+                    "Access-Control-Allow-Methods",
+                    "GET, POST, PUT, PATCH, DELETE, OPTIONS",
+                )
+                .header(
+                    "Access-Control-Allow-Headers",
+                    "Authorization, Content-Type",
+                )
+                .header("Access-Control-Max-Age", "86400"),
+        ))
     }
 }
 
-// MARK: Utils
-fn lookup_session_and_user(token: &str, db: &Connection) -> Result<Option<(Session, User)>> {
-    let Some(session) = db
-        .query::<Session>(
-            format!(
-                "SELECT {} FROM sessions WHERE token_hash = ? AND expires_at > ? LIMIT 1",
-                Session::columns()
-            ),
-            (hash_token(token), Timestamp::now()),
-        )?
-        .next()
-        .transpose()?
-    else {
-        return Ok(None);
-    };
-
-    let Some(user) = db
-        .query::<User>(
-            format!("SELECT {} FROM users WHERE id = ? LIMIT 1", User::columns()),
-            session.user_id,
-        )?
-        .next()
-        .transpose()?
-    else {
-        return Ok(None);
-    };
-
-    // Sliding-window refresh: extend expiry when less than SESSION_REFRESH_THRESHOLD_SECONDS remain
-    let refresh_threshold =
-        Timestamp::now() + Duration::from_secs(SESSION_REFRESH_THRESHOLD_SECONDS);
-    if session.expires_at < refresh_threshold {
-        let new_expires_at = Timestamp::now() + Duration::from_secs(SESSION_EXPIRY_SECONDS);
-        db.execute(
-            "UPDATE sessions SET expires_at = ? WHERE id = ?",
-            (new_expires_at, session.id),
-        )?;
+/// Allow `origin`, which may be `*`, to read the responses
+pub fn cors_post_layer<C>(
+    origin: impl Into<String>,
+) -> impl Fn(&Request, &C, Response) -> Result<Response> + Send + Sync + 'static {
+    let origin = origin.into();
+    move |req, _, res| {
+        if is_preflight(req) {
+            return Ok(res);
+        }
+        Ok(res.header("Access-Control-Allow-Origin", origin.clone()))
     }
+}
 
-    Ok(Some((session, user)))
+fn is_preflight(req: &Request) -> bool {
+    req.method == Method::Options && req.headers.get(CORS_REQUEST_HEADER).is_some()
+}
+
+// MARK: CSRF layer
+/// Stop changing API requests without the custom `header`, which other sites can't send. Use it
+/// with session cookies, which browsers also send with requests from other sites.
+pub fn csrf_pre_layer<C>(
+    header: &'static str,
+    value: &'static str,
+) -> impl Fn(&Request, &mut C) -> Result<Option<Response>> + Send + Sync + 'static {
+    move |req, _| {
+        let changes = !matches!(req.method, Method::Get | Method::Head | Method::Options);
+        if changes && req.url.path().starts_with("/api") && req.headers.get(header) != Some(value) {
+            return Ok(Some(Response::with_status(Status::Forbidden)));
+        }
+        Ok(None)
+    }
 }
 
 // MARK: Tests
 #[cfg(test)]
-mod test;
+mod test {
+    use small_router::{Router, RouterBuilder};
+
+    use super::*;
+    use crate::RouterBuilderExt;
+
+    fn router() -> Router<()> {
+        RouterBuilder::new()
+            .security_headers()
+            .cors("*")
+            .csrf("X-Requested-With", "Test")
+            .get("/", |_, _| Ok(Response::new()))
+            .get("/api", |_, _| Ok(Response::new()))
+            .post("/api", |_, _| Ok(Response::new()))
+            .build()
+    }
+
+    #[test]
+    fn test_security_headers() {
+        let res = router().handle(&Request::get("http://localhost/api"));
+        assert_eq!(res.headers.get("X-Content-Type-Options"), Some("nosniff"));
+        assert_eq!(res.headers.get("Cache-Control"), Some("no-store"));
+        let res = router().handle(&Request::get("http://localhost/"));
+        assert_eq!(res.headers.get("X-Frame-Options"), Some("DENY"));
+        assert_eq!(res.headers.get("Referrer-Policy"), Some("no-referrer"));
+        assert_eq!(res.headers.get("Cache-Control"), None);
+    }
+
+    #[test]
+    fn test_cors() {
+        let res = router().handle(&Request::get("http://localhost/"));
+        assert_eq!(res.headers.get("Access-Control-Allow-Origin"), Some("*"));
+
+        let res = router()
+            .handle(&Request::options("http://localhost/").header(CORS_REQUEST_HEADER, "POST"));
+        assert_eq!(res.status, Status::NoContent);
+        assert_eq!(res.headers.get("Access-Control-Allow-Origin"), Some("*"));
+        assert_eq!(
+            res.headers.get("Access-Control-Allow-Methods"),
+            Some("GET, POST, PUT, PATCH, DELETE, OPTIONS")
+        );
+        assert_eq!(
+            res.headers.get("Access-Control-Allow-Headers"),
+            Some("Authorization, Content-Type")
+        );
+        assert_eq!(res.headers.get("Access-Control-Max-Age"), Some("86400"));
+    }
+
+    #[test]
+    fn test_csrf() {
+        let res = router().handle(&Request::post("http://localhost/api"));
+        assert_eq!(res.status, Status::Forbidden);
+        let res = router()
+            .handle(&Request::post("http://localhost/api").header("X-Requested-With", "Test"));
+        assert_eq!(res.status, Status::Ok);
+        let res = router().handle(&Request::get("http://localhost/api"));
+        assert_eq!(res.status, Status::Ok);
+    }
+}

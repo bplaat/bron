@@ -7,12 +7,11 @@
 #![doc = include_str!("../README.md")]
 
 use std::env;
-use std::net::{Ipv4Addr, TcpListener};
 use std::process::exit;
 
-use log::info;
+use rust_embed::Embed;
 use small_router::{Router, RouterBuilder};
-use small_web_framework::{User, UserRole, password_hash};
+use small_web_framework::RouterBuilderExt;
 
 use crate::args::{Subcommand, parse_args, subcommand_help};
 use crate::context::Context;
@@ -27,26 +26,29 @@ mod consts;
 mod context;
 mod controllers;
 mod imports;
-mod layers;
 mod models;
 mod tasks;
 #[cfg(test)]
 mod test_utils;
 
-pub(crate) fn router(ctx: Context) -> Router<Context> {
-    // Guests routes
-    let router = RouterBuilder::<Context>::with(ctx)
-        .pre_layer(layers::log_pre_layer)
-        .pre_layer(layers::cors_pre_layer)
-        .post_layer(layers::cors_post_layer)
-        .post_layer(layers::security_headers_post_layer)
-        .pre_layer(small_web_framework::auth_optional_pre_layer)
-        .get("/api", home);
-    let router =
-        small_web_framework::guest_routes(router).pre_layer(layers::spa_file_server_pre_layer);
+#[derive(Embed)]
+#[folder = "$OUT_DIR/web"]
+struct WebAssets;
 
-    // Authed routes
-    small_web_framework::user_routes(router.pre_layer(small_web_framework::auth_required_pre_layer))
+pub(crate) fn router(ctx: Context) -> Router<Context> {
+    let origin = ctx.auth.server_origin.clone();
+    RouterBuilder::with(ctx)
+        .log_requests()
+        .cors(origin)
+        .security_headers()
+        .auth_optional()
+        // Guest routes
+        .get("/api", home)
+        .guest_routes()
+        .spa::<WebAssets>()
+        // Authed routes
+        .auth_required()
+        .user_routes()
         // Users
         .get("/api/users/:user_id/notes", users_notes)
         .post("/api/users/:user_id/notes", users_notes_create)
@@ -104,22 +106,7 @@ fn main() {
     let e2e = args.subcommand == Subcommand::ServeE2e;
     let context = if e2e {
         let ctx = Context::with_test_database().expect("Can't create E2E test database");
-        ctx.auth.seed_admin().expect("Database error");
-        for (last_name, email, role) in [
-            ("User", "test@example.com", UserRole::Normal),
-            ("Admin", "testadmin@example.com", UserRole::Admin),
-        ] {
-            ctx.auth
-                .insert_user(User {
-                    first_name: "Test".to_string(),
-                    last_name: last_name.to_string(),
-                    email: email.to_string(),
-                    password: password_hash("password"),
-                    role,
-                    ..Default::default()
-                })
-                .expect("Database error");
-        }
+        ctx.auth.seed_e2e_users().expect("Database error");
         ctx
     } else {
         Context::with_database(
@@ -129,9 +116,10 @@ fn main() {
         .expect("Can't create context")
     };
 
-    // Start task runner (also handles DB-IP database download on startup)
-    let mmdb_path = format!("{data_path}/dbip-city-lite.mmdb");
-    tasks::start_task_runner(context.clone(), mmdb_path);
+    context
+        .auth
+        .load_ip_database(format!("{data_path}/dbip-city-lite.mmdb"));
+    tasks::start_tasks(&context);
 
     if args.subcommand == Subcommand::ImportGoogleKeep {
         let path = args.path.unwrap_or_else(|| {
@@ -147,31 +135,14 @@ fn main() {
         return;
     }
 
-    // Start server
-    let http_port = env::var("SERVER_PORT")
-        .ok()
-        .and_then(|port| port.parse::<u16>().ok())
-        .unwrap_or(if e2e { 0 } else { 8080 });
-    let host = if e2e {
-        Ipv4Addr::LOCALHOST
-    } else {
-        Ipv4Addr::UNSPECIFIED
-    };
-    let listener = TcpListener::bind((host, http_port))
-        .unwrap_or_else(|_| panic!("Can't bind to port: {http_port}"));
-    let port = listener
-        .local_addr()
-        .expect("Can't get server address")
-        .port();
-    let router = router(context);
-    info!("Server is listening on: http://localhost:{port}/");
-    small_http::serve(listener, move |req| router.handle(req));
+    small_web_framework::serve(small_web_framework::bind(e2e), router(context));
 }
 
 // MARK: Tests
 #[cfg(test)]
 mod test {
     use small_http::{Request, Response, Status};
+    use small_web_framework::auth::{User, password_hash};
 
     use super::*;
 
@@ -216,10 +187,8 @@ mod test {
         let token = serde_json::from_slice::<api::LoginResponse>(&res.body)
             .unwrap()
             .token;
-        let res = router.handle(
-            &Request::get("http://localhost/api/auth/validate")
-                .header("Authorization", format!("Bearer {token}")),
-        );
+        let res =
+            router.handle(&Request::get("http://localhost/api/auth/validate").bearer_auth(&token));
         assert_eq!(res.status, Status::Ok);
     }
 }

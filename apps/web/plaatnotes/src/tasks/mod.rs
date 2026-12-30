@@ -1,35 +1,23 @@
 /*
- * Copyright (c) 2026 Bastiaan van der Plaat
+ * Copyright (c) 2025-2026 Bastiaan van der Plaat
  *
  * SPDX-License-Identifier: MIT
  */
 
-use std::thread;
 use std::time::Duration;
+
+use small_web_framework::spawn_periodic_task;
 
 use crate::consts::TASK_RUNNER_INTERVAL_SECONDS;
 use crate::context::Context;
 
 pub(crate) mod clear_trashed_notes;
 
-pub(crate) fn start_task_runner(ctx: Context, mmdb_path: String) {
-    // Startup task: download and load the DB-IP database
-    let auth = ctx.auth.clone();
-    thread::Builder::new()
-        .name("ip-database".to_string())
-        .spawn(move || auth.load_ip_database(&mmdb_path))
-        .expect("Failed to spawn IP database thread");
-
-    // Background task: clear trashed notes
-    thread::Builder::new()
-        .name("trash-cleaner".to_string())
-        .spawn(move || {
-            loop {
-                if let Err(e) = clear_trashed_notes::run(&ctx) {
-                    log::error!("Failed to clear trashed notes: {e}");
-                }
-                thread::sleep(Duration::from_secs(TASK_RUNNER_INTERVAL_SECONDS));
-            }
-        })
-        .expect("Failed to spawn trash cleaner thread");
+pub(crate) fn start_tasks(ctx: &Context) {
+    let ctx = ctx.clone();
+    spawn_periodic_task(
+        "trash-cleaner",
+        Duration::from_secs(TASK_RUNNER_INTERVAL_SECONDS),
+        move || clear_trashed_notes::run(&ctx),
+    );
 }

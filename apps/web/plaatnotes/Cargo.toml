@@ -17,11 +17,9 @@ dotenvy = "0.15.7"
 from_derive = { path = "../../../lib/data/from_derive" }
 jiff = { version = "1.1", default-features = false, features = ["serde", "std"] }
 log = "0.4.35"
-mime_guess = { version = "2.0", default-features = false }
 rust-embed = { version = "8.14", features = ["interpolate-folder-path"] }
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
-serde_urlencoded = "0.7.1"
 simple_logger = "5.2"
 small-http = { version = "0.2.1", features = ["json", "form", "log", "tls"] }
 small-router = { version = "0.2.1", features = ["log"] }
@@ -39,3 +37,6 @@ small-http = { version = "0.2.1", features = ["tls-vendored"] }
 [build-dependencies]
 build-utils = { path = "../../../lib/build/build-utils" }
 openapi-generator = { path = "../../../lib/build/openapi-generator" }
+
+[dev-dependencies]
+small-web-framework = { path = "../../../lib/net/small-web-framework", features = ["test-utils"] }

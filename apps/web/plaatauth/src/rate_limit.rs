@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: MIT
  */
 
-use small_web_framework::ip_network;
+use small_web_framework::auth::ip_network;
 
 /// The rate limit key of an IP address
 pub(crate) fn ip_key(ip_address: &str) -> String {

@@ -9,9 +9,10 @@ use std::time::Duration;
 use anyhow::Result;
 use from_derive::FromStruct;
 use jiff::Timestamp;
-use small_http::{Request, Response, Status};
+use small_http::{HttpError, Request, Response, Status};
 use small_mailer::Mail;
-use small_web_framework::resolve_language;
+use small_web_framework::auth::resolve_language;
+use small_web_framework::{RequestExt, field_error};
 use uuid::Uuid;
 use validate::Validate;
 use zeroize::Zeroizing;
@@ -19,10 +20,7 @@ use zeroize::Zeroizing;
 use crate::api;
 use crate::consts::{EMAIL_VERIFICATION_EXPIRY_SECONDS, EMAIL_VERIFICATION_RESEND_SECONDS};
 use crate::context::Context;
-use crate::controllers::{
-    client_ip, field_error, parse_body, parse_body_ctx, parse_path_id, require_auth,
-    revoke_user_access,
-};
+use crate::controllers::{client_ip, path_id, revoke_user_access};
 use crate::crypto::{hash_token, password_hash, password_verify, random_token};
 use crate::mfa::{new_totp_secret, replace_recovery_codes, totp_uri, verify_totp};
 use crate::models::event::log_event;
@@ -47,34 +45,28 @@ struct AccountUpdateBody {
 }
 
 pub(crate) fn account_update(req: &Request, ctx: &Context) -> Result<Response> {
-    let (user, _) = require_auth!(ctx);
+    let (user, _) = ctx.require_auth()?;
     let mut validate_ctx = ctx.clone();
     validate_ctx.update_target_id = Some(user.id);
-    let body = parse_body_ctx!(
-        req,
-        api::AccountUpdateBody,
-        AccountUpdateBody,
-        &validate_ctx
-    );
+    let body: AccountUpdateBody =
+        req.validated_body_with::<api::AccountUpdateBody, _>(&validate_ctx)?;
 
     // A new address only replaces the current one once the link mailed to it is opened, so
     // apps never get an address the user doesn't own
     let email_changed = !body.email.eq_ignore_ascii_case(&user.email);
     if email_changed {
         if !ctx.mailer.is_enabled() {
-            return Ok(field_error("email", "email_admin_only"));
+            return Err(field_error("email", "email_admin_only").into());
         }
         if verification_sent_recently(ctx, user.id)? {
-            return Ok(field_error("email", "email_rate_limited"));
+            return Err(field_error("email", "email_rate_limited").into());
         }
         // A new email can reset the password, so a stolen session alone must not change it
         let password = body
             .current_password
             .as_ref()
             .map_or("", |password| password.as_str());
-        if let Some(res) = check_password(ctx, user, password, "current_password") {
-            return Ok(res);
-        }
+        check_password(ctx, user, password, "current_password")?;
     }
 
     let updated = User {
@@ -174,7 +166,7 @@ fn send_verification_mail(req: &Request, ctx: &Context, user: &User, email: &str
 }
 
 pub(crate) fn account_verify_email(req: &Request, ctx: &Context) -> Result<Response> {
-    let (user, _) = require_auth!(ctx);
+    let (user, _) = ctx.require_auth()?;
     if user.email_verified_at.is_some() {
         return Ok(Response::with_status(Status::Conflict));
     }
@@ -190,17 +182,22 @@ pub(crate) fn account_verify_email(req: &Request, ctx: &Context) -> Result<Respo
 
 // MARK: Password
 /// Check the password of the signed in user, limited like logins so a stolen session can't
-/// guess it, returns the error response when it is wrong
-fn check_password(ctx: &Context, user: &User, password: &str, field: &str) -> Option<Response> {
+/// guess it
+fn check_password(
+    ctx: &Context,
+    user: &User,
+    password: &str,
+    field: &str,
+) -> Result<(), HttpError> {
     let key = password_key(user.id);
     if !ctx.rate_limiter.hit(&key) {
-        return Some(Response::with_status(Status::TooManyRequests));
+        return Err(Status::TooManyRequests.into());
     }
     if !password_verify(password, &user.password) {
-        return Some(field_error(field, "password_incorrect"));
+        return Err(field_error(field, "password_incorrect"));
     }
     ctx.rate_limiter.clear(&key);
-    None
+    Ok(())
 }
 
 #[derive(Validate, FromStruct)]
@@ -216,11 +213,9 @@ struct ChangePasswordBody {
 }
 
 pub(crate) fn account_change_password(req: &Request, ctx: &Context) -> Result<Response> {
-    let (user, session) = require_auth!(ctx);
-    let body = parse_body!(req, api::ChangePasswordBody, ChangePasswordBody);
-    if let Some(res) = check_password(ctx, user, &body.current_password, "current_password") {
-        return Ok(res);
-    }
+    let (user, session) = ctx.require_auth()?;
+    let body: ChangePasswordBody = req.validated_body::<api::ChangePasswordBody, _>()?;
+    check_password(ctx, user, &body.current_password, "current_password")?;
 
     ctx.database.execute(
         "UPDATE users SET password = ?, updated_at = ? WHERE id = ?",
@@ -241,7 +236,7 @@ pub(crate) fn account_change_password(req: &Request, ctx: &Context) -> Result<Re
 
 // MARK: MFA
 pub(crate) fn account_mfa_setup(_: &Request, ctx: &Context) -> Result<Response> {
-    let (user, _) = require_auth!(ctx);
+    let (user, _) = ctx.require_auth()?;
     if user.totp_secret.is_some() {
         return Ok(Response::with_status(Status::Conflict));
     }
@@ -261,17 +256,17 @@ struct MfaEnableBody {
 }
 
 pub(crate) fn account_mfa_enable(req: &Request, ctx: &Context) -> Result<Response> {
-    let (user, _) = require_auth!(ctx);
-    let body = parse_body!(req, api::MfaEnableBody, MfaEnableBody);
+    let (user, _) = ctx.require_auth()?;
+    let body: MfaEnableBody = req.validated_body::<api::MfaEnableBody, _>()?;
     if user.totp_secret.is_some() {
         return Ok(Response::with_status(Status::Conflict));
     }
     let Some(secret) = ctx.totp_setups.get(user.id) else {
-        return Ok(field_error("code", "mfa_setup_expired"));
+        return Err(field_error("code", "mfa_setup_expired").into());
     };
     let now = Timestamp::now().as_second() as u64;
     let Some(step) = verify_totp(&secret, &body.code, None, now) else {
-        return Ok(field_error("code", "code_invalid"));
+        return Err(field_error("code", "code_invalid").into());
     };
 
     ctx.database.execute(
@@ -299,11 +294,9 @@ struct PasswordBody {
 }
 
 pub(crate) fn account_mfa_disable(req: &Request, ctx: &Context) -> Result<Response> {
-    let (user, _) = require_auth!(ctx);
-    let body = parse_body!(req, api::PasswordBody, PasswordBody);
-    if let Some(res) = check_password(ctx, user, &body.password, "password") {
-        return Ok(res);
-    }
+    let (user, _) = ctx.require_auth()?;
+    let body: PasswordBody = req.validated_body::<api::PasswordBody, _>()?;
+    check_password(ctx, user, &body.password, "password")?;
     disable_mfa(ctx, user.id)?;
     log_event(
         &ctx.database,
@@ -327,21 +320,19 @@ pub(crate) fn disable_mfa(ctx: &Context, user_id: Uuid) -> Result<()> {
 }
 
 pub(crate) fn account_mfa_recovery_codes(req: &Request, ctx: &Context) -> Result<Response> {
-    let (user, _) = require_auth!(ctx);
-    let body = parse_body!(req, api::PasswordBody, PasswordBody);
+    let (user, _) = ctx.require_auth()?;
+    let body: PasswordBody = req.validated_body::<api::PasswordBody, _>()?;
     if user.totp_secret.is_none() {
         return Ok(Response::with_status(Status::Conflict));
     }
-    if let Some(res) = check_password(ctx, user, &body.password, "password") {
-        return Ok(res);
-    }
+    check_password(ctx, user, &body.password, "password")?;
     let codes = replace_recovery_codes(&ctx.database, user.id)?;
     Ok(Response::with_json(api::RecoveryCodesResponse { codes }))
 }
 
 // MARK: Sessions
 pub(crate) fn account_sessions(_: &Request, ctx: &Context) -> Result<Response> {
-    let (user, _) = require_auth!(ctx);
+    let (user, _) = ctx.require_auth()?;
     let sessions = ctx
         .database
         .query::<Session>(
@@ -357,10 +348,8 @@ pub(crate) fn account_sessions(_: &Request, ctx: &Context) -> Result<Response> {
 }
 
 pub(crate) fn account_sessions_delete(req: &Request, ctx: &Context) -> Result<Response> {
-    let (user, _) = require_auth!(ctx);
-    let Some(session_id) = parse_path_id(req, "session_id") else {
-        return Ok(Response::with_status(Status::NotFound));
-    };
+    let (user, _) = ctx.require_auth()?;
+    let session_id = path_id(req, "session_id")?;
     let result = ctx.database.execute(
         "DELETE FROM sessions WHERE id = ? AND user_id = ?",
         (session_id, user.id),

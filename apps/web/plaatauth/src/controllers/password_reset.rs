@@ -9,14 +9,15 @@ use from_derive::FromStruct;
 use jiff::Timestamp;
 use small_http::{Request, Response, Status};
 use small_mailer::Mail;
-use small_web_framework::{password_reset, resolve_language};
+use small_web_framework::auth::{password_reset, resolve_language};
+use small_web_framework::{RequestExt, field_error};
 use uuid::Uuid;
 use validate::Validate;
 use zeroize::Zeroizing;
 
 use crate::api;
 use crate::context::Context;
-use crate::controllers::{client_ip, field_error, parse_body, revoke_user_access};
+use crate::controllers::{client_ip, revoke_user_access};
 use crate::crypto::password_hash;
 use crate::models::event::log_event;
 use crate::models::user::validators;
@@ -36,7 +37,7 @@ pub(crate) fn auth_forgot_password(req: &Request, ctx: &Context) -> Result<Respo
     if !ctx.mailer.is_enabled() {
         return Ok(Response::with_status(Status::ServiceUnavailable));
     }
-    let body = parse_body!(req, api::ForgotPasswordBody, ForgotPasswordBody);
+    let body: ForgotPasswordBody = req.validated_body::<api::ForgotPasswordBody, _>()?;
     if !ctx
         .rate_limiter
         .hit(&password_reset_key(&client_ip(req, ctx)))
@@ -107,8 +108,8 @@ struct ResetPasswordBody {
 
 /// Set a new password with the token of a reset link, a second factor is still needed to log in
 pub(crate) fn auth_reset_password(req: &Request, ctx: &Context) -> Result<Response> {
-    let body = parse_body!(req, api::ResetPasswordBody, ResetPasswordBody);
-    let invalid = || field_error("token", "link_invalid");
+    let body: ResetPasswordBody = req.validated_body::<api::ResetPasswordBody, _>()?;
+    let invalid = || Response::from(field_error("token", "link_invalid"));
 
     // Check the token before hashing, so requests without a valid one stay cheap
     if password_reset::find(&ctx.database, &body.token)?.is_none() {
@@ -148,7 +149,7 @@ pub(crate) fn auth_reset_password(req: &Request, ctx: &Context) -> Result<Respon
 mod test {
     use small_mailer::Mailer;
     use small_router::Router;
-    use small_web_framework::RateLimiter;
+    use small_web_framework::auth::RateLimiter;
 
     use super::*;
     use crate::crypto::password_verify;

@@ -7,9 +7,9 @@
 use std::path::Path;
 
 use anyhow::Result;
-use bsql::{Connection, PoolOptions, SqliteMode, run_migrations};
+use bsql::{Connection, run_migrations};
 use jiff::Timestamp;
-use small_web_framework::{Auth, AuthOptions, HasAuth};
+use small_web_framework::auth::{Auth, AuthOptions, HasAuth};
 use uuid::Uuid;
 
 use crate::models::{Account, Group};
@@ -42,11 +42,8 @@ impl HasAuth for Context {
 
 impl Context {
     pub(crate) fn with_database(path: impl AsRef<Path>, server_origin: String) -> Result<Self> {
-        log::info!("Using database at {}", path.as_ref().display());
-        let database =
-            Connection::open_sqlite(path.as_ref(), SqliteMode::ReadWrite, PoolOptions::default())?;
-        database.enable_wal_logging()?;
-        migrate(&database)?;
+        let database = small_web_framework::open_database(path)?;
+        run_migrations!(database, "src/migrations")?;
         Ok(Self {
             auth: Auth::from_env(AUTH_OPTIONS, database.clone(), server_origin)?,
             database,
@@ -55,20 +52,13 @@ impl Context {
 
     /// A context with an empty in memory database for tests
     pub(crate) fn with_test_database() -> Result<Self> {
-        let database = Connection::open_sqlite_memory()?;
-        migrate(&database)?;
+        let database = small_web_framework::open_test_database()?;
+        run_migrations!(database, "src/migrations")?;
         Ok(Self {
             auth: Auth::new(AUTH_OPTIONS, database.clone()),
             database,
         })
     }
-}
-
-fn migrate(database: &Connection) -> Result<()> {
-    database.execute_script("PRAGMA foreign_keys = ON")?;
-    log::info!("Running database migrations...");
-    run_migrations!(database, "src/migrations")?;
-    Ok(())
 }
 
 // MARK: Database helpers

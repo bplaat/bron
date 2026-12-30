@@ -6,8 +6,8 @@
 
 use anyhow::Result;
 use bsql::Connection;
-use small_http::{Request, Response, Status};
-use small_web_framework::password_reset as reset_links;
+use small_http::{HttpError, Request, Response, Status};
+use small_web_framework::auth::password_reset as reset_links;
 use uuid::Uuid;
 
 use crate::Context;
@@ -57,9 +57,13 @@ pub(crate) fn home(_: &Request, _: &Context) -> Result<Response> {
 }
 
 // MARK: Utils
-/// Parse a UUID path parameter
-pub(crate) fn parse_path_id(req: &Request, name: &str) -> Option<Uuid> {
-    req.params.get(name).and_then(|id| id.parse().ok())
+/// A UUID path parameter, a `404 Not Found` when it isn't one
+pub(crate) fn path_id(req: &Request, name: &str) -> Result<Uuid, HttpError> {
+    req.param(name).map_err(|_| not_found())
+}
+
+pub(crate) const fn not_found() -> HttpError {
+    HttpError::new(Status::NotFound)
 }
 
 /// The IP address of the client, from the forwarding headers of trusted proxies
@@ -101,64 +105,3 @@ pub(crate) fn redirect(location: impl Into<String>) -> Response {
     res.status = Status::Found;
     res
 }
-
-pub(crate) fn bad_request(report: validate::Report) -> Response {
-    Response::with_status(Status::BadRequest).json(crate::api::Report::from(report))
-}
-
-/// A validation report with one error
-pub(crate) fn field_error(field: &str, code: &str) -> Response {
-    let mut report = validate::Report::new();
-    report.insert_error(field, code);
-    bad_request(report)
-}
-
-// MARK: Macros
-/// Parse and validate a JSON body. `$api_type` is the API struct, `$internal_type` the validated
-/// internal struct.
-macro_rules! parse_body {
-    ($req:expr, $api_type:ty, $internal_type:ty) => {{
-        use validate::Validate as _;
-        let body = match $req.parse_body::<$api_type>() {
-            Ok(b) => Into::<$internal_type>::into(b),
-            Err(e) => {
-                return Ok(small_http::Response::from(e));
-            }
-        };
-        if let Err(report) = body.validate() {
-            return Ok(crate::controllers::bad_request(report));
-        }
-        body
-    }};
-}
-
-/// Parse and validate a JSON body where the validator needs the request context
-macro_rules! parse_body_ctx {
-    ($req:expr, $api_type:ty, $internal_type:ty, $ctx:expr) => {{
-        use validate::Validate as _;
-        let body = match $req.parse_body::<$api_type>() {
-            Ok(b) => Into::<$internal_type>::into(b),
-            Err(e) => {
-                return Ok(small_http::Response::from(e));
-            }
-        };
-        if let Err(report) = body.validate_with($ctx) {
-            return Ok(crate::controllers::bad_request(report));
-        }
-        body
-    }};
-}
-
-/// Unwrap the authenticated user and session, callers must be behind `auth_required_pre_layer`
-macro_rules! require_auth {
-    ($ctx:expr) => {
-        match ($ctx.auth_user.as_ref(), $ctx.auth_session.as_ref()) {
-            (Some(user), Some(session)) => (user, session),
-            _ => return Ok(Response::with_status(Status::Unauthorized)),
-        }
-    };
-}
-
-pub(crate) use parse_body;
-pub(crate) use parse_body_ctx;
-pub(crate) use require_auth;

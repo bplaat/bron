@@ -9,12 +9,13 @@ use bsql::Connection;
 use from_derive::FromStruct;
 use jiff::Timestamp;
 use small_http::{Request, Response, Status};
+use small_web_framework::RequestExt;
 use uuid::Uuid;
 use validate::Validate;
 
 use crate::api;
 use crate::context::Context;
-use crate::controllers::{all_exist, parse_body_ctx, parse_path_id};
+use crate::controllers::{all_exist, not_found, path_id};
 use crate::models::Group;
 use crate::models::group::validators;
 
@@ -100,7 +101,7 @@ pub(crate) fn admin_groups_index(_: &Request, ctx: &Context) -> Result<Response>
 }
 
 pub(crate) fn admin_groups_create(req: &Request, ctx: &Context) -> Result<Response> {
-    let body = parse_body_ctx!(req, api::GroupBody, GroupBody, ctx);
+    let body: GroupBody = req.validated_body_with::<api::GroupBody, _>(ctx)?;
     if !all_exist(&ctx.database, "users", &body.user_ids)? {
         return Ok(Response::with_status(Status::NotFound));
     }
@@ -113,16 +114,10 @@ pub(crate) fn admin_groups_create(req: &Request, ctx: &Context) -> Result<Respon
 }
 
 pub(crate) fn admin_groups_update(req: &Request, ctx: &Context) -> Result<Response> {
-    let Some(group) = parse_path_id(req, "group_id")
-        .map(|id| get_group(ctx, id))
-        .transpose()?
-        .flatten()
-    else {
-        return Ok(Response::with_status(Status::NotFound));
-    };
+    let group = get_group(ctx, path_id(req, "group_id")?)?.ok_or(not_found())?;
     let mut validate_ctx = ctx.clone();
     validate_ctx.update_target_id = Some(group.id);
-    let body = parse_body_ctx!(req, api::GroupBody, GroupBody, &validate_ctx);
+    let body: GroupBody = req.validated_body_with::<api::GroupBody, _>(&validate_ctx)?;
     if !all_exist(&ctx.database, "users", &body.user_ids)? {
         return Ok(Response::with_status(Status::NotFound));
     }
@@ -136,9 +131,7 @@ pub(crate) fn admin_groups_update(req: &Request, ctx: &Context) -> Result<Respon
 }
 
 pub(crate) fn admin_groups_delete(req: &Request, ctx: &Context) -> Result<Response> {
-    let Some(group_id) = parse_path_id(req, "group_id") else {
-        return Ok(Response::with_status(Status::NotFound));
-    };
+    let group_id = path_id(req, "group_id")?;
     let result = ctx
         .database
         .execute("DELETE FROM groups WHERE id = ?", group_id)?;

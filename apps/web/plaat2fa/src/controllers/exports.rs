@@ -4,10 +4,11 @@
  * SPDX-License-Identifier: MIT
  */
 
-use anyhow::Result;
 use jiff::Timestamp;
-use small_http::{Request, Response};
-use small_web_framework::{User, find_target_user, policies as user_policies, resolve_language};
+use small_web_framework::auth::{
+    User, find_target_user, policies as user_policies, resolve_language,
+};
+use small_web_framework::prelude::*;
 use uuid::Uuid;
 
 use crate::api;
@@ -16,10 +17,7 @@ use crate::models::Account;
 
 // MARK: Handlers
 pub(crate) fn users_exports_2fauth(req: &Request, ctx: &Context) -> Result<Response> {
-    let user = match find_target_user(req, &ctx.auth, user_policies::can_show)? {
-        Ok(user) => user,
-        Err(res) => return Ok(res),
-    };
+    let user = find_target_user(req, &ctx.auth, user_policies::can_show)?;
     let accounts = user_accounts(ctx, user.id)?
         .iter()
         .map(|account| (account.id.to_string(), account.to_otp()))
@@ -61,10 +59,7 @@ pub(crate) fn users_exports_2fauth(req: &Request, ctx: &Context) -> Result<Respo
 }
 
 pub(crate) fn users_exports_otpauth(req: &Request, ctx: &Context) -> Result<Response> {
-    let user = match find_target_user(req, &ctx.auth, user_policies::can_show)? {
-        Ok(user) => user,
-        Err(res) => return Ok(res),
-    };
+    let user = find_target_user(req, &ctx.auth, user_policies::can_show)?;
     let accounts = user_accounts(ctx, user.id)?
         .iter()
         .map(Account::to_otp)
@@ -158,7 +153,7 @@ mod test {
                 "http://localhost/api/users/{}/exports/2fauth",
                 user.id
             ))
-            .header("Authorization", format!("Bearer {token}")),
+            .bearer_auth(&token),
         );
         assert_eq!(res.status, Status::Ok);
         let export = serde_json::from_slice::<api::TwoFAuthExport>(&res.body).unwrap();
@@ -192,7 +187,7 @@ mod test {
                 "http://localhost/api/users/{}/exports/otpauth",
                 user.id
             ))
-            .header("Authorization", format!("Bearer {token}")),
+            .bearer_auth(&token),
         );
         assert_eq!(res.status, Status::Ok);
         let body = String::from_utf8(res.body).unwrap();
@@ -219,7 +214,7 @@ mod test {
                 "http://localhost/api/users/{}/exports/otpauth",
                 other.id
             ))
-            .header("Authorization", format!("Bearer {token}")),
+            .bearer_auth(&token),
         );
         assert_eq!(res.status, Status::Forbidden);
     }

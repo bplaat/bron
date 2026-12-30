@@ -4,23 +4,22 @@
  * SPDX-License-Identifier: MIT
  */
 
-use anyhow::Result;
 use bsql::{execute_args, preprocess_fts_query, query_args};
 use from_derive::FromStruct;
 use jiff::Timestamp;
-use small_http::{Request, Response, Status};
-use small_web_framework::{User, UserRole};
+use small_web_framework::auth::{User, UserRole, get_user};
+use small_web_framework::prelude::*;
+use small_web_framework::{IndexQuery, authorize};
 use uuid::Uuid;
 use validate::Validate;
 
 use crate::api;
 use crate::consts::{NOTE_BODY_MAX_LENGTH, NOTE_TITLE_MAX_LENGTH};
 use crate::context::{Context, DatabaseHelpers};
-use crate::controllers::{not_found, parse_body, parse_index_query, require_auth};
+use crate::models::Note;
 use crate::models::note::{
     FILTER_ARCHIVED, FILTER_NORMAL, FILTER_PINNED, FILTER_TRASHED, policies,
 };
-use crate::models::{IndexQuery, Note};
 
 // MARK: Handlers
 pub(crate) fn notes_index(req: &Request, ctx: &Context) -> Result<Response> {
@@ -49,19 +48,11 @@ struct NoteAdminCreateBody {
 }
 
 pub(crate) fn notes_create(req: &Request, ctx: &Context) -> Result<Response> {
-    let auth_user = require_auth!(ctx);
-
-    if !policies::can_create(auth_user) {
-        return Ok(Response::with_status(Status::Forbidden));
-    }
-
-    let body = parse_body!(req, api::NoteAdminCreateBody, NoteAdminCreateBody);
+    authorize(policies::can_create(ctx.auth.require_user()?))?;
+    let body: NoteAdminCreateBody = req.validated_body::<api::NoteAdminCreateBody, _>()?;
 
     // Verify the target user exists
-    let target_user = match small_web_framework::get_user(body.user_id, &ctx.auth)? {
-        Some(user) => user,
-        None => return not_found(req, ctx),
-    };
+    let target_user = get_user(body.user_id, &ctx.auth)?.ok_or(HttpError::new(Status::NotFound))?;
 
     let note = insert_note(
         ctx,
@@ -75,24 +66,7 @@ pub(crate) fn notes_create(req: &Request, ctx: &Context) -> Result<Response> {
 }
 
 pub(crate) fn notes_show(req: &Request, ctx: &Context) -> Result<Response> {
-    let user = require_auth!(ctx);
-
-    // Get note (admins can access any note, normal users only their own)
-    let note_id = match parse_note_id(req) {
-        Ok(id) => id,
-        Err(_) => return Ok(Response::with_status(Status::BadRequest)),
-    };
-    let note = match fetch_note_for_user(note_id, ctx, user)? {
-        Some(note) => note,
-        None => return not_found(req, ctx),
-    };
-
-    // Check authorization
-    if !policies::can_show(user, &note) {
-        return Ok(Response::with_status(Status::Forbidden));
-    }
-
-    // Return note
+    let note = find_note(req, ctx, policies::can_show)?;
     Ok(Response::with_json(api::Note::from(note)))
 }
 
@@ -110,32 +84,16 @@ struct NoteUpdateBody {
 }
 
 pub(crate) fn notes_update(req: &Request, ctx: &Context) -> Result<Response> {
-    let user = require_auth!(ctx);
+    let user = ctx.auth.require_user()?;
+    let mut note = find_note(req, ctx, policies::can_update)?;
 
-    // Get note (admins can access any note, normal users only their own)
-    let note_id = match parse_note_id(req) {
-        Ok(id) => id,
-        Err(_) => return Ok(Response::with_status(Status::BadRequest)),
-    };
-    let mut note = match fetch_note_for_user(note_id, ctx, user)? {
-        Some(note) => note,
-        None => return not_found(req, ctx),
-    };
-
-    // Check authorization
-    if !policies::can_update(user, &note) {
-        return Ok(Response::with_status(Status::Forbidden));
-    }
-
-    let body = parse_body!(req, api::NoteUpdateBody, NoteUpdateBody);
+    let body: NoteUpdateBody = req.validated_body::<api::NoteUpdateBody, _>()?;
 
     // Admins can reassign a note to a different user
     if let Some(new_user_id) = body.user_id {
-        if user.role != UserRole::Admin {
-            return Ok(Response::with_status(Status::Forbidden));
-        }
-        if small_web_framework::get_user(new_user_id, &ctx.auth)?.is_none() {
-            return not_found(req, ctx);
+        authorize(user.role == UserRole::Admin)?;
+        if get_user(new_user_id, &ctx.auth)?.is_none() {
+            return Err(HttpError::new(Status::NotFound).into());
         }
         note.user_id = new_user_id;
     }
@@ -226,24 +184,7 @@ pub(crate) fn notes_update(req: &Request, ctx: &Context) -> Result<Response> {
 }
 
 pub(crate) fn notes_delete(req: &Request, ctx: &Context) -> Result<Response> {
-    let user = require_auth!(ctx);
-
-    // Get note (admins can access any note, normal users only their own)
-    let note_id = match parse_note_id(req) {
-        Ok(id) => id,
-        Err(_) => return Ok(Response::with_status(Status::BadRequest)),
-    };
-    let note = match fetch_note_for_user(note_id, ctx, user)? {
-        Some(note) => note,
-        None => return not_found(req, ctx),
-    };
-
-    // Check authorization
-    if !policies::can_delete(user, &note) {
-        return Ok(Response::with_status(Status::Forbidden));
-    }
-
-    // Delete note
+    let note = find_note(req, ctx, policies::can_delete)?;
     ctx.database
         .execute("DELETE FROM notes WHERE id = ?", note.id)?;
 
@@ -253,21 +194,11 @@ pub(crate) fn notes_delete(req: &Request, ctx: &Context) -> Result<Response> {
 
 // MARK: Utils
 fn notes_filtered(req: &Request, ctx: &Context, filter: &str) -> Result<Response> {
-    let user = require_auth!(ctx);
-
-    if !policies::can_index(user) {
-        return Ok(Response::with_status(Status::Forbidden));
-    }
-
-    let query = parse_index_query!(req);
+    authorize(policies::can_index(ctx.auth.require_user()?))?;
+    let query = req.validated_query::<IndexQuery>()?;
     let (total, notes) = fetch_notes_page(ctx, filter, None, &query)?;
-
     Ok(Response::with_json(api::NoteIndexResponse {
-        pagination: api::Pagination {
-            page: query.page,
-            limit: query.limit,
-            total,
-        },
+        pagination: query.pagination(total).into(),
         data: notes,
     }))
 }
@@ -278,8 +209,8 @@ pub(crate) fn fetch_notes_page(
     user_id: Option<Uuid>,
     query: &IndexQuery,
 ) -> Result<(i64, Vec<api::Note>)> {
-    let offset = (query.page - 1) * query.limit;
-    if let Some(q) = query.query.as_deref().filter(|s| !s.is_empty()) {
+    let offset = query.offset();
+    if let Some(q) = query.search() {
         let fts_query = preprocess_fts_query(q, &["title", "body"]);
         match user_id {
             None => {
@@ -337,15 +268,14 @@ pub(crate) fn fetch_notes_page(
     }
 }
 
-fn parse_note_id(req: &Request) -> Result<Uuid> {
-    match req
-        .params
-        .get("note_id")
-        .and_then(|id| id.parse::<Uuid>().ok())
-    {
-        Some(id) => Ok(id),
-        None => anyhow::bail!("Invalid UUID"),
-    }
+/// The note of the `note_id` path parameter when the authed user passes the policy, admins can
+/// access any note, normal users only their own
+fn find_note(req: &Request, ctx: &Context, policy: fn(&User, &Note) -> bool) -> Result<Note> {
+    let user = ctx.auth.require_user()?;
+    let note = fetch_note_for_user(req.param("note_id")?, ctx, user)?
+        .ok_or(HttpError::new(Status::NotFound))?;
+    authorize(policy(user, &note))?;
+    Ok(note)
 }
 
 fn fetch_note_for_user(note_id: Uuid, ctx: &Context, user: &User) -> Result<Option<Note>> {
@@ -480,7 +410,7 @@ mod test {
 
         let res = router.handle(
             &Request::get(format!("http://localhost/api/users/{}/notes", user.id))
-                .header("Authorization", format!("Bearer {token}")),
+                .bearer_auth(&token),
         );
         assert_eq!(res.status, Status::Ok);
         assert!(
@@ -499,7 +429,7 @@ mod test {
 
         let res = router.handle(
             &Request::get(format!("http://localhost/api/users/{}/notes", user.id))
-                .header("Authorization", format!("Bearer {token}")),
+                .bearer_auth(&token),
         );
         assert_eq!(res.status, Status::Ok);
         let notes = serde_json::from_slice::<api::NoteIndexResponse>(&res.body)
@@ -515,10 +445,7 @@ mod test {
         let router = router(ctx.clone());
         let (_, token) = create_test_user_with_session(&ctx);
 
-        let res = router.handle(
-            &Request::get("http://localhost/api/notes")
-                .header("Authorization", format!("Bearer {token}")),
-        );
+        let res = router.handle(&Request::get("http://localhost/api/notes").bearer_auth(&token));
         assert_eq!(res.status, Status::Forbidden);
     }
 
@@ -541,7 +468,7 @@ mod test {
 
         let res = router.handle(
             &Request::get(format!("http://localhost/api/users/{}/notes", user.id))
-                .header("Authorization", format!("Bearer {token}")),
+                .bearer_auth(&token),
         );
         assert_eq!(res.status, Status::Ok);
         let response = serde_json::from_slice::<api::NoteIndexResponse>(&res.body).unwrap();
@@ -574,7 +501,7 @@ mod test {
                 "http://localhost/api/users/{}/notes?q=meeting",
                 user.id
             ))
-            .header("Authorization", format!("Bearer {token}")),
+            .bearer_auth(&token),
         );
         assert_eq!(res.status, Status::Ok);
         let response = serde_json::from_slice::<api::NoteIndexResponse>(&res.body).unwrap();
@@ -587,7 +514,7 @@ mod test {
                 "http://localhost/api/users/{}/notes?q=Shopping",
                 user.id
             ))
-            .header("Authorization", format!("Bearer {token}")),
+            .bearer_auth(&token),
         );
         assert_eq!(res.status, Status::Ok);
         let response = serde_json::from_slice::<api::NoteIndexResponse>(&res.body).unwrap();
@@ -609,7 +536,7 @@ mod test {
                 "http://localhost/api/users/{}/notes?q=ProjectAlpha",
                 user.id
             ))
-            .header("Authorization", format!("Bearer {token}")),
+            .bearer_auth(&token),
         );
         assert_eq!(res.status, Status::Ok);
         let response = serde_json::from_slice::<api::NoteIndexResponse>(&res.body).unwrap();
@@ -631,10 +558,7 @@ mod test {
         let base = format!("http://localhost/api/users/{}/notes", user.id);
 
         // Prefix search
-        let res = router.handle(
-            &Request::get(format!("{base}?q=Al*"))
-                .header("Authorization", format!("Bearer {token}")),
-        );
+        let res = router.handle(&Request::get(format!("{base}?q=Al*")).bearer_auth(&token));
         assert_eq!(res.status, Status::Ok);
         assert_eq!(
             serde_json::from_slice::<api::NoteIndexResponse>(&res.body)
@@ -645,20 +569,16 @@ mod test {
         );
 
         // AND search
-        let res = router.handle(
-            &Request::get(format!("{base}?q=Alice AND Smith"))
-                .header("Authorization", format!("Bearer {token}")),
-        );
+        let res =
+            router.handle(&Request::get(format!("{base}?q=Alice AND Smith")).bearer_auth(&token));
         assert_eq!(res.status, Status::Ok);
         let response = serde_json::from_slice::<api::NoteIndexResponse>(&res.body).unwrap();
         assert_eq!(response.data.len(), 1);
         assert_eq!(response.data[0].title, Some("Alice Smith".to_string()));
 
         // OR search
-        let res = router.handle(
-            &Request::get(format!("{base}?q=Alice OR Bob"))
-                .header("Authorization", format!("Bearer {token}")),
-        );
+        let res =
+            router.handle(&Request::get(format!("{base}?q=Alice OR Bob")).bearer_auth(&token));
         assert_eq!(res.status, Status::Ok);
         assert_eq!(
             serde_json::from_slice::<api::NoteIndexResponse>(&res.body)
@@ -669,30 +589,23 @@ mod test {
         );
 
         // NOT search
-        let res = router.handle(
-            &Request::get(format!("{base}?q=Alice NOT Smith"))
-                .header("Authorization", format!("Bearer {token}")),
-        );
+        let res =
+            router.handle(&Request::get(format!("{base}?q=Alice NOT Smith")).bearer_auth(&token));
         assert_eq!(res.status, Status::Ok);
         let response = serde_json::from_slice::<api::NoteIndexResponse>(&res.body).unwrap();
         assert_eq!(response.data.len(), 1);
         assert_eq!(response.data[0].title, Some("Alice Johnson".to_string()));
 
         // Phrase search
-        let res = router.handle(
-            &Request::get(format!("{base}?q=\"Alice Smith\""))
-                .header("Authorization", format!("Bearer {token}")),
-        );
+        let res =
+            router.handle(&Request::get(format!("{base}?q=\"Alice Smith\"")).bearer_auth(&token));
         assert_eq!(res.status, Status::Ok);
         let response = serde_json::from_slice::<api::NoteIndexResponse>(&res.body).unwrap();
         assert_eq!(response.data.len(), 1);
         assert_eq!(response.data[0].title, Some("Alice Smith".to_string()));
 
         // Column-scoped search (body field only)
-        let res = router.handle(
-            &Request::get(format!("{base}?q=body:Carol"))
-                .header("Authorization", format!("Bearer {token}")),
-        );
+        let res = router.handle(&Request::get(format!("{base}?q=body:Carol")).bearer_auth(&token));
         assert_eq!(res.status, Status::Ok);
         let response = serde_json::from_slice::<api::NoteIndexResponse>(&res.body).unwrap();
         assert_eq!(response.data.len(), 1);
@@ -716,10 +629,8 @@ mod test {
 
         let base = format!("http://localhost/api/users/{}/notes", user.id);
 
-        let res = router.handle(
-            &Request::get(format!("{base}?limit=10&page=1"))
-                .header("Authorization", format!("Bearer {token}")),
-        );
+        let res =
+            router.handle(&Request::get(format!("{base}?limit=10&page=1")).bearer_auth(&token));
         assert_eq!(res.status, Status::Ok);
         let response = serde_json::from_slice::<api::NoteIndexResponse>(&res.body).unwrap();
         assert_eq!(response.data.len(), 10);
@@ -727,10 +638,8 @@ mod test {
         assert_eq!(response.pagination.limit, 10);
         assert_eq!(response.pagination.total, 30);
 
-        let res = router.handle(
-            &Request::get(format!("{base}?limit=5&page=2"))
-                .header("Authorization", format!("Bearer {token}")),
-        );
+        let res =
+            router.handle(&Request::get(format!("{base}?limit=5&page=2")).bearer_auth(&token));
         assert_eq!(res.status, Status::Ok);
         let response = serde_json::from_slice::<api::NoteIndexResponse>(&res.body).unwrap();
         assert_eq!(response.data.len(), 5);
@@ -747,7 +656,7 @@ mod test {
 
         let res = router.handle(
             &Request::post(format!("http://localhost/api/users/{}/notes", user.id))
-                .header("Authorization", format!("Bearer {token}"))
+                .bearer_auth(&token)
                 .header("Content-Type", "application/json")
                 .body(r#"{"title":"Test Note","body":"This is a new note","isPinned":false}"#),
         );
@@ -766,7 +675,7 @@ mod test {
 
         let res = router.handle(
             &Request::post("http://localhost/api/notes")
-                .header("Authorization", format!("Bearer {token}"))
+                .bearer_auth(&token)
                 .header("Content-Type", "application/json")
                 .body(format!(r#"{{"userId":"{}","body":"test"}}"#, user.id)),
         );
@@ -782,7 +691,7 @@ mod test {
 
         let res = router.handle(
             &Request::post("http://localhost/api/notes")
-                .header("Authorization", format!("Bearer {admin_token}"))
+                .bearer_auth(&admin_token)
                 .header("Content-Type", "application/json")
                 .body(format!(
                     r#"{{"userId":"{}","title":"Admin Note","body":"Created for target","isPinned":false}}"#,
@@ -803,7 +712,7 @@ mod test {
 
         let res = router.handle(
             &Request::post("http://localhost/api/notes")
-                .header("Authorization", format!("Bearer {admin_token}"))
+                .bearer_auth(&admin_token)
                 .header("Content-Type", "application/json")
                 .body(format!(
                     r#"{{"userId":"{}","body":"note"}}"#,
@@ -821,8 +730,7 @@ mod test {
         let note = insert_test_note(&ctx, user.id, Some("Important"), "My important note");
 
         let res = router.handle(
-            &Request::get(format!("http://localhost/api/notes/{}", note.id))
-                .header("Authorization", format!("Bearer {token}")),
+            &Request::get(format!("http://localhost/api/notes/{}", note.id)).bearer_auth(&token),
         );
         assert_eq!(res.status, Status::Ok);
         let note = serde_json::from_slice::<api::Note>(&res.body).unwrap();
@@ -837,7 +745,7 @@ mod test {
 
         let res = router.handle(
             &Request::get(format!("http://localhost/api/notes/{}", Uuid::now_v7()))
-                .header("Authorization", format!("Bearer {token}")),
+                .bearer_auth(&token),
         );
         assert_eq!(res.status, Status::NotFound);
     }
@@ -856,7 +764,7 @@ mod test {
 
         let res = router.handle(
             &Request::put(format!("http://localhost/api/notes/{}", note.id))
-                .header("Authorization", format!("Bearer {token}"))
+                .bearer_auth(&token)
                 .header("Content-Type", "application/json")
                 .body(r#"{"title":"Updated Title","body":"Updated note content","isPinned":false,"isArchived":false,"isTrashed":false}"#),
         );
@@ -880,7 +788,7 @@ mod test {
 
         let res = router.handle(
             &Request::put(format!("http://localhost/api/notes/{}", note.id))
-                .header("Authorization", format!("Bearer {token}"))
+                .bearer_auth(&token)
                 .header("Content-Type", "application/json")
                 .body(r#"{"title":"Test","body":"","isPinned":false,"isArchived":false,"isTrashed":false}"#),
         );
@@ -896,7 +804,7 @@ mod test {
 
         let res = router.handle(
             &Request::put(format!("http://localhost/api/notes/{}", note.id))
-                .header("Authorization", format!("Bearer {token}"))
+                .bearer_auth(&token)
                 .header("Content-Type", "application/json")
                 .body(format!(
                     r#"{{"body":"{}","isPinned":false,"isArchived":false,"isTrashed":false}}"#,
@@ -914,14 +822,13 @@ mod test {
         let note = insert_test_note(&ctx, user.id, Some("To Delete"), "Note to be deleted");
 
         let res = router.handle(
-            &Request::delete(format!("http://localhost/api/notes/{}", note.id))
-                .header("Authorization", format!("Bearer {token}")),
+            &Request::delete(format!("http://localhost/api/notes/{}", note.id)).bearer_auth(&token),
         );
         assert_eq!(res.status, Status::NoContent);
 
         let res = router.handle(
             &Request::get(format!("http://localhost/api/users/{}/notes", user.id))
-                .header("Authorization", format!("Bearer {token}")),
+                .bearer_auth(&token),
         );
         assert_eq!(res.status, Status::Ok);
         assert!(
@@ -943,10 +850,8 @@ mod test {
         insert_test_note(&ctx, user1.id, Some("User 1 Note"), "User 1's note");
         insert_test_note(&ctx, user2.id, Some("User 2 Note"), "User 2's note");
 
-        let res = router.handle(
-            &Request::get("http://localhost/api/notes")
-                .header("Authorization", format!("Bearer {admin_token}")),
-        );
+        let res =
+            router.handle(&Request::get("http://localhost/api/notes").bearer_auth(&admin_token));
         assert_eq!(res.status, Status::Ok);
         assert_eq!(
             serde_json::from_slice::<api::NoteIndexResponse>(&res.body)
@@ -967,7 +872,7 @@ mod test {
 
         let res = router.handle(
             &Request::get(format!("http://localhost/api/notes/{}", note.id))
-                .header("Authorization", format!("Bearer {admin_token}")),
+                .bearer_auth(&admin_token),
         );
         assert_eq!(res.status, Status::Ok);
         let fetched_note = serde_json::from_slice::<api::Note>(&res.body).unwrap();
@@ -985,7 +890,7 @@ mod test {
 
         let res = router.handle(
             &Request::put(format!("http://localhost/api/notes/{}", note.id))
-                .header("Authorization", format!("Bearer {admin_token}"))
+                .bearer_auth(&admin_token)
                 .header("Content-Type", "application/json")
                 .body(r#"{"title":"Admin Title","body":"Admin updated this","isPinned":false,"isArchived":false,"isTrashed":false}"#),
         );
@@ -1005,7 +910,7 @@ mod test {
 
         let res = router.handle(
             &Request::put(format!("http://localhost/api/notes/{}", note.id))
-                .header("Authorization", format!("Bearer {admin_token}"))
+                .bearer_auth(&admin_token)
                 .header("Content-Type", "application/json")
                 .body(format!(
                     r#"{{"userId":"{}","body":"content","isPinned":false,"isArchived":false,"isTrashed":false}}"#,
@@ -1027,7 +932,7 @@ mod test {
 
         let res = router.handle(
             &Request::put(format!("http://localhost/api/notes/{}", note.id))
-                .header("Authorization", format!("Bearer {admin_token}"))
+                .bearer_auth(&admin_token)
                 .header("Content-Type", "application/json")
                 .body(format!(
                     r#"{{"userId":"{}","body":"content","isPinned":false,"isArchived":false,"isTrashed":false}}"#,
@@ -1047,7 +952,7 @@ mod test {
 
         let res = router.handle(
             &Request::put(format!("http://localhost/api/notes/{}", note.id))
-                .header("Authorization", format!("Bearer {token1}"))
+                .bearer_auth(&token1)
                 .header("Content-Type", "application/json")
                 .body(format!(
                     r#"{{"userId":"{}","body":"content","isPinned":false,"isArchived":false,"isTrashed":false}}"#,
@@ -1067,13 +972,13 @@ mod test {
 
         let res = router.handle(
             &Request::delete(format!("http://localhost/api/notes/{}", note.id))
-                .header("Authorization", format!("Bearer {admin_token}")),
+                .bearer_auth(&admin_token),
         );
         assert_eq!(res.status, Status::NoContent);
 
         let res = router.handle(
             &Request::get(format!("http://localhost/api/notes/{}", note.id))
-                .header("Authorization", format!("Bearer {admin_token}")),
+                .bearer_auth(&admin_token),
         );
         assert_eq!(res.status, Status::NotFound);
     }
@@ -1091,7 +996,7 @@ mod test {
         // User 1 should only see their own notes via user-scoped route
         let res = router.handle(
             &Request::get(format!("http://localhost/api/users/{}/notes", user1.id))
-                .header("Authorization", format!("Bearer {token1}")),
+                .bearer_auth(&token1),
         );
         assert_eq!(res.status, Status::Ok);
         let notes = serde_json::from_slice::<api::NoteIndexResponse>(&res.body)
@@ -1104,7 +1009,7 @@ mod test {
         // User 2 should only see their own notes via user-scoped route
         let res = router.handle(
             &Request::get(format!("http://localhost/api/users/{}/notes", user2.id))
-                .header("Authorization", format!("Bearer {token2}")),
+                .bearer_auth(&token2),
         );
         assert_eq!(res.status, Status::Ok);
         let notes = serde_json::from_slice::<api::NoteIndexResponse>(&res.body)
@@ -1117,7 +1022,7 @@ mod test {
         // User 1 cannot see User 2's notes via user-scoped route
         let res = router.handle(
             &Request::get(format!("http://localhost/api/users/{}/notes", user2.id))
-                .header("Authorization", format!("Bearer {token1}")),
+                .bearer_auth(&token1),
         );
         assert_eq!(res.status, Status::Forbidden);
     }
@@ -1137,15 +1042,13 @@ mod test {
 
         // User 2 should not be able to access User 1's note
         let res = router.handle(
-            &Request::get(format!("http://localhost/api/notes/{}", note1.id))
-                .header("Authorization", format!("Bearer {token2}")),
+            &Request::get(format!("http://localhost/api/notes/{}", note1.id)).bearer_auth(&token2),
         );
         assert_eq!(res.status, Status::NotFound);
 
         // User 1 should still be able to access their own note
         let res = router.handle(
-            &Request::get(format!("http://localhost/api/notes/{}", note1.id))
-                .header("Authorization", format!("Bearer {token1}")),
+            &Request::get(format!("http://localhost/api/notes/{}", note1.id)).bearer_auth(&token1),
         );
         assert_eq!(res.status, Status::Ok);
     }
@@ -1177,7 +1080,7 @@ mod test {
                 "http://localhost/api/users/{}/notes/pinned",
                 user.id
             ))
-            .header("Authorization", format!("Bearer {token}")),
+            .bearer_auth(&token),
         );
         assert_eq!(res.status, Status::Ok);
         let response = serde_json::from_slice::<api::NoteIndexResponse>(&res.body).unwrap();
@@ -1208,7 +1111,7 @@ mod test {
                 "http://localhost/api/users/{}/notes/archived",
                 user.id
             ))
-            .header("Authorization", format!("Bearer {token}")),
+            .bearer_auth(&token),
         );
         assert_eq!(res.status, Status::Ok);
         let response = serde_json::from_slice::<api::NoteIndexResponse>(&res.body).unwrap();
@@ -1239,7 +1142,7 @@ mod test {
                 "http://localhost/api/users/{}/notes/trashed",
                 user.id
             ))
-            .header("Authorization", format!("Bearer {token}")),
+            .bearer_auth(&token),
         );
         assert_eq!(res.status, Status::Ok);
         let response = serde_json::from_slice::<api::NoteIndexResponse>(&res.body).unwrap();
@@ -1277,27 +1180,20 @@ mod test {
 
         let base = format!("http://localhost/api/users/{}/notes/pinned", user.id);
 
-        let res = router.handle(
-            &Request::get(format!("{base}?q=alpha"))
-                .header("Authorization", format!("Bearer {token}")),
-        );
+        let res = router.handle(&Request::get(format!("{base}?q=alpha")).bearer_auth(&token));
         assert_eq!(res.status, Status::Ok);
         let response = serde_json::from_slice::<api::NoteIndexResponse>(&res.body).unwrap();
         assert_eq!(response.data.len(), 1);
         assert!(response.data[0].is_pinned);
         assert_eq!(response.data[0].title, Some("Pinned Alpha".to_string()));
 
-        let res = router.handle(
-            &Request::get(format!("{base}?q=beta"))
-                .header("Authorization", format!("Bearer {token}")),
-        );
+        let res = router.handle(&Request::get(format!("{base}?q=beta")).bearer_auth(&token));
         assert_eq!(res.status, Status::Ok);
         let response = serde_json::from_slice::<api::NoteIndexResponse>(&res.body).unwrap();
         assert_eq!(response.data.len(), 1);
         assert_eq!(response.data[0].title, Some("Pinned Beta".to_string()));
 
-        let res =
-            router.handle(&Request::get(base).header("Authorization", format!("Bearer {token}")));
+        let res = router.handle(&Request::get(base).bearer_auth(&token));
         assert_eq!(res.status, Status::Ok);
         assert_eq!(
             serde_json::from_slice::<api::NoteIndexResponse>(&res.body)
@@ -1337,29 +1233,20 @@ mod test {
 
         let base = format!("http://localhost/api/users/{}/notes/archived", user.id);
 
-        let res = router.handle(
-            &Request::get(format!("{base}?q=recipe"))
-                .header("Authorization", format!("Bearer {token}")),
-        );
+        let res = router.handle(&Request::get(format!("{base}?q=recipe")).bearer_auth(&token));
         assert_eq!(res.status, Status::Ok);
         let response = serde_json::from_slice::<api::NoteIndexResponse>(&res.body).unwrap();
         assert_eq!(response.data.len(), 1);
         assert!(response.data[0].is_archived);
         assert_eq!(response.data[0].title, Some("Archived Recipe".to_string()));
 
-        let res = router.handle(
-            &Request::get(format!("{base}?q=paris"))
-                .header("Authorization", format!("Bearer {token}")),
-        );
+        let res = router.handle(&Request::get(format!("{base}?q=paris")).bearer_auth(&token));
         assert_eq!(res.status, Status::Ok);
         let response = serde_json::from_slice::<api::NoteIndexResponse>(&res.body).unwrap();
         assert_eq!(response.data.len(), 1);
         assert_eq!(response.data[0].title, Some("Archived Travel".to_string()));
 
-        let res = router.handle(
-            &Request::get(format!("{base}?q=zzznomatch"))
-                .header("Authorization", format!("Bearer {token}")),
-        );
+        let res = router.handle(&Request::get(format!("{base}?q=zzznomatch")).bearer_auth(&token));
         assert_eq!(res.status, Status::Ok);
         assert_eq!(
             serde_json::from_slice::<api::NoteIndexResponse>(&res.body)
@@ -1404,29 +1291,20 @@ mod test {
 
         let base = format!("http://localhost/api/users/{}/notes/trashed", user.id);
 
-        let res = router.handle(
-            &Request::get(format!("{base}?q=invoice"))
-                .header("Authorization", format!("Bearer {token}")),
-        );
+        let res = router.handle(&Request::get(format!("{base}?q=invoice")).bearer_auth(&token));
         assert_eq!(res.status, Status::Ok);
         let response = serde_json::from_slice::<api::NoteIndexResponse>(&res.body).unwrap();
         assert_eq!(response.data.len(), 1);
         assert!(response.data[0].is_trashed);
         assert_eq!(response.data[0].title, Some("Trashed Invoice".to_string()));
 
-        let res = router.handle(
-            &Request::get(format!("{base}?q=draft"))
-                .header("Authorization", format!("Bearer {token}")),
-        );
+        let res = router.handle(&Request::get(format!("{base}?q=draft")).bearer_auth(&token));
         assert_eq!(res.status, Status::Ok);
         let response = serde_json::from_slice::<api::NoteIndexResponse>(&res.body).unwrap();
         assert_eq!(response.data.len(), 1);
         assert_eq!(response.data[0].title, Some("Trashed Draft".to_string()));
 
-        let res = router.handle(
-            &Request::get(format!("{base}?q=zzznomatch"))
-                .header("Authorization", format!("Bearer {token}")),
-        );
+        let res = router.handle(&Request::get(format!("{base}?q=zzznomatch")).bearer_auth(&token));
         assert_eq!(res.status, Status::Ok);
         assert_eq!(
             serde_json::from_slice::<api::NoteIndexResponse>(&res.body)
@@ -1468,7 +1346,7 @@ mod test {
                 "http://localhost/api/users/{}/notes/trashed/clear",
                 user.id
             ))
-            .header("Authorization", format!("Bearer {token}")),
+            .bearer_auth(&token),
         );
         assert_eq!(res.status, Status::NoContent);
 
@@ -1477,7 +1355,7 @@ mod test {
                 "http://localhost/api/users/{}/notes/trashed",
                 user.id
             ))
-            .header("Authorization", format!("Bearer {token}")),
+            .bearer_auth(&token),
         );
         assert_eq!(res.status, Status::Ok);
         assert!(
@@ -1490,7 +1368,7 @@ mod test {
         // Non-trashed note must still exist
         let res = router.handle(
             &Request::get(format!("http://localhost/api/users/{}/notes", user.id))
-                .header("Authorization", format!("Bearer {token}")),
+                .bearer_auth(&token),
         );
         assert_eq!(res.status, Status::Ok);
         let response = serde_json::from_slice::<api::NoteIndexResponse>(&res.body).unwrap();
@@ -1530,7 +1408,7 @@ mod test {
                 "http://localhost/api/users/{}/notes/trashed/clear",
                 user1.id
             ))
-            .header("Authorization", format!("Bearer {token1}")),
+            .bearer_auth(&token1),
         );
         assert_eq!(res.status, Status::NoContent);
 
@@ -1581,7 +1459,7 @@ mod test {
                 "http://localhost/api/users/{}/notes/reorder",
                 user.id
             ))
-            .header("Authorization", format!("Bearer {token}"))
+            .bearer_auth(&token)
             .header("Content-Type", "application/json")
             .body(format!(
                 r#"{{"ids":["{}","{}","{}"]}}"#,
@@ -1594,7 +1472,7 @@ mod test {
             &router
                 .handle(
                     &Request::get(format!("http://localhost/api/users/{}/notes", user.id))
-                        .header("Authorization", format!("Bearer {token}")),
+                        .bearer_auth(&token),
                 )
                 .body,
         )
@@ -1651,7 +1529,7 @@ mod test {
                 "http://localhost/api/users/{}/notes/reorder",
                 user.id
             ))
-            .header("Authorization", format!("Bearer {token}"))
+            .bearer_auth(&token)
             .header("Content-Type", "application/json")
             .body(format!(r#"{{"ids":["{}","{}"]}}"#, note2.id, note1.id)),
         );
@@ -1661,7 +1539,7 @@ mod test {
             &router
                 .handle(
                     &Request::get(format!("http://localhost/api/users/{}/notes", user.id))
-                        .header("Authorization", format!("Bearer {token}")),
+                        .bearer_auth(&token),
                 )
                 .body,
         )
@@ -1715,7 +1593,7 @@ mod test {
                 "http://localhost/api/users/{}/notes/reorder",
                 user1.id
             ))
-            .header("Authorization", format!("Bearer {token1}"))
+            .bearer_auth(&token1)
             .header("Content-Type", "application/json")
             .body(format!(r#"{{"ids":["{}","{}"]}}"#, note2.id, note1.id)),
         );
@@ -1725,7 +1603,7 @@ mod test {
             &router
                 .handle(
                     &Request::get(format!("http://localhost/api/users/{}/notes", user1.id))
-                        .header("Authorization", format!("Bearer {token1}")),
+                        .bearer_auth(&token1),
                 )
                 .body,
         )
@@ -1771,7 +1649,7 @@ mod test {
                 "http://localhost/api/users/{}/notes/pinned/reorder",
                 user.id
             ))
-            .header("Authorization", format!("Bearer {token}"))
+            .bearer_auth(&token)
             .header("Content-Type", "application/json")
             .body(format!(r#"{{"ids":["{}","{}"]}}"#, pinned2.id, pinned1.id)),
         );
@@ -1784,7 +1662,7 @@ mod test {
                         "http://localhost/api/users/{}/notes/pinned",
                         user.id
                     ))
-                    .header("Authorization", format!("Bearer {token}")),
+                    .bearer_auth(&token),
                 )
                 .body,
         )
@@ -1799,7 +1677,7 @@ mod test {
             &router
                 .handle(
                     &Request::get(format!("http://localhost/api/users/{}/notes", user.id))
-                        .header("Authorization", format!("Bearer {token}")),
+                        .bearer_auth(&token),
                 )
                 .body,
         )
@@ -1825,7 +1703,7 @@ mod test {
 
         let res = router.handle(
             &Request::put(format!("http://localhost/api/notes/{}", note1.id))
-                .header("Authorization", format!("Bearer {token}"))
+                .bearer_auth(&token)
                 .header("Content-Type", "application/json")
                 .body(r#"{"body":"Note 1","isPinned":false,"isArchived":false,"isTrashed":true}"#),
         );

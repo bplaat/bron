@@ -4,14 +4,14 @@
  * SPDX-License-Identifier: MIT
  */
 
-use anyhow::Result;
 use bsql::execute_args;
-use small_http::{Request, Response, Status};
-use small_web_framework::{find_target_user, policies};
+use small_web_framework::IndexQuery;
+use small_web_framework::auth::{find_target_user, policies};
+use small_web_framework::prelude::*;
 
 use crate::api;
 use crate::context::Context;
-use crate::controllers::{parse_body, parse_index_query};
+use crate::controllers::notes::NoteCreateBody;
 use crate::models::note::{FILTER_ARCHIVED, FILTER_NORMAL, FILTER_PINNED, FILTER_TRASHED};
 
 // MARK: Handlers
@@ -32,16 +32,9 @@ pub(crate) fn users_notes_trashed(req: &Request, ctx: &Context) -> Result<Respon
 }
 
 pub(crate) fn users_notes_create(req: &Request, ctx: &Context) -> Result<Response> {
-    let user = match find_target_user(req, &ctx.auth, policies::can_update)? {
-        Ok(user) => user,
-        Err(res) => return Ok(res),
-    };
+    let user = find_target_user(req, &ctx.auth, policies::can_update)?;
 
-    let body = parse_body!(
-        req,
-        api::NoteCreateBody,
-        crate::controllers::notes::NoteCreateBody
-    );
+    let body: NoteCreateBody = req.validated_body::<api::NoteCreateBody, _>()?;
 
     let note = crate::controllers::notes::insert_note(
         ctx,
@@ -67,10 +60,7 @@ pub(crate) fn users_notes_archived_reorder(req: &Request, ctx: &Context) -> Resu
 }
 
 pub(crate) fn users_notes_trashed_clear(req: &Request, ctx: &Context) -> Result<Response> {
-    let user = match find_target_user(req, &ctx.auth, policies::can_update)? {
-        Ok(user) => user,
-        Err(res) => return Ok(res),
-    };
+    let user = find_target_user(req, &ctx.auth, policies::can_update)?;
 
     execute_args!(
         ctx.database,
@@ -82,35 +72,21 @@ pub(crate) fn users_notes_trashed_clear(req: &Request, ctx: &Context) -> Result<
 }
 
 fn users_notes_reorder_handler(req: &Request, ctx: &Context, filter: &str) -> Result<Response> {
-    let user = match find_target_user(req, &ctx.auth, policies::can_update)? {
-        Ok(user) => user,
-        Err(res) => return Ok(res),
-    };
+    let user = find_target_user(req, &ctx.auth, policies::can_update)?;
 
-    let body = match req.parse_body::<api::NoteReorderBody>() {
-        Ok(body) => body,
-        Err(e) => return Ok(e.into()),
-    };
+    let body = req.parse_body::<api::NoteReorderBody>()?;
     crate::controllers::notes::notes_reorder_for(ctx, &user, &body.ids, filter)?;
     Ok(Response::with_status(Status::NoContent))
 }
 
 fn users_notes_filtered(req: &Request, ctx: &Context, filter: &str) -> Result<Response> {
-    let user = match find_target_user(req, &ctx.auth, policies::can_show)? {
-        Ok(user) => user,
-        Err(res) => return Ok(res),
-    };
+    let user = find_target_user(req, &ctx.auth, policies::can_show)?;
 
-    let query = parse_index_query!(req);
+    let query = req.validated_query::<IndexQuery>()?;
     let (total, notes) =
         crate::controllers::notes::fetch_notes_page(ctx, filter, Some(user.id), &query)?;
-
     Ok(Response::with_json(api::NoteIndexResponse {
-        pagination: api::Pagination {
-            page: query.page,
-            limit: query.limit,
-            total,
-        },
+        pagination: query.pagination(total).into(),
         data: notes,
     }))
 }
@@ -118,7 +94,7 @@ fn users_notes_filtered(req: &Request, ctx: &Context, filter: &str) -> Result<Re
 // MARK: Tests
 #[cfg(test)]
 mod test {
-    use small_web_framework::UserRole;
+    use small_web_framework::auth::UserRole;
 
     use super::*;
     use crate::context::DatabaseHelpers;
@@ -137,7 +113,7 @@ mod test {
         // User should have no notes initially
         let res = router.handle(
             &Request::get(format!("http://localhost/api/users/{}/notes", user.id))
-                .header("Authorization", format!("Bearer {token}")),
+                .bearer_auth(&token),
         );
         assert_eq!(res.status, Status::Ok);
         assert!(
@@ -151,7 +127,7 @@ mod test {
 
         let res = router.handle(
             &Request::get(format!("http://localhost/api/users/{}/notes", user.id))
-                .header("Authorization", format!("Bearer {token}")),
+                .bearer_auth(&token),
         );
         assert_eq!(res.status, Status::Ok);
         let notes = serde_json::from_slice::<api::NoteIndexResponse>(&res.body)
@@ -188,7 +164,7 @@ mod test {
 
         let res = router.handle(
             &Request::get(format!("http://localhost/api/users/{}/notes", user.id))
-                .header("Authorization", format!("Bearer {token}")),
+                .bearer_auth(&token),
         );
         assert_eq!(res.status, Status::Ok);
         let response = serde_json::from_slice::<api::NoteIndexResponse>(&res.body).unwrap();
@@ -211,7 +187,7 @@ mod test {
                 "http://localhost/api/users/{}/notes?limit=10&page=1",
                 user.id
             ))
-            .header("Authorization", format!("Bearer {token}")),
+            .bearer_auth(&token),
         );
         assert_eq!(res.status, Status::Ok);
         let response = serde_json::from_slice::<api::NoteIndexResponse>(&res.body).unwrap();
@@ -225,7 +201,7 @@ mod test {
                 "http://localhost/api/users/{}/notes?limit=10&page=2",
                 user.id
             ))
-            .header("Authorization", format!("Bearer {token}")),
+            .bearer_auth(&token),
         );
         assert_eq!(res.status, Status::Ok);
         let response = serde_json::from_slice::<api::NoteIndexResponse>(&res.body).unwrap();
@@ -247,7 +223,7 @@ mod test {
                 "http://localhost/api/users/{}/notes?q=meeting",
                 user.id
             ))
-            .header("Authorization", format!("Bearer {token}")),
+            .bearer_auth(&token),
         );
         assert_eq!(res.status, Status::Ok);
         let response = serde_json::from_slice::<api::NoteIndexResponse>(&res.body).unwrap();
@@ -269,7 +245,7 @@ mod test {
                 "http://localhost/api/users/{}/notes?q=ProjectBeta",
                 user.id
             ))
-            .header("Authorization", format!("Bearer {token}")),
+            .bearer_auth(&token),
         );
         assert_eq!(res.status, Status::Ok);
         let response = serde_json::from_slice::<api::NoteIndexResponse>(&res.body).unwrap();
@@ -288,7 +264,7 @@ mod test {
 
         let res = router.handle(
             &Request::get(format!("http://localhost/api/users/{}/notes", user.id))
-                .header("Authorization", format!("Bearer {admin_token}")),
+                .bearer_auth(&admin_token),
         );
         assert_eq!(res.status, Status::Ok);
         let notes = serde_json::from_slice::<api::NoteIndexResponse>(&res.body)
@@ -309,7 +285,7 @@ mod test {
 
         let res = router.handle(
             &Request::get(format!("http://localhost/api/users/{}/notes", user2.id))
-                .header("Authorization", format!("Bearer {user1_token}")),
+                .bearer_auth(&user1_token),
         );
         assert_eq!(res.status, Status::Forbidden);
     }
@@ -325,7 +301,7 @@ mod test {
                 "http://localhost/api/users/{}/notes",
                 uuid::Uuid::now_v7()
             ))
-            .header("Authorization", format!("Bearer {token}")),
+            .bearer_auth(&token),
         );
         assert_eq!(res.status, Status::NotFound);
     }
@@ -357,7 +333,7 @@ mod test {
                 "http://localhost/api/users/{}/notes/pinned",
                 user.id
             ))
-            .header("Authorization", format!("Bearer {token}")),
+            .bearer_auth(&token),
         );
         assert_eq!(res.status, Status::Ok);
         let response = serde_json::from_slice::<api::NoteIndexResponse>(&res.body).unwrap();
@@ -392,7 +368,7 @@ mod test {
                 "http://localhost/api/users/{}/notes/archived",
                 user.id
             ))
-            .header("Authorization", format!("Bearer {token}")),
+            .bearer_auth(&token),
         );
         assert_eq!(res.status, Status::Ok);
         let response = serde_json::from_slice::<api::NoteIndexResponse>(&res.body).unwrap();
@@ -422,7 +398,7 @@ mod test {
                 "http://localhost/api/users/{}/notes/trashed",
                 user.id
             ))
-            .header("Authorization", format!("Bearer {token}")),
+            .bearer_auth(&token),
         );
         assert_eq!(res.status, Status::Ok);
         let response = serde_json::from_slice::<api::NoteIndexResponse>(&res.body).unwrap();

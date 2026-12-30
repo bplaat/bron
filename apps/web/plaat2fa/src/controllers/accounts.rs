@@ -4,18 +4,18 @@
  * SPDX-License-Identifier: MIT
  */
 
-use anyhow::Result;
 use bsql::execute_args;
 use from_derive::FromStruct;
 use jiff::Timestamp;
-use small_http::{Request, Response, Status};
-use small_web_framework::{find_target_user, policies as user_policies};
+use small_web_framework::auth::{find_target_user, policies as user_policies};
+use small_web_framework::prelude::*;
+use small_web_framework::{field_error, validation_error};
 use uuid::Uuid;
 use validate::Validate;
 
 use crate::api;
 use crate::context::{Context, DatabaseHelpers, delete_synced, next_position};
-use crate::controllers::{parse_body, parse_path_id, reorder_rows};
+use crate::controllers::reorder_rows;
 use crate::models::account::policies;
 use crate::models::account::validators::{is_base32, is_icon_data_url};
 use crate::models::{Account, OtpAlgorithm, OtpType};
@@ -66,10 +66,7 @@ impl AccountCreateBody {
 
 // MARK: User handlers
 pub(crate) fn users_accounts(req: &Request, ctx: &Context) -> Result<Response> {
-    let user = match find_target_user(req, &ctx.auth, user_policies::can_show)? {
-        Ok(user) => user,
-        Err(res) => return Ok(res),
-    };
+    let user = find_target_user(req, &ctx.auth, user_policies::can_show)?;
     let accounts = ctx
         .database
         .query::<Account>(
@@ -87,14 +84,9 @@ pub(crate) fn users_accounts(req: &Request, ctx: &Context) -> Result<Response> {
 }
 
 pub(crate) fn users_accounts_create(req: &Request, ctx: &Context) -> Result<Response> {
-    let user = match find_target_user(req, &ctx.auth, user_policies::can_update)? {
-        Ok(user) => user,
-        Err(res) => return Ok(res),
-    };
-    let body = parse_body!(req, api::AccountCreateBody, AccountCreateBody);
-    if let Some(res) = check_group(ctx, user.id, body.group_id)? {
-        return Ok(res);
-    }
+    let user = find_target_user(req, &ctx.auth, user_policies::can_update)?;
+    let body: AccountCreateBody = req.validated_body::<api::AccountCreateBody, _>()?;
+    check_group(ctx, user.id, body.group_id)?;
 
     // Place the new account last, so the positions of the other accounts don't change for syncing clients
     let mut account = Account {
@@ -114,14 +106,8 @@ pub(crate) fn users_accounts_create(req: &Request, ctx: &Context) -> Result<Resp
 }
 
 pub(crate) fn users_accounts_batch(req: &Request, ctx: &Context) -> Result<Response> {
-    let user = match find_target_user(req, &ctx.auth, user_policies::can_update)? {
-        Ok(user) => user,
-        Err(res) => return Ok(res),
-    };
-    let body = match req.parse_body::<api::AccountBatchCreateBody>() {
-        Ok(body) => body,
-        Err(e) => return Ok(e.into()),
-    };
+    let user = find_target_user(req, &ctx.auth, user_policies::can_update)?;
+    let body = req.parse_body::<api::AccountBatchCreateBody>()?;
 
     // Validate all accounts first, the report keys are prefixed with the index of the account
     let mut report = validate::Report::new();
@@ -135,13 +121,13 @@ pub(crate) fn users_accounts_batch(req: &Request, ctx: &Context) -> Result<Respo
                 }
             }
         }
-        if check_group(ctx, user.id, account.group_id)?.is_some() {
+        if !is_own_group(ctx, user.id, account.group_id)? {
             report.insert_error(format!("accounts.{index}.group_id"), "group_not_found");
         }
         bodies.push(account);
     }
     if !report.is_empty() {
-        return Ok(Response::with_status(Status::BadRequest).json(api::Report::from(report)));
+        return Err(validation_error(report).into());
     }
 
     let accounts = bodies
@@ -159,36 +145,22 @@ pub(crate) fn users_accounts_batch(req: &Request, ctx: &Context) -> Result<Respo
 }
 
 pub(crate) fn users_accounts_reorder(req: &Request, ctx: &Context) -> Result<Response> {
-    let user = match find_target_user(req, &ctx.auth, user_policies::can_update)? {
-        Ok(user) => user,
-        Err(res) => return Ok(res),
-    };
-    let body = match req.parse_body::<api::ReorderBody>() {
-        Ok(body) => body,
-        Err(e) => return Ok(e.into()),
-    };
+    let user = find_target_user(req, &ctx.auth, user_policies::can_update)?;
+    let body = req.parse_body::<api::ReorderBody>()?;
     reorder_rows(&ctx.database, "accounts", user.id, &body.ids)?;
     Ok(Response::with_status(Status::NoContent))
 }
 
 // MARK: Account handlers
 pub(crate) fn accounts_show(req: &Request, ctx: &Context) -> Result<Response> {
-    let account = match find_account(req, ctx)? {
-        Ok(account) => account,
-        Err(res) => return Ok(res),
-    };
+    let account = find_account(req, ctx)?;
     Ok(Response::with_json(api::Account::from(account)))
 }
 
 pub(crate) fn accounts_update(req: &Request, ctx: &Context) -> Result<Response> {
-    let mut account = match find_account(req, ctx)? {
-        Ok(account) => account,
-        Err(res) => return Ok(res),
-    };
-    let body = parse_body!(req, api::AccountCreateBody, AccountCreateBody);
-    if let Some(res) = check_group(ctx, account.user_id, body.group_id)? {
-        return Ok(res);
-    }
+    let mut account = find_account(req, ctx)?;
+    let body: AccountCreateBody = req.validated_body::<api::AccountCreateBody, _>()?;
+    check_group(ctx, account.user_id, body.group_id)?;
 
     body.apply(&mut account);
     account.updated_at = Timestamp::now();
@@ -214,20 +186,14 @@ pub(crate) fn accounts_update(req: &Request, ctx: &Context) -> Result<Response> 
 }
 
 pub(crate) fn accounts_delete(req: &Request, ctx: &Context) -> Result<Response> {
-    let account = match find_account(req, ctx)? {
-        Ok(account) => account,
-        Err(res) => return Ok(res),
-    };
+    let account = find_account(req, ctx)?;
     ctx.database
         .transaction(|db| delete_synced(db, "accounts", account.user_id, account.id))?;
     Ok(Response::with_status(Status::NoContent))
 }
 
 pub(crate) fn accounts_otp(req: &Request, ctx: &Context) -> Result<Response> {
-    let mut account = match find_account(req, ctx)? {
-        Ok(account) => account,
-        Err(res) => return Ok(res),
-    };
+    let mut account = find_account(req, ctx)?;
     let now = Timestamp::now();
     if account.otp_type == OtpType::Hotp {
         // Claim the counter first, so every code is only given once
@@ -256,57 +222,47 @@ pub(crate) fn accounts_otp(req: &Request, ctx: &Context) -> Result<Response> {
 }
 
 // MARK: Utils
-fn find_account(req: &Request, ctx: &Context) -> Result<Result<Account, Response>> {
-    let Some(auth_user) = ctx.auth.user.as_ref() else {
-        return Ok(Err(Response::with_status(Status::Unauthorized)));
-    };
-    let Some(account_id) = parse_path_id(req, "account_id") else {
-        return Ok(Err(Response::with_status(Status::BadRequest)));
-    };
-    let Some(account) = ctx
+/// The account of the `account_id` path parameter, other users can't see whether it exists
+fn find_account(req: &Request, ctx: &Context) -> Result<Account> {
+    let auth_user = ctx.auth.require_user()?;
+    let account = ctx
         .database
         .query::<Account>(
             format!(
                 "SELECT {} FROM accounts WHERE id = ? LIMIT 1",
                 Account::columns()
             ),
-            account_id,
+            req.param::<Uuid>("account_id")?,
         )?
         .next()
         .transpose()?
-    else {
-        return Ok(Err(Response::with_status(Status::NotFound)));
-    };
-    if !policies::can_access(auth_user, &account) {
-        // Normal users can't see whether an account of another user exists
-        return Ok(Err(Response::with_status(Status::NotFound)));
-    }
-    Ok(Ok(account))
+        .filter(|account| policies::can_access(auth_user, account))
+        .ok_or(HttpError::new(Status::NotFound))?;
+    Ok(account)
 }
 
-// The group of an account must belong to the same user
-fn check_group(ctx: &Context, user_id: Uuid, group_id: Option<Uuid>) -> Result<Option<Response>> {
+/// The group of an account must belong to the same user
+fn is_own_group(ctx: &Context, user_id: Uuid, group_id: Option<Uuid>) -> Result<bool> {
     let Some(group_id) = group_id else {
-        return Ok(None);
+        return Ok(true);
     };
-    let count = ctx.database.query_some::<i64>(
+    Ok(ctx.database.query_some::<i64>(
         "SELECT COUNT(id) FROM groups WHERE id = ? AND user_id = ?",
         (group_id, user_id),
-    )?;
-    if count != 0 {
-        return Ok(None);
+    )? != 0)
+}
+
+fn check_group(ctx: &Context, user_id: Uuid, group_id: Option<Uuid>) -> Result<()> {
+    if !is_own_group(ctx, user_id, group_id)? {
+        return Err(field_error("group_id", "group_not_found").into());
     }
-    let mut report = validate::Report::new();
-    report.insert_error("group_id", "group_not_found");
-    Ok(Some(
-        Response::with_status(Status::BadRequest).json(api::Report::from(report)),
-    ))
+    Ok(())
 }
 
 // MARK: Tests
 #[cfg(test)]
 mod test {
-    use small_web_framework::UserRole;
+    use small_web_framework::auth::UserRole;
 
     use super::*;
     use crate::models::Group;
@@ -315,28 +271,19 @@ mod test {
         create_test_user_with_session, create_test_user_with_session_and_role, insert_test_account,
     };
 
-    fn get(router: &small_router::Router<Context>, url: String, token: &str) -> Response {
-        router.handle(&Request::get(url).header("Authorization", format!("Bearer {token}")))
+    fn get(router: &Router<Context>, url: String, token: &str) -> Response {
+        router.handle(&Request::get(url).bearer_auth(token))
     }
 
-    fn send_json(
-        router: &small_router::Router<Context>,
-        req: Request,
-        token: &str,
-        body: &str,
-    ) -> Response {
+    fn send_json(router: &Router<Context>, req: Request, token: &str, body: &str) -> Response {
         router.handle(
-            &req.header("Authorization", format!("Bearer {token}"))
+            &req.bearer_auth(token)
                 .header("Content-Type", "application/json")
                 .body(body.to_string()),
         )
     }
 
-    fn list(
-        router: &small_router::Router<Context>,
-        user_id: Uuid,
-        token: &str,
-    ) -> Vec<api::Account> {
+    fn list(router: &Router<Context>, user_id: Uuid, token: &str) -> Vec<api::Account> {
         let res = get(
             router,
             format!("http://localhost/api/users/{user_id}/accounts"),
@@ -440,7 +387,7 @@ mod test {
             r#"{"otpType":"totp","service":"","secret":"not base32!","digits":3,"icon":"https://example.com/icon.png"}"#,
         );
         assert_eq!(res.status, Status::BadRequest);
-        let report = serde_json::from_slice::<api::Report>(&res.body).unwrap();
+        let report = serde_json::from_slice::<validate::Report>(&res.body).unwrap();
         for field in ["service", "secret", "digits", "icon"] {
             assert!(report.0.contains_key(field), "missing error for {field}");
         }
@@ -520,7 +467,7 @@ mod test {
             ]}"#,
         );
         assert_eq!(res.status, Status::BadRequest);
-        let report = serde_json::from_slice::<api::Report>(&res.body).unwrap();
+        let report = serde_json::from_slice::<validate::Report>(&res.body).unwrap();
         assert!(report.0.contains_key("accounts.1.secret"));
         assert!(list(&router, user.id, &token).is_empty());
     }
@@ -577,9 +524,7 @@ mod test {
             Some("data:image/png;base64,iVBORw0KGgo=")
         );
 
-        let res = router.handle(
-            &Request::delete(url.clone()).header("Authorization", format!("Bearer {token}")),
-        );
+        let res = router.handle(&Request::delete(url.clone()).bearer_auth(&token));
         assert_eq!(res.status, Status::NoContent);
         assert_eq!(get(&router, url, &token).status, Status::NotFound);
     }
@@ -613,7 +558,7 @@ mod test {
         let account = insert_test_account(&ctx, user.id, "GitHub");
         let res = router.handle(
             &Request::post(format!("http://localhost/api/accounts/{}/otp", account.id))
-                .header("Authorization", format!("Bearer {token}")),
+                .bearer_auth(&token),
         );
         assert_eq!(res.status, Status::Ok);
         let otp = serde_json::from_slice::<api::AccountOtpResponse>(&res.body).unwrap();
@@ -640,7 +585,7 @@ mod test {
         for (counter, code) in ["755224", "287082"].iter().enumerate() {
             let res = router.handle(
                 &Request::post(format!("http://localhost/api/accounts/{}/otp", account.id))
-                    .header("Authorization", format!("Bearer {token}")),
+                    .bearer_auth(&token),
             );
             let otp = serde_json::from_slice::<api::AccountOtpResponse>(&res.body).unwrap();
             assert_eq!(otp.code, *code);

@@ -7,7 +7,7 @@
 use bsql::FromRow;
 use from_derive::FromStruct;
 use jiff::Timestamp;
-use small_web_framework::{User, UserRole};
+use small_web_framework::auth::{User, UserRole};
 use uuid::Uuid;
 
 use crate::api;

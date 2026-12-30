@@ -6,27 +6,23 @@
 
 use std::collections::HashSet;
 
-use anyhow::Result;
-use small_http::{Request, Response, Status};
+use small_web_framework::prelude::*;
+use small_web_framework::validation_error;
 
 use crate::context::Context;
-use crate::controllers::require_auth;
 use crate::{api, imports};
 
 // MARK: Handlers
 pub(crate) fn imports_parse(req: &Request, ctx: &Context) -> Result<Response> {
-    let user = require_auth!(ctx);
-    let body = match req.parse_body::<api::ImportParseBody>() {
-        Ok(body) => body,
-        Err(e) => return Ok(e.into()),
-    };
+    let user = ctx.auth.require_user()?;
+    let body = req.parse_body::<api::ImportParseBody>()?;
 
     let (format, accounts) = match imports::parse(&body.content) {
         Ok(result) => result,
         Err(_) => {
             let mut report = validate::Report::new();
             report.insert_error("content", "backup_invalid");
-            return Ok(Response::with_status(Status::BadRequest).json(api::Report::from(report)));
+            return Err(validation_error(report).into());
         }
     };
 
@@ -63,10 +59,10 @@ mod test {
     use crate::router;
     use crate::test_utils::{create_test_user_with_session, insert_test_account};
 
-    fn post_parse(router: &small_router::Router<Context>, token: &str, content: &str) -> Response {
+    fn post_parse(router: &Router<Context>, token: &str, content: &str) -> Response {
         router.handle(
             &Request::post("http://localhost/api/imports/parse")
-                .header("Authorization", format!("Bearer {token}"))
+                .bearer_auth(token)
                 .header("Content-Type", "application/json")
                 .body(serde_json::json!({ "content": content }).to_string()),
         )
@@ -106,7 +102,7 @@ mod test {
         let (_, token) = create_test_user_with_session(&ctx);
         let res = post_parse(&router, &token, "not a backup");
         assert_eq!(res.status, Status::BadRequest);
-        let report = serde_json::from_slice::<api::Report>(&res.body).unwrap();
+        let report = serde_json::from_slice::<validate::Report>(&res.body).unwrap();
         assert_eq!(report.0["content"], ["backup_invalid"]);
     }
 

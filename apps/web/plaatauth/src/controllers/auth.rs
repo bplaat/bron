@@ -12,7 +12,8 @@ use from_derive::FromStruct;
 use jiff::Timestamp;
 use simple_useragent::UserAgentParser;
 use small_http::{Request, Response, Status};
-use small_web_framework::password_reset;
+use small_web_framework::auth::password_reset;
+use small_web_framework::{RequestExt, field_error};
 use uuid::Uuid;
 use validate::Validate;
 use zeroize::Zeroizing;
@@ -20,8 +21,8 @@ use zeroize::Zeroizing;
 use crate::api;
 use crate::consts::{SESSION_EXPIRY_SECONDS, UNUSABLE_PASSWORD_HASH};
 use crate::context::{Context, DatabaseHelpers};
+use crate::controllers::client_ip;
 use crate::controllers::oidc::post_logout_redirect;
-use crate::controllers::{client_ip, field_error, parse_body, require_auth};
 use crate::cookies::{clear_cookie, session_cookie_name, set_cookie, with_cookie};
 use crate::crypto::{hash_token, password_hash, password_verify, random_token};
 use crate::mfa::{use_recovery_code, verify_totp};
@@ -52,7 +53,7 @@ struct LoginBody {
 }
 
 pub(crate) fn auth_login(req: &Request, ctx: &Context) -> Result<Response> {
-    let body = parse_body!(req, api::LoginBody, LoginBody);
+    let body: LoginBody = req.validated_body::<api::LoginBody, _>()?;
     let ip_address = client_ip(req, ctx);
 
     // Limit the attempts per IP address before checking anything. There is no limit per account,
@@ -120,7 +121,7 @@ struct LoginMfaBody {
 }
 
 pub(crate) fn auth_login_mfa(req: &Request, ctx: &Context) -> Result<Response> {
-    let body = parse_body!(req, api::LoginMfaBody, LoginMfaBody);
+    let body: LoginMfaBody = req.validated_body::<api::LoginMfaBody, _>()?;
     let ip_address = client_ip(req, ctx);
     if !ctx.rate_limiter.hit(&ip_key(&ip_address)) {
         return Ok(Response::with_status(Status::TooManyRequests));
@@ -274,7 +275,7 @@ struct VerifyEmailBody {
 
 /// Verify the address a link was sent to, the link itself proves access to the mailbox
 pub(crate) fn auth_verify_email(req: &Request, ctx: &Context) -> Result<Response> {
-    let body = parse_body!(req, api::VerifyEmailBody, VerifyEmailBody);
+    let body: VerifyEmailBody = req.validated_body::<api::VerifyEmailBody, _>()?;
     let Some((user_id, email)) = ctx
         .database
         .query::<(Uuid, String)>(
@@ -284,7 +285,7 @@ pub(crate) fn auth_verify_email(req: &Request, ctx: &Context) -> Result<Response
         .next()
         .transpose()?
     else {
-        return Ok(field_error("token", "link_invalid"));
+        return Err(field_error("token", "link_invalid").into());
     };
     ctx.database
         .execute("DELETE FROM email_verifications WHERE user_id = ?", user_id)?;
@@ -295,7 +296,7 @@ pub(crate) fn auth_verify_email(req: &Request, ctx: &Context) -> Result<Response
         (user_id, email.clone()),
     )?;
     if taken {
-        return Ok(field_error("token", "taken"));
+        return Err(field_error("token", "taken").into());
     }
     let now = Timestamp::now();
     ctx.database.execute(
@@ -317,7 +318,7 @@ pub(crate) fn auth_verify_email(req: &Request, ctx: &Context) -> Result<Response
 
 // MARK: Session
 pub(crate) fn auth_session(_: &Request, ctx: &Context) -> Result<Response> {
-    let (user, session) = require_auth!(ctx);
+    let (user, session) = ctx.require_auth()?;
     Ok(Response::with_json(api::SessionResponse {
         user: user.clone().into(),
         session: session.clone().into(),
@@ -337,11 +338,11 @@ struct LogoutBody {
 }
 
 pub(crate) fn auth_logout(req: &Request, ctx: &Context) -> Result<Response> {
-    let (user, session) = require_auth!(ctx);
+    let (user, session) = ctx.require_auth()?;
     let body = if req.body.as_ref().is_none_or(Vec::is_empty) {
         LogoutBody::default()
     } else {
-        parse_body!(req, api::LogoutBody, LogoutBody)
+        req.validated_body::<api::LogoutBody, LogoutBody>()?
     };
 
     // Ending the session also ends its forward auth sessions
@@ -448,7 +449,7 @@ mod test {
         let ctx = Context::with_test_database().unwrap();
         let router = router(ctx.clone());
         insert_test_user(&ctx, "carol");
-        for _ in 0..small_web_framework::RateLimiter::MAX_ATTEMPTS {
+        for _ in 0..small_web_framework::auth::RateLimiter::MAX_ATTEMPTS {
             assert_eq!(
                 login(&router, "carol", "wrong-password").status,
                 Status::Unauthorized

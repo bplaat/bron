@@ -4,39 +4,18 @@
  * SPDX-License-Identifier: MIT
  */
 
-use serde::Deserialize;
-use validate::Validate;
-
 use crate::api;
 pub(crate) use crate::models::note::Note;
 
 pub(crate) mod note;
 
-// MARK: IndexQuery
-#[derive(Deserialize, Validate)]
-#[serde(default)]
-pub(crate) struct IndexQuery {
-    #[serde(rename = "q")]
-    pub query: Option<String>,
-    #[validate(range(min = 1))]
-    pub page: i64,
-    #[validate(range(min = 1, max = 50))]
-    pub limit: i64,
-}
-
-impl Default for IndexQuery {
-    fn default() -> Self {
+// MARK: Pagination
+impl From<small_web_framework::Pagination> for api::Pagination {
+    fn from(pagination: small_web_framework::Pagination) -> Self {
         Self {
-            query: None,
-            page: 1,
-            limit: 20,
+            page: pagination.page,
+            limit: pagination.limit,
+            total: pagination.total,
         }
-    }
-}
-
-// MARK: Validate
-impl From<validate::Report> for api::Report {
-    fn from(report: validate::Report) -> Self {
-        Self(report.0)
     }
 }

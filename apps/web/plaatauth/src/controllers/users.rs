@@ -8,7 +8,8 @@ use anyhow::Result;
 use from_derive::FromStruct;
 use jiff::Timestamp;
 use small_http::{Request, Response, Status};
-use small_web_framework::password_reset;
+use small_web_framework::RequestExt;
+use small_web_framework::auth::password_reset;
 use uuid::Uuid;
 use validate::Validate;
 use zeroize::Zeroizing;
@@ -16,7 +17,7 @@ use zeroize::Zeroizing;
 use crate::api;
 use crate::context::{Context, DatabaseHelpers};
 use crate::controllers::account::{disable_mfa, restart_email_verification};
-use crate::controllers::{client_ip, parse_body_ctx, parse_path_id, revoke_user_access};
+use crate::controllers::{client_ip, not_found, path_id, revoke_user_access};
 use crate::crypto::password_hash;
 use crate::models::event::log_event;
 use crate::models::user::validators;
@@ -73,7 +74,7 @@ pub(crate) fn admin_users_index(_: &Request, ctx: &Context) -> Result<Response> 
 }
 
 pub(crate) fn admin_users_create(req: &Request, ctx: &Context) -> Result<Response> {
-    let body = parse_body_ctx!(req, api::UserBody, UserBody, ctx);
+    let body: UserBody = req.validated_body_with::<api::UserBody, _>(ctx)?;
     let mut user = User {
         username: body.username,
         email: body.email,
@@ -92,16 +93,10 @@ pub(crate) fn admin_users_create(req: &Request, ctx: &Context) -> Result<Respons
 }
 
 pub(crate) fn admin_users_update(req: &Request, ctx: &Context) -> Result<Response> {
-    let Some(user) = parse_path_id(req, "user_id")
-        .map(|id| get_user(ctx, id))
-        .transpose()?
-        .flatten()
-    else {
-        return Ok(Response::with_status(Status::NotFound));
-    };
+    let user = get_user(ctx, path_id(req, "user_id")?)?.ok_or(not_found())?;
     let mut validate_ctx = ctx.clone();
     validate_ctx.update_target_id = Some(user.id);
-    let body = parse_body_ctx!(req, api::UserBody, UserBody, &validate_ctx);
+    let body: UserBody = req.validated_body_with::<api::UserBody, _>(&validate_ctx)?;
 
     // Admins can't lock themselves out
     let is_self = ctx
@@ -177,13 +172,7 @@ pub(crate) fn admin_users_update(req: &Request, ctx: &Context) -> Result<Respons
 }
 
 pub(crate) fn admin_users_delete(req: &Request, ctx: &Context) -> Result<Response> {
-    let Some(user) = parse_path_id(req, "user_id")
-        .map(|id| get_user(ctx, id))
-        .transpose()?
-        .flatten()
-    else {
-        return Ok(Response::with_status(Status::NotFound));
-    };
+    let user = get_user(ctx, path_id(req, "user_id")?)?.ok_or(not_found())?;
     if ctx
         .auth_user
         .as_ref()
@@ -197,13 +186,7 @@ pub(crate) fn admin_users_delete(req: &Request, ctx: &Context) -> Result<Respons
 }
 
 pub(crate) fn admin_users_mfa_delete(req: &Request, ctx: &Context) -> Result<Response> {
-    let Some(user) = parse_path_id(req, "user_id")
-        .map(|id| get_user(ctx, id))
-        .transpose()?
-        .flatten()
-    else {
-        return Ok(Response::with_status(Status::NotFound));
-    };
+    let user = get_user(ctx, path_id(req, "user_id")?)?.ok_or(not_found())?;
     disable_mfa(ctx, user.id)?;
     log_event(
         &ctx.database,

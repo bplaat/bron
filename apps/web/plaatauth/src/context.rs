@@ -9,9 +9,10 @@ use std::path::Path;
 use std::sync::Arc;
 
 use anyhow::{Context as _, Result, bail};
-use bsql::{Connection, PoolOptions, SqliteMode, run_migrations};
+use bsql::{Connection, run_migrations};
+use small_http::{HttpError, Status};
 use small_mailer::Mailer;
-use small_web_framework::RateLimiter;
+use small_web_framework::auth::RateLimiter;
 use uuid::Uuid;
 
 use crate::keys::SigningKeys;
@@ -59,11 +60,7 @@ impl Context {
     }
 
     pub(crate) fn with_database(path: impl AsRef<Path>, server_origin: String) -> Result<Self> {
-        log::info!("Using database at {}", path.as_ref().display());
-        let database =
-            Connection::open_sqlite(path.as_ref(), SqliteMode::ReadWrite, PoolOptions::default())?;
-        database.execute_script("PRAGMA foreign_keys = ON")?;
-        database.enable_wal_logging()?;
+        let database = small_web_framework::open_database(path)?;
         log::info!("Running database migrations...");
         run_migrations!(database, "src/migrations")?;
         let mailer = Mailer::from_env("PlaatAuth")?;
@@ -76,8 +73,7 @@ impl Context {
     }
 
     pub(crate) fn with_memory_database(server_origin: String) -> Result<Self> {
-        let database = Connection::open_sqlite_memory()?;
-        database.execute_script("PRAGMA foreign_keys = ON")?;
+        let database = small_web_framework::open_test_database()?;
         run_migrations!(database, "src/migrations")?;
         #[cfg(test)]
         crate::keys::test::insert_test_key(&database);
@@ -87,6 +83,14 @@ impl Context {
     #[cfg(test)]
     pub(crate) fn with_test_database() -> Result<Self> {
         Self::with_memory_database("http://localhost".to_string())
+    }
+
+    /// The user and session of the request, a `401 Unauthorized` without them
+    pub(crate) fn require_auth(&self) -> Result<(&User, &Session), HttpError> {
+        match (self.auth_user.as_ref(), self.auth_session.as_ref()) {
+            (Some(user), Some(session)) => Ok((user, session)),
+            _ => Err(Status::Unauthorized.into()),
+        }
     }
 
     /// Whether cookies get the Secure flag and `__Host-` prefix, only over HTTPS

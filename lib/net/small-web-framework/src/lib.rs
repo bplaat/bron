@@ -6,46 +6,33 @@
 
 #![doc = include_str!("../README.md")]
 
-pub use crate::crypto::{
-    code_challenge, ct_eq, hash_token, is_code_challenge, is_code_verifier, random_token,
-};
-pub use crate::language::{SYSTEM_LANGUAGE, resolve_language};
-pub use crate::rate_limit::{RateLimiter, ip_network};
-#[cfg(feature = "accounts")]
-pub use crate::{
-    context::{Auth, AuthOptions, HasAuth},
-    controllers::users::{find_target_user, get_user},
-    controllers::{guest_routes, user_routes},
-    layers::{auth_optional_pre_layer, auth_required_pre_layer},
-    models::session::Session,
-    models::user::{User, UserRole, UserTheme, policies},
-    password::password_hash,
-};
+pub use crate::database::{open_database, open_test_database};
+pub use crate::pagination::{IndexQuery, Pagination};
+pub use crate::request::{RequestExt, authorize, field_error, validation_error};
+pub use crate::router::RouterBuilderExt;
+#[cfg(feature = "cgi")]
+pub use crate::serve::serve_cgi;
+pub use crate::serve::{bind, is_cgi, serve};
+#[cfg(feature = "spa")]
+pub use crate::spa::{CSP, spa_file_server};
+pub use crate::tasks::{spawn_periodic_task, spawn_task};
 
-mod crypto;
-mod language;
-pub mod password_reset;
-mod rate_limit;
+pub mod auth;
+mod database;
+pub mod layers;
+mod pagination;
+mod request;
+mod router;
+mod serve;
+#[cfg(feature = "spa")]
+mod spa;
+mod tasks;
 
-#[cfg(feature = "accounts")]
-mod api;
-#[cfg(feature = "accounts")]
-mod consts;
-#[cfg(feature = "accounts")]
-mod context;
-#[cfg(feature = "accounts")]
-mod controllers;
-#[cfg(feature = "accounts")]
-mod ip_database;
-#[cfg(feature = "accounts")]
-mod layers;
-#[cfg(feature = "accounts")]
-mod mails;
-#[cfg(feature = "accounts")]
-mod models;
-#[cfg(feature = "accounts")]
-mod oidc;
-#[cfg(feature = "accounts")]
-mod password;
-#[cfg(all(test, feature = "accounts"))]
-mod test_utils;
+/// The types and traits that handlers and routers use
+pub mod prelude {
+    pub use anyhow::Result;
+    pub use small_http::{HttpError, Method, Request, Response, Status};
+    pub use small_router::{Router, RouterBuilder};
+
+    pub use crate::{RequestExt, RouterBuilderExt, authorize};
+}

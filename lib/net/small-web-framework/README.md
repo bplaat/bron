@@ -1,30 +1,55 @@
 # Small-Web-Framework Rust library
 
-User accounts for the web apps in this repository, made for [small-http](../small-http),
-[small-router](../small-router) and [bsql](../../data/bsql).
+A small web framework for the web apps in this repository, made from [small-http](../small-http),
+[small-router](../small-router), [bsql](../../data/bsql) and [validate](../../data/validate).
 
 ## Features
 
-- Email and password and/or OpenID Connect (OIDC) login, also for native apps
-- User management with a normal and an admin role
-- Sessions with their device and location, only the hashes of their tokens are stored
-- Password reset links by mail with [small-mailer](../small-mailer)
-- Mails about logins from new devices or countries
-- Rate limits for logins and password resets
+- Request helpers that parse and validate bodies and query strings, failing with a `400 Bad Request`
+  and the validation report
+- Handlers stop early with `?` on an `HttpError`, like `404 Not Found` or `403 Forbidden`
+- Layers for request logging, security headers, CORS and CSRF
+- Serves the embedded files of a single page app (`spa` feature)
+- Opens the SQLite database, serves the router, also as a CGI script (`cgi` feature), and runs
+  background tasks
+- Pagination of list routes
+- User accounts (`auth` feature):
+    - Email and password and/or OpenID Connect (OIDC) login, also for native apps
+    - User management with a normal and an admin role
+    - Sessions with their device and location, only the hashes of their tokens are stored
+    - Password reset links by mail with [small-mailer](../small-mailer)
+    - Mails about logins from new devices or countries
+    - Rate limits for logins and password resets
+- Test users with sessions for the tests of apps (`test-utils` feature)
 
-Apps with their own user model can turn off the default `accounts` feature. They then only get the
-tokens, the rate limiter and the password reset tokens.
+Apps with their own user model can turn off the default `auth` feature. They then only get the
+tokens, the rate limiter and the password reset tokens of the [`auth`](src/auth.rs) module.
 
 ## Getting Started
 
-Add the accounts to the request context of your app and add their routes to your router:
+An app with accounts and notes:
 
 ```rs
-use small_web_framework::{Auth, AuthOptions, HasAuth};
-use small_router::{Router, RouterBuilder};
+use bsql::{Connection, run_migrations};
+use rust_embed::Embed;
+use small_web_framework::auth::{Auth, AuthOptions, HasAuth, policies};
+use small_web_framework::prelude::*;
+
+#[derive(Embed)]
+#[folder = "$OUT_DIR/web"]
+struct WebAssets;
+
+const AUTH_OPTIONS: AuthOptions = AuthOptions {
+    app_name: "Notes",
+    oidc_login_cookie: "notes_oidc_login",
+    app_logins: false,
+    password_reset: true,
+    login_alerts: true,
+};
 
 #[derive(Clone)]
 struct Context {
+    database: Connection,
     auth: Auth,
 }
 
@@ -39,25 +64,86 @@ impl HasAuth for Context {
 }
 
 fn router(ctx: Context) -> Router<Context> {
-    let router = RouterBuilder::with(ctx).pre_layer(small_web_framework::auth_optional_pre_layer);
-    let router = small_web_framework::guest_routes(router).pre_layer(small_web_framework::auth_required_pre_layer);
-    small_web_framework::user_routes(router).build()
+    let origin = ctx.auth.server_origin.clone();
+    RouterBuilder::with(ctx)
+        .log_requests()
+        .cors(origin)
+        .security_headers()
+        .auth_optional()
+        .guest_routes()
+        .spa::<WebAssets>()
+        .auth_required()
+        .user_routes()
+        .get("/api/notes/:note_id", notes_show)
+        .build()
+}
+
+fn notes_show(req: &Request, ctx: &Context) -> Result<Response> {
+    let auth_user = ctx.auth.require_user()?; // 401 Unauthorized
+    let note = find_note(req, ctx)?; // 400 Bad Request or 404 Not Found
+    authorize(policies::can_show(auth_user, &note))?; // 403 Forbidden
+    Ok(Response::with_json(note))
+}
+
+fn find_note(req: &Request, ctx: &Context) -> Result<Note> {
+    let note_id = req.param::<Uuid>("note_id")?; // 400 Bad Request
+    Ok(ctx
+        .database
+        .query::<Note>("SELECT * FROM notes WHERE id = ? LIMIT 1", note_id)?
+        .next()
+        .transpose()?
+        .ok_or(HttpError::new(Status::NotFound))?) // 404 Not Found
+}
+
+fn main() {
+    let database = small_web_framework::open_database("database.db").unwrap();
+    run_migrations!(database, "src/migrations").unwrap();
+    let ctx = Context {
+        auth: Auth::from_env(AUTH_OPTIONS, database.clone(), "*".to_string()).unwrap(),
+        database,
+    };
+    small_web_framework::serve(small_web_framework::bind(false), router(ctx));
 }
 ```
+
+Layers apply to the routes added after them, so the order of the router matters.
+
+### Validation
+
+`RequestExt` parses the body as the generated API type and validates it as the internal type, which
+is made from it with `From`:
+
+```rs
+#[derive(Validate, FromStruct)]
+#[from_struct(api::NoteBody, only_from)]
+struct NoteBody {
+    #[validate(length(min = 1, max = 128))]
+    title: String,
+}
+
+fn notes_create(req: &Request, ctx: &Context) -> Result<Response> {
+    let body: NoteBody = req.validated_body::<api::NoteBody, _>()?;
+    let query = req.validated_query::<IndexQuery>()?;
+    // ...
+}
+```
+
+`field_error` and `validation_error` make the same `400 Bad Request` for checks in the handler.
 
 ## Database
 
 The app owns the database, so add the `users`, `sessions` and `password_resets` tables to its
-migrations. Copy them from [the migrations of the tests](src/test_migrations). With the default
-features off only `password_resets` is needed.
+migrations. Copy them from [the migrations of the tests](src/auth/test_migrations). With the
+`auth` feature off only `password_resets` is needed.
 
 The app also documents the routes in its own `openapi.yaml`, with the bodies in
-[src/api.rs](src/api.rs).
+[src/auth/api.rs](src/auth/api.rs).
 
 ## Settings
 
 | Variable          | Description                                                                           |
 | ----------------- | ------------------------------------------------------------------------------------- |
+| `SERVER_PORT`     | Port of the HTTP server (default `8080`)                                              |
 | `AUTH_METHODS`    | Comma separated list of login methods: `password` (default), `oidc` or both           |
 | `PASSWORD_RESET`  | Whether users can reset their password by mail, the default is up to the app          |
 | `ADMIN_SEED`      | Whether to create an admin on first start (default `true`)                            |

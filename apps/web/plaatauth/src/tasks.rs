@@ -4,7 +4,6 @@
  * SPDX-License-Identifier: MIT
  */
 
-use std::thread;
 use std::time::Duration;
 
 use anyhow::Result;
@@ -40,17 +39,11 @@ pub(crate) fn cleanup(db: &Connection) -> Result<()> {
 }
 
 pub(crate) fn start_cleanup_task(db: Connection) {
-    thread::Builder::new()
-        .name("cleanup".to_string())
-        .spawn(move || {
-            loop {
-                if let Err(err) = cleanup(&db) {
-                    log::error!("Cleanup failed: {err:#}");
-                }
-                thread::sleep(Duration::from_secs(CLEANUP_INTERVAL_SECONDS));
-            }
-        })
-        .expect("Failed to spawn cleanup thread");
+    small_web_framework::spawn_periodic_task(
+        "cleanup",
+        Duration::from_secs(CLEANUP_INTERVAL_SECONDS),
+        move || cleanup(&db),
+    );
 }
 
 // MARK: Tests

@@ -9,16 +9,15 @@ use base64::prelude::*;
 use bsql::Connection;
 use from_derive::FromStruct;
 use jiff::Timestamp;
-use small_http::{Request, Response, Status};
+use small_http::{HttpError, Request, Response, Status};
+use small_web_framework::{RequestExt, field_error};
 use uuid::Uuid;
 use validate::Validate;
 
 use crate::api;
 use crate::consts::MAX_ICON_SIZE;
 use crate::context::Context;
-use crate::controllers::{
-    all_exist, client_ip, field_error, parse_body, parse_body_ctx, parse_path_id, require_auth,
-};
+use crate::controllers::{all_exist, client_ip, not_found, path_id};
 use crate::crypto::{hash_token, random_token};
 use crate::models::app::{app_to_api, find_app};
 use crate::models::event::log_event;
@@ -26,7 +25,7 @@ use crate::models::{App, AppKind, EventKind, SubjectMode};
 
 // MARK: Launcher
 pub(crate) fn apps_index(_: &Request, ctx: &Context) -> Result<Response> {
-    let (user, _) = require_auth!(ctx);
+    let (user, _) = ctx.require_auth()?;
     let apps = ctx
         .database
         .query::<App>(
@@ -58,7 +57,7 @@ pub(crate) fn apps_index(_: &Request, ctx: &Context) -> Result<Response> {
 /// The apps the user is signed in to: OIDC apps with live tokens and forward auth apps with a
 /// live session on their host
 pub(crate) fn account_apps_index(_: &Request, ctx: &Context) -> Result<Response> {
-    let (user, _) = require_auth!(ctx);
+    let (user, _) = ctx.require_auth()?;
     let apps = ctx
         .database
         .query::<(Uuid, String, AppKind, bool, Option<String>, Timestamp, Timestamp)>(
@@ -97,14 +96,8 @@ pub(crate) fn account_apps_index(_: &Request, ctx: &Context) -> Result<Response>
 
 /// Sign the user out of an app: its tokens and forward auth sessions stop working
 pub(crate) fn account_apps_revoke(req: &Request, ctx: &Context) -> Result<Response> {
-    let (user, _) = require_auth!(ctx);
-    let Some(app) = parse_path_id(req, "app_id")
-        .map(|id| find_app(&ctx.database, "id = ?", id))
-        .transpose()?
-        .flatten()
-    else {
-        return Ok(Response::with_status(Status::NotFound));
-    };
+    let (user, _) = ctx.require_auth()?;
+    let app = get_app(req, ctx)?;
     for table in ["auth_codes", "tokens", "proxy_sessions"] {
         ctx.database.execute(
             format!("DELETE FROM {table} WHERE user_id = ? AND app_id = ?"),
@@ -127,9 +120,7 @@ fn has_icon(db: &Connection, app_id: Uuid) -> Result<bool> {
 }
 
 pub(crate) fn apps_icon(req: &Request, ctx: &Context) -> Result<Response> {
-    let Some(app_id) = parse_path_id(req, "app_id") else {
-        return Ok(Response::with_status(Status::NotFound));
-    };
+    let app_id = path_id(req, "app_id")?;
     let Some(Some(icon)) = ctx
         .database
         .query::<Option<Vec<u8>>>("SELECT icon FROM apps WHERE id = ?", app_id)?
@@ -294,18 +285,18 @@ pub(crate) fn admin_apps_index(_: &Request, ctx: &Context) -> Result<Response> {
     Ok(Response::with_json(apps))
 }
 
-/// Check the kind specific fields, returns an error response when they don't fit the kind
-fn check_kind_fields(body: &AppBody) -> Option<Response> {
+/// Check the kind specific fields, fails when they don't fit the kind
+fn check_kind_fields(body: &AppBody) -> Result<(), HttpError> {
     match AppKind::from(body.kind) {
         AppKind::Oidc if body.redirect_uris.is_empty() => {
-            Some(field_error("redirect_uris", "required"))
+            Err(field_error("redirect_uris", "required"))
         }
-        AppKind::Oidc if body.host.is_some() => Some(field_error("host", "kind_mismatch")),
-        AppKind::ForwardAuth if body.host.is_none() => Some(field_error("host", "required")),
+        AppKind::Oidc if body.host.is_some() => Err(field_error("host", "kind_mismatch")),
+        AppKind::ForwardAuth if body.host.is_none() => Err(field_error("host", "required")),
         AppKind::ForwardAuth if !body.redirect_uris.is_empty() => {
-            Some(field_error("redirect_uris", "kind_mismatch"))
+            Err(field_error("redirect_uris", "kind_mismatch"))
         }
-        _ => None,
+        _ => Ok(()),
     }
 }
 
@@ -395,10 +386,8 @@ fn bindings_exist(ctx: &Context, body: &AppBody) -> Result<bool> {
 }
 
 pub(crate) fn admin_apps_create(req: &Request, ctx: &Context) -> Result<Response> {
-    let body = parse_body_ctx!(req, api::AppBody, AppBody, ctx);
-    if let Some(res) = check_kind_fields(&body) {
-        return Ok(res);
-    }
+    let body: AppBody = req.validated_body_with::<api::AppBody, _>(ctx)?;
+    check_kind_fields(&body)?;
     if !bindings_exist(ctx, &body)? {
         return Ok(Response::with_status(Status::NotFound));
     }
@@ -411,23 +400,17 @@ pub(crate) fn admin_apps_create(req: &Request, ctx: &Context) -> Result<Response
     }))
 }
 
-fn get_app(req: &Request, ctx: &Context) -> Result<Option<App>> {
-    match parse_path_id(req, "app_id") {
-        Some(app_id) => find_app(&ctx.database, "id = ?", app_id),
-        None => Ok(None),
-    }
+/// The app of the `app_id` path parameter
+fn get_app(req: &Request, ctx: &Context) -> Result<App> {
+    Ok(find_app(&ctx.database, "id = ?", path_id(req, "app_id")?)?.ok_or(not_found())?)
 }
 
 pub(crate) fn admin_apps_update(req: &Request, ctx: &Context) -> Result<Response> {
-    let Some(mut app) = get_app(req, ctx)? else {
-        return Ok(Response::with_status(Status::NotFound));
-    };
+    let mut app = get_app(req, ctx)?;
     let mut validate_ctx = ctx.clone();
     validate_ctx.update_target_id = Some(app.id);
-    let body = parse_body_ctx!(req, api::AppBody, AppBody, &validate_ctx);
-    if let Some(res) = check_kind_fields(&body) {
-        return Ok(res);
-    }
+    let body: AppBody = req.validated_body_with::<api::AppBody, _>(&validate_ctx)?;
+    check_kind_fields(&body)?;
     if !bindings_exist(ctx, &body)? {
         return Ok(Response::with_status(Status::NotFound));
     }
@@ -440,18 +423,14 @@ pub(crate) fn admin_apps_update(req: &Request, ctx: &Context) -> Result<Response
 }
 
 pub(crate) fn admin_apps_delete(req: &Request, ctx: &Context) -> Result<Response> {
-    let Some(app) = get_app(req, ctx)? else {
-        return Ok(Response::with_status(Status::NotFound));
-    };
+    let app = get_app(req, ctx)?;
     ctx.database
         .execute("DELETE FROM apps WHERE id = ?", app.id)?;
     Ok(Response::with_status(Status::NoContent))
 }
 
 pub(crate) fn admin_apps_secret(req: &Request, ctx: &Context) -> Result<Response> {
-    let Some(app) = get_app(req, ctx)? else {
-        return Ok(Response::with_status(Status::NotFound));
-    };
+    let app = get_app(req, ctx)?;
     if app.kind != AppKind::Oidc || app.is_public_client() {
         return Ok(Response::with_status(Status::BadRequest));
     }
@@ -479,16 +458,12 @@ struct AppIconBody {
 }
 
 pub(crate) fn admin_apps_icon(req: &Request, ctx: &Context) -> Result<Response> {
-    let Some(app) = get_app(req, ctx)? else {
-        return Ok(Response::with_status(Status::NotFound));
-    };
-    let body = parse_body!(req, api::AppIconBody, AppIconBody);
+    let app = get_app(req, ctx)?;
+    let body: AppIconBody = req.validated_body::<api::AppIconBody, _>()?;
     let icon = match body.icon.as_deref().map(decode_icon_data_url) {
         None => None,
         Some(Some(icon)) => Some(icon),
-        Some(None) => {
-            return Ok(field_error("icon", "icon_invalid:256"));
-        }
+        Some(None) => return Err(field_error("icon", "icon_invalid:256").into()),
     };
     ctx.database.execute(
         "UPDATE apps SET icon = ?, updated_at = ? WHERE id = ?",
