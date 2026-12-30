@@ -14,7 +14,7 @@ use std::sync::Arc;
 
 use anyhow::Result;
 use percent_encoding::percent_decode_str;
-use small_http::{Method, Request, Response, Status};
+use small_http::{HttpError, Method, Request, Response, Status};
 
 // MARK: Handler
 
@@ -44,19 +44,24 @@ impl<T> Handler<T> {
     }
 
     fn call(&self, req: &Request, ctx: &mut T) -> Result<Response> {
-        for pre_layer in &self.pre_layers {
-            if let Some(mut res) = pre_layer(req, ctx)? {
-                for post_layer in &self.post_layers {
-                    res = post_layer(req, ctx, res)?;
-                }
-                return Ok(res);
-            }
-        }
-        let mut res = (self.handler)(req, ctx)?;
+        // An HttpError is a normal response, so it also goes through the post layers
+        let mut res = match self.run(req, ctx) {
+            Ok(res) => res,
+            Err(err) => err.downcast::<HttpError>()?.into(),
+        };
         for post_layer in &self.post_layers {
             res = post_layer(req, ctx, res)?;
         }
         Ok(res)
+    }
+
+    fn run(&self, req: &Request, ctx: &mut T) -> Result<Response> {
+        for pre_layer in &self.pre_layers {
+            if let Some(res) = pre_layer(req, ctx)? {
+                return Ok(res);
+            }
+        }
+        (self.handler)(req, ctx)
     }
 }
 
@@ -584,6 +589,36 @@ mod test {
         assert_eq!(res.status, Status::InternalServerError);
         assert_eq!(res.body, b"Layer failed: blocked by pre-layer");
         assert_eq!(pre_layer_calls.load(Ordering::Relaxed), 2);
+    }
+
+    #[test]
+    fn test_http_errors_are_responses() {
+        let router = RouterBuilder::new()
+            .pre_layer(|req, _| {
+                if req.url.path() == "/forbidden" {
+                    return Err(HttpError::new(Status::Forbidden).into());
+                }
+                Ok(None)
+            })
+            .post_layer(|_, _, res| Ok(res.header("X-Layer", "post")))
+            .get("/forbidden", |_, _| Ok(Response::new()))
+            .get("/items/:id", |req, _| {
+                let id = req.param::<u64>("id")?;
+                Ok(Response::with_body(id.to_string()))
+            })
+            .build();
+
+        let res = router.handle(&Request::get("http://localhost/items/42"));
+        assert_eq!(res.status, Status::Ok);
+        assert_eq!(res.body, b"42");
+
+        let res = router.handle(&Request::get("http://localhost/items/nope"));
+        assert_eq!(res.status, Status::BadRequest);
+        assert_eq!(res.headers.get("X-Layer"), Some("post"));
+
+        let res = router.handle(&Request::get("http://localhost/forbidden"));
+        assert_eq!(res.status, Status::Forbidden);
+        assert_eq!(res.headers.get("X-Layer"), Some("post"));
     }
 
     #[test]

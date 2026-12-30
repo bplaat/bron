@@ -38,6 +38,16 @@ fn main() {
 Routes added with `get` also answer `HEAD` requests, unless the same route has a `head` handler. The
 server leaves out the body.
 
+A handler or pre layer that fails with a small-http `HttpError` answers with its response, which
+still goes through the post layers. Other errors go to the `error` handler, a 500 by default:
+
+```rs
+.get("/users/:id", |req, _| {
+    let id = req.param::<u64>("id")?; // 400 Bad Request when it isn't a number
+    Ok(Response::with_body(format!("User {id}")))
+})
+```
+
 See the [examples](examples/) for many more examples.
 
 ## License
