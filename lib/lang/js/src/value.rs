@@ -335,7 +335,7 @@ fn number(s: &str) -> f64 {
 }
 // MARK: Tests
 #[cfg(test)]
-mod test {
+mod tests {
     use super::*;
     use crate::Context;
 

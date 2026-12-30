@@ -167,7 +167,7 @@ fn find_session(req: &Request, ctx: &Auth, policy: fn(&User, &Session) -> bool) 
 
 // MARK: Tests
 #[cfg(test)]
-mod test {
+mod tests {
     use std::time::Duration;
 
     use super::*;

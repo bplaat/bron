@@ -83,7 +83,7 @@ pub(crate) fn lookup_session(req: &Request, ctx: &Context) -> Result<Option<(Ses
 
 // MARK: Tests
 #[cfg(test)]
-mod test {
+mod tests {
     use super::*;
     use crate::context::DatabaseHelpers;
     use crate::router;

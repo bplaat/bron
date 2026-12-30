@@ -230,7 +230,7 @@ pub fn serve_cgi(handler: impl Fn(&Request) -> Response) {
 
 // MARK: Tests
 #[cfg(test)]
-mod test {
+mod tests {
     use std::io::Read;
     use std::net::{Ipv4Addr, TcpStream};
     use std::sync::mpsc;
@@ -239,7 +239,7 @@ mod test {
     use super::*;
     use crate::enums::Status;
     #[cfg(feature = "multi-threaded")]
-    use crate::file::test::TestFile;
+    use crate::file::tests::TestFile;
     use crate::request::Request;
 
     fn spawn_test_thread(name: &str, function: impl FnOnce() + Send + 'static) {

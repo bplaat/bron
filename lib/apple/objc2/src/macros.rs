@@ -318,7 +318,7 @@ macro_rules! msg_send {
 
 // MARK: Tests
 #[cfg(test)]
-mod test {
+mod tests {
     use std::ffi::{CStr, c_void};
 
     use crate::ffi::sel_getName;

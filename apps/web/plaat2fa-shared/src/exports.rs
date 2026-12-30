@@ -112,7 +112,7 @@ pub fn export_otpauth<'a>(accounts: impl IntoIterator<Item = &'a Account>) -> St
 
 // MARK: Tests
 #[cfg(test)]
-mod test {
+mod tests {
     use otp::OtpAlgorithm;
 
     use super::*;

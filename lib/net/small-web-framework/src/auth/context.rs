@@ -278,7 +278,7 @@ fn env_flag(name: &str, default: bool) -> Result<bool> {
 
 // MARK: Tests
 #[cfg(test)]
-mod test {
+mod tests {
     use super::*;
 
     #[test]

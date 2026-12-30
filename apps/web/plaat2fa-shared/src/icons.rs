@@ -28,7 +28,7 @@ pub fn is_icon_data_url(value: &str) -> bool {
 
 // MARK: Tests
 #[cfg(test)]
-mod test {
+mod tests {
     use super::*;
 
     #[test]

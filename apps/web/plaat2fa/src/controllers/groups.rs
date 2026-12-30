@@ -121,7 +121,7 @@ fn find_group(req: &Request, ctx: &Context) -> Result<Group> {
 
 // MARK: Tests
 #[cfg(test)]
-mod test {
+mod tests {
     use uuid::Uuid;
 
     use super::*;

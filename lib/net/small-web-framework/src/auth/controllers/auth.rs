@@ -431,7 +431,7 @@ fn sync_user_role(ctx: &Auth, user: &mut User, role: UserRole) -> Result<()> {
 
 // MARK: Tests
 #[cfg(test)]
-mod test {
+mod tests {
     use std::sync::Arc;
 
     use bsql::query_args;
@@ -439,7 +439,7 @@ mod test {
     use super::*;
     use crate::auth::RateLimiter;
     use crate::auth::oidc::AuthConfig;
-    use crate::auth::oidc::test::test_oidc_client;
+    use crate::auth::oidc::tests::test_oidc_client;
     use crate::auth::test_utils::{insert_test_session, insert_test_user, router};
 
     fn rate_limited_test_context() -> Auth {

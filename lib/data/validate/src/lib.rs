@@ -103,7 +103,7 @@ pub fn is_valid_url(url: &str) -> bool {
 
 // MARK: Tests
 #[cfg(test)]
-mod test {
+mod tests {
     #[cfg(any(feature = "email", feature = "url"))]
     use super::*;
 

@@ -79,7 +79,7 @@ pub(crate) fn write(request: &Request) -> String {
 }
 
 #[cfg(test)]
-mod test {
+mod tests {
     use super::*;
 
     #[test]

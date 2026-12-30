@@ -63,7 +63,7 @@ pub fn ip_network(ip_address: &str) -> String {
 
 // MARK: Tests
 #[cfg(test)]
-mod test {
+mod tests {
     use super::*;
 
     #[test]

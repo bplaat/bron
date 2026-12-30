@@ -598,7 +598,7 @@ pub(crate) fn is_zone(word: &str) -> bool {
 }
 
 #[cfg(test)]
-mod test {
+mod tests {
     use super::*;
 
     fn find(notation: Notation, text: &str) -> String {

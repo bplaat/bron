@@ -63,7 +63,7 @@ pub(crate) fn find_names<'a>(texts: impl Iterator<Item = &'a str>) -> Vec<String
 }
 
 #[cfg(test)]
-mod test {
+mod tests {
     use super::*;
 
     #[test]

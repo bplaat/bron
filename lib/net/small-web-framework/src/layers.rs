@@ -97,7 +97,7 @@ pub fn csrf_pre_layer<C>(
 
 // MARK: Tests
 #[cfg(test)]
-mod test {
+mod tests {
     use small_router::{Router, RouterBuilder};
 
     use super::*;

@@ -276,7 +276,7 @@ pub(crate) fn run(path: &str, db: &Connection) -> Result<String> {
 
 // MARK: Tests
 #[cfg(test)]
-mod test {
+mod tests {
     use super::*;
     use crate::context::Context;
     use crate::crypto::password_verify;

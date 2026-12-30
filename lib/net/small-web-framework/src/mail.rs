@@ -379,7 +379,7 @@ fn smtp_message(config: &SmtpConfig, mail: &Mail) -> Result<String> {
 
 // MARK: Tests
 #[cfg(test)]
-mod test {
+mod tests {
     use std::io::{BufRead, BufReader};
     use std::net::TcpListener;
 

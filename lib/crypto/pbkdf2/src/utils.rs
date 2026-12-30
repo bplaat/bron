@@ -96,7 +96,7 @@ impl Error for PasswordHashDecodeError {}
 
 // MARK: Tests
 #[cfg(test)]
-mod test {
+mod tests {
     use super::*;
 
     #[test]

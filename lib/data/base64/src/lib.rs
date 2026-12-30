@@ -389,7 +389,7 @@ pub mod prelude {
 
 // MARK: Tests
 #[cfg(test)]
-mod test {
+mod tests {
     use super::DecodeError;
     use super::engine::general_purpose::GeneralPurpose;
     use super::prelude::*;

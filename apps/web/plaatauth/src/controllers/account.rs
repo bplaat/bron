@@ -359,7 +359,7 @@ pub(crate) fn account_sessions_delete(req: &Request, ctx: &Context) -> Result<Re
 
 // MARK: Tests
 #[cfg(test)]
-mod test {
+mod tests {
     use super::*;
     use crate::router;
     use crate::test_utils::*;

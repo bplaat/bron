@@ -199,7 +199,7 @@ pub extern "system" fn Java_nl_bplaat_plaat2fa_Native_decodeQr<'local>(
 
 // MARK: Tests
 #[cfg(test)]
-mod test {
+mod tests {
     use super::*;
 
     // The QR code of otpauth://totp/A?secret=JBSWY3DPEHPK3PXP

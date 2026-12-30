@@ -224,7 +224,7 @@ fn merge_deletion(db: &Connection, user_id: Uuid, deletion: api::SyncDeletion) -
 
 // MARK: Tests
 #[cfg(test)]
-mod test {
+mod tests {
     use small_http::Status;
 
     use super::*;

@@ -66,7 +66,7 @@ pub(crate) fn square_corner(column: char, row: char) -> Option<(u32, f64, f64)> 
 }
 
 #[cfg(test)]
-mod test {
+mod tests {
     use super::*;
 
     #[test]

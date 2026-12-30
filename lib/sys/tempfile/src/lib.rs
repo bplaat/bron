@@ -508,7 +508,7 @@ impl<'a, 'b> Builder<'a, 'b> {
 
 // MARK: Tests
 #[cfg(test)]
-mod test {
+mod tests {
     use super::*;
 
     #[test]

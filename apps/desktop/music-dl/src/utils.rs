@@ -94,7 +94,7 @@ pub(crate) fn truncate(s: &str, max: usize) -> &str {
 
 // MARK: Tests
 #[cfg(test)]
-mod test {
+mod tests {
     use super::*;
 
     #[test]

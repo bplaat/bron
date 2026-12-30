@@ -277,7 +277,7 @@ pub fn local_ip() -> Result<IpAddr, Error> {
 
 // MARK: Tests
 #[cfg(test)]
-mod test {
+mod tests {
     use super::*;
 
     #[test]

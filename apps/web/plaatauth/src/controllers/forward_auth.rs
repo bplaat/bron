@@ -339,7 +339,7 @@ pub(crate) fn forward_auth_start(req: &Request, ctx: &Context) -> Result<Respons
 
 // MARK: Tests
 #[cfg(test)]
-mod test {
+mod tests {
     use std::net::Ipv4Addr;
     use std::sync::Arc;
 

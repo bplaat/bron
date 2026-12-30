@@ -365,7 +365,7 @@ fn logout_redirect(ctx: &Context, body: &LogoutBody) -> Result<Option<String>> {
 
 // MARK: Tests
 #[cfg(test)]
-mod test {
+mod tests {
     use super::*;
     use crate::layers::CSRF_HEADER;
     use crate::router;

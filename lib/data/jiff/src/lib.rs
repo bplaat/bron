@@ -107,7 +107,7 @@ serde_from_str!(Timestamp, civil::Date);
 
 // MARK: Tests
 #[cfg(all(test, feature = "serde"))]
-mod test {
+mod tests {
     use super::*;
 
     #[test]

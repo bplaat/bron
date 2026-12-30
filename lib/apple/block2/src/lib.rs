@@ -293,7 +293,7 @@ impl<F: ?Sized> Drop for RcBlock<F> {
 
 // MARK: Tests
 #[cfg(test)]
-mod test {
+mod tests {
     use std::sync::Arc;
     use std::sync::atomic::{AtomicBool, AtomicI32, Ordering};
 

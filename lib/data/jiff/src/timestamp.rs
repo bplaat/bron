@@ -153,7 +153,7 @@ impl Debug for Timestamp {
 
 // MARK: Tests
 #[cfg(test)]
-mod test {
+mod tests {
     use super::*;
 
     #[test]

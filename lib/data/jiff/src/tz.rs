@@ -78,7 +78,7 @@ impl TimeZone {
 
 // MARK: Tests
 #[cfg(test)]
-mod test {
+mod tests {
     use super::*;
     use crate::civil::date;
 

@@ -20,7 +20,7 @@ pub fn resolve_language<'a>(language: &'a str, accept_language: Option<&'a str>)
 
 // MARK: Tests
 #[cfg(test)]
-mod test {
+mod tests {
     use super::*;
 
     #[test]

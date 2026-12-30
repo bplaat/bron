@@ -189,7 +189,7 @@ fn limit(sample: f32) -> f32 {
 
 // MARK: Tests
 #[cfg(test)]
-mod test {
+mod tests {
     use std::sync::mpsc;
 
     use super::*;

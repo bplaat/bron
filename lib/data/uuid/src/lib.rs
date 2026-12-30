@@ -304,7 +304,7 @@ impl core::error::Error for Error {}
 
 // MARK: Tests
 #[cfg(test)]
-mod test {
+mod tests {
     use super::*;
 
     const BYTES: [u8; 16] = [

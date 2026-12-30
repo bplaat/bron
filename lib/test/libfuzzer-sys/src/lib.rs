@@ -372,7 +372,7 @@ fn collect_files(folder: &Path, files: &mut Vec<PathBuf>) {
 
 // MARK: Tests
 #[cfg(test)]
-mod test {
+mod tests {
     use super::*;
 
     fn parse(args: &[&str]) -> Options {

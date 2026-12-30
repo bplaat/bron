@@ -203,7 +203,7 @@ pub(crate) fn use_recovery_code(db: &Connection, user_id: Uuid, code: &str) -> R
 
 // MARK: Tests
 #[cfg(test)]
-mod test {
+mod tests {
     use super::*;
 
     const SECRET: &str = "JBSWY3DPEHPK3PXP";

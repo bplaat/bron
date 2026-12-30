@@ -479,7 +479,7 @@ fn decode_icon_data_url(data_url: &str) -> Option<Vec<u8>> {
 
 // MARK: Tests
 #[cfg(test)]
-mod test {
+mod tests {
     use super::*;
     use crate::router;
     use crate::test_utils::*;

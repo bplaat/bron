@@ -92,7 +92,7 @@ pub(crate) fn from_wgs84(lat: f64, lon: f64) -> (f64, f64) {
 }
 
 #[cfg(test)]
-mod test {
+mod tests {
     use super::*;
 
     #[test]

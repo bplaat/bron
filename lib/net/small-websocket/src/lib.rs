@@ -563,7 +563,7 @@ pub fn upgrade(request: &Request, handler: impl FnOnce(WebSocket) + Send + 'stat
 
 // MARK: Tests
 #[cfg(test)]
-mod test {
+mod tests {
     use std::net::{Ipv4Addr, Shutdown, TcpListener};
     use std::thread;
     use std::time::Duration;

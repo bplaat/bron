@@ -169,7 +169,7 @@ pub(crate) fn app_to_api(ctx: &Context, app: App) -> Result<api::App> {
 
 // MARK: Tests
 #[cfg(test)]
-mod test {
+mod tests {
     use super::*;
 
     #[test]

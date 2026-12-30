@@ -197,7 +197,7 @@ unsafe impl Encode for *mut c_char {
 
 // MARK: Tests
 #[cfg(test)]
-mod test {
+mod tests {
     use std::ffi::{c_char, c_void};
 
     use super::*;

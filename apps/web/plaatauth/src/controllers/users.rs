@@ -196,7 +196,7 @@ pub(crate) fn admin_users_mfa_delete(req: &Request, ctx: &Context) -> Result<Res
 
 // MARK: Tests
 #[cfg(test)]
-mod test {
+mod tests {
     use super::*;
     use crate::router;
     use crate::test_utils::*;

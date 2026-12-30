@@ -498,7 +498,7 @@ fn escape_string(string: &str) -> String {
 
 // MARK: Tests
 #[cfg(test)]
-mod test {
+mod tests {
     use super::*;
 
     #[test]

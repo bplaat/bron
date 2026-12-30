@@ -82,7 +82,7 @@ fn icon_data_url(mime: Option<&str>, base64_data: Option<&str>) -> Option<String
 
 // MARK: Tests
 #[cfg(test)]
-mod test {
+mod tests {
     use otp::OtpType;
 
     use super::*;

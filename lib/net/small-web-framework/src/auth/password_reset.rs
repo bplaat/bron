@@ -64,7 +64,7 @@ pub fn revoke(db: &Connection, user_id: Uuid) -> Result<()> {
 
 // MARK: Tests
 #[cfg(test)]
-mod test {
+mod tests {
     use super::*;
 
     fn test_database() -> Connection {

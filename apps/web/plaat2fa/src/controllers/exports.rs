@@ -120,7 +120,7 @@ fn send_export_alert(req: &Request, ctx: &Context, user: &User) -> Result<()> {
 
 // MARK: Tests
 #[cfg(test)]
-mod test {
+mod tests {
     use small_http::Status;
 
     use super::*;

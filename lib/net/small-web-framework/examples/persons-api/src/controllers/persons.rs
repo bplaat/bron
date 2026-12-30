@@ -162,7 +162,7 @@ fn find_person(req: &Request, ctx: &Context) -> Result<Person> {
 
 // MARK: Tests
 #[cfg(test)]
-mod test {
+mod tests {
     use serde_json::json;
 
     use super::*;

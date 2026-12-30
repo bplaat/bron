@@ -23,7 +23,7 @@ pub(crate) fn password_verify(password: &str, hash: &str) -> bool {
 
 // MARK: Tests
 #[cfg(test)]
-mod test {
+mod tests {
     use super::*;
 
     #[test]

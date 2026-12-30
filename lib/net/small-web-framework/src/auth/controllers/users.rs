@@ -341,7 +341,7 @@ pub(crate) fn revoke_user_sessions(
 
 // MARK: Tests
 #[cfg(test)]
-mod test {
+mod tests {
     use std::sync::Arc;
 
     use super::*;
@@ -769,7 +769,7 @@ mod test {
 
     #[test]
     fn test_users_update_role_ignored_when_synced() {
-        let mut oidc = crate::auth::oidc::test::test_oidc_client();
+        let mut oidc = crate::auth::oidc::tests::test_oidc_client();
         oidc.admin_group = Some("admins".to_string());
         let ctx = Auth {
             auth_config: Arc::new(AuthConfig {
@@ -1092,7 +1092,7 @@ mod test {
         let ctx = Auth {
             auth_config: Arc::new(AuthConfig {
                 password_enabled: true,
-                oidc: Some(crate::auth::oidc::test::test_oidc_client()),
+                oidc: Some(crate::auth::oidc::tests::test_oidc_client()),
             }),
             rate_limiter: None,
             ..ctx

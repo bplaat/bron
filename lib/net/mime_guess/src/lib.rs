@@ -127,7 +127,7 @@ static MIME_TYPES: &[(&str, &[&str])] = &[
 
 // MARK: Tests
 #[cfg(test)]
-mod test {
+mod tests {
     use super::*;
 
     #[test]

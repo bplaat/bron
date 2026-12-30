@@ -252,7 +252,7 @@ pub const fn __type(sig: &str) -> JavaType {
 
 // MARK: Tests
 #[cfg(test)]
-mod test {
+mod tests {
     use super::*;
     use crate::jni_sig;
 

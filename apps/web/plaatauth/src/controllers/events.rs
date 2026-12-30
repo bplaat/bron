@@ -76,7 +76,7 @@ pub(crate) fn admin_events_index(req: &Request, ctx: &Context) -> Result<Respons
 
 // MARK: Tests
 #[cfg(test)]
-mod test {
+mod tests {
     use small_http::Status;
 
     use super::*;

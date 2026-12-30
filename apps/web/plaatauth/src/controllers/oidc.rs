@@ -957,9 +957,9 @@ pub(crate) fn oidc_end_session(req: &Request, ctx: &Context) -> Result<Response>
 
 // MARK: Tests
 #[cfg(test)]
-mod test {
+mod tests {
     use super::*;
-    use crate::keys::test::verify_test_jwt;
+    use crate::keys::tests::verify_test_jwt;
     use crate::router;
     use crate::test_utils::*;
 

@@ -48,7 +48,7 @@ pub(crate) fn start_cleanup_task(db: Connection) {
 
 // MARK: Tests
 #[cfg(test)]
-mod test {
+mod tests {
     use super::*;
     use crate::context::{Context, DatabaseHelpers};
     use crate::models::Session;

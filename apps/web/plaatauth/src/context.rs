@@ -76,7 +76,7 @@ impl Context {
         let database = small_web_framework::open_test_database()?;
         run_migrations!(database, "src/migrations")?;
         #[cfg(test)]
-        crate::keys::test::insert_test_key(&database);
+        crate::keys::tests::insert_test_key(&database);
         Self::new(database, server_origin, Arc::from([]), Mailer::outbox())
     }
 

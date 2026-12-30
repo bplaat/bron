@@ -299,7 +299,7 @@ pub fn fill(buf: &mut [u8]) -> Result<(), Error> {
 
 // MARK: Tests
 #[cfg(test)]
-mod test {
+mod tests {
     use super::*;
 
     #[test]

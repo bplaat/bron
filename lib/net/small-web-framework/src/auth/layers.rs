@@ -89,7 +89,7 @@ fn lookup_session_and_user(token: &str, db: &Connection) -> Result<Option<(Sessi
 
 // MARK: Tests
 #[cfg(test)]
-mod test {
+mod tests {
     use super::*;
     use crate::auth::Auth;
     use crate::auth::models::user::UserRole;

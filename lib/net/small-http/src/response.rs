@@ -298,7 +298,7 @@ impl Error for InvalidResponseError {}
 
 // MARK: Tests
 #[cfg(test)]
-mod test {
+mod tests {
     use super::*;
 
     #[test]

@@ -378,7 +378,7 @@ fn json_string(value: &str) -> String {
 
 // MARK: Tests
 #[cfg(test)]
-mod test {
+mod tests {
     use super::*;
 
     #[test]

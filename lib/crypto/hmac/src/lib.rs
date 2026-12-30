@@ -70,7 +70,7 @@ impl<D: Digest + Clone> Hmac<D> {
 
 // MARK: Tests
 #[cfg(test)]
-mod test {
+mod tests {
     use sha2::Sha256;
 
     use super::*;

@@ -72,7 +72,7 @@ pub struct Pagination {
 
 // MARK: Tests
 #[cfg(test)]
-mod test {
+mod tests {
     use super::*;
 
     #[test]

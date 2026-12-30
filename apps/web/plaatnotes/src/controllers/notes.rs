@@ -395,7 +395,7 @@ pub(crate) fn insert_note(
 
 // MARK: Tests
 #[cfg(test)]
-mod test {
+mod tests {
     use super::*;
     use crate::router;
     use crate::test_utils::{

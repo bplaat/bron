@@ -176,7 +176,7 @@ fn interpolate(input: &str) -> Result<String, String> {
 
 // MARK: Tests
 #[cfg(all(test, feature = "interpolate-folder-path"))]
-mod test {
+mod tests {
     use super::*;
 
     #[test]

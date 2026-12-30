@@ -27,7 +27,7 @@ pub(crate) fn imports_google_keep(req: &Request, ctx: &Context) -> Result<Respon
 
 // MARK: Tests
 #[cfg(test)]
-mod test {
+mod tests {
     use small_http::Status;
 
     use super::*;

@@ -245,7 +245,7 @@ impl ConnectionPool {
 
 // MARK: Tests
 #[cfg(test)]
-mod test {
+mod tests {
     use std::io::{BufRead, Read, Write};
     use std::net::{Ipv4Addr, TcpListener};
     use std::thread;

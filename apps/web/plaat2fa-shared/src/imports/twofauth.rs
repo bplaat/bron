@@ -78,7 +78,7 @@ fn parse_account(item: ExportAccount) -> Result<Account> {
 
 // MARK: Tests
 #[cfg(test)]
-mod test {
+mod tests {
     use otp::{OtpAlgorithm, OtpType};
 
     use crate::{ImportFormat, parse_import as parse};

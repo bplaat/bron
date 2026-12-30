@@ -143,7 +143,7 @@ pub(crate) fn auth_reset_password(req: &Request, ctx: &Context) -> Result<Respon
 
 // MARK: Tests
 #[cfg(test)]
-mod test {
+mod tests {
     use small_router::Router;
     use small_web_framework::auth::RateLimiter;
     use small_web_framework::mail::Mailer;

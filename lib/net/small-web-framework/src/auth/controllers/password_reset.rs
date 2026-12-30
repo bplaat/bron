@@ -102,7 +102,7 @@ pub(crate) fn auth_reset_password(req: &Request, ctx: &Auth) -> Result<Response>
 
 // MARK: Tests
 #[cfg(test)]
-mod test {
+mod tests {
     use small_router::Router;
 
     use super::*;

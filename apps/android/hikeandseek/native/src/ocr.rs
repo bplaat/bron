@@ -405,7 +405,7 @@ fn group_words<Rect>(mut words: Vec<Word<Rect>>) -> Vec<Vec<Word<Rect>>> {
 }
 
 #[cfg(test)]
-mod test {
+mod tests {
     use super::*;
 
     #[test]

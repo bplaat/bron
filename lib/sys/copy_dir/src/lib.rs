@@ -76,7 +76,7 @@ fn resolve_destination(path: &Path) -> io::Result<std::path::PathBuf> {
 
 // MARK: Tests
 #[cfg(test)]
-mod test {
+mod tests {
     use super::*;
 
     #[test]

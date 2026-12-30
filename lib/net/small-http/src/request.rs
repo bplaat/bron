@@ -652,7 +652,7 @@ impl Error for FetchError {}
 
 // MARK: Tests
 #[cfg(test)]
-mod test {
+mod tests {
     use std::io::Write;
     use std::net::{Ipv4Addr, TcpListener};
     use std::thread;

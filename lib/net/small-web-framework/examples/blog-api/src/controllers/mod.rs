@@ -20,7 +20,7 @@ pub(crate) fn home(_: &Request, _: &Context) -> Result<Response> {
 
 // MARK: Tests
 #[cfg(test)]
-mod test {
+mod tests {
     use super::*;
     use crate::router;
 

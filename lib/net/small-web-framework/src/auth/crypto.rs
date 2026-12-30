@@ -51,7 +51,7 @@ pub fn is_code_verifier(value: &str) -> bool {
 
 // MARK: Tests
 #[cfg(test)]
-mod test {
+mod tests {
     use super::*;
 
     #[test]

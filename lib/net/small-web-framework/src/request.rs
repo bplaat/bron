@@ -91,7 +91,7 @@ pub fn field_error(field: &str, code: &str) -> HttpError {
 
 // MARK: Tests
 #[cfg(test)]
-mod test {
+mod tests {
     use serde::Deserialize;
     use small_http::Response;
 

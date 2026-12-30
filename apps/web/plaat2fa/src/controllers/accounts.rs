@@ -259,7 +259,7 @@ fn check_group(ctx: &Context, user_id: Uuid, group_id: Option<Uuid>) -> Result<(
 
 // MARK: Tests
 #[cfg(test)]
-mod test {
+mod tests {
     use small_web_framework::auth::UserRole;
 
     use super::*;

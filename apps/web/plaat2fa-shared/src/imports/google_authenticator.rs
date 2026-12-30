@@ -159,7 +159,7 @@ impl<'a> Iterator for Fields<'a> {
 
 // MARK: Tests
 #[cfg(test)]
-mod test {
+mod tests {
     use base64::prelude::*;
     use otp::{OtpAlgorithm, OtpType};
 

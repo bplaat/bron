@@ -719,7 +719,7 @@ pub(crate) fn find_rows(cells: &[Cell], split_id: impl Fn(&str) -> Option<&str>)
 }
 
 #[cfg(test)]
-mod test {
+mod tests {
     use super::*;
 
     fn cell(text: &str, x: f32, y: f32) -> Cell {

@@ -71,7 +71,7 @@ pub(crate) fn optional_string(value: *const c_char) -> Option<String> {
 
 // MARK: Tests
 #[cfg(test)]
-mod test {
+mod tests {
     use super::*;
 
     #[test]

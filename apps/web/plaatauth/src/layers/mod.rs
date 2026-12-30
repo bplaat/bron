@@ -75,7 +75,7 @@ pub(crate) fn cors_post_layer(req: &Request, _: &Context, res: Response) -> Resu
 
 // MARK: Tests
 #[cfg(test)]
-mod test {
+mod tests {
     use super::*;
     use crate::router;
     use crate::test_utils::{create_test_user_with_session, session_cookie};

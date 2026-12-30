@@ -138,7 +138,7 @@ pub(crate) fn admin_groups_delete(req: &Request, ctx: &Context) -> Result<Respon
 
 // MARK: Tests
 #[cfg(test)]
-mod test {
+mod tests {
     use super::*;
     use crate::router;
     use crate::test_utils::*;

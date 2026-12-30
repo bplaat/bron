@@ -313,7 +313,7 @@ const fn has_sha512_acceleration() -> bool {
 
 // MARK: Tests
 #[cfg(test)]
-mod test {
+mod tests {
     use super::*;
 
     fn to_hex(bytes: &[u8]) -> String {

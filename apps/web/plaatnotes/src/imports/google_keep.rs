@@ -187,7 +187,7 @@ pub(crate) fn run(path: &str, email: &str, ctx: &Context) -> Result<()> {
 
 // MARK: Tests
 #[cfg(test)]
-mod test {
+mod tests {
     use super::*;
 
     #[test]

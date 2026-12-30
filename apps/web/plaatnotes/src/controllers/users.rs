@@ -93,7 +93,7 @@ fn users_notes_filtered(req: &Request, ctx: &Context, filter: &str) -> Result<Re
 
 // MARK: Tests
 #[cfg(test)]
-mod test {
+mod tests {
     use small_web_framework::auth::UserRole;
 
     use super::*;

@@ -226,7 +226,7 @@ pub(crate) fn verify_super_send(
 
 // MARK: Tests
 #[cfg(test)]
-mod test {
+mod tests {
     use super::*;
     use crate::runtime::AnyObject;
     use crate::{class, msg_send};

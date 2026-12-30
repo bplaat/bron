@@ -433,7 +433,7 @@ impl ClassBuilder {
 
 // MARK: Tests
 #[cfg(test)]
-mod test {
+mod tests {
     use super::*;
     use crate::*;
 

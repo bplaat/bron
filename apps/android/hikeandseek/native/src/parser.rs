@@ -634,7 +634,7 @@ pub(crate) fn combine(mut points: Vec<Point>, added: Vec<Point>) -> Vec<Point> {
 }
 
 #[cfg(test)]
-mod test {
+mod tests {
     use super::*;
 
     fn repaired(ids: &[&str]) -> Vec<String> {

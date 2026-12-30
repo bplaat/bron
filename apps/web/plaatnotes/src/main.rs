@@ -140,7 +140,7 @@ fn main() {
 
 // MARK: Tests
 #[cfg(test)]
-mod test {
+mod tests {
     use small_http::{Request, Response, Status};
     use small_web_framework::auth::{User, password_hash};
 

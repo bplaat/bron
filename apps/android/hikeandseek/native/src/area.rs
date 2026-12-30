@@ -347,7 +347,7 @@ fn find_missing(points: &[RequestPoint]) -> Vec<String> {
 }
 
 #[cfg(test)]
-mod test {
+mod tests {
     use super::*;
 
     fn request(points: &[(&str, &str, &str)]) -> Request {

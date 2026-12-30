@@ -47,7 +47,7 @@ impl Read for ResponseStream {
 
 // MARK: Tests
 #[cfg(test)]
-mod test {
+mod tests {
     use std::io::{ErrorKind, Write};
     use std::net::{Ipv4Addr, TcpListener};
     use std::sync::mpsc;

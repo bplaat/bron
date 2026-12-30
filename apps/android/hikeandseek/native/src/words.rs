@@ -73,7 +73,7 @@ pub(crate) fn correct_words(text: &str) -> String {
 }
 
 #[cfg(test)]
-mod test {
+mod tests {
     use super::*;
 
     #[test]

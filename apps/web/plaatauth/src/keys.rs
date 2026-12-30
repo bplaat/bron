@@ -221,7 +221,7 @@ fn der_element(input: &[u8], tag: u8) -> Result<(&[u8], &[u8])> {
 
 // MARK: Tests
 #[cfg(test)]
-pub(crate) mod test {
+pub(crate) mod tests {
     use std::sync::LazyLock;
 
     use graviola::signing::rsa::VerifyingKey;

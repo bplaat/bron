@@ -127,7 +127,7 @@ fn find_post(req: &Request, ctx: &Context) -> Result<Post> {
 
 // MARK: Tests
 #[cfg(test)]
-mod test {
+mod tests {
     use serde_json::json;
     use small_web_framework::auth::UserRole;
     use small_web_framework::auth::test_utils::{

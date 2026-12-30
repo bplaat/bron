@@ -145,7 +145,7 @@ fn parse_range(value: &str, len: u64) -> Option<Range<u64>> {
 
 // MARK: Tests
 #[cfg(test)]
-pub(crate) mod test {
+pub(crate) mod tests {
     use std::path::PathBuf;
     use std::{env, fs};
 

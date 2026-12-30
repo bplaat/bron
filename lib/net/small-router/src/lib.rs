@@ -496,7 +496,7 @@ impl<T: Clone> Router<T> {
 
 // MARK: Tests
 #[cfg(test)]
-mod test {
+mod tests {
     use std::sync::atomic::{AtomicUsize, Ordering};
 
     use small_http::Status;

@@ -245,7 +245,7 @@ const fn is_token(byte: u8) -> bool {
 
 // MARK: Tests
 #[cfg(test)]
-mod test {
+mod tests {
     use super::*;
 
     fn body(input: &str) -> Result<Option<Vec<u8>>, ParseError> {

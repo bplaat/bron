@@ -531,7 +531,7 @@ fn decode_id_token(id_token: &str) -> Result<IdTokenClaims> {
 
 // MARK: Tests
 #[cfg(test)]
-pub(crate) mod test {
+pub(crate) mod tests {
     use std::collections::HashMap;
 
     use super::*;

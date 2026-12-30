@@ -131,7 +131,7 @@ pub(crate) fn next_position(db: &Connection, table: &str, user_id: Uuid) -> Resu
 
 // MARK: Tests
 #[cfg(test)]
-mod test {
+mod tests {
     use super::*;
 
     #[test]
