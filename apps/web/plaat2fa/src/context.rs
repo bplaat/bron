@@ -16,7 +16,7 @@ use crate::models::{Account, Group};
 
 const AUTH_OPTIONS: AuthOptions = AuthOptions {
     app_name: "Plaat2FA",
-    oidc_login_cookie: "plaat2fa_oidc_login",
+    oidc_login_cookie: Some("plaat2fa_oidc_login"),
     app_logins: true,
     // Whoever reads the mail of a user could otherwise get all their codes
     password_reset: false,

@@ -42,7 +42,7 @@ struct WebAssets;
 
 const AUTH_OPTIONS: AuthOptions = AuthOptions {
     app_name: "Notes",
-    oidc_login_cookie: "notes_oidc_login",
+    oidc_login_cookie: Some("notes_oidc_login"),
     app_logins: false,
     password_reset: true,
     login_alerts: true,
@@ -152,6 +152,9 @@ The app also documents the routes in its own `openapi.yaml`, with the bodies in
 | `ADMIN_PASSWORD`  | Password of the admin created on first start (default `Password123!`)                 |
 | `TRUSTED_PROXIES` | Comma separated IP addresses of reverse proxies, whose forwarding headers are trusted |
 | `OIDC_*`          | Issuer, client and admin group of the OIDC provider, see the README of the app        |
+
+OIDC login needs an `oidc_login_cookie` in the `AuthOptions` of the app, apps without one only have
+password login.
 
 ### Mail
 

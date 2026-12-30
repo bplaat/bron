@@ -26,8 +26,8 @@ use crate::mail::{Mail, Mailer};
 pub struct AuthOptions {
     /// Name of the app in mails
     pub app_name: &'static str,
-    /// Name of the cookie that holds a started OIDC login
-    pub oidc_login_cookie: &'static str,
+    /// Name of the cookie that holds a started OIDC login, `None` when the app has no OIDC login
+    pub oidc_login_cookie: Option<&'static str>,
     /// Whether native apps can log in with OIDC in the browser
     pub app_logins: bool,
     /// Whether users can reset their password by mail when `PASSWORD_RESET` isn't set

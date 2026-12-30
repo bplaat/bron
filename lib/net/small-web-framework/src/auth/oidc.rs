@@ -78,17 +78,22 @@ impl AuthConfig {
             .is_some_and(|oidc| oidc.admin_group.is_some())
     }
 
-    pub(crate) fn from_env(server_origin: &str, login_cookie: &'static str) -> Result<Self> {
+    pub(crate) fn from_env(
+        server_origin: &str,
+        login_cookie: Option<&'static str>,
+    ) -> Result<Self> {
         let methods: AuthMethods = env::var("AUTH_METHODS")
             .unwrap_or_else(|_| "password".to_string())
             .parse()?;
+        let oidc = if methods.oidc {
+            let login_cookie = login_cookie.context("This app has no OIDC login")?;
+            Some(OidcClient::from_env(server_origin, login_cookie)?)
+        } else {
+            None
+        };
         Ok(Self {
             password_enabled: methods.password,
-            oidc: if methods.oidc {
-                Some(OidcClient::from_env(server_origin, login_cookie)?)
-            } else {
-                None
-            },
+            oidc,
         })
     }
 }

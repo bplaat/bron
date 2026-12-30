@@ -14,7 +14,7 @@ use crate::models::Note;
 
 const AUTH_OPTIONS: AuthOptions = AuthOptions {
     app_name: "PlaatNotes",
-    oidc_login_cookie: "plaatnotes_oidc_login",
+    oidc_login_cookie: Some("plaatnotes_oidc_login"),
     app_logins: false,
     password_reset: true,
     login_alerts: false,
