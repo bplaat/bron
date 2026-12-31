@@ -5,8 +5,12 @@
  */
 
 use crate::api;
+pub(crate) use crate::models::device::Device;
+pub(crate) use crate::models::file_drop::FileDrop;
 pub(crate) use crate::models::note::Note;
 
+pub(crate) mod device;
+pub(crate) mod file_drop;
 pub(crate) mod note;
 
 // MARK: Pagination

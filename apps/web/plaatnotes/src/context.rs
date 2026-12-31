@@ -5,12 +5,15 @@
  */
 
 use std::env;
+use std::path::PathBuf;
 
-use anyhow::Result;
+use anyhow::{Context as _, Result};
 use bsql::{Connection, run_migrations};
 use small_web_framework::auth::{Auth, AuthOptions, HasAuth};
 
+use crate::api;
 use crate::models::Note;
+use crate::push::Push;
 
 const AUTH_OPTIONS: AuthOptions = AuthOptions {
     app_name: "PlaatNotes",
@@ -25,6 +28,11 @@ const AUTH_OPTIONS: AuthOptions = AuthOptions {
 pub(crate) struct Context {
     pub database: Connection,
     pub auth: Auth,
+    pub push: Push,
+    /// The Firebase project of the web app, which gets push notifications with it
+    pub firebase_web_config: Option<api::FirebaseWebConfig>,
+    /// The folder of the drop files
+    pub drops_path: PathBuf,
 }
 
 impl HasAuth for Context {
@@ -40,13 +48,25 @@ impl HasAuth for Context {
 impl Context {
     /// The context of the database in `DATA_PATH`, for the `SERVER_ORIGIN`
     pub(crate) fn from_env() -> Result<Self> {
-        let path = small_web_framework::data_path()?.join("database.db");
+        let data_path = small_web_framework::data_path()?;
         let server_origin = env::var("SERVER_ORIGIN").unwrap_or_else(|_| "*".to_string());
-        let database = small_web_framework::open_database(path)?;
+        let database = small_web_framework::open_database(data_path.join("database.db"))?;
         run_migrations!(database, "src/migrations")?;
+        let firebase_web_config = env::var("FIREBASE_WEB_CONFIG")
+            .ok()
+            .filter(|config| !config.trim().is_empty())
+            .map(|config| serde_json::from_str(&config))
+            .transpose()
+            .context("FIREBASE_WEB_CONFIG is not a Firebase web app config")?;
+        let drops_path = data_path.join("drops");
+        std::fs::create_dir_all(&drops_path)
+            .with_context(|| format!("Can't create {}", drops_path.display()))?;
         Ok(Self {
             auth: Auth::from_env(AUTH_OPTIONS, database.clone(), server_origin)?,
             database,
+            push: Push::from_env()?,
+            firebase_web_config,
+            drops_path,
         })
     }
 
@@ -54,9 +74,14 @@ impl Context {
     pub(crate) fn with_test_database() -> Result<Self> {
         let database = small_web_framework::open_test_database()?;
         run_migrations!(database, "src/migrations")?;
+        let drops_path = env::temp_dir().join(format!("plaatnotes-drops-{}", uuid::Uuid::now_v7()));
+        std::fs::create_dir_all(&drops_path)?;
         Ok(Self {
             auth: Auth::new(AUTH_OPTIONS, database.clone()),
             database,
+            push: Push::default(),
+            firebase_web_config: None,
+            drops_path,
         })
     }
 }

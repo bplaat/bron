@@ -25,6 +25,7 @@ mod context;
 mod controllers;
 mod imports;
 mod models;
+mod push;
 mod tasks;
 #[cfg(test)]
 mod test_utils;
@@ -32,6 +33,24 @@ mod test_utils;
 #[derive(Embed)]
 #[folder = "$OUT_DIR/web"]
 struct WebAssets;
+
+/// The Content-Security-Policy of the web app, which registers a service worker and a push token
+/// at Firebase for the push notifications of drops
+const CSP: &str = concat!(
+    "default-src 'self'; ",
+    "script-src 'self'; ",
+    "script-src-attr 'none'; ",
+    "style-src 'self'; ",
+    "style-src-attr 'none'; ",
+    "img-src 'self' data: blob:; ",
+    "connect-src 'self' https://firebaseinstallations.googleapis.com https://fcmregistrations.googleapis.com; ",
+    "object-src 'none'; ",
+    "frame-src 'none'; ",
+    "frame-ancestors 'none'; ",
+    "base-uri 'none'; ",
+    "form-action 'self'; ",
+    "worker-src 'self'",
+);
 
 pub(crate) fn router(ctx: Context) -> Router<Context> {
     let origin = ctx.auth.server_origin.clone();
@@ -42,8 +61,9 @@ pub(crate) fn router(ctx: Context) -> Router<Context> {
         .auth_optional()
         // Guest routes
         .get("/api", home)
+        .get("/api/push/config", push_config)
         .guest_routes()
-        .spa::<WebAssets>()
+        .spa_with_csp::<WebAssets>(CSP)
         // Authed routes
         .auth_required()
         .user_routes()
@@ -66,6 +86,18 @@ pub(crate) fn router(ctx: Context) -> Router<Context> {
             "/api/users/:user_id/notes/trashed/clear",
             users_notes_trashed_clear,
         )
+        // Devices
+        .get("/api/users/:user_id/devices", users_devices)
+        .post("/api/users/:user_id/devices", users_devices_create)
+        .put("/api/devices/:device_id", devices_update)
+        .delete("/api/devices/:device_id", devices_delete)
+        // Drops
+        .get("/api/users/:user_id/drops", users_drops)
+        .post("/api/users/:user_id/drops", users_drops_create)
+        .post("/api/users/:user_id/drops/text", users_drops_create_text)
+        .get("/api/users/:user_id/drops/sent", users_drops_sent)
+        .get("/api/drops/:drop_id/file", drops_file)
+        .delete("/api/drops/:drop_id", drops_delete)
         // Notes
         .get("/api/notes", notes_index)
         .post("/api/notes", notes_create)

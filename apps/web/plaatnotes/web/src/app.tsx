@@ -13,6 +13,7 @@ import { AuthCallback } from './pages/auth/callback.tsx';
 import { AuthForgotPassword } from './pages/auth/forgot-password.tsx';
 import { AuthLogin } from './pages/auth/login.tsx';
 import { AuthResetPassword } from './pages/auth/reset-password.tsx';
+import { DropsPage } from './pages/drops.tsx';
 import { Home } from './pages/home.tsx';
 import { NotesShow } from './pages/notes/show.tsx';
 import { NotFound } from './pages/notfound.tsx';
@@ -63,6 +64,7 @@ export function App() {
             <Route path="/" component={Home} />
             <Route path="/archive" component={ArchivePage} />
             <Route path="/trash" component={TrashPage} />
+            <Route path="/drops" component={DropsPage} />
             <Route path="/notes/create" component={NotesShow} />
             <Route path="/notes/:note_id" component={NotesShow} />
             <Route path="/settings" component={SettingsAccount} />

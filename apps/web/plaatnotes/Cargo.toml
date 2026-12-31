@@ -12,8 +12,13 @@ workspace = true
 
 [dependencies]
 anyhow = "1.0"
+base64 = "0.23.1"
 bsql = { version = "0.1.2", features = ["jiff", "uuid", "sqlite-fts5"] }
 from_derive = { path = "../../../lib/data/from_derive" }
+# FIXME: graviola has no fallback for CPUs without aes, pclmulqdq, bmi1, adx, avx and avx2 (x86_64)
+# or aes, pmull, sha2 and neon (aarch64), so this breaks the generic Linux baseline. Switch the RSA
+# signing of the push notifications in src/push.rs to a crate with runtime CPU detection like ring.
+graviola = "0.4.6"
 jiff = { version = "1.1", default-features = false, features = ["serde", "std"] }
 log = "0.4.35"
 rust-embed = { version = "8.14", features = ["interpolate-folder-path"] }

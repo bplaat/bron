@@ -9,6 +9,7 @@ All notable changes to this project will be documented in this file.
 - Add an `api` command that sends requests to the API as an admin, for agents and scripts.
 - Show the arguments and options of each command with `help <command>`.
 - Add note colors, a quick note composer, checklists that can be checked on the note card, a list view and undo after archiving or trashing a note.
+- Add Drop, which sends files and texts to your other devices or to other users, with Firebase push notifications.
 
 ### Changed
 

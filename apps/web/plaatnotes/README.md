@@ -8,6 +8,7 @@ A self-hosted note-taking web app with rich Markdown support.
 - Rich markdown editor support with checklists
 - Google Keep style notes: quick note composer, note colors, pinning, a grid or list view and undo
 - Notes search, reordering and archiving
+- Drop: send files and texts to your other devices or to other users, like AirDrop
 - Multiple users support with user management
 - Email and password and/or OpenID Connect (OIDC) login
 - Password reset by mail
@@ -59,7 +60,21 @@ PlaatNotes can mail its users with the [Resend](https://resend.com/) API or an S
 Users can reset their password by mail, set `PASSWORD_RESET=false` to turn that off. A reset link is valid for 1 hour, works once and ends all sessions of the user. Users who only log in with OIDC get no
 link. Users need their current password to change their email.
 
+## Drop and push notifications
 
+Drop sends files and texts through the server to the devices of a user. Every browser and Android app
+that opens Drop registers itself as device. Files are stored in `DATA_PATH/drops` and deleted after 7
+days, the files a user sent may together be at most 1 GiB.
+
+Devices get push notifications through [Firebase Cloud Messaging](https://firebase.google.com/docs/cloud-messaging)
+when these environment variables are set, else they refresh Drop while it is open:
+
+- `FIREBASE_CREDENTIALS`: the service account JSON of the Firebase project, or the path to that file. Create it in the
+  Firebase console under _Project settings_ > _Service accounts_ > _Generate new private key_, and keep it secret
+- `FIREBASE_WEB_CONFIG`: the public config JSON of the web app of the Firebase project, like
+  `{"apiKey":"...","authDomain":"...","projectId":"...","storageBucket":"...","messagingSenderId":"...","appId":"..."}`.
+  Add `"vapidKey":"..."` with the key pair under _Project settings_ > _Cloud Messaging_ > _Web Push certificates_ to
+  use the own key of the project
 
 ## IP Geolocation Database
 

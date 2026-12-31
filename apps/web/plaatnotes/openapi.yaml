@@ -967,6 +967,323 @@ paths:
         '404':
           description: Note not found
 
+  # MARK: Push
+  /api/push/config:
+    get:
+      tags: [Push]
+      summary: Get the Firebase project of the web app
+      description: >
+        The web app gets push notifications of drops with this Firebase project, it is null when
+        FIREBASE_WEB_CONFIG is not set.
+      responses:
+        '200':
+          description: The Firebase web app config
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PushConfigResponse'
+
+  # MARK: Devices
+  /api/users/{userId}/devices:
+    get:
+      tags: [Devices]
+      summary: Get the devices of a user
+      description: The browsers and apps of the user that can receive drops, oldest first.
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/UserId'
+      responses:
+        '200':
+          description: The devices of the user
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeviceIndexResponse'
+        '401':
+          description: Unauthorized
+        '403':
+          description: Forbidden (users can only see their own devices)
+        '404':
+          description: User not found
+    post:
+      tags: [Devices]
+      summary: Register a device of a user
+      description: >
+        A push token belongs to one device, a device with the push token of another device takes
+        it over.
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/UserId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DeviceCreateBody'
+      responses:
+        '201':
+          description: Device registered
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Device'
+        '400':
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Report'
+        '401':
+          description: Unauthorized
+        '403':
+          description: Forbidden (users can only register their own devices)
+        '404':
+          description: User not found
+
+  /api/devices/{deviceId}:
+    put:
+      tags: [Devices]
+      summary: Update a device
+      description: Without a push token the device keeps its push token.
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/DeviceId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DeviceUpdateBody'
+      responses:
+        '200':
+          description: Device updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Device'
+        '400':
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Report'
+        '401':
+          description: Unauthorized
+        '403':
+          description: Forbidden (users can only update their own devices)
+        '404':
+          description: Device not found
+    delete:
+      tags: [Devices]
+      summary: Remove a device
+      description: The drops to the device are deleted too.
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/DeviceId'
+      responses:
+        '204':
+          description: Device removed
+        '401':
+          description: Unauthorized
+        '403':
+          description: Forbidden (users can only remove their own devices)
+        '404':
+          description: Device not found
+
+  # MARK: Drops
+  /api/users/{userId}/drops:
+    get:
+      tags: [Drops]
+      summary: Get the drops a user received
+      description: Drops that didn't expire, newest first. Drops are deleted 7 days after they are sent.
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/UserId'
+      responses:
+        '200':
+          description: The received drops
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FileDropIndexResponse'
+        '401':
+          description: Unauthorized
+        '403':
+          description: Forbidden (users can only see their own drops)
+        '404':
+          description: User not found
+    post:
+      tags: [Drops]
+      summary: Send a file
+      description: >
+        The body is the file and its Content-Type its MIME type. Without a recipient email the file
+        goes to the sender, without a recipient device to all devices of the recipient, which get a
+        push notification. The files a user sent that didn't expire may together be at most 1 GiB.
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/UserId'
+        - name: name
+          in: query
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 255
+        - name: recipientEmail
+          in: query
+          required: false
+          schema:
+            type: string
+            format: email
+        - name: recipientDeviceId
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+        - name: senderDeviceId
+          in: query
+          required: false
+          description: The device that sends the file, which gets no push notification
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/octet-stream:
+            schema:
+              type: string
+              format: binary
+      responses:
+        '201':
+          description: File sent
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FileDrop'
+        '400':
+          description: Invalid request, an empty file or an unknown recipient or device
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Report'
+        '401':
+          description: Unauthorized
+        '403':
+          description: Forbidden (users can only send as themselves)
+        '404':
+          description: User not found
+        '413':
+          description: The file is larger than 64 MiB or the drops of the user are over 1 GiB
+
+  /api/users/{userId}/drops/text:
+    post:
+      tags: [Drops]
+      summary: Send a text or link
+      description: The recipient is chosen like the recipient of a file.
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/UserId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DropTextCreateBody'
+      responses:
+        '201':
+          description: Text sent
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FileDrop'
+        '400':
+          description: Invalid request, or an unknown recipient or device
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Report'
+        '401':
+          description: Unauthorized
+        '403':
+          description: Forbidden (users can only send as themselves)
+        '404':
+          description: User not found
+
+  /api/users/{userId}/drops/sent:
+    get:
+      tags: [Drops]
+      summary: Get the drops a user sent
+      description: Drops that didn't expire, newest first.
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/UserId'
+      responses:
+        '200':
+          description: The sent drops
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FileDropIndexResponse'
+        '401':
+          description: Unauthorized
+        '403':
+          description: Forbidden (users can only see their own drops)
+        '404':
+          description: User not found
+
+  /api/drops/{dropId}/file:
+    get:
+      tags: [Drops]
+      summary: Download the file of a drop
+      description: Always an attachment of type application/octet-stream, text drops have no file.
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/DropId'
+      responses:
+        '200':
+          description: The file
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+        '401':
+          description: Unauthorized
+        '403':
+          description: Forbidden (only the sender and recipient can download it)
+        '404':
+          description: Drop not found, expired or a text drop
+
+  /api/drops/{dropId}:
+    delete:
+      tags: [Drops]
+      summary: Delete a drop
+      description: The sender and the recipient can delete a drop.
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/DropId'
+      responses:
+        '204':
+          description: Drop deleted
+        '401':
+          description: Unauthorized
+        '403':
+          description: Forbidden (only the sender and recipient can delete it)
+        '404':
+          description: Drop not found or expired
+
   # MARK: Imports
   /api/imports/google-keep:
     post:
@@ -1021,6 +1338,22 @@ components:
 
     NoteId:
       name: noteId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+
+    DeviceId:
+      name: deviceId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+
+    DropId:
+      name: dropId
       in: path
       required: true
       schema:
@@ -1249,6 +1582,127 @@ components:
         - createdAt
         - updatedAt
 
+    DevicePlatform:
+      type: string
+      enum: [web, android]
+
+    Device:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        userId:
+          type: string
+          format: uuid
+        name:
+          type: string
+        platform:
+          $ref: '#/components/schemas/DevicePlatform'
+        hasPush:
+          type: boolean
+          description: Whether the device gets push notifications, the push token itself is never sent
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+      required:
+        - id
+        - userId
+        - name
+        - platform
+        - hasPush
+        - createdAt
+        - updatedAt
+
+    FileDrop:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        senderId:
+          type: string
+          format: uuid
+        senderName:
+          type: string
+        senderDeviceId:
+          type: string
+          format: uuid
+          nullable: true
+        senderDeviceName:
+          type: string
+          nullable: true
+        recipientId:
+          type: string
+          format: uuid
+        recipientName:
+          type: string
+        recipientDeviceId:
+          type: string
+          format: uuid
+          nullable: true
+          description: Null when the drop is for all devices of the recipient
+        recipientDeviceName:
+          type: string
+          nullable: true
+        name:
+          type: string
+          description: The file name, or the first line of a text
+        mimeType:
+          type: string
+        size:
+          type: integer
+        text:
+          type: string
+          nullable: true
+          description: The text of a text drop, null for a file
+        expiresAt:
+          type: string
+          format: date-time
+        createdAt:
+          type: string
+          format: date-time
+      required:
+        - id
+        - senderId
+        - senderName
+        - recipientId
+        - recipientName
+        - name
+        - mimeType
+        - size
+        - expiresAt
+        - createdAt
+
+    FirebaseWebConfig:
+      type: object
+      properties:
+        apiKey:
+          type: string
+        authDomain:
+          type: string
+        projectId:
+          type: string
+        storageBucket:
+          type: string
+        messagingSenderId:
+          type: string
+        appId:
+          type: string
+        vapidKey:
+          type: string
+          description: The public key of the Web Push certificate of the project, else Firebase uses its own key
+      required:
+        - apiKey
+        - authDomain
+        - projectId
+        - storageBucket
+        - messagingSenderId
+        - appId
+
     # MARK: Bodies
     LoginBody:
       type: object
@@ -1470,6 +1924,56 @@ components:
       required:
         - count
 
+    DeviceCreateBody:
+      type: object
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 128
+        platform:
+          $ref: '#/components/schemas/DevicePlatform'
+        pushToken:
+          type: string
+          minLength: 1
+          maxLength: 4096
+      required:
+        - name
+        - platform
+
+    DeviceUpdateBody:
+      type: object
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 128
+        pushToken:
+          type: string
+          minLength: 1
+          maxLength: 4096
+      required:
+        - name
+
+    DropTextCreateBody:
+      type: object
+      properties:
+        text:
+          type: string
+          minLength: 1
+          maxLength: 65536
+        recipientEmail:
+          type: string
+          format: email
+        recipientDeviceId:
+          type: string
+          format: uuid
+        senderDeviceId:
+          type: string
+          format: uuid
+      required:
+        - text
+
     # MARK: Responses
     AuthConfigResponse:
       type: object
@@ -1577,3 +2081,29 @@ components:
       required:
         - pagination
         - data
+
+    DeviceIndexResponse:
+      type: object
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/Device'
+      required:
+        - data
+
+    FileDropIndexResponse:
+      type: object
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/FileDrop'
+      required:
+        - data
+
+    PushConfigResponse:
+      type: object
+      properties:
+        firebase:
+          $ref: '#/components/schemas/FirebaseWebConfig'

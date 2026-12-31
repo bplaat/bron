@@ -1512,9 +1512,11 @@ name = "plaatnotes"
 version = "0.3.0"
 dependencies = [
  "anyhow",
+ "base64",
  "bsql",
  "build-utils",
  "from_derive",
+ "graviola",
  "jiff",
  "log",
  "openapi-generator",
