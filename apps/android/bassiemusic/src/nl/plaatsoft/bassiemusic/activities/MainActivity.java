@@ -187,7 +187,7 @@ public class MainActivity extends BaseActivity implements PopupMenu.OnMenuItemCl
         RatingAlert.updateAndShow(this, SettingsActivity.STORE_PAGE_URL);
 
         // Show update alert
-        UpdateAlert.checkAndShow(this,
+        UpdateAlert.checkAndShow(this, musicPlayer,
             "https://raw.githubusercontent.com/bplaat/bron/refs/heads/master/apps/android/bassiemusic/bob.toml",
             "https://github.com/bplaat/bron/releases/tag/bassiemusic/v%s");
     }
