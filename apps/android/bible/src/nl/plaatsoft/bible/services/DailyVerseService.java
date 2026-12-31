@@ -10,9 +10,6 @@ import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.Random;
 
-import android.app.Notification;
-import android.app.NotificationChannel;
-import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.app.job.JobInfo;
 import android.app.job.JobParameters;
@@ -22,6 +19,9 @@ import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.util.Log;
+import androidx.core.app.NotificationChannelCompat;
+import androidx.core.app.NotificationCompat;
+import androidx.core.app.NotificationManagerCompat;
 
 import nl.plaatsoft.bible.R;
 import nl.plaatsoft.bible.Settings;
@@ -117,15 +117,17 @@ public class DailyVerseService extends JobService {
             var pendingIntent = PendingIntent.getActivity(
                 this, 0, intent, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
 
-            var notificationManager = (NotificationManager)getSystemService(NOTIFICATION_SERVICE);
-            notificationManager.createNotificationChannel(new NotificationChannel(NOTIFICATION_CHANNEL_ID,
-                getString(R.string.notification_channel_name), NotificationManager.IMPORTANCE_DEFAULT));
+            var notificationManager = NotificationManagerCompat.from(this);
+            notificationManager.createNotificationChannel(new NotificationChannelCompat
+                    .Builder(NOTIFICATION_CHANNEL_ID, NotificationManagerCompat.IMPORTANCE_DEFAULT)
+                    .setName(getString(R.string.notification_channel_name))
+                    .build());
             notificationManager.notify(NOTIFICATION_ID,
-                new Notification.Builder(this, NOTIFICATION_CHANNEL_ID)
+                new NotificationCompat.Builder(this, NOTIFICATION_CHANNEL_ID)
                     .setSmallIcon(R.drawable.ic_book_cross)
                     .setContentTitle(title)
                     .setContentText(text)
-                    .setStyle(new Notification.BigTextStyle().bigText(text))
+                    .setStyle(new NotificationCompat.BigTextStyle().bigText(text))
                     .setContentIntent(pendingIntent)
                     .setAutoCancel(true)
                     .build());
