@@ -7,7 +7,7 @@ info:
     The `/api` routes are used by the PlaatAuth web app. They authenticate with the HttpOnly
     session cookie and every POST, PUT and DELETE request needs the `X-Requested-With: PlaatAuth`
     header, which other sites can't send without a CORS preflight that PlaatAuth never allows.
-  version: 0.1.0
+  version: 0.2.0
 
 servers:
   - url: http://localhost:8080
