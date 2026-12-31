@@ -17,8 +17,7 @@ use crate::process::{capture, run};
 
 impl Xtask {
     /// Builds a bob app signed with its own key and publishes it as a GitHub release
-    pub(crate) fn release_android(&self, selected: Option<&str>) -> Result<()> {
-        let selected = selected.context("release-android needs the name of an app")?;
+    pub(crate) fn release_android(&self, selected: &str) -> Result<()> {
         let app = self.root.join("apps/android").join(selected);
         let (name, version) = manifest_package(&app.join("bob.toml"))?;
         // Without it bob signs with the debug key
@@ -60,19 +59,15 @@ impl Xtask {
     }
 
     /// Prints the changelog section of the current version of an app, for its release notes
-    pub(crate) fn print_release_notes(&self, app: Option<&str>) -> Result<()> {
-        let app = self
-            .root
-            .join(app.context("release-notes needs the folder of an app")?);
+    pub(crate) fn print_release_notes(&self, app: &str) -> Result<()> {
+        let app = self.root.join(app);
         println!("{}", app_release_notes(&app)?);
         Ok(())
     }
 
     /// Prints the release notes of an app's current version for Google Play
-    pub(crate) fn print_play_release_notes(&self, app: Option<&str>) -> Result<()> {
-        let app = self
-            .root
-            .join(app.context("play-release-notes needs the folder of an app")?);
+    pub(crate) fn print_play_release_notes(&self, app: &str) -> Result<()> {
+        let app = self.root.join(app);
         println!("{}", play_release_notes(&app_release_notes(&app)?));
         Ok(())
     }

@@ -7,16 +7,15 @@
 #![doc = include_str!("../../README.md")]
 
 use std::collections::HashMap;
-use std::process::Command;
+use std::process::{Command, ExitCode};
 
 use ccontinue::{Transpiler, c_build};
 
-use crate::args::parse_args;
+use crate::args::Args;
 use crate::temp::TempFileManager;
 
 mod args {
-    use std::env;
-    use std::process::exit;
+    use small_args::{Cli, Command};
 
     pub(super) struct Args {
         pub(super) files: Vec<String>,
@@ -27,126 +26,68 @@ mod args {
         pub(super) flag_run: bool,
     }
 
-    enum Action {
-        Run(Args),
-        Help,
-        Version,
-    }
-
-    fn parse_args_from(raw: impl IntoIterator<Item = String>) -> Result<Action, String> {
-        let mut files = Vec::new();
-        let mut output = None;
-        let mut include_paths = Vec::new();
-        let mut flag_source = false;
-        let mut flag_compile = false;
-        let mut flag_run = false;
-        let mut help = false;
-        let mut version = false;
-        let mut positional_only = false;
-
-        let mut raw = raw.into_iter();
-        while let Some(arg) = raw.next() {
-            if positional_only {
-                files.push(arg);
-                continue;
-            }
-            match arg.as_str() {
-                "--" => positional_only = true,
-                "-h" | "--help" => help = true,
-                "-v" | "--version" => version = true,
-                "-o" | "--output" => {
-                    output = Some(
-                        raw.next()
-                            .ok_or_else(|| format!("expected a file after '{arg}'"))?,
-                    );
-                }
-                "-I" | "--include" => {
-                    include_paths.push(
-                        raw.next()
-                            .ok_or_else(|| format!("expected a path after '{arg}'"))?,
-                    );
-                }
-                arg if arg.starts_with("-I") && arg.len() > 2 => {
-                    include_paths.push(arg[2..].to_owned());
-                }
-                "-S" | "--source" => flag_source = true,
-                "-c" | "--compile" => flag_compile = true,
-                "-r" | "--run" => flag_run = true,
-                arg if !arg.starts_with('-') => files.push(arg.to_owned()),
-                _ => return Err(format!("unknown option '{arg}'")),
-            }
-        }
-
-        if help {
-            return Ok(Action::Help);
-        }
-        if version {
-            return Ok(Action::Version);
-        }
-        if files.is_empty() {
-            return Err("no input files provided".to_owned());
-        }
-        let mode_count =
-            usize::from(flag_source) + usize::from(flag_compile) + usize::from(flag_run);
-        if mode_count > 1 {
-            return Err(
-                "options '--source', '--compile', and '--run' cannot be combined".to_owned(),
-            );
-        }
-        if files.len() > 1 && output.is_some() && (flag_source || flag_compile) {
-            return Err(
-                "option '--output' cannot be used with multiple inputs in this mode".to_owned(),
-            );
-        }
-
-        Ok(Action::Run(Args {
-            files,
-            output,
-            include_paths,
-            flag_source,
-            flag_compile,
-            flag_run,
-        }))
-    }
-
-    fn print_help() {
-        println!(
-            r"Usage: ccc [OPTIONS] <file>...
-
-Transpile and compile cContinue source files.
-
-Options:
-  -o <file>, --output <file>  Write output to <file>
-  -I <path>, --include <path> Add an include search path
-  -S, --source                Transpile only and emit C source
-  -c, --compile               Transpile and compile without linking
-  -r, --run                   Run the executable after linking
-  -h, --help                  Print this help message
-  -v, --version               Print the version number
+    /// The command line of ccc, which runs `run` with the arguments
+    pub(super) fn cli(run: fn(&Args) -> Result<i32, String>) -> Cli<String> {
+        let command = Command::new(
+            "ccc",
+            "Transpile and compile cContinue source files.
 
 Environment:
-  CC                          Override the platform C compiler
-  LD                          Linker used by GNU-like compilers
-  CFLAGS                      Additional C compiler flags
-  LDFLAGS                     Additional linker flags"
-        );
+  CC         Override the platform C compiler
+  LD         Linker used by GNU-like compilers
+  CFLAGS     Additional C compiler flags
+  LDFLAGS    Additional linker flags",
+        )
+        .args("file", "cContinue or C source files")
+        .option("output", "file", "Write output to <file>")
+        .short('o')
+        .repeated_option("include", "path", "Add an include search path")
+        .short('I')
+        .flag("source", "Transpile only and emit C source")
+        .short('S')
+        .flag("compile", "Transpile and compile without linking")
+        .short('c')
+        .flag("run", "Run the executable after linking")
+        .short('r')
+        .run(move |args| {
+            let exit_code = run(&Args::try_from(args)?)?;
+            if exit_code != 0 {
+                std::process::exit(exit_code);
+            }
+            Ok(())
+        });
+        Cli::single("ccc", env!("CARGO_PKG_VERSION"), command)
     }
 
-    pub(super) fn parse_args() -> Args {
-        match parse_args_from(env::args().skip(1)) {
-            Ok(Action::Run(args)) => args,
-            Ok(Action::Help) => {
-                print_help();
-                exit(0);
+    impl TryFrom<&small_args::Args> for Args {
+        type Error = String;
+
+        fn try_from(args: &small_args::Args) -> Result<Self, String> {
+            let args = Self {
+                files: args.values("file").to_vec(),
+                output: args.get("output").map(str::to_owned),
+                include_paths: args.values("include").to_vec(),
+                flag_source: args.flag("source"),
+                flag_compile: args.flag("compile"),
+                flag_run: args.flag("run"),
+            };
+            let mode_count = usize::from(args.flag_source)
+                + usize::from(args.flag_compile)
+                + usize::from(args.flag_run);
+            if mode_count > 1 {
+                return Err(
+                    "options '--source', '--compile', and '--run' cannot be combined".to_owned(),
+                );
             }
-            Ok(Action::Version) => {
-                println!("ccc v{}", env!("CARGO_PKG_VERSION"));
-                exit(0);
+            if args.files.len() > 1
+                && args.output.is_some()
+                && (args.flag_source || args.flag_compile)
+            {
+                return Err(
+                    "option '--output' cannot be used with multiple inputs in this mode".to_owned(),
+                );
             }
-            Err(error) => {
-                eprintln!("error: {error}\n\nFor more information, try 'ccc --help'.");
-                exit(1);
-            }
+            Ok(args)
         }
     }
 }
@@ -428,8 +369,7 @@ fn env_flags(name: &str) -> Vec<String> {
         .unwrap_or_default()
 }
 
-fn run() -> Result<i32, String> {
-    let args = parse_args();
+fn run(args: &Args) -> Result<i32, String> {
     let ld = std::env::var("LD").ok();
     let ldflags = env_flags("LDFLAGS");
 
@@ -481,15 +421,6 @@ fn run() -> Result<i32, String> {
     )
 }
 
-fn main() {
-    let exit_code = match run() {
-        Ok(exit_code) => exit_code,
-        Err(error) => {
-            eprintln!("error: {error}");
-            1
-        }
-    };
-    if exit_code != 0 {
-        std::process::exit(exit_code);
-    }
+fn main() -> ExitCode {
+    args::cli(run).run()
 }

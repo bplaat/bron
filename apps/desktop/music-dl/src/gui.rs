@@ -13,8 +13,8 @@ use bwindow::{Event, EventLoopBuilder, EventLoopProxy, LogicalSize, Theme, Windo
 use rust_embed::Embed;
 use serde::{Deserialize, Serialize};
 
-use crate::args::{Args, Subcommand};
 use crate::downloader::{Downloader, ProgressEvent};
+use crate::options::Options;
 use crate::services::metadata::MetadataService;
 use crate::structs::deezer::AlbumSmall;
 
@@ -124,11 +124,10 @@ enum GuiCommand {
     QueueArtistAlbums { artist_id: i64, with_cover: bool },
 }
 
-fn gui_args(with_cover: bool) -> Args {
-    Args {
-        subcommand: Subcommand::Download,
+fn gui_options(with_cover: bool) -> Options {
+    Options {
         with_cover,
-        ..Args::default()
+        ..Options::default()
     }
 }
 
@@ -204,9 +203,9 @@ fn background_worker(cmd_rx: mpsc::Receiver<GuiCommand>, proxy: Arc<EventLoopPro
                 album_id,
                 with_cover,
             } => {
-                let args = gui_args(with_cover);
+                let options = gui_options(with_cover);
                 downloader
-                    .queue_album(&args, &mut metadata_service, album_id, prog_tx.clone())
+                    .queue_album(&options, &mut metadata_service, album_id, prog_tx.clone())
                     .ok();
             }
             GuiCommand::QueueArtistAlbums {
@@ -214,10 +213,10 @@ fn background_worker(cmd_rx: mpsc::Receiver<GuiCommand>, proxy: Arc<EventLoopPro
                 with_cover,
             } => {
                 if let Ok(albums) = metadata_service.get_artist_albums(artist_id) {
-                    let args = gui_args(with_cover);
+                    let options = gui_options(with_cover);
                     for album in albums {
                         downloader
-                            .queue_album(&args, &mut metadata_service, album.id, prog_tx.clone())
+                            .queue_album(&options, &mut metadata_service, album.id, prog_tx.clone())
                             .ok();
                     }
                 }

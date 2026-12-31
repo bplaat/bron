@@ -406,6 +406,7 @@ dependencies = [
  "cc",
  "indexmap",
  "regex",
+ "small-args",
  "tempfile",
 ]
 
@@ -1209,6 +1210,7 @@ dependencies = [
  "rust-embed",
  "serde",
  "serde_json",
+ "small-args",
  "small-http",
  "threadpool",
 ]
@@ -2494,6 +2496,7 @@ dependencies = [
  "regex",
  "serde",
  "serde_json",
+ "small-args",
  "tempfile",
  "terminal_size",
 ]

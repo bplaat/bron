@@ -8,7 +8,7 @@
 
 use std::env;
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Command, ExitCode};
 
 use anyhow::{Context, Result, bail};
 use serde_json::Value;
@@ -77,106 +77,6 @@ impl Xtask {
         })
     }
 
-    fn run(&self, task: &str, package: Option<&str>, seconds: Option<&str>) -> Result<()> {
-        if seconds.is_some() && task != "fuzz" {
-            bail!("task {task} does not accept seconds");
-        }
-        if package.is_some()
-            && !matches!(
-                task,
-                "fuzz"
-                    | "install"
-                    | "install-ios"
-                    | "install-android"
-                    | "install-wii"
-                    | "install-wiiu"
-                    | "release-android"
-                    | "release-notes"
-                    | "play-release-notes"
-                    | "build-wii-bundle"
-                    | "build-wiiu-bundle"
-            )
-        {
-            bail!("task {task} does not accept a package");
-        }
-        match task {
-            "build-pages" => self.build_pages(),
-            "build-bundle" => self.build_bundle(),
-            "build-wii-bundle" => self.build_homebrew_bundle(Console::Wii, package),
-            "build-wiiu-bundle" => self.build_homebrew_bundle(Console::WiiU, package),
-            "clean" => self.clean(),
-            "check" => self.check(),
-            "check-editor" => self.check_editor(),
-            "check-shared" => self.check_shared(),
-            "check-rust" => self.check_rust(),
-            "check-rust-tests" => self.check_rust_tests(),
-            "check-android" => self.check_android(),
-            "check-e2e" => self.check_e2e(),
-            "check-macos-examples" => self.check_macos_examples(),
-            "check-others" => self.check_others(),
-            "configure-vscode" => self.configure_vscode(),
-            "coverage" => self.coverage(),
-            "fuzz" => self.fuzz(package, seconds),
-            "install" => self.install(package),
-            "install-ios" => self.install_ios(package),
-            "install-android" => self.install_android(package),
-            "install-wii" => self.install_homebrew(Console::Wii, package),
-            "install-wiiu" => self.install_homebrew(Console::WiiU, package),
-            "release-android" => self.release_android(package),
-            "release-notes" => self.print_release_notes(package),
-            "play-release-notes" => self.print_play_release_notes(package),
-            "help" | "--help" | "-h" => {
-                Self::print_help();
-                Ok(())
-            }
-            other => {
-                Self::print_help();
-                bail!("unknown task: {other}")
-            }
-        }
-    }
-
-    fn print_help() {
-        println!("Repository tasks");
-        println!();
-        println!("Usage: cargo xtask <task> [package]");
-        println!();
-        println!("Tasks:");
-        println!("  check            Run every check, in parallel like the CI jobs");
-        println!("  check-editor     Check Rust code for the editor");
-        println!("  check-shared     Run platform-independent checks");
-        println!("  check-rust       Format, lint, and test Rust code");
-        println!("  check-rust-tests Test Rust code without the JVM and Android bob tests");
-        println!("  check-android    Build the Android apps with bob");
-        println!("  check-e2e        Run the browser tests");
-        println!("  check-macos-examples      Build native macOS examples");
-        println!(
-            "  check-others     Build the Bastiaan website, examples, and games, and run console tests"
-        );
-        println!("  configure-vscode Set up VS Code with its settings, extensions and tools");
-        println!("  coverage         Generate Rust coverage");
-        println!("  fuzz [name] [seconds]     Fuzz all fuzz targets or only the named package's");
-        println!("  build-pages      Build GitHub Pages artifacts");
-        println!("  build-bundle     Build native application bundles");
-        println!("  build-wii-bundle [name]   Build Homebrew Channel bundles of the Wii programs");
-        println!("  build-wiiu-bundle [name]  Build Wii U Menu bundles of the Wii U programs");
-        println!("  clean            Remove generated files");
-        println!("  install [name]   Install all applications or only the named package");
-        println!("  install-ios [name]        Install iOS applications on the booted simulators");
-        println!(
-            "  install-android [name]    Install Android bundles and bob apps on all adb devices"
-        );
-        println!("  install-wii [name]        Install Wii programs on the connected SD card");
-        println!("  install-wiiu [name]       Install Wii U programs on the connected SD card");
-        println!("  release-android <name>    Release a signed bob Android app on GitHub");
-        println!(
-            "  release-notes <folder>    Print the changelog section of an app's current version"
-        );
-        println!(
-            "  play-release-notes <folder>  Print the release notes of an app's current version for Google Play"
-        );
-    }
-
     fn ensure_npm_deps(&self) -> Result<()> {
         if !self.root.join("node_modules").is_dir() {
             let mut command = Command::new(npm_program(self.os));
@@ -220,21 +120,151 @@ impl Xtask {
     }
 }
 
-type Args = (String, Option<String>, Option<String>);
+// MARK: Tasks
+type Task = small_args::Command<anyhow::Error>;
 
-fn parse_args(mut args: impl Iterator<Item = String>) -> Result<Args> {
-    let task = args.next().unwrap_or_else(|| "check".to_owned());
-    let package = args.next();
-    let seconds = args.next();
-    if let Some(argument) = args.next() {
-        bail!("unexpected argument: {argument}");
-    }
-    Ok((task, package, seconds))
+fn task(name: &'static str, description: &'static str, run: fn(&Xtask) -> Result<()>) -> Task {
+    Task::new(name, description).run(move |_| run(&Xtask::new()?))
 }
 
-fn main() -> Result<()> {
-    let (task, package, seconds) = parse_args(env::args().skip(1))?;
-    Xtask::new()?.run(&task, package.as_deref(), seconds.as_deref())
+fn package_task(
+    name: &'static str,
+    description: &'static str,
+    run: fn(&Xtask, Option<&str>) -> Result<()>,
+) -> Task {
+    Task::new(name, description)
+        .optional_arg("package", "Only this package")
+        .run(move |args| run(&Xtask::new()?, args.get("package")))
+}
+
+fn app_task(
+    name: &'static str,
+    description: &'static str,
+    run: fn(&Xtask, &str) -> Result<()>,
+) -> Task {
+    Task::new(name, description)
+        .arg("app", "Folder of the app, like apps/android/plaatplaces")
+        .run(move |args| run(&Xtask::new()?, args.value("app")))
+}
+
+fn main() -> ExitCode {
+    small_args::Cli::new("cargo xtask", env!("CARGO_PKG_VERSION"))
+        .commands([
+            task(
+                "check",
+                "Run every check, in parallel like the CI jobs",
+                Xtask::check,
+            ),
+            task(
+                "check-editor",
+                "Check Rust code for the editor",
+                Xtask::check_editor,
+            ),
+            task(
+                "check-shared",
+                "Run platform-independent checks",
+                Xtask::check_shared,
+            ),
+            task(
+                "check-rust",
+                "Format, lint, and test Rust code",
+                Xtask::check_rust,
+            ),
+            task(
+                "check-rust-tests",
+                "Test Rust code without the JVM and Android bob tests",
+                Xtask::check_rust_tests,
+            ),
+            task(
+                "check-android",
+                "Build the Android apps with bob",
+                Xtask::check_android,
+            ),
+            task("check-e2e", "Run the browser tests", Xtask::check_e2e),
+            task(
+                "check-macos-examples",
+                "Build native macOS examples",
+                Xtask::check_macos_examples,
+            ),
+            task(
+                "check-others",
+                "Build the Bastiaan website, examples, and games, and run console tests",
+                Xtask::check_others,
+            ),
+            task(
+                "configure-vscode",
+                "Set up VS Code with its settings, extensions and tools",
+                Xtask::configure_vscode,
+            ),
+            task("coverage", "Generate Rust coverage", Xtask::coverage),
+            Task::new("fuzz", "Fuzz all fuzz targets or only the named package's")
+                .optional_arg("package", "Only the fuzz targets of this package")
+                .optional_arg("seconds", "Seconds to fuzz each target")
+                .run(|args| Xtask::new()?.fuzz(args.get("package"), args.get("seconds"))),
+            task(
+                "build-pages",
+                "Build GitHub Pages artifacts",
+                Xtask::build_pages,
+            ),
+            task(
+                "build-bundle",
+                "Build native application bundles",
+                Xtask::build_bundle,
+            ),
+            package_task(
+                "build-wii-bundle",
+                "Build Homebrew Channel bundles of the Wii programs",
+                |xtask, package| xtask.build_homebrew_bundle(Console::Wii, package),
+            ),
+            package_task(
+                "build-wiiu-bundle",
+                "Build Wii U Menu bundles of the Wii U programs",
+                |xtask, package| xtask.build_homebrew_bundle(Console::WiiU, package),
+            ),
+            task("clean", "Remove generated files", Xtask::clean),
+            package_task(
+                "install",
+                "Install all applications or only the named package",
+                Xtask::install,
+            ),
+            package_task(
+                "install-ios",
+                "Install iOS applications on the booted simulators",
+                Xtask::install_ios,
+            ),
+            package_task(
+                "install-android",
+                "Install Android bundles and bob apps on all adb devices",
+                Xtask::install_android,
+            ),
+            package_task(
+                "install-wii",
+                "Install Wii programs on the connected SD card",
+                |xtask, package| xtask.install_homebrew(Console::Wii, package),
+            ),
+            package_task(
+                "install-wiiu",
+                "Install Wii U programs on the connected SD card",
+                |xtask, package| xtask.install_homebrew(Console::WiiU, package),
+            ),
+            Task::new(
+                "release-android",
+                "Release a signed bob Android app on GitHub",
+            )
+            .arg("name", "Name of the app in apps/android")
+            .run(|args| Xtask::new()?.release_android(args.value("name"))),
+            app_task(
+                "release-notes",
+                "Print the changelog section of an app's current version",
+                Xtask::print_release_notes,
+            ),
+            app_task(
+                "play-release-notes",
+                "Print the release notes of an app's current version for Google Play",
+                Xtask::print_play_release_notes,
+            ),
+        ])
+        .run()
 }
 
 // MARK: Tests

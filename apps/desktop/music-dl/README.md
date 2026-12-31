@@ -25,6 +25,8 @@ music-dl
 
 ## CLI usage
 
+`music-dl help` lists the commands and `music-dl help <command>` shows the options of a command.
+
 List album track info:
 
 ```sh

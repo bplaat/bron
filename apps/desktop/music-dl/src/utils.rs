@@ -8,18 +8,18 @@ use std::process::exit;
 
 use anyhow::Result;
 
-use crate::args::Args;
+use crate::options::Options;
 use crate::services::metadata::MetadataService;
 
 pub(crate) fn get_album_ids(
     metadata_service: &mut MetadataService,
-    args: &Args,
+    options: &Options,
 ) -> Result<Vec<i64>> {
-    Ok(if args.is_artist {
-        let artist_id = if args.is_id {
-            args.query.parse()?
+    Ok(if options.is_artist {
+        let artist_id = if options.is_id {
+            options.query.parse()?
         } else {
-            let artists = metadata_service.seach_artist(&args.query)?;
+            let artists = metadata_service.seach_artist(&options.query)?;
             if artists.is_empty() {
                 eprintln!("No artist found");
                 exit(1);
@@ -28,7 +28,7 @@ pub(crate) fn get_album_ids(
         };
 
         let albums = metadata_service.get_artist_albums(artist_id)?;
-        if args.with_singles {
+        if options.with_singles {
             albums.iter().map(|album| album.id).collect()
         } else {
             albums
@@ -40,10 +40,10 @@ pub(crate) fn get_album_ids(
                 .map(|album| album.id)
                 .collect()
         }
-    } else if args.is_id {
-        vec![args.query.parse()?]
+    } else if options.is_id {
+        vec![options.query.parse()?]
     } else {
-        let albums = metadata_service.search_album(&args.query)?;
+        let albums = metadata_service.search_album(&options.query)?;
         if albums.is_empty() {
             eprintln!("No album found");
             exit(1);

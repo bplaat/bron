@@ -13,7 +13,7 @@ use std::sync::mpsc;
 use anyhow::{Result, ensure};
 use threadpool::ThreadPool;
 
-use crate::args::Args;
+use crate::options::Options;
 use crate::services::metadata::MetadataService;
 use crate::structs::deezer::{Album, Track};
 use crate::structs::youtube::Video;
@@ -79,13 +79,13 @@ impl Downloader {
 
     pub(crate) fn queue_album(
         &mut self,
-        args: &Args,
+        options: &Options,
         metadata_service: &mut MetadataService,
         album_id: i64,
         tx: mpsc::Sender<ProgressEvent>,
     ) -> Result<()> {
         let added = download_album(
-            args,
+            options,
             &mut self.pool,
             metadata_service,
             album_id,
@@ -102,7 +102,7 @@ impl Downloader {
 }
 
 fn download_album(
-    args: &Args,
+    options: &Options,
     pool: &mut ThreadPool,
     metadata_service: &mut MetadataService,
     album_id: i64,
@@ -115,14 +115,14 @@ fn download_album(
         "Album {album_id} has no artist"
     );
 
-    let album_folder = PathBuf::from(&args.output_dir)
+    let album_folder = PathBuf::from(&options.output_dir)
         .join(escape_path(&album.contributors[0].name))
         .join(escape_path(&album.title));
     fs::create_dir_all(&album_folder)?;
 
     let album_cover = if let Some(album_cover_xl) = &album.cover_xl {
         let album_cover = metadata_service.download(album_cover_xl)?;
-        if args.with_cover {
+        if options.with_cover {
             fs::write(album_folder.join("cover.jpg"), &album_cover)?;
         }
         Some(album_cover)

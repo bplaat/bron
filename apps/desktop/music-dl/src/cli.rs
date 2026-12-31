@@ -6,13 +6,15 @@
 
 use std::io::{self, IsTerminal, Write};
 use std::mem::DropGuard;
-use std::process::exit;
 use std::sync::mpsc;
 use std::thread;
 use std::time::{Duration, Instant};
 
-use crate::args::{Args, Subcommand};
+use anyhow::Result;
+use small_args::{Cli, Command};
+
 use crate::downloader::{DOWNLOAD_THREAD_COUNT, Downloader, ProgressEvent};
+use crate::options::Options;
 use crate::services::metadata::MetadataService;
 use crate::utils::{format_bar, get_album_ids, truncate};
 
@@ -32,25 +34,62 @@ struct TrackState {
     search_start: Option<Instant>,
 }
 
-// MARK: Entry point
-pub(crate) fn run(args: &Args) {
-    match args.subcommand {
-        Subcommand::Download => subcommand_download(args),
-        Subcommand::List => subcommand_list(args),
-        Subcommand::Help => subcommand_help(),
-        Subcommand::Version => subcommand_version(),
-    }
+// MARK: Commands
+/// The command line, without arguments it opens the GUI
+pub(crate) fn cli() -> Cli<anyhow::Error> {
+    Cli::new("music-dl", env!("CARGO_PKG_VERSION"))
+        .command(Command::new("gui", "Open the window").run(|_| {
+            crate::gui::run();
+            Ok(())
+        }))
+        .command(
+            query_command(
+                Command::new("download", "Download an album or the albums of an artist").alias("d"),
+            )
+            .option(
+                "output",
+                "dir",
+                "Directory to download to, the music directory by default",
+            )
+            .short('o')
+            .flag("with-cover", "Also download the cover image")
+            .short('c')
+            .run(|args| {
+                let mut options = Options::from(args);
+                if let Some(output_dir) = args.get("output") {
+                    options.output_dir = output_dir.to_string();
+                }
+                options.with_cover = args.flag("with-cover");
+                download(&options)
+            }),
+        )
+        .command(
+            query_command(
+                Command::new(
+                    "list",
+                    "List the tracks of an album or the albums of an artist",
+                )
+                .alias("l"),
+            )
+            .run(|args| list(&Options::from(args))),
+        )
 }
 
-// MARK: Subcommands
-fn subcommand_download(args: &Args) {
-    if args.query.is_empty() {
-        eprintln!("Query argument is required");
-        exit(1);
-    }
+/// The query and how to search it, which download and list share
+fn query_command(command: Command<anyhow::Error>) -> Command<anyhow::Error> {
+    command
+        .arg("query", "Album or artist to search for")
+        .flag("id", "The query is a Deezer ID")
+        .short('i')
+        .flag("artist", "The query is an artist")
+        .short('a')
+        .flag("with-singles", "Also include the singles of the artist")
+        .short('s')
+}
 
+fn download(options: &Options) -> Result<()> {
     let mut metadata_service = MetadataService::new();
-    let album_ids = get_album_ids(&mut metadata_service, args).expect("Can't get album ids");
+    let album_ids = get_album_ids(&mut metadata_service, options)?;
 
     let (tx, rx) = mpsc::channel::<ProgressEvent>();
     let is_tty = io::stdout().is_terminal();
@@ -65,35 +104,25 @@ fn subcommand_download(args: &Args) {
 
     let mut downloader = Downloader::new();
     for album_id in album_ids {
-        downloader
-            .queue_album(args, &mut metadata_service, album_id, tx.clone())
-            .expect("Can't download album");
+        downloader.queue_album(options, &mut metadata_service, album_id, tx.clone())?;
     }
 
     downloader.wait();
     drop(tx);
     renderer_handle.join().expect("Renderer thread panicked");
+    Ok(())
 }
 
-fn subcommand_list(args: &Args) {
-    if args.query.is_empty() {
-        eprintln!("Query argument is required");
-        exit(1);
-    }
-
+fn list(options: &Options) -> Result<()> {
     let mut metadata_service = MetadataService::new();
-    let album_ids = get_album_ids(&mut metadata_service, args).expect("Can't get album ids");
+    let album_ids = get_album_ids(&mut metadata_service, options)?;
 
     for album_id in album_ids {
-        let album = metadata_service
-            .get_album(album_id)
-            .expect("Can't get album");
+        let album = metadata_service.get_album(album_id)?;
         let mut tracks = Vec::new();
         let mut album_is_multi_disk = false;
         for track in &album.tracks.data {
-            let track = metadata_service
-                .get_track(track.id)
-                .expect("Can't get track");
+            let track = metadata_service.get_track(track.id)?;
             if track.disk_number > 1 {
                 album_is_multi_disk = true;
             }
@@ -143,29 +172,7 @@ fn subcommand_list(args: &Args) {
 
         thread::sleep(Duration::from_millis(500));
     }
-}
-
-fn subcommand_help() {
-    println!(
-        r"Usage: music-dl [SUBCOMMAND] [OPTIONS]
-
-Options:
-  -o <dir>            Change output directory
-  -i, --id            Query is a Deezer ID
-  -a, --artist        Query is an artist name
-  -s, --with-singles  Include singles of artist
-  -c, --with-cover    Also download cover image
-
-Subcommands:
-  download            Download album or artist
-  list                List all albums of artist
-  help                Print this help message
-  version             Print the version number"
-    );
-}
-
-fn subcommand_version() {
-    println!("music-dl v{}", env!("CARGO_PKG_VERSION"));
+    Ok(())
 }
 
 // MARK: Renderer

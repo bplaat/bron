@@ -19,6 +19,8 @@ ccc [options] <file.cc>
 | `-c`        | Only transpile and compile (emit `.o` object)  |
 | `-r`        | Run the linked binary after building           |
 
+`ccc --help` shows all options with their long names.
+
 `ccc` compiles the generated C23 with GCC or Clang: the platform C compiler
 selected by the Rust `cc` crate, Clang on Windows. Set `CC` to select another
 GCC or Clang compiler, `LD` to select the linker, `CFLAGS` to add compile flags

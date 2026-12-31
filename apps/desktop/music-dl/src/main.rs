@@ -7,21 +7,16 @@
 #![doc = include_str!("../README.md")]
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
-use crate::args::parse_args;
+use std::process::ExitCode;
 
-mod args;
 mod cli;
 mod downloader;
 mod gui;
+mod options;
 mod services;
 mod structs;
 mod utils;
 
-fn main() {
-    if std::env::args().len() == 1 {
-        gui::run();
-    } else {
-        let args = parse_args();
-        cli::run(&args);
-    }
+fn main() -> ExitCode {
+    cli::cli().run()
 }
