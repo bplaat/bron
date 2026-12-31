@@ -35,9 +35,17 @@ test.describe('PlaatUI showcase', () => {
             'false',
         );
 
-        await page.getByRole('button', { name: 'Show toast' }).click();
+        await page.getByRole('button', { name: 'Show toast', exact: true }).click();
         await expect(page.locator('.toast')).toHaveText('Copied to clipboard');
         await expect(page.locator('.toast')).toHaveCount(0, { timeout: 5000 });
+    });
+
+    test('runs the action of a toast and closes it', async ({ page }) => {
+        await page.goto('./');
+        await page.getByRole('button', { name: 'Show toast with action' }).click();
+        await expect(page.locator('.toast')).toContainText('Note archived');
+        await page.locator('.toast').getByRole('button', { name: 'Undo' }).click();
+        await expect(page.locator('.toast').first()).toHaveText('Archive undone');
     });
 
     test('filters and clears the component catalog', async ({ page }) => {

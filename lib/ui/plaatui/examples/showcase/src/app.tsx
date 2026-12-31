@@ -290,6 +290,15 @@ export function App() {
                     <DangerButton onClick={() => showToast('Something went wrong', { error: true })}>
                         Show error toast
                     </DangerButton>
+                    <Button
+                        onClick={() =>
+                            showToast('Note archived', {
+                                action: { label: 'Undo', onClick: () => showToast('Archive undone') },
+                            })
+                        }
+                    >
+                        Show toast with action
+                    </Button>
                 </div>
             ),
         },
