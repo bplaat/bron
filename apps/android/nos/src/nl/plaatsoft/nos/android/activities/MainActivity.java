@@ -130,7 +130,7 @@ public class MainActivity extends BaseActivity implements PopupMenu.OnMenuItemCl
         openTab(0, false);
 
         // Show update alert
-        UpdateAlert.checkAndShow(this,
+        UpdateAlert.checkAndShow(this, bottomNavigation,
             "https://raw.githubusercontent.com/bplaat/bron/refs/heads/master/apps/android/nos/bob.toml",
             "https://github.com/bplaat/bron/releases/tag/nos/v%s");
     }
