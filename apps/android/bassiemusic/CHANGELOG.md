@@ -4,7 +4,9 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
-_Placeholder_
+### Added
+
+- Install updates from Google Play in the app.
 
 ## [3.0.0] - 2026-12-23
 

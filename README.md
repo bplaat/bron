@@ -155,7 +155,7 @@ Most of these libraries are intended primarily for personal use, but can still b
 
 **Android**
 
-- [Alerts](lib/android/alerts) A rating and update alert library
+- [Alerts](lib/android/alerts) A rating and update alert library, with in-app updates from Google Play
 - [Fetch](lib/android/fetch) Some utils to fetch data and image from the internet
 - [Maps](lib/android/maps) A small interactive [OpenStreetMap](https://www.openstreetmap.org/) widget with markers
 - [Material](lib/android/material) A small [Material 3](https://m3.material.io/) theme, styles and components library

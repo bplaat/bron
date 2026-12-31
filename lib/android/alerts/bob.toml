@@ -9,5 +9,8 @@ repository = "https://github.com/bplaat/bron"
 [lib]
 
 [dependencies]
+activity = { maven = "androidx.activity:activity:1.13.1" }
+app-update = { maven = "com.google.android.play:app-update:2.1.0" }
 fetch = { path = "../fetch" }
 jspecify = { maven = "org.jspecify:jspecify:1.0.0" }
+material = { path = "../material" }

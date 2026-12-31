@@ -8,15 +8,15 @@ package nl.plaatsoft.redsquare.android.activities;
 
 import java.util.Locale;
 
-import android.app.Activity;
 import android.content.Context;
 import android.content.res.Configuration;
 import android.os.Build;
 import android.os.PowerManager;
+import androidx.activity.ComponentActivity;
 
 import nl.plaatsoft.redsquare.android.Settings;
 
-public abstract class BaseActivity extends Activity {
+public abstract class BaseActivity extends ComponentActivity {
     protected @SuppressWarnings({"null", "NullAway.Init"}) Settings settings;
 
     @Override

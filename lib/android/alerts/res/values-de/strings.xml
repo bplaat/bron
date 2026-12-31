@@ -14,4 +14,6 @@
         name="updatealert_message_label">Eine neue Version v%1$s von %2$s wurde veröffentlicht, Sie verwenden derzeit eine ältere Version v%3$s. Bitte laden Sie das Update jetzt herunter!</string>
     <string name="updatealert_update_button">Update</string>
     <string name="updatealert_later_button">Später</string>
+    <string name="updatealert_downloaded_message">Ein Update von %s wurde heruntergeladen</string>
+    <string name="updatealert_restart_button">Neu starten</string>
 </resources>
