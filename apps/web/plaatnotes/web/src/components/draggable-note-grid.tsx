@@ -7,52 +7,23 @@
 import { useRef } from 'preact/hooks';
 import { type Note } from '../../src-gen/api.ts';
 import { reorderNotes } from '../services/notes.service.ts';
-import { NoteCard } from './note-card.tsx';
-import './note-grid.css';
+import { NoteCard, type NoteCardActions } from './note-card.tsx';
+import { NoteGrid } from './note-grid.tsx';
 
-interface DraggableNoteGridProps {
+interface DraggableNoteGridProps extends NoteCardActions {
     notes: Note[];
     reorderEndpoint: string;
     onReorder: (notes: Note[]) => void;
-    onPin?: (note: Note) => void;
-    onArchive?: (note: Note) => void;
-    onUnarchive?: (note: Note) => void;
-    onTrash?: (note: Note) => void;
 }
 
-export function DraggableNoteGrid({
-    notes,
-    reorderEndpoint,
-    onReorder,
-    onPin,
-    onArchive,
-    onUnarchive,
-    onTrash,
-}: DraggableNoteGridProps) {
+export function DraggableNoteGrid({ notes, reorderEndpoint, onReorder, ...actions }: DraggableNoteGridProps) {
     const dragId = useRef<string | null>(null);
-    const dragOverId = useRef<string | null>(null);
 
-    function handleDragStart(e: DragEvent, note: Note) {
-        dragId.current = note.id;
-        if (e.dataTransfer) {
-            e.dataTransfer.effectAllowed = 'move';
-            e.dataTransfer.setData('text/plain', note.id);
-        }
-    }
-
-    function handleDragOver(e: DragEvent, note: Note) {
-        e.preventDefault();
-        if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
-        dragOverId.current = note.id;
-    }
-
-    async function handleDrop(e: DragEvent) {
+    async function handleDrop(e: DragEvent, toId: string) {
         e.preventDefault();
         const fromId = dragId.current;
-        const toId = dragOverId.current;
         dragId.current = null;
-        dragOverId.current = null;
-        if (!fromId || !toId || fromId === toId) return;
+        if (!fromId || fromId === toId) return;
 
         const fromIdx = notes.findIndex((n) => n.id === fromId);
         const toIdx = notes.findIndex((n) => n.id === toId);
@@ -77,25 +48,29 @@ export function DraggableNoteGrid({
     }
 
     return (
-        <div class="note-grid">
-            {notes.map((note) => (
+        <NoteGrid notes={notes}>
+            {(note) => (
                 <div
                     key={note.id}
                     draggable
-                    onDragStart={(e) => handleDragStart(e, note)}
-                    onDragOver={(e) => handleDragOver(e, note)}
-                    onDrop={handleDrop}
+                    onDragStart={(e) => {
+                        dragId.current = note.id;
+                        if (e.dataTransfer) {
+                            e.dataTransfer.effectAllowed = 'move';
+                            e.dataTransfer.setData('text/plain', note.id);
+                        }
+                    }}
+                    onDragOver={(e) => {
+                        // Only notes of this grid can be dropped here
+                        if (!dragId.current) return;
+                        e.preventDefault();
+                        if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
+                    }}
+                    onDrop={(e) => handleDrop(e, note.id)}
                 >
-                    <NoteCard
-                        note={note}
-                        draggable
-                        onPin={onPin}
-                        onArchive={onArchive}
-                        onUnarchive={onUnarchive}
-                        onTrash={onTrash}
-                    />
+                    <NoteCard note={note} draggable {...actions} />
                 </div>
-            ))}
-        </div>
+            )}
+        </NoteGrid>
     );
 }

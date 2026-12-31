@@ -8,11 +8,21 @@ All notable changes to this project will be documented in this file.
 
 - Add an `api` command that sends requests to the API as an admin, for agents and scripts.
 - Show the arguments and options of each command with `help <command>`.
+- Add note colors, a quick note composer, checklists that can be checked on the note card, a list view and undo after archiving or trashing a note.
+
+### Changed
+
+- Show the note cards in columns in reading order, with the actions always visible on touch screens.
 
 ### Fixed
 
 - Skip Dutch name particles like "van der" and "vd" in avatar initials, so Bastiaan van der Plaat gives BP.
 - Finish an OIDC login also when the browser is already logged in.
+- Unpin a note when it is archived, so it no longer shows on both the notes and the archive page.
+- Move a pinned or unpinned note to the top of its section.
+- Show the title of a note with a heading only once on its card.
+- Keep the checkboxes of Google Keep checklists when a note is edited in the rich editor.
+- Sort notes that are changed in the app the same as the server, newest first.
 
 ## [0.3.0] - 2026-12-31
 

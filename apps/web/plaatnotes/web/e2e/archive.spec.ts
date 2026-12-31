@@ -5,15 +5,7 @@
  */
 
 import { expect, test, type Page } from '@playwright/test';
-
-async function authState(page: Page): Promise<{ token: string; userId: string; headers: Record<string, string> }> {
-    if (!page.url().startsWith('http')) await page.goto('/');
-    const token = await page.evaluate(() => localStorage.getItem('token') ?? '');
-    const headers = { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' };
-    const res = await page.request.get('/api/auth/validate', { headers });
-    const { user } = await res.json();
-    return { token, userId: user.id, headers };
-}
+import { authState, noteOrder } from './helpers.ts';
 
 async function createArchivedNote(page: Page, body: string): Promise<{ id: string }> {
     const { userId, headers } = await authState(page);
@@ -29,22 +21,6 @@ async function createArchivedNote(page: Page, body: string): Promise<{ id: strin
     });
     expect(updateRes.ok()).toBeTruthy();
     return note;
-}
-
-async function noteOrder(page: Page, labels: string[]): Promise<string[]> {
-    return page.locator('a[href^="/notes/"]').evaluateAll((els, expectedLabels) => {
-        const order: string[] = [];
-        for (const el of els) {
-            const text = el.textContent ?? '';
-            for (const label of expectedLabels) {
-                if (text.includes(label)) {
-                    order.push(label);
-                    break;
-                }
-            }
-        }
-        return order;
-    }, labels);
 }
 
 test.describe('Archive', () => {
@@ -96,7 +72,8 @@ test.describe('Archive', () => {
         await page.locator(`a[href="/notes/${note.id}"]`).click();
         await expect(page).toHaveURL(`/notes/${note.id}`);
         await page.getByTitle('Move to trash').click();
-        await expect(page).toHaveURL('/trash');
+        await expect(page).toHaveURL('/archive');
+        await expect(page.locator(`a[href="/notes/${note.id}"]`)).not.toBeVisible();
 
         // Cleanup
         const { headers } = await authState(page);

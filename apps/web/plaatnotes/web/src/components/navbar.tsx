@@ -8,6 +8,7 @@ import {
     CogIcon,
     DropdownDivider,
     DropdownItem,
+    IconButton,
     userInitials,
     LogoutIcon,
     Navbar,
@@ -17,12 +18,15 @@ import {
     NavbarUserMenu,
     SearchInput,
     SecurityIcon,
+    ViewAgendaOutlineIcon,
+    ViewGridOutlineIcon,
 } from 'plaatui';
 import { useEffect } from 'preact/hooks';
 import { useLocation } from 'wouter-preact';
 import { $authUser, logout } from '../services/auth.service.ts';
 import { t } from '../services/i18n.service.ts';
 import { $searchQuery } from '../services/notes.service.ts';
+import { $noteView } from '../services/view.service.ts';
 
 export function PlaatNotesNavbar({ showSearch = false }: { showSearch?: boolean }) {
     const user = $authUser.value;
@@ -62,6 +66,20 @@ export function PlaatNotesNavbar({ showSearch = false }: { showSearch?: boolean 
             )}
 
             <NavbarSpacer />
+
+            {showSearch && (
+                <IconButton
+                    class="has-text-muted"
+                    title={$noteView.value === 'grid' ? t('nav.view_list') : t('nav.view_grid')}
+                    onClick={() => ($noteView.value = $noteView.value === 'grid' ? 'list' : 'grid')}
+                >
+                    {$noteView.value === 'grid' ? (
+                        <ViewAgendaOutlineIcon class="is-md" />
+                    ) : (
+                        <ViewGridOutlineIcon class="is-md" />
+                    )}
+                </IconButton>
+            )}
 
             {user && (
                 <NavbarUserMenu

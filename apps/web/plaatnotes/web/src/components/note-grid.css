@@ -5,21 +5,15 @@
  */
 
 .note-grid {
-    columns: 1;
+    display: flex;
+    align-items: flex-start;
     gap: 1rem;
 }
-@media (min-width: 640px) {
-    .note-grid {
-        columns: 2;
-    }
+.note-grid.is-list {
+    max-width: 40rem;
+    margin: 0 auto;
 }
-@media (min-width: 1024px) {
-    .note-grid {
-        columns: 3;
-    }
-}
-@media (min-width: 1280px) {
-    .note-grid {
-        columns: 4;
-    }
+.note-grid-column {
+    flex: 1;
+    min-width: 0;
 }

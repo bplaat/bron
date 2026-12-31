@@ -1203,6 +1203,10 @@ components:
       type: string
       enum: [normal, admin]
 
+    NoteColor:
+      type: string
+      enum: [default, red, orange, yellow, green, teal, blue, purple, pink, brown, gray]
+
     Note:
       type: object
       properties:
@@ -1217,6 +1221,8 @@ components:
           nullable: true
         body:
           type: string
+        color:
+          $ref: '#/components/schemas/NoteColor'
         isPinned:
           type: boolean
         isArchived:
@@ -1235,6 +1241,7 @@ components:
         - id
         - userId
         - body
+        - color
         - isPinned
         - isArchived
         - isTrashed
@@ -1383,6 +1390,8 @@ components:
           type: string
           minLength: 1
           maxLength: 131072
+        color:
+          $ref: '#/components/schemas/NoteColor'
         isPinned:
           type: boolean
       required:
@@ -1403,6 +1412,8 @@ components:
           type: string
           minLength: 1
           maxLength: 131072
+        color:
+          $ref: '#/components/schemas/NoteColor'
         isPinned:
           type: boolean
       required:
@@ -1424,6 +1435,8 @@ components:
           type: string
           minLength: 1
           maxLength: 131072
+        color:
+          $ref: '#/components/schemas/NoteColor'
         isPinned:
           type: boolean
         isArchived:

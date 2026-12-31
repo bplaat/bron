@@ -52,6 +52,7 @@ export default defineConfig({
                 '**/archive.spec.ts',
                 '**/trash.spec.ts',
                 '**/settings.spec.ts',
+                '**/keep.spec.ts',
             ],
             use: {
                 ...devices['Desktop Chrome'],

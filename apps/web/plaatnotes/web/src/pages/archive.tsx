@@ -6,33 +6,25 @@
 
 import { EmptyState, LoadingText, PackageDownIcon, Page, SectionLabel, useInfiniteScroll } from 'plaatui';
 import { useEffect, useMemo } from 'preact/hooks';
-import { type Note } from '../../src-gen/api.ts';
 import { AppLayout } from '../components/app-layout.tsx';
 import { DraggableNoteGrid } from '../components/draggable-note-grid.tsx';
+import { useNoteActions } from '../hooks/use-note-actions.ts';
 import { useSearchQuery } from '../hooks/use-search-query.ts';
 import { t } from '../services/i18n.service.ts';
-import { listArchivedNotes, updateNote } from '../services/notes.service.ts';
+import { listArchivedNotes, sortNotes } from '../services/notes.service.ts';
 
 export function ArchivePage() {
     const query = useSearchQuery();
     const { items, loading, hasMore, sentinelRef, setItems } = useInfiniteScroll(listArchivedNotes, query);
+    const { onPin, onColor, onToggleItem, onUnarchive, onTrash } = useNoteActions([setItems], (note) =>
+        note.isArchived && !note.isTrashed ? 0 : null,
+    );
 
     useEffect(() => {
         document.title = `PlaatNotes - ${t('page.archive')}`;
     }, []);
 
-    async function handleUnarchive(note: Note) {
-        if (await updateNote(note, { isArchived: false })) setItems((ns) => ns.filter((n) => n.id !== note.id));
-    }
-
-    async function handleTrash(note: Note) {
-        if (await updateNote(note, { isTrashed: true })) setItems((ns) => ns.filter((n) => n.id !== note.id));
-    }
-
-    const notes = useMemo(
-        () => items.slice().sort((a, b) => a.position - b.position || a.updatedAt.localeCompare(b.updatedAt)),
-        [items],
-    );
+    const notes = useMemo(() => sortNotes(items), [items]);
 
     return (
         <AppLayout showSearch>
@@ -54,9 +46,12 @@ export function ArchivePage() {
                     <DraggableNoteGrid
                         notes={notes}
                         reorderEndpoint="/notes/archived/reorder"
-                        onReorder={(reordered) => setItems(reordered)}
-                        onUnarchive={handleUnarchive}
-                        onTrash={handleTrash}
+                        onReorder={setItems}
+                        onPin={onPin}
+                        onColor={onColor}
+                        onToggleItem={onToggleItem}
+                        onUnarchive={onUnarchive}
+                        onTrash={onTrash}
                     />
                 )}
 

@@ -18,10 +18,11 @@ import { useEffect, useState } from 'preact/hooks';
 import { type Note } from '../../src-gen/api.ts';
 import { AppLayout } from '../components/app-layout.tsx';
 import { NoteCard } from '../components/note-card.tsx';
+import { NoteGrid } from '../components/note-grid.tsx';
+import { useNoteActions } from '../hooks/use-note-actions.ts';
 import { useSearchQuery } from '../hooks/use-search-query.ts';
 import { t } from '../services/i18n.service.ts';
-import { clearTrashedNotes, deleteNote, listTrashedNotes, updateNote } from '../services/notes.service.ts';
-import '../components/note-grid.css';
+import { clearTrashedNotes, deleteNote, listTrashedNotes } from '../services/notes.service.ts';
 import './trash.css';
 
 type ConfirmAction = { kind: 'delete'; note: Note } | { kind: 'empty' } | null;
@@ -36,14 +37,11 @@ export function TrashPage() {
         setItems: setNotes,
     } = useInfiniteScroll(listTrashedNotes, query);
     const [confirmAction, setConfirmAction] = useState<ConfirmAction>(null);
+    const { onRestore } = useNoteActions([setNotes], (note) => (note.isTrashed ? 0 : null));
 
     useEffect(() => {
         document.title = `PlaatNotes - ${t('page.trash')}`;
     }, []);
-
-    async function handleRestore(note: Note) {
-        if (await updateNote(note, { isTrashed: false })) setNotes((ns) => ns.filter((n) => n.id !== note.id));
-    }
 
     function handleDeleteForever(note: Note) {
         setConfirmAction({ kind: 'delete', note });
@@ -91,16 +89,16 @@ export function TrashPage() {
                     )}
 
                     {notes.length > 0 && (
-                        <div class="note-grid">
-                            {notes.map((note) => (
+                        <NoteGrid notes={notes}>
+                            {(note) => (
                                 <NoteCard
                                     key={note.id}
                                     note={note}
-                                    onRestore={handleRestore}
+                                    onRestore={onRestore}
                                     onDeleteForever={handleDeleteForever}
                                 />
-                            ))}
-                        </div>
+                            )}
+                        </NoteGrid>
                     )}
 
                     {hasMore && <div ref={sentinelRef} class="sentinel" />}

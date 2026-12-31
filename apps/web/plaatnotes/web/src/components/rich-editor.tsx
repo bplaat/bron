@@ -12,6 +12,7 @@ import {
     FormatBoldIcon,
     FormatItalicIcon,
     FormatListBulletedIcon,
+    FormatListChecksIcon,
     FormatListNumberedIcon,
     FormatQuoteOpenIcon,
     FormatStrikethroughIcon,
@@ -52,6 +53,22 @@ td.addRule('hr', {
     filter: 'hr',
     replacement: () => '\n\n---\n\n',
 });
+// Keep the checkboxes of task lists
+td.addRule('task-list-item', {
+    filter: (node) => node.nodeName === 'INPUT' && (node as HTMLInputElement).type === 'checkbox',
+    replacement: (_, node) => ((node as HTMLInputElement).hasAttribute('checked') ? '[x] ' : '[ ] '),
+});
+
+// The HTML of Markdown for the editor, with checkboxes that can be clicked
+function renderMarkdown(markdown: string): string {
+    return DOMPurify.sanitize(marked.parse(markdown || '') as string).replace(/(<input[^>]*?) disabled=""/g, '$1');
+}
+
+function createCheckbox(): HTMLInputElement {
+    const checkbox = document.createElement('input');
+    checkbox.type = 'checkbox';
+    return checkbox;
+}
 
 interface ToolbarButtonProps {
     onClick: () => void;
@@ -96,7 +113,7 @@ export function RichEditor({ value, onInput, placeholder, class: className, auto
 
     useEffect(() => {
         if (!editorRef.current) return;
-        editorRef.current.innerHTML = DOMPurify.sanitize(marked.parse(value || '') as string);
+        editorRef.current.innerHTML = renderMarkdown(value);
         setIsEmpty(!value.trim());
     }, []);
 
@@ -120,7 +137,7 @@ export function RichEditor({ value, onInput, placeholder, class: className, auto
             // Don't reset DOM while the editor has focus - user is actively typing
             // and their local content is authoritative. Only update for external changes.
             if (!editorRef.current.contains(document.activeElement)) {
-                editorRef.current.innerHTML = DOMPurify.sanitize(marked.parse(value || '') as string);
+                editorRef.current.innerHTML = renderMarkdown(value);
             }
         }
     }, [value]);
@@ -129,7 +146,7 @@ export function RichEditor({ value, onInput, placeholder, class: className, auto
     useEffect(() => {
         if (switchedToRichRef.current && editorRef.current) {
             switchedToRichRef.current = false;
-            editorRef.current.innerHTML = DOMPurify.sanitize(marked.parse(value || '') as string);
+            editorRef.current.innerHTML = renderMarkdown(value);
             lastEmittedRef.current = value;
         }
     }, [plainMode]);
@@ -144,6 +161,32 @@ export function RichEditor({ value, onInput, placeholder, class: className, auto
     function execCmd(cmd: string, val?: string) {
         document.execCommand(cmd, false, val);
         emit();
+    }
+
+    // A new item after a checklist item gets a checkbox too
+    function handleInput(event: InputEvent) {
+        if (event.inputType === 'insertParagraph') {
+            const node = window.getSelection()?.anchorNode;
+            const item = (node instanceof Element ? node : node?.parentElement)?.closest('li');
+            const previous = item?.previousElementSibling;
+            if (item && previous?.querySelector(':scope > input[type=checkbox]') && !item.querySelector('input')) {
+                item.prepend(createCheckbox());
+            }
+        }
+        emit();
+    }
+
+    // The checked state is an attribute, so it is part of the HTML that becomes Markdown
+    function handleClick(event: MouseEvent) {
+        const target = event.target as HTMLElement;
+        if (target instanceof HTMLInputElement && target.type === 'checkbox') {
+            target.toggleAttribute('checked', target.checked);
+            emit();
+        }
+    }
+
+    function insertChecklist() {
+        execCmd('insertHTML', `<ul><li>${createCheckbox().outerHTML}&nbsp;</li></ul>`);
     }
 
     function handleLink() {
@@ -209,6 +252,9 @@ export function RichEditor({ value, onInput, placeholder, class: className, auto
                         </ToolbarButton>
                         <ToolbarButton onClick={() => execCmd('insertOrderedList')} title={t('editor.ol')}>
                             <FormatListNumberedIcon class="is-sm" />
+                        </ToolbarButton>
+                        <ToolbarButton onClick={insertChecklist} title={t('editor.checklist')}>
+                            <FormatListChecksIcon class="is-sm" />
                         </ToolbarButton>
                         <ToolbarSep />
                         <ToolbarButton onClick={() => insertCode(false)} title={t('editor.code')}>
@@ -282,7 +328,8 @@ export function RichEditor({ value, onInput, placeholder, class: className, auto
                                 document.execCommand('insertText', false, '    ');
                             }
                         }}
-                        onInput={emit}
+                        onInput={(e) => handleInput(e as InputEvent)}
+                        onClick={handleClick}
                     />
                 </div>
             )}

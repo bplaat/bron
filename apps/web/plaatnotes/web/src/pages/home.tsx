@@ -7,96 +7,43 @@
 import { EmptyState, Fab, LoadingText, Page, PlusIcon, SectionLabel, TextBoxIcon, useInfiniteScroll } from 'plaatui';
 import { useEffect, useMemo } from 'preact/hooks';
 import { useLocation } from 'wouter-preact';
-import { type Note } from '../../src-gen/api.ts';
 import { AppLayout } from '../components/app-layout.tsx';
 import { DraggableNoteGrid } from '../components/draggable-note-grid.tsx';
+import { NoteComposer } from '../components/note-composer.tsx';
+import { useNoteActions } from '../hooks/use-note-actions.ts';
 import { useSearchQuery } from '../hooks/use-search-query.ts';
 import { t } from '../services/i18n.service.ts';
-import { listNotes, listPinnedNotes, updateNote } from '../services/notes.service.ts';
+import { listNotes, listPinnedNotes, sortNotes } from '../services/notes.service.ts';
 
 export function Home() {
     const query = useSearchQuery();
     const [, navigate] = useLocation();
-    const {
-        items: pinnedItems,
-        loading: pinnedLoading,
-        hasMore: pinnedHasMore,
-        sentinelRef: pinnedSentinelRef,
-        setItems: setPinnedItems,
-    } = useInfiniteScroll(listPinnedNotes, query);
-    const {
-        items: otherItems,
-        loading: otherLoading,
-        hasMore: otherHasMore,
-        sentinelRef: otherSentinelRef,
-        setItems: setOtherItems,
-    } = useInfiniteScroll(listNotes, query);
+    const pinned = useInfiniteScroll(listPinnedNotes, query);
+    const others = useInfiniteScroll(listNotes, query);
+    const { onPin, onColor, onToggleItem, onArchive, onTrash } = useNoteActions(
+        [pinned.setItems, others.setItems],
+        (note) => (note.isArchived || note.isTrashed ? null : note.isPinned ? 0 : 1),
+    );
+    const actions = { onPin, onColor, onToggleItem, onArchive, onTrash };
 
     useEffect(() => {
         document.title = 'PlaatNotes';
     }, []);
 
-    async function handlePin(note: Note) {
-        // Optimistic update
-        if (note.isPinned) {
-            setPinnedItems((ns) => ns.filter((n) => n.id !== note.id));
-            setOtherItems((ns) => [{ ...note, isPinned: false }, ...ns]);
-        } else {
-            setOtherItems((ns) => ns.filter((n) => n.id !== note.id));
-            setPinnedItems((ns) => [...ns, { ...note, isPinned: true }]);
-        }
-        const updated = await updateNote(note, { isPinned: !note.isPinned });
-        // Rollback if the server rejected the change
-        if (!updated) {
-            if (note.isPinned) {
-                setOtherItems((ns) => ns.filter((n) => n.id !== note.id));
-                setPinnedItems((ns) => [...ns, note]);
-            } else {
-                setPinnedItems((ns) => ns.filter((n) => n.id !== note.id));
-                setOtherItems((ns) => [...ns, note]);
-            }
-        }
-    }
-
-    async function handleArchive(note: Note) {
-        // Optimistic update
-        setPinnedItems((ns) => ns.filter((n) => n.id !== note.id));
-        setOtherItems((ns) => ns.filter((n) => n.id !== note.id));
-        const updated = await updateNote(note, { isArchived: true });
-        // Rollback on failure
-        if (!updated) {
-            if (note.isPinned) setPinnedItems((ns) => [...ns, note]);
-            else setOtherItems((ns) => [...ns, note]);
-        }
-    }
-
-    async function handleTrash(note: Note) {
-        // Optimistic update
-        setPinnedItems((ns) => ns.filter((n) => n.id !== note.id));
-        setOtherItems((ns) => ns.filter((n) => n.id !== note.id));
-        const updated = await updateNote(note, { isTrashed: true });
-        // Rollback on failure
-        if (!updated) {
-            if (note.isPinned) setPinnedItems((ns) => [...ns, note]);
-            else setOtherItems((ns) => [...ns, note]);
-        }
-    }
-
-    const initialLoading = pinnedLoading && pinnedItems.length === 0 && otherLoading && otherItems.length === 0;
-    const isEmpty = !pinnedLoading && !otherLoading && pinnedItems.length === 0 && otherItems.length === 0;
-
-    const pinned = useMemo(
-        () => pinnedItems.slice().sort((a, b) => a.position - b.position || a.updatedAt.localeCompare(b.updatedAt)),
-        [pinnedItems],
-    );
-    const others = useMemo(
-        () => otherItems.slice().sort((a, b) => a.position - b.position || a.updatedAt.localeCompare(b.updatedAt)),
-        [otherItems],
-    );
+    const pinnedNotes = useMemo(() => sortNotes(pinned.items), [pinned.items]);
+    const otherNotes = useMemo(() => sortNotes(others.items), [others.items]);
+    const initialLoading = pinned.loading && pinned.items.length === 0 && others.loading && others.items.length === 0;
+    const isEmpty = !pinned.loading && !others.loading && pinned.items.length === 0 && others.items.length === 0;
 
     return (
         <AppLayout showSearch>
             <Page>
+                {!query && (
+                    <NoteComposer
+                        onCreate={(note) => (note.isPinned ? pinned.setItems : others.setItems)((ns) => [note, ...ns])}
+                    />
+                )}
+
                 {initialLoading && <LoadingText initial>{t('home.loading')}</LoadingText>}
 
                 {isEmpty && (
@@ -106,38 +53,35 @@ export function Home() {
                     />
                 )}
 
-                {pinned.length > 0 && (
+                {pinnedNotes.length > 0 && (
                     <section class="note-section">
                         <SectionLabel>{t('home.pinned')}</SectionLabel>
                         <DraggableNoteGrid
-                            notes={pinned}
+                            notes={pinnedNotes}
                             reorderEndpoint="/notes/pinned/reorder"
-                            onReorder={setPinnedItems}
-                            onPin={handlePin}
-                            onArchive={handleArchive}
-                            onTrash={handleTrash}
+                            onReorder={pinned.setItems}
+                            {...actions}
                         />
-                        {pinnedHasMore && <div ref={pinnedSentinelRef} class="sentinel" />}
-                        {pinnedLoading && pinnedItems.length > 0 && <LoadingText>{t('home.loading')}</LoadingText>}
+                        {pinned.hasMore && <div ref={pinned.sentinelRef} class="sentinel" />}
+                        {pinned.loading && pinned.items.length > 0 && <LoadingText>{t('home.loading')}</LoadingText>}
                     </section>
                 )}
 
-                {others.length > 0 && (
+                {otherNotes.length > 0 && (
                     <section>
-                        {pinned.length > 0 && <SectionLabel>{t('home.other')}</SectionLabel>}
+                        {pinnedNotes.length > 0 && <SectionLabel>{t('home.other')}</SectionLabel>}
                         <DraggableNoteGrid
-                            notes={others}
+                            notes={otherNotes}
                             reorderEndpoint="/notes/reorder"
-                            onReorder={setOtherItems}
-                            onPin={handlePin}
-                            onArchive={handleArchive}
-                            onTrash={handleTrash}
+                            onReorder={others.setItems}
+                            {...actions}
                         />
                     </section>
                 )}
 
-                {otherHasMore && <div ref={otherSentinelRef} class="sentinel" />}
-                {otherLoading && otherItems.length > 0 && <LoadingText>{t('home.loading')}</LoadingText>}
+                {/* The other notes load after all pinned notes */}
+                {!pinned.hasMore && others.hasMore && <div ref={others.sentinelRef} class="sentinel" />}
+                {others.loading && others.items.length > 0 && <LoadingText>{t('home.loading')}</LoadingText>}
             </Page>
 
             <Fab onClick={() => navigate('/notes/create')} title={t('home.create')}>

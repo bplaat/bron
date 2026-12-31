@@ -74,6 +74,7 @@ export async function createNote(params: NoteCreateBody): Promise<Note | null> {
     const userId = $authUser.value!.id;
     const body: Record<string, any> = { body: params.body };
     if (params.title) body.title = params.title;
+    if (params.color) body.color = params.color;
     if (params.isPinned !== undefined) body.isPinned = params.isPinned;
     const res = await authFetch(`/api/users/${userId}/notes`, {
         method: 'POST',
@@ -90,10 +91,16 @@ export async function fetchNote(id: string): Promise<Note | null> {
     return res.json();
 }
 
+// Sorts notes like the server: by position, then the last updated first
+export function sortNotes(notes: Note[]): Note[] {
+    return notes.slice().sort((a, b) => a.position - b.position || b.updatedAt.localeCompare(a.updatedAt));
+}
+
 export async function updateNote(note: Note, params: Partial<NoteUpdateBody>): Promise<Note | null> {
     const title = params.title !== undefined ? params.title : note.title;
     const body: Record<string, any> = {
         body: params.body ?? note.body,
+        color: params.color ?? note.color,
         isPinned: params.isPinned ?? note.isPinned,
         isArchived: params.isArchived ?? note.isArchived,
         isTrashed: params.isTrashed ?? note.isTrashed,

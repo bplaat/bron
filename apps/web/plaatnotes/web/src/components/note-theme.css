@@ -5,21 +5,62 @@
  */
 
 :root {
-    --color-note-default: #ffffff;
-    --color-note-yellow: #fef9c3;
-    --color-note-green: #dcfce7;
-    --color-note-blue: #dbeafe;
-    --color-note-pink: #fce7f3;
-    --color-note-purple: #f3e8ff;
-    --color-note-orange: #ffedd5;
+    --color-note-default: var(--color-surface);
+    --color-note-red: #fecaca;
+    --color-note-orange: #fed7aa;
+    --color-note-yellow: #fef08a;
+    --color-note-green: #bbf7d0;
+    --color-note-teal: #99f6e4;
+    --color-note-blue: #bfdbfe;
+    --color-note-purple: #e9d5ff;
+    --color-note-pink: #fbcfe8;
+    --color-note-brown: #e7d8c9;
+    --color-note-gray: #e5e7eb;
 }
 
 html.dark {
-    --color-note-default: #27272a;
-    --color-note-yellow: rgba(113, 63, 18, 0.4);
-    --color-note-green: rgba(20, 83, 45, 0.4);
-    --color-note-blue: rgba(30, 58, 138, 0.4);
-    --color-note-pink: rgba(131, 24, 67, 0.4);
-    --color-note-purple: rgba(88, 28, 135, 0.4);
-    --color-note-orange: rgba(124, 45, 18, 0.4);
+    --color-note-red: #5c2626;
+    --color-note-orange: #5c3517;
+    --color-note-yellow: #574812;
+    --color-note-green: #1f4a31;
+    --color-note-teal: #134e48;
+    --color-note-blue: #1e3a5f;
+    --color-note-purple: #3f2a5c;
+    --color-note-pink: #5a2443;
+    --color-note-brown: #4a3b2e;
+    --color-note-gray: #3a3a40;
+}
+
+.is-note-default {
+    background-color: var(--color-note-default);
+}
+.is-note-red {
+    background-color: var(--color-note-red);
+}
+.is-note-orange {
+    background-color: var(--color-note-orange);
+}
+.is-note-yellow {
+    background-color: var(--color-note-yellow);
+}
+.is-note-green {
+    background-color: var(--color-note-green);
+}
+.is-note-teal {
+    background-color: var(--color-note-teal);
+}
+.is-note-blue {
+    background-color: var(--color-note-blue);
+}
+.is-note-purple {
+    background-color: var(--color-note-purple);
+}
+.is-note-pink {
+    background-color: var(--color-note-pink);
+}
+.is-note-brown {
+    background-color: var(--color-note-brown);
+}
+.is-note-gray {
+    background-color: var(--color-note-gray);
 }

@@ -4,7 +4,8 @@
  * SPDX-License-Identifier: MIT
  */
 
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test } from '@playwright/test';
+import { authState, createNote, deleteNote, noteOrder } from './helpers.ts';
 
 test.describe('Home', () => {
     test('loads home page with correct title', async ({ page }) => {
@@ -75,45 +76,6 @@ test.describe('Home', () => {
 });
 
 test.describe('Home - Note card actions', () => {
-    async function authState(page: Page): Promise<{ token: string; userId: string; headers: Record<string, string> }> {
-        if (!page.url().startsWith('http')) await page.goto('/');
-        const token = await page.evaluate(() => localStorage.getItem('token') ?? '');
-        const headers = { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' };
-        const res = await page.request.get('/api/auth/validate', { headers });
-        const { user } = await res.json();
-        return { token, userId: user.id, headers };
-    }
-
-    async function createNote(page: Page, fields: Record<string, any>): Promise<{ id: string }> {
-        const { userId, headers } = await authState(page);
-        const res = await page.request.post(`/api/users/${userId}/notes`, {
-            headers,
-            data: JSON.stringify(fields),
-        });
-        return res.json();
-    }
-
-    async function noteOrder(page: Page, labels: string[]): Promise<string[]> {
-        return page.locator('a[href^="/notes/"]').evaluateAll((els, expectedLabels) => {
-            const order: string[] = [];
-            for (const el of els) {
-                const text = el.textContent ?? '';
-                for (const label of expectedLabels) {
-                    if (text.includes(label)) {
-                        order.push(label);
-                        break;
-                    }
-                }
-            }
-            return order;
-        }, labels);
-    }
-
-    async function deleteNote(page: Page, id: string): Promise<void> {
-        const { headers } = await authState(page);
-        await page.request.delete(`/api/notes/${id}`, { headers });
-    }
-
     test('pin a note via note card button on home page', async ({ page }) => {
         const note = await createNote(page, { body: 'Card pin test note', title: 'Card Pin Note' });
 

@@ -4,8 +4,8 @@
  * SPDX-License-Identifier: MIT
  */
 
-use bsql::FromRow;
-use from_derive::FromStruct;
+use bsql::{FromRow, FromValue};
+use from_derive::{FromEnum, FromStruct};
 use jiff::Timestamp;
 use small_web_framework::auth::{User, UserRole};
 use uuid::Uuid;
@@ -14,7 +14,7 @@ use crate::api;
 
 // MARK: Note filter fragments (used in SQL WHERE clauses)
 pub(crate) const FILTER_NORMAL: &str = "is_trashed = 0 AND is_archived = 0 AND is_pinned = 0";
-pub(crate) const FILTER_PINNED: &str = "is_trashed = 0 AND is_pinned = 1";
+pub(crate) const FILTER_PINNED: &str = "is_trashed = 0 AND is_archived = 0 AND is_pinned = 1";
 pub(crate) const FILTER_ARCHIVED: &str = "is_trashed = 0 AND is_archived = 1";
 pub(crate) const FILTER_TRASHED: &str = "is_trashed = 1";
 
@@ -25,6 +25,7 @@ pub(crate) struct Note {
     pub user_id: Uuid,
     pub title: Option<String>,
     pub body: String,
+    pub color: NoteColor,
     pub is_pinned: bool,
     pub is_archived: bool,
     pub is_trashed: bool,
@@ -41,6 +42,7 @@ impl Default for Note {
             user_id: Uuid::nil(),
             title: None,
             body: String::new(),
+            color: NoteColor::Default,
             is_pinned: false,
             is_archived: false,
             is_trashed: false,
@@ -49,6 +51,24 @@ impl Default for Note {
             updated_at: now,
         }
     }
+}
+
+// MARK: NoteColor
+#[derive(Copy, Clone, Debug, Default, PartialEq, Eq, FromValue, FromEnum)]
+#[from_enum(api::NoteColor)]
+pub(crate) enum NoteColor {
+    #[default]
+    Default = 0,
+    Red = 1,
+    Orange = 2,
+    Yellow = 3,
+    Green = 4,
+    Teal = 5,
+    Blue = 6,
+    Purple = 7,
+    Pink = 8,
+    Brown = 9,
+    Gray = 10,
 }
 
 // MARK: Policies

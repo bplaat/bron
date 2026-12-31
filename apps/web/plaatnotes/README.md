@@ -5,7 +5,8 @@ A self-hosted note-taking web app with rich Markdown support.
 ## Features
 
 - Simple self-hosted in lightweight Docker container
-- Rich markdown editor support
+- Rich markdown editor support with checklists
+- Google Keep style notes: quick note composer, note colors, pinning, a grid or list view and undo
 - Notes search, reordering and archiving
 - Multiple users support with user management
 - Email and password and/or OpenID Connect (OIDC) login
@@ -57,6 +58,8 @@ PlaatNotes can mail its users with the [Resend](https://resend.com/) API or an S
 
 Users can reset their password by mail, set `PASSWORD_RESET=false` to turn that off. A reset link is valid for 1 hour, works once and ends all sessions of the user. Users who only log in with OIDC get no
 link. Users need their current password to change their email.
+
+
 
 ## IP Geolocation Database
 

@@ -36,13 +36,7 @@ pub(crate) fn users_notes_create(req: &Request, ctx: &Context) -> Result<Respons
 
     let body: NoteCreateBody = req.validated_body::<api::NoteCreateBody, _>()?;
 
-    let note = crate::controllers::notes::insert_note(
-        ctx,
-        user.id,
-        body.title,
-        body.body,
-        body.is_pinned.unwrap_or(false),
-    )?;
+    let note = crate::controllers::notes::insert_note(ctx, body.into_note(user.id))?;
 
     Ok(Response::with_status(Status::Created).json(api::Note::from(note)))
 }

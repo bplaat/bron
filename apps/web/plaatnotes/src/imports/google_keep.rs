@@ -14,6 +14,7 @@ use serde::Deserialize;
 use crate::consts::{NOTE_BODY_MAX_LENGTH, NOTE_TITLE_MAX_LENGTH};
 use crate::context::{Context, DatabaseHelpers};
 use crate::models::Note;
+use crate::models::note::NoteColor;
 
 // Most bytes of the JSON file of a note, which has the text again as HTML
 const KEEP_NOTE_MAX_SIZE: u64 = 8 * NOTE_BODY_MAX_LENGTH as u64;
@@ -35,6 +36,8 @@ struct KeepNote {
     text_content: String,
     #[serde(default)]
     list_content: Vec<KeepListItem>,
+    #[serde(default)]
+    color: String,
     #[serde(default)]
     is_pinned: bool,
     #[serde(default)]
@@ -66,7 +69,20 @@ fn note_from_json(json_bytes: &[u8], user_id: uuid::Uuid) -> Option<Note> {
         user_id,
         title: if title.is_empty() { None } else { Some(title) },
         body,
-        is_pinned: keep_note.is_pinned,
+        color: match keep_note.color.as_str() {
+            "RED" => NoteColor::Red,
+            "ORANGE" => NoteColor::Orange,
+            "YELLOW" => NoteColor::Yellow,
+            "GREEN" => NoteColor::Green,
+            "TEAL" => NoteColor::Teal,
+            "BLUE" | "CERULEAN" => NoteColor::Blue,
+            "PURPLE" => NoteColor::Purple,
+            "PINK" => NoteColor::Pink,
+            "BROWN" => NoteColor::Brown,
+            "GRAY" => NoteColor::Gray,
+            _ => NoteColor::Default,
+        },
+        is_pinned: keep_note.is_pinned && !keep_note.is_archived,
         is_archived: keep_note.is_archived,
         is_trashed: keep_note.is_trashed,
         created_at: Timestamp::from_second(keep_note.created_timestamp_usec / 1_000_000)
@@ -204,5 +220,14 @@ mod tests {
         let note = note_from_json(json, uuid::Uuid::now_v7()).unwrap();
         assert!(note.is_trashed);
         assert!(note.updated_at.as_second() > 1_700_000_000);
+    }
+
+    #[test]
+    fn test_note_from_json_color_and_archived_pin() {
+        let json = br#"{"title":"Ideas","color":"CERULEAN","isPinned":true,"isArchived":true,"createdTimestampUsec":1700000000000000,"userEditedTimestampUsec":1700000000000000}"#;
+        let note = note_from_json(json, uuid::Uuid::now_v7()).unwrap();
+        assert_eq!(note.color, NoteColor::Blue);
+        assert!(note.is_archived);
+        assert!(!note.is_pinned);
     }
 }

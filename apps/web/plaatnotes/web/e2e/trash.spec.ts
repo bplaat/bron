@@ -5,15 +5,7 @@
  */
 
 import { expect, test, type Page } from '@playwright/test';
-
-async function authState(page: Page): Promise<{ token: string; userId: string; headers: Record<string, string> }> {
-    if (!page.url().startsWith('http')) await page.goto('/');
-    const token = await page.evaluate(() => localStorage.getItem('token') ?? '');
-    const headers = { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' };
-    const res = await page.request.get('/api/auth/validate', { headers });
-    const { user } = await res.json();
-    return { token, userId: user.id, headers };
-}
+import { authState } from './helpers.ts';
 
 async function createTrashedNote(page: Page, body: string): Promise<{ id: string }> {
     const { userId, headers } = await authState(page);

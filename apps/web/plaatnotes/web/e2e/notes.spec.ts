@@ -4,30 +4,8 @@
  * SPDX-License-Identifier: MIT
  */
 
-import { expect, test, type Page } from '@playwright/test';
-
-async function authState(page: Page): Promise<{ token: string; userId: string; headers: Record<string, string> }> {
-    if (!page.url().startsWith('http')) await page.goto('/');
-    const token = await page.evaluate(() => localStorage.getItem('token') ?? '');
-    const headers = { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' };
-    const res = await page.request.get('/api/auth/validate', { headers });
-    const { user } = await res.json();
-    return { token, userId: user.id, headers };
-}
-
-async function createNote(page: Page, fields: Record<string, any>): Promise<{ id: string }> {
-    const { userId, headers } = await authState(page);
-    const res = await page.request.post(`/api/users/${userId}/notes`, {
-        headers,
-        data: JSON.stringify(fields),
-    });
-    return res.json();
-}
-
-async function deleteNote(page: Page, id: string): Promise<void> {
-    const { headers } = await authState(page);
-    await page.request.delete(`/api/notes/${id}`, { headers });
-}
+import { expect, test } from '@playwright/test';
+import { authState, createNote, deleteNote } from './helpers.ts';
 
 test.describe('Notes', () => {
     test('create note with title and body', async ({ page }) => {
@@ -151,22 +129,28 @@ test.describe('Notes', () => {
         await deleteNote(page, note.id);
     });
 
-    test('archive a note from note page navigates to archive', async ({ page }) => {
+    test('archive a note from note page goes back to the notes with an undo', async ({ page }) => {
         const note = await createNote(page, { body: 'Archive from note test' });
 
         await page.goto(`/notes/${note.id}`);
         await page.getByTitle('Archive').click();
-        await expect(page).toHaveURL('/archive');
+        await expect(page).toHaveURL('/');
+        await expect(page.getByText('Note archived')).toBeVisible();
+        await page.getByRole('button', { name: 'Undo' }).click();
+        await expect(page).toHaveURL(`/notes/${note.id}`);
+        await expect(page.getByTitle('Archive')).toBeVisible();
 
         await deleteNote(page, note.id);
     });
 
-    test('trash a note from note page navigates to trash', async ({ page }) => {
+    test('trash a note from note page goes back to the notes', async ({ page }) => {
         const note = await createNote(page, { body: 'Trash from note test' });
 
         await page.goto(`/notes/${note.id}`);
         await page.getByTitle('Move to trash').click();
-        await expect(page).toHaveURL('/trash');
+        await expect(page).toHaveURL('/');
+        await expect(page.getByText('Note moved to trash')).toBeVisible();
+        await expect(page.locator(`a[href="/notes/${note.id}"]`)).not.toBeVisible();
 
         await deleteNote(page, note.id);
     });

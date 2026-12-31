@@ -18,7 +18,7 @@ use crate::consts::{NOTE_BODY_MAX_LENGTH, NOTE_TITLE_MAX_LENGTH};
 use crate::context::{Context, DatabaseHelpers};
 use crate::models::Note;
 use crate::models::note::{
-    FILTER_ARCHIVED, FILTER_NORMAL, FILTER_PINNED, FILTER_TRASHED, policies,
+    FILTER_ARCHIVED, FILTER_NORMAL, FILTER_PINNED, FILTER_TRASHED, NoteColor, policies,
 };
 
 // MARK: Handlers
@@ -33,18 +33,34 @@ pub(crate) struct NoteCreateBody {
     pub(crate) title: Option<String>,
     #[validate(length(min = 1, max = NOTE_BODY_MAX_LENGTH))]
     pub(crate) body: String,
+    pub(crate) color: Option<NoteColor>,
     pub(crate) is_pinned: Option<bool>,
+}
+
+impl NoteCreateBody {
+    /// The new note of the user
+    pub(crate) fn into_note(self, user_id: Uuid) -> Note {
+        Note {
+            user_id,
+            title: self.title,
+            body: self.body,
+            color: self.color.unwrap_or_default(),
+            is_pinned: self.is_pinned.unwrap_or(false),
+            ..Default::default()
+        }
+    }
 }
 
 #[derive(Validate, FromStruct)]
 #[from_struct(api::NoteAdminCreateBody, only_from)]
 struct NoteAdminCreateBody {
-    pub(crate) user_id: Uuid,
+    user_id: Uuid,
     #[validate(length(min = 1, max = NOTE_TITLE_MAX_LENGTH))]
-    pub(crate) title: Option<String>,
+    title: Option<String>,
     #[validate(length(min = 1, max = NOTE_BODY_MAX_LENGTH))]
-    pub(crate) body: String,
-    pub(crate) is_pinned: Option<bool>,
+    body: String,
+    color: Option<NoteColor>,
+    is_pinned: Option<bool>,
 }
 
 pub(crate) fn notes_create(req: &Request, ctx: &Context) -> Result<Response> {
@@ -56,10 +72,13 @@ pub(crate) fn notes_create(req: &Request, ctx: &Context) -> Result<Response> {
 
     let note = insert_note(
         ctx,
-        target_user.id,
-        body.title,
-        body.body,
-        body.is_pinned.unwrap_or(false),
+        NoteCreateBody {
+            title: body.title,
+            body: body.body,
+            color: body.color,
+            is_pinned: body.is_pinned,
+        }
+        .into_note(target_user.id),
     )?;
 
     Ok(Response::with_status(Status::Created).json(api::Note::from(note)))
@@ -78,6 +97,7 @@ struct NoteUpdateBody {
     title: Option<String>,
     #[validate(length(min = 1, max = NOTE_BODY_MAX_LENGTH))]
     body: String,
+    color: Option<NoteColor>,
     is_pinned: bool,
     is_archived: bool,
     is_trashed: bool,
@@ -98,23 +118,25 @@ pub(crate) fn notes_update(req: &Request, ctx: &Context) -> Result<Response> {
         note.user_id = new_user_id;
     }
 
-    // Update note
-    let prev_is_archived = note.is_archived;
-    let prev_is_trashed = note.is_trashed;
+    // Archived notes are never pinned: pinning an archived note unarchives it, archiving unpins it
+    let prev_filter = category_filter(&note);
+    let is_archived = body.is_archived && !(body.is_pinned && !note.is_pinned);
     note.title = body.title;
     note.body = body.body;
-    note.is_pinned = body.is_pinned;
-    note.is_archived = body.is_archived;
+    note.color = body.color.unwrap_or(note.color);
+    note.is_pinned = body.is_pinned && !is_archived;
+    note.is_archived = is_archived;
     note.is_trashed = body.is_trashed;
     note.updated_at = Timestamp::now();
     ctx.database.transaction(|db| -> Result<()> {
         execute_args!(
             db,
-            "UPDATE notes SET user_id = :user_id, title = :title, body = :body, is_pinned = :is_pinned, is_archived = :is_archived, is_trashed = :is_trashed, updated_at = :updated_at WHERE id = :id",
+            "UPDATE notes SET user_id = :user_id, title = :title, body = :body, color = :color, is_pinned = :is_pinned, is_archived = :is_archived, is_trashed = :is_trashed, updated_at = :updated_at WHERE id = :id",
             Args {
                 user_id: note.user_id,
                 title: note.title.clone(),
                 body: note.body.clone(),
+                color: note.color,
                 is_pinned: note.is_pinned,
                 is_archived: note.is_archived,
                 is_trashed: note.is_trashed,
@@ -123,42 +145,9 @@ pub(crate) fn notes_update(req: &Request, ctx: &Context) -> Result<Response> {
             }
         )?;
 
-        // When archiving or unarchiving, put the note first and shift all others
-        if note.is_archived != prev_is_archived && !note.is_trashed {
-            let filter = if note.is_archived {
-                FILTER_ARCHIVED
-            } else {
-                FILTER_NORMAL
-            };
-            execute_args!(
-                db,
-                &format!(
-                    "UPDATE notes SET position = position + 1 WHERE id != :id AND {filter} AND user_id = :user_id"
-                ),
-                Args {
-                    id: note.id,
-                    user_id: note.user_id
-                }
-            )?;
-            execute_args!(
-                db,
-                "UPDATE notes SET position = 0 WHERE id = :id",
-                Args { id: note.id }
-            )?;
-            note.position = 0;
-        }
-
-        // When trashing or untrashing, reset position in the destination category
-        if note.is_trashed != prev_is_trashed {
-            let filter = if note.is_trashed {
-                FILTER_TRASHED
-            } else if note.is_pinned {
-                FILTER_PINNED
-            } else if note.is_archived {
-                FILTER_ARCHIVED
-            } else {
-                FILTER_NORMAL
-            };
+        // A note that moves to another section is put first there
+        let filter = category_filter(&note);
+        if filter != prev_filter {
             execute_args!(
                 db,
                 &format!(
@@ -355,36 +344,31 @@ pub(crate) fn notes_reorder_for(
     })
 }
 
-pub(crate) fn insert_note(
-    ctx: &Context,
-    user_id: Uuid,
-    title: Option<String>,
-    body: String,
-    is_pinned: bool,
-) -> Result<Note> {
-    let note = Note {
-        user_id,
-        title,
-        body,
-        is_pinned,
-        is_archived: false,
-        is_trashed: false,
-        ..Default::default()
-    };
-
-    // Shift all existing notes in the same category down so the new note appears first
-    let position_filter = if note.is_pinned {
+/// The filter of the section that shows the note
+const fn category_filter(note: &Note) -> &'static str {
+    if note.is_trashed {
+        FILTER_TRASHED
+    } else if note.is_archived {
+        FILTER_ARCHIVED
+    } else if note.is_pinned {
         FILTER_PINNED
     } else {
         FILTER_NORMAL
-    };
+    }
+}
+
+/// Insert a note first in its section
+pub(crate) fn insert_note(ctx: &Context, note: Note) -> Result<Note> {
+    let position_filter = category_filter(&note);
     ctx.database.transaction(|db| -> Result<()> {
         execute_args!(
             db,
             &format!(
                 "UPDATE notes SET position = position + 1 WHERE {position_filter} AND user_id = :user_id"
             ),
-            Args { user_id: user_id }
+            Args {
+                user_id: note.user_id
+            }
         )?;
 
         db.insert_note(note.clone())?;
@@ -1710,5 +1694,107 @@ mod tests {
         assert_eq!(res.status, Status::Ok);
         let updated = serde_json::from_slice::<api::Note>(&res.body).unwrap();
         assert_eq!(updated.position, 0);
+    }
+
+    fn put_note(router: &Router<Context>, token: &str, note: &Note, body: &str) -> api::Note {
+        let res = router.handle(
+            &Request::put(format!("http://localhost/api/notes/{}", note.id))
+                .bearer_auth(token)
+                .header("Content-Type", "application/json")
+                .body(body.to_string()),
+        );
+        assert_eq!(res.status, Status::Ok);
+        serde_json::from_slice::<api::Note>(&res.body).unwrap()
+    }
+
+    #[test]
+    fn test_notes_update_color() {
+        let ctx = Context::with_test_database().expect("Can't create test database");
+        let router = router(ctx.clone());
+        let (user, token) = create_test_user_with_session(&ctx);
+        let note = insert_test_note(&ctx, user.id, None, "Colorful");
+
+        let updated = put_note(
+            &router,
+            &token,
+            &note,
+            r#"{"body":"Colorful","color":"teal","isPinned":false,"isArchived":false,"isTrashed":false}"#,
+        );
+        assert!(matches!(updated.color, api::NoteColor::Teal));
+
+        // Without a color the note keeps its color
+        let updated = put_note(
+            &router,
+            &token,
+            &note,
+            r#"{"body":"Still colorful","isPinned":false,"isArchived":false,"isTrashed":false}"#,
+        );
+        assert!(matches!(updated.color, api::NoteColor::Teal));
+    }
+
+    #[test]
+    fn test_notes_archive_unpins_and_pin_unarchives() {
+        let ctx = Context::with_test_database().expect("Can't create test database");
+        let router = router(ctx.clone());
+        let (user, token) = create_test_user_with_session(&ctx);
+        let note = Note {
+            user_id: user.id,
+            body: "Pinned".to_string(),
+            is_pinned: true,
+            ..Default::default()
+        };
+        ctx.database.insert_note(note.clone()).unwrap();
+
+        let archived = put_note(
+            &router,
+            &token,
+            &note,
+            r#"{"body":"Pinned","isPinned":true,"isArchived":true,"isTrashed":false}"#,
+        );
+        assert!(archived.is_archived);
+        assert!(!archived.is_pinned);
+
+        let pinned = put_note(
+            &router,
+            &token,
+            &note,
+            r#"{"body":"Pinned","isPinned":true,"isArchived":true,"isTrashed":false}"#,
+        );
+        assert!(pinned.is_pinned);
+        assert!(!pinned.is_archived);
+    }
+
+    #[test]
+    fn test_notes_pin_puts_note_first() {
+        let ctx = Context::with_test_database().expect("Can't create test database");
+        let router = router(ctx.clone());
+        let (user, token) = create_test_user_with_session(&ctx);
+        let pinned = Note {
+            user_id: user.id,
+            body: "Pinned".to_string(),
+            is_pinned: true,
+            ..Default::default()
+        };
+        ctx.database.insert_note(pinned.clone()).unwrap();
+        let note = Note {
+            user_id: user.id,
+            body: "Note".to_string(),
+            position: 3,
+            ..Default::default()
+        };
+        ctx.database.insert_note(note.clone()).unwrap();
+
+        let updated = put_note(
+            &router,
+            &token,
+            &note,
+            r#"{"body":"Note","isPinned":true,"isArchived":false,"isTrashed":false}"#,
+        );
+        assert_eq!(updated.position, 0);
+        let position = ctx
+            .database
+            .query_some::<i64>("SELECT position FROM notes WHERE id = ?", pinned.id)
+            .unwrap();
+        assert_eq!(position, 1);
     }
 }

@@ -6,10 +6,13 @@
 
 import { Card } from 'plaatui';
 import { type ComponentChildren } from 'preact';
+import { type NoteColor } from '../../src-gen/api.ts';
 import { RichEditor } from './rich-editor.tsx';
 import './note-editor-card.css';
+import './note-theme.css';
 
 interface NoteEditorCardProps {
+    color: NoteColor;
     title: string;
     onTitleInput: (title: string) => void;
     titlePlaceholder: string;
@@ -21,6 +24,7 @@ interface NoteEditorCardProps {
 }
 
 export function NoteEditorCard({
+    color,
     title,
     onTitleInput,
     titlePlaceholder,
@@ -31,7 +35,7 @@ export function NoteEditorCard({
     autoFocus,
 }: NoteEditorCardProps) {
     return (
-        <Card class="note-editor" padded={false}>
+        <Card class={`note-editor is-note-${color}`} padded={false}>
             <div class="note-editor-header">
                 <input
                     class="note-title-input"

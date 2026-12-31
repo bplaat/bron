@@ -13,10 +13,12 @@ import {
     PackageUpIcon,
     PinIcon,
     RestoreIcon,
+    showToast,
 } from 'plaatui';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { useLocation, useParams } from 'wouter-preact';
-import { type Note, type NoteUpdateBody } from '../../../src-gen/api.ts';
+import { type Note, type NoteColor, type NoteUpdateBody } from '../../../src-gen/api.ts';
+import { ColorPicker } from '../../components/color-picker.tsx';
 import { PlaatNotesNavbar } from '../../components/navbar.tsx';
 import { NoteEditorCard } from '../../components/note-editor-card.tsx';
 import { formatDate, t } from '../../services/i18n.service.ts';
@@ -42,13 +44,19 @@ export function NotesShow() {
     const [title, setTitle] = useState('');
     const [body, setBody] = useState('');
     const [isPinned, setIsPinned] = useState(false);
+    const [color, setColor] = useState<NoteColor>('default');
     const [isArchived, setIsArchived] = useState(false);
     const [isTrashed, setIsTrashed] = useState(false);
     const [saveStatus, setSaveStatus] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
 
     const noteRef = useRef<Note | null>(null);
     // The latest input, `dirty` until it is stored
-    const draft = useRef({ title: '', body: '', isPinned: false });
+    const draft = useRef<{ title: string; body: string; color: NoteColor; isPinned: boolean }>({
+        title: '',
+        body: '',
+        color: 'default',
+        isPinned: false,
+    });
     const dirty = useRef(false);
     const mounted = useRef(true);
     const lastSave = useRef<Promise<boolean>>(Promise.resolve(true));
@@ -73,9 +81,15 @@ export function NotesShow() {
                 return;
             }
             noteRef.current = loaded;
-            draft.current = { title: loaded.title || '', body: loaded.body, isPinned: loaded.isPinned };
+            draft.current = {
+                title: loaded.title || '',
+                body: loaded.body,
+                color: loaded.color,
+                isPinned: loaded.isPinned,
+            };
             setTitle(loaded.title || '');
             setBody(loaded.body);
+            setColor(loaded.color);
             setIsPinned(loaded.isPinned);
             setIsArchived(loaded.isArchived);
             setIsTrashed(loaded.isTrashed);
@@ -94,16 +108,16 @@ export function NotesShow() {
     }, []);
 
     async function storeDraft(changes: Partial<NoteUpdateBody>): Promise<boolean> {
-        const { title, body, isPinned } = draft.current;
+        const { title, body, color, isPinned } = draft.current;
         dirty.current = false;
         if (noteRef.current) {
-            const saved = await updateNote(noteRef.current, { title, body, isPinned, ...changes });
+            const saved = await updateNote(noteRef.current, { title, body, color, isPinned, ...changes });
             if (saved) noteRef.current = saved;
             else dirty.current = true;
             return saved !== null;
         }
         if (!hasMeaningfulBody(body)) return true;
-        const created = await createNote({ title: title || undefined, body, isPinned });
+        const created = await createNote({ title: title || undefined, body, color, isPinned });
         if (!created) {
             dirty.current = true;
             return false;
@@ -157,12 +171,40 @@ export function NotesShow() {
         if (noteRef.current) await save();
     }
 
+    function handleColor(newColor: NoteColor) {
+        setColor(newColor);
+        draft.current.color = newColor;
+        if (noteRef.current) void save();
+    }
+
+    // Archiving or trashing goes back to the notes, with an undo in the toast
+    async function moveNote(changes: Partial<NoteUpdateBody>, message: string, undo: Partial<NoteUpdateBody>) {
+        if (!(await save(changes))) return;
+        const note = noteRef.current!;
+        navigate(isArchived ? '/archive' : '/');
+        showToast(message, {
+            action: {
+                label: t('note.undo'),
+                onClick: () =>
+                    void updateNote(note, undo).then((restored) => restored && navigate(`/notes/${note.id}`)),
+            },
+        });
+    }
+
     async function handleArchive() {
-        if (await save({ isArchived: !isArchived })) navigate(isArchived ? '/' : '/archive');
+        if (isArchived) {
+            if (await save({ isArchived: false })) navigate('/');
+            return;
+        }
+        await moveNote({ isArchived: true }, t('note.archived'), { isArchived: false, isPinned: isPinned });
     }
 
     async function handleTrash() {
-        if (await save({ isTrashed: !isTrashed })) navigate(isTrashed ? '/' : '/trash');
+        if (isTrashed) {
+            if (await save({ isTrashed: false })) navigate('/trash');
+            return;
+        }
+        await moveNote({ isTrashed: true }, t('note.trashed'), { isTrashed: false });
     }
 
     if (notFound) return <NotFound />;
@@ -197,6 +239,12 @@ export function NotesShow() {
                     >
                         <PinIcon class="is-md" />
                     </IconButton>
+                    <ColorPicker
+                        value={color}
+                        onChange={handleColor}
+                        class="button is-icon has-text-muted"
+                        iconClass="is-md"
+                    />
                     {!isNew && (
                         <>
                             <IconButton
@@ -218,6 +266,7 @@ export function NotesShow() {
                 </div>
 
                 <NoteEditorCard
+                    color={color}
                     title={title}
                     onTitleInput={handleTitleInput}
                     titlePlaceholder={isNew ? t('notes_create.title_placeholder') : t('notes_show.title_placeholder')}
