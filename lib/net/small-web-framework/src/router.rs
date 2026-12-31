@@ -45,6 +45,11 @@ pub trait RouterBuilderExt<C>: Sized {
     #[cfg(feature = "spa")]
     fn spa<E: rust_embed::RustEmbed + 'static>(self) -> Self;
 
+    /// Serve the embedded files of a single page app with another Content-Security-Policy, see
+    /// [`crate::spa_file_server_with_csp`]
+    #[cfg(feature = "spa")]
+    fn spa_with_csp<E: rust_embed::RustEmbed + 'static>(self, csp: &'static str) -> Self;
+
     /// Set the user of requests with a valid session token
     #[cfg(feature = "auth")]
     fn auth_optional(self) -> Self
@@ -91,7 +96,12 @@ impl<C: Clone + Send + Sync + 'static> RouterBuilderExt<C> for RouterBuilder<C> 
 
     #[cfg(feature = "spa")]
     fn spa<E: rust_embed::RustEmbed + 'static>(self) -> Self {
-        self.pre_layer(|req, _| crate::spa_file_server::<E>(req))
+        self.spa_with_csp::<E>(crate::CSP)
+    }
+
+    #[cfg(feature = "spa")]
+    fn spa_with_csp<E: rust_embed::RustEmbed + 'static>(self, csp: &'static str) -> Self {
+        self.pre_layer(move |req, _| crate::spa_file_server_with_csp::<E>(req, csp))
     }
 
     #[cfg(feature = "auth")]

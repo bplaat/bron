@@ -14,7 +14,7 @@ pub use crate::router::RouterBuilderExt;
 pub use crate::serve::serve_cgi;
 pub use crate::serve::{bind, is_cgi, serve};
 #[cfg(feature = "spa")]
-pub use crate::spa::{CSP, spa_file_server};
+pub use crate::spa::{CSP, spa_file_server, spa_file_server_with_csp};
 pub use crate::tasks::{spawn_periodic_task, spawn_task};
 
 pub mod auth;
