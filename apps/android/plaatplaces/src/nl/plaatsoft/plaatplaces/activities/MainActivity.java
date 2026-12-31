@@ -242,7 +242,7 @@ public class MainActivity extends BaseActivity implements PopupMenu.OnMenuItemCl
         loadMapData(this::onDataLoaded);
         places.addListener(onPlacesChange);
 
-        UpdateAlert.checkAndShow(this,
+        UpdateAlert.checkAndShow(this, bottomNavigation,
             "https://raw.githubusercontent.com/bplaat/bron/refs/heads/master/apps/android/plaatplaces/bob.toml",
             "https://github.com/bplaat/bron/releases/tag/plaatplaces/v%s");
     }

@@ -23,6 +23,7 @@ If you don't want to use the Google Play store, you can always download the late
 - Multiple profiles, compare with another profile or with the backup of a friend
 - Share an image of your map with stats, and a home screen widget
 - Export and import JSON backups, Android Auto Backup is enabled as well
+- In-app updates when installed from Google Play, otherwise an update alert for new GitHub releases
 
 ## Map data
 
