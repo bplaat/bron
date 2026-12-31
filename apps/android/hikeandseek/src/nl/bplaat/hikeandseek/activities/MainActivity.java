@@ -64,7 +64,7 @@ public class MainActivity extends BaseActivity {
             optionsMenu.show();
         });
 
-        UpdateAlert.checkAndShow(this,
+        UpdateAlert.checkAndShow(this, scanButton,
             "https://raw.githubusercontent.com/bplaat/bron/refs/heads/master/apps/android/hikeandseek/bob.toml",
             "https://github.com/bplaat/bron/releases/tag/hikeandseek/v%s");
     }
