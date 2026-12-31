@@ -6,6 +6,25 @@ All notable changes to this project will be documented in this file.
 
 _Placeholder_
 
+## [0.3.0] - 2026-12-31
+
+### Added
+
+- Listen on IPv6 as well as IPv4, and rate limit IPv6 clients per network.
+- Answer HEAD requests.
+- Set the log level with the `RUST_LOG` option.
+
+### Changed
+
+- Keep sessions for 6 months and check OIDC sessions with the provider every day, which applies role changes and ends the session when the access is taken away.
+- Seed the admin with a random password that is logged once, instead of `Password123!`.
+- Log failed logins, refused rate limits, ended sessions and the status of each request.
+
+### Fixed
+
+- Parse requests by the HTTP/1.1 rules and stop slow requests after a minute.
+- Read the `.env` file only from the working directory.
+
 ## [0.2.0] - 2026-12-23
 
 ### Added
@@ -83,7 +102,8 @@ _Placeholder_
 
 _Initial release_
 
-[Unreleased]: https://github.com/bplaat/bron/compare/plaatnotes%2Fv0.2.0...HEAD
+[Unreleased]: https://github.com/bplaat/bron/compare/plaatnotes%2Fv0.3.0...HEAD
+[0.3.0]: https://github.com/bplaat/bron/releases/tag/plaatnotes%2Fv0.3.0
 [0.2.0]: https://github.com/bplaat/bron/releases/tag/plaatnotes%2Fv0.2.0
 [0.1.3]: https://github.com/bplaat/bron/releases/tag/plaatnotes%2Fv0.1.3
 [0.1.2]: https://github.com/bplaat/bron/releases/tag/plaatnotes%2Fv0.1.2
