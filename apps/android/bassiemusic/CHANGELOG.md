@@ -8,6 +8,10 @@ All notable changes to this project will be documented in this file.
 
 - Install updates from Google Play in the app.
 
+### Changed
+
+- Ask to star the GitHub repository instead of rating the app when Google Play didn't install it.
+
 ## [3.0.0] - 2026-12-23
 
 ### Added

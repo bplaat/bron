@@ -7,6 +7,10 @@
     <string name="ratingalert_rate_button">Rate</string>
     <string name="ratingalert_later_button">Later</string>
     <string name="ratingalert_never_button">Never</string>
+    <string name="ratingalert_star_title_label">Star %s on GitHub?</string>
+    <string
+        name="ratingalert_star_message_label">If you like %s, please take a moment to give it a star on GitHub. Thanks for your support!</string>
+    <string name="ratingalert_star_button">Star</string>
 
     <!-- Update alert -->
     <string name="updatealert_title_label">Update %s</string>

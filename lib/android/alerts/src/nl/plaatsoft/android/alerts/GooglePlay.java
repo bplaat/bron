@@ -11,7 +11,7 @@ import android.content.pm.PackageManager;
 import android.os.Build;
 
 // Google Play signs the apps that it installed with another key than the APKs of the GitHub releases, so an app
-// installed by Google Play is updated there, and else from GitHub
+// installed by Google Play is updated and rated there, and else on GitHub
 final class GooglePlay {
     private static final String PLAY_STORE_PACKAGE = "com.android.vending";
 
@@ -27,5 +27,9 @@ final class GooglePlay {
         } catch (PackageManager.NameNotFoundException exception) {
             return false;
         }
+    }
+
+    static String storePageUrl(Context context) {
+        return "https://play.google.com/store/apps/details?id=" + context.getPackageName();
     }
 }

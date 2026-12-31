@@ -184,7 +184,7 @@ public class MainActivity extends BaseActivity implements PopupMenu.OnMenuItemCl
 
     public void showAlerts() {
         // Show rating alert
-        RatingAlert.updateAndShow(this, SettingsActivity.STORE_PAGE_URL);
+        RatingAlert.updateAndShow(this, "https://github.com/bplaat/bron");
 
         // Show update alert
         UpdateAlert.checkAndShow(this, musicPlayer,

@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2020-2025 Bastiaan van der Plaat
+ * Copyright (c) 2020-2026 Bastiaan van der Plaat
  *
  * SPDX-License-Identifier: MIT
  */
@@ -15,7 +15,9 @@ public class RatingAlert {
     private static final int LAUNCHES_UNTIL_PROMPT = 5;
     private static final int TIME_UNTIL_PROMPT = 2 * 24 * 60 * 60 * 1000;
 
-    public static void updateAndShow(Context context, String storePageUrl) {
+    /// Ask to rate the app on Google Play after some launches when Google Play installed it, else ask to star its
+    /// GitHub repository at repositoryUrl
+    public static void updateAndShow(Context context, String repositoryUrl) {
         var settings = context.getSharedPreferences("settings", Context.MODE_PRIVATE);
         if (settings.getBoolean("ratingalert_hidden", false))
             return;
@@ -36,9 +38,13 @@ public class RatingAlert {
         // Wait at least some time before opening
         if (launchCount >= LAUNCHES_UNTIL_PROMPT && System.currentTimeMillis() - firstLaunchTime >= TIME_UNTIL_PROMPT) {
             var appName = context.getPackageManager().getApplicationLabel(context.getApplicationInfo());
+            var isGooglePlay = GooglePlay.isInstaller(context);
             new AlertDialog.Builder(context)
-                .setTitle(context.getString(R.string.ratingalert_title_label, appName))
-                .setMessage(context.getString(R.string.ratingalert_message_label, appName))
+                .setTitle(context.getString(
+                    isGooglePlay ? R.string.ratingalert_title_label : R.string.ratingalert_star_title_label, appName))
+                .setMessage(context.getString(
+                    isGooglePlay ? R.string.ratingalert_message_label : R.string.ratingalert_star_message_label,
+                    appName))
                 .setNeutralButton(R.string.ratingalert_later_button,
                     (dialog, which) -> {
                         // Reset the rating counters
@@ -53,9 +59,10 @@ public class RatingAlert {
                         settingsEditor.putBoolean("ratingalert_hidden", true);
                         settingsEditor.commit();
                     })
-                .setPositiveButton(R.string.ratingalert_rate_button,
+                .setPositiveButton(isGooglePlay ? R.string.ratingalert_rate_button : R.string.ratingalert_star_button,
                     (dialog, which) -> {
-                        context.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(storePageUrl)));
+                        var pageUrl = isGooglePlay ? GooglePlay.storePageUrl(context) : repositoryUrl;
+                        context.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(pageUrl)));
                         var settingsEditor = settings.edit();
                         settingsEditor.putBoolean("ratingalert_hidden", true);
                         settingsEditor.commit();

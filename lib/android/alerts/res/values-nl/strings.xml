@@ -7,6 +7,10 @@
     <string name="ratingalert_rate_button">Beoordeel</string>
     <string name="ratingalert_later_button">Later</string>
     <string name="ratingalert_never_button">Nooit</string>
+    <string name="ratingalert_star_title_label">%s een ster geven op GitHub?</string>
+    <string
+        name="ratingalert_star_message_label">Als je %s leuk vindt, neem dan even de tijd om het een ster te geven op GitHub. Bedankt voor je steun!</string>
+    <string name="ratingalert_star_button">Ster geven</string>
 
     <!-- Update alert -->
     <string name="updatealert_title_label">%s updaten</string>

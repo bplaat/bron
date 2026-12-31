@@ -4,7 +4,9 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
-_Placeholder_
+### Changed
+
+- Ask to star the GitHub repository instead of rating the app.
 
 ## [2.0.0] - 2026-12-23
 
