@@ -1,6 +1,6 @@
 [package]
 name = "plaat2fa"
-version = "0.1.0"
+version = "0.1.1"
 authors = ["Bastiaan van der Plaat <bastiaan.v.d.plaat@gmail.com>"]
 id = "nl.bplaat.plaat2fa"
 license = "MIT"
