@@ -136,8 +136,13 @@ impl Connection {
         Ok(Prepared(statement))
     }
 
-    pub(crate) fn begin_transaction(&self) -> Result<(), StatementError> {
-        self.execute_script("BEGIN IMMEDIATE")
+    /// A read-only transaction gets its snapshot at its first read and takes no write lock
+    pub(crate) fn begin_transaction(&self, read_only: bool) -> Result<(), StatementError> {
+        self.execute_script(if read_only {
+            "BEGIN DEFERRED"
+        } else {
+            "BEGIN IMMEDIATE"
+        })
     }
 
     pub(crate) fn commit(&self) -> Result<(), StatementError> {

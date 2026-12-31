@@ -86,6 +86,40 @@ fn sqlite_memory_uses_one_serialized_connection() -> Result<(), StatementError> 
 }
 
 #[test]
+fn read_transaction_sees_one_snapshot_and_does_not_block_the_writer() -> Result<(), Box<dyn Error>>
+{
+    let dir = tempfile::tempdir()?;
+    let database = Connection::open_sqlite(
+        dir.path().join("snapshot.db"),
+        crate::sqlite::SqliteMode::ReadWrite,
+        PoolOptions { max_connections: 4 },
+    )?;
+    database.enable_wal_logging()?;
+    database.execute("CREATE TABLE items (id INTEGER PRIMARY KEY) STRICT", ())?;
+    database.execute("INSERT INTO items VALUES (1)", ())?;
+    let count = |db: &Connection| db.query_some::<i64>("SELECT COUNT(*) FROM items", ());
+    database.read_transaction(|db| -> Result<(), Box<dyn Error>> {
+        assert_eq!(count(db)?, 1);
+        // The writer commits while the snapshot is open
+        let writer = database.clone();
+        std::thread::spawn(move || {
+            writer.transaction(|db| db.execute("INSERT INTO items VALUES (2)", ()).map(drop))
+        })
+        .join()
+        .expect("writer thread")?;
+        assert_eq!(count(db)?, 1);
+        Ok(())
+    })?;
+    assert_eq!(count(&database)?, 2);
+
+    // Without readers it uses the writer
+    let memory = Connection::open_sqlite_memory()?;
+    memory.execute("CREATE TABLE items (id INTEGER PRIMARY KEY) STRICT", ())?;
+    assert_eq!(memory.read_transaction(|db| count(db))?, 0);
+    Ok(())
+}
+
+#[test]
 fn sqlite_single_connection_uses_one_read_write_handle() -> Result<(), Box<dyn Error>> {
     let dir = tempfile::tempdir()?;
     let path = dir.path().join("single-connection.db");

@@ -107,8 +107,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 See the [examples](examples/) for many more examples.
 
 File-backed SQLite reserves one connection for writes and transactions; the others serve reads.
-Call `enable_wal_logging` to enable WAL. In-memory SQLite uses a single connection, because each
-`:memory:` connection is a separate database.
+Call `enable_wal_logging` to enable WAL, then `read_transaction` runs a closure on a reader that
+sees one snapshot of the database without waiting for the writer. In-memory SQLite uses a single
+connection, because each `:memory:` connection is a separate database.
 
 ## MySQL example
 

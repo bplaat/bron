@@ -62,12 +62,16 @@ impl InnerConnection {
         }
     }
 
-    fn begin(&mut self) -> Result<(), StatementError> {
+    fn begin(&mut self, read_only: bool) -> Result<(), StatementError> {
         match self {
             #[cfg(feature = "mysql")]
-            Self::Mysql(client) => client.execute_script("START TRANSACTION"),
+            Self::Mysql(client) => client.execute_script(if read_only {
+                "START TRANSACTION WITH CONSISTENT SNAPSHOT, READ ONLY"
+            } else {
+                "START TRANSACTION"
+            }),
             #[cfg(feature = "sqlite")]
-            Self::Sqlite(connection) => connection.begin_transaction(),
+            Self::Sqlite(connection) => connection.begin_transaction(read_only),
         }
     }
 
@@ -347,13 +351,42 @@ impl Connection {
     where
         E: From<StatementError> + Display,
     {
+        self.run_transaction(false, operation)
+    }
+
+    /// Run a closure inside a read-only transaction, which sees one snapshot of the database. A
+    /// pooled SQLite database in WAL mode uses a reader connection, so it does not wait for the
+    /// writer and the writer does not wait for it. The closure must not write.
+    pub fn read_transaction<T, E>(
+        &self,
+        operation: impl FnOnce(&Connection) -> Result<T, E>,
+    ) -> Result<T, E>
+    where
+        E: From<StatementError> + Display,
+    {
+        self.run_transaction(true, operation)
+    }
+
+    fn run_transaction<T, E>(
+        &self,
+        read_only: bool,
+        operation: impl FnOnce(&Connection) -> Result<T, E>,
+    ) -> Result<T, E>
+    where
+        E: From<StatementError> + Display,
+    {
         let ConnectionSource::Pool(pool) = &self.source else {
             return Err(E::from(StatementError::new(
                 "nested transactions are not supported",
             )));
         };
-        let lease = pool.acquire_writer().map_err(E::from)?;
-        lease.begin_transaction().map_err(E::from)?;
+        let lease = if read_only {
+            pool.acquire_snapshot_reader()
+        } else {
+            pool.acquire_writer()
+        }
+        .map_err(E::from)?;
+        lease.begin_transaction(read_only).map_err(E::from)?;
         let mut transaction = Connection {
             source: ConnectionSource::Transaction(lease),
             rollback_on_drop: true,

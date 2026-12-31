@@ -62,8 +62,8 @@ impl ConnectionLease {
         self.healthy.store(false, Ordering::Release);
     }
 
-    pub(super) fn begin_transaction(&self) -> Result<(), StatementError> {
-        let result = self.connection().begin();
+    pub(super) fn begin_transaction(&self, read_only: bool) -> Result<(), StatementError> {
+        let result = self.connection().begin(read_only);
         if let Err(error) = &result
             && error.connection_broken
         {
@@ -153,6 +153,21 @@ impl ConnectionPool {
         match self {
             #[cfg(feature = "mysql")]
             Self::Mysql(pool) => pool.acquire(),
+            #[cfg(feature = "sqlite")]
+            Self::Sqlite(pool) => pool.acquire_writer(),
+        }
+    }
+
+    /// A connection for a read-only transaction, which does not wait for the writer when the pool
+    /// has readers
+    pub(super) fn acquire_snapshot_reader(&self) -> Result<Arc<ConnectionLease>, StatementError> {
+        match self {
+            #[cfg(feature = "mysql")]
+            Self::Mysql(pool) => pool.acquire(),
+            #[cfg(feature = "sqlite")]
+            Self::Sqlite(pool) if pool.is_read_only() || pool.max_connections > 1 => {
+                pool.acquire_reader()
+            }
             #[cfg(feature = "sqlite")]
             Self::Sqlite(pool) => pool.acquire_writer(),
         }
