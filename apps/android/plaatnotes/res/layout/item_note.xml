@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    style="@style/NoteCard">
+    <TextView android:id="@+id/note_title_label"
+        style="@style/NoteCardTitle" />
+
+    <LinearLayout android:id="@+id/note_lines"
+        style="@style/NoteCardLines" />
+</LinearLayout>

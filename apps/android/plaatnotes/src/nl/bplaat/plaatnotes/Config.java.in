@@ -1,0 +1,16 @@
+/*
+ * Copyright (c) 2026 Bastiaan van der Plaat
+ *
+ * SPDX-License-Identifier: MIT
+ */
+
+package nl.bplaat.plaatnotes;
+
+// Filled in by bob from the .env file
+public class Config {
+    // The Firebase project for push notifications, from its Android app settings in the Firebase console
+    public static final String FIREBASE_APP_ID = "@FIREBASE_APP_ID@";
+    public static final String FIREBASE_API_KEY = "@FIREBASE_API_KEY@";
+    public static final String FIREBASE_PROJECT_ID = "@FIREBASE_PROJECT_ID@";
+    public static final String FIREBASE_SENDER_ID = "@FIREBASE_SENDER_ID@";
+}

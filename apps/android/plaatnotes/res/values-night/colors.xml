@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="background_color">#16130b</color>
+    <color name="surface_color">#231f16</color>
+    <color name="accent_color">#facc15</color>
+    <color name="on_accent_color">#3d2e00</color>
+    <color name="inverse_accent_color">#7a5900</color>
+    <color name="primary_text_color">#ebe1d1</color>
+    <color name="secondary_text_color">#cfc6b4</color>
+    <color name="loading_color">#2e2a20</color>
+    <color name="icon_color">#cfc6b4</color>
+    <color name="warning_color">#ff8a80</color>
+    <color name="primary_container_color">#5c4300</color>
+    <color name="on_primary_container_color">#ffdf90</color>
+    <color name="secondary_container_color">#4f4632</color>
+    <color name="outline_variant_color">#4c4639</color>
+    <color name="outline_color">#989080</color>
+
+    <color name="note_red_color">#5c2626</color>
+    <color name="note_orange_color">#5c3517</color>
+    <color name="note_yellow_color">#574812</color>
+    <color name="note_green_color">#1f4a31</color>
+    <color name="note_teal_color">#134e48</color>
+    <color name="note_blue_color">#1e3a5f</color>
+    <color name="note_purple_color">#3f2a5c</color>
+    <color name="note_pink_color">#5a2443</color>
+    <color name="note_brown_color">#4a3b2e</color>
+    <color name="note_gray_color">#3a3a40</color>
+</resources>

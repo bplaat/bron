@@ -1,0 +1,176 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Common -->
+    <string name="app_bar_back_button">Terug</string>
+    <string name="app_bar_options_button">Meer opties</string>
+    <string name="cancel_button">Annuleren</string>
+    <string name="save_button">Opslaan</string>
+    <string name="share_note_label">Notitie</string>
+    <string name="share_drop_label">Drop</string>
+    <string name="push_channel_name">Drops</string>
+
+    <!-- Menu options -->
+    <string name="menu_options_empty_trash">Prullenbak legen</string>
+    <string name="menu_options_settings">Instellingen</string>
+
+    <!-- Main activity -->
+    <string name="main_search_button">Zoeken</string>
+    <string name="main_search_input">Notities zoeken…</string>
+    <string name="main_search_clear_button">Zoekopdracht wissen</string>
+    <string name="main_list_view_button">Lijstweergave</string>
+    <string name="main_grid_view_button">Rasterweergave</string>
+    <string name="main_notes_chip">Notities</string>
+    <string name="main_archive_chip">Archief</string>
+    <string name="main_trash_chip">Prullenbak</string>
+    <string name="main_pinned_header">Vastgezet</string>
+    <string name="main_others_header">Overige</string>
+    <string name="main_trash_header">Notities in de prullenbak worden na 30 dagen verwijderd</string>
+    <string name="main_add_button">Nieuwe notitie</string>
+    <string name="main_load_error_message">Kan je notities niet laden.</string>
+    <string name="main_empty_title_label">Nog geen notities</string>
+    <string name="main_empty_description_label">Schrijf je eerste notitie met de + knop.</string>
+    <string name="main_empty_archive_title_label">Geen gearchiveerde notities</string>
+    <string name="main_empty_archive_description_label">Archiveer notities om ze uit de weg te houden.</string>
+    <string name="main_empty_trash_title_label">De prullenbak is leeg</string>
+    <string name="main_empty_trash_description_label">Notities die je naar de prullenbak verplaatst staan hier.</string>
+    <string name="main_empty_search_title_label">Geen notities gevonden</string>
+    <string
+        name="main_empty_search_description_label">Er zijn geen notities die overeenkomen met je zoekopdracht.</string>
+    <string
+        name="main_empty_trash_alert_message_label">Alle notities in de prullenbak worden voorgoed verwijderd.</string>
+
+    <!-- Notes -->
+    <string name="note_title_input">Titel</string>
+    <string name="note_body_input">Notitie</string>
+    <string name="note_pin_button">Vastzetten</string>
+    <string name="note_unpin_button">Losmaken</string>
+    <string name="note_color_button">Kleur wijzigen</string>
+    <string name="note_checklist_button">Checklist</string>
+    <string name="note_archive_button">Archiveren</string>
+    <string name="note_unarchive_button">Dearchiveren</string>
+    <string name="note_share_button">Delen</string>
+    <string name="note_trash_button">Naar prullenbak</string>
+    <string name="note_restore_button">Herstellen</string>
+    <string name="note_delete_button">Voorgoed verwijderen</string>
+    <string name="note_delete_alert_message_label">Deze notitie wordt voorgoed verwijderd.</string>
+    <string name="note_undo_button">Ongedaan maken</string>
+    <string name="note_archived_message">Notitie gearchiveerd</string>
+    <string name="note_unarchived_message">Notitie gedearchiveerd</string>
+    <string name="note_trashed_message">Notitie naar prullenbak verplaatst</string>
+    <string name="note_restored_message">Notitie hersteld</string>
+    <string name="note_save_error_message">Kan je notitie niet opslaan.</string>
+    <string name="note_empty_message">Lege notitie verwijderd</string>
+    <string name="note_edited_label">Bewerkt %s</string>
+    <string name="note_item_checked">Afgevinkt</string>
+    <string name="note_item_unchecked">Niet afgevinkt</string>
+    <plurals name="note_more_lines">
+        <item quantity="one">+%d regel meer</item>
+        <item quantity="other">+%d regels meer</item>
+    </plurals>
+
+    <!-- Note colors -->
+    <string name="color_default">Standaard</string>
+    <string name="color_red">Rood</string>
+    <string name="color_orange">Oranje</string>
+    <string name="color_yellow">Geel</string>
+    <string name="color_green">Groen</string>
+    <string name="color_teal">Blauwgroen</string>
+    <string name="color_blue">Blauw</string>
+    <string name="color_purple">Paars</string>
+    <string name="color_pink">Roze</string>
+    <string name="color_brown">Bruin</string>
+    <string name="color_gray">Grijs</string>
+
+    <!-- Drop activity -->
+    <string name="drop_title_label">Drop</string>
+    <string name="drop_send_title_label">Bestanden en teksten versturen</string>
+    <string
+        name="drop_send_description_label">Naar je andere apparaten of naar een andere PlaatNotes-gebruiker, die een melding krijgen.</string>
+    <string name="drop_text_input">Tekst of link</string>
+    <string name="drop_to_label">Versturen naar</string>
+    <string name="drop_target_all">Al mijn apparaten</string>
+    <string name="drop_target_other">Iemand anders</string>
+    <string name="drop_email_input">E-mail van het PlaatNotes-account</string>
+    <string name="drop_attach_button">Bestanden toevoegen</string>
+    <string name="drop_send_button">Versturen</string>
+    <string name="drop_remove_button">Verwijderen</string>
+    <string name="drop_received_label">Ontvangen</string>
+    <string name="drop_sent_label">Verstuurd</string>
+    <string name="drop_devices_label">Je apparaten</string>
+    <string name="drop_received_empty_label">Nog niets ontvangen.</string>
+    <string name="drop_sent_empty_label">Nog niets verstuurd.</string>
+    <string name="drop_footer_label">Drops worden na 7 dagen verwijderd.</string>
+    <string name="drop_from_label">Van %s</string>
+    <string name="drop_to_target_label">Naar %s</string>
+    <string name="drop_unknown_device">een verwijderd apparaat</string>
+    <string name="drop_this_device_label">Dit apparaat</string>
+    <string name="drop_push_on_label">Meldingen aan</string>
+    <string name="drop_push_off_label">Geen meldingen</string>
+    <string name="drop_save_button">Opslaan</string>
+    <string name="drop_open_button">Openen</string>
+    <string name="drop_delete_button">Verwijderen</string>
+    <string name="drop_rename_button">Dit apparaat hernoemen</string>
+    <string name="drop_remove_device_button">Apparaat verwijderen</string>
+    <string
+        name="drop_remove_device_alert_message_label">%s krijgt geen drops meer totdat het Drop weer opent.</string>
+    <string name="drop_nothing_message">Voeg eerst een bestand of tekst toe.</string>
+    <string name="drop_sent_message">Verstuurd!</string>
+    <string name="drop_saved_message">Bestand opgeslagen</string>
+    <string name="drop_copied_message">Tekst gekopieerd!</string>
+    <string
+        name="drop_no_recipient_message">Er is geen PlaatNotes-account of apparaat om het naar te versturen.</string>
+    <string name="drop_too_large_message">Dit is te groot, je drops mogen samen 1 GB zijn.</string>
+    <string name="drop_load_error_message">Kan je drops niet laden.</string>
+    <string name="drop_send_error_message">Kan het niet versturen.</string>
+    <string name="drop_save_error_message">Kan het bestand niet opslaan.</string>
+    <string name="drop_delete_error_message">Kan het niet verwijderen.</string>
+    <string name="drop_open_error_message">Er is geen app om dit te openen.</string>
+
+    <!-- Login activity -->
+    <string name="login_title_label">Inloggen</string>
+    <string name="login_tagline_label">Log in op je PlaatNotes-server om je notities te zien</string>
+    <string name="login_server_input">Server-URL</string>
+    <string name="login_continue_button">Doorgaan</string>
+    <string name="login_server_tagline_label">Log in op %s</string>
+    <string name="login_email_input">E-mail</string>
+    <string name="login_password_input">Wachtwoord</string>
+    <string name="login_submit_button">Inloggen</string>
+    <string name="login_forgot_password_button">Wachtwoord vergeten?</string>
+    <string name="login_error_invalid">Ongeldig e-mailadres of wachtwoord.</string>
+    <string name="login_error_rate_limited">Te veel pogingen. Probeer het later opnieuw.</string>
+    <string name="login_error_server">Kan geen verbinding maken met deze server.</string>
+    <string name="login_or_label">of</string>
+    <string name="login_oidc_button">Inloggen met %s</string>
+    <string name="login_error_oidc">Inloggen is mislukt. Probeer het opnieuw.</string>
+    <string name="login_error_browser">Er is geen browser om mee in te loggen.</string>
+
+    <!-- Settings activity -->
+    <string name="settings_title_label">Instellingen</string>
+    <string name="settings_account_label">Account</string>
+    <string name="settings_server_button">Server</string>
+    <string name="settings_logout_button">Uitloggen</string>
+    <string
+        name="settings_logout_alert_message_label">Dit apparaat krijgt geen drops meer totdat je weer inlogt.</string>
+    <string name="settings_display_label">Weergave</string>
+    <string name="settings_language_button">Taal</string>
+    <string name="settings_language_english">English</string>
+    <string name="settings_language_dutch">Nederlands</string>
+    <string name="settings_language_system">Systeemstandaard gebruiken</string>
+    <string name="settings_theme_button">Thema</string>
+    <string name="settings_theme_light">Licht</string>
+    <string name="settings_theme_dark">Donker</string>
+    <string name="settings_theme_battery_saver">Ingesteld door Batterijbesparing</string>
+    <string name="settings_theme_system">Systeemstandaard gebruiken</string>
+    <string name="settings_information_label">Informatie</string>
+    <string name="settings_version_button">App-versie</string>
+    <string name="settings_version_message">Who, jij bent een geweldige hacker!</string>
+    <string name="settings_rate_button">Beoordeel deze app</string>
+    <string name="settings_share_button">Deel deze app</string>
+    <string name="settings_share_message">Bekijk deze coole app: %s</string>
+    <string name="settings_about_button">Over deze app</string>
+    <string name="settings_footer_button">Deze applicatie is gemaakt door Bastiaan van der Plaat</string>
+    <string name="settings_about_alert_title_label">Over deze app</string>
+    <string name="settings_about_alert_message_label">Deze applicatie is gemaakt door Bastiaan van der Plaat</string>
+    <string name="settings_about_alert_website_button">Website</string>
+    <string name="settings_about_alert_ok_button">OK</string>
+</resources>

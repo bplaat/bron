@@ -9,6 +9,7 @@ A self-hosted note-taking web app with rich Markdown support.
 - Google Keep style notes: quick note composer, note colors, pinning, a grid or list view and undo
 - Notes search, reordering and archiving
 - Drop: send files and texts to your other devices or to other users, like AirDrop
+- Native [Android app](../../android/plaatnotes) with Drop as share target
 - Multiple users support with user management
 - Email and password and/or OpenID Connect (OIDC) login
 - Password reset by mail

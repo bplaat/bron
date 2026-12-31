@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/note_root"
+    style="@style/Fill">
+    <nl.plaatsoft.android.material.AppBarLayout android:id="@+id/note_app_bar"
+        style="@style/Widget.Material3.AppBarLayout">
+        <ImageButton android:id="@+id/note_back_button"
+            android:src="@drawable/ic_arrow_left"
+            android:contentDescription="@string/app_bar_back_button"
+            style="@style/Widget.Material3.Button.IconButton" />
+
+        <View style="@style/Spacer" />
+
+        <ImageButton android:id="@+id/note_pin_button"
+            android:src="@drawable/ic_pin_outline"
+            android:contentDescription="@string/note_pin_button"
+            style="@style/Widget.Material3.Button.IconButton" />
+
+        <ImageButton android:id="@+id/note_archive_button"
+            android:src="@drawable/ic_archive"
+            android:contentDescription="@string/note_archive_button"
+            style="@style/Widget.Material3.Button.IconButton" />
+
+        <ImageButton android:id="@+id/note_restore_button"
+            android:src="@drawable/ic_restore"
+            android:contentDescription="@string/note_restore_button"
+            android:visibility="gone"
+            style="@style/Widget.Material3.Button.IconButton" />
+
+        <ImageButton android:id="@+id/note_menu_button"
+            android:src="@drawable/ic_dots_vertical"
+            android:contentDescription="@string/app_bar_options_button"
+            style="@style/Widget.Material3.Button.IconButton" />
+    </nl.plaatsoft.android.material.AppBarLayout>
+
+    <ScrollView android:id="@+id/note_scroll"
+        style="@style/Flex">
+        <nl.plaatsoft.android.material.MaxWidthLinearLayout
+            style="@style/NoteEditor">
+            <EditText android:id="@+id/note_title_input"
+                android:hint="@string/note_title_input"
+                android:importantForAutofill="no"
+                style="@style/NoteEditorTitle" />
+
+            <EditText android:id="@+id/note_body_input"
+                android:hint="@string/note_body_input"
+                android:importantForAutofill="no"
+                style="@style/NoteEditorBody" />
+        </nl.plaatsoft.android.material.MaxWidthLinearLayout>
+    </ScrollView>
+
+    <LinearLayout android:id="@+id/note_footer"
+        style="@style/NoteEditorFooter">
+        <ImageButton android:id="@+id/note_color_button"
+            android:src="@drawable/ic_palette"
+            android:contentDescription="@string/note_color_button"
+            style="@style/Widget.Material3.Button.IconButton" />
+
+        <ImageButton android:id="@+id/note_checklist_button"
+            android:src="@drawable/ic_format_list_checks"
+            android:contentDescription="@string/note_checklist_button"
+            style="@style/Widget.Material3.Button.IconButton" />
+
+        <TextView android:id="@+id/note_edited_label"
+            style="@style/NoteEditorEdited" />
+    </LinearLayout>
+</LinearLayout>

@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<menu xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:id="@+id/menu_note_pin"
+        android:title="@string/note_pin_button" />
+    <item android:id="@+id/menu_note_unpin"
+        android:title="@string/note_unpin_button" />
+    <item android:id="@+id/menu_note_color"
+        android:title="@string/note_color_button" />
+    <item android:id="@+id/menu_note_archive"
+        android:title="@string/note_archive_button" />
+    <item android:id="@+id/menu_note_unarchive"
+        android:title="@string/note_unarchive_button" />
+    <item android:id="@+id/menu_note_share"
+        android:title="@string/note_share_button" />
+    <item android:id="@+id/menu_note_trash"
+        android:title="@string/note_trash_button" />
+    <item android:id="@+id/menu_note_restore"
+        android:title="@string/note_restore_button" />
+    <item android:id="@+id/menu_note_delete"
+        android:title="@string/note_delete_button" />
+</menu>

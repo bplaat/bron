@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:background="?android:attr/selectableItemBackground"
+    style="@style/DropItem">
+    <ImageView android:id="@+id/drop_icon"
+        android:importantForAccessibility="no"
+        style="@style/Widget.Material3.ListItem.Icon" />
+
+    <LinearLayout style="@style/DropItemInfo">
+        <TextView android:id="@+id/drop_name_label"
+            style="@style/DropItemName" />
+
+        <TextView android:id="@+id/drop_details_label"
+            style="@style/DropItemDetails" />
+    </LinearLayout>
+
+    <ImageButton android:id="@+id/drop_action_button"
+        android:visibility="gone"
+        style="@style/Widget.Material3.Button.IconButton" />
+
+    <ImageButton android:id="@+id/drop_delete_button"
+        android:src="@drawable/ic_delete"
+        android:contentDescription="@string/drop_delete_button"
+        style="@style/Widget.Material3.Button.IconButton" />
+</LinearLayout>

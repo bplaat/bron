@@ -1,0 +1,98 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    style="@style/Fill">
+    <nl.plaatsoft.android.material.AppBarLayout
+        style="@style/Widget.Material3.AppBarLayout">
+        <ImageButton android:id="@+id/drop_back_button"
+            android:src="@drawable/ic_arrow_left"
+            android:contentDescription="@string/app_bar_back_button"
+            style="@style/Widget.Material3.Button.IconButton" />
+
+        <TextView android:text="@string/drop_title_label"
+            style="@style/Widget.Material3.Toolbar.Title" />
+    </nl.plaatsoft.android.material.AppBarLayout>
+
+    <androidx.swiperefreshlayout.widget.SwipeRefreshLayout android:id="@+id/drop_swipe_refresh"
+        style="@style/Flex">
+        <ScrollView android:id="@+id/drop_scroll"
+            style="@style/Fill">
+            <nl.plaatsoft.android.material.MaxWidthLinearLayout
+                style="@style/Widget.Material3.List">
+                <!-- Send card -->
+                <LinearLayout style="@style/DropSend">
+                    <TextView android:text="@string/drop_send_title_label"
+                        style="@style/DropTitle" />
+
+                    <TextView android:text="@string/drop_send_description_label"
+                        style="@style/DropDescription" />
+
+                    <LinearLayout android:id="@+id/drop_files"
+                        style="@style/DropFiles" />
+
+                    <nl.plaatsoft.android.material.TextInputLayout
+                        android:hint="@string/drop_text_input"
+                        style="@style/Widget.Material3.TextInputLayout.OutlinedBox">
+                        <EditText android:id="@+id/drop_text_input"
+                            android:inputType="textMultiLine|textCapSentences"
+                            android:maxLines="6"
+                            android:importantForAutofill="no"
+                            style="@style/Widget.Material3.TextInputEditText.OutlinedBox" />
+                    </nl.plaatsoft.android.material.TextInputLayout>
+
+                    <TextView android:text="@string/drop_to_label"
+                        style="@style/DropDescription" />
+
+                    <HorizontalScrollView style="@style/DropTargets">
+                        <LinearLayout android:id="@+id/drop_targets"
+                            style="@style/Widget.Material3.ChipGroup" />
+                    </HorizontalScrollView>
+
+                    <nl.plaatsoft.android.material.TextInputLayout android:id="@+id/drop_email_layout"
+                        android:hint="@string/drop_email_input"
+                        android:visibility="gone"
+                        style="@style/Widget.Material3.TextInputLayout.OutlinedBox">
+                        <EditText android:id="@+id/drop_email_input"
+                            android:inputType="textEmailAddress"
+                            android:autofillHints="emailAddress"
+                            style="@style/Widget.Material3.TextInputEditText.OutlinedBox" />
+                    </nl.plaatsoft.android.material.TextInputLayout>
+
+                    <ProgressBar android:id="@+id/drop_progress"
+                        android:max="1000"
+                        style="@style/DropProgress" />
+
+                    <LinearLayout style="@style/DropButtons">
+                        <Button android:id="@+id/drop_attach_button"
+                            android:text="@string/drop_attach_button"
+                            style="@style/DropAttachButton" />
+
+                        <Button android:id="@+id/drop_send_button"
+                            android:text="@string/drop_send_button"
+                            style="@style/DropSendButton" />
+                    </LinearLayout>
+                </LinearLayout>
+
+                <TextView android:text="@string/drop_received_label"
+                    style="@style/Widget.Material3.ListSubheader" />
+
+                <LinearLayout android:id="@+id/drop_received_list"
+                    style="@style/Widget.Material3.ListGroup" />
+
+                <TextView android:text="@string/drop_sent_label"
+                    style="@style/Widget.Material3.ListSubheader" />
+
+                <LinearLayout android:id="@+id/drop_sent_list"
+                    style="@style/Widget.Material3.ListGroup" />
+
+                <TextView android:text="@string/drop_devices_label"
+                    style="@style/Widget.Material3.ListSubheader" />
+
+                <LinearLayout android:id="@+id/drop_devices_list"
+                    style="@style/Widget.Material3.ListGroup" />
+
+                <TextView android:text="@string/drop_footer_label"
+                    style="@style/Widget.Material3.ListFooter" />
+            </nl.plaatsoft.android.material.MaxWidthLinearLayout>
+        </ScrollView>
+    </androidx.swiperefreshlayout.widget.SwipeRefreshLayout>
+</LinearLayout>

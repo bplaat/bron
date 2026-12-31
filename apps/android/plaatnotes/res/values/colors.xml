@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="ic_launcher_background_color">#ca8a04</color>
+    <color name="background_color">#fffbf2</color>
+    <color name="surface_color">#f6f0e0</color>
+    <color name="accent_color">#7a5900</color>
+    <color name="on_accent_color">#ffffff</color>
+    <color name="inverse_accent_color">#facc15</color>
+    <color name="primary_text_color">#1e1b13</color>
+    <color name="secondary_text_color">#4c4639</color>
+    <color name="loading_color">#ebe5d4</color>
+    <color name="icon_color">#4c4639</color>
+    <color name="warning_color">#c62828</color>
+    <color name="primary_container_color">#ffdf90</color>
+    <color name="on_primary_container_color">#261a00</color>
+    <color name="secondary_container_color">#efe1bb</color>
+    <color name="outline_variant_color">#cfc6b4</color>
+    <color name="outline_color">#7e7667</color>
+
+    <!-- Note colors, the same as the web app -->
+    <color name="note_red_color">#fecaca</color>
+    <color name="note_orange_color">#fed7aa</color>
+    <color name="note_yellow_color">#fef08a</color>
+    <color name="note_green_color">#bbf7d0</color>
+    <color name="note_teal_color">#99f6e4</color>
+    <color name="note_blue_color">#bfdbfe</color>
+    <color name="note_purple_color">#e9d5ff</color>
+    <color name="note_pink_color">#fbcfe8</color>
+    <color name="note_brown_color">#e7d8c9</color>
+    <color name="note_gray_color">#e5e7eb</color>
+</resources>

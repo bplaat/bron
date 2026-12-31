@@ -1,0 +1,175 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name" translatable="false">PlaatNotes</string>
+
+    <!-- Common -->
+    <string name="app_bar_back_button">Back</string>
+    <string name="app_bar_options_button">More options</string>
+    <string name="cancel_button">Cancel</string>
+    <string name="save_button">Save</string>
+    <string name="share_note_label">Note</string>
+    <string name="share_drop_label">Drop</string>
+    <string name="push_channel_name">Drops</string>
+
+    <!-- Menu options -->
+    <string name="menu_options_empty_trash">Empty trash</string>
+    <string name="menu_options_settings">Settings</string>
+
+    <!-- Main activity -->
+    <string name="main_search_button">Search</string>
+    <string name="main_search_input">Search notes…</string>
+    <string name="main_search_clear_button">Clear search</string>
+    <string name="main_list_view_button">List view</string>
+    <string name="main_grid_view_button">Grid view</string>
+    <string name="main_notes_chip">Notes</string>
+    <string name="main_archive_chip">Archive</string>
+    <string name="main_trash_chip">Trash</string>
+    <string name="main_pinned_header">Pinned</string>
+    <string name="main_others_header">Others</string>
+    <string name="main_trash_header">Notes in the trash are deleted after 30 days</string>
+    <string name="main_add_button">New note</string>
+    <string name="main_load_error_message">Can\'t load your notes.</string>
+    <string name="main_empty_title_label">No notes yet</string>
+    <string name="main_empty_description_label">Write your first note with the + button.</string>
+    <string name="main_empty_archive_title_label">No archived notes</string>
+    <string name="main_empty_archive_description_label">Archive notes to keep them out of the way.</string>
+    <string name="main_empty_trash_title_label">The trash is empty</string>
+    <string name="main_empty_trash_description_label">Notes you move to the trash show up here.</string>
+    <string name="main_empty_search_title_label">No notes found</string>
+    <string name="main_empty_search_description_label">No notes match your search.</string>
+    <string name="main_empty_trash_alert_message_label">All notes in the trash will be deleted forever.</string>
+
+    <!-- Notes -->
+    <string name="note_title_input">Title</string>
+    <string name="note_body_input">Note</string>
+    <string name="note_pin_button">Pin</string>
+    <string name="note_unpin_button">Unpin</string>
+    <string name="note_color_button">Change color</string>
+    <string name="note_checklist_button">Checklist</string>
+    <string name="note_archive_button">Archive</string>
+    <string name="note_unarchive_button">Unarchive</string>
+    <string name="note_share_button">Share</string>
+    <string name="note_trash_button">Move to trash</string>
+    <string name="note_restore_button">Restore</string>
+    <string name="note_delete_button">Delete forever</string>
+    <string name="note_delete_alert_message_label">This note will be deleted forever.</string>
+    <string name="note_undo_button">Undo</string>
+    <string name="note_archived_message">Note archived</string>
+    <string name="note_unarchived_message">Note unarchived</string>
+    <string name="note_trashed_message">Note moved to trash</string>
+    <string name="note_restored_message">Note restored</string>
+    <string name="note_save_error_message">Can\'t save your note.</string>
+    <string name="note_empty_message">Empty note discarded</string>
+    <string name="note_edited_label">Edited %s</string>
+    <string name="note_item_checked">Checked</string>
+    <string name="note_item_unchecked">Not checked</string>
+    <plurals name="note_more_lines">
+        <item quantity="one">+%d more line</item>
+        <item quantity="other">+%d more lines</item>
+    </plurals>
+
+    <!-- Note colors -->
+    <string name="color_default">Default</string>
+    <string name="color_red">Red</string>
+    <string name="color_orange">Orange</string>
+    <string name="color_yellow">Yellow</string>
+    <string name="color_green">Green</string>
+    <string name="color_teal">Teal</string>
+    <string name="color_blue">Blue</string>
+    <string name="color_purple">Purple</string>
+    <string name="color_pink">Pink</string>
+    <string name="color_brown">Brown</string>
+    <string name="color_gray">Gray</string>
+
+    <!-- Drop activity -->
+    <string name="drop_title_label">Drop</string>
+    <string name="drop_send_title_label">Send files and texts</string>
+    <string
+        name="drop_send_description_label">To your other devices or to another PlaatNotes user, they get a notification.</string>
+    <string name="drop_text_input">Text or link</string>
+    <string name="drop_to_label">Send to</string>
+    <string name="drop_target_all">All my devices</string>
+    <string name="drop_target_other">Someone else</string>
+    <string name="drop_email_input">Email of the PlaatNotes account</string>
+    <string name="drop_attach_button">Add files</string>
+    <string name="drop_send_button">Send</string>
+    <string name="drop_remove_button">Remove</string>
+    <string name="drop_received_label">Received</string>
+    <string name="drop_sent_label">Sent</string>
+    <string name="drop_devices_label">Your devices</string>
+    <string name="drop_received_empty_label">Nothing received yet.</string>
+    <string name="drop_sent_empty_label">Nothing sent yet.</string>
+    <string name="drop_footer_label">Drops are deleted after 7 days.</string>
+    <string name="drop_from_label">From %s</string>
+    <string name="drop_to_target_label">To %s</string>
+    <string name="drop_unknown_device">a removed device</string>
+    <string name="drop_this_device_label">This device</string>
+    <string name="drop_push_on_label">Notifications on</string>
+    <string name="drop_push_off_label">No notifications</string>
+    <string name="drop_save_button">Save</string>
+    <string name="drop_open_button">Open</string>
+    <string name="drop_delete_button">Delete</string>
+    <string name="drop_rename_button">Rename this device</string>
+    <string name="drop_remove_device_button">Remove device</string>
+    <string
+        name="drop_remove_device_alert_message_label">%s won\'t get drops anymore until it opens Drop again.</string>
+    <string name="drop_nothing_message">Add a file or type a text first.</string>
+    <string name="drop_sent_message">Sent!</string>
+    <string name="drop_saved_message">File saved</string>
+    <string name="drop_copied_message">Text copied!</string>
+    <string name="drop_no_recipient_message">There is no PlaatNotes account or device to send it to.</string>
+    <string name="drop_too_large_message">This is too large, your drops can be 1 GB together.</string>
+    <string name="drop_load_error_message">Can\'t load your drops.</string>
+    <string name="drop_send_error_message">Can\'t send it.</string>
+    <string name="drop_save_error_message">Can\'t save the file.</string>
+    <string name="drop_delete_error_message">Can\'t delete it.</string>
+    <string name="drop_open_error_message">There\'s no app to open this.</string>
+
+    <!-- Login activity -->
+    <string name="login_title_label">Log in</string>
+    <string name="login_tagline_label">Log in to your PlaatNotes server to see your notes</string>
+    <string name="login_server_input">Server URL</string>
+    <string name="login_continue_button">Continue</string>
+    <string name="login_server_tagline_label">Log in to %s</string>
+    <string name="login_email_input">Email</string>
+    <string name="login_password_input">Password</string>
+    <string name="login_submit_button">Log in</string>
+    <string name="login_forgot_password_button">Forgot your password?</string>
+    <string name="login_error_invalid">Invalid email or password.</string>
+    <string name="login_error_rate_limited">Too many attempts. Please try again later.</string>
+    <string name="login_error_server">Can\'t connect to this server.</string>
+    <string name="login_or_label">or</string>
+    <string name="login_oidc_button">Log in with %s</string>
+    <string name="login_error_oidc">Logging in failed. Please try again.</string>
+    <string name="login_error_browser">There\'s no browser to log in with.</string>
+
+    <!-- Settings activity -->
+    <string name="settings_title_label">Settings</string>
+    <string name="settings_account_label">Account</string>
+    <string name="settings_server_button">Server</string>
+    <string name="settings_logout_button">Log out</string>
+    <string
+        name="settings_logout_alert_message_label">This device won\'t get drops anymore until you log in again.</string>
+    <string name="settings_display_label">Display</string>
+    <string name="settings_language_button">Language</string>
+    <string name="settings_language_english">English</string>
+    <string name="settings_language_dutch">Nederlands</string>
+    <string name="settings_language_system">Use system default</string>
+    <string name="settings_theme_button">Theme</string>
+    <string name="settings_theme_light">Light</string>
+    <string name="settings_theme_dark">Dark</string>
+    <string name="settings_theme_battery_saver">Set by Battery Saver</string>
+    <string name="settings_theme_system">Use system default</string>
+    <string name="settings_information_label">Information</string>
+    <string name="settings_version_button">App version</string>
+    <string name="settings_version_message">Who, you are an amazing hacker!</string>
+    <string name="settings_rate_button">Rate this app</string>
+    <string name="settings_share_button">Share this app</string>
+    <string name="settings_share_message">Check out this cool app: %s</string>
+    <string name="settings_about_button">About this app</string>
+    <string name="settings_footer_button">This application is made by Bastiaan van der Plaat</string>
+    <string name="settings_about_alert_title_label">About this app</string>
+    <string name="settings_about_alert_message_label">This application is made by Bastiaan van der Plaat</string>
+    <string name="settings_about_alert_website_button">Website</string>
+    <string name="settings_about_alert_ok_button">OK</string>
+</resources>
