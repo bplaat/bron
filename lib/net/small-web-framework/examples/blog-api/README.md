@@ -9,6 +9,8 @@ accounts of the framework next to an app model:
 - A policy that only lets the writer of a post and admins change or delete it
 - Bodies that are parsed as the types generated from the OpenAPI spec and validated
 - Pagination and a title search on the list route with `IndexQuery`
+- A command line with a command per file in [src/commands](src/commands): `serve`, `create-user`
+  and the `api` command of the framework
 
 ## Getting Started
 
@@ -24,6 +26,14 @@ curl -X POST http://localhost:8080/api/auth/login -H 'Content-Type: application/
 curl -X POST http://localhost:8080/api/posts -H 'Authorization: Bearer <token>' \
     -H 'Content-Type: application/json' -d '{"title":"Hello","body":"My first post"}'
 curl http://localhost:8080/api/posts
+```
+
+The command line creates users and sends requests as the admin, `help` lists the commands:
+
+```sh
+cargo run --bin example-blog-api -- create-user Bassie Plaat bassie@example.com --password Password123!
+cargo run --bin example-blog-api -- api GET /api/users
+cargo run --bin example-blog-api -- help create-user
 ```
 
 | Route                        | Description                                                     |

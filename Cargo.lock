@@ -607,13 +607,11 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "bsql",
- "dotenvy",
  "from_derive",
  "jiff",
  "openapi-generator",
  "serde",
  "serde_json",
- "simple_logger",
  "small-web-framework",
  "uuid",
  "validate",

@@ -6,7 +6,7 @@
 
 #![doc = include_str!("../README.md")]
 
-use std::env;
+use std::process::ExitCode;
 
 use small_web_framework::RouterBuilderExt;
 use small_web_framework::prelude::*;
@@ -18,6 +18,7 @@ use crate::controllers::{home, posts_create, posts_delete, posts_index, posts_sh
 mod api {
     include!(concat!(env!("OUT_DIR"), "/api.rs"));
 }
+mod commands;
 mod context;
 mod controllers;
 mod models;
@@ -39,11 +40,8 @@ fn router(ctx: Context) -> Router<Context> {
         .build()
 }
 
-fn main() {
-    simple_logger::init().expect("Failed to init logger");
-    _ = dotenvy::from_path(".env");
-
-    let database_path = env::var("DATABASE_PATH").unwrap_or_else(|_| "database.db".to_string());
-    let context = Context::with_database(&database_path).expect("Can't open/create database");
-    small_web_framework::serve(small_web_framework::bind(false), router(context));
+fn main() -> ExitCode {
+    small_web_framework::commands::cli("example-blog-api", env!("CARGO_PKG_VERSION"))
+        .commands(commands::all())
+        .run()
 }

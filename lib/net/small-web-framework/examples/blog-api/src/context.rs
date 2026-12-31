@@ -4,6 +4,8 @@
  * SPDX-License-Identifier: MIT
  */
 
+use std::env;
+
 use anyhow::Result;
 use bsql::{Connection, run_migrations};
 use small_web_framework::auth::{Auth, AuthOptions, HasAuth};
@@ -36,7 +38,9 @@ impl HasAuth for Context {
 }
 
 impl Context {
-    pub(crate) fn with_database(path: &str) -> Result<Self> {
+    /// The context of the database in `DATABASE_PATH`
+    pub(crate) fn from_env() -> Result<Self> {
+        let path = env::var("DATABASE_PATH").unwrap_or_else(|_| "database.db".to_string());
         let database = small_web_framework::open_database(path)?;
         run_migrations!(database, "src/migrations")?;
         Ok(Self {
