@@ -14,6 +14,7 @@ A small web framework made from [small-http](../small-http), [small-router](../s
   background tasks
 - Sends plain text mails with the [Resend](https://resend.com/) API or over SMTP (`mail` feature)
 - Pagination of list routes
+- A command line made from commands, with their help and an `api` command
 - User accounts (`auth` feature):
     - Email and password and/or OpenID Connect (OIDC) login, also for native apps
     - User management with a normal and an admin role
@@ -149,6 +150,37 @@ migrations. Copy them from [the migrations of the tests](src/auth/test_migration
 
 The app also documents the routes in its own `openapi.yaml`, with the bodies in
 [src/auth/api.rs](src/auth/api.rs).
+
+## Command line
+
+The [`commands`](src/commands.rs) module makes the command line of an app with
+[small-args](../../sys/small-args), from commands. Each command declares its arguments and options,
+`commands::cli` parses them, prints the help of the app and of each command, and loads the `.env`
+file and starts the logger before a command. An app keeps a command per file in `src/commands/`:
+
+```rs
+// src/commands/import.rs
+pub(crate) fn command() -> Command {
+    Command::new("import", "Import notes from a file")
+        .arg("path", "File with the notes")
+        .required_option("email", "email", "Email of the user to import the notes for")
+        .run(|args| {
+            let ctx = Context::from_env()?;
+            imports::run(&ctx, args.value("path"), args.value("email"))
+        })
+}
+
+// src/main.rs
+fn main() -> ExitCode {
+    commands::cli("notes", env!("CARGO_PKG_VERSION"))
+        .commands([serve::command(), import::command(), api::command()])
+        .run()
+}
+```
+
+The first command runs without arguments. `commands::api` is the `api` command, which sends a
+request to the API as an admin and prints the response, `commands::send_as_admin` sends it with a
+short session of an admin for apps with accounts.
 
 ## Settings
 

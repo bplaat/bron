@@ -6,7 +6,7 @@
 
 #![doc = include_str!("../README.md")]
 
-pub use crate::database::{open_database, open_test_database};
+pub use crate::database::{data_path, open_database, open_test_database};
 pub use crate::pagination::{IndexQuery, Pagination};
 pub use crate::request::{RequestExt, authorize, field_error, validation_error};
 pub use crate::router::RouterBuilderExt;
@@ -18,6 +18,7 @@ pub use crate::spa::{CSP, spa_file_server};
 pub use crate::tasks::{spawn_periodic_task, spawn_task};
 
 pub mod auth;
+pub mod commands;
 mod database;
 pub mod layers;
 #[cfg(feature = "mail")]

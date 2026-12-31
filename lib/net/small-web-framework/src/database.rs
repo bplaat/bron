@@ -4,10 +4,19 @@
  * SPDX-License-Identifier: MIT
  */
 
-use std::path::Path;
+use std::env;
+use std::path::{Path, PathBuf};
 
-use anyhow::Result;
+use anyhow::{Context as _, Result};
 use bsql::{Connection, PoolOptions, SqliteMode};
+
+/// The folder of the data of the app in `DATA_PATH`, the working directory by default. It is created
+/// when it doesn't exist.
+pub fn data_path() -> Result<PathBuf> {
+    let path = env::var_os("DATA_PATH").map_or_else(|| PathBuf::from("."), PathBuf::from);
+    std::fs::create_dir_all(&path).with_context(|| format!("Can't create {}", path.display()))?;
+    Ok(path)
+}
 
 /// Open the SQLite database of the app with write-ahead logging and foreign keys, run the
 /// migrations of the app on it with `bsql::run_migrations!`. A CGI script, which handles one
