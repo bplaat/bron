@@ -12,7 +12,7 @@ import { finishOidcLogin, type OidcLoginResult } from '../../services/auth.servi
 import { t } from '../../services/i18n.service.ts';
 
 export function AuthCallback() {
-    const [error, setError] = useState<Exclude<OidcLoginResult, 'success'> | null>(null);
+    const [result, setResult] = useState<Exclude<OidcLoginResult, { type: 'success' }> | null>(null);
     const [, navigate] = useLocation();
 
     useEffect(() => {
@@ -21,24 +21,41 @@ export function AuthCallback() {
         const code = params.get('code');
         const state = params.get('state');
         if (!code || !state) {
-            setError('error');
+            setResult({ type: 'error' });
             return;
         }
         void finishOidcLogin({ code, state }).then((result) => {
-            if (result === 'success') {
+            if (result.type === 'success') {
                 navigate('/', { replace: true });
-            } else {
-                setError(result);
+                return;
             }
+            // The app is only opened with a tap, so a login started by someone else isn't handed over unseen
+            setResult(result);
         });
     }, []);
 
+    if (result?.type === 'app') {
+        return (
+            <AuthLayout>
+                <div class="login-message">{t('login.app_message')}</div>
+                <div class="login-oidc">
+                    <Button onClick={() => (window.location.href = result.url)}>
+                        <IconText>
+                            <LoginIcon class="is-sm" />
+                            {t('login.app_open')}
+                        </IconText>
+                    </Button>
+                </div>
+            </AuthLayout>
+        );
+    }
+
     return (
         <AuthLayout>
-            {error ? (
+            {result ? (
                 <>
                     <div class="login-error" role="alert">
-                        {t(error === 'rejected' ? 'login.oidc_error_rejected' : 'login.oidc_error')}
+                        {t(result.type === 'rejected' ? 'login.oidc_error_rejected' : 'login.oidc_error')}
                     </div>
                     <div class="login-oidc">
                         <Button onClick={() => navigate('/', { replace: true })}>

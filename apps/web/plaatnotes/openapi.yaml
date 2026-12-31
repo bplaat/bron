@@ -125,6 +125,31 @@ paths:
         Redirects to the OIDC provider and sets the HttpOnly `plaatnotes_oidc_login` cookie, which
         binds the login to this browser. The provider redirects back to `/auth/callback` with a
         `code` and `state`, which the client posts to `/api/auth/oidc/callback`.
+      parameters:
+        - name: appChallenge
+          in: query
+          required: false
+          description: >
+            Set by an app that opens this login in a browser: the base64url SHA-256 hash,
+            without padding, of a random code verifier that the app keeps. The callback then hands
+            the login over to the app with an `appCode`, which the app collects at
+            `/api/auth/oidc/app-login` with its code verifier.
+          schema:
+            type: string
+            minLength: 43
+            maxLength: 43
+            pattern: '^[A-Za-z0-9_-]{43}$'
+        - name: appPort
+          in: query
+          required: false
+          description: >
+            Set by a desktop app together with `appChallenge`: the port on `127.0.0.1` where it waits
+            for the login. The callback then returns it with the `appCode`, so the browser can hand
+            the login over to `http://127.0.0.1:{appPort}/oidc?code={appCode}`.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 65535
       responses:
         '307':
           description: Redirect to the OIDC provider authorization endpoint
@@ -133,6 +158,8 @@ paths:
               description: The `plaatnotes_oidc_login` cookie, valid for 10 minutes
               schema:
                 type: string
+        '400':
+          description: The app challenge is invalid
         '404':
           description: OIDC login is disabled
         '502':
@@ -147,7 +174,8 @@ paths:
         browser, and removes it. Exchanges the authorization code with the OIDC provider. The user
         is found by its OIDC identity, else an unlinked user with the same verified email (ignoring
         case) is linked, else a new user is registered. When an admin group is configured the user
-        role follows the `groups` claim, and a demoted user loses all its sessions.
+        role follows the `groups` claim, and a demoted user loses all its sessions. A login that the
+        Android app started returns an `appCode` instead of a session.
       requestBody:
         required: true
         content:
@@ -160,7 +188,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/LoginResponse'
+                $ref: '#/components/schemas/OidcCallbackResponse'
         '400':
           description: Invalid request
           content:
@@ -175,6 +203,40 @@ paths:
           description: >
             The provider sent no verified email, or the user with this email is linked to another
             identity
+        '404':
+          description: OIDC login is disabled
+        '429':
+          description: Too many login attempts from the current IP address
+
+  /api/auth/oidc/app-login:
+    post:
+      tags: [Auth]
+      summary: Collect an OIDC login for the Android app and create a new session
+      description: >
+        Collects the login that `/api/auth/oidc/callback` handed over with an `appCode`, once and
+        within 5 minutes. The code verifier must hash to the `appChallenge` the login was started
+        with, so only the app that started the login can collect it.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OidcAppLoginBody'
+      responses:
+        '200':
+          description: Login successful
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LoginResponse'
+        '400':
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Report'
+        '401':
+          description: The code is unknown, used, expired or the code verifier doesn't match
         '404':
           description: OIDC login is disabled
         '429':
@@ -1833,6 +1895,23 @@ components:
         - code
         - state
 
+    OidcAppLoginBody:
+      type: object
+      properties:
+        code:
+          type: string
+          minLength: 1
+          maxLength: 128
+          description: The `appCode` from the OIDC callback
+        codeVerifier:
+          type: string
+          minLength: 43
+          maxLength: 128
+          description: The code verifier whose hash is the `appChallenge` of the login
+      required:
+        - code
+        - codeVerifier
+
     NoteCreateBody:
       type: object
       properties:
@@ -2031,6 +2110,22 @@ components:
       required:
         - userId
         - token
+
+    OidcCallbackResponse:
+      type: object
+      description: A session for the browser, or the `appCode` of a login started by an app
+      properties:
+        userId:
+          type: string
+          format: uuid
+        token:
+          type: string
+        appCode:
+          type: string
+          description: Code to hand over to the app, which collects the login with it
+        appPort:
+          type: integer
+          description: Port on `127.0.0.1` where the desktop app that started the login waits for the `appCode`
 
     AuthValidateResponse:
       type: object

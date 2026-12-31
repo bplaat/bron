@@ -18,7 +18,7 @@ use crate::push::Push;
 const AUTH_OPTIONS: AuthOptions = AuthOptions {
     app_name: "PlaatNotes",
     oidc_login_cookie: Some("plaatnotes_oidc_login"),
-    app_logins: false,
+    app_logins: true,
     password_reset: true,
     login_alerts: false,
 };

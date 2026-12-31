@@ -21,6 +21,8 @@
     "login.oidc_submit": "Sign in with {0}",
     "login.oidc_error": "Signing in failed. Please try again.",
     "login.oidc_error_rejected": "Your account can't sign in here. Ask an administrator for help.",
+    "login.app_message": "You're signed in. Only open the PlaatNotes app if you started this sign-in from it.",
+    "login.app_open": "Open the PlaatNotes app",
     "login.back": "Back to sign in",
     "page.forgot_password": "Forgot password",
     "page.reset_password": "Reset password",

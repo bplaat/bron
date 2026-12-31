@@ -21,6 +21,8 @@
     "login.oidc_submit": "Aanmelden met {0}",
     "login.oidc_error": "Aanmelden is mislukt. Probeer het opnieuw.",
     "login.oidc_error_rejected": "Je account kan hier niet inloggen. Vraag een beheerder om hulp.",
+    "login.app_message": "Je bent aangemeld. Open de PlaatNotes-app alleen als je deze aanmelding vanuit de app bent gestart.",
+    "login.app_open": "Open de PlaatNotes-app",
     "login.back": "Terug naar aanmelden",
     "page.forgot_password": "Wachtwoord vergeten",
     "page.reset_password": "Nieuw wachtwoord instellen",

@@ -11,6 +11,7 @@ import {
     type AuthValidateResponse,
     type LoginResponse,
     type OidcCallbackBody,
+    type OidcCallbackResponse,
     type Report,
     type User,
 } from '../../src-gen/api.ts';
@@ -117,7 +118,10 @@ export function loginWithOidc() {
     window.location.href = '/api/auth/oidc/authorize';
 }
 
-export type OidcLoginResult = 'success' | 'error' | 'rejected';
+// The Android app opens this link to collect a login that it started in the browser
+const APP_LOGIN_URL = 'nl.bplaat.plaatnotes://oidc';
+
+export type OidcLoginResult = { type: 'success' } | { type: 'app'; url: string } | { type: 'error' | 'rejected' };
 
 export async function finishOidcLogin(params: OidcCallbackBody): Promise<OidcLoginResult> {
     const res = await fetchResponse(`/api/auth/oidc/callback`, {
@@ -125,14 +129,21 @@ export async function finishOidcLogin(params: OidcCallbackBody): Promise<OidcLog
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ code: params.code, state: params.state }),
     });
-    if (res.status === 403) return 'rejected';
-    if (!res.ok) return 'error';
-    await applyLogin(res);
-    return 'success';
+    if (res.status === 403) return { type: 'rejected' };
+    if (!res.ok) return { type: 'error' };
+    const { token, appCode }: OidcCallbackResponse = await res.json();
+    if (appCode) return { type: 'app', url: `${APP_LOGIN_URL}?code=${encodeURIComponent(appCode)}` };
+    if (!token) return { type: 'error' };
+    await applyToken(token);
+    return { type: 'success' };
 }
 
 async function applyLogin(res: Response) {
     const { token }: LoginResponse = await res.json();
+    await applyToken(token);
+}
+
+async function applyToken(token: string) {
     localStorage.setItem(TOKEN_KEY, token);
     await applyValidate(token);
 }
