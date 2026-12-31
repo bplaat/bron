@@ -8,7 +8,7 @@ use std::env;
 use std::path::PathBuf;
 
 use anyhow::{Context as _, Result};
-use bsql::{Connection, run_migrations};
+use bsql::{Bind, Connection, run_migrations};
 use small_web_framework::auth::{Auth, AuthOptions, HasAuth};
 
 use crate::api;
@@ -89,6 +89,10 @@ impl Context {
 // MARK: Database helpers
 pub(crate) trait DatabaseHelpers {
     fn insert_note(&self, note: Note) -> Result<()>;
+
+    /// Delete the notes that match `condition` and remember the deletions for syncing clients,
+    /// returns the number of deleted notes. Call it in a transaction
+    fn delete_notes(&self, condition: &str, params: impl Bind + Clone) -> Result<u64>;
 }
 
 impl DatabaseHelpers for Connection {
@@ -102,6 +106,18 @@ impl DatabaseHelpers for Connection {
             note,
         )?;
         Ok(())
+    }
+
+    fn delete_notes(&self, condition: &str, params: impl Bind + Clone) -> Result<u64> {
+        self.execute(
+            format!(
+                "INSERT OR REPLACE INTO deletions (id, user_id, deleted_at) SELECT id, user_id, unixepoch() FROM notes WHERE {condition}"
+            ),
+            params.clone(),
+        )?;
+        Ok(self
+            .execute(format!("DELETE FROM notes WHERE {condition}"), params)?
+            .affected_rows)
     }
 }
 

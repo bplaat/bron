@@ -87,6 +87,7 @@ pub(crate) fn router(ctx: Context) -> Router<Context> {
             users_notes_trashed_clear,
         )
         // Devices
+        .post("/api/users/:user_id/sync", users_sync)
         .get("/api/users/:user_id/devices", users_devices)
         .post("/api/users/:user_id/devices", users_devices_create)
         .put("/api/devices/:device_id", devices_update)

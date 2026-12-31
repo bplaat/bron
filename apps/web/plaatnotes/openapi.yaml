@@ -748,6 +748,48 @@ paths:
         '404':
           description: User not found
 
+  /api/users/{userId}/sync:
+    post:
+      tags: [Users]
+      summary: Two-way sync the notes of a user
+      description: >
+        Used by offline clients like the Android app. The client sends its notes and deletions that
+        changed since its last sync, for each note the newest change wins and the server stores it
+        with the server time. A note that moves to another section is put first there. The response
+        has every note and deletion that the server changed since the `since` time, including the
+        merged notes of the request, the ids of all notes of the user in their order, and the
+        `syncedAt` server time to send as `since` the next time. Without `since` everything is
+        returned. Invalid notes are skipped.
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/UserId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SyncBody'
+      responses:
+        '200':
+          description: The changes of the server
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SyncResponse'
+        '400':
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Report'
+        '401':
+          description: Unauthorized
+        '403':
+          description: Forbidden (user can only sync their own notes)
+        '404':
+          description: User not found
+
   /api/users/{userId}/notes/reorder:
     put:
       tags: [Users]
@@ -1646,6 +1688,103 @@ components:
         - position
         - createdAt
         - updatedAt
+
+    SyncNote:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        title:
+          type: string
+          nullable: true
+        body:
+          type: string
+        color:
+          $ref: '#/components/schemas/NoteColor'
+        isPinned:
+          type: boolean
+        isArchived:
+          type: boolean
+        isTrashed:
+          type: boolean
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+          description: Time of the last change on the client
+      required:
+        - id
+        - body
+        - color
+        - isPinned
+        - isArchived
+        - isTrashed
+        - createdAt
+        - updatedAt
+
+    SyncDeletion:
+      type: object
+      description: A deleted note
+      properties:
+        id:
+          type: string
+          format: uuid
+        deletedAt:
+          type: string
+          format: date-time
+      required:
+        - id
+        - deletedAt
+
+    SyncBody:
+      type: object
+      properties:
+        since:
+          type: string
+          format: date-time
+          description: The syncedAt time of the last sync, absent for the first sync
+        notes:
+          type: array
+          maxItems: 1000
+          items:
+            $ref: '#/components/schemas/SyncNote'
+        deletions:
+          type: array
+          maxItems: 1000
+          items:
+            $ref: '#/components/schemas/SyncDeletion'
+      required:
+        - notes
+        - deletions
+
+    SyncResponse:
+      type: object
+      properties:
+        syncedAt:
+          type: string
+          format: date-time
+        notes:
+          type: array
+          items:
+            $ref: '#/components/schemas/Note'
+        deletions:
+          type: array
+          items:
+            $ref: '#/components/schemas/SyncDeletion'
+        order:
+          type: array
+          description: The ids of all notes of the user, ordered by section position
+          items:
+            type: string
+            format: uuid
+      required:
+        - syncedAt
+        - notes
+        - deletions
+        - order
 
     DevicePlatform:
       type: string

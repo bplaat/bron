@@ -18,6 +18,7 @@ pub(crate) use crate::controllers::imports::imports_google_keep;
 pub(crate) use crate::controllers::notes::{
     notes_create, notes_delete, notes_index, notes_show, notes_update,
 };
+pub(crate) use crate::controllers::sync::users_sync;
 pub(crate) use crate::controllers::users::{
     users_notes, users_notes_archived, users_notes_archived_reorder, users_notes_create,
     users_notes_pinned, users_notes_pinned_reorder, users_notes_reorder, users_notes_trashed,
@@ -28,6 +29,7 @@ pub(crate) mod devices;
 pub(crate) mod drops;
 mod imports;
 mod notes;
+mod sync;
 mod users;
 
 // MARK: Handlers

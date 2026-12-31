@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: MIT
  */
 
-use bsql::{execute_args, preprocess_fts_query, query_args};
+use bsql::{Connection, execute_args, preprocess_fts_query, query_args};
 use from_derive::FromStruct;
 use jiff::Timestamp;
 use small_web_framework::auth::{User, UserRole, get_user};
@@ -110,6 +110,7 @@ pub(crate) fn notes_update(req: &Request, ctx: &Context) -> Result<Response> {
     let body: NoteUpdateBody = req.validated_body::<api::NoteUpdateBody, _>()?;
 
     // Admins can reassign a note to a different user
+    let prev_user_id = note.user_id;
     if let Some(new_user_id) = body.user_id {
         authorize(user.role == UserRole::Admin)?;
         if get_user(new_user_id, &ctx.auth)?.is_none() {
@@ -145,25 +146,17 @@ pub(crate) fn notes_update(req: &Request, ctx: &Context) -> Result<Response> {
             }
         )?;
 
+        // For the syncing clients of the old user a reassigned note is deleted
+        if note.user_id != prev_user_id {
+            db.execute(
+                "INSERT OR REPLACE INTO deletions (id, user_id, deleted_at) VALUES (?, ?, unixepoch())",
+                (note.id, prev_user_id),
+            )?;
+        }
+
         // A note that moves to another section is put first there
-        let filter = category_filter(&note);
-        if filter != prev_filter {
-            execute_args!(
-                db,
-                &format!(
-                    "UPDATE notes SET position = position + 1 WHERE id != :id AND {filter} AND user_id = :user_id"
-                ),
-                Args {
-                    id: note.id,
-                    user_id: note.user_id
-                }
-            )?;
-            execute_args!(
-                db,
-                "UPDATE notes SET position = 0 WHERE id = :id",
-                Args { id: note.id }
-            )?;
-            note.position = 0;
+        if category_filter(&note) != prev_filter {
+            put_first(db, &mut note)?;
         }
         Ok(())
     })?;
@@ -175,7 +168,7 @@ pub(crate) fn notes_update(req: &Request, ctx: &Context) -> Result<Response> {
 pub(crate) fn notes_delete(req: &Request, ctx: &Context) -> Result<Response> {
     let note = find_note(req, ctx, policies::can_delete)?;
     ctx.database
-        .execute("DELETE FROM notes WHERE id = ?", note.id)?;
+        .transaction(|db| db.delete_notes("id = ?", note.id))?;
 
     // Success response
     Ok(Response::with_status(Status::NoContent))
@@ -345,7 +338,7 @@ pub(crate) fn notes_reorder_for(
 }
 
 /// The filter of the section that shows the note
-const fn category_filter(note: &Note) -> &'static str {
+pub(crate) const fn category_filter(note: &Note) -> &'static str {
     if note.is_trashed {
         FILTER_TRASHED
     } else if note.is_archived {
@@ -357,22 +350,29 @@ const fn category_filter(note: &Note) -> &'static str {
     }
 }
 
-/// Insert a note first in its section
-pub(crate) fn insert_note(ctx: &Context, note: Note) -> Result<Note> {
-    let position_filter = category_filter(&note);
-    ctx.database.transaction(|db| -> Result<()> {
-        execute_args!(
-            db,
-            &format!(
-                "UPDATE notes SET position = position + 1 WHERE {position_filter} AND user_id = :user_id"
-            ),
-            Args {
-                user_id: note.user_id
-            }
-        )?;
+/// Put a note first in its section, before the other notes there
+pub(crate) fn put_first(db: &Connection, note: &mut Note) -> Result<()> {
+    execute_args!(
+        db,
+        &format!(
+            "UPDATE notes SET position = position + 1 WHERE id != :id AND {} AND user_id = :user_id",
+            category_filter(note)
+        ),
+        Args {
+            id: note.id,
+            user_id: note.user_id
+        }
+    )?;
+    db.execute("UPDATE notes SET position = 0 WHERE id = ?", note.id)?;
+    note.position = 0;
+    Ok(())
+}
 
+/// Insert a note first in its section
+pub(crate) fn insert_note(ctx: &Context, mut note: Note) -> Result<Note> {
+    ctx.database.transaction(|db| -> Result<()> {
         db.insert_note(note.clone())?;
-        Ok(())
+        put_first(db, &mut note)
     })?;
     Ok(note)
 }

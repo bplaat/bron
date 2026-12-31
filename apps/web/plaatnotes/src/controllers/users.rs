@@ -4,13 +4,12 @@
  * SPDX-License-Identifier: MIT
  */
 
-use bsql::execute_args;
 use small_web_framework::IndexQuery;
 use small_web_framework::auth::{find_target_user, policies};
 use small_web_framework::prelude::*;
 
 use crate::api;
-use crate::context::Context;
+use crate::context::{Context, DatabaseHelpers};
 use crate::controllers::notes::NoteCreateBody;
 use crate::models::note::{FILTER_ARCHIVED, FILTER_NORMAL, FILTER_PINNED, FILTER_TRASHED};
 
@@ -56,11 +55,8 @@ pub(crate) fn users_notes_archived_reorder(req: &Request, ctx: &Context) -> Resu
 pub(crate) fn users_notes_trashed_clear(req: &Request, ctx: &Context) -> Result<Response> {
     let user = find_target_user(req, &ctx.auth, policies::can_update)?;
 
-    execute_args!(
-        ctx.database,
-        "DELETE FROM notes WHERE is_trashed = 1 AND user_id = :user_id",
-        Args { user_id: user.id }
-    )?;
+    ctx.database
+        .transaction(|db| db.delete_notes("is_trashed = 1 AND user_id = ?", user.id))?;
 
     Ok(Response::with_status(Status::NoContent))
 }

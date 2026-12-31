@@ -11,6 +11,7 @@ All notable changes to this project will be documented in this file.
 - Add note colors, a quick note composer, checklists that can be checked on the note card, a list view and undo after archiving or trashing a note.
 - Add Drop, which sends files and texts to your other devices or to other users, with Firebase push notifications.
 - Hand OIDC logins over to the new Android app.
+- Add a two-way sync endpoint for offline clients like the Android app, which also syncs deletions.
 
 ### Changed
 
