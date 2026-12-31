@@ -65,7 +65,7 @@ link. Users need their current password to change their email.
 
 Drop sends files and texts through the server to the devices of a user. Every browser and Android app
 that opens Drop registers itself as device. Files are stored in `DATA_PATH/drops` and deleted after 7
-days, the files a user sent may together be at most 1 GiB.
+days. A file can be at most 64 MiB, the files and texts a user sent may together be at most 1 GiB.
 
 Devices get push notifications through [Firebase Cloud Messaging](https://firebase.google.com/docs/cloud-messaging)
 when these environment variables are set, else they refresh Drop while it is open:

@@ -28,6 +28,8 @@ public class DropUpload {
         void onProgress(long sent, long total);
     }
 
+    // The largest request body the server reads
+    private static final long MAX_SIZE = 64 * 1024 * 1024;
     private static final int BUFFER_SIZE = 64 * 1024;
     private static final int PROGRESS_INTERVAL = 100;
 
@@ -42,13 +44,17 @@ public class DropUpload {
         var contentResolver = context.getApplicationContext().getContentResolver();
         executor.execute(() -> {
             try {
+                if (size > MAX_SIZE)
+                    throw tooLarge();
                 var input = contentResolver.openInputStream(uri);
                 if (input == null)
                     throw new IOException("Can't open " + uri);
                 var length = size;
                 if (length < 0) {
                     try (var stream = input) {
-                        var bytes = stream.readAllBytes();
+                        var bytes = stream.readNBytes((int)MAX_SIZE + 1);
+                        if (bytes.length > MAX_SIZE)
+                            throw tooLarge();
                         length = bytes.length;
                         input = new ByteArrayInputStream(bytes);
                     }
@@ -59,6 +65,11 @@ public class DropUpload {
                 handler.post(() -> onError.accept(exception));
             }
         });
+    }
+
+    // The same error as the server sends for drops that are too large
+    private static FetchException tooLarge() {
+        return new FetchException(413, new byte[0]);
     }
 
     private static void send(String url, String authorization, InputStream input, String mimeType, long length,

@@ -36,8 +36,8 @@ pub(crate) struct PushMessage {
     pub tag: String,
     /// The Android notification channel
     pub channel_id: &'static str,
-    /// The page the web notification opens
-    pub link: String,
+    /// The page the web notification opens, Firebase only accepts HTTPS links
+    pub link: Option<String>,
     pub data: Vec<(&'static str, String)>,
 }
 
@@ -245,8 +245,9 @@ impl Firebase {
             .and_then(|res| res.error.details.into_iter().next())
             .map(|detail| detail.error_code)
             .unwrap_or_default();
+        // Only an unregistered token is stale, an invalid argument can also be a broken message
         match error_code.as_str() {
-            "UNREGISTERED" | "INVALID_ARGUMENT" => Ok(false),
+            "UNREGISTERED" => Ok(false),
             "SENDER_ID_MISMATCH" => {
                 bail!(
                     "the push token belongs to another Firebase project than FIREBASE_CREDENTIALS"
@@ -270,6 +271,10 @@ fn fcm_message(message: &PushMessage, token: &str) -> serde_json::Value {
         .iter()
         .map(|(key, value)| ((*key).to_string(), json!(value)))
         .collect::<serde_json::Map<_, _>>();
+    let mut webpush = json!({ "notification": { "tag": message.tag } });
+    if let Some(link) = &message.link {
+        webpush["fcm_options"] = json!({ "link": link });
+    }
     json!({
         "message": {
             "token": token,
@@ -278,10 +283,7 @@ fn fcm_message(message: &PushMessage, token: &str) -> serde_json::Value {
             "android": {
                 "notification": { "tag": message.tag, "channel_id": message.channel_id },
             },
-            "webpush": {
-                "notification": { "tag": message.tag },
-                "fcm_options": { "link": message.link },
-            },
+            "webpush": webpush,
         }
     })
 }
@@ -337,7 +339,7 @@ mod tests {
             body: "photo.jpg".to_string(),
             tag: "drop-1".to_string(),
             channel_id: "drops",
-            link: "https://notes.example.com/drops".to_string(),
+            link: Some("https://notes.example.com/drops".to_string()),
             data: vec![("dropId", "1".to_string())],
         };
         let body = fcm_message(&message, "token");
@@ -348,5 +350,15 @@ mod tests {
             body["message"]["webpush"]["fcm_options"]["link"],
             "https://notes.example.com/drops"
         );
+
+        // Without an HTTPS origin there is no link, Firebase would refuse the message
+        let body = fcm_message(
+            &PushMessage {
+                link: None,
+                ..message
+            },
+            "token",
+        );
+        assert!(body["message"]["webpush"].get("fcm_options").is_none());
     }
 }

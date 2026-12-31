@@ -126,8 +126,12 @@ function sendResult(status: number, body: string): SendResult {
     return { error: 'failed' };
 }
 
+// The largest request body the server reads
+const DROP_FILE_MAX_SIZE = 64 * 1024 * 1024;
+
 // Upload a file with progress, XMLHttpRequest is used because fetch has no upload progress
 export function sendFile(file: File, target: DropTarget, onProgress: (fraction: number) => void): Promise<SendResult> {
+    if (file.size > DROP_FILE_MAX_SIZE) return Promise.resolve({ error: 'too_large' });
     const params = new URLSearchParams({ name: file.name, ...targetParams(target) });
     return new Promise((resolve) => {
         const xhr = new XMLHttpRequest();
@@ -191,6 +195,16 @@ export async function getPushState(): Promise<PushState> {
     return Notification.permission === 'granted' ? 'on' : 'off';
 }
 
+// The service worker tells the open app about a new drop instead of showing a notification
+let listening = false;
+function listenForDrops() {
+    if (listening) return;
+    listening = true;
+    navigator.serviceWorker.addEventListener('message', (event) => {
+        if (event.data?.type === 'drop') $dropsChanged.value++;
+    });
+}
+
 // Get a push token from Firebase and store it at the device of this browser. Asks for permission
 // when `ask` is set, otherwise only refreshes a token that is allowed already.
 export async function enablePush(device: Device, ask: boolean): Promise<PushState> {
@@ -201,7 +215,7 @@ export async function enablePush(device: Device, ask: boolean): Promise<PushStat
     }
 
     // Firebase is only loaded when push notifications are used
-    const [{ initializeApp }, { getMessaging, getToken: getPushToken, onMessage }] = await Promise.all([
+    const [{ initializeApp }, { getMessaging, getToken: getPushToken }] = await Promise.all([
         import('@firebase/app'),
         import('@firebase/messaging'),
     ]);
@@ -210,7 +224,6 @@ export async function enablePush(device: Device, ask: boolean): Promise<PushStat
     const messaging = getMessaging(initializeApp(firebaseConfig));
     const token = await getPushToken(messaging, { serviceWorkerRegistration: registration, vapidKey });
     await updateDevice(device, device.name, token);
-    // A notification while the app is open only refreshes the drops
-    onMessage(messaging, () => $dropsChanged.value++);
+    listenForDrops();
     return 'on';
 }

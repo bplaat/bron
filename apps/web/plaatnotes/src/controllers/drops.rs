@@ -109,6 +109,7 @@ pub(crate) fn users_drops_create_text(req: &Request, ctx: &Context) -> Result<Re
         small_web_framework::auth::policies::can_update,
     )?;
     let body: DropTextCreateBody = req.validated_body::<api::DropTextCreateBody, _>()?;
+    check_quota(ctx, &sender, body.text.len() as i64)?;
 
     let drop = FileDrop {
         name: text_preview(&body.text),
@@ -224,10 +225,11 @@ fn resolve_drop(
     })
 }
 
-/// The drops of a user that didn't expire may together be at most `DROPS_MAX_TOTAL_SIZE` bytes
+/// The files and texts a user sent that didn't expire may together be at most
+/// `DROPS_MAX_TOTAL_SIZE` bytes
 fn check_quota(ctx: &Context, sender: &User, size: i64) -> Result<()> {
     let used = ctx.database.query_some::<i64>(
-        "SELECT COALESCE(SUM(size), 0) FROM drops WHERE sender_id = ? AND text IS NULL AND expires_at > unixepoch()",
+        "SELECT COALESCE(SUM(size), 0) FROM drops WHERE sender_id = ? AND expires_at > unixepoch()",
         sender.id,
     )?;
     if used + size > DROPS_MAX_TOTAL_SIZE {
@@ -278,7 +280,11 @@ fn notify_recipient(ctx: &Context, sender: &User, drop: &FileDrop) -> Result<()>
             body: drop.name.clone(),
             tag: drop.id.to_string(),
             channel_id: PUSH_CHANNEL_ID,
-            link: format!("{}/drops", ctx.auth.server_origin.trim_end_matches('/')),
+            link: ctx
+                .auth
+                .server_origin
+                .starts_with("https://")
+                .then(|| format!("{}/drops", ctx.auth.server_origin.trim_end_matches('/'))),
             data: vec![
                 ("type", "drop".to_string()),
                 ("dropId", drop.id.to_string()),
@@ -548,6 +554,38 @@ mod tests {
                 .bearer_auth(&third_token),
         );
         assert_eq!(res.status, Status::Forbidden);
+    }
+
+    #[test]
+    fn test_drops_quota_counts_texts() {
+        let ctx = Context::with_test_database().unwrap();
+        let router = router(ctx.clone());
+        let (user, token) = create_test_user_with_session(&ctx);
+        ctx.database
+            .execute(
+                format!(
+                    "INSERT INTO drops ({}) VALUES ({})",
+                    FileDrop::columns(),
+                    FileDrop::values()
+                ),
+                FileDrop {
+                    sender_id: user.id,
+                    recipient_id: user.id,
+                    name: "full".to_string(),
+                    size: DROPS_MAX_TOTAL_SIZE,
+                    text: Some(String::new()),
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+
+        let res = router.handle(
+            &Request::post(format!("http://localhost/api/users/{}/drops/text", user.id))
+                .bearer_auth(&token)
+                .header("Content-Type", "application/json")
+                .body(r#"{"text":"One more"}"#),
+        );
+        assert_eq!(res.status, Status::PayloadTooLarge);
     }
 
     #[test]

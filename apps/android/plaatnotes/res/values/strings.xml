@@ -118,7 +118,7 @@
     <string name="drop_saved_message">File saved</string>
     <string name="drop_copied_message">Text copied!</string>
     <string name="drop_no_recipient_message">There is no PlaatNotes account or device to send it to.</string>
-    <string name="drop_too_large_message">This is too large, your drops can be 1 GB together.</string>
+    <string name="drop_too_large_message">This is too large, a file can be 64 MB and your drops 1 GB together.</string>
     <string name="drop_load_error_message">Can\'t load your drops.</string>
     <string name="drop_send_error_message">Can\'t send it.</string>
     <string name="drop_save_error_message">Can\'t save the file.</string>

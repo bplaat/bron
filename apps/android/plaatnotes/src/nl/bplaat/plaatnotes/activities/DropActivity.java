@@ -7,6 +7,7 @@
 package nl.bplaat.plaatnotes.activities;
 
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -45,7 +46,7 @@ import nl.bplaat.plaatnotes.Push;
 import nl.bplaat.plaatnotes.R;
 import nl.bplaat.plaatnotes.models.Device;
 import nl.bplaat.plaatnotes.models.FileDrop;
-import nl.plaatsoft.android.fetch.FetchDataTask;
+import nl.plaatsoft.android.fetch.FetchException;
 import nl.plaatsoft.android.fetch.FetchFileTask;
 import nl.plaatsoft.android.material.EdgeToEdgeUtils;
 import nl.plaatsoft.android.material.Snackbar;
@@ -542,7 +543,9 @@ public class DropActivity extends BaseActivity {
     private void onSendError(Exception exception) {
         setSending(false);
         var status = Api.getStatus(exception);
-        if (status == 404 || status == 400) {
+        // An unknown email or device is a validation error of that field
+        if (status == 400 && exception instanceof FetchException fetchException
+            && new String(fetchException.getBody(), StandardCharsets.UTF_8).contains("not_found")) {
             Snackbar.make(swipeRefresh, R.string.drop_no_recipient_message, Snackbar.LENGTH_LONG).show();
         } else if (status == 413) {
             Snackbar.make(swipeRefresh, R.string.drop_too_large_message, Snackbar.LENGTH_LONG).show();

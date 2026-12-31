@@ -119,7 +119,7 @@
     <string name="drop_copied_message">Tekst gekopieerd!</string>
     <string
         name="drop_no_recipient_message">Er is geen PlaatNotes-account of apparaat om het naar te versturen.</string>
-    <string name="drop_too_large_message">Dit is te groot, je drops mogen samen 1 GB zijn.</string>
+    <string name="drop_too_large_message">Dit is te groot, een bestand mag 64 MB zijn en je drops samen 1 GB.</string>
     <string name="drop_load_error_message">Kan je drops niet laden.</string>
     <string name="drop_send_error_message">Kan het niet versturen.</string>
     <string name="drop_save_error_message">Kan het bestand niet opslaan.</string>

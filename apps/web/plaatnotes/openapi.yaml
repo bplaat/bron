@@ -1185,7 +1185,8 @@ paths:
       description: >
         The body is the file and its Content-Type its MIME type. Without a recipient email the file
         goes to the sender, without a recipient device to all devices of the recipient, which get a
-        push notification. The files a user sent that didn't expire may together be at most 1 GiB.
+        push notification. A file can be at most 64 MiB, the files and texts a user sent that didn't
+        expire may together be at most 1 GiB.
       security:
         - BearerAuth: []
       parameters:
@@ -1279,6 +1280,8 @@ paths:
           description: Forbidden (users can only send as themselves)
         '404':
           description: User not found
+        '413':
+          description: The drops of the user are over 1 GiB
 
   /api/users/{userId}/drops/sent:
     get:
