@@ -8,7 +8,6 @@ package nl.plaatsoft.bible.activities;
 
 import java.util.Locale;
 
-import android.app.Activity;
 import android.content.Intent;
 import android.os.Bundle;
 import android.text.Editable;
@@ -84,7 +83,7 @@ public class SearchActivity extends BaseActivity implements TextWatcher {
     }
 
     private void finishWithResult(Intent intent) {
-        setResult(Activity.RESULT_OK, intent);
+        setResult(RESULT_OK, intent);
         finish();
     }
 

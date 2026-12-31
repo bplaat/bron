@@ -8,7 +8,6 @@ package nl.bplaat.plaat2fa.activities;
 
 import java.util.Locale;
 
-import android.app.Activity;
 import android.app.KeyguardManager;
 import android.content.Context;
 import android.content.Intent;
@@ -47,7 +46,7 @@ public abstract class BaseActivity extends ComponentActivity {
 
     private final ActivityResultLauncher<Intent> unlockLauncher =
         registerForActivityResult(new ActivityResultContracts.StartActivityForResult(), result -> {
-            if (result.getResultCode() == Activity.RESULT_OK) {
+            if (result.getResultCode() == RESULT_OK) {
                 onUnlocked();
             } else {
                 unlocking = false;

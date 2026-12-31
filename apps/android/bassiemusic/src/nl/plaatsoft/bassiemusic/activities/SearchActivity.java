@@ -9,7 +9,6 @@ package nl.plaatsoft.bassiemusic.activities;
 import java.util.ArrayList;
 import java.util.Locale;
 
-import android.app.Activity;
 import android.content.Intent;
 import android.content.res.Configuration;
 import android.os.Bundle;
@@ -46,7 +45,7 @@ public class SearchActivity extends BaseActivity {
         EdgeToEdgeUtils.applyWindowInsets(getWindow(), startPage, searchList, emptyPage);
 
         var searchAdapter = new MusicAdapter(musicItem -> {
-            setResult(Activity.RESULT_OK, getIntent().putExtra("id", musicItem.getId()));
+            setResult(RESULT_OK, getIntent().putExtra("id", musicItem.getId()));
             finish();
         });
         searchList.setAdapter(searchAdapter);

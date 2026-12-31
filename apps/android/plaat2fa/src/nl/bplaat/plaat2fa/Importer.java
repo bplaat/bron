@@ -12,10 +12,10 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.HashSet;
 
-import android.app.Activity;
 import android.app.AlertDialog;
 import android.net.Uri;
 import android.view.View;
+import androidx.activity.ComponentActivity;
 
 import nl.bplaat.plaat2fa.models.Account;
 import nl.plaatsoft.android.material.Snackbar;
@@ -30,7 +30,7 @@ public final class Importer {
 
     private Importer() {}
 
-    public static void importFile(Activity activity, View anchor, Uri uri) {
+    public static void importFile(ComponentActivity activity, View anchor, Uri uri) {
         try (var input = activity.getContentResolver().openInputStream(uri)) {
             if (input == null)
                 throw new IOException("Can't open " + uri);
@@ -49,7 +49,7 @@ public final class Importer {
     }
 
     /// Import the accounts of a backup or otpauth links, a single new account is added without asking
-    public static void importContent(Activity activity, View anchor, String content) {
+    public static void importContent(ComponentActivity activity, View anchor, String content) {
         String format;
         var accounts = new ArrayList<Account>();
         try {
@@ -97,7 +97,7 @@ public final class Importer {
             .show();
     }
 
-    private static String formatName(Activity activity, String format) {
+    private static String formatName(ComponentActivity activity, String format) {
         return activity.getString(switch (format) {
             case "twofauth" -> R.string.import_format_twofauth;
             case "google_authenticator" -> R.string.import_format_google_authenticator;
