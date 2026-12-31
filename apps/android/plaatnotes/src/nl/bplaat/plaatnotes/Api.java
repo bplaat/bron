@@ -7,12 +7,8 @@
 package nl.bplaat.plaatnotes;
 
 import java.nio.charset.StandardCharsets;
-import java.util.ArrayList;
-import java.util.List;
-import java.util.function.Consumer;
 
 import android.content.Context;
-import android.net.Uri;
 
 import nl.plaatsoft.android.fetch.FetchDataTask;
 import nl.plaatsoft.android.fetch.FetchException;
@@ -21,10 +17,8 @@ import org.json.JSONException;
 import org.json.JSONObject;
 import org.jspecify.annotations.Nullable;
 
-// The session with the PlaatNotes server and the requests to its API
+// The optional session with the PlaatNotes server and the requests to its API
 public class Api {
-    private static final int PAGE_LIMIT = 50;
-
     private static @Nullable Api instance;
 
     private final Context context;
@@ -54,13 +48,17 @@ public class Api {
         return userId != null ? userId : "";
     }
 
+    // Log in to sync the notes, the first sync sends all notes
     public void login(String serverUrl, String token, String userId) {
         settings.setServerUrl(serverUrl);
         settings.setSession(token, userId);
+        Store.get(context).connect(serverUrl, userId);
+        Sync.run(context, null);
         Push.register(context);
     }
 
-    // Remove this device and the session from the server, the app forgets them even when the server can't be reached
+    // Remove this device and the session from the server, the app forgets them even when the server can't be reached.
+    // The notes stay on this device and on the server
     public void logout() {
         var deviceId = settings.getDeviceId();
         if (deviceId != null)
@@ -74,6 +72,7 @@ public class Api {
     public void clearSession() {
         settings.setSession(null, null);
         settings.setDeviceId(null);
+        Store.get(context).disconnect();
     }
 
     public String url(String path) {
@@ -98,43 +97,6 @@ public class Api {
         if (body != null)
             task.header("Content-Type", "application/json").body(body.toString());
         return task;
-    }
-
-    // Load all pages of a list, the server sends at most 50 items at once
-    public void loadAll(
-        String path, @Nullable String query, Consumer<List<JSONObject>> onLoad, FetchDataTask.OnErrorListener onError) {
-        loadPage(path, query, 1, new ArrayList<>(), onLoad, onError);
-    }
-
-    private void loadPage(String path, @Nullable String query, int page, List<JSONObject> items,
-        Consumer<List<JSONObject>> onLoad, FetchDataTask.OnErrorListener onError) {
-        var uri = Uri.parse(path)
-                      .buildUpon()
-                      .appendQueryParameter("page", String.valueOf(page))
-                      .appendQueryParameter("limit", String.valueOf(PAGE_LIMIT));
-        if (query != null && !query.isEmpty())
-            uri.appendQueryParameter("q", query);
-        request(uri.build().toString())
-            .then(
-                data
-                -> {
-                    try {
-                        var json = parse(data);
-                        var list = json.getJSONArray("data");
-                        for (var i = 0; i < list.length(); i++)
-                            items.add(list.getJSONObject(i));
-                        if (list.length() == PAGE_LIMIT
-                            && items.size() < json.getJSONObject("pagination").getInt("total")) {
-                            loadPage(path, query, page + 1, items, onLoad, onError);
-                        } else {
-                            onLoad.accept(items);
-                        }
-                    } catch (JSONException exception) {
-                        onError.onError(exception);
-                    }
-                },
-                onError)
-            .fetch();
     }
 
     public static JSONObject parse(byte[] data) throws JSONException {

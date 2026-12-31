@@ -6,6 +6,7 @@
 
 package nl.bplaat.plaatnotes.activities;
 
+import java.time.Instant;
 import java.util.function.IntConsumer;
 import java.util.stream.IntStream;
 
@@ -15,13 +16,18 @@ import android.content.pm.PackageManager.NameNotFoundException;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.text.format.DateUtils;
 import android.util.Log;
+import android.view.View;
 import android.widget.TextView;
 import android.widget.Toast;
 
 import nl.bplaat.plaatnotes.R;
 import nl.bplaat.plaatnotes.Settings;
+import nl.bplaat.plaatnotes.Store;
+import nl.bplaat.plaatnotes.Sync;
 import nl.plaatsoft.android.material.EdgeToEdgeUtils;
+import nl.plaatsoft.android.material.Snackbar;
 
 import org.jspecify.annotations.Nullable;
 
@@ -29,19 +35,30 @@ public class SettingsActivity extends BaseActivity {
     public static final String STORE_PAGE_URL = "https://github.com/bplaat/bron/tree/master/apps/android/plaatnotes";
     private static final String ABOUT_WEBSITE_URL = "https://bplaat.nl/";
 
+    private final Runnable onStoreChange = this::updateSync;
+    private @SuppressWarnings({"null", "NullAway.Init"}) Store store;
     private int versionButtonClickCounter = 0;
 
     @Override
     public void onCreate(@Nullable Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_settings);
+        store = Store.get(this);
         EdgeToEdgeUtils.applyWindowInsets(getWindow(), findViewById(R.id.settings_scroll));
 
         // Back button
         findViewById(R.id.settings_back_button).setOnClickListener(view -> finish());
 
-        // Account
-        ((TextView)findViewById(R.id.settings_server_label)).setText(Uri.parse(api.getServerUrl()).getHost());
+        // Sync
+        findViewById(R.id.settings_login_button)
+            .setOnClickListener(view -> startActivity(new Intent(this, LoginActivity.class)));
+        findViewById(R.id.settings_sync_button).setOnClickListener(view -> Sync.run(this, errorMessage -> {
+            Snackbar
+                .make(
+                    view, errorMessage != null ? errorMessage : R.string.settings_synced_message, Snackbar.LENGTH_SHORT)
+                .show();
+            updateSync();
+        }));
         findViewById(R.id.settings_server_button)
             .setOnClickListener(view -> startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(api.getServerUrl()))));
         findViewById(R.id.settings_logout_button).setOnClickListener(view -> {
@@ -51,8 +68,7 @@ public class SettingsActivity extends BaseActivity {
                 .setPositiveButton(R.string.settings_logout_button,
                     (dialog, which) -> {
                         api.logout();
-                        startActivity(new Intent(this, LoginActivity.class)
-                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK));
+                        updateSync();
                     })
                 .setNegativeButton(R.string.cancel_button, null)
                 .show();
@@ -126,6 +142,33 @@ public class SettingsActivity extends BaseActivity {
         findViewById(R.id.settings_footer_button).setOnClickListener(view -> {
             startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(ABOUT_WEBSITE_URL)));
         });
+    }
+
+    @Override
+    public void onResume() {
+        super.onResume();
+        store.addListener(onStoreChange);
+        updateSync();
+    }
+
+    @Override
+    public void onPause() {
+        super.onPause();
+        store.removeListener(onStoreChange);
+    }
+
+    // The sync buttons fit the login, which can change in the login page
+    private void updateSync() {
+        var loggedIn = api.isLoggedIn();
+        findViewById(R.id.settings_login_button).setVisibility(loggedIn ? View.GONE : View.VISIBLE);
+        for (var id : new int[] {R.id.settings_server_button, R.id.settings_sync_button, R.id.settings_logout_button})
+            findViewById(id).setVisibility(loggedIn ? View.VISIBLE : View.GONE);
+        ((TextView)findViewById(R.id.settings_server_label)).setText(Uri.parse(api.getServerUrl()).getHost());
+        var syncedAt = store.getSyncedAt();
+        ((TextView)findViewById(R.id.settings_synced_label))
+            .setText(syncedAt != null ? DateUtils.getRelativeTimeSpanString(
+                                            Instant.parse(syncedAt).toEpochMilli(), System.currentTimeMillis(), 0)
+                                      : getString(R.string.settings_sync_never));
     }
 
     // A button that shows the chosen value and asks for another one in a dialog

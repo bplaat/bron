@@ -8,6 +8,9 @@
     <string name="share_note_label">Notitie</string>
     <string name="share_drop_label">Drop</string>
     <string name="push_channel_name">Drops</string>
+    <string name="sync_offline_message">Kan de server niet bereiken, synchroniseert later.</string>
+    <string name="sync_error_message">Kan niet synchroniseren met de server.</string>
+    <string name="sync_logged_out_message">Je sessie is verlopen, log opnieuw in om te synchroniseren.</string>
 
     <!-- Menu options -->
     <string name="menu_options_empty_trash">Prullenbak legen</string>
@@ -26,7 +29,6 @@
     <string name="main_others_header">Overige</string>
     <string name="main_trash_header">Notities in de prullenbak worden na 30 dagen verwijderd</string>
     <string name="main_add_button">Nieuwe notitie</string>
-    <string name="main_load_error_message">Kan je notities niet laden.</string>
     <string name="main_empty_title_label">Nog geen notities</string>
     <string name="main_empty_description_label">Schrijf je eerste notitie met de + knop.</string>
     <string name="main_empty_archive_title_label">Geen gearchiveerde notities</string>
@@ -58,7 +60,6 @@
     <string name="note_unarchived_message">Notitie gedearchiveerd</string>
     <string name="note_trashed_message">Notitie naar prullenbak verplaatst</string>
     <string name="note_restored_message">Notitie hersteld</string>
-    <string name="note_save_error_message">Kan je notitie niet opslaan.</string>
     <string name="note_empty_message">Lege notitie verwijderd</string>
     <string name="note_edited_label">Bewerkt %s</string>
     <string name="note_item_checked">Afgevinkt</string>
@@ -128,7 +129,8 @@
 
     <!-- Login activity -->
     <string name="login_title_label">Inloggen</string>
-    <string name="login_tagline_label">Log in op je PlaatNotes-server om je notities te zien</string>
+    <string
+        name="login_tagline_label">Log in op je PlaatNotes-server om je notities tussen apparaten te synchroniseren en Drop te gebruiken</string>
     <string name="login_server_input">Server-URL</string>
     <string name="login_continue_button">Doorgaan</string>
     <string name="login_server_tagline_label">Log in op %s</string>
@@ -146,11 +148,15 @@
 
     <!-- Settings activity -->
     <string name="settings_title_label">Instellingen</string>
-    <string name="settings_account_label">Account</string>
+    <string name="settings_sync_label">Synchronisatie</string>
+    <string name="settings_login_button">Inloggen om te synchroniseren</string>
     <string name="settings_server_button">Server</string>
+    <string name="settings_sync_button">Nu synchroniseren</string>
+    <string name="settings_sync_never">Nooit</string>
+    <string name="settings_synced_message">Gesynchroniseerd!</string>
     <string name="settings_logout_button">Uitloggen</string>
     <string
-        name="settings_logout_alert_message_label">Dit apparaat krijgt geen drops meer totdat je weer inlogt.</string>
+        name="settings_logout_alert_message_label">Je notities blijven op dit apparaat en op de server, dit apparaat krijgt geen drops meer totdat je weer inlogt.</string>
     <string name="settings_display_label">Weergave</string>
     <string name="settings_language_button">Taal</string>
     <string name="settings_language_english">English</string>

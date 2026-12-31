@@ -160,8 +160,6 @@ public class LoginActivity extends BaseActivity {
 
     private void showServerPage() {
         methodsPageCallback.setEnabled(false);
-        // The login is the first page of the app, so there is only a back button to the server page
-        findViewById(R.id.login_back_button).setVisibility(View.INVISIBLE);
         taglineLabel.setText(R.string.login_tagline_label);
         methodsPage.setVisibility(View.GONE);
         serverPage.setVisibility(View.VISIBLE);
@@ -169,7 +167,6 @@ public class LoginActivity extends BaseActivity {
 
     private void showMethodsPage(boolean passwordEnabled, boolean passwordResetEnabled, @Nullable String oidcName) {
         methodsPageCallback.setEnabled(true);
-        findViewById(R.id.login_back_button).setVisibility(View.VISIBLE);
         taglineLabel.setText(getString(R.string.login_server_tagline_label, Uri.parse(serverUrl).getHost()));
         serverPage.setVisibility(View.GONE);
         methodsPage.setVisibility(View.VISIBLE);
@@ -325,7 +322,8 @@ public class LoginActivity extends BaseActivity {
             var json = new JSONObject(new String(data, StandardCharsets.UTF_8));
             api.login(serverUrl, json.getString("token"), json.getString("userId"));
             Intent next = getIntent().getParcelableExtra(EXTRA_NEXT);
-            startActivity(next != null && next.getComponent() != null ? next : new Intent(this, MainActivity.class));
+            if (next != null && next.getComponent() != null)
+                startActivity(next);
             finish();
         } catch (JSONException exception) {
             // JSON errors contain the parsed text, which can hold secrets, so they are logged without it

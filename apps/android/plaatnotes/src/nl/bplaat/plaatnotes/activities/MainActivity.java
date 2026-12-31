@@ -44,11 +44,12 @@ import nl.bplaat.plaatnotes.Checklist;
 import nl.bplaat.plaatnotes.NoteActions;
 import nl.bplaat.plaatnotes.Push;
 import nl.bplaat.plaatnotes.R;
+import nl.bplaat.plaatnotes.Store;
+import nl.bplaat.plaatnotes.Sync;
 import nl.bplaat.plaatnotes.components.NoteColors;
 import nl.bplaat.plaatnotes.components.NotesAdapter;
 import nl.bplaat.plaatnotes.models.Note;
 import nl.plaatsoft.android.alerts.UpdateAlert;
-import nl.plaatsoft.android.fetch.FetchDataTask;
 import nl.plaatsoft.android.material.EdgeToEdgeUtils;
 import nl.plaatsoft.android.material.Snackbar;
 
@@ -73,8 +74,11 @@ public class MainActivity extends BaseActivity implements NotesAdapter.Listener 
         registerForActivityResult(new ActivityResultContracts.RequestPermission(), granted -> {});
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Runnable search = this::loadNotes;
+    private final Runnable onStoreChange = this::loadNotes;
 
+    private @SuppressWarnings({"null", "NullAway.Init"}) Store store;
     private @SuppressWarnings({"null", "NullAway.Init"}) SwipeRefreshLayout swipeRefresh;
+    private @SuppressWarnings({"null", "NullAway.Init"}) View dropButton;
     private @SuppressWarnings({"null", "NullAway.Init"}) RecyclerView notesList;
     private @SuppressWarnings({"null", "NullAway.Init"}) StaggeredGridLayoutManager layoutManager;
     private @SuppressWarnings({"null", "NullAway.Init"}) NotesAdapter notesAdapter;
@@ -92,7 +96,6 @@ public class MainActivity extends BaseActivity implements NotesAdapter.Listener 
     private int section = SECTION_NOTES;
     // The notes of the section, the pinned notes first
     private List<Note> notes = new ArrayList<>();
-    private int loadId = 0;
     private int oldLanguage = -1;
     private int oldTheme = -1;
 
@@ -100,6 +103,7 @@ public class MainActivity extends BaseActivity implements NotesAdapter.Listener 
     public void onCreate(@Nullable Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_main);
+        store = Store.get(this);
         notesList = findViewById(R.id.main_notes_list);
         EdgeToEdgeUtils.applyWindowInsets(getWindow(), notesList);
 
@@ -136,8 +140,9 @@ public class MainActivity extends BaseActivity implements NotesAdapter.Listener 
             updateColumns();
         });
 
-        findViewById(R.id.main_drop_button)
-            .setOnClickListener(view -> startActivity(new Intent(this, DropActivity.class)));
+        // Drop needs the server
+        dropButton = findViewById(R.id.main_drop_button);
+        dropButton.setOnClickListener(view -> startActivity(new Intent(this, DropActivity.class)));
 
         // Options menu button
         findViewById(R.id.main_options_menu_button).setOnClickListener(view -> {
@@ -166,11 +171,11 @@ public class MainActivity extends BaseActivity implements NotesAdapter.Listener 
         sectionsList = findViewById(R.id.main_sections);
         updateSections();
 
-        // Pull to refresh
+        // Pull to sync
         swipeRefresh = findViewById(R.id.main_swipe_refresh);
         swipeRefresh.setColorSchemeResources(R.color.accent_color);
         swipeRefresh.setProgressBackgroundColorSchemeResource(R.color.surface_color);
-        swipeRefresh.setOnRefreshListener(this::loadNotes);
+        swipeRefresh.setOnRefreshListener(this::sync);
 
         // Add button above the navigation bar
         addButton = findViewById(R.id.main_add_button);
@@ -197,11 +202,11 @@ public class MainActivity extends BaseActivity implements NotesAdapter.Listener 
         if (api.isLoggedIn()) {
             askNotifications();
             openDropFromPush(getIntent());
-            // Show update alert
-            UpdateAlert.checkAndShow(this, addButton,
-                "https://raw.githubusercontent.com/bplaat/bron/refs/heads/master/apps/android/plaatnotes/bob.toml",
-                "https://github.com/bplaat/bron/releases/tag/plaatnotes-android/v%s");
         }
+        // Show update alert
+        UpdateAlert.checkAndShow(this, addButton,
+            "https://raw.githubusercontent.com/bplaat/bron/refs/heads/master/apps/android/plaatnotes/bob.toml",
+            "https://github.com/bplaat/bron/releases/tag/plaatnotes-android/v%s");
     }
 
     @Override
@@ -213,10 +218,21 @@ public class MainActivity extends BaseActivity implements NotesAdapter.Listener 
     @Override
     public void onResume() {
         super.onResume();
-        if (!api.isLoggedIn())
-            return;
-        Push.register(this);
+        store.addListener(onStoreChange);
+        var loggedIn = api.isLoggedIn();
+        swipeRefresh.setEnabled(loggedIn);
+        dropButton.setVisibility(loggedIn ? View.VISIBLE : View.GONE);
         loadNotes();
+        if (loggedIn) {
+            Push.register(this);
+            Sync.run(this, null);
+        }
+    }
+
+    @Override
+    public void onPause() {
+        super.onPause();
+        store.removeListener(onStoreChange);
     }
 
     @Override
@@ -261,7 +277,7 @@ public class MainActivity extends BaseActivity implements NotesAdapter.Listener 
             return;
         try {
             var from = Note.fromJSON(new JSONObject(data.getStringExtra(NoteActivity.EXTRA_FROM)));
-            var to = Note.fromJSON(new JSONObject(data.getStringExtra(NoteActivity.EXTRA_NOTE)));
+            var to = Note.fromJSON(new JSONObject(data.getStringExtra(NoteActivity.EXTRA_TO)));
             showUndo(from, to);
         } catch (JSONException | NullPointerException exception) {
             // The note isn't moved
@@ -284,11 +300,8 @@ public class MainActivity extends BaseActivity implements NotesAdapter.Listener 
                 if (section == chipSection)
                     return;
                 section = chipSection;
-                notes = new ArrayList<>();
                 updateSections();
-                showNotes();
                 addButton.setVisibility(section == SECTION_TRASH ? View.GONE : View.VISIBLE);
-                swipeRefresh.setRefreshing(true);
                 loadNotes();
             });
             sectionsList.addView(chip);
@@ -325,47 +338,25 @@ public class MainActivity extends BaseActivity implements NotesAdapter.Listener 
         return searchInput.getText().toString().trim();
     }
 
-    // Load the notes of the section, the notes section has the pinned notes first
+    // The notes of the section that match the search, the notes section has the pinned notes first
     private void loadNotes() {
-        var id = ++loadId;
-        var userId = api.getUserId();
         var query = getQuery();
-        var path = "users/" + userId + "/notes" + (section == SECTION_ARCHIVE ? "/archived" : "")
-            + (section == SECTION_TRASH ? "/trashed" : "");
-        FetchDataTask.OnErrorListener onError = exception -> {
-            if (id != loadId)
-                return;
-            swipeRefresh.setRefreshing(false);
-            showError(swipeRefresh, exception, R.string.main_load_error_message);
-        };
-        api.loadAll(path, query, items -> {
-            if (id != loadId)
-                return;
-            if (section != SECTION_NOTES) {
-                onNotesLoaded(new ArrayList<>(), items);
-                return;
-            }
-            api.loadAll("users/" + userId + "/notes/pinned", query, pinned -> {
-                if (id == loadId)
-                    onNotesLoaded(pinned, items);
-            }, onError);
-        }, onError);
+        var sectionNotes = store.getNotes()
+                               .stream()
+                               .filter(note -> isInSection(note) && (query.isEmpty() || note.matches(query)))
+                               .toList();
+        notes =
+            new ArrayList<>(sectionNotes.stream().filter(note -> note.isPinned && section == SECTION_NOTES).toList());
+        notes.addAll(sectionNotes.stream().filter(note -> !note.isPinned || section != SECTION_NOTES).toList());
+        showNotes();
     }
 
-    private void onNotesLoaded(List<JSONObject> pinned, List<JSONObject> others) {
-        swipeRefresh.setRefreshing(false);
-        var loaded = new ArrayList<Note>();
-        try {
-            for (var json : pinned)
-                loaded.add(Note.fromJSON(json));
-            for (var json : others)
-                loaded.add(Note.fromJSON(json));
-        } catch (JSONException exception) {
-            showError(swipeRefresh, exception, R.string.main_load_error_message);
-            return;
-        }
-        notes = loaded;
-        showNotes();
+    private void sync() {
+        Sync.run(this, errorMessage -> {
+            swipeRefresh.setRefreshing(false);
+            if (errorMessage != null)
+                Snackbar.make(swipeRefresh, errorMessage, Snackbar.LENGTH_LONG).show();
+        });
     }
 
     private void showNotes() {
@@ -403,37 +394,10 @@ public class MainActivity extends BaseActivity implements NotesAdapter.Listener 
         return !note.isArchived && !note.isTrashed;
     }
 
-    // Show a change at once, a pinned or unpinned note moves to the top of its group like on the server
-    private void showChange(Note note) {
-        var index = -1;
-        for (var i = 0; i < notes.size(); i++) {
-            if (notes.get(i).id.equals(note.id))
-                index = i;
-        }
-        var old = index != -1 ? notes.get(index) : null;
-        if (old != null && old.isPinned == note.isPinned) {
-            notes.set(index, note);
-        } else {
-            if (index != -1)
-                notes.remove(index);
-            if (isInSection(note))
-                notes.add(note.isPinned ? 0 : (int)notes.stream().filter(other -> other.isPinned).count(), note);
-        }
-        if (!isInSection(note))
-            notes.removeIf(other -> other.id.equals(note.id));
-        showNotes();
-    }
-
-    // Save a change, a failed save loads the notes again
+    // Save a change on this device and sync it
     private void change(Note from, Note to, boolean withUndo) {
-        showChange(to);
-        NoteActions.save(this, to,
-            saved
-            -> {},
-            exception -> {
-                showError(swipeRefresh, exception, R.string.note_save_error_message);
-                loadNotes();
-            });
+        store.saveNote(to);
+        Sync.run(this, null);
         if (withUndo)
             showUndo(from, to);
     }
@@ -450,7 +414,7 @@ public class MainActivity extends BaseActivity implements NotesAdapter.Listener 
 
     @Override
     public void onOpen(Note note) {
-        noteLauncher.launch(new Intent(this, NoteActivity.class).putExtra(NoteActivity.EXTRA_NOTE, toJSON(note)));
+        noteLauncher.launch(new Intent(this, NoteActivity.class).putExtra(NoteActivity.EXTRA_NOTE_ID, note.id));
     }
 
     @Override
@@ -494,14 +458,10 @@ public class MainActivity extends BaseActivity implements NotesAdapter.Listener 
             .setTitle(R.string.note_delete_button)
             .setMessage(R.string.note_delete_alert_message_label)
             .setPositiveButton(R.string.note_delete_button,
-                (dialog, which)
-                    -> NoteActions.delete(this, note,
-                        ()
-                            -> {
-                            notes.removeIf(other -> other.id.equals(note.id));
-                            showNotes();
-                        },
-                        exception -> showError(swipeRefresh, exception, R.string.note_save_error_message)))
+                (dialog, which) -> {
+                    store.deleteNote(note);
+                    Sync.run(this, null);
+                })
             .setNegativeButton(R.string.cancel_button, null)
             .show();
     }
@@ -511,21 +471,11 @@ public class MainActivity extends BaseActivity implements NotesAdapter.Listener 
             .setTitle(R.string.menu_options_empty_trash)
             .setMessage(R.string.main_empty_trash_alert_message_label)
             .setPositiveButton(R.string.menu_options_empty_trash,
-                (dialog, which)
-                    -> api.request("DELETE", "users/" + api.getUserId() + "/notes/trashed/clear", null)
-                        .then(data
-                            -> loadNotes(),
-                            exception -> showError(swipeRefresh, exception, R.string.note_save_error_message))
-                        .fetch())
+                (dialog, which) -> {
+                    store.emptyTrash();
+                    Sync.run(this, null);
+                })
             .setNegativeButton(R.string.cancel_button, null)
             .show();
-    }
-
-    private static String toJSON(Note note) {
-        try {
-            return note.toJSON().toString();
-        } catch (JSONException exception) {
-            throw new IllegalStateException(exception);
-        }
     }
 }

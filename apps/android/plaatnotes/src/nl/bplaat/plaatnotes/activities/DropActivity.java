@@ -155,8 +155,11 @@ public class DropActivity extends BaseActivity {
     @Override
     protected void onResume() {
         super.onResume();
-        if (!api.isLoggedIn())
+        // Drop sends with the server, so it needs a login
+        if (!api.isLoggedIn()) {
+            openLogin();
             return;
+        }
         onChanged = this::load;
         getSystemService(NotificationManager.class).cancelAll();
         Push.register(this);

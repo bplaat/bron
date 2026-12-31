@@ -64,13 +64,6 @@ public abstract class BaseActivity extends ComponentActivity {
         super.onCreate(savedInstanceState);
     }
 
-    @Override
-    protected void onResume() {
-        super.onResume();
-        if (!api.isLoggedIn() && !(this instanceof LoginActivity))
-            openLogin();
-    }
-
     // Show the login, the intent that opened this activity is passed on so a shared file is sent after it
     protected void openLogin() {
         var intent = new Intent(this, LoginActivity.class);

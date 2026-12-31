@@ -7,7 +7,6 @@
 package nl.bplaat.plaatnotes.activities;
 
 import java.time.Instant;
-import java.util.function.Consumer;
 
 import android.app.AlertDialog;
 import android.content.Intent;
@@ -29,45 +28,45 @@ import androidx.activity.OnBackPressedCallback;
 import nl.bplaat.plaatnotes.Checklist;
 import nl.bplaat.plaatnotes.NoteActions;
 import nl.bplaat.plaatnotes.R;
+import nl.bplaat.plaatnotes.Store;
+import nl.bplaat.plaatnotes.Sync;
 import nl.bplaat.plaatnotes.components.NoteColors;
 import nl.bplaat.plaatnotes.models.Note;
 import nl.plaatsoft.android.material.EdgeToEdgeUtils;
 
 import org.json.JSONException;
-import org.json.JSONObject;
 import org.jspecify.annotations.Nullable;
 
 // Edit a note, changes are saved while typing and when the editor closes
 public class NoteActivity extends BaseActivity {
-    // The note to edit as JSON, without it a new note is created
-    public static final String EXTRA_NOTE = "note";
-    // The result of a note that moved to the archive or trash: the note before the move
+    // The id of the note to edit, without it a new note is created
+    public static final String EXTRA_NOTE_ID = "note_id";
+    // The result of a note that moved to the archive or trash: the note as JSON before and after the move
     public static final String EXTRA_FROM = "from";
+    public static final String EXTRA_TO = "to";
 
     private static final int SAVE_DELAY = 1000;
 
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Runnable saveRunnable = this::save;
 
-    private @SuppressWarnings({"null", "NullAway.Init"}) View root;
+    private @SuppressWarnings({"null", "NullAway.Init"}) Store store;
     private @SuppressWarnings({"null", "NullAway.Init"}) View appBar;
     private @SuppressWarnings({"null", "NullAway.Init"}) EditText titleInput;
     private @SuppressWarnings({"null", "NullAway.Init"}) EditText bodyInput;
     private @SuppressWarnings({"null", "NullAway.Init"}) ImageButton pinButton;
     private @SuppressWarnings({"null", "NullAway.Init"}) TextView editedLabel;
 
-    // The note as it's edited and as it's saved on the server, the id is empty until a new note is created
+    // The note as it's edited and as it's saved, a new note is saved once it has a text
     private Note note = new Note();
     private Note savedNote = new Note();
-    private boolean saving = false;
-    private boolean saveAgain = false;
     private boolean continuingList = false;
 
     @Override
     public void onCreate(@Nullable Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_note);
-        root = findViewById(R.id.note_root);
+        store = Store.get(this);
         appBar = findViewById(R.id.note_app_bar);
         titleInput = findViewById(R.id.note_title_input);
         bodyInput = findViewById(R.id.note_body_input);
@@ -77,14 +76,14 @@ public class NoteActivity extends BaseActivity {
         EdgeToEdgeUtils.applyWindowInsets(getWindow());
 
         // The note to edit, a text shared with the app or a new note
-        var noteJson = getIntent().getStringExtra(EXTRA_NOTE);
-        if (noteJson != null) {
-            try {
-                note = Note.fromJSON(new JSONObject(noteJson));
-            } catch (JSONException exception) {
+        var noteId = getIntent().getStringExtra(EXTRA_NOTE_ID);
+        if (noteId != null) {
+            var stored = store.findNote(noteId);
+            if (stored == null) {
                 finish();
                 return;
             }
+            note = stored.copy();
         } else if (Intent.ACTION_SEND.equals(getIntent().getAction())) {
             note.title = getIntent().getStringExtra(Intent.EXTRA_SUBJECT);
             var text = getIntent().getCharSequenceExtra(Intent.EXTRA_TEXT);
@@ -93,7 +92,7 @@ public class NoteActivity extends BaseActivity {
         savedNote = note.copy();
         titleInput.setText(note.title);
         bodyInput.setText(note.body);
-        if (note.id.isEmpty() && note.body.isEmpty())
+        if (isNew() && note.body.isEmpty())
             bodyInput.requestFocus();
 
         titleInput.addTextChangedListener(createWatcher(false));
@@ -202,11 +201,15 @@ public class NoteActivity extends BaseActivity {
             input.setFocusable(!note.isTrashed);
             input.setFocusableInTouchMode(!note.isTrashed);
         }
-        editedLabel.setText(note.updatedAt.isEmpty()
+        editedLabel.setText(isNew()
                 ? ""
                 : getString(R.string.note_edited_label,
                       DateUtils.getRelativeTimeSpanString(
                           Instant.parse(note.updatedAt).toEpochMilli(), System.currentTimeMillis(), 0)));
+    }
+
+    private boolean isNew() {
+        return store.findNote(note.id) == null;
     }
 
     // Save the note when it changed, a new note only once it has a text
@@ -214,37 +217,12 @@ public class NoteActivity extends BaseActivity {
         if (note.isTrashed && savedNote.isTrashed)
             return;
         readInputs();
-        if (note.equals(savedNote) || note.body.isBlank())
+        if (note.body.isBlank() || (!isNew() && note.hasSameContent(savedNote)))
             return;
-        if (saving) {
-            saveAgain = true;
-            return;
-        }
-        saving = true;
-        var sent = note.copy();
-        Consumer<Note> onSaved = saved -> {
-            saving = false;
-            savedNote = sent;
-            note.id = saved.id;
-            note.updatedAt = saved.updatedAt;
-            savedNote.id = saved.id;
-            updateNote();
-            if (saveAgain) {
-                saveAgain = false;
-                save();
-            }
-        };
-        if (note.id.isEmpty()) {
-            NoteActions.create(this, sent, onSaved, this::onSaveError);
-        } else {
-            NoteActions.save(this, sent, onSaved, this::onSaveError);
-        }
-    }
-
-    private void onSaveError(Exception exception) {
-        saving = false;
-        saveAgain = false;
-        showError(root, exception, R.string.note_save_error_message);
+        store.saveNote(note);
+        savedNote = note.copy();
+        updateNote();
+        Sync.run(this, null);
     }
 
     // Pin, archive, trash or restore, a note that leaves the open section closes the editor with an undo
@@ -256,7 +234,7 @@ public class NoteActivity extends BaseActivity {
         if (changed.isArchived != note.isArchived || changed.isTrashed != note.isTrashed) {
             var from = note.copy();
             note = changed;
-            if (note.id.isEmpty() && note.body.isBlank()) {
+            if (isNew() && note.body.isBlank()) {
                 finish();
                 return;
             }
@@ -265,7 +243,7 @@ public class NoteActivity extends BaseActivity {
                 setResult(RESULT_OK,
                     new Intent()
                         .putExtra(EXTRA_FROM, from.toJSON().toString())
-                        .putExtra(EXTRA_NOTE, note.toJSON().toString()));
+                        .putExtra(EXTRA_TO, note.toJSON().toString()));
             } catch (JSONException exception) {
                 // Then the move can't be undone
             }
@@ -279,7 +257,7 @@ public class NoteActivity extends BaseActivity {
 
     private void close() {
         readInputs();
-        if (note.id.isEmpty() && note.body.isBlank() && note.title != null)
+        if (isNew() && note.body.isBlank() && note.title != null)
             Toast.makeText(this, R.string.note_empty_message, Toast.LENGTH_SHORT).show();
         finish();
     }
@@ -289,9 +267,11 @@ public class NoteActivity extends BaseActivity {
             .setTitle(R.string.note_delete_button)
             .setMessage(R.string.note_delete_alert_message_label)
             .setPositiveButton(R.string.note_delete_button,
-                (dialog, which)
-                    -> NoteActions.delete(this, note, this::finish,
-                        exception -> showError(root, exception, R.string.note_save_error_message)))
+                (dialog, which) -> {
+                    store.deleteNote(note);
+                    Sync.run(this, null);
+                    finish();
+                })
             .setNegativeButton(R.string.cancel_button, null)
             .show();
     }

@@ -16,10 +16,20 @@
         style="@style/Flex">
         <nl.plaatsoft.android.material.MaxWidthLinearLayout
             style="@style/Widget.Material3.List">
-            <TextView android:text="@string/settings_account_label"
+            <TextView android:text="@string/settings_sync_label"
                 style="@style/Widget.Material3.ListSubheader" />
 
             <LinearLayout style="@style/Widget.Material3.ListGroup">
+                <!-- Login button -->
+                <LinearLayout android:id="@+id/settings_login_button"
+                    style="@style/Widget.Material3.ListItem.Button">
+                    <ImageView android:src="@drawable/ic_login"
+                        style="@style/Widget.Material3.ListItem.Icon" />
+
+                    <TextView android:text="@string/settings_login_button"
+                        style="@style/Widget.Material3.ListItem.Label" />
+                </LinearLayout>
+
                 <!-- Server button -->
                 <LinearLayout android:id="@+id/settings_server_button"
                     style="@style/Widget.Material3.ListItem.Button">
@@ -30,6 +40,19 @@
                         style="@style/Widget.Material3.ListItem.Label" />
 
                     <TextView android:id="@+id/settings_server_label"
+                        style="@style/Widget.Material3.ListItem.TrailingText" />
+                </LinearLayout>
+
+                <!-- Sync button -->
+                <LinearLayout android:id="@+id/settings_sync_button"
+                    style="@style/Widget.Material3.ListItem.Button">
+                    <ImageView android:src="@drawable/ic_sync"
+                        style="@style/Widget.Material3.ListItem.Icon" />
+
+                    <TextView android:text="@string/settings_sync_button"
+                        style="@style/Widget.Material3.ListItem.Label" />
+
+                    <TextView android:id="@+id/settings_synced_label"
                         style="@style/Widget.Material3.ListItem.TrailingText" />
                 </LinearLayout>
 

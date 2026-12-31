@@ -6,21 +6,34 @@
 
 package nl.bplaat.plaatnotes.models;
 
+import java.time.Instant;
+import java.util.Locale;
 import java.util.Objects;
+import java.util.UUID;
 
 import org.json.JSONException;
 import org.json.JSONObject;
 import org.jspecify.annotations.Nullable;
 
 public class Note {
-    public String id = "";
+    public String id = UUID.randomUUID().toString();
     public @Nullable String title;
     public String body = "";
     public String color = "default";
     public boolean isPinned;
     public boolean isArchived;
     public boolean isTrashed;
-    public String updatedAt = "";
+    public int position;
+    public String createdAt = Instant.now().toString();
+    public String updatedAt = createdAt;
+    // Changed since the last sync
+    public boolean dirty;
+
+    public boolean matches(String query) {
+        var lowerQuery = query.toLowerCase(Locale.getDefault());
+        return (title != null && title.toLowerCase(Locale.getDefault()).contains(lowerQuery))
+            || body.toLowerCase(Locale.getDefault()).contains(lowerQuery);
+    }
 
     public static Note fromJSON(JSONObject json) throws JSONException {
         var note = new Note();
@@ -31,11 +44,19 @@ public class Note {
         note.isPinned = json.getBoolean("isPinned");
         note.isArchived = json.getBoolean("isArchived");
         note.isTrashed = json.getBoolean("isTrashed");
+        note.position = json.optInt("position", 0);
+        note.createdAt = json.getString("createdAt");
         note.updatedAt = json.getString("updatedAt");
+        note.dirty = json.optBoolean("dirty", false);
         return note;
     }
 
     public JSONObject toJSON() throws JSONException {
+        return toSyncJSON().put("position", position).put("dirty", dirty);
+    }
+
+    // The note for the sync endpoint
+    public JSONObject toSyncJSON() throws JSONException {
         return new JSONObject()
             .put("id", id)
             .put("title", title != null ? title : JSONObject.NULL)
@@ -44,44 +65,22 @@ public class Note {
             .put("isPinned", isPinned)
             .put("isArchived", isArchived)
             .put("isTrashed", isTrashed)
+            .put("createdAt", createdAt)
             .put("updatedAt", updatedAt);
     }
 
-    // The body of an update, a title can't be empty so an empty one is left out
-    public JSONObject toUpdateJSON() throws JSONException {
-        var json = new JSONObject()
-                       .put("body", body)
-                       .put("color", color)
-                       .put("isPinned", isPinned)
-                       .put("isArchived", isArchived)
-                       .put("isTrashed", isTrashed);
-        if (title != null && !title.isEmpty())
-            json.put("title", title);
-        return json;
-    }
-
     public Note copy() {
-        var note = new Note();
-        note.id = id;
-        note.title = title;
-        note.body = body;
-        note.color = color;
-        note.isPinned = isPinned;
-        note.isArchived = isArchived;
-        note.isTrashed = isTrashed;
-        note.updatedAt = updatedAt;
-        return note;
+        try {
+            return fromJSON(toJSON());
+        } catch (JSONException exception) {
+            throw new IllegalStateException(exception);
+        }
     }
 
-    @Override
-    public boolean equals(@Nullable Object other) {
-        return other instanceof Note note && id.equals(note.id) && Objects.equals(title, note.title)
-            && body.equals(note.body) && color.equals(note.color) && isPinned == note.isPinned
-            && isArchived == note.isArchived && isTrashed == note.isTrashed;
-    }
-
-    @Override
-    public int hashCode() {
-        return id.hashCode();
+    // Whether the content is the same, so there is nothing to save
+    public boolean hasSameContent(Note other) {
+        return id.equals(other.id) && Objects.equals(title, other.title) && body.equals(other.body)
+            && color.equals(other.color) && isPinned == other.isPinned && isArchived == other.isArchived
+            && isTrashed == other.isTrashed;
     }
 }

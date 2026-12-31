@@ -6,16 +6,12 @@
 
 package nl.bplaat.plaatnotes;
 
-import java.util.function.Consumer;
-
 import android.content.Context;
 import android.content.Intent;
 import android.view.Menu;
 
 import nl.bplaat.plaatnotes.models.Note;
-import nl.plaatsoft.android.fetch.FetchDataTask;
 
-import org.json.JSONException;
 import org.jspecify.annotations.Nullable;
 
 // The actions on a note, the same in the list and the editor
@@ -71,53 +67,5 @@ public class NoteActions {
             intent.putExtra(Intent.EXTRA_SUBJECT, note.title);
         intent.putExtra(Intent.EXTRA_TEXT, note.title != null ? note.title + "\n\n" + note.body : note.body);
         context.startActivity(Intent.createChooser(intent, null));
-    }
-
-    public static void save(Context context, Note note, Consumer<Note> onSaved, FetchDataTask.OnErrorListener onError) {
-        try {
-            Api.get(context)
-                .request("PUT", "notes/" + note.id, note.toUpdateJSON())
-                .then(
-                    data
-                    -> {
-                        try {
-                            onSaved.accept(Note.fromJSON(Api.parse(data)));
-                        } catch (JSONException exception) {
-                            onError.onError(exception);
-                        }
-                    },
-                    onError)
-                .fetch();
-        } catch (JSONException exception) {
-            onError.onError(exception);
-        }
-    }
-
-    public static void create(
-        Context context, Note note, Consumer<Note> onSaved, FetchDataTask.OnErrorListener onError) {
-        try {
-            var body = note.toUpdateJSON();
-            body.remove("isArchived");
-            body.remove("isTrashed");
-            var api = Api.get(context);
-            api.request("POST", "users/" + api.getUserId() + "/notes", body)
-                .then(
-                    data
-                    -> {
-                        try {
-                            onSaved.accept(Note.fromJSON(Api.parse(data)));
-                        } catch (JSONException exception) {
-                            onError.onError(exception);
-                        }
-                    },
-                    onError)
-                .fetch();
-        } catch (JSONException exception) {
-            onError.onError(exception);
-        }
-    }
-
-    public static void delete(Context context, Note note, Runnable onDeleted, FetchDataTask.OnErrorListener onError) {
-        Api.get(context).request("DELETE", "notes/" + note.id, null).then(data -> onDeleted.run(), onError).fetch();
     }
 }
