@@ -6,7 +6,7 @@
 # Then `make` builds $(BUILD)/$(NAME).rpx from src/*.c, `make run` starts it in Cemu and
 # `make bundle` packs it with the names and images of meta/ into $(BUILD)/$(NAME).wuhb for the
 # Wii U Menu. The shaders in src/shader.vsh and src/shader.psh are assembled to
-# $(BUILD)/shader.gsh, a src/assets/textures.toml config is converted to $(BUILD)/textures.gtx with
+# $(BUILD)/shader.gsh, a assets/textures.toml config is converted to $(BUILD)/textures.gtx with
 # gtxconv.
 
 TOOLCHAIN := $(patsubst %/,%,$(dir $(lastword $(MAKEFILE_LIST))))
@@ -45,7 +45,7 @@ $(BUILD)/$(NAME).elf: $(OBJECTS) $(LIBRARIES) $(TOOLCHAIN)/wiiu.ld $(TOOLCHAIN_L
 
 # The sources embed the assembled shaders and the converted textures
 SHADERS := $(if $(wildcard src/shader.vsh),$(BUILD)/shader.gsh)
-TEXTURES := $(if $(wildcard src/assets/textures.toml),$(BUILD)/textures.gtx)
+TEXTURES := $(if $(wildcard assets/textures.toml),$(BUILD)/textures.gtx)
 $(BUILD)/%.o: src/%.c $(SHADERS) $(TEXTURES) | $(TOOLCHAIN_LIB)/libwut.a
 	@mkdir -p $(dir $@)
 	$(CC) $(CFLAGS) -MMD -MP -c $< -o $@
@@ -57,7 +57,7 @@ $(BUILD)/shader.gsh: src/shader.vsh src/shader.psh $(LATTE_ASSEMBLER)
 $(BUILD)/$(NAME).wuhb: $(BUILD)/$(NAME).rpx $(wildcard meta/*) $(WUHBTOOL)
 	$(TOOLCHAIN)/bin/bundle $< meta $@
 
-$(BUILD)/textures.gtx: src/assets/textures.toml $(filter-out %.toml,$(wildcard src/assets/*)) $(GTXCONV)
+$(BUILD)/textures.gtx: assets/textures.toml $(filter-out %.toml,$(wildcard assets/*)) $(GTXCONV)
 	@mkdir -p $(dir $@)
 	$(GTXCONV) -c $< -o $@
 

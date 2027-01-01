@@ -39,7 +39,7 @@ cd examples/wiiu/triangle/rust
 All examples draw on the TV with libwhb and copy the image to the GamePad. Their shaders are written in Latte
 assembly in `src/shader.vsh` and `src/shader.psh`. Their images are converted at build time to BC1
 compressed textures with mipmaps by the toolchain's [gtxconv](../../tools/wiiu-toolchain/crates/gtxconv),
-from `src/assets/textures.toml`, and the GPU reads them in place from the program.
+from `assets/textures.toml`, and the GPU reads them in place from the program.
 
 ## Triangle
 

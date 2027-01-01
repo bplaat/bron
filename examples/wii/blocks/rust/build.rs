@@ -14,7 +14,7 @@ fn main() {
     let out_dir = PathBuf::from(env::var_os("OUT_DIR").unwrap());
 
     // Keep textures in Material order; materials.rs loads the concatenated image data.
-    let assets = manifest_dir.join("src/assets");
+    let assets = manifest_dir.join("assets");
     let mut images = Vec::new();
     for name in [
         "brick_red",

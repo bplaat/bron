@@ -79,14 +79,14 @@ struct Assets {
 impl Assets {
     fn load() -> Option<Self> {
         Some(Self {
-            font: Texture::from_png(include_bytes!("assets/font.png")).ok()?,
-            dirt_grass: Texture::from_png(include_bytes!("assets/dirt_grass.png")).ok()?,
-            stone_coal: Texture::from_png(include_bytes!("assets/stone_coal.png")).ok()?,
+            font: Texture::from_png(include_bytes!("../assets/font.png")).ok()?,
+            dirt_grass: Texture::from_png(include_bytes!("../assets/dirt_grass.png")).ok()?,
+            stone_coal: Texture::from_png(include_bytes!("../assets/stone_coal.png")).ok()?,
             cursors: [
-                Texture::from_png(include_bytes!("assets/cursor1.png")).ok()?,
-                Texture::from_png(include_bytes!("assets/cursor2.png")).ok()?,
-                Texture::from_png(include_bytes!("assets/cursor3.png")).ok()?,
-                Texture::from_png(include_bytes!("assets/cursor4.png")).ok()?,
+                Texture::from_png(include_bytes!("../assets/cursor1.png")).ok()?,
+                Texture::from_png(include_bytes!("../assets/cursor2.png")).ok()?,
+                Texture::from_png(include_bytes!("../assets/cursor3.png")).ok()?,
+                Texture::from_png(include_bytes!("../assets/cursor4.png")).ok()?,
             ],
         })
     }

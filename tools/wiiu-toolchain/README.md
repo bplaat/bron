@@ -51,7 +51,7 @@ Downloaded sources are kept in `.cache/` at the root of the repository, so clean
 again. The patched sources, libraries and host tools are in `target/wiiu-toolchain/`.
 
 C projects include `wiiu.mk` from their Makefile, which also assembles `src/shader.vsh` and
-`src/shader.psh` to `target/shader.gsh` and converts the textures of `src/assets/textures.toml` to
+`src/shader.psh` to `target/shader.gsh` and converts the textures of `assets/textures.toml` to
 `target/textures.gtx`. Rust projects use the toolchain's `bin/cargo` wrapper and the shared
 `build.rs` helper for shader assembly and texture conversion. The `crates/wut-sys` crate provides
 bindings to wut, libwhb, libgfd, picolibc and the libogc matrix functions. Each project

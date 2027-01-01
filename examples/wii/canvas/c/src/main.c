@@ -16,10 +16,10 @@
 #define CLEAR_COLOR ((GXColor){128, 128, 128, 255})
 
 static const uint8_t dirt_grass_png[] = {
-#embed "assets/dirt_grass.png"
+#embed "../assets/dirt_grass.png"
 };
 static const uint8_t stone_coal_png[] = {
-#embed "assets/stone_coal.png"
+#embed "../assets/stone_coal.png"
 };
 
 // The power button of the Wii and of the Wii Remotes, libogc calls it from an interrupt

@@ -498,7 +498,7 @@ static void test_libogc(void) {
     CHECK(allocated);
 }
 
-// gxtexconv converted src/assets/test.png, its pixel (x, y) is (x * 32, y * 32, 128, 255)
+// gxtexconv converted assets/test.png, its pixel (x, y) is (x * 32, y * 32, 128, 255)
 static void test_texture(void) {
     TPLFile tpl;
     CHECK(TPL_OpenTPLFromMemory(&tpl, test_tpl, sizeof(test_tpl)) == 1);

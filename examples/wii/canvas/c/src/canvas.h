@@ -13,7 +13,7 @@ typedef struct Canvas {
 } Canvas;
 
 static const uint8_t font_png[] = {
-#embed "assets/font.png"
+#embed "../assets/font.png"
 };
 
 static Canvas canvas;

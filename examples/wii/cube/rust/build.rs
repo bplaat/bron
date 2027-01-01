@@ -9,9 +9,9 @@ use std::{env, fs};
 
 fn main() {
     let out = PathBuf::from(env::var_os("OUT_DIR").unwrap());
-    println!("cargo:rerun-if-changed=src/assets/crate.jpg");
+    println!("cargo:rerun-if-changed=assets/crate.jpg");
     let texture =
-        gxtexconv::Texture::load(Path::new("src/assets/crate.jpg"), gxtexconv::Format::Rgba8)
+        gxtexconv::Texture::load(Path::new("assets/crate.jpg"), gxtexconv::Format::Rgba8)
             .expect("convert crate texture");
     fs::write(out.join("cube.bin"), texture.data).expect("write converted texture");
     fs::write(

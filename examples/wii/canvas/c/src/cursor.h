@@ -16,16 +16,16 @@ typedef struct Cursor {
 } Cursor;
 
 static const uint8_t cursor1_png[] = {
-#embed "assets/cursor1.png"
+#embed "../assets/cursor1.png"
 };
 static const uint8_t cursor2_png[] = {
-#embed "assets/cursor2.png"
+#embed "../assets/cursor2.png"
 };
 static const uint8_t cursor3_png[] = {
-#embed "assets/cursor3.png"
+#embed "../assets/cursor3.png"
 };
 static const uint8_t cursor4_png[] = {
-#embed "assets/cursor4.png"
+#embed "../assets/cursor4.png"
 };
 
 static Cursor cursors[4] = {0};
