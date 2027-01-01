@@ -97,28 +97,21 @@ impl log::Log for SimpleLogger {
 #[cfg(not(target_os = "android"))]
 impl SimpleLogger {
     fn print(&self, record: &Record) {
-        let level = if self.use_colors {
-            match record.level() {
-                Level::Error => "\x1b[31mE\x1b[0m", // Red
-                Level::Warn => "\x1b[33mW\x1b[0m",  // Yellow
-                Level::Info => "\x1b[32mI\x1b[0m",  // Green
-                Level::Debug => "\x1b[34mD\x1b[0m", // Blue
-                Level::Trace => "\x1b[35mT\x1b[0m", // Magenta
-            }
-        } else {
-            match record.level() {
-                Level::Error => "E",
-                Level::Warn => "W",
-                Level::Info => "I",
-                Level::Debug => "D",
-                Level::Trace => "T",
-            }
+        let (letter, color) = match record.level() {
+            Level::Error => ("E", "\x1b[31m"),
+            Level::Warn => ("W", "\x1b[33m"),
+            Level::Info => ("I", "\x1b[32m"),
+            Level::Debug => ("D", "\x1b[34m"),
+            Level::Trace => ("T", "\x1b[35m"),
         };
-
+        let (color, reset) = if self.use_colors {
+            (color, "\x1b[0m")
+        } else {
+            ("", "")
+        };
         println!(
-            "{} {} {}: {}",
+            "{} {color}{letter}{reset} {}: {}",
             Timestamp::now(),
-            level,
             record.target(),
             record.args()
         );
