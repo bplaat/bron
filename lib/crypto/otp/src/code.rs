@@ -363,7 +363,7 @@ mod tests {
             },
             Account {
                 secret: String::new(),
-                ..account.clone()
+                ..account
             },
         ] {
             assert!(invalid.code(59).is_err());
