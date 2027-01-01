@@ -6,20 +6,23 @@
 
 //! The keyboard, mouse, touch and gamepad state of a game. Presses and releases are kept until
 //! the next fixed update has seen them, so a short tap is never lost between two updates. The
-//! first finger also moves the pointer, so mouse code works on touch screens.
+//! first finger also moves the pointer, so mouse code works on touch screens. Every connected
+//! gamepad is read into bgamepad's standard layout, the stick directions also act as buttons.
 
 use std::collections::{HashMap, HashSet};
 
-use crate::math::Vec2;
-#[cfg(not(console))]
-use crate::math::vec2;
+pub use bgamepad::{Axis as GamepadAxis, Button as GamepadButton, Gamepad, Kind as GamepadKind};
+
+use crate::math::{Vec2, vec2};
 
 /// The seconds a held gamepad button waits before it repeats.
-#[cfg(any(console, test))]
 const PAD_REPEAT_DELAY: f32 = 0.35;
 /// The seconds between the repeats of a held gamepad button.
-#[cfg(any(console, test))]
 const PAD_REPEAT_INTERVAL: f32 = 0.12;
+/// How far a stick moves before it counts, as a fraction of its range.
+const STICK_DEADZONE: f32 = 0.2;
+/// How far a stick moves before its direction acts as a held button.
+const STICK_PRESS: f32 = 0.5;
 
 macro_rules! key_codes {
     ($($key:ident)*) => {
@@ -49,38 +52,26 @@ key_codes!(
     KeyA KeyB KeyC KeyD KeyE KeyF KeyG KeyH KeyI KeyJ KeyK KeyL KeyM KeyN KeyO KeyP KeyQ KeyR KeyS KeyT KeyU KeyV KeyW KeyX KeyY KeyZ Digit0 Digit1 Digit2 Digit3 Digit4 Digit5 Digit6 Digit7 Digit8 Digit9 F1 F2 F3 F4 F5 F6 F7 F8 F9 F10 F11 F12 F13 F14 F15 F16 F17 F18 F19 F20 F21 F22 F23 F24 Backquote Backslash BracketLeft BracketRight Comma Equal Minus Period Quote Semicolon Slash Space Tab Backspace Delete Enter Escape ArrowUp ArrowDown ArrowLeft ArrowRight Home End PageUp PageDown
 );
 
-/// A button of a gamepad, the Wii U GamePad or a Wii Remote. A Wii Remote held sideways has its
-/// D-pad turned and 2 and 1 as A and B, with a Nunchuk it is held upright with C and Z as X and Y.
+/// What the player used last, so a game can show the matching controls.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum InputDevice {
+    /// The keyboard.
+    #[default]
+    Keyboard,
+    /// The mouse or a trackpad.
+    Mouse,
+    /// A touch screen.
+    Touch,
+    /// A gamepad.
+    Gamepad,
+}
+
+/// A gamepad button or a stick direction, which act alike for presses, repeats and actions.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum PadButton {
-    /// The bottom or right face button, for confirming.
-    A,
-    /// The other face button, for going back.
-    B,
-    /// The third face button.
-    X,
-    /// The fourth face button.
-    Y,
-    /// The D-pad up.
-    Up,
-    /// The D-pad down.
-    Down,
-    /// The D-pad left.
-    Left,
-    /// The D-pad right.
-    Right,
-    /// The left shoulder button.
-    L,
-    /// The right shoulder button.
-    R,
-    /// The left trigger.
-    ZL,
-    /// The right trigger.
-    ZR,
-    /// Start or plus, for pausing.
-    Start,
-    /// Select or minus.
-    Select,
+enum Control {
+    Button(GamepadButton),
+    /// An axis pushed past [`STICK_PRESS`] in the positive direction or not.
+    Axis(GamepadAxis, bool),
 }
 
 /// The pixels of precise scrolling that count as one wheel line.
@@ -97,10 +88,11 @@ pub enum MouseButton {
     Middle,
 }
 
-/// A named action with its keys, see [`Input::bind`].
+/// A named action with its keys, gamepad buttons and stick directions, see [`Input::bind`].
 #[derive(Clone, Debug, Default)]
 struct Binding {
     keys: Vec<KeyCode>,
+    controls: Vec<Control>,
 }
 
 /// The input state.
@@ -122,11 +114,15 @@ pub struct Input {
     touch: Option<u64>,
     touch_screen: bool,
     bindings: HashMap<String, Binding>,
-    pad_down: HashMap<PadButton, f32>,
-    pad_pressed: HashSet<PadButton>,
-    pad_released: HashSet<PadButton>,
-    pad_repeated: HashSet<PadButton>,
-    stick: Vec2,
+    gamepads: Vec<Gamepad>,
+    /// The held gamepad controls and for how long.
+    controls_down: HashMap<Control, f32>,
+    controls_pressed: HashSet<Control>,
+    controls_released: HashSet<Control>,
+    controls_repeated: HashSet<Control>,
+    device: InputDevice,
+    gamepad_kind: GamepadKind,
+    cursor: bool,
 }
 
 impl Input {
@@ -197,47 +193,136 @@ impl Input {
         self.touch_screen
     }
 
-    /// Whether a gamepad button is held.
-    pub fn pad_down(&self, button: PadButton) -> bool {
-        self.pad_down.contains_key(&button)
+    /// What the player used last.
+    pub const fn device(&self) -> InputDevice {
+        self.device
     }
 
-    /// Whether a gamepad button went down since the last update.
-    pub fn pad_pressed(&self, button: PadButton) -> bool {
-        self.pad_pressed.contains(&button)
+    /// The connected gamepads, in the order they connected.
+    pub fn gamepads(&self) -> &[Gamepad] {
+        &self.gamepads
     }
 
-    /// Whether a gamepad button went up since the last update.
-    pub fn pad_released(&self, button: PadButton) -> bool {
-        self.pad_released.contains(&button)
+    /// The kind of the gamepad used last, for the names of its buttons.
+    pub const fn gamepad_kind(&self) -> GamepadKind {
+        self.gamepad_kind
     }
 
-    /// Whether a gamepad button went down or repeated while held since the last update.
-    pub fn pad_typed(&self, button: PadButton) -> bool {
-        self.pad_pressed.contains(&button) || self.pad_repeated.contains(&button)
+    /// The name printed on a button of the gamepad used last, like "A" or "Cross".
+    pub const fn gamepad_label(&self, button: GamepadButton) -> &'static str {
+        self.gamepad_kind.label(button)
     }
 
-    /// The left stick of the gamepad or the Nunchuk, from -1 to 1 with up positive.
-    pub const fn stick(&self) -> Vec2 {
-        self.stick
+    /// The button that accepts on the gamepad used last, the right face button on Nintendo's
+    /// pads and the bottom one on the others.
+    pub const fn accept_button(&self) -> GamepadButton {
+        self.gamepad_kind.accept()
     }
 
-    /// Follows the held gamepad buttons and the stick, `dt` seconds after the last time.
-    #[cfg(any(console, test))]
-    pub(crate) fn set_pad(&mut self, held: &[PadButton], stick: Vec2, dt: f32) {
-        self.stick = stick;
-        let released: Vec<PadButton> = self
-            .pad_down
+    /// The button that goes back on the gamepad used last.
+    pub const fn cancel_button(&self) -> GamepadButton {
+        self.gamepad_kind.cancel()
+    }
+
+    /// Whether a button of any gamepad is held.
+    pub fn gamepad_down(&self, button: GamepadButton) -> bool {
+        self.controls_down.contains_key(&Control::Button(button))
+    }
+
+    /// Whether a button of any gamepad went down since the last update.
+    pub fn gamepad_pressed(&self, button: GamepadButton) -> bool {
+        self.controls_pressed.contains(&Control::Button(button))
+    }
+
+    /// Whether a button of any gamepad went up since the last update.
+    pub fn gamepad_released(&self, button: GamepadButton) -> bool {
+        self.controls_released.contains(&Control::Button(button))
+    }
+
+    /// Whether a button of any gamepad went down or repeated while held since the last update,
+    /// for buttons that act again when they are held like a d-pad in menus.
+    pub fn gamepad_typed(&self, button: GamepadButton) -> bool {
+        self.control_typed(Control::Button(button))
+    }
+
+    fn control_typed(&self, control: Control) -> bool {
+        self.controls_pressed.contains(&control) || self.controls_repeated.contains(&control)
+    }
+
+    /// Where an axis of the gamepads is, the one pushed furthest with the sticks' dead zone
+    /// taken out.
+    pub fn gamepad_axis(&self, axis: GamepadAxis) -> f32 {
+        self.gamepads
+            .iter()
+            .map(|pad| axis_of(pad, axis))
+            .fold(0.0, |furthest, value| {
+                if value.abs() > furthest.abs() {
+                    value
+                } else {
+                    furthest
+                }
+            })
+    }
+
+    /// The left stick of the gamepads, with the dead zone taken out and right and down positive.
+    pub fn stick(&self) -> Vec2 {
+        vec2(
+            self.gamepad_axis(GamepadAxis::LeftX),
+            self.gamepad_axis(GamepadAxis::LeftY),
+        )
+    }
+
+    /// The right stick of the gamepads, with the dead zone taken out and right and down
+    /// positive.
+    pub fn right_stick(&self) -> Vec2 {
+        vec2(
+            self.gamepad_axis(GamepadAxis::RightX),
+            self.gamepad_axis(GamepadAxis::RightY),
+        )
+    }
+
+    /// Follows the connected gamepads, `dt` seconds after the last time.
+    pub(crate) fn set_gamepads(&mut self, pads: &[Gamepad], dt: f32) {
+        let mut held = HashSet::new();
+        for pad in pads {
+            let mut used = false;
+            for button in GamepadButton::ALL {
+                if pad.down(button) {
+                    held.insert(Control::Button(button));
+                    used = true;
+                }
+            }
+            for (x, y) in [
+                (GamepadAxis::LeftX, GamepadAxis::LeftY),
+                (GamepadAxis::RightX, GamepadAxis::RightY),
+            ] {
+                let stick = stick_of(pad, x, y);
+                for (axis, value) in [(x, stick.x), (y, stick.y)] {
+                    if value.abs() > STICK_PRESS {
+                        held.insert(Control::Axis(axis, value > 0.0));
+                    }
+                }
+                used |= stick != Vec2::ZERO;
+            }
+            if used {
+                self.device = InputDevice::Gamepad;
+                self.gamepad_kind = pad.kind;
+            }
+        }
+        self.gamepads = pads.to_vec();
+
+        let released: Vec<Control> = self
+            .controls_down
             .keys()
-            .filter(|button| !held.contains(button))
+            .filter(|control| !held.contains(control))
             .copied()
             .collect();
-        for button in released {
-            self.pad_down.remove(&button);
-            self.pad_released.insert(button);
+        for control in released {
+            self.controls_down.remove(&control);
+            self.controls_released.insert(control);
         }
-        for &button in held {
-            match self.pad_down.get_mut(&button) {
+        for control in held {
+            match self.controls_down.get_mut(&control) {
                 Some(time) => {
                     let before = *time;
                     *time += dt;
@@ -246,65 +331,145 @@ impl Input {
                     if *time >= PAD_REPEAT_DELAY
                         && (before < PAD_REPEAT_DELAY || count(*time) > count(before))
                     {
-                        self.pad_repeated.insert(button);
+                        self.controls_repeated.insert(control);
                     }
                 }
                 None => {
-                    self.pad_down.insert(button, 0.0);
-                    self.pad_pressed.insert(button);
+                    self.controls_down.insert(control, 0.0);
+                    self.controls_pressed.insert(control);
                 }
             }
         }
     }
 
-    /// Follows the first finger on a touch screen, in logical pixels.
-    #[cfg(target_os = "wiiu")]
-    pub(crate) fn set_touch(&mut self, touch: Option<Vec2>) {
-        if let Some(position) = touch {
-            if let Some(previous) = self.pointer
-                && self.buttons_down.contains(&MouseButton::Left)
-            {
-                self.mouse_delta += position - previous;
+    /// Follows a touch screen or a pad that points at the screen, in logical pixels, with
+    /// whether it clicks.
+    #[cfg(console)]
+    pub(crate) fn set_pointer(&mut self, position: Option<Vec2>, down: bool, touch: bool) {
+        match position {
+            Some(position) => {
+                // A finger moves the view like a dragged mouse, a pointer always moves it
+                if let Some(previous) = self.pointer
+                    && (!touch || self.buttons_down.contains(&MouseButton::Left))
+                {
+                    self.mouse_delta += position - previous;
+                }
+                self.pointer = Some(position);
+                self.touch_screen = touch;
+                self.cursor = !touch;
+                if touch {
+                    self.device = InputDevice::Touch;
+                }
             }
-            self.pointer = Some(position);
-            self.touch_screen = true;
+            // A lifted finger keeps its last position, a pointer that leaves the screen is gone
+            None if self.cursor => {
+                self.pointer = None;
+                self.cursor = false;
+            }
+            None => {}
         }
-        self.press(MouseButton::Left, touch.is_some());
+        self.press(MouseButton::Left, down && position.is_some());
+    }
+
+    /// Whether the pointer comes from a pad that points at the screen, which has no cursor of
+    /// its own so the engine draws one.
+    pub(crate) const fn cursor(&self) -> bool {
+        self.cursor
     }
 
     /// Gives an action name to keys, like `input.bind("jump", &[KeyCode::Space, KeyCode::KeyW])`.
+    /// Binding an action again replaces its keys and keeps its gamepad controls.
     pub fn bind(&mut self, action: &str, keys: &[KeyCode]) {
-        self.bindings.insert(
-            action.to_string(),
-            Binding {
-                keys: keys.to_vec(),
-            },
-        );
+        self.bindings.entry(action.to_string()).or_default().keys = keys.to_vec();
     }
 
-    fn action_keys(&self, action: &str) -> &[KeyCode] {
+    /// Adds gamepad buttons to an action, like
+    /// `input.bind_gamepad("jump", &[GamepadButton::South])`.
+    pub fn bind_gamepad(&mut self, action: &str, buttons: &[GamepadButton]) {
         self.bindings
-            .get(action)
-            .map_or(&[], |binding| &binding.keys)
+            .entry(action.to_string())
+            .or_default()
+            .controls
+            .extend(buttons.iter().map(|&button| Control::Button(button)));
     }
 
-    /// Whether a key of an action is held.
+    /// Adds a stick direction to an action, like
+    /// `input.bind_axis("left", GamepadAxis::LeftX, false)`. The action is held when the stick
+    /// is pushed more than halfway, and [`Input::axis`] follows the stick smoothly.
+    pub fn bind_axis(&mut self, action: &str, axis: GamepadAxis, positive: bool) {
+        self.bindings
+            .entry(action.to_string())
+            .or_default()
+            .controls
+            .push(Control::Axis(axis, positive));
+    }
+
+    fn binding(&self, action: &str) -> Option<&Binding> {
+        self.bindings.get(action)
+    }
+
+    /// Whether a key or gamepad control of an action is held.
     pub fn down(&self, action: &str) -> bool {
-        self.action_keys(action)
-            .iter()
-            .any(|key| self.key_down(*key))
+        self.binding(action).is_some_and(|binding| {
+            binding.keys.iter().any(|&key| self.key_down(key))
+                || binding
+                    .controls
+                    .iter()
+                    .any(|control| self.controls_down.contains_key(control))
+        })
     }
 
-    /// Whether a key of an action went down since the last update.
+    /// Whether a key or gamepad control of an action went down since the last update.
     pub fn pressed(&self, action: &str) -> bool {
-        self.action_keys(action)
-            .iter()
-            .any(|key| self.key_pressed(*key))
+        self.binding(action).is_some_and(|binding| {
+            binding.keys.iter().any(|&key| self.key_pressed(key))
+                || binding
+                    .controls
+                    .iter()
+                    .any(|control| self.controls_pressed.contains(control))
+        })
     }
 
-    /// -1, 0 or 1 from a negative and a positive action, like `axis("left", "right")`.
+    /// Whether an action went down or repeated while held since the last update, for actions
+    /// that act again when they are held like moving through a menu.
+    pub fn typed(&self, action: &str) -> bool {
+        self.binding(action).is_some_and(|binding| {
+            binding.keys.iter().any(|&key| self.key_typed(key))
+                || binding
+                    .controls
+                    .iter()
+                    .any(|&control| self.control_typed(control))
+        })
+    }
+
+    /// How far an action is held from 0 to 1: 1 for a key or button, how far the stick is
+    /// pushed for a stick direction.
+    fn strength(&self, action: &str) -> f32 {
+        let Some(binding) = self.binding(action) else {
+            return 0.0;
+        };
+        let keys = binding.keys.iter().any(|&key| self.key_down(key));
+        binding
+            .controls
+            .iter()
+            .map(|control| match *control {
+                Control::Button(button) => f32::from(u8::from(self.gamepad_down(button))),
+                Control::Axis(axis, positive) => {
+                    let value = self.gamepad_axis(axis);
+                    if positive {
+                        value.max(0.0)
+                    } else {
+                        (-value).max(0.0)
+                    }
+                }
+            })
+            .fold(f32::from(u8::from(keys)), f32::max)
+    }
+
+    /// -1 to 1 from a negative and a positive action, like `axis("left", "right")`: -1, 0 or 1
+    /// for keys and buttons and smooth for sticks.
     pub fn axis(&self, negative: &str, positive: &str) -> f32 {
-        f32::from(i8::from(self.down(positive)) - i8::from(self.down(negative)))
+        (self.strength(positive) - self.strength(negative)).clamp(-1.0, 1.0)
     }
 
     /// Forgets the presses, releases and movement an update has seen.
@@ -314,9 +479,9 @@ impl Input {
         self.keys_repeated.clear();
         self.buttons_pressed.clear();
         self.buttons_released.clear();
-        self.pad_pressed.clear();
-        self.pad_released.clear();
-        self.pad_repeated.clear();
+        self.controls_pressed.clear();
+        self.controls_released.clear();
+        self.controls_repeated.clear();
         self.mouse_delta = Vec2::ZERO;
         self.wheel = Vec2::ZERO;
         self.text.clear();
@@ -327,8 +492,8 @@ impl Input {
     pub(crate) fn release_all(&mut self) {
         self.keys_released.extend(self.keys_down.drain());
         self.buttons_released.extend(self.buttons_down.drain());
-        self.pad_released
-            .extend(self.pad_down.drain().map(|(button, _)| button));
+        self.controls_released
+            .extend(self.controls_down.drain().map(|(control, _)| control));
         self.touch = None;
     }
 
@@ -338,6 +503,7 @@ impl Input {
         use bwindow::WindowEvent;
         match event {
             WindowEvent::KeyDown(event) => {
+                self.device = InputDevice::Keyboard;
                 if let Some(code) = event.code.and_then(KeyCode::from_bwindow) {
                     if self.keys_down.insert(code) {
                         self.keys_pressed.insert(code);
@@ -365,6 +531,7 @@ impl Input {
                 self.pointer = Some(vec2(position.x, position.y));
                 self.mouse_delta += vec2(movement.x, movement.y);
                 self.touch_screen = false;
+                self.device = InputDevice::Mouse;
             }
             WindowEvent::MouseLeave => self.pointer = None,
             WindowEvent::MouseDown(event) => self.mouse(event, true),
@@ -381,6 +548,7 @@ impl Input {
             WindowEvent::TouchStart(event) => {
                 event.prevent_default();
                 self.touch_screen = true;
+                self.device = InputDevice::Touch;
                 if self.touch.is_none()
                     && let Some(touch) = event.changed_touches.first()
                 {
@@ -428,10 +596,10 @@ impl Input {
         };
         self.pointer = Some(vec2(event.position.x, event.position.y));
         self.touch_screen = false;
+        self.device = InputDevice::Mouse;
         self.press(button, down);
     }
 
-    #[cfg(not(target_os = "wii"))]
     fn press(&mut self, button: MouseButton, down: bool) {
         if down {
             if self.buttons_down.insert(button) {
@@ -443,25 +611,83 @@ impl Input {
     }
 }
 
+/// An axis of a pad, with the sticks' dead zone taken out.
+fn axis_of(pad: &Gamepad, axis: GamepadAxis) -> f32 {
+    match axis {
+        GamepadAxis::LeftX => stick_of(pad, GamepadAxis::LeftX, GamepadAxis::LeftY).x,
+        GamepadAxis::LeftY => stick_of(pad, GamepadAxis::LeftX, GamepadAxis::LeftY).y,
+        GamepadAxis::RightX => stick_of(pad, GamepadAxis::RightX, GamepadAxis::RightY).x,
+        GamepadAxis::RightY => stick_of(pad, GamepadAxis::RightX, GamepadAxis::RightY).y,
+        GamepadAxis::LeftTrigger | GamepadAxis::RightTrigger => pad.axis(axis),
+    }
+}
+
+/// A stick of a pad with its radial dead zone taken out, so it moves from 0 at its edge.
+fn stick_of(pad: &Gamepad, x: GamepadAxis, y: GamepadAxis) -> Vec2 {
+    let stick = vec2(pad.axis(x), pad.axis(y));
+    let magnitude = stick.length();
+    if magnitude <= STICK_DEADZONE {
+        return Vec2::ZERO;
+    }
+    stick * ((magnitude.min(1.0) - STICK_DEADZONE) / (1.0 - STICK_DEADZONE) / magnitude)
+}
+
 // MARK: Tests
 #[cfg(test)]
 mod tests {
     use super::*;
 
+    fn pad(buttons: &[GamepadButton], left: Vec2) -> Gamepad {
+        let mut pad = Gamepad::new(1, "Pad".to_string(), GamepadKind::PlayStation);
+        for &button in buttons {
+            pad.set_down(button, true);
+        }
+        pad.set_axis(GamepadAxis::LeftX, left.x);
+        pad.set_axis(GamepadAxis::LeftY, left.y);
+        pad
+    }
+
     #[test]
-    fn held_pad_buttons_repeat_after_a_delay() {
+    fn held_gamepad_buttons_repeat_after_a_delay() {
         let mut input = Input::default();
         let mut typed = 0;
         // Two seconds of holding up at 100 updates per second
+        let held = [pad(&[GamepadButton::DpadUp], Vec2::ZERO)];
         for _ in 0..200 {
-            input.set_pad(&[PadButton::Up], Vec2::ZERO, 0.01);
-            typed += usize::from(input.pad_typed(PadButton::Up));
+            input.set_gamepads(&held, 0.01);
+            typed += usize::from(input.gamepad_typed(GamepadButton::DpadUp));
             input.end_update();
         }
         // The press and then a repeat every interval after the delay
         let repeats = ((2.0 - PAD_REPEAT_DELAY) / PAD_REPEAT_INTERVAL) as usize + 1;
         assert!(typed.abs_diff(1 + repeats) <= 1, "{typed} typed");
-        input.set_pad(&[], Vec2::ZERO, 0.01);
-        assert!(input.pad_released(PadButton::Up) && !input.pad_down(PadButton::Up));
+        input.set_gamepads(&[pad(&[], Vec2::ZERO)], 0.01);
+        assert!(
+            input.gamepad_released(GamepadButton::DpadUp)
+                && !input.gamepad_down(GamepadButton::DpadUp)
+        );
+        assert_eq!(input.device(), InputDevice::Gamepad);
+        assert_eq!(input.gamepad_label(input.accept_button()), "Cross");
+    }
+
+    #[test]
+    fn actions_follow_keys_buttons_and_sticks() {
+        let mut input = Input::default();
+        input.bind("left", &[KeyCode::ArrowLeft]);
+        input.bind_axis("left", GamepadAxis::LeftX, false);
+        input.bind("right", &[KeyCode::ArrowRight]);
+        input.bind_axis("right", GamepadAxis::LeftX, true);
+        input.bind_gamepad("jump", &[GamepadButton::South]);
+
+        // A small push stays in the dead zone, a bigger one moves smoothly
+        input.set_gamepads(&[pad(&[], vec2(-0.1, 0.0))], 0.01);
+        assert_eq!(input.axis("left", "right"), 0.0);
+        input.set_gamepads(&[pad(&[GamepadButton::South], vec2(-0.6, 0.0))], 0.01);
+        let axis = input.axis("left", "right");
+        assert!((-0.6..-0.4).contains(&axis), "{axis}");
+        assert!(input.pressed("left") && input.pressed("jump"));
+        input.end_update();
+        input.set_gamepads(&[pad(&[GamepadButton::South], vec2(-0.6, 0.0))], 0.01);
+        assert!(input.down("left") && !input.pressed("left"));
     }
 }

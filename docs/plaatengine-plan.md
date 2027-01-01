@@ -482,23 +482,46 @@ tools/plaatengine-editor/src/
 - [x] The d3d9 backend came with it, so Frogger keeps running on Windows XP
 - [x] Snapshot tests with `plaatengine::testing`
 
-### 4. PlaatCraft desktop on plaatengine
-
-- [ ] Use `plaatengine::math` instead of its own matrices
-- [ ] Rewrite `menu.rs` on `plaatengine::ui`, move the HUD and inventory from bcanvas sprites to draw2d
-- [ ] Render the world through plaatengine, the chunk meshes as meshes with sections
-- [ ] The Wii and Wii U ports stay on their own GX and GX2 code for now
-
-### 5. Console and XP backends
+### 4. Console and XP backends
 
 - [x] gx backend for the Wii: hardware lights, fog and GX projections, other projections go in the position matrix
 - [x] gx2 backend for the Wii U: CPU vertex lighting and two small Latte shaders, one frame scaled to the TV and GamePad
 - [x] The Wii and Wii U hosts in plaatengine: Wii Remote, Nunchuk and GamePad buttons, sticks and touch, baudio on the DSP and preferences on the SD card
 - [x] Frogger on the Wii and Wii U
-- [ ] PlaatCraft's console ports on plaatengine
 - [x] d3d9 backend from Frogger for Windows XP
 
-### 6. Editor
+### 5. Gamepads
+
+Mouse, keyboard, touch and gamepads are the default controls of every game, like SDL's game
+controllers and the browser's standard gamepad: every pad is read into one layout of positional
+buttons and axes, and its kind gives the labels printed on it.
+
+- [x] `bgamepad`: the standard layout with GameInput and XInput on Windows, GameController on Apple, evdev on
+      Linux, the browser's gamepads and Android's gamepads through bwindow
+- [x] plaatengine input: the connected gamepads, actions bound to gamepad buttons and axes, the
+      last used device and the labels of the last used pad
+- [x] Wii and Wii U: every Wii Remote with its Nunchuk or Classic Controller, their IR pointers
+      as UI pointers, the Wii U GamePad with touch and the Pro Controllers, rumble
+- [x] Frogger with gamepads on every platform
+
+### 6. Custom shaders
+
+- [ ] Materials with a custom WGSL shader on webgpu over their fixed function baseline, which the
+      other backends draw
+- [ ] Custom vertex data, uniforms and texture arrays for those shaders
+
+### 7. PlaatCraft on plaatengine
+
+One client for every platform instead of the desktop and console clients.
+
+- [ ] Use `plaatengine::math` instead of its own matrices
+- [ ] The menus, HUD and inventory on draw2d and the engine's input
+- [ ] The world through plaatengine: fixed function chunk meshes, the desktop terrain and liquid
+      shaders as custom shaders over them
+- [ ] Merge the desktop and console clients: one server, storage, stream, LAN and split screen
+- [ ] The Wii and Wii U ports on the merged client, their own GX and GX2 code removed
+
+### 8. Editor
 
 - [ ] Project window, docks and the asset browser
 - [ ] Image, vector and model viewers
@@ -506,7 +529,7 @@ tools/plaatengine-editor/src/
 - [ ] Terrain sculpt and paint
 - [ ] Play in the editor with hot reload
 
-### 7. Showcases
+### 9. Showcases
 
 - [ ] Port the [Welpen 2026](https://github.com/bplaat/welpen) game: convert its FBX models to glb and its protobuf map to scene JSON and terrain PNGs
 - [ ] RTS: picking, RTS camera, many instances, selection boxes

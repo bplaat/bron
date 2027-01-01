@@ -5,6 +5,7 @@
 //! instanced cubes, and the HUD as rectangles with the pixel font.
 
 use plaatengine::math::{Color, Mat4, vec4};
+use plaatengine::{GamepadButton, GamepadKind};
 
 use crate::game::{Game, HALF_WIDTH, Lane, State, Terrain, hash};
 
@@ -43,12 +44,9 @@ pub(super) enum Controls {
     Keyboard,
     /// A touch screen, the view zooms in and leaves room for the system bars.
     Touch,
-    /// A gamepad or a Wii Remote.
-    Pad,
+    /// A gamepad or a Wii Remote, the hints name its buttons.
+    Pad(GamepadKind),
 }
-
-/// The button that starts and retries, a Wii Remote is held sideways.
-const PAD_A: &str = if cfg!(target_os = "wii") { "2" } else { "A" };
 
 /// A rectangle of the HUD in logical pixels.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -709,7 +707,7 @@ impl Scene {
         self.rect(x + 4.0, y + 4.0, width, height, 0x547c59);
         self.rect(x, y, width, height, CREAM);
         self.centered("FROGGER", y + 18.0 * unit, 3.5 * unit, INK);
-        let instructions = if controls == Controls::Pad {
+        let instructions = if matches!(controls, Controls::Pad(_)) {
             [("↑", "PRESS ↑"), ("← →", "PRESS ← →"), ("↓", "PRESS ↓")]
         } else {
             [
@@ -731,8 +729,11 @@ impl Scene {
             32.0 * unit,
             0x8dde67,
         );
-        let action = if controls == Controls::Pad {
-            format!("PRESS {PAD_A} TO START")
+        let action = if let Controls::Pad(kind) = controls {
+            format!(
+                "PRESS {} TO START",
+                kind.label(kind.accept()).to_uppercase()
+            )
         } else {
             "TAP / SPACE TO START".to_string()
         };
@@ -817,10 +818,17 @@ impl Scene {
             let action = match (dead, controls) {
                 (false, Controls::Touch) => "TAP TO RESUME".to_string(),
                 (false, Controls::Keyboard) => "P TO RESUME".to_string(),
-                (false, Controls::Pad) => "+ TO RESUME".to_string(),
+                (false, Controls::Pad(kind)) => {
+                    format!(
+                        "{} TO RESUME",
+                        kind.label(GamepadButton::Start).to_uppercase()
+                    )
+                }
                 (true, Controls::Touch) => "TAP TO RETRY".to_string(),
                 (true, Controls::Keyboard) => "SPACE TO RETRY".to_string(),
-                (true, Controls::Pad) => format!("{PAD_A} TO RETRY"),
+                (true, Controls::Pad(kind)) => {
+                    format!("{} TO RETRY", kind.label(kind.accept()).to_uppercase())
+                }
             };
             self.centered(&action, action_y + 11.0 * unit, 1.4 * unit, INK);
         }
@@ -889,7 +897,7 @@ mod tests {
         let lane = Lane::new(100, game.seed);
         for (width, height, controls) in [
             (640.0, 820.0, Controls::Keyboard),
-            (4000.0, 320.0, Controls::Pad),
+            (4000.0, 320.0, Controls::Pad(GamepadKind::WiiRemote)),
             (320.0, 4000.0, Controls::Keyboard),
             (390.0, 900.0, Controls::Touch),
         ] {

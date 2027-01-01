@@ -67,9 +67,13 @@ fn main() {
 - **2D and UI**: rectangles, lines, images and text from a glyph atlas that bcanvas fills with the
   system font, or the 5x7 `pixel_font` on the consoles, and panels, labels, buttons, checkboxes and
   sliders
-- **Platform**: keyboard, mouse, touch and gamepad input with named actions and `PadButton`s, WAV
-  and sfxr sounds, saved settings, pointer lock, safe areas, pause on focus loss and an F3 debug
-  overlay
+- **Platform**: keyboard, mouse, touch and every connected gamepad in bgamepad's standard layout,
+  named actions bound to keys, gamepad buttons and stick directions, the last used device with the
+  button labels and accept button of the pad in use, rumble, WAV and sfxr sounds, saved settings,
+  pointer lock, safe areas, pause on focus loss and an F3 debug overlay
+- **Consoles**: four Wii Remotes with a Nunchuk or Classic Controller on the Wii, and the Wii U
+  GamePad with touch, Wii Remotes and Pro Controllers on the Wii U. The Wii Remotes point at the
+  screen with a cursor that clicks the UI with A
 
 ## How it draws
 

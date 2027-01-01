@@ -147,6 +147,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "bgamepad"
+version = "0.1.0"
+dependencies = [
+ "js-sys",
+ "objc2",
+ "wasm-bindgen",
+ "web-sys",
+]
+
+[[package]]
 name = "bible-tools"
 version = "0.1.0"
 dependencies = [
@@ -335,6 +345,7 @@ dependencies = [
 name = "bwindow"
 version = "0.1.0"
 dependencies = [
+ "bgamepad",
  "block2",
  "build-utils",
  "directories",
@@ -1526,6 +1537,7 @@ dependencies = [
  "base64",
  "baudio",
  "bcanvas",
+ "bgamepad",
  "bwebgpu",
  "bwebgpu-shader-build",
  "bwindow",

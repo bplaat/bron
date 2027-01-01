@@ -14,14 +14,18 @@ use crate::renderer::Renderer;
 use crate::ui::Pointer;
 use crate::{Audio, Config, Context, Game, Host, Storage};
 
-/// The window of the game, none when it runs headless.
-pub(crate) struct Window(Option<bwindow::Window>);
+/// The window of the game, none when it runs headless, and the gamepads.
+pub(crate) struct Window(Option<bwindow::Window>, bgamepad::Gamepads);
 
 impl Window {
     /// No window, for running headless.
     #[cfg(not(target_vendor = "winxp"))]
     pub(crate) const fn headless() -> Self {
-        Self(None)
+        Self(None, bgamepad::Gamepads::new())
+    }
+
+    pub(crate) fn set_rumble(&mut self, id: u32, low: f32, high: f32) {
+        self.1.set_rumble(id, low, high);
     }
 
     pub(crate) fn set_pointer_lock(&mut self, locked: bool) {
@@ -74,7 +78,19 @@ impl<G: Game> Host<G> {
         }
         match event {
             WindowEvent::RedrawRequested => {
-                self.frame(started.elapsed().as_secs_f64());
+                let now = started.elapsed().as_secs_f64();
+                // The gamepads only play a focused game, like the keyboard
+                let gamepads = &mut self.ctx.window.1;
+                gamepads.poll();
+                let pads = if self.ctx.focused {
+                    gamepads.pads().to_vec()
+                } else {
+                    Vec::new()
+                };
+                let dt = ((now - self.last) as f32).clamp(0.0, 0.25);
+                self.ctx.input.set_gamepads(&pads, dt);
+                self.follow_pointer();
+                self.frame(now);
                 self.ctx.window.request_frame();
             }
             WindowEvent::Resize(size) => {
@@ -142,7 +158,7 @@ pub(crate) fn run<G: Game>(config: &Config) {
     let window_id = window.id();
     let mut ctx = Context::new(
         config,
-        Window(Some(window)),
+        Window(Some(window), bgamepad::Gamepads::new()),
         vec2(size.width, size.height),
         [insets.top, insets.right, insets.bottom, insets.left],
         Audio::new(),

@@ -33,7 +33,10 @@ pub use crate::audio::{Audio, Play, Sound, Voice, WavError};
 pub use crate::draw2d::{Draw2d, Mark};
 pub use crate::format::{Collision, Marker, Prop, Props};
 pub use crate::geometry::Geometry;
-pub use crate::input::{Input, KeyCode, MouseButton, PIXELS_PER_LINE, PadButton};
+pub use crate::input::{
+    Gamepad, GamepadAxis, GamepadButton, GamepadKind, Input, InputDevice, KeyCode, MouseButton,
+    PIXELS_PER_LINE,
+};
 pub use crate::material::{AlphaMode, Material, Texture};
 use crate::math::{Color, Vec2, vec2};
 use crate::platform::Window;
@@ -276,6 +279,12 @@ impl Context {
     pub fn quit(&mut self) {
         self.window.quit();
     }
+
+    /// Rumbles a gamepad of [`Input::gamepads`] with the strength of its low and high frequency
+    /// motors from 0 to 1, zero stops it. Gamepads without rumble ignore it.
+    pub fn set_rumble(&mut self, gamepad: u32, low: f32, high: f32) {
+        self.window.set_rumble(gamepad, low, high);
+    }
 }
 
 /// The drawing of one frame: scenes first, then the 2D layer and the UI over them.
@@ -451,6 +460,11 @@ impl<G: Game> Host<G> {
                 .draw
                 .text(&text, left + 10.0, top + 8.0, 14.0, Color::WHITE);
         }
+        if self.ctx.input.cursor()
+            && let Some(pointer) = self.pointer.position
+        {
+            cursor(&mut self.draw, pointer, self.pointer.down);
+        }
         self.draw.flush(&mut self.renderer, self.ctx.size);
         self.renderer.backend.present();
         self.ui.end_frame(self.pointer);
@@ -507,4 +521,21 @@ macro_rules! main {
             $krate::main();
         }
     };
+}
+
+/// Draws an arrow at the pointer of a pad that points at the screen, it darkens while it clicks.
+fn cursor(draw: &mut Draw2d, tip: Vec2, down: bool) {
+    let [left, right] = [vec2(0.0, 26.0), vec2(18.0, 18.0)].map(|edge| tip + edge);
+    let fill = if down {
+        Color::rgb(200, 200, 200)
+    } else {
+        Color::WHITE
+    };
+    // A fan of lines from the tip fills the arrow, the outline goes over its edges
+    for step in 0..=16 {
+        draw.line(tip, left.lerp(right, step as f32 / 16.0), 2.0, fill);
+    }
+    for (from, to) in [(tip, left), (left, right), (right, tip)] {
+        draw.line(from, to, 2.5, Color::rgba(0, 0, 0, 220));
+    }
 }

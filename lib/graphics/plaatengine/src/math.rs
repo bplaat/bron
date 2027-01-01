@@ -37,6 +37,11 @@ impl Vec2 {
     pub fn length(self) -> f32 {
         self.dot(self).sqrt()
     }
+
+    /// The point `t` of the way to another.
+    pub fn lerp(self, other: Self, t: f32) -> Self {
+        self + (other - self) * t
+    }
 }
 
 // MARK: Vec3

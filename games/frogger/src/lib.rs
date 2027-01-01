@@ -13,8 +13,8 @@ use std::collections::HashMap;
 use game::{Game, State};
 use plaatengine::math::{Color, Mat4, Vec2, Vec3, vec3};
 use plaatengine::{
-    AlphaMode, Camera, Config, Context, Frame, Geometry, KeyCode, Material, MouseButton, Node,
-    NodeId, NodeKind, PadButton, SceneLight,
+    AlphaMode, Camera, Config, Context, Frame, GamepadButton, GamepadKind, Geometry, InputDevice,
+    KeyCode, Material, MouseButton, Node, NodeId, NodeKind, SceneLight,
 };
 use scene::Controls;
 use web_time::{SystemTime, UNIX_EPOCH};
@@ -34,11 +34,11 @@ const MOVES: [(KeyCode, (i32, i32)); 8] = [
 ];
 
 /// The D-pad hops, it repeats while held.
-const PAD_MOVES: [(PadButton, (i32, i32)); 4] = [
-    (PadButton::Up, (0, 1)),
-    (PadButton::Down, (0, -1)),
-    (PadButton::Left, (-1, 0)),
-    (PadButton::Right, (1, 0)),
+const PAD_MOVES: [(GamepadButton, (i32, i32)); 4] = [
+    (GamepadButton::DpadUp, (0, 1)),
+    (GamepadButton::DpadDown, (0, -1)),
+    (GamepadButton::DpadLeft, (-1, 0)),
+    (GamepadButton::DpadRight, (1, 0)),
 ];
 
 /// How far the stick tilts before it hops.
@@ -99,6 +99,8 @@ pub struct Frogger {
     /// An instanced cube node for every block color.
     batches: HashMap<Color, NodeId>,
     controls: Controls,
+    /// What the player used last, the controls change when it does.
+    device: InputDevice,
     /// The direction the stick hopped in, it hops again after it comes back.
     stick: Option<(i32, i32)>,
     press: Option<Vec2>,
@@ -130,18 +132,18 @@ impl Frogger {
             }
         }
 
-        // The gamepad
-        if input.pad_pressed(PadButton::A) {
+        // The gamepads, with A where the pad in use has it
+        if input.gamepad_pressed(input.accept_button()) {
             activate(game);
         }
-        if input.pad_pressed(PadButton::Start) {
+        if input.gamepad_pressed(GamepadButton::Start) {
             game.toggle_pause();
         }
-        if input.pad_pressed(PadButton::Select) {
+        if input.gamepad_pressed(GamepadButton::Back) {
             game.muted = !game.muted;
         }
         for (button, (dx, dy)) in PAD_MOVES {
-            if input.pad_typed(button) {
+            if input.gamepad_typed(button) {
                 game.start();
                 game.move_by(dx, dy);
             }
@@ -151,7 +153,7 @@ impl Frogger {
             if stick.x.abs() > stick.y.abs() {
                 (stick.x.signum() as i32, 0)
             } else {
-                (0, stick.y.signum() as i32)
+                (0, -stick.y.signum() as i32)
             }
         });
         if let Some((dx, dy)) = direction
@@ -162,10 +164,20 @@ impl Frogger {
         }
         self.stick = direction;
 
-        // Taps, clicks and swipes
-        if input.is_touch() && self.controls == Controls::Keyboard {
-            self.controls = Controls::Touch;
+        // The hints follow what was used last
+        if input.device() != self.device {
+            self.device = input.device();
+            self.controls = match self.device {
+                InputDevice::Keyboard | InputDevice::Mouse => Controls::Keyboard,
+                InputDevice::Touch => Controls::Touch,
+                InputDevice::Gamepad => Controls::Pad(input.gamepad_kind()),
+            };
         }
+        if let Controls::Pad(kind) = &mut self.controls {
+            *kind = input.gamepad_kind();
+        }
+
+        // Taps, clicks, swipes and the Wii Remote's pointer
         match input.pointer() {
             Some(pointer) if input.button_pressed(MouseButton::Left) => self.press = Some(pointer),
             Some(pointer) if input.button_released(MouseButton::Left) => {
@@ -269,11 +281,14 @@ impl plaatengine::Game for Frogger {
             batches: HashMap::new(),
             controls: if cfg!(any(target_os = "ios", target_os = "android")) {
                 Controls::Touch
-            } else if cfg!(any(target_os = "wii", target_os = "wiiu")) {
-                Controls::Pad
+            } else if cfg!(target_os = "wii") {
+                Controls::Pad(GamepadKind::WiiRemote)
+            } else if cfg!(target_os = "wiiu") {
+                Controls::Pad(GamepadKind::WiiUGamePad)
             } else {
                 Controls::Keyboard
             },
+            device: ctx.input.device(),
             stick: None,
             press: None,
             scroll: controls::Scroll::default(),

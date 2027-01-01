@@ -18,18 +18,21 @@ cargo xtask build-wiiu-bundle frogger  # Wii U Menu bundle for Aroma
 
 ## Controls
 
-| Action         | Keyboard            | Touch                       | Wii Remote (sideways) | Wii U GamePad         |
+| Action         | Keyboard            | Touch                       | Gamepad               | Wii Remote (sideways) |
 | -------------- | ------------------- | --------------------------- | --------------------- | --------------------- |
-| Forward        | Up / W              | Tap or swipe up             | D-pad right           | D-pad / stick         |
-| Left / right   | Left / A, Right / D | Swipe left / right          | D-pad up / down       | D-pad / stick         |
-| Back           | Down / S            | Swipe down                  | D-pad left            | D-pad / stick         |
-| Start / retry  | Space / Enter       | Tap                         | 2                     | A                     |
-| Pause / resume | P / Escape          | Tap the pause icon / dialog | +                     | +                     |
-| Mute / unmute  | M                   | Tap the speaker icon        | -                     | -                     |
+| Forward        | Up / W              | Tap or swipe up             | D-pad / left stick    | D-pad right           |
+| Left / right   | Left / A, Right / D | Swipe left / right          | D-pad / left stick    | D-pad up / down       |
+| Back           | Down / S            | Swipe down                  | D-pad / left stick    | D-pad left            |
+| Start / retry  | Space / Enter       | Tap                         | A                     | 2                     |
+| Pause / resume | P / Escape          | Tap the pause icon / dialog | Start / +             | +                     |
+| Mute / unmute  | M                   | Tap the speaker icon        | Back / -              | -                     |
 | Restart        | R                   | Retry after game over       | Retry after game over | Retry after game over |
 
-With a Nunchuk the Wii Remote is held upright: the stick and d-pad hop and A starts. HOME quits
-on the Wii, the GamePad also takes touch.
+Every gamepad works, the hints follow what you played with last and name the buttons of your pad,
+like Cross on a PlayStation pad. A is where your pad has it, so the right face button on
+Nintendo's pads like the Wii U GamePad and the Pro Controllers. With a Nunchuk the Wii Remote is
+held upright and A starts, and a pointing Wii Remote clicks the buttons on the screen with A. HOME
+quits on the Wii, the GamePad also takes touch.
 
 Mouse clicks hop forward; mouse drags and trackpad swipes use the same directional
 controls as touch. Each trackpad gesture makes one hop.
