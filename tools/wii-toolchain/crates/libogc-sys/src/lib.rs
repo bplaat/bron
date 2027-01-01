@@ -83,6 +83,7 @@ pub const GX_VTXFMT0: u8 = 0;
 pub const GX_VTXFMT1: u8 = 1;
 pub const GX_VTXFMT2: u8 = 2;
 pub const GX_VA_POS: u8 = 9;
+pub const GX_VA_NRM: u8 = 10;
 pub const GX_VA_CLR0: u8 = 11;
 pub const GX_VA_TEX0: u8 = 13;
 pub const GX_NONE: u8 = 0;
@@ -96,6 +97,7 @@ pub const GX_S8: u32 = 1;
 pub const GX_U16: u32 = 2;
 pub const GX_S16: u32 = 3;
 pub const GX_F32: u32 = 4;
+pub const GX_NRM_XYZ: u32 = 0;
 pub const GX_CLR_RGBA: u32 = 1;
 pub const GX_RGBA8: u32 = 5;
 pub const GX_TEX_ST: u32 = 1;
@@ -118,9 +120,14 @@ pub const GX_TG_MTX2X4: u32 = 1;
 pub const GX_TG_TEX0: u32 = 4;
 pub const GX_IDENTITY: u32 = 60;
 pub const GX_TEVSTAGE0: u8 = 0;
+pub const GX_COLOR0: u8 = 0;
+pub const GX_ALPHA0: u8 = 2;
 pub const GX_COLOR0A0: u8 = 4;
+pub const GX_SRC_REG: u8 = 0;
 pub const GX_SRC_VTX: u8 = 1;
 pub const GX_DF_NONE: u8 = 0;
+pub const GX_DF_CLAMP: u8 = 2;
+pub const GX_AF_SPOT: u8 = 1;
 pub const GX_AF_NONE: u8 = 2;
 pub const GX_MODULATE: u8 = 0;
 pub const GX_REPLACE: u8 = 3;
@@ -128,11 +135,15 @@ pub const GX_PASSCLR: u8 = 4;
 pub const GX_PERSPECTIVE: u8 = 0;
 pub const GX_ORTHOGRAPHIC: u8 = 1;
 pub const GX_PNMTX0: u32 = 0;
+pub const GX_TEXMTX0: u32 = 30;
+pub const GX_MTX2X4: u8 = 1;
+pub const GX_LIGHT0: u8 = 0x01;
 pub const GX_CULL_NONE: u8 = 0;
 pub const GX_CULL_FRONT: u8 = 1;
 pub const GX_CULL_BACK: u8 = 2;
 pub const GX_FOG_NONE: u8 = 0;
 pub const GX_FOG_LIN: u8 = 2;
+pub const GX_FOG_ORTHO_LIN: u8 = 10;
 pub const GX_FOG_EXP2: u8 = 5;
 pub const GX_NEVER: u8 = 0;
 pub const GX_LEQUAL: u8 = 3;
@@ -165,6 +176,13 @@ pub struct GXColor {
 #[derive(Clone, Copy)]
 pub struct GXTexObj {
     pub val: [u32; 8],
+}
+
+/// A light, set up with the `GX_InitLight` functions and loaded with `GX_LoadLightObj`.
+#[repr(C)]
+#[derive(Clone, Copy, Default)]
+pub struct GXLightObj {
+    pub val: [u32; 16],
 }
 
 #[repr(C)]
@@ -220,6 +238,20 @@ unsafe extern "C" {
         diffuse_function: u8,
         attenuation_function: u8,
     );
+    pub fn GX_SetChanAmbColor(channel: i32, color: GXColor);
+    pub fn GX_SetChanMatColor(channel: i32, color: GXColor);
+    pub fn GX_InitLightPos(light: *mut GXLightObj, x: f32, y: f32, z: f32);
+    pub fn GX_InitLightColor(light: *mut GXLightObj, color: GXColor);
+    pub fn GX_InitLightAttn(
+        light: *mut GXLightObj,
+        a0: f32,
+        a1: f32,
+        a2: f32,
+        k0: f32,
+        k1: f32,
+        k2: f32,
+    );
+    pub fn GX_LoadLightObj(light: *const GXLightObj, light_id: u8);
     pub fn GX_SetNumTexGens(count: u32);
     pub fn GX_SetTexCoordGen(coord: u16, kind: u32, source: u32, matrix: u32);
     pub fn GX_SetTevOrder(stage: u8, coord: u8, map: u32, color: u8);
@@ -228,6 +260,8 @@ unsafe extern "C" {
     // Matrices, textures and drawing
     pub fn GX_LoadProjectionMtx(matrix: *const Mtx44, projection_type: u8);
     pub fn GX_LoadPosMtxImm(matrix: *const Mtx, index: u32);
+    pub fn GX_LoadNrmMtxImm(matrix: *const Mtx, index: u32);
+    pub fn GX_LoadTexMtxImm(matrix: *const Mtx, index: u32, kind: u8);
     pub fn GX_InitTexObj(
         obj: *mut GXTexObj,
         data: *mut c_void,
