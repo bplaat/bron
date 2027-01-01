@@ -110,6 +110,8 @@ pub(crate) const AINPUT_SOURCE_CLASS_POINTER: i32 = 0x2;
 pub(crate) const AINPUT_SOURCE_MOUSE: i32 = 0x2000 | AINPUT_SOURCE_CLASS_POINTER;
 pub(crate) const AINPUT_SOURCE_CLASS_NAVIGATION: i32 = 0x4;
 pub(crate) const AINPUT_SOURCE_MOUSE_RELATIVE: i32 = 0x20000 | AINPUT_SOURCE_CLASS_NAVIGATION;
+pub(crate) const AINPUT_SOURCE_GAMEPAD: i32 = 0x400 | 0x1;
+pub(crate) const AINPUT_SOURCE_JOYSTICK: i32 = 0x0100_0000 | 0x10;
 
 #[link(name = "android")]
 unsafe extern "C" {

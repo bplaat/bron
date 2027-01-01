@@ -439,6 +439,15 @@ unsafe fn handle_input(event: *mut AInputEvent) -> bool {
         match AInputEvent_getType(event) {
             AINPUT_EVENT_TYPE_MOTION => {
                 let source = AInputEvent_getSource(event);
+                if source & AINPUT_SOURCE_JOYSTICK == AINPUT_SOURCE_JOYSTICK {
+                    let device = AInputEvent_getDeviceId(event);
+                    bgamepad::android::handle_motion(
+                        device,
+                        || device_name(device),
+                        |axis| AMotionEvent_getAxisValue(event, axis, 0),
+                    );
+                    return true;
+                }
                 // A captured mouse reports its motion instead of a position.
                 let relative =
                     source & AINPUT_SOURCE_MOUSE_RELATIVE == AINPUT_SOURCE_MOUSE_RELATIVE;
@@ -508,6 +517,20 @@ unsafe fn handle_input(event: *mut AInputEvent) -> bool {
                 if action != AKEY_EVENT_ACTION_DOWN && action != AKEY_EVENT_ACTION_UP {
                     return false;
                 }
+                let source = AInputEvent_getSource(event);
+                if source & AINPUT_SOURCE_GAMEPAD == AINPUT_SOURCE_GAMEPAD
+                    || source & AINPUT_SOURCE_JOYSTICK == AINPUT_SOURCE_JOYSTICK
+                {
+                    let device = AInputEvent_getDeviceId(event);
+                    if bgamepad::android::handle_key(
+                        device,
+                        || device_name(device),
+                        key_code,
+                        action == AKEY_EVENT_ACTION_DOWN,
+                    ) {
+                        return true;
+                    }
+                }
                 let meta_state = AKeyEvent_getMetaState(event);
                 let Some(event) = input::key_event(
                     action == AKEY_EVENT_ACTION_DOWN,
@@ -524,6 +547,35 @@ unsafe fn handle_input(event: *mut AInputEvent) -> bool {
             _ => false,
         }
     }
+}
+
+// The name of an input device, empty for removed devices.
+fn device_name(device: i32) -> String {
+    android_with_env(|env| {
+        let class = env.find_class(jni_str!("android/view/InputDevice"))?;
+        let input_device = env
+            .call_static_method(
+                &class,
+                jni_str!("getDevice"),
+                jni_sig!("(I)Landroid/view/InputDevice;"),
+                &[JValue::Int(device)],
+            )?
+            .l()?;
+        if input_device.is_null() {
+            return Ok(String::new());
+        }
+        let name = env
+            .call_method(
+                &input_device,
+                jni_str!("getName"),
+                jni_sig!("()Ljava/lang/String;"),
+                &[],
+            )?
+            .l()?;
+        // SAFETY: getName returns a local String reference of this frame.
+        let name = unsafe { jni::objects::JString::from_raw(env, name.into_raw()) };
+        name.try_to_string(env)
+    })
 }
 
 // The NDK has no character mapping, so ask the device's android.view.KeyCharacterMap.

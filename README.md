@@ -133,6 +133,7 @@ Most of these libraries are intended primarily for personal use, but can still b
 
 **User Interfaces**
 
+- [bgamepad](lib/ui/bgamepad) Cross-platform gamepads in one standard layout, like SDL and the browser
 - [bwebview](lib/ui/bwebview) A cross-platform webview library for Rust with minimal dependencies
 - [bwindow](lib/ui/bwindow) Native windows and one typed main event loop
 - [plaatui](lib/ui/plaatui) A Preact web components ui library for my own services
