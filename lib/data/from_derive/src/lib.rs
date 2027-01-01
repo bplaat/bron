@@ -19,9 +19,8 @@ pub fn from_enum_derive(input: TokenStream) -> TokenStream {
     let generics = &input.generics;
     let (impl_generics, type_generics, where_clause) = generics.split_for_impl();
 
-    let data = match &input.data {
-        syn::Data::Enum(data) => data,
-        _ => panic!("FromEnum can only be derived for enums"),
+    let syn::Data::Enum(data) = &input.data else {
+        panic!("FromEnum can only be derived for enums");
     };
 
     if let Some(variant) = data
@@ -87,9 +86,8 @@ pub fn from_struct_derive(input: TokenStream) -> TokenStream {
     let generics = &input.generics;
     let (impl_generics, type_generics, where_clause) = generics.split_for_impl();
 
-    let data = match &input.data {
-        syn::Data::Struct(data) => data,
-        _ => panic!("FromStruct can only be derived for structs"),
+    let syn::Data::Struct(data) = &input.data else {
+        panic!("FromStruct can only be derived for structs");
     };
 
     if !matches!(data.fields, syn::Fields::Named(_)) {

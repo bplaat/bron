@@ -253,13 +253,10 @@ pub fn define_class(input: TokenStream) -> TokenStream {
     let super_path: syn::Path =
         extract_super(&struct_item.attrs).unwrap_or_else(|| syn::parse_quote!(NSObject));
     let class_name = extract_name(&struct_item.attrs).unwrap_or_else(|| struct_name.to_string());
-    let class_name_c = match std::ffi::CString::new(class_name.as_str()) {
-        Ok(name) => name,
-        Err(_) => {
-            return syn::Error::new_spanned(struct_name, "class name contains a null byte")
-                .into_compile_error()
-                .into();
-        }
+    let Ok(class_name_c) = std::ffi::CString::new(class_name.as_str()) else {
+        return syn::Error::new_spanned(struct_name, "class name contains a null byte")
+            .into_compile_error()
+            .into();
     };
     let ivars_expr = extract_ivars(&struct_item.attrs);
 
