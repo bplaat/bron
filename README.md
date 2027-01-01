@@ -267,6 +267,6 @@ The [docs](docs/) explain the rest:
 
 ## License
 
-Copyright © 2019-2026 [Bastiaan van der Plaat](https://github.com/bplaat)
+Copyright © 2019-2027 [Bastiaan van der Plaat](https://github.com/bplaat)
 
 Licensed under the [MIT](LICENSE) license.
