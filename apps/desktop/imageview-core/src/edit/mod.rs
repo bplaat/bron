@@ -30,6 +30,9 @@ mod selection;
 // can always be undone.
 const HISTORY_BYTES: usize = 1 << 30;
 
+/// The largest length of an image side a resize gives, in pixels.
+pub const MAXIMUM_LENGTH: u32 = 32768;
+
 /// The scales of their natural size vectors can be saved at as bitmaps.
 pub const EXPORT_SCALES: &[f64] = &[0.5, 1.0, 1.5, 2.0, 3.0, 4.0];
 
@@ -254,7 +257,8 @@ impl Tool {
                 }
             }
             Self::Resize => {
-                let size = |index: usize| value(index).round().clamp(1.0, 32768.0) as u32;
+                let size =
+                    |index: usize| value(index).round().clamp(1.0, MAXIMUM_LENGTH as f32) as u32;
                 picture.resize(size(0), size(1))
             }
             Self::Filter(filter) => {

@@ -14,7 +14,7 @@ use std::fmt::Write;
 use std::rc::{Rc, Weak};
 
 use bwindow::WindowId;
-use imageview_core::edit::{Control, Tool};
+use imageview_core::edit::{Control, MAXIMUM_LENGTH, Tool};
 use windows_strings::{wide, wide_literal as w};
 
 use super::island::{
@@ -23,8 +23,6 @@ use super::island::{
 use super::winrt::*;
 use crate::AppEvent;
 
-// The largest size of an image side.
-const MAXIMUM_LENGTH: f64 = 1_000_000.0;
 const SLIDER_WIDTH: f64 = 180.0;
 
 // The XAML of the card of a tool: its title, a grid of labeled controls named `Control` and

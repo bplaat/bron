@@ -17,7 +17,7 @@ use std::ptr::{null, null_mut};
 use std::rc::Rc;
 
 use bwindow::WindowId;
-use imageview_core::edit::{Control, Parameter, Tool};
+use imageview_core::edit::{Control, MAXIMUM_LENGTH, Parameter, Tool};
 use windows_strings::{PCWSTR, w, wide};
 
 use super::headers::*;
@@ -39,8 +39,6 @@ const VALUE_WIDTH: f64 = 44.0;
 const ROW_HEIGHT: f64 = 28.0;
 const BUTTON_WIDTH: f64 = 75.0;
 const BUTTON_HEIGHT: f64 = 23.0;
-// The largest size of an image side.
-const MAXIMUM_LENGTH: isize = 1_000_000;
 const STYLE: u32 = WS_POPUP | WS_CAPTION | WS_SYSMENU | WS_CLIPCHILDREN;
 const EX_STYLE: u32 = WS_EX_TOOLWINDOW | WS_EX_CONTROLPARENT;
 const WM_CHAR: u32 = 0x0102;
@@ -229,7 +227,7 @@ impl ToolPanel {
                     // SAFETY: The controls are alive.
                     unsafe {
                         SendMessageW(arrows, UDM_SETBUDDY, field as usize, 0);
-                        SendMessageW(arrows, UDM_SETRANGE32, 1, MAXIMUM_LENGTH);
+                        SendMessageW(arrows, UDM_SETRANGE32, 1, MAXIMUM_LENGTH as isize);
                     }
                     place(
                         w!("STATIC"),

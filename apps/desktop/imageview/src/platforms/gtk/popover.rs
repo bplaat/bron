@@ -14,7 +14,7 @@ use std::ptr::{null, null_mut};
 use std::rc::Rc;
 
 use bwindow::WindowId;
-use imageview_core::edit::{Control, Tool};
+use imageview_core::edit::{Control, MAXIMUM_LENGTH, Tool};
 
 use super::c_string;
 use super::headers::*;
@@ -29,8 +29,6 @@ const SCROLL_BAR: i32 = 12;
 // What a popover needs of the height of its window besides its controls: the toolbar, title and
 // buttons. GTK 3 cannot draw it outside of the window, and moves it next to its button instead.
 const WINDOW_MARGIN: i32 = 220;
-// The largest size of an image side.
-const MAXIMUM_LENGTH: f64 = 1_000_000.0;
 
 // A control, with the label of the value of a slider.
 struct Entry {
@@ -223,7 +221,7 @@ unsafe fn control_widgets(control: Control) -> (*mut c_void, *mut c_void, *mut c
                 (label(parameter.label), slider, value)
             }
             Control::Number { label: text } => {
-                let field = gtk_spin_button_new_with_range(1.0, MAXIMUM_LENGTH, 1.0);
+                let field = gtk_spin_button_new_with_range(1.0, f64::from(MAXIMUM_LENGTH), 1.0);
                 gtk_spin_button_set_numeric(field, 1);
                 (label(text), field, gtk_label_new(c"pixels".as_ptr()))
             }
