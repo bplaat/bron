@@ -16,7 +16,7 @@ pub(crate) fn generate_schemas(schemas: IndexMap<String, Schema>, output_path: &
     // Generate code for schemas
     let mut code_schemas = IndexMap::new();
     for (name, schema) in schemas {
-        schema_generate_code(&mut code_schemas, name.clone(), &schema);
+        schema_generate_code(&mut code_schemas, &name, &schema);
     }
 
     // Write .rs file
@@ -30,14 +30,13 @@ pub(crate) fn generate_schemas(schemas: IndexMap<String, Schema>, output_path: &
 
 fn schema_generate_code(
     code_schemas: &mut IndexMap<String, String>,
-    name: String,
+    name: &str,
     schema: &Schema,
 ) -> String {
     let name = name.to_student_case();
 
     if let Some(r#ref) = &schema.r#ref {
-        let ref_parts: Vec<&str> = r#ref.split('/').collect();
-        return ref_parts.last().expect("Invalid ref").to_string();
+        return r#ref.rsplit('/').next().expect("Invalid ref").to_string();
     }
 
     if let Some(r#enum) = &schema.r#enum {
@@ -58,7 +57,7 @@ fn schema_generate_code(
     }
 
     if let Some(additional_properties) = &schema.additional_properties {
-        let field_type = schema_generate_code(code_schemas, name.clone(), additional_properties);
+        let field_type = schema_generate_code(code_schemas, &name, additional_properties);
         let code = format!(
             "#[allow(unreachable_pub)]\n#[derive(Clone, serde::Deserialize, serde::Serialize)]\npub struct {name}(pub std::collections::HashMap<String, {field_type}>);\n\n",
         );
@@ -76,10 +75,8 @@ fn schema_generate_code(
                 let is_optional = schema
                     .required
                     .as_ref()
-                    .map(|required| !required.contains(prop_name))
-                    .unwrap_or_else(|| true);
-                let mut prop_type =
-                    schema_generate_code(code_schemas, prop_name.clone(), prop_schema);
+                    .is_none_or(|required| !required.contains(prop_name));
+                let mut prop_type = schema_generate_code(code_schemas, prop_name, prop_schema);
                 if prop_type == name {
                     prop_type = format!("Box<{prop_type}>");
                 }
@@ -90,22 +87,18 @@ fn schema_generate_code(
                     prop_name.clone()
                 };
                 let field_name = prop_name.to_snake_case();
-                if is_optional {
-                    if prop_name != field_name {
-                        _ = writeln!(
-                            code,
-                            "    #[serde(rename = \"{prop_name}\", skip_serializing_if = \"Option::is_none\")]"
-                        );
-                    } else {
-                        code.push_str("    #[serde(skip_serializing_if = \"Option::is_none\")]\n");
-                    }
-                    _ = writeln!(code, "    pub {field_name}: Option<{prop_type}>,");
-                } else {
-                    if prop_name != field_name {
-                        _ = writeln!(code, "    #[serde(rename = \"{prop_name}\")]");
-                    }
-                    _ = writeln!(code, "    pub {field_name}: {prop_type},");
+                let mut serde_attrs = Vec::new();
+                if prop_name != field_name {
+                    serde_attrs.push(format!("rename = \"{prop_name}\""));
                 }
+                if is_optional {
+                    serde_attrs.push("skip_serializing_if = \"Option::is_none\"".to_string());
+                    prop_type = format!("Option<{prop_type}>");
+                }
+                if !serde_attrs.is_empty() {
+                    _ = writeln!(code, "    #[serde({})]", serde_attrs.join(", "));
+                }
+                _ = writeln!(code, "    pub {field_name}: {prop_type},");
             }
         }
         code.push_str("}\n\n");
@@ -114,17 +107,12 @@ fn schema_generate_code(
     }
 
     match r#type.as_str() {
-        "string" => {
-            if schema.r#enum.is_some() {
-                return schema_generate_code(code_schemas, name, schema);
-            }
-            match schema.format.as_deref() {
-                Some("uuid") => "uuid::Uuid",
-                Some("date-time") => "jiff::Timestamp",
-                _ => "String",
-            }
-            .to_string()
+        "string" => match schema.format.as_deref() {
+            Some("uuid") => "uuid::Uuid",
+            Some("date-time") => "jiff::Timestamp",
+            _ => "String",
         }
+        .to_string(),
         "number" => match schema.format.as_deref() {
             Some("float") => "f32",
             _ => "f64",
@@ -138,7 +126,7 @@ fn schema_generate_code(
         "boolean" => "bool".to_string(),
         "array" => {
             let items = schema.items.as_ref().expect("No items");
-            let item_type = schema_generate_code(code_schemas, "item".to_string(), items);
+            let item_type = schema_generate_code(code_schemas, "item", items);
             format!("Vec<{item_type}>")
         }
         _ => panic!("Unsupported type"),
