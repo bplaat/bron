@@ -398,7 +398,6 @@ impl Parser {
 
     // A binding name or a nested array or object pattern.
     fn pattern(&mut self) -> Parsed<Pattern> {
-        let at = self.at();
         if self.eat("[") {
             let mut items = Vec::new();
             let mut rest = None;
@@ -425,11 +424,7 @@ impl Parser {
             let mut rest = None;
             while !self.eat("}") {
                 if self.eat("...") {
-                    let at = self.at();
-                    rest = Some(Box::new(Pattern::Target(Expr::new(
-                        at,
-                        Expression::Name(self.binding()?),
-                    ))));
+                    rest = Some(Box::new(self.binding_target()?));
                     self.expect("}")?;
                     break;
                 }
@@ -456,6 +451,11 @@ impl Parser {
             }
             return Ok(Pattern::Object(props, rest));
         }
+        self.binding_target()
+    }
+
+    fn binding_target(&mut self) -> Parsed<Pattern> {
+        let at = self.at();
         Ok(Pattern::Target(Expr::new(
             at,
             Expression::Name(self.binding()?),
@@ -724,11 +724,7 @@ impl Parser {
         let mut params = Vec::new();
         let mut rest = None;
         if arrow && self.op() != "(" {
-            let at = self.at();
-            params.push(Pattern::Target(Expr::new(
-                at,
-                Expression::Name(self.binding()?),
-            )));
+            params.push(self.binding_target()?);
         } else {
             self.expect("(")?;
             while !self.eat(")") {
