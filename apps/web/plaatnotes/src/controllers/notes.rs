@@ -315,38 +315,27 @@ pub(crate) fn notes_reorder_for(
     filter: &str,
 ) -> Result<()> {
     ctx.database.transaction(|db| -> Result<()> {
-        // Fetch all note IDs in this category ordered by current position
-        let all_ids: Vec<Uuid> = db
+        let all_ids = db
             .query::<Uuid>(
                 format!(
                     "SELECT id FROM notes WHERE {filter} AND user_id = ? ORDER BY position ASC, updated_at DESC"
                 ),
                 user.id,
             )?
-            .filter_map(|r| r.ok())
-            .collect();
+            .collect::<Result<Vec<_>, _>>()?;
 
-        // Filter provided IDs to only include notes that belong to this user/filter
-        let provided_ids: Vec<Uuid> = ids
+        // The given notes of this user and filter first, then the rest in their existing order
+        let ordered = ids
             .iter()
-            .copied()
             .filter(|id| all_ids.contains(id))
-            .collect();
-
-        // Notes not in the provided list follow in their existing relative order
-        let rest_ids: Vec<Uuid> = all_ids
-            .into_iter()
-            .filter(|id| !provided_ids.contains(id))
-            .collect();
-
-        // Final sequence: provided notes first (in given order), then the rest
-        for (position, note_id) in provided_ids.into_iter().chain(rest_ids).enumerate() {
+            .chain(all_ids.iter().filter(|id| !ids.contains(id)));
+        for (position, note_id) in ordered.enumerate() {
             execute_args!(
                 db,
                 "UPDATE notes SET position = :position WHERE id = :note_id AND user_id = :user_id",
                 Args {
                     position: position as i64,
-                    note_id: note_id,
+                    note_id: *note_id,
                     user_id: user.id,
                 }
             )?;
