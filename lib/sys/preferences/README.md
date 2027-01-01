@@ -8,6 +8,7 @@ A minimal library to save simple settings on desktop, mobile and the web, with t
 | iOS / macOS | Native NSUserDefaults suite                   | Local `objc2`                     |
 | Windows     | Registry values under `HKEY_CURRENT_USER`     | -                                 |
 | Linux       | JSON file in the application config directory | Local `directories`, `serde_json` |
+| Wii / Wii U | JSON file in `/data/<app>` on the SD card     | `serde_json`                      |
 | Web         | Typed strings in the page's `localStorage`    | `web-sys`                         |
 
 ```rust,no_run
@@ -56,6 +57,11 @@ and `RegDeleteKeyValueW`; Windows XP builds load them at runtime and fall back t
 `preferences.json` in `directories::ProjectDirs::from_path(id).config_dir()`. Writes read the current file,
 synchronize a temporary file and atomically replace the destination; new directory entries and the replacement are
 synchronized as well.
+
+### Wii and Wii U
+
+The same JSON file as Linux in `/data/<app>/preferences.json` on the SD card, where `<app>` is the last part of
+the id, like `/data/frogger` for `nl.bplaat.frogger`.
 
 ## Limitations
 

@@ -21,7 +21,7 @@ cfg_select! {
         mod windows;
         use windows::Store;
     }
-    target_os = "linux" => {
+    any(target_os = "linux", target_os = "wii", target_os = "wiiu") => {
         use file::Store;
     }
     target_family = "wasm" => {
@@ -33,7 +33,12 @@ cfg_select! {
     }
 }
 
-#[cfg(any(target_os = "linux", all(test, not(windows))))]
+#[cfg(any(
+    target_os = "linux",
+    target_os = "wii",
+    target_os = "wiiu",
+    all(test, not(windows))
+))]
 mod file;
 
 /// A native preference value. Floats use Android's native 32-bit precision.

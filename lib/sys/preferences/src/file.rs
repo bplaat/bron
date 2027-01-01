@@ -20,11 +20,21 @@ pub(super) struct Store {
 }
 
 impl Store {
+    #[cfg(not(any(target_os = "wii", target_os = "wiiu")))]
     pub(super) fn new(id: &str) -> io::Result<Self> {
         let dirs = directories::ProjectDirs::from_path(PathBuf::from(id))
             .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "config directory not found"))?;
         Ok(Self {
             path: dirs.config_dir().join("preferences.json"),
+        })
+    }
+
+    /// The consoles keep the file on the SD card, in `/data/<app>` like the Homebrew Channel apps.
+    #[cfg(any(target_os = "wii", target_os = "wiiu"))]
+    pub(super) fn new(id: &str) -> io::Result<Self> {
+        let app = id.rsplit('.').next().unwrap_or(id).to_lowercase();
+        Ok(Self {
+            path: PathBuf::from(format!("/data/{app}/preferences.json")),
         })
     }
 
