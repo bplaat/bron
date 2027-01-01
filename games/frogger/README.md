@@ -1,31 +1,35 @@
 # Frogger
 
-A simple voxel crossing game made in Rust with [bwindow](../../lib/ui/bwindow) and
-[bwebgpu](../../lib/graphics/bwebgpu). Hop past the cars and trucks, ride on the logs and watch
+A simple voxel crossing game made in Rust with the [plaatengine](../../lib/graphics/plaatengine) game framework. Hop past the cars and trucks, ride on the logs and watch
 out for the trains. It gets busier the further you come, and your best score is saved.
 
-The retro sound effects are made with [sfxr](../../lib/audio/sfxr) and mixed by
-[baudio](../../lib/audio/baudio): hops, logs, crossing bells, train horns and the countdown.
+The retro sound effects are made with [sfxr](../../lib/audio/sfxr) and played by
+plaatengine: hops, logs, crossing bells, train horns and the countdown.
 You can mute them with the speaker button next to pause.
 
 bwindow remembers the window position and size, and the best scores are saved in the native
-preferences of your system.
+preferences of your system, or on the SD card on the Wii and Wii U.
 
 ```sh
 cargo run -p frogger
+cargo xtask build-wii-bundle frogger   # Homebrew Channel bundle
+cargo xtask build-wiiu-bundle frogger  # Wii U Menu bundle for Aroma
 ```
 
 ## Controls
 
-| Action         | Keyboard            | Touch                       |
-| -------------- | ------------------- | --------------------------- |
-| Forward        | Up / W              | Tap or swipe up             |
-| Left / right   | Left / A, Right / D | Swipe left / right          |
-| Back           | Down / S            | Swipe down                  |
-| Start / retry  | Space / Enter       | Tap                         |
-| Pause / resume | P / Escape          | Tap the pause icon / dialog |
-| Mute / unmute  | M                   | Tap the speaker icon        |
-| Restart        | R                   | Retry after game over       |
+| Action         | Keyboard            | Touch                       | Wii Remote (sideways) | Wii U GamePad         |
+| -------------- | ------------------- | --------------------------- | --------------------- | --------------------- |
+| Forward        | Up / W              | Tap or swipe up             | D-pad right           | D-pad / stick         |
+| Left / right   | Left / A, Right / D | Swipe left / right          | D-pad up / down       | D-pad / stick         |
+| Back           | Down / S            | Swipe down                  | D-pad left            | D-pad / stick         |
+| Start / retry  | Space / Enter       | Tap                         | 2                     | A                     |
+| Pause / resume | P / Escape          | Tap the pause icon / dialog | +                     | +                     |
+| Mute / unmute  | M                   | Tap the speaker icon        | -                     | -                     |
+| Restart        | R                   | Retry after game over       | Retry after game over | Retry after game over |
+
+With a Nunchuk the Wii Remote is held upright: the stick and d-pad hop and A starts. HOME quits
+on the Wii, the GamePad also takes touch.
 
 Mouse clicks hop forward; mouse drags and trackpad swipes use the same directional
 controls as touch. Each trackpad gesture makes one hop.

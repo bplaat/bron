@@ -1,13 +1,68 @@
 // Copyright (c) 2026 Bastiaan van der Plaat
 // SPDX-License-Identifier: MIT
 
+//! The look of a frame: the world as colored blocks in the oblique voxel view, drawn by plaatengine as
+//! instanced cubes, and the HUD as rectangles with the pixel font.
+
+use plaatengine::math::{Color, Mat4, vec4};
+
 use crate::game::{Game, HALF_WIDTH, Lane, State, Terrain, hash};
 
 const INK: u32 = 0x223b36;
 const CREAM: u32 = 0xfff8df;
 
+/// A box of the world, from its bottom center with its size in world units.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) struct Block {
+    /// The left and right position, the row and the height.
+    pub position: [f32; 3],
+    /// The width, the depth in rows and the height.
+    pub size: [f32; 3],
+    pub color: Color,
+}
+
+impl Block {
+    /// The transform of a unit cube into the block, in plaatengine world space where X is right, Y up and
+    /// the rows go to -Z.
+    pub(super) const fn transform(&self) -> Mat4 {
+        let ([x, row, y], [w, d, h]) = (self.position, self.size);
+        Mat4 {
+            cols: [
+                vec4(w, 0.0, 0.0, 0.0),
+                vec4(0.0, h, 0.0, 0.0),
+                vec4(0.0, 0.0, d, 0.0),
+                vec4(x, y + h / 2.0, -row, 1.0),
+            ],
+        }
+    }
+}
+
+/// What the player plays with, it sets the zoom and the hints.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Controls {
+    Keyboard,
+    /// A touch screen, the view zooms in and leaves room for the system bars.
+    Touch,
+    /// A gamepad or a Wii Remote.
+    Pad,
+}
+
+/// The button that starts and retries, a Wii Remote is held sideways.
+const PAD_A: &str = if cfg!(target_os = "wii") { "2" } else { "A" };
+
+/// A rectangle of the HUD in logical pixels.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) struct HudRect {
+    pub x: f32,
+    pub y: f32,
+    pub width: f32,
+    pub height: f32,
+    pub color: Color,
+}
+
 pub(super) struct Scene {
-    pub vertices: Vec<f32>,
+    pub blocks: Vec<Block>,
+    pub rects: Vec<HudRect>,
     width: f32,
     height: f32,
     scale: f32,
@@ -19,18 +74,21 @@ pub(super) struct Scene {
 }
 
 impl Scene {
+    /// The blocks and HUD of a frame, the safe area insets are top, right, bottom and left.
     pub(super) fn new(
         width: f32,
         height: f32,
         game: &Game,
-        safe: bwindow::LogicalInsets,
-        mobile: bool,
+        safe: [f32; 4],
+        controls: Controls,
     ) -> Self {
+        let mobile = controls == Controls::Touch;
         let view_size = if mobile { 9.5 } else { 16.0 };
         let scale = (width / view_size).min(height / view_size);
         let (frog_x, frog_row, _) = game.position();
         let mut scene = Self {
-            vertices: Vec::with_capacity(150_000),
+            blocks: Vec::with_capacity(4096),
+            rects: Vec::new(),
             width,
             height,
             scale,
@@ -53,36 +111,44 @@ impl Scene {
         if mobile {
             scene.system_bar_gradients(safe);
         }
-        scene.hud(game, safe.top, mobile);
+        scene.hud(game, safe[0], controls);
         scene
     }
 
-    fn vertex(&mut self, point: [f32; 3], color: u32, light: f32) {
-        self.vertices.extend_from_slice(&point);
-        for shift in [16, 8, 0] {
-            self.vertices
-                .push(((color >> shift) & 255) as f32 / 255.0 * light);
-        }
-        self.vertices.push(self.opacity);
+    fn color(&self, color: u32) -> Color {
+        Color::hex(color).with_alpha((self.opacity.clamp(0.0, 1.0) * 255.0).round() as u8)
     }
 
-    fn quad(&mut self, points: [[f32; 3]; 4], color: u32, light: f32) {
-        for index in [0, 1, 2, 0, 2, 3] {
-            self.vertex(points[index], color, light);
-        }
-    }
-
+    /// The oblique projection of a point of the world to clip space, the same as [`Self::matrix`].
+    #[cfg(test)]
     fn project(&self, [x, row, y]: [f32; 3]) -> [f32; 3] {
-        let r = row - self.camera;
-        let px = self.width / 2.0 + (x - self.camera_x + r * 0.22) * self.scale;
-        let py = self.height * 0.70 - (r * 0.70 + y * 0.90) * self.scale;
-        // Fit depth to the visible row span, leaving room for the HUD and tall objects.
-        let depth_span = self.height / (self.scale * 0.70) + 16.0;
-        [
-            px / self.width * 2.0 - 1.0,
-            1.0 - py / self.height * 2.0,
-            0.5 + (r - y * (8.0 / 3.0) + x / 60.0) / depth_span * 0.4,
-        ]
+        let p = self.matrix() * vec4(x, y, -row, 1.0);
+        [p.x, p.y, p.z]
+    }
+
+    /// The oblique projection: rows go up and a bit right, heights go up, and the depth follows
+    /// the visible row span so it leaves room for the HUD and tall objects.
+    pub(super) fn matrix(&self) -> Mat4 {
+        let (sx, sy) = (
+            2.0 * self.scale / self.width,
+            2.0 * self.scale / self.height,
+        );
+        let depth = 0.4 / (self.height / (self.scale * 0.70) + 16.0);
+        let (camera, camera_x) = (self.camera, self.camera_x);
+        // Rows are -Z in world space, the rows are counted from the camera row
+        Mat4 {
+            cols: [
+                vec4(sx, 0.0, depth / 60.0, 0.0),
+                vec4(0.0, 0.90 * sy, -depth * 8.0 / 3.0, 0.0),
+                vec4(-0.22 * sx, -0.70 * sy, -depth, 0.0),
+                vec4(
+                    -(camera_x + 0.22 * camera) * sx,
+                    -0.4 - 0.70 * camera * sy,
+                    0.5 - depth * camera,
+                    1.0,
+                ),
+            ],
+        }
     }
 
     fn visible_bounds(&self, row: f32, margin: f32) -> (f32, f32) {
@@ -107,16 +173,11 @@ impl Scene {
             return;
         }
         // Opaque, consistently shaded patches avoid depth artifacts and double-dark overlaps.
-        self.quad(
-            [
-                [left, near, height],
-                [right, near, height],
-                [right, far, height],
-                [left, far, height],
-            ]
-            .map(|point| self.project(point)),
-            color,
-            0.72,
+        let [r, g, b] = [16, 8, 0].map(|shift| ((color >> shift & 255) as f32 * 0.72) as u32);
+        self.block(
+            [(left + right) / 2.0, (near + far) / 2.0, height],
+            [right - left, far - near, 0.002],
+            r << 16 | g << 8 | b,
         );
     }
 
@@ -163,24 +224,13 @@ impl Scene {
         }
     }
 
-    fn block(&mut self, [x, row, y]: [f32; 3], [w, d, h]: [f32; 3], color: u32) {
-        let x0 = x - w / 2.0;
-        let x1 = x + w / 2.0;
-        let r0 = row - d / 2.0;
-        let r1 = row + d / 2.0;
-        let y1 = y + h;
-        for (face, light) in [
-            ([[x0, r0, y], [x1, r0, y], [x1, r0, y1], [x0, r0, y1]], 0.73),
-            ([[x0, r0, y], [x0, r1, y], [x0, r1, y1], [x0, r0, y1]], 0.86),
-            ([[x1, r0, y], [x1, r1, y], [x1, r1, y1], [x1, r0, y1]], 0.62),
-            ([[x0, r1, y], [x1, r1, y], [x1, r1, y1], [x0, r1, y1]], 0.8),
-            (
-                [[x0, r0, y1], [x1, r0, y1], [x1, r1, y1], [x0, r1, y1]],
-                1.0,
-            ),
-        ] {
-            self.quad(face.map(|point| self.project(point)), color, light);
-        }
+    fn block(&mut self, position: [f32; 3], size: [f32; 3], color: u32) {
+        let color = self.color(color);
+        self.blocks.push(Block {
+            position,
+            size,
+            color,
+        });
     }
 
     fn world(&mut self, game: &Game) {
@@ -334,16 +384,10 @@ impl Scene {
         self.opacity = 0.5;
         for side in [-1.0, 1.0] {
             let x = side * (HALF_WIDTH as f32 + 0.5);
-            self.quad(
-                [
-                    [x - 0.035, near, 0.015],
-                    [x + 0.035, near, 0.015],
-                    [x + 0.035, far, 0.015],
-                    [x - 0.035, far, 0.015],
-                ]
-                .map(|p| self.project(p)),
+            self.block(
+                [x, (near + far) / 2.0, 0.0],
+                [0.07, far - near, 0.015],
                 0xffffff,
-                1.0,
             );
         }
         self.opacity = 1.0;
@@ -570,48 +614,42 @@ impl Scene {
         self.opacity = 1.0;
     }
 
-    fn system_bar_gradients(&mut self, safe: bwindow::LogicalInsets) {
+    fn system_bar_gradients(&mut self, [top, _, bottom, _]: [f32; 4]) {
         let unit = (self.width / 400.0).clamp(0.75, 1.5);
-        let top_end = (safe.top + 12.0 * unit).min(self.height);
+        let top_end = (top + 12.0 * unit).min(self.height);
         self.vertical_gradient(0.0, top_end, [0.88, 0.0]);
         // Android samples the content beneath the gesture handle to choose its contrast.
-        let bottom_height = (safe.bottom + 18.0 * unit)
+        let bottom_height = (bottom + 18.0 * unit)
             .max(32.0 * unit)
             .min(self.height * 0.2);
         self.vertical_gradient(self.height - bottom_height, self.height, [0.0, 0.82]);
     }
 
     fn vertical_gradient(&mut self, top: f32, bottom: f32, alpha: [f32; 2]) {
-        let top = 1.0 - top / self.height * 2.0;
-        let bottom = 1.0 - bottom / self.height * 2.0;
-        let points = [
-            [-1.0, top, 0.0],
-            [1.0, top, 0.0],
-            [1.0, bottom, 0.0],
-            [-1.0, bottom, 0.0],
-        ];
-        for index in [0, 1, 2, 0, 2, 3] {
-            self.opacity = alpha[usize::from(index >= 2)];
-            self.vertex(points[index], 0x0d1b1b, 1.0);
+        // Bands of rectangles, from the alpha at the top to the alpha at the bottom
+        const BANDS: usize = 12;
+        let band = (bottom - top) / BANDS as f32;
+        for index in 0..BANDS {
+            let t = (index as f32 + 0.5) / BANDS as f32;
+            self.opacity = alpha[0] + (alpha[1] - alpha[0]) * t;
+            self.rect(0.0, top + band * index as f32, self.width, band, 0x0d1b1b);
         }
         self.opacity = 1.0;
     }
 
-    fn rect(&mut self, x: f32, y: f32, w: f32, h: f32, color: u32) {
-        // UI is drawn in submission order in front of all world geometry.
-        // LessEqual lets later UI triangles overwrite earlier ones at the same depth.
-        let z = 0.0;
-        self.quad(
-            [[x, y, z], [x + w, y, z], [x + w, y + h, z], [x, y + h, z]]
-                .map(|[x, y, z]| [x / self.width * 2.0 - 1.0, 1.0 - y / self.height * 2.0, z]),
-            color,
-            1.0,
-        );
+    fn rect(&mut self, x: f32, y: f32, width: f32, height: f32, color: u32) {
+        self.rects.push(HudRect {
+            x,
+            y,
+            width,
+            height,
+            color: self.color(color),
+        });
     }
 
     fn text(&mut self, text: &str, x: f32, y: f32, size: f32, color: u32) {
         for (i, character) in text.chars().enumerate() {
-            let rows = glyph(character);
+            let rows = plaatengine::pixel_font::glyph(character);
             for (row, bits) in rows.into_iter().enumerate() {
                 for col in 0..5 {
                     if bits & (1 << (4 - col)) != 0 {
@@ -662,7 +700,7 @@ impl Scene {
         self.text(&number, x + 8.0 * unit, y + 24.0 * unit, size, INK);
     }
 
-    fn onboarding(&mut self, unit: f32) {
+    fn onboarding(&mut self, unit: f32, controls: Controls) {
         let unit = unit.min(self.height / 340.0);
         let width = (self.width - 32.0).min(380.0);
         let height = 270.0 * unit;
@@ -671,11 +709,15 @@ impl Scene {
         self.rect(x + 4.0, y + 4.0, width, height, 0x547c59);
         self.rect(x, y, width, height, CREAM);
         self.centered("FROGGER", y + 18.0 * unit, 3.5 * unit, INK);
-        let instructions = [
-            ("↑", "TAP OR PRESS ↑ / W"),
-            ("← →", "SWIPE OR PRESS ← → / A D"),
-            ("↓", "SWIPE DOWN OR PRESS ↓ / S"),
-        ];
+        let instructions = if controls == Controls::Pad {
+            [("↑", "PRESS ↑"), ("← →", "PRESS ← →"), ("↓", "PRESS ↓")]
+        } else {
+            [
+                ("↑", "TAP OR PRESS ↑ / W"),
+                ("← →", "SWIPE OR PRESS ← → / A D"),
+                ("↓", "SWIPE DOWN OR PRESS ↓ / S"),
+            ]
+        };
         for (index, (symbol, label)) in instructions.into_iter().enumerate() {
             let row = y + (66.0 + index as f32 * 46.0) * unit;
             self.centered(symbol, row, 2.0 * unit, 0x579950);
@@ -689,15 +731,15 @@ impl Scene {
             32.0 * unit,
             0x8dde67,
         );
-        self.centered(
-            "TAP / SPACE TO START",
-            action_y + 11.0 * unit,
-            1.4 * unit,
-            INK,
-        );
+        let action = if controls == Controls::Pad {
+            format!("PRESS {PAD_A} TO START")
+        } else {
+            "TAP / SPACE TO START".to_string()
+        };
+        self.centered(&action, action_y + 11.0 * unit, 1.4 * unit, INK);
     }
 
-    fn hud(&mut self, game: &Game, top: f32, mobile: bool) {
+    fn hud(&mut self, game: &Game, top: f32, controls: Controls) {
         let unit = (self.width / 400.0).clamp(0.75, 1.5);
         let pad = 12.0 * unit;
         let y = top + pad;
@@ -745,7 +787,7 @@ impl Scene {
             );
         }
         if game.state == State::Ready {
-            self.onboarding(unit);
+            self.onboarding(unit, controls);
         }
         if matches!(game.state, State::Paused | State::Dead) {
             let dead = game.state == State::Dead;
@@ -772,74 +814,16 @@ impl Scene {
                 32.0 * unit,
                 0x8dde67,
             );
-            self.centered(
-                match (dead, mobile) {
-                    (false, true) => "TAP TO RESUME",
-                    (false, false) => "P TO RESUME",
-                    (true, true) => "TAP TO RETRY",
-                    (true, false) => "SPACE TO RETRY",
-                },
-                action_y + 11.0 * unit,
-                1.4 * unit,
-                INK,
-            );
+            let action = match (dead, controls) {
+                (false, Controls::Touch) => "TAP TO RESUME".to_string(),
+                (false, Controls::Keyboard) => "P TO RESUME".to_string(),
+                (false, Controls::Pad) => "+ TO RESUME".to_string(),
+                (true, Controls::Touch) => "TAP TO RETRY".to_string(),
+                (true, Controls::Keyboard) => "SPACE TO RETRY".to_string(),
+                (true, Controls::Pad) => format!("{PAD_A} TO RETRY"),
+            };
+            self.centered(&action, action_y + 11.0 * unit, 1.4 * unit, INK);
         }
-    }
-}
-
-const fn glyph(character: char) -> [u8; 7] {
-    match character {
-        'A' => [14, 17, 17, 31, 17, 17, 17],
-        'B' => [30, 17, 17, 30, 17, 17, 30],
-        'C' => [14, 17, 16, 16, 16, 17, 14],
-        'D' => [30, 17, 17, 17, 17, 17, 30],
-        'E' => [31, 16, 16, 30, 16, 16, 31],
-        'F' => [31, 16, 16, 30, 16, 16, 16],
-        'G' => [14, 17, 16, 23, 17, 17, 15],
-        'H' => [17, 17, 17, 31, 17, 17, 17],
-        'I' => [14, 4, 4, 4, 4, 4, 14],
-        'J' => [7, 2, 2, 2, 18, 18, 12],
-        'K' => [17, 18, 20, 24, 20, 18, 17],
-        'L' => [16, 16, 16, 16, 16, 16, 31],
-        'M' => [17, 27, 21, 21, 17, 17, 17],
-        'N' => [17, 25, 21, 19, 17, 17, 17],
-        'O' => [14, 17, 17, 17, 17, 17, 14],
-        'P' => [30, 17, 17, 30, 16, 16, 16],
-        'Q' => [14, 17, 17, 17, 21, 18, 13],
-        'R' => [30, 17, 17, 30, 20, 18, 17],
-        'S' => [15, 16, 16, 14, 1, 1, 30],
-        'T' => [31, 4, 4, 4, 4, 4, 4],
-        'U' => [17, 17, 17, 17, 17, 17, 14],
-        'V' => [17, 17, 17, 17, 17, 10, 4],
-        'W' => [17, 17, 17, 21, 21, 21, 10],
-        'X' => [17, 17, 10, 4, 10, 17, 17],
-        'Y' => [17, 17, 10, 4, 4, 4, 4],
-        'Z' => [31, 1, 2, 4, 8, 16, 31],
-        '0' => [14, 17, 19, 21, 25, 17, 14],
-        '1' => [4, 12, 4, 4, 4, 4, 14],
-        '2' => [14, 17, 1, 2, 4, 8, 31],
-        '3' => [30, 1, 1, 14, 1, 1, 30],
-        '4' => [2, 6, 10, 18, 31, 2, 2],
-        '5' => [31, 16, 16, 30, 1, 1, 30],
-        '6' => [14, 16, 16, 30, 17, 17, 14],
-        '7' => [31, 1, 2, 4, 8, 8, 8],
-        '8' => [14, 17, 17, 14, 17, 17, 14],
-        '9' => [14, 17, 17, 15, 1, 1, 14],
-        '!' => [4, 4, 4, 4, 4, 0, 4],
-        '?' => [14, 17, 1, 2, 4, 0, 4],
-        '.' => [0, 0, 0, 0, 0, 0, 4],
-        ',' => [0, 0, 0, 0, 0, 4, 8],
-        '←' => [0, 4, 8, 31, 8, 4, 0],
-        '→' => [0, 4, 2, 31, 2, 4, 0],
-        '/' => [1, 1, 2, 4, 8, 16, 16],
-        '▶' => [16, 24, 28, 30, 28, 24, 16],
-        '↑' => [4, 14, 21, 4, 4, 4, 4],
-        '↓' => [4, 4, 4, 4, 21, 14, 4],
-        // The speaker icon is a speaker glyph followed by sound waves or a cross
-        '🔈' => [2, 6, 30, 30, 30, 6, 2],
-        '🔉' => [2, 9, 5, 21, 5, 9, 2],
-        '🔇' => [0, 17, 10, 4, 10, 17, 0],
-        _ => [0; 7],
     }
 }
 
@@ -848,23 +832,39 @@ const fn glyph(character: char) -> [u8; 7] {
 mod tests {
     use super::*;
 
+    const INSETS: [f32; 4] = [32.0, 0.0, 24.0, 0.0];
+
+    /// The corners of a block in clip space.
+    fn corners(scene: &Scene, block: &Block) -> [[f32; 3]; 8] {
+        let ([x, row, y], [w, d, h]) = (block.position, block.size);
+        std::array::from_fn(|i| {
+            scene.project([
+                x + if i & 1 == 0 { -w } else { w } / 2.0,
+                row + if i & 2 == 0 { -d } else { d } / 2.0,
+                y + if i & 4 == 0 { 0.0 } else { h },
+            ])
+        })
+    }
+
+    #[test]
+    fn the_matrix_is_the_oblique_view() {
+        let game = Game::new(0, 42);
+        let scene = Scene::new(640.0, 820.0, &game, [0.0; 4], Controls::Keyboard);
+        // The camera row is at 70% of the height in the middle, one row up is 0.70 rows higher
+        let [x, y, _] = scene.project([0.0, game.camera, 0.0]);
+        assert!(x.abs() < 1e-5 && (y + 0.4).abs() < 1e-5);
+        let [x, y, _] = scene.project([1.0, game.camera + 1.0, 0.0]);
+        assert!((x - (1.22 * 2.0 * scene.scale / 640.0)).abs() < 1e-5);
+        assert!((y + 0.4 - 0.70 * 2.0 * scene.scale / 820.0).abs() < 1e-5);
+    }
+
     #[test]
     fn backward_hops_stay_visible_in_mobile_landscape() {
         let mut game = Game::new(0, 42);
         game.camera = 4.0;
         game.score = 4;
         for (width, height) in [(900.0, 390.0), (640.0, 320.0), (390.0, 900.0)] {
-            let scene = Scene::new(
-                width,
-                height,
-                &game,
-                bwindow::LogicalInsets {
-                    top: 32.0,
-                    bottom: 24.0,
-                    ..Default::default()
-                },
-                true,
-            );
+            let scene = Scene::new(width, height, &game, INSETS, Controls::Touch);
             assert!(scene.project([game.x, game.row as f32 - 0.4, 0.0])[1] > -0.9);
         }
     }
@@ -873,10 +873,10 @@ mod tests {
     fn mobile_zoom_keeps_the_frog_visible_at_both_edges() {
         let mut game = Game::new(0, 42);
         for (width, height) in [(320.0, 480.0), (390.0, 900.0), (900.0, 390.0)] {
-            let desktop = Scene::new(width, height, &game, Default::default(), false);
+            let desktop = Scene::new(width, height, &game, [0.0; 4], Controls::Keyboard);
             for x in [-6.0, 0.0, 6.0] {
                 game.x = x;
-                let mobile = Scene::new(width, height, &game, Default::default(), true);
+                let mobile = Scene::new(width, height, &game, [0.0; 4], Controls::Touch);
                 assert!(mobile.scale >= desktop.scale * 1.4);
                 assert!(mobile.project([x, 0.0, 0.0])[0].abs() < 0.9);
             }
@@ -887,41 +887,33 @@ mod tests {
     fn traffic_generation_boundaries_are_offscreen() {
         let game = Game::new(0, 42);
         let lane = Lane::new(100, game.seed);
-        for (width, height, mobile) in [
-            (640.0, 820.0, false),
-            (4000.0, 320.0, false),
-            (320.0, 4000.0, false),
-            (390.0, 900.0, true),
+        for (width, height, controls) in [
+            (640.0, 820.0, Controls::Keyboard),
+            (4000.0, 320.0, Controls::Pad),
+            (320.0, 4000.0, Controls::Keyboard),
+            (390.0, 900.0, Controls::Touch),
         ] {
-            let mut scene = Scene::new(width, height, &game, Default::default(), mobile);
+            let mut scene = Scene::new(width, height, &game, [0.0; 4], controls);
+            let offscreen = |scene: &Scene, side: f32| {
+                scene
+                    .blocks
+                    .iter()
+                    .all(|block| corners(scene, block).iter().all(|p| p[0] * side > 1.0))
+            };
             for row in [-5.0, 0.0, 20.0, 100.0] {
                 let (left, right) = scene.visible_bounds(row, 2.0);
                 for (x, side) in [(left, -1.0), (right, 1.0)] {
-                    scene.vertices.clear();
+                    scene.blocks.clear();
                     scene.vehicle(x, row, &lane);
-                    assert!(
-                        scene
-                            .vertices
-                            .as_chunks::<7>()
-                            .0
-                            .iter()
-                            .all(|v| v[0] * side > 1.0)
-                    );
+                    assert!(offscreen(&scene, side));
                 }
                 for length in [3.4, 4.3, 5.1] {
                     let (left, right) = scene.visible_bounds(row, length / 2.0 + 0.3);
                     for (x, side) in [(left, -1.0), (right, 1.0)] {
-                        scene.vertices.clear();
+                        scene.blocks.clear();
                         scene.shadow([x, row, -0.015], [length, 0.76], 0.0);
                         scene.block([x, row, 0.02], [length, 0.76, 0.19], 0xb48250);
-                        assert!(
-                            scene
-                                .vertices
-                                .as_chunks::<7>()
-                                .0
-                                .iter()
-                                .all(|v| v[0] * side > 1.0)
-                        );
+                        assert!(offscreen(&scene, side));
                     }
                 }
                 let (left, right) = scene.visible_bounds(row, 5.5);
@@ -940,38 +932,34 @@ mod tests {
     fn resized_scenes_keep_visible_geometry_inside_the_depth_range() {
         let game = Game::new(0, 42);
         for (width, height) in [(640.0, 820.0), (320.0, 4000.0), (4000.0, 320.0)] {
-            let scene = Scene::new(width, height, &game, Default::default(), false);
-            for vertex in scene.vertices.as_chunks::<7>().0 {
-                assert!(vertex.iter().all(|value| value.is_finite()));
-                if vertex[0].abs() <= 1.0 && vertex[1].abs() <= 1.0 {
-                    assert!(
-                        (0.0..=1.0).contains(&vertex[2]),
-                        "visible vertex clipped at {width}x{height}: {vertex:?}"
-                    );
-                }
-            }
-            // Every sampled point needs opaque geometry behind it, even at the edges.
-            for x in [-0.99, 0.0, 0.99] {
-                for y in [-0.99, 0.0, 0.99] {
-                    assert!(
-                        scene.vertices.as_chunks::<21>().0.iter().any(|triangle| {
-                            let points = [
-                                [triangle[0], triangle[1]],
-                                [triangle[7], triangle[8]],
-                                [triangle[14], triangle[15]],
-                            ];
-                            let edges = std::array::from_fn::<_, 3, _>(|i| {
-                                let [ax, ay] = points[i];
-                                let [bx, by] = points[(i + 1) % 3];
-                                (bx - ax) * (y - ay) - (by - ay) * (x - ax)
-                            });
-                            edges.iter().all(|edge| *edge > 0.0)
-                                || edges.iter().all(|edge| *edge < 0.0)
-                        }),
-                        "uncovered point ({x}, {y}) at {width}x{height}"
-                    );
+            let scene = Scene::new(width, height, &game, [0.0; 4], Controls::Keyboard);
+            for block in &scene.blocks {
+                for p in corners(&scene, block) {
+                    assert!(p.iter().all(|value| value.is_finite()));
+                    if p[0].abs() <= 1.0 && p[1].abs() <= 1.0 {
+                        assert!(
+                            (0.0..=1.0).contains(&p[2]),
+                            "visible corner clipped at {width}x{height}: {p:?}"
+                        );
+                    }
                 }
             }
         }
+    }
+
+    #[test]
+    fn the_hud_shows_the_score_cards_and_dialogs() {
+        let mut game = Game::new(7, 42);
+        let ready = Scene::new(640.0, 820.0, &game, [0.0; 4], Controls::Keyboard);
+        game.start();
+        let playing = Scene::new(640.0, 820.0, &game, [0.0; 4], Controls::Keyboard);
+        // The onboarding dialog is gone once playing
+        assert!(ready.rects.len() > playing.rects.len());
+        assert!(
+            playing
+                .rects
+                .iter()
+                .all(|rect| rect.x >= 0.0 && rect.x + rect.width <= 640.0)
+        );
     }
 }

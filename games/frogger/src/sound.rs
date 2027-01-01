@@ -1,9 +1,9 @@
 // Copyright (c) 2026 Bastiaan van der Plaat
 // SPDX-License-Identifier: MIT
 
-//! The sound effects, designed as sfxr samples and mixed by baudio.
+//! The sound effects, designed as sfxr samples and played by plaatengine.
 
-use baudio::{Audio, Play, Sound};
+use plaatengine::{Audio, Play, Sound};
 use sfxr::{Sample, WaveType};
 
 use crate::game::Cue;
@@ -170,7 +170,6 @@ const HOP_PITCHES: [f32; 4] = [1.0, 1.06, 0.97, 1.03];
 const THIRD: f32 = 1.26;
 
 pub(super) struct Sounds {
-    audio: Option<Audio>,
     hop: Sound,
     log: Sound,
     bell: Sound,
@@ -188,13 +187,9 @@ pub(super) struct Sounds {
 }
 
 impl Sounds {
-    /// Renders all sounds, the game stays silent without an audio device
+    /// Renders all sounds.
     pub(super) fn new() -> Self {
-        let audio = Audio::new()
-            .inspect_err(|error| eprintln!("Audio unavailable: {error}"))
-            .ok();
         Self {
-            audio,
             hop: Sound::from_sfxr(&HOP),
             log: Sound::from_sfxr(&LOG),
             bell: Sound::from_sfxr(&BELL),
@@ -212,31 +207,7 @@ impl Sounds {
         }
     }
 
-    pub(super) fn set_muted(&self, muted: bool) {
-        if let Some(audio) = &self.audio {
-            audio.set_volume(if muted { 0.0 } else { 1.0 });
-        }
-    }
-
-    /// Stops the audio output while the window is in the background
-    pub(super) fn set_paused(&self, paused: bool) {
-        let Some(audio) = &self.audio else {
-            return;
-        };
-        let result = if paused {
-            audio.pause()
-        } else {
-            audio.resume()
-        };
-        if let Err(error) = result {
-            eprintln!("Pause audio: {error}");
-        }
-    }
-
-    pub(super) fn play(&mut self, cue: Cue) {
-        let Some(audio) = &self.audio else {
-            return;
-        };
+    pub(super) fn play(&mut self, audio: &Audio, cue: Cue) {
         let play = |sound: &Sound, volume: f32, pan: f32, pitch: f32| {
             audio.play_with(
                 sound,

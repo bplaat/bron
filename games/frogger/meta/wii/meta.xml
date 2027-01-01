@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes" ?>
+<app version="1">
+    <name>Frogger</name>
+    <coder>Bastiaan van der Plaat</coder>
+    <version>0.1.0</version>
+    <short_description>A voxel crossing game</short_description>
+    <long_description>
+        Hop across endless roads full of traffic and beat your best score. Play with a Wii Remote held sideways or
+        with a Nunchuk, your best score is saved on the SD card.
+    </long_description>
+</app>

@@ -37,23 +37,9 @@ public_dir = "meta/web"
 workspace = true
 
 [dependencies]
-baudio = { path = "../../lib/audio/baudio" }
-bwindow = { path = "../../lib/ui/bwindow" }
-preferences = { path = "../../lib/sys/preferences" }
+plaatengine = { path = "../../lib/graphics/plaatengine" }
 sfxr = "0.1.4"
 web-time = "1.1.0"
 
-# Windows XP renders with Direct3D 9
-[target.'cfg(not(target_vendor = "winxp"))'.dependencies]
-bwebgpu = { path = "../../lib/graphics/bwebgpu" }
-
-[target.'cfg(target_vendor = "winxp")'.dependencies]
-windows-core = "0.101.0"
-
 [build-dependencies]
 build-utils = { path = "../../lib/build/build-utils" }
-bwebgpu-shader-build = { path = "../../lib/graphics/bwebgpu-shader-build" }
-
-[dev-dependencies]
-bwebgpu = { path = "../../lib/graphics/bwebgpu", features = ["image"] }
-image = { path = "../../lib/graphics/image", default-features = false, features = ["png"] }
