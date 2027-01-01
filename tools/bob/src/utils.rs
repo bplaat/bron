@@ -5,7 +5,7 @@
  */
 
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio, exit};
+use std::process::exit;
 use std::{fs, io};
 
 use sha1::Sha1;
@@ -88,33 +88,4 @@ pub(crate) fn index_files(dir: &str) -> Vec<String> {
         }
     }
     files
-}
-
-#[allow(dead_code)]
-pub(crate) fn spawn_service(program: &str, args: &[&str]) -> io::Result<()> {
-    let mut command = Command::new(program);
-    command
-        .args(args)
-        .stdin(Stdio::null()) // Detach stdin
-        .stdout(Stdio::null()) // Detach stdout
-        .stderr(Stdio::null()); // Detach stderr
-
-    cfg_select! {
-        unix => {
-            // On Unix, create a new process group to detach from the parent terminal.
-            use std::os::unix::process::CommandExt;
-            command.process_group(0);
-        }
-        windows => {
-            // On Windows, use creation flags to detach the process.
-            use std::os::windows::process::CommandExt;
-            const CREATE_NEW_PROCESS_GROUP: u32 = 0x00000200;
-            const DETACHED_PROCESS: u32 = 0x00000008;
-            command.creation_flags(CREATE_NEW_PROCESS_GROUP | DETACHED_PROCESS);
-        }
-    }
-
-    // Spawn the process and forget it (do not wait for it)
-    command.spawn()?;
-    Ok(())
 }
