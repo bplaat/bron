@@ -98,3 +98,14 @@ pub const SKY: [&str; 8] = [
 
 /// The body parts, in the order of their sprites.
 pub const PARTS: [&str; 4] = ["head", "body", "arm", "leg"];
+
+/// The font atlas, the Wii Remote pointers of players 1-4 and the mouse arrow of the console
+/// menus, in the order of their textures.
+pub const UI: [&str; 6] = [
+    "ui/font.png",
+    "ui/cursor1.png",
+    "ui/cursor2.png",
+    "ui/cursor3.png",
+    "ui/cursor4.png",
+    "ui/mouse.png",
+];

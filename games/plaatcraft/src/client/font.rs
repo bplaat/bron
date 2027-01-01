@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: MIT
  */
 
-//! The glyphs of the white font atlas in assets/font.png, baked at 64 pixels.
+//! The glyphs of the white font atlas in assets/ui/font.png, baked at 64 pixels.
 
 pub(super) struct Glyph {
     pub(super) x: u16,

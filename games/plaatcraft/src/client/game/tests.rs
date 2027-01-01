@@ -815,7 +815,7 @@ fn usb_desktop_controls_only_p1_and_types_chat_with_a_mouse_cursor() {
 
 #[test]
 fn mouse_hotspot_is_the_opaque_upper_left_tip_of_the_original_png() {
-    let image = image::decode(include_bytes!("../assets/mouse.png")).unwrap();
+    let image = image::decode(include_bytes!("../../../assets/ui/mouse.png")).unwrap();
     assert_eq!([image.width(), image.height()], [64, 64]);
     let pixels = image.pixels();
     assert!(pixels[(6 * 64 + 6) * 4 + 3] >= 128);

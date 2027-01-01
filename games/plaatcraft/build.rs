@@ -77,24 +77,13 @@ fn out_dir() -> PathBuf {
 /// client's font, cursors and mouse, the second value says whether a texture is a square.
 fn console_textures() -> Vec<(PathBuf, bool)> {
     let assets = Path::new("assets");
-    let client = Path::new("src/client/assets");
     let characters = assets::PARTS.map(|part| format!("characters/male_{part}.png"));
     assets::TILES
         .iter()
         .map(|tile| (assets.join(tile), false))
         .chain(assets::SKY.iter().map(|sky| (assets.join(sky), true)))
         .chain(characters.iter().map(|part| (assets.join(part), true)))
-        .chain(
-            [
-                "font.png",
-                "cursor1.png",
-                "cursor2.png",
-                "cursor3.png",
-                "cursor4.png",
-                "mouse.png",
-            ]
-            .map(|file| (client.join(file), false)),
-        )
+        .chain(assets::UI.iter().map(|file| (assets.join(file), false)))
         .collect()
 }
 

@@ -177,6 +177,7 @@ pub(crate) fn load(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use plaatcraft::assets::UI;
 
     #[test]
     fn every_material_resolves_its_tiles() {
@@ -196,6 +197,7 @@ mod tests {
             assert!(
                 TILES.contains(&path.as_ref())
                     || SKY.contains(&path.as_ref())
+                    || UI.contains(&path.as_ref())
                     || characters.iter().any(|character| *character == path)
             );
         }

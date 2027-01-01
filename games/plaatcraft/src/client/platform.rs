@@ -144,7 +144,7 @@ pub enum Texture {
     Sky(usize),
     /// A character part of [`crate::assets::PARTS`].
     Character(usize),
-    /// The font atlas in assets/font.png.
+    /// The font atlas in assets/ui/font.png.
     Font,
     /// A numbered Wii Remote pointer, zero-based for players 1-4.
     Cursor(usize),
