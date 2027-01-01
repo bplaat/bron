@@ -96,7 +96,7 @@ impl DatabaseHelpers for Connection {
         Ok(())
     }
 
-    // Insert accounts for a user after its existing accounts in one transaction
+    /// Insert accounts for a user after its existing accounts in one transaction
     fn append_accounts(&self, user_id: Uuid, accounts: Vec<Account>) -> Result<usize> {
         let count = accounts.len();
         self.transaction(|db| -> Result<()> {

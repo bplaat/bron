@@ -44,7 +44,7 @@ pub(crate) struct AccountCreateBody {
 }
 
 impl AccountCreateBody {
-    // Apply the body to an account, Steam codes always have five digits
+    /// Apply the body to an account, Steam codes always have five digits
     pub(crate) fn apply(self, account: &mut Account) {
         let defaults = Account::default();
         account.group_id = self.group_id;
