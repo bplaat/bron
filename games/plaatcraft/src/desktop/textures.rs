@@ -176,8 +176,9 @@ pub(crate) fn load(
 // MARK: Tests
 #[cfg(test)]
 mod tests {
-    use super::*;
     use plaatcraft::assets::UI;
+
+    use super::*;
 
     #[test]
     fn every_material_resolves_its_tiles() {
