@@ -25,6 +25,7 @@ impl JNIStr {
     /// # Safety
     /// `cstr` must be valid modified UTF-8, which has no supplementary characters.
     pub const unsafe fn from_cstr_unchecked(cstr: &CStr) -> &Self {
+        // SAFETY: JNIStr is a transparent CStr wrapper.
         unsafe { &*(cstr as *const CStr as *const Self) }
     }
 
@@ -41,6 +42,7 @@ impl JNIStr {
             index += 1;
         }
         match std::str::from_utf8(bytes) {
+            // SAFETY: Checked above.
             Ok(_) => Some(unsafe { Self::from_cstr_unchecked(cstr) }),
             Err(_) => None,
         }
@@ -106,6 +108,7 @@ impl Deref for JNIString {
     type Target = JNIStr;
 
     fn deref(&self) -> &JNIStr {
+        // SAFETY: `new` encodes the string as modified UTF-8.
         unsafe { JNIStr::from_cstr_unchecked(&self.internal) }
     }
 }

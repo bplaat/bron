@@ -13,6 +13,7 @@ use std::ptr::null_mut;
 
 use crate::descriptors::Desc;
 use crate::errors::{Error, ErrorPolicy, JniError, Result};
+use crate::macros::jni_call;
 use crate::objects::{
     Global, JByteArray, JByteBuffer, JClass, JFieldID, JFloatArray, JIntArray, JLongArray,
     JMethodID, JObject, JStaticFieldID, JStaticMethodID, JString, JThrowable, JValue, JValueOwned,
@@ -29,6 +30,8 @@ macro_rules! typed_call {
      $char:ident, $short:ident, $int:ident, $long:ident, $float:ident, $double:ident,
      $void:tt) => {{
         let (table, raw) = ($env.table(), $env.get_raw());
+        // SAFETY: The Env holds the JNIEnv of this thread, the caller checked that the target and
+        // ID match `$ty`, a returned object is a new local reference or null.
         let value = unsafe {
             match $ty {
                 JavaType::Object | JavaType::Array => {
@@ -75,6 +78,7 @@ pub struct Env<'local> {
 }
 
 impl<'local> Env<'local> {
+    // Safety: `raw` must be the JNIEnv of the current thread, valid for `'local`.
     pub(crate) const unsafe fn from_raw(raw: *mut sys::JNIEnv) -> Self {
         Self {
             raw,
@@ -83,6 +87,7 @@ impl<'local> Env<'local> {
     }
 
     pub(crate) const fn table(&self) -> &JNINativeInterface_ {
+        // SAFETY: `raw` is the JNIEnv of this thread, which points to its function table.
         unsafe { &**self.raw }
     }
 
@@ -99,10 +104,11 @@ impl<'local> Env<'local> {
         if !self.exception_check() {
             return None;
         }
-        let throwable = unsafe { (self.table().ExceptionOccurred)(self.raw) };
+        let throwable = jni_call!(self, ExceptionOccurred());
         self.exception_describe();
         self.exception_clear();
         let describe = self.with_local_frame(8, |env| -> Result<(String, String)> {
+            // SAFETY: A local reference of the outer frame stays valid in this frame.
             let throwable = unsafe { JThrowable::from_raw(env, throwable) };
             let class = env.get_object_class(&throwable)?;
             let name = env
@@ -122,6 +128,7 @@ impl<'local> Env<'local> {
                 )?
                 .l()?;
             let string = |env: &Env<'_>, object: JObject<'_>| {
+                // SAFETY: Both methods return a java.lang.String or null.
                 unsafe { JString::from_raw(env, object.into_raw()) }
                     .try_to_string(env)
                     .unwrap_or_default()
@@ -130,6 +137,7 @@ impl<'local> Env<'local> {
         });
         // Describing can throw again, NewGlobalRef is not allowed with a pending exception.
         self.exception_clear();
+        // SAFETY: ExceptionOccurred returned a new local reference of this frame.
         let throwable = unsafe { JThrowable::from_raw(self, throwable) };
         let exception = self.new_global_ref(&throwable);
         self.delete_local_ref(throwable);
@@ -158,17 +166,17 @@ impl<'local> Env<'local> {
 
     /// Whether a Java exception is pending.
     pub fn exception_check(&self) -> bool {
-        unsafe { (self.table().ExceptionCheck)(self.raw) }
+        jni_call!(self, ExceptionCheck())
     }
 
     /// Log the pending Java exception with its stack trace and clear it.
     pub fn exception_describe(&self) {
-        unsafe { (self.table().ExceptionDescribe)(self.raw) }
+        jni_call!(self, ExceptionDescribe())
     }
 
     /// Clear the pending Java exception.
     pub fn exception_clear(&self) {
-        unsafe { (self.table().ExceptionClear)(self.raw) }
+        jni_call!(self, ExceptionClear())
     }
 
     /// Throw a new exception of `class` with the message `msg`.
@@ -179,7 +187,7 @@ impl<'local> Env<'local> {
     {
         let class = class.lookup(self)?;
         let class = non_null(class.as_ref().as_raw(), "throw_new class")?;
-        let result = unsafe { (self.table().ThrowNew)(self.raw, class, msg.as_ref().as_ptr()) };
+        let result = jni_call!(self, ThrowNew(class, msg.as_ref().as_ptr()));
         if result == JNI_OK {
             Ok(())
         } else {
@@ -196,14 +204,15 @@ impl<'local> Env<'local> {
     {
         let capacity =
             jint::try_from(capacity).map_err(|_| Error::JniCall(JniError::InvalidArguments))?;
-        let result = unsafe { (self.table().PushLocalFrame)(self.raw, capacity) };
+        let result = jni_call!(self, PushLocalFrame(capacity));
         if result != JNI_OK {
             return Err(Error::JniCall(JniError::from_code(result)).into());
         }
         // Pop the frame also when `f` panics, like a native method that catches it.
-        let _frame = DropGuard::new(self.raw, |raw| {
-            unsafe { ((**raw).PopLocalFrame)(raw, null_mut()) };
+        let _frame = DropGuard::new(self, |env| {
+            jni_call!(env, PopLocalFrame(null_mut()));
         });
+        // SAFETY: The environment is the same, its new frame lives until `f` returns.
         f(&mut unsafe { Env::from_raw(self.raw) })
     }
 
@@ -213,10 +222,11 @@ impl<'local> Env<'local> {
         O: Reference + AsRef<JObject<'any_local>>,
     {
         let object = obj.as_raw();
-        let global = unsafe { (self.table().NewGlobalRef)(self.raw, object) };
+        let global = jni_call!(self, NewGlobalRef(object));
         if global.is_null() && !object.is_null() {
             return Err(Error::JniCall(JniError::NoMemory));
         }
+        // SAFETY: NewGlobalRef returned a new global reference to the same object, or null.
         Ok(Global::new(unsafe { O::global_kind_from_raw(global) }))
     }
 
@@ -227,7 +237,7 @@ impl<'local> Env<'local> {
     {
         let object = obj.into().into_raw();
         if !object.is_null() {
-            unsafe { (self.table().DeleteLocalRef)(self.raw, object) }
+            jni_call!(self, DeleteLocalRef(object));
         }
     }
 
@@ -237,8 +247,9 @@ impl<'local> Env<'local> {
     where
         S: AsRef<JNIStr>,
     {
-        let class = unsafe { (self.table().FindClass)(self.raw, name.as_ref().as_ptr()) };
+        let class = jni_call!(self, FindClass(name.as_ref().as_ptr()));
         self.check_exception()?;
+        // SAFETY: FindClass returned a new local reference.
         Ok(unsafe { JClass::from_raw(self, class) })
     }
 
@@ -248,7 +259,8 @@ impl<'local> Env<'local> {
         O: AsRef<JObject<'other_local>>,
     {
         let object = non_null(obj.as_ref().as_raw(), "get_object_class object")?;
-        let class = unsafe { (self.table().GetObjectClass)(self.raw, object) };
+        let class = jni_call!(self, GetObjectClass(object));
+        // SAFETY: GetObjectClass returned a new local reference.
         Ok(unsafe { JClass::from_raw(self, class) })
     }
 
@@ -264,7 +276,7 @@ impl<'local> Env<'local> {
     {
         let class = class.lookup(self)?;
         let class = non_null(class.as_ref().as_raw(), "is_instance_of class")?;
-        Ok(unsafe { (self.table().IsInstanceOf)(self.raw, obj.as_ref().as_raw(), class) })
+        Ok(jni_call!(self, IsInstanceOf(obj.as_ref().as_raw(), class)))
     }
 
     fn member_id<T>(
@@ -275,6 +287,8 @@ impl<'local> Env<'local> {
         lookup: MemberLookup<T>,
     ) -> Result<*mut T> {
         let class = non_null(class.as_raw(), "member lookup class")?;
+        // SAFETY: `lookup` is a member lookup of this JNIEnv, the class is a live non-null
+        // reference and both strings are null terminated.
         let id = unsafe { lookup(self.raw, class, name.as_ptr(), sig.as_ptr()) };
         self.check_exception()?;
         if id.is_null() {
@@ -299,6 +313,7 @@ impl<'local> Env<'local> {
         let lookup = self.table().GetMethodID;
         let class = class.lookup(self)?;
         self.member_id(class.as_ref(), name.as_ref(), sig.as_ref().sig(), lookup)
+            // SAFETY: `member_id` only returns non-null IDs.
             .map(|id| unsafe { JMethodID::from_raw(id) })
     }
 
@@ -317,6 +332,7 @@ impl<'local> Env<'local> {
         let lookup = self.table().GetStaticMethodID;
         let class = class.lookup(self)?;
         self.member_id(class.as_ref(), name.as_ref(), sig.as_ref().sig(), lookup)
+            // SAFETY: `member_id` only returns non-null IDs.
             .map(|id| unsafe { JStaticMethodID::from_raw(id) })
     }
 
@@ -335,6 +351,7 @@ impl<'local> Env<'local> {
         let lookup = self.table().GetFieldID;
         let class = class.lookup(self)?;
         self.member_id(class.as_ref(), name.as_ref(), sig.as_ref().sig(), lookup)
+            // SAFETY: `member_id` only returns non-null IDs.
             .map(|id| unsafe { JFieldID::from_raw(id) })
     }
 
@@ -353,6 +370,7 @@ impl<'local> Env<'local> {
         let lookup = self.table().GetStaticFieldID;
         let class = class.lookup(self)?;
         self.member_id(class.as_ref(), name.as_ref(), sig.as_ref().sig(), lookup)
+            // SAFETY: `member_id` only returns non-null IDs.
             .map(|id| unsafe { JStaticFieldID::from_raw(id) })
     }
 
@@ -485,10 +503,12 @@ impl<'local> Env<'local> {
     {
         let class = class.lookup(self)?;
         let class = non_null(class.as_ref().as_raw(), "new_object class")?;
-        let object = unsafe {
-            (self.table().NewObjectA)(self.raw, class, ctor_id.into_raw(), ctor_args.as_ptr())
-        };
+        let object = jni_call!(
+            self,
+            NewObjectA(class, ctor_id.into_raw(), ctor_args.as_ptr())
+        );
         self.check_exception()?;
+        // SAFETY: NewObjectA returned a new local reference.
         Ok(unsafe { JObject::from_raw(self, object) })
     }
 
@@ -654,8 +674,9 @@ impl<'local> Env<'local> {
         len: usize,
     ) -> Result<JByteBuffer<'local>> {
         let len = jlong::try_from(len).map_err(|_| Error::JniCall(JniError::InvalidArguments))?;
-        let buffer = unsafe { (self.table().NewDirectByteBuffer)(self.raw, data.cast(), len) };
+        let buffer = jni_call!(self, NewDirectByteBuffer(data.cast(), len));
         self.check_exception()?;
+        // SAFETY: NewDirectByteBuffer returned a new local reference.
         Ok(unsafe { JByteBuffer::from_raw(self, non_null(buffer, "new_direct_byte_buffer")?) })
     }
 
@@ -676,9 +697,8 @@ impl<'local> Env<'local> {
         let class = non_null(class.as_ref().as_raw(), "register_native_methods class")?;
         let count = jint::try_from(methods.len())
             .map_err(|_| Error::JniCall(JniError::InvalidArguments))?;
-        let result = unsafe {
-            (self.table().RegisterNatives)(self.raw, class, methods.as_ptr().cast(), count)
-        };
+        // NativeMethod is a transparent JNINativeMethod, its strings are borrowed for the call.
+        let result = jni_call!(self, RegisterNatives(class, methods.as_ptr().cast(), count));
         self.check_exception()?;
         if result == JNI_OK {
             Ok(())
@@ -791,6 +811,7 @@ impl<'local> EnvUnowned<'local> {
         F: FnOnce(&mut Env<'local>) -> std::result::Result<T, E>,
         E: From<Error>,
     {
+        // SAFETY: `ptr` is the JNIEnv of this thread, valid during the native method call.
         let mut env = unsafe { Env::from_raw(self.ptr) };
         let outcome = match catch_unwind(AssertUnwindSafe(|| f(&mut env))) {
             Ok(Ok(value)) => Outcome::Ok(value),
@@ -818,6 +839,7 @@ impl<T: Default, E> EnvOutcome<'_, T, E> {
     /// Map the outcome to a value with the error policy `P`, the default value when the
     /// policy fails itself.
     pub fn resolve<P: ErrorPolicy<T, E>>(self) -> T {
+        // SAFETY: `raw` comes from the EnvUnowned of the native method that is still running.
         let mut env = unsafe { Env::from_raw(self.raw) };
         match self.outcome {
             Outcome::Ok(value) => value,

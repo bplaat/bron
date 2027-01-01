@@ -67,10 +67,12 @@ unsafe impl<T: Reference> Reference for &T {
     }
 
     unsafe fn kind_from_raw<'local>(local_ref: jobject) -> Self::Kind<'local> {
+        // SAFETY: Forwarded to the caller.
         unsafe { T::kind_from_raw(local_ref) }
     }
 
     unsafe fn global_kind_from_raw(global_ref: jobject) -> Self::GlobalKind {
+        // SAFETY: Forwarded to the caller.
         unsafe { T::global_kind_from_raw(global_ref) }
     }
 }
@@ -161,6 +163,8 @@ where
         // A global reference can only exist after the Java VM was registered. Deleting it is
         // allowed with a pending exception, which belongs to the caller and stays pending.
         if let Ok(env) = JavaVM::singleton().and_then(|vm| vm.env()) {
+            // SAFETY: `env` is the JNIEnv of this thread and `raw` is the global reference this
+            // Global owns.
             unsafe { ((**env).DeleteGlobalRef)(env, raw) };
         }
     }

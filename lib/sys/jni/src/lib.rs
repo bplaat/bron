@@ -7,7 +7,6 @@
 //! A minimal replacement for the [jni](https://crates.io/crates/jni) crate
 
 #![allow(unsafe_code)]
-#![allow(clippy::undocumented_unsafe_blocks)]
 
 pub use crate::env::{Env, EnvOutcome, EnvUnowned, NativeMethod};
 pub use crate::objects::{JValue, JValueOwned};

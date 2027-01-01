@@ -31,6 +31,7 @@ struct AttachGuard;
 impl Drop for AttachGuard {
     fn drop(&mut self) {
         if let Ok(vm) = JavaVM::singleton() {
+            // SAFETY: The singleton is the valid Java VM, this thread tried to attach itself.
             unsafe { ((**vm.0).DetachCurrentThread)(vm.0) };
         }
     }
@@ -64,6 +65,7 @@ impl JavaVM {
     // The environment of the current thread, attaching it until it exits if needed.
     pub(crate) fn env(&self) -> Result<*mut sys::JNIEnv> {
         let mut env = null_mut::<c_void>();
+        // SAFETY: `self.0` is the valid Java VM, `env` is a valid out pointer.
         if unsafe { ((**self.0).GetEnv)(self.0, &mut env, JNI_VERSION_1_6) } == JNI_OK {
             return Ok(env.cast());
         }
@@ -71,6 +73,7 @@ impl JavaVM {
         if ATTACHED.try_with(|_| {}).is_err() {
             return Err(Error::JniCall(JniError::ThreadDetached));
         }
+        // SAFETY: `self.0` is the valid Java VM, `env` is a valid out pointer.
         let result = unsafe { ((**self.0).AttachCurrentThread)(self.0, &mut env, null_mut()) };
         if result != JNI_OK {
             return Err(Error::JniCall(JniError::from_code(result)));
@@ -86,6 +89,7 @@ impl JavaVM {
         F: FnOnce(&mut Env) -> std::result::Result<T, E>,
         E: From<Error>,
     {
+        // SAFETY: `env` returns the JNIEnv of this thread, which stays attached until it exits.
         let env = unsafe { Env::from_raw(self.env()?) };
         let result = env.with_local_frame(32, callback);
         match env.catch_exception() {

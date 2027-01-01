@@ -47,3 +47,14 @@ macro_rules! jni_sig {
         }
     };
 }
+
+// Call a function of the JNI function table of an `Env`, like `jni_call!(env, FindClass(name))`.
+macro_rules! jni_call {
+    ($env:expr, $func:ident($($arg:expr),* $(,)?)) => {{
+        let env: &$crate::Env<'_> = $env;
+        // SAFETY: An Env holds the JNIEnv of this thread and every used slot is checked against
+        // jni.h, callers pass live references, non-null where JNI requires it.
+        unsafe { (env.table().$func)(env.get_raw(), $($arg),*) }
+    }};
+}
+pub(crate) use jni_call;

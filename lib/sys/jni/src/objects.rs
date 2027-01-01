@@ -11,6 +11,7 @@ use std::ops::Deref;
 
 use crate::env::non_null;
 use crate::errors::{Error, Result};
+use crate::macros::jni_call;
 pub use crate::refs::*;
 use crate::strings::JNIStr;
 use crate::sys::*;
@@ -120,6 +121,7 @@ macro_rules! object_type {
             /// `raw` must be a valid reference of this type or null.
             #[allow(clippy::missing_const_for_fn)] // Upstream API is not const
             pub unsafe fn from_raw(env: &Env<'local>, raw: $raw) -> Self {
+                // SAFETY: Forwarded to the caller.
                 Self(unsafe { JObject::from_raw(env, raw) })
             }
 
@@ -214,9 +216,9 @@ impl JString<'_> {
         from: impl AsRef<str>,
     ) -> Result<JString<'env_local>> {
         let chars = from.as_ref().encode_utf16().collect::<Vec<_>>();
-        let string =
-            unsafe { (env.table().NewString)(env.get_raw(), chars.as_ptr(), chars.len() as jsize) };
+        let string = jni_call!(env, NewString(chars.as_ptr(), array_length(chars.len())?));
         env.check_exception()?;
+        // SAFETY: NewString returned a new local reference.
         Ok(unsafe { JString::from_raw(env, string) })
     }
 
@@ -226,13 +228,11 @@ impl JString<'_> {
         if string.is_null() {
             return Err(Error::NullPtr("try_to_string string argument"));
         }
-        unsafe {
-            let length = (env.table().GetStringLength)(env.get_raw(), string);
-            let mut chars = vec![0; length.max(0) as usize];
-            (env.table().GetStringRegion)(env.get_raw(), string, 0, length, chars.as_mut_ptr());
-            env.check_exception()?;
-            Ok(String::from_utf16_lossy(&chars))
-        }
+        let length = jni_call!(env, GetStringLength(string));
+        let mut chars = vec![0; length.max(0) as usize];
+        jni_call!(env, GetStringRegion(string, 0, length, chars.as_mut_ptr()));
+        env.check_exception()?;
+        Ok(String::from_utf16_lossy(&chars))
     }
 }
 
@@ -265,31 +265,18 @@ macro_rules! type_array {
             }
 
             unsafe fn new_array(env: &Env<'_>, length: jsize) -> jarray {
-                unsafe { (env.table().$new)(env.get_raw(), length) }
+                jni_call!(env, $new(length))
             }
 
             unsafe fn get_region(env: &Env<'_>, array: jarray, start: jsize, buf: &mut [Self]) {
-                unsafe {
-                    (env.table().$get)(
-                        env.get_raw(),
-                        array,
-                        start,
-                        buf.len() as jsize,
-                        buf.as_mut_ptr(),
-                    );
-                }
+                jni_call!(
+                    env,
+                    $get(array, start, buf.len() as jsize, buf.as_mut_ptr())
+                );
             }
 
             unsafe fn set_region(env: &Env<'_>, array: jarray, start: jsize, buf: &[Self]) {
-                unsafe {
-                    (env.table().$set)(
-                        env.get_raw(),
-                        array,
-                        start,
-                        buf.len() as jsize,
-                        buf.as_ptr(),
-                    );
-                }
+                jni_call!(env, $set(array, start, buf.len() as jsize, buf.as_ptr()));
             }
         }
     };
@@ -348,8 +335,10 @@ impl<'local, T: TypeArray> JPrimitiveArray<'local, T> {
         length: usize,
     ) -> Result<JPrimitiveArray<'env_local, T>> {
         let length = array_length(length)?;
+        // SAFETY: The length is not negative.
         let array = unsafe { T::new_array(env, length) };
         env.check_exception()?;
+        // SAFETY: The New<Type>Array function of `T` returned a new local reference.
         Ok(unsafe { JPrimitiveArray::from_raw(env, array) })
     }
 
@@ -360,6 +349,7 @@ impl<'local, T: TypeArray> JPrimitiveArray<'local, T> {
     #[allow(clippy::missing_const_for_fn)] // Upstream API is not const
     pub unsafe fn from_raw(env: &Env<'local>, raw: jarray) -> Self {
         Self {
+            // SAFETY: Forwarded to the caller.
             obj: unsafe { JObject::from_raw(env, raw) },
             lifetime: PhantomData,
         }
@@ -372,27 +362,17 @@ impl<'local, T: TypeArray> JPrimitiveArray<'local, T> {
 
     /// Copy elements from `start` into `buf`.
     pub fn get_region(&self, env: &Env<'_>, start: jsize, buf: &mut [T]) -> Result<()> {
-        unsafe {
-            T::get_region(
-                env,
-                non_null(self.as_raw(), "get_region array")?,
-                start,
-                buf,
-            )
-        };
+        let array = non_null(self.as_raw(), "get_region array")?;
+        // SAFETY: The array is a live non-null array of `T`.
+        unsafe { T::get_region(env, array, start, buf) };
         env.check_exception()
     }
 
     /// Copy `buf` into the elements from `start`.
     pub fn set_region(&self, env: &Env<'_>, start: jsize, buf: &[T]) -> Result<()> {
-        unsafe {
-            T::set_region(
-                env,
-                non_null(self.as_raw(), "set_region array")?,
-                start,
-                buf,
-            )
-        };
+        let array = non_null(self.as_raw(), "set_region array")?;
+        // SAFETY: The array is a live non-null array of `T`.
+        unsafe { T::set_region(env, array, start, buf) };
         env.check_exception()
     }
 }
@@ -474,11 +454,11 @@ impl<'local, E: Reference + 'local> JObjectArray<'local, E> {
         let length = array_length(length)?;
         let class = env.find_class(E::class_name())?;
         let initial = initial_element.as_ref().as_raw();
-        let array =
-            unsafe { (env.table().NewObjectArray)(env.get_raw(), length, class.as_raw(), initial) };
+        let array = jni_call!(env, NewObjectArray(length, class.as_raw(), initial));
         env.delete_local_ref(class);
         env.check_exception()?;
         Ok(JObjectArray {
+            // SAFETY: NewObjectArray returned a new local reference.
             obj: unsafe { JObject::from_raw(env, array) },
             lifetime: PhantomData,
         })
@@ -491,6 +471,7 @@ impl<'local, E: Reference + 'local> JObjectArray<'local, E> {
     #[allow(clippy::missing_const_for_fn)] // Upstream API is not const
     pub unsafe fn from_raw(env: &Env<'local>, raw: jobjectArray) -> Self {
         Self {
+            // SAFETY: Forwarded to the caller.
             obj: unsafe { JObject::from_raw(env, raw) },
             lifetime: PhantomData,
         }
@@ -509,8 +490,9 @@ impl<'local, E: Reference + 'local> JObjectArray<'local, E> {
     ) -> Result<E::Kind<'env_local>> {
         let array = non_null(self.as_raw(), "get_element array")?;
         let index = array_length(index)?;
-        let element = unsafe { (env.table().GetObjectArrayElement)(env.get_raw(), array, index) };
+        let element = jni_call!(env, GetObjectArrayElement(array, index));
         env.check_exception()?;
+        // SAFETY: GetObjectArrayElement returned a new local reference to an `E` or null.
         Ok(unsafe { E::kind_from_raw(element) })
     }
 
@@ -524,9 +506,7 @@ impl<'local, E: Reference + 'local> JObjectArray<'local, E> {
         let array = non_null(self.as_raw(), "set_element array")?;
         let index = array_length(index)?;
         let value = value.as_ref().as_raw();
-        unsafe {
-            (env.table().SetObjectArrayElement)(env.get_raw(), array, index, value);
-        }
+        jni_call!(env, SetObjectArrayElement(array, index, value));
         env.check_exception()
     }
 }
@@ -566,7 +546,7 @@ fn array_length(length: usize) -> Result<jsize> {
 
 fn array_len(env: &Env<'_>, array: jarray) -> Result<usize> {
     let array = non_null(array, "len array")?;
-    let length = unsafe { (env.table().GetArrayLength)(env.get_raw(), array) };
+    let length = jni_call!(env, GetArrayLength(array));
     env.check_exception()?;
     Ok(length.max(0) as usize)
 }
