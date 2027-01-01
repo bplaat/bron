@@ -790,6 +790,14 @@ fn face_visible(material: u32, neighbor: u32, axis: usize, up: bool) -> bool {
         || shape(next).is_some()
 }
 
+// Whether a stored plant is a sprite inside the chunk, below the height.
+fn valid_plant([x, y, z, material]: [u8; 4], height: usize) -> bool {
+    usize::from(x) < CHUNK_SIZE
+        && usize::from(z) < CHUNK_SIZE
+        && usize::from(y) < height
+        && is_sprite(material)
+}
+
 impl ChunkData {
     /// Encodes the chunk to send or keep it, an unlit stored chunk is sent without light.
     pub fn encode(&self) -> Vec<u8> {
@@ -872,12 +880,8 @@ impl ChunkData {
         }
         let mut plants: Vec<[u8; 4]> = raw[BASE..].as_chunks::<4>().0.to_vec();
         plants.retain(|p| !matches!(p[3], 64 | 65));
-        if plants.iter().any(|&[x, y, z, m]| {
-            usize::from(x) >= CHUNK_SIZE
-                || usize::from(z) >= CHUNK_SIZE
-                || usize::from(y) >= max_height
-                || !is_sprite(m)
-        }) || heights.iter().any(|&h| usize::from(h) > max_height)
+        if !plants.iter().all(|&plant| valid_plant(plant, max_height))
+            || heights.iter().any(|&h| usize::from(h) > max_height)
             || blocks
                 .as_chunks::<HEIGHT>()
                 .0
@@ -981,12 +985,7 @@ impl ChunkData {
             }
         }
         let plants = plants.0.to_vec();
-        if plants.iter().any(|&[x, y, z, material]| {
-            usize::from(x) >= CHUNK_SIZE
-                || usize::from(z) >= CHUNK_SIZE
-                || usize::from(y) >= HEIGHT
-                || !is_sprite(material)
-        }) {
+        if !plants.iter().all(|&plant| valid_plant(plant, HEIGHT)) {
             return Err(invalid());
         }
         let mut chunk = Self {
