@@ -7,7 +7,7 @@
 #![doc = include_str!("../README.md")]
 
 pub use crate::database::{data_path, open_database, open_test_database};
-pub use crate::pagination::{IndexQuery, Pagination};
+pub use crate::pagination::{IndexQuery, PageQuery, Pagination};
 pub use crate::request::{RequestExt, authorize, field_error, validation_error};
 pub use crate::router::RouterBuilderExt;
 #[cfg(feature = "cgi")]

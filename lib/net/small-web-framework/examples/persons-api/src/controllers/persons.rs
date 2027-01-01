@@ -4,11 +4,11 @@
  * SPDX-License-Identifier: MIT
  */
 
-use bsql::{execute_args, preprocess_fts_query, query_args};
+use bsql::execute_args;
 use from_derive::FromStruct;
 use jiff::Timestamp;
-use small_web_framework::IndexQuery;
 use small_web_framework::prelude::*;
+use small_web_framework::{IndexQuery, PageQuery};
 use uuid::Uuid;
 use validate::Validate;
 
@@ -21,53 +21,22 @@ pub(crate) fn persons_index(req: &Request, ctx: &Context) -> Result<Response> {
     let query = req.validated_query::<IndexQuery>()?;
 
     // Get persons
-    let (total, persons) = if let Some(q) = query.search() {
-        let fts_query = preprocess_fts_query(q, &["name"]);
-        let total = ctx.database.query_some::<i64>(
-            "SELECT COUNT(id) FROM persons WHERE id IN (SELECT id FROM persons_fts WHERE persons_fts MATCH ?)",
-            fts_query.clone(),
-        )?;
-        let persons = query_args!(
-            Person,
-            ctx.database,
-            format!(
-                "SELECT {} FROM persons WHERE id IN (SELECT id FROM persons_fts WHERE persons_fts MATCH :fts_query) ORDER BY created_at DESC, id DESC LIMIT :limit OFFSET :offset",
-                Person::columns()
-            ),
-            Args {
-                fts_query: fts_query,
-                limit: query.limit,
-                offset: query.offset()
-            }
-        )?
-        .map(|r| r.map(Into::into).map_err(anyhow::Error::from))
-        .collect::<Result<Vec<api::Person>>>()?;
-        (total, persons)
-    } else {
-        let total = ctx
-            .database
-            .query_some::<i64>("SELECT COUNT(id) FROM persons", ())?;
-        let persons = query_args!(
-            Person,
-            ctx.database,
-            format!(
-                "SELECT {} FROM persons ORDER BY created_at DESC, id DESC LIMIT :limit OFFSET :offset",
-                Person::columns()
-            ),
-            Args {
-                limit: query.limit,
-                offset: query.offset()
-            }
-        )?
-        .map(|r| r.map(Into::into).map_err(anyhow::Error::from))
-        .collect::<Result<Vec<api::Person>>>()?;
-        (total, persons)
-    };
+    let (total, persons) = query.fetch_page::<Person>(
+        &ctx.database,
+        PageQuery {
+            table: "persons",
+            columns: Person::columns(),
+            conditions: "",
+            params: Vec::new(),
+            search_columns: &["name"],
+            order_by: "created_at DESC, id DESC",
+        },
+    )?;
 
     // Return persons
     Ok(Response::with_json(api::PersonIndexResponse {
         pagination: query.pagination(total).into(),
-        data: persons,
+        data: persons.into_iter().map(Into::into).collect(),
     }))
 }
 

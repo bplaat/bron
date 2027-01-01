@@ -5,7 +5,7 @@
  */
 
 use anyhow::Result;
-use bsql::{execute_args, preprocess_fts_query, query_args};
+use bsql::execute_args;
 use jiff::Timestamp;
 use small_http::{HttpError, Request, Response, Status};
 use uuid::Uuid;
@@ -14,7 +14,7 @@ use crate::auth::controllers::users::find_target_user;
 use crate::auth::models::session::{Session, policies};
 use crate::auth::models::user::{User, UserRole, policies as user_policies};
 use crate::auth::{Auth, api};
-use crate::{IndexQuery, RequestExt, authorize};
+use crate::{IndexQuery, PageQuery, RequestExt, authorize};
 
 /// The columns of the sessions_fts table, which searches can filter on like `ip_city:Amsterdam`
 const SEARCH_COLUMNS: [&str; 5] = [
@@ -29,7 +29,7 @@ const SEARCH_COLUMNS: [&str; 5] = [
 pub(crate) fn sessions_index(req: &Request, ctx: &Auth) -> Result<Response> {
     authorize(policies::can_index(ctx.require_user()?))?;
     let query = req.validated_query::<IndexQuery>()?;
-    let (total, sessions) = list_all_sessions(ctx, &query)?;
+    let (total, sessions) = list_sessions(ctx, None, &query)?;
     Ok(Response::with_json(api::SessionIndexResponse {
         pagination: query.pagination(total),
         data: sessions,
@@ -68,80 +68,38 @@ pub(crate) fn users_sessions(req: &Request, ctx: &Auth) -> Result<Response> {
 }
 
 // MARK: Utils
+/// The sessions of the user, only the active ones, or of all users
 fn list_sessions(
     ctx: &Auth,
-    user_id: Uuid,
+    user_id: Option<Uuid>,
     query: &IndexQuery,
 ) -> Result<(i64, Vec<api::Session>)> {
-    let now = Timestamp::now();
-    let offset = query.offset();
-    if let Some(q) = query.search() {
-        let fts_query = preprocess_fts_query(q, &SEARCH_COLUMNS);
-        let total = ctx.database.query_some::<i64>(
-            "SELECT COUNT(id) FROM sessions WHERE user_id = ? AND expires_at > ? AND id IN (SELECT id FROM sessions_fts WHERE sessions_fts MATCH ?)",
-            (user_id, now, fts_query.clone()),
-        )?;
-        let sessions = query_args!(
-            Session, ctx.database,
-            format!("SELECT {} FROM sessions WHERE user_id = :user_id AND expires_at > :now AND id IN (SELECT id FROM sessions_fts WHERE sessions_fts MATCH :fts_query) ORDER BY created_at DESC LIMIT :limit OFFSET :offset", Session::columns()),
-            Args { user_id: user_id, now: now, fts_query: fts_query, limit: query.limit, offset: offset }
-        )?.map(|r| r.map(Into::into)).collect::<Result<Vec<_>, _>>()?;
-        Ok((total, sessions))
-    } else {
-        let total = ctx.database.query_some::<i64>(
-            "SELECT COUNT(id) FROM sessions WHERE user_id = ? AND expires_at > ?",
-            (user_id, now),
-        )?;
-        let sessions = query_args!(
-            Session, ctx.database,
-            format!("SELECT {} FROM sessions WHERE user_id = :user_id AND expires_at > :now ORDER BY created_at DESC LIMIT :limit OFFSET :offset", Session::columns()),
-            Args { user_id: user_id, now: now, limit: query.limit, offset: offset }
-        )?.map(|r| r.map(Into::into)).collect::<Result<Vec<_>, _>>()?;
-        Ok((total, sessions))
-    }
-}
-
-fn list_all_sessions(ctx: &Auth, query: &IndexQuery) -> Result<(i64, Vec<api::Session>)> {
-    let offset = query.offset();
-    if let Some(q) = query.search() {
-        let fts_query = preprocess_fts_query(q, &SEARCH_COLUMNS);
-        let total = ctx.database.query_some::<i64>(
-            "SELECT COUNT(id) FROM sessions WHERE id IN (SELECT id FROM sessions_fts WHERE sessions_fts MATCH ?)",
-            fts_query.clone(),
-        )?;
-        let sessions = query_args!(
-            Session, ctx.database,
-            format!("SELECT {} FROM sessions WHERE id IN (SELECT id FROM sessions_fts WHERE sessions_fts MATCH :fts_query) ORDER BY created_at DESC LIMIT :limit OFFSET :offset", Session::columns()),
-            Args { fts_query: fts_query, limit: query.limit, offset: offset }
-        )?.map(|r| r.map(Into::into)).collect::<Result<Vec<_>, _>>()?;
-        Ok((total, sessions))
-    } else {
-        let total = ctx
-            .database
-            .query_some::<i64>("SELECT COUNT(id) FROM sessions", ())?;
-        let sessions = query_args!(
-            Session,
-            ctx.database,
-            format!(
-                "SELECT {} FROM sessions ORDER BY created_at DESC LIMIT :limit OFFSET :offset",
-                Session::columns()
-            ),
-            Args {
-                limit: query.limit,
-                offset: offset
-            }
-        )?
-        .map(|r| r.map(Into::into))
-        .collect::<Result<Vec<_>, _>>()?;
-        Ok((total, sessions))
-    }
+    let (conditions, params) = match user_id {
+        Some(user_id) => (
+            "user_id = ? AND expires_at > ?",
+            vec![user_id.into(), Timestamp::now().into()],
+        ),
+        None => ("", Vec::new()),
+    };
+    let (total, sessions) = query.fetch_page::<Session>(
+        &ctx.database,
+        PageQuery {
+            table: "sessions",
+            columns: Session::columns(),
+            conditions,
+            params,
+            search_columns: &SEARCH_COLUMNS,
+            order_by: "created_at DESC",
+        },
+    )?;
+    Ok((total, sessions.into_iter().map(Into::into).collect()))
 }
 
 fn sessions_for_user(req: &Request, ctx: &Auth) -> Result<Response> {
     ctx.require_user()?;
     let query = req.validated_query::<IndexQuery>()?;
     let user = find_target_user(req, ctx, user_policies::can_show)?;
-    let (total, sessions) = list_sessions(ctx, user.id, &query)?;
+    let (total, sessions) = list_sessions(ctx, Some(user.id), &query)?;
     Ok(Response::with_json(api::SessionIndexResponse {
         pagination: query.pagination(total),
         data: sessions,
@@ -169,6 +127,8 @@ fn find_session(req: &Request, ctx: &Auth, policy: fn(&User, &Session) -> bool) 
 #[cfg(test)]
 mod tests {
     use std::time::Duration;
+
+    use bsql::query_args;
 
     use super::*;
     use crate::auth::crypto::hash_token;

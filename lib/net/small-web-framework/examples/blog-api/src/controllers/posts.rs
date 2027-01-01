@@ -6,8 +6,8 @@
 
 use from_derive::FromStruct;
 use jiff::Timestamp;
-use small_web_framework::IndexQuery;
 use small_web_framework::prelude::*;
+use small_web_framework::{IndexQuery, PageQuery};
 use uuid::Uuid;
 use validate::Validate;
 
@@ -21,26 +21,22 @@ pub(crate) fn posts_index(req: &Request, ctx: &Context) -> Result<Response> {
 
     // Get posts, the search query matches their titles
     let title = format!("%{}%", query.search().unwrap_or_default());
-    let total = ctx.database.query_some::<i64>(
-        "SELECT COUNT(id) FROM posts WHERE title LIKE ?",
-        title.clone(),
+    let (total, posts) = query.fetch_page::<Post>(
+        &ctx.database,
+        PageQuery {
+            table: "posts",
+            columns: Post::columns(),
+            conditions: "title LIKE ?",
+            params: vec![title.into()],
+            search_columns: &[],
+            order_by: "created_at DESC, id DESC",
+        },
     )?;
-    let posts = ctx
-        .database
-        .query::<Post>(
-            format!(
-                "SELECT {} FROM posts WHERE title LIKE ? ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?",
-                Post::columns()
-            ),
-            (title, query.limit, query.offset()),
-        )?
-        .map(|post| post.map(Into::into))
-        .collect::<Result<Vec<api::Post>, _>>()?;
 
     // Return posts
     Ok(Response::with_json(api::PostIndexResponse {
         pagination: query.pagination(total).into(),
-        data: posts,
+        data: posts.into_iter().map(Into::into).collect(),
     }))
 }
 

@@ -5,7 +5,7 @@
  */
 
 use anyhow::Result;
-use bsql::{Connection, execute_args, preprocess_fts_query, query_args};
+use bsql::{Connection, execute_args};
 use from_derive::FromStruct;
 use jiff::Timestamp;
 use small_http::{HttpError, Request, Response, Status};
@@ -21,7 +21,7 @@ use crate::auth::models::user::validators::{
 use crate::auth::models::user::{User, UserRole, UserTheme, policies};
 use crate::auth::password::{UNUSABLE_PASSWORD_HASH, password_hash, password_verify};
 use crate::auth::{Auth, api, password_reset};
-use crate::{IndexQuery, RequestExt, authorize, field_error};
+use crate::{IndexQuery, PageQuery, RequestExt, authorize, field_error};
 
 // MARK: Handlers
 pub(crate) fn users_index(req: &Request, ctx: &Auth) -> Result<Response> {
@@ -29,57 +29,22 @@ pub(crate) fn users_index(req: &Request, ctx: &Auth) -> Result<Response> {
     let query = req.validated_query::<IndexQuery>()?;
 
     // Get users
-    let (total, users) = if let Some(q) = query.search() {
-        let fts_query = preprocess_fts_query(q, &["first_name", "last_name", "email"]);
-        let total = ctx
-            .database
-            .query_some::<i64>(
-                "SELECT COUNT(id) FROM users WHERE id IN (SELECT id FROM users_fts WHERE users_fts MATCH ?)",
-                fts_query.clone(),
-            )?;
-        let users = query_args!(
-            User,
-            ctx.database,
-            format!(
-                "SELECT {} FROM users WHERE id IN (SELECT id FROM users_fts WHERE users_fts MATCH :fts_query)
-                ORDER BY created_at DESC LIMIT :limit OFFSET :offset",
-                User::columns()
-            ),
-            Args {
-                fts_query: fts_query,
-                limit: query.limit,
-                offset: query.offset()
-            }
-        )
-        ?
-        .map(|r| r.map(Into::into))
-        .collect::<Result<Vec<_>, _>>()?;
-        (total, users)
-    } else {
-        let total = ctx
-            .database
-            .query_some::<i64>("SELECT COUNT(id) FROM users", ())?;
-        let users = query_args!(
-            User,
-            ctx.database,
-            format!(
-                "SELECT {} FROM users ORDER BY created_at DESC LIMIT :limit OFFSET :offset",
-                User::columns()
-            ),
-            Args {
-                limit: query.limit,
-                offset: query.offset()
-            }
-        )?
-        .map(|r| r.map(Into::into))
-        .collect::<Result<Vec<_>, _>>()?;
-        (total, users)
-    };
+    let (total, users) = query.fetch_page::<User>(
+        &ctx.database,
+        PageQuery {
+            table: "users",
+            columns: User::columns(),
+            conditions: "",
+            params: Vec::new(),
+            search_columns: &["first_name", "last_name", "email"],
+            order_by: "created_at DESC",
+        },
+    )?;
 
     // Return users
     Ok(Response::with_json(api::UserIndexResponse {
         pagination: query.pagination(total),
-        data: users,
+        data: users.into_iter().map(Into::into).collect(),
     }))
 }
 
