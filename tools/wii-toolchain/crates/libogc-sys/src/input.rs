@@ -11,6 +11,8 @@ pub const WPAD_FMT_BTNS: c_int = 0;
 pub const WPAD_FMT_BTNS_ACC: c_int = 1;
 pub const WPAD_FMT_BTNS_ACC_IR: c_int = 2;
 pub const WPAD_EXP_NUNCHUK: c_int = 1;
+pub const WPAD_EXP_CLASSIC: c_int = 2;
+pub const WPAD_ERR_NONE: i32 = 0;
 pub const WPAD_BUTTON_2: u32 = 0x0001;
 pub const WPAD_BUTTON_1: u32 = 0x0002;
 pub const WPAD_BUTTON_B: u32 = 0x0004;
@@ -24,6 +26,21 @@ pub const WPAD_BUTTON_UP: u32 = 0x0800;
 pub const WPAD_BUTTON_PLUS: u32 = 0x1000;
 pub const WPAD_NUNCHUK_BUTTON_Z: u32 = 0x0001 << 16;
 pub const WPAD_NUNCHUK_BUTTON_C: u32 = 0x0002 << 16;
+pub const WPAD_CLASSIC_BUTTON_UP: u32 = 0x0001 << 16;
+pub const WPAD_CLASSIC_BUTTON_LEFT: u32 = 0x0002 << 16;
+pub const WPAD_CLASSIC_BUTTON_ZR: u32 = 0x0004 << 16;
+pub const WPAD_CLASSIC_BUTTON_X: u32 = 0x0008 << 16;
+pub const WPAD_CLASSIC_BUTTON_A: u32 = 0x0010 << 16;
+pub const WPAD_CLASSIC_BUTTON_Y: u32 = 0x0020 << 16;
+pub const WPAD_CLASSIC_BUTTON_B: u32 = 0x0040 << 16;
+pub const WPAD_CLASSIC_BUTTON_ZL: u32 = 0x0080 << 16;
+pub const WPAD_CLASSIC_BUTTON_FULL_R: u32 = 0x0200 << 16;
+pub const WPAD_CLASSIC_BUTTON_PLUS: u32 = 0x0400 << 16;
+pub const WPAD_CLASSIC_BUTTON_HOME: u32 = 0x0800 << 16;
+pub const WPAD_CLASSIC_BUTTON_MINUS: u32 = 0x1000 << 16;
+pub const WPAD_CLASSIC_BUTTON_FULL_L: u32 = 0x2000 << 16;
+pub const WPAD_CLASSIC_BUTTON_DOWN: u32 = 0x4000 << 16;
+pub const WPAD_CLASSIC_BUTTON_RIGHT: u32 = 0x8000 << 16;
 
 #[repr(C)]
 pub struct IrDot {
@@ -62,6 +79,7 @@ pub struct IrData {
 
 /// wiiuse's `joystick_t`, the angle is in degrees clockwise from up.
 #[repr(C)]
+#[derive(Clone, Copy)]
 pub struct Joystick {
     pub max: [u8; 2],
     pub min: [u8; 2],
@@ -71,15 +89,42 @@ pub struct Joystick {
     pub mag: f32,
 }
 
-/// wiiuse's `expansion_t` up to the Nunchuk's joystick, which follows its accelerometer
-/// calibration. The union of all expansions is smaller than the padding.
+/// wiiuse's `nunchuk_t` up to its joystick, which follows its accelerometer calibration.
 #[repr(C)]
-pub struct Expansion {
-    pub kind: c_int,
+#[derive(Clone, Copy)]
+pub struct Nunchuk {
     pub accel_calibration: [u16; 6],
     pub accel_smoothing: [f32; 3],
     pub joystick: Joystick,
+}
+
+/// wiiuse's `classic_ctrl_t`, its buttons are also in `WPAD_ButtonsHeld`.
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct Classic {
+    pub buttons: [i16; 4],
+    pub raw_shoulders: [u8; 2],
+    pub right_shoulder: f32,
+    pub left_shoulder: f32,
+    pub left_joystick: Joystick,
+    pub right_joystick: Joystick,
+    pub kind: u8,
+}
+
+/// The expansion data of `expansion_t`, read only the member `Expansion::kind` selects. The
+/// union of all expansions is smaller than the padding.
+#[repr(C)]
+pub union ExpansionData {
+    pub nunchuk: Nunchuk,
+    pub classic: Classic,
     _rest: [u32; 128],
+}
+
+/// wiiuse's `expansion_t`.
+#[repr(C)]
+pub struct Expansion {
+    pub kind: c_int,
+    pub data: ExpansionData,
 }
 
 unsafe extern "C" {

@@ -99,6 +99,21 @@ pub const WPAD_BUTTON_C: u32 = 0x4000;
 pub const WPAD_BUTTON_HOME: u32 = 0x8000;
 pub const WPAD_NUNCHUK_BUTTON_Z: u32 = 0x2000;
 pub const WPAD_NUNCHUK_BUTTON_C: u32 = 0x4000;
+pub const WPAD_CLASSIC_BUTTON_UP: u32 = 0x0001;
+pub const WPAD_CLASSIC_BUTTON_LEFT: u32 = 0x0002;
+pub const WPAD_CLASSIC_BUTTON_ZR: u32 = 0x0004;
+pub const WPAD_CLASSIC_BUTTON_X: u32 = 0x0008;
+pub const WPAD_CLASSIC_BUTTON_A: u32 = 0x0010;
+pub const WPAD_CLASSIC_BUTTON_Y: u32 = 0x0020;
+pub const WPAD_CLASSIC_BUTTON_B: u32 = 0x0040;
+pub const WPAD_CLASSIC_BUTTON_ZL: u32 = 0x0080;
+pub const WPAD_CLASSIC_BUTTON_R: u32 = 0x0200;
+pub const WPAD_CLASSIC_BUTTON_PLUS: u32 = 0x0400;
+pub const WPAD_CLASSIC_BUTTON_HOME: u32 = 0x0800;
+pub const WPAD_CLASSIC_BUTTON_MINUS: u32 = 0x1000;
+pub const WPAD_CLASSIC_BUTTON_L: u32 = 0x2000;
+pub const WPAD_CLASSIC_BUTTON_DOWN: u32 = 0x4000;
+pub const WPAD_CLASSIC_BUTTON_RIGHT: u32 = 0x8000;
 pub const WPAD_PRO_BUTTON_UP: u32 = 0x00000001;
 pub const WPAD_PRO_BUTTON_LEFT: u32 = 0x00000002;
 pub const WPAD_PRO_BUTTON_ZR: u32 = 0x00000004;
@@ -300,4 +315,8 @@ unsafe extern "C" {
     pub fn KPADRead(channel: u32, buffers: *mut KPADStatus, count: u32) -> u32;
     pub fn KPADReadEx(channel: u32, buffers: *mut KPADStatus, count: u32, error: *mut i32) -> u32;
     pub fn WPADEnableURCC(enable: BOOL);
+    /// Rumbles with a pattern of `length` bytes, each bit is the motor on or off for a moment.
+    pub fn VPADControlMotor(channel: u32, pattern: *mut u8, length: u8) -> i32;
+    pub fn VPADStopMotor(channel: u32);
+    pub fn WPADControlMotor(channel: u32, enabled: BOOL);
 }
