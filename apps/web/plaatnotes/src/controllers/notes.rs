@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: MIT
  */
 
-use bsql::{execute_args, preprocess_fts_query, query_args};
+use bsql::{Connection, execute_args, preprocess_fts_query, query_args};
 use from_derive::FromStruct;
 use jiff::Timestamp;
 use small_web_framework::auth::{User, UserRole, get_user};
@@ -130,22 +130,7 @@ pub(crate) fn notes_update(req: &Request, ctx: &Context) -> Result<Response> {
             } else {
                 FILTER_NORMAL
             };
-            execute_args!(
-                db,
-                &format!(
-                    "UPDATE notes SET position = position + 1 WHERE id != :id AND {filter} AND user_id = :user_id"
-                ),
-                Args {
-                    id: note.id,
-                    user_id: note.user_id
-                }
-            )?;
-            execute_args!(
-                db,
-                "UPDATE notes SET position = 0 WHERE id = :id",
-                Args { id: note.id }
-            )?;
-            note.position = 0;
+            move_to_front(db, &mut note, filter)?;
         }
 
         // When trashing or untrashing, reset position in the destination category
@@ -159,22 +144,7 @@ pub(crate) fn notes_update(req: &Request, ctx: &Context) -> Result<Response> {
             } else {
                 FILTER_NORMAL
             };
-            execute_args!(
-                db,
-                &format!(
-                    "UPDATE notes SET position = position + 1 WHERE id != :id AND {filter} AND user_id = :user_id"
-                ),
-                Args {
-                    id: note.id,
-                    user_id: note.user_id
-                }
-            )?;
-            execute_args!(
-                db,
-                "UPDATE notes SET position = 0 WHERE id = :id",
-                Args { id: note.id }
-            )?;
-            note.position = 0;
+            move_to_front(db, &mut note, filter)?;
         }
         Ok(())
     })?;
@@ -306,6 +276,27 @@ fn fetch_note_for_user(note_id: Uuid, ctx: &Context, user: &User) -> Result<Opti
         .next()
         .transpose()?),
     }
+}
+
+/// Put a note first in the notes of its user that match the filter
+fn move_to_front(db: &Connection, note: &mut Note, filter: &str) -> Result<()> {
+    execute_args!(
+        db,
+        &format!(
+            "UPDATE notes SET position = position + 1 WHERE id != :id AND {filter} AND user_id = :user_id"
+        ),
+        Args {
+            id: note.id,
+            user_id: note.user_id
+        }
+    )?;
+    execute_args!(
+        db,
+        "UPDATE notes SET position = 0 WHERE id = :id",
+        Args { id: note.id }
+    )?;
+    note.position = 0;
+    Ok(())
 }
 
 pub(crate) fn notes_reorder_for(
