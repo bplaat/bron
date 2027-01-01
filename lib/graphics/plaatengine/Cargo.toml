@@ -1,0 +1,53 @@
+[package]
+name = "plaatengine"
+version = "0.1.0"
+description = "A simple 3D game framework like three.js with the platform layer included"
+authors.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+
+[lints]
+workspace = true
+
+[features]
+# Cooks the assets of a game in its build script, see `plaatengine::build`
+cook = ["dep:base64", "dep:serde_json"]
+
+[dependencies]
+base64 = { version = "0.23", optional = true }
+baudio = { path = "../../audio/baudio" }
+cargo-bundle-assets = { path = "../../build/cargo-bundle-assets" }
+image = { path = "../image", default-features = false, features = ["jpeg", "png"] }
+postcard = { version = "1.2", default-features = false, features = ["alloc"] }
+preferences = { path = "../../sys/preferences" }
+serde = { version = "1.0", default-features = false, features = ["alloc", "derive"] }
+serde_json = { version = "1.0", optional = true }
+sfxr = "0.1.4"
+web-time = "1.1.0"
+
+# The consoles have no window system, they run full screen with their own host and fonts
+[target.'cfg(not(any(target_os = "wii", target_os = "wiiu")))'.dependencies]
+bcanvas = { path = "../bcanvas", default-features = false }
+bwindow = { path = "../../ui/bwindow", default-features = false, features = ["remember_window_state"] }
+
+# Windows XP renders with the fixed function pipeline of Direct3D 9
+[target.'cfg(not(any(target_vendor = "winxp", target_os = "wii", target_os = "wiiu")))'.dependencies]
+bwebgpu = { path = "../bwebgpu", features = ["image"] }
+
+[target.'cfg(target_vendor = "winxp")'.dependencies]
+windows-core = "0.101.0"
+
+[target.'cfg(target_os = "wii")'.dependencies]
+gxtexconv = { path = "../../../tools/wii-toolchain/crates/gxtexconv" }
+libogc-sys = { path = "../../../tools/wii-toolchain/crates/libogc-sys" }
+
+[target.'cfg(target_os = "wiiu")'.dependencies]
+wut-sys = { path = "../../../tools/wiiu-toolchain/crates/wut-sys" }
+
+[dev-dependencies]
+tempfile = "3"
+
+[build-dependencies]
+bwebgpu-shader-build = { path = "../bwebgpu-shader-build" }

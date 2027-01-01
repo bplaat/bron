@@ -1,0 +1,25 @@
+[package]
+name = "example-plaatengine-island"
+version = "0.1.0"
+description = "Walk over a plaatengine island made from a scene, glTF models and a heightmap terrain"
+authors.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+
+[package.metadata.bob.bundle]
+name = "plaatengine Island"
+
+[package.metadata.bob.bundle.web]
+public_dir = "meta/web"
+
+[lints]
+workspace = true
+
+[dependencies]
+plaatengine = { path = "../.." }
+cargo-bundle-assets = { path = "../../../../build/cargo-bundle-assets" }
+
+[build-dependencies]
+plaatengine = { path = "../..", features = ["cook"] }

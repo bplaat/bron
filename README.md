@@ -139,6 +139,7 @@ Most of these libraries are intended primarily for personal use, but can still b
 
 **Graphics**
 
+- [plaatengine](lib/graphics/plaatengine) A simple 3D game framework like three.js with the platform layer included
 - [bc1-texture](lib/graphics/bc1-texture) Shared BC1 and GX CMPR block compression
 - [bcanvas](lib/graphics/bcanvas) Native 2D canvas content, without a browser dependency
 - [bwebgpu](lib/graphics/bwebgpu) A native GPU rendering library for bwindow

@@ -1,0 +1,12 @@
+{
+  "nodes": [
+    {
+      "id": "5fb6d625-fc27-454e-9c50-1be42b54af77",
+      "name": "Tree",
+      "model": "../models/tree.glb",
+      "collision": {
+        "shape": "box"
+      }
+    }
+  ]
+}

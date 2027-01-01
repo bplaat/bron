@@ -1,0 +1,22 @@
+[package]
+name = "example-plaatengine-cube"
+version = "0.1.0"
+description = "A lit crate, a ring of pillars and a HUD made with plaatengine"
+authors.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+
+[package.metadata.bob.bundle]
+name = "plaatengine Cube"
+
+[package.metadata.bob.bundle.web]
+public_dir = "meta/web"
+
+[lints]
+workspace = true
+
+[dependencies]
+plaatengine = { path = "../.." }
+sfxr = "0.1.4"

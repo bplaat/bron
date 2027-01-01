@@ -1,0 +1,12 @@
+{
+  "nodes": [
+    {
+      "id": "00bc22cb-1407-447a-852b-6b9159f9bb79",
+      "name": "Rock",
+      "model": "../models/rock.glb",
+      "collision": {
+        "shape": "sphere"
+      }
+    }
+  ]
+}

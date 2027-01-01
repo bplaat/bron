@@ -118,7 +118,9 @@ version = "0.1.0"
 dependencies = [
  "cpal",
  "criterion",
+ "libogc-sys",
  "sfxr",
+ "wut-sys",
 ]
 
 [[package]]
@@ -689,6 +691,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "example-plaatengine-cube"
+version = "0.1.0"
+dependencies = [
+ "plaatengine",
+ "sfxr",
+]
+
+[[package]]
+name = "example-plaatengine-island"
+version = "0.1.0"
+dependencies = [
+ "cargo-bundle-assets",
+ "plaatengine",
+]
+
+[[package]]
 name = "example-todo-app"
 version = "0.1.0"
 dependencies = [
@@ -732,16 +750,10 @@ dependencies = [
 name = "frogger"
 version = "0.1.0"
 dependencies = [
- "baudio",
  "build-utils",
- "bwebgpu",
- "bwebgpu-shader-build",
- "bwindow",
- "image",
- "preferences",
+ "plaatengine",
  "sfxr",
  "web-time",
- "windows-core",
 ]
 
 [[package]]
@@ -1505,6 +1517,31 @@ dependencies = [
  "criterion",
  "deflate",
  "serde",
+]
+
+[[package]]
+name = "plaatengine"
+version = "0.1.0"
+dependencies = [
+ "base64",
+ "baudio",
+ "bcanvas",
+ "bwebgpu",
+ "bwebgpu-shader-build",
+ "bwindow",
+ "cargo-bundle-assets",
+ "gxtexconv",
+ "image",
+ "libogc-sys",
+ "postcard",
+ "preferences",
+ "serde",
+ "serde_json",
+ "sfxr",
+ "tempfile",
+ "web-time",
+ "windows-core",
+ "wut-sys",
 ]
 
 [[package]]

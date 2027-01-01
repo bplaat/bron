@@ -1,0 +1,2131 @@
+{
+  "environment": {
+    "sky": "#9fd3f0",
+    "ambient": "#dfe8ff",
+    "ambient_intensity": 0.45,
+    "fog": {
+      "color": "#9fd3f0",
+      "start": 40,
+      "end": 140
+    }
+  },
+  "terrain": {
+    "heightmap": "../terrain/island.height.png",
+    "splatmap": "../terrain/island.splat.png",
+    "size": [
+      80.0,
+      80.0
+    ],
+    "height": 12.0,
+    "layers": [
+      {
+        "texture": "../textures/sand.png",
+        "repeat": 24
+      },
+      {
+        "texture": "../textures/grass.png",
+        "repeat": 24
+      },
+      {
+        "texture": "../textures/rock.png",
+        "repeat": 16
+      }
+    ]
+  },
+  "nodes": [
+    {
+      "id": "86734721-7ebf-4e00-95fb-72e6babced20",
+      "name": "Sun",
+      "light": {
+        "type": "directional",
+        "color": "#fff4e0",
+        "intensity": 1.1
+      },
+      "rotation": [
+        -50,
+        35,
+        0
+      ]
+    },
+    {
+      "id": "49b64a08-9be4-4fae-84af-830e1e398f10",
+      "name": "Water",
+      "mesh": {
+        "shape": "plane",
+        "size": [
+          400,
+          400
+        ]
+      },
+      "position": [
+        0,
+        0.9,
+        0
+      ],
+      "material": {
+        "texture": "../textures/water.png",
+        "alpha": "blend",
+        "color": "#ffffffb0",
+        "repeat": [
+          80,
+          80
+        ]
+      },
+      "tags": [
+        "water"
+      ]
+    },
+    {
+      "id": "6b0a18e8-2a3a-4c1d-95e4-eeea26e87555",
+      "name": "Spawn",
+      "marker": {
+        "type": "point"
+      },
+      "position": [
+        0,
+        4.05,
+        20
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "tags": [
+        "spawn"
+      ]
+    },
+    {
+      "id": "c3baea9e-8ede-492b-b280-d17fe01f5057",
+      "name": "Tree 1",
+      "scene": "tree.scene.json",
+      "position": [
+        -0.75,
+        2.54,
+        -31.33
+      ],
+      "rotation": [
+        0,
+        113,
+        0
+      ],
+      "scale": [
+        1.13,
+        1.13,
+        1.13
+      ],
+      "tags": [
+        "tree"
+      ]
+    },
+    {
+      "id": "74c9df6a-119a-4d70-85fd-451af1d69ed6",
+      "name": "Tree 2",
+      "scene": "tree.scene.json",
+      "position": [
+        13.28,
+        6.96,
+        6.42
+      ],
+      "rotation": [
+        0,
+        171,
+        0
+      ],
+      "scale": [
+        1.09,
+        1.09,
+        1.09
+      ],
+      "tags": [
+        "tree"
+      ]
+    },
+    {
+      "id": "d269a9a5-7215-448d-addd-e31562c33a4f",
+      "name": "Tree 3",
+      "scene": "tree.scene.json",
+      "position": [
+        13.7,
+        6.4,
+        10.0
+      ],
+      "rotation": [
+        0,
+        241,
+        0
+      ],
+      "scale": [
+        1.3,
+        1.3,
+        1.3
+      ],
+      "tags": [
+        "tree"
+      ]
+    },
+    {
+      "id": "1df9fd78-7e62-40f1-8df7-4995c4aaeac1",
+      "name": "Tree 4",
+      "scene": "tree.scene.json",
+      "position": [
+        -32.47,
+        2.35,
+        -2.6
+      ],
+      "rotation": [
+        0,
+        47,
+        0
+      ],
+      "scale": [
+        0.88,
+        0.88,
+        0.88
+      ],
+      "tags": [
+        "tree"
+      ]
+    },
+    {
+      "id": "14a0f9e7-2a96-472f-99b4-47208ca81811",
+      "name": "Tree 5",
+      "scene": "tree.scene.json",
+      "position": [
+        -17.16,
+        4.72,
+        -7.42
+      ],
+      "rotation": [
+        0,
+        318,
+        0
+      ],
+      "scale": [
+        1.24,
+        1.24,
+        1.24
+      ],
+      "tags": [
+        "tree"
+      ]
+    },
+    {
+      "id": "6a50df4d-fc89-45bd-abb1-6164e25a7605",
+      "name": "Tree 6",
+      "scene": "tree.scene.json",
+      "position": [
+        21.71,
+        2.52,
+        24.75
+      ],
+      "rotation": [
+        0,
+        345,
+        0
+      ],
+      "scale": [
+        0.94,
+        0.94,
+        0.94
+      ],
+      "tags": [
+        "tree"
+      ]
+    },
+    {
+      "id": "3bbbe9ea-0316-47c2-b530-2eae96d0cc5f",
+      "name": "Tree 7",
+      "scene": "tree.scene.json",
+      "position": [
+        -23.74,
+        2.63,
+        -22.02
+      ],
+      "rotation": [
+        0,
+        95,
+        0
+      ],
+      "scale": [
+        0.92,
+        0.92,
+        0.92
+      ],
+      "tags": [
+        "tree"
+      ]
+    },
+    {
+      "id": "b0c4312d-dbf4-483f-bcd0-a7ab9e1a8ef4",
+      "name": "Tree 8",
+      "scene": "tree.scene.json",
+      "position": [
+        -8.89,
+        6.28,
+        4.51
+      ],
+      "rotation": [
+        0,
+        243,
+        0
+      ],
+      "scale": [
+        1.28,
+        1.28,
+        1.28
+      ],
+      "tags": [
+        "tree"
+      ]
+    },
+    {
+      "id": "6472f1a3-65e7-4662-9939-7b451a81682c",
+      "name": "Tree 9",
+      "scene": "tree.scene.json",
+      "position": [
+        19.04,
+        2.81,
+        25.47
+      ],
+      "rotation": [
+        0,
+        228,
+        0
+      ],
+      "scale": [
+        1.2,
+        1.2,
+        1.2
+      ],
+      "tags": [
+        "tree"
+      ]
+    },
+    {
+      "id": "0d75985d-1a35-4000-a446-895f26b94c7f",
+      "name": "Tree 10",
+      "scene": "tree.scene.json",
+      "position": [
+        -19.8,
+        3.28,
+        -22.96
+      ],
+      "rotation": [
+        0,
+        37,
+        0
+      ],
+      "scale": [
+        0.97,
+        0.97,
+        0.97
+      ],
+      "tags": [
+        "tree"
+      ]
+    },
+    {
+      "id": "4093f6de-f499-458e-a68b-79615d39d0a8",
+      "name": "Tree 11",
+      "scene": "tree.scene.json",
+      "position": [
+        25.45,
+        4.4,
+        7.76
+      ],
+      "rotation": [
+        0,
+        44,
+        0
+      ],
+      "scale": [
+        0.87,
+        0.87,
+        0.87
+      ],
+      "tags": [
+        "tree"
+      ]
+    },
+    {
+      "id": "29540a6e-842e-405e-8d22-f3b7f373ca53",
+      "name": "Tree 12",
+      "scene": "tree.scene.json",
+      "position": [
+        -10.7,
+        5.02,
+        -16.0
+      ],
+      "rotation": [
+        0,
+        190,
+        0
+      ],
+      "scale": [
+        1.21,
+        1.21,
+        1.21
+      ],
+      "tags": [
+        "tree"
+      ]
+    },
+    {
+      "id": "87322e25-4c4f-4fa7-a925-174cdd02de92",
+      "name": "Tree 13",
+      "scene": "tree.scene.json",
+      "position": [
+        -24.03,
+        3.14,
+        2.94
+      ],
+      "rotation": [
+        0,
+        251,
+        0
+      ],
+      "scale": [
+        0.81,
+        0.81,
+        0.81
+      ],
+      "tags": [
+        "tree"
+      ]
+    },
+    {
+      "id": "c59db916-3908-4885-a2a9-80b0c7702420",
+      "name": "Tree 14",
+      "scene": "tree.scene.json",
+      "position": [
+        -16.24,
+        5.05,
+        -9.06
+      ],
+      "rotation": [
+        0,
+        119,
+        0
+      ],
+      "scale": [
+        0.88,
+        0.88,
+        0.88
+      ],
+      "tags": [
+        "tree"
+      ]
+    },
+    {
+      "id": "da45e18a-31f5-4ce5-8f52-6693d17e4497",
+      "name": "Tree 15",
+      "scene": "tree.scene.json",
+      "position": [
+        -18.83,
+        2.39,
+        21.18
+      ],
+      "rotation": [
+        0,
+        266,
+        0
+      ],
+      "scale": [
+        1.29,
+        1.29,
+        1.29
+      ],
+      "tags": [
+        "tree"
+      ]
+    },
+    {
+      "id": "076b3e36-fd56-4072-b291-78e44787f93b",
+      "name": "Tree 16",
+      "scene": "tree.scene.json",
+      "position": [
+        -18.58,
+        3.75,
+        1.2
+      ],
+      "rotation": [
+        0,
+        93,
+        0
+      ],
+      "scale": [
+        0.98,
+        0.98,
+        0.98
+      ],
+      "tags": [
+        "tree"
+      ]
+    },
+    {
+      "id": "325b55dd-5675-4345-9ee3-fc399fc2d0a1",
+      "name": "Tree 17",
+      "scene": "tree.scene.json",
+      "position": [
+        -9.2,
+        4.54,
+        -19.01
+      ],
+      "rotation": [
+        0,
+        324,
+        0
+      ],
+      "scale": [
+        0.91,
+        0.91,
+        0.91
+      ],
+      "tags": [
+        "tree"
+      ]
+    },
+    {
+      "id": "ccb573d9-a4a4-415b-b56a-1eb2a91c2439",
+      "name": "Tree 18",
+      "scene": "tree.scene.json",
+      "position": [
+        23.15,
+        5.04,
+        -1.4
+      ],
+      "rotation": [
+        0,
+        328,
+        0
+      ],
+      "scale": [
+        1.13,
+        1.13,
+        1.13
+      ],
+      "tags": [
+        "tree"
+      ]
+    },
+    {
+      "id": "2db3997f-6f15-4ca0-a8b1-1635551fd8f9",
+      "name": "Tree 19",
+      "scene": "tree.scene.json",
+      "position": [
+        19.2,
+        4.44,
+        17.01
+      ],
+      "rotation": [
+        0,
+        288,
+        0
+      ],
+      "scale": [
+        1.04,
+        1.04,
+        1.04
+      ],
+      "tags": [
+        "tree"
+      ]
+    },
+    {
+      "id": "f26149ed-15bd-4b98-8a2a-fe3c2b855c1f",
+      "name": "Tree 20",
+      "scene": "tree.scene.json",
+      "position": [
+        32.07,
+        2.35,
+        -7.08
+      ],
+      "rotation": [
+        0,
+        46,
+        0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "tags": [
+        "tree"
+      ]
+    },
+    {
+      "id": "2188287e-057a-403a-b328-b9f3f88c422b",
+      "name": "Tree 21",
+      "scene": "tree.scene.json",
+      "position": [
+        10.69,
+        5.84,
+        -10.17
+      ],
+      "rotation": [
+        0,
+        234,
+        0
+      ],
+      "scale": [
+        1.07,
+        1.07,
+        1.07
+      ],
+      "tags": [
+        "tree"
+      ]
+    },
+    {
+      "id": "df2a8b79-31de-4d37-b7ee-072a3606defc",
+      "name": "Tree 22",
+      "scene": "tree.scene.json",
+      "position": [
+        1.81,
+        2.35,
+        29.49
+      ],
+      "rotation": [
+        0,
+        91,
+        0
+      ],
+      "scale": [
+        1.02,
+        1.02,
+        1.02
+      ],
+      "tags": [
+        "tree"
+      ]
+    },
+    {
+      "id": "4265bb31-8b5a-46b4-b563-0f97218e0b7b",
+      "name": "Tree 23",
+      "scene": "tree.scene.json",
+      "position": [
+        -14.08,
+        4.9,
+        -17.64
+      ],
+      "rotation": [
+        0,
+        328,
+        0
+      ],
+      "scale": [
+        1.09,
+        1.09,
+        1.09
+      ],
+      "tags": [
+        "tree"
+      ]
+    },
+    {
+      "id": "e77ffe48-844a-46ba-b4ef-e0cfeaefc4d2",
+      "name": "Tree 24",
+      "scene": "tree.scene.json",
+      "position": [
+        -9.94,
+        5.84,
+        -2.85
+      ],
+      "rotation": [
+        0,
+        181,
+        0
+      ],
+      "scale": [
+        1.09,
+        1.09,
+        1.09
+      ],
+      "tags": [
+        "tree"
+      ]
+    },
+    {
+      "id": "537390e5-aead-484b-a1f7-7b848e317041",
+      "name": "Tree 25",
+      "scene": "tree.scene.json",
+      "position": [
+        -1.8,
+        4.74,
+        15.31
+      ],
+      "rotation": [
+        0,
+        282,
+        0
+      ],
+      "scale": [
+        1.08,
+        1.08,
+        1.08
+      ],
+      "tags": [
+        "tree"
+      ]
+    },
+    {
+      "id": "46e40990-0acd-4c5b-8641-73c181f98b52",
+      "name": "Tree 26",
+      "scene": "tree.scene.json",
+      "position": [
+        -26.78,
+        3.05,
+        4.1
+      ],
+      "rotation": [
+        0,
+        202,
+        0
+      ],
+      "scale": [
+        0.92,
+        0.92,
+        0.92
+      ],
+      "tags": [
+        "tree"
+      ]
+    },
+    {
+      "id": "9ccea098-f92e-4816-a6ca-330c831d03bf",
+      "name": "Tree 27",
+      "scene": "tree.scene.json",
+      "position": [
+        17.68,
+        2.39,
+        28.05
+      ],
+      "rotation": [
+        0,
+        249,
+        0
+      ],
+      "scale": [
+        1.02,
+        1.02,
+        1.02
+      ],
+      "tags": [
+        "tree"
+      ]
+    },
+    {
+      "id": "4274a3eb-ec3b-48f3-b922-33dcf179f2d2",
+      "name": "Tree 28",
+      "scene": "tree.scene.json",
+      "position": [
+        13.55,
+        3.28,
+        25.6
+      ],
+      "rotation": [
+        0,
+        302,
+        0
+      ],
+      "scale": [
+        1.27,
+        1.27,
+        1.27
+      ],
+      "tags": [
+        "tree"
+      ]
+    },
+    {
+      "id": "12b80aed-3672-4ab6-9360-1f52c8b007ee",
+      "name": "Tree 29",
+      "scene": "tree.scene.json",
+      "position": [
+        -3.94,
+        2.94,
+        -29.07
+      ],
+      "rotation": [
+        0,
+        323,
+        0
+      ],
+      "scale": [
+        0.92,
+        0.92,
+        0.92
+      ],
+      "tags": [
+        "tree"
+      ]
+    },
+    {
+      "id": "249a4584-40cb-4e20-88c8-77bdf7b103df",
+      "name": "Tree 30",
+      "scene": "tree.scene.json",
+      "position": [
+        -23.5,
+        2.73,
+        14.7
+      ],
+      "rotation": [
+        0,
+        79,
+        0
+      ],
+      "scale": [
+        1.13,
+        1.13,
+        1.13
+      ],
+      "tags": [
+        "tree"
+      ]
+    },
+    {
+      "id": "fd68373b-aaf7-4d51-8e51-b4d12955d6f0",
+      "name": "Tree 31",
+      "scene": "tree.scene.json",
+      "position": [
+        30.77,
+        2.73,
+        -6.92
+      ],
+      "rotation": [
+        0,
+        155,
+        0
+      ],
+      "scale": [
+        1.04,
+        1.04,
+        1.04
+      ],
+      "tags": [
+        "tree"
+      ]
+    },
+    {
+      "id": "518ae452-179a-4b8d-976b-568504fcd555",
+      "name": "Tree 32",
+      "scene": "tree.scene.json",
+      "position": [
+        1.06,
+        5.96,
+        -10.94
+      ],
+      "rotation": [
+        0,
+        199,
+        0
+      ],
+      "scale": [
+        0.9,
+        0.9,
+        0.9
+      ],
+      "tags": [
+        "tree"
+      ]
+    },
+    {
+      "id": "10755c97-1ce3-4fc2-bac9-3a82c9d22950",
+      "name": "Tree 33",
+      "scene": "tree.scene.json",
+      "position": [
+        -11.46,
+        4.88,
+        8.43
+      ],
+      "rotation": [
+        0,
+        350,
+        0
+      ],
+      "scale": [
+        1.06,
+        1.06,
+        1.06
+      ],
+      "tags": [
+        "tree"
+      ]
+    },
+    {
+      "id": "c76c603f-2e7a-4453-b05e-d1dc212a8d9b",
+      "name": "Tree 34",
+      "scene": "tree.scene.json",
+      "position": [
+        -26.87,
+        2.79,
+        -15.94
+      ],
+      "rotation": [
+        0,
+        152,
+        0
+      ],
+      "scale": [
+        0.82,
+        0.82,
+        0.82
+      ],
+      "tags": [
+        "tree"
+      ]
+    },
+    {
+      "id": "9212824c-7e9e-4b34-94ee-477016e6fec3",
+      "name": "Tree 35",
+      "scene": "tree.scene.json",
+      "position": [
+        -16.41,
+        3.58,
+        -23.84
+      ],
+      "rotation": [
+        0,
+        21,
+        0
+      ],
+      "scale": [
+        1.26,
+        1.26,
+        1.26
+      ],
+      "tags": [
+        "tree"
+      ]
+    },
+    {
+      "id": "f037afc6-044f-4a26-85ab-42b3cd37880e",
+      "name": "Tree 36",
+      "scene": "tree.scene.json",
+      "position": [
+        12.8,
+        6.87,
+        -5.08
+      ],
+      "rotation": [
+        0,
+        30,
+        0
+      ],
+      "scale": [
+        0.84,
+        0.84,
+        0.84
+      ],
+      "tags": [
+        "tree"
+      ]
+    },
+    {
+      "id": "8d959c31-6af2-4ed3-ba96-9f27449274d2",
+      "name": "Tree 37",
+      "scene": "tree.scene.json",
+      "position": [
+        24.67,
+        4.5,
+        -3.14
+      ],
+      "rotation": [
+        0,
+        47,
+        0
+      ],
+      "scale": [
+        0.97,
+        0.97,
+        0.97
+      ],
+      "tags": [
+        "tree"
+      ]
+    },
+    {
+      "id": "2954ba5c-430b-40ce-8b97-eea733a71568",
+      "name": "Tree 38",
+      "scene": "tree.scene.json",
+      "position": [
+        1.83,
+        4.28,
+        -17.79
+      ],
+      "rotation": [
+        0,
+        112,
+        0
+      ],
+      "scale": [
+        0.85,
+        0.85,
+        0.85
+      ],
+      "tags": [
+        "tree"
+      ]
+    },
+    {
+      "id": "8005ce74-ac12-42d8-9150-cdbd58d50f1b",
+      "name": "Tree 39",
+      "scene": "tree.scene.json",
+      "position": [
+        -13.26,
+        3.39,
+        17.65
+      ],
+      "rotation": [
+        0,
+        7,
+        0
+      ],
+      "scale": [
+        0.94,
+        0.94,
+        0.94
+      ],
+      "tags": [
+        "tree"
+      ]
+    },
+    {
+      "id": "7989e9d0-3ee4-4ef4-9c9c-a8871b35411b",
+      "name": "Tree 40",
+      "scene": "tree.scene.json",
+      "position": [
+        15.85,
+        6.78,
+        3.47
+      ],
+      "rotation": [
+        0,
+        295,
+        0
+      ],
+      "scale": [
+        0.89,
+        0.89,
+        0.89
+      ],
+      "tags": [
+        "tree"
+      ]
+    },
+    {
+      "id": "b00fd7bb-3716-4fb8-8eb1-32d957bb7d97",
+      "name": "Tree 41",
+      "scene": "tree.scene.json",
+      "position": [
+        22.75,
+        4.41,
+        -7.27
+      ],
+      "rotation": [
+        0,
+        300,
+        0
+      ],
+      "scale": [
+        1.05,
+        1.05,
+        1.05
+      ],
+      "tags": [
+        "tree"
+      ]
+    },
+    {
+      "id": "58f92dea-fb5c-40de-b591-03a6213bca7f",
+      "name": "Tree 42",
+      "scene": "tree.scene.json",
+      "position": [
+        14.06,
+        6.49,
+        9.25
+      ],
+      "rotation": [
+        0,
+        25,
+        0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "tags": [
+        "tree"
+      ]
+    },
+    {
+      "id": "15a0cce6-aa4c-4d75-9860-8185dedb9109",
+      "name": "Tree 43",
+      "scene": "tree.scene.json",
+      "position": [
+        16.38,
+        3.35,
+        -16.62
+      ],
+      "rotation": [
+        0,
+        241,
+        0
+      ],
+      "scale": [
+        0.88,
+        0.88,
+        0.88
+      ],
+      "tags": [
+        "tree"
+      ]
+    },
+    {
+      "id": "759eb559-2f73-4285-9137-00ed72218fdc",
+      "name": "Tree 44",
+      "scene": "tree.scene.json",
+      "position": [
+        -14.83,
+        4.89,
+        -17.53
+      ],
+      "rotation": [
+        0,
+        95,
+        0
+      ],
+      "scale": [
+        0.95,
+        0.95,
+        0.95
+      ],
+      "tags": [
+        "tree"
+      ]
+    },
+    {
+      "id": "4f3e885e-37c6-45b4-8bb5-55d800460d69",
+      "name": "Tree 45",
+      "scene": "tree.scene.json",
+      "position": [
+        3.2,
+        4.27,
+        -17.38
+      ],
+      "rotation": [
+        0,
+        137,
+        0
+      ],
+      "scale": [
+        1.28,
+        1.28,
+        1.28
+      ],
+      "tags": [
+        "tree"
+      ]
+    },
+    {
+      "id": "43a08f06-d129-416f-8935-963866465d28",
+      "name": "Tree 46",
+      "scene": "tree.scene.json",
+      "position": [
+        -20.33,
+        3.5,
+        0.32
+      ],
+      "rotation": [
+        0,
+        15,
+        0
+      ],
+      "scale": [
+        0.8,
+        0.8,
+        0.8
+      ],
+      "tags": [
+        "tree"
+      ]
+    },
+    {
+      "id": "c0236e49-27be-4a85-b923-c8b6b74b589b",
+      "name": "Tree 47",
+      "scene": "tree.scene.json",
+      "position": [
+        -18.17,
+        3.67,
+        5.82
+      ],
+      "rotation": [
+        0,
+        316,
+        0
+      ],
+      "scale": [
+        1.06,
+        1.06,
+        1.06
+      ],
+      "tags": [
+        "tree"
+      ]
+    },
+    {
+      "id": "26433798-48bf-4b96-a798-250ea4aa07b4",
+      "name": "Tree 48",
+      "scene": "tree.scene.json",
+      "position": [
+        -7.51,
+        5.58,
+        -11.82
+      ],
+      "rotation": [
+        0,
+        16,
+        0
+      ],
+      "scale": [
+        1.29,
+        1.29,
+        1.29
+      ],
+      "tags": [
+        "tree"
+      ]
+    },
+    {
+      "id": "23a9a9da-e8ee-4861-b02e-9187811e7616",
+      "name": "Tree 49",
+      "scene": "tree.scene.json",
+      "position": [
+        8.66,
+        4.88,
+        15.9
+      ],
+      "rotation": [
+        0,
+        301,
+        0
+      ],
+      "scale": [
+        1.21,
+        1.21,
+        1.21
+      ],
+      "tags": [
+        "tree"
+      ]
+    },
+    {
+      "id": "e4907d49-b610-4aed-bd30-a494b17dd255",
+      "name": "Tree 50",
+      "scene": "tree.scene.json",
+      "position": [
+        20.72,
+        3.21,
+        22.2
+      ],
+      "rotation": [
+        0,
+        83,
+        0
+      ],
+      "scale": [
+        1.09,
+        1.09,
+        1.09
+      ],
+      "tags": [
+        "tree"
+      ]
+    },
+    {
+      "id": "8efba442-0cff-4a0b-8134-880ca0506098",
+      "name": "Tree 51",
+      "scene": "tree.scene.json",
+      "position": [
+        -9.47,
+        3.2,
+        -26.87
+      ],
+      "rotation": [
+        0,
+        245,
+        0
+      ],
+      "scale": [
+        1.22,
+        1.22,
+        1.22
+      ],
+      "tags": [
+        "tree"
+      ]
+    },
+    {
+      "id": "8902dafc-1789-4a8c-a1a9-bee810e8ad01",
+      "name": "Tree 52",
+      "scene": "tree.scene.json",
+      "position": [
+        20.24,
+        4.22,
+        16.88
+      ],
+      "rotation": [
+        0,
+        265,
+        0
+      ],
+      "scale": [
+        1.05,
+        1.05,
+        1.05
+      ],
+      "tags": [
+        "tree"
+      ]
+    },
+    {
+      "id": "bab5b373-c1a6-4348-8ec4-a661bd65680c",
+      "name": "Tree 53",
+      "scene": "tree.scene.json",
+      "position": [
+        -16.85,
+        2.32,
+        -28.94
+      ],
+      "rotation": [
+        0,
+        351,
+        0
+      ],
+      "scale": [
+        0.93,
+        0.93,
+        0.93
+      ],
+      "tags": [
+        "tree"
+      ]
+    },
+    {
+      "id": "af06bcf7-498d-4c45-82fd-a1fe9df2025f",
+      "name": "Tree 54",
+      "scene": "tree.scene.json",
+      "position": [
+        -0.41,
+        6.59,
+        -7.99
+      ],
+      "rotation": [
+        0,
+        231,
+        0
+      ],
+      "scale": [
+        1.04,
+        1.04,
+        1.04
+      ],
+      "tags": [
+        "tree"
+      ]
+    },
+    {
+      "id": "9158d4a8-2229-4033-9edf-7c5d0f877ae3",
+      "name": "Tree 55",
+      "scene": "tree.scene.json",
+      "position": [
+        -16.73,
+        3.17,
+        16.54
+      ],
+      "rotation": [
+        0,
+        97,
+        0
+      ],
+      "scale": [
+        0.95,
+        0.95,
+        0.95
+      ],
+      "tags": [
+        "tree"
+      ]
+    },
+    {
+      "id": "4a7591f2-b578-4843-9246-774576f4251e",
+      "name": "Tree 56",
+      "scene": "tree.scene.json",
+      "position": [
+        11.7,
+        5.76,
+        13.07
+      ],
+      "rotation": [
+        0,
+        168,
+        0
+      ],
+      "scale": [
+        1.14,
+        1.14,
+        1.14
+      ],
+      "tags": [
+        "tree"
+      ]
+    },
+    {
+      "id": "35b7e448-eaa3-4f21-bb8d-131935f10300",
+      "name": "Tree 57",
+      "scene": "tree.scene.json",
+      "position": [
+        31.83,
+        2.53,
+        -3.44
+      ],
+      "rotation": [
+        0,
+        209,
+        0
+      ],
+      "scale": [
+        0.93,
+        0.93,
+        0.93
+      ],
+      "tags": [
+        "tree"
+      ]
+    },
+    {
+      "id": "21f267e2-9a76-4d1f-a86d-4791823d11ed",
+      "name": "Tree 58",
+      "scene": "tree.scene.json",
+      "position": [
+        -24.36,
+        3.12,
+        1.64
+      ],
+      "rotation": [
+        0,
+        319,
+        0
+      ],
+      "scale": [
+        1.28,
+        1.28,
+        1.28
+      ],
+      "tags": [
+        "tree"
+      ]
+    },
+    {
+      "id": "7c73b6c9-64e2-4065-8a2e-f33000eb4e11",
+      "name": "Tree 59",
+      "scene": "tree.scene.json",
+      "position": [
+        13.83,
+        3.41,
+        -18.27
+      ],
+      "rotation": [
+        0,
+        177,
+        0
+      ],
+      "scale": [
+        1.25,
+        1.25,
+        1.25
+      ],
+      "tags": [
+        "tree"
+      ]
+    },
+    {
+      "id": "580dc5ab-6048-450e-87bc-54d1d7196189",
+      "name": "Tree 60",
+      "scene": "tree.scene.json",
+      "position": [
+        -3.35,
+        5.45,
+        -13.47
+      ],
+      "rotation": [
+        0,
+        1,
+        0
+      ],
+      "scale": [
+        0.87,
+        0.87,
+        0.87
+      ],
+      "tags": [
+        "tree"
+      ]
+    },
+    {
+      "id": "ed2879c1-321c-4b68-80c0-bd6ae6cd10f1",
+      "name": "Rock 1",
+      "scene": "rock.scene.json",
+      "position": [
+        17.05,
+        3.68,
+        23.06
+      ],
+      "rotation": [
+        0,
+        104,
+        0
+      ],
+      "scale": [
+        0.72,
+        0.72,
+        0.72
+      ],
+      "tags": [
+        "rock"
+      ]
+    },
+    {
+      "id": "96d4480f-138e-45c5-bb3a-c1726d94dd6d",
+      "name": "Rock 2",
+      "scene": "rock.scene.json",
+      "position": [
+        -8.69,
+        6.08,
+        -7.28
+      ],
+      "rotation": [
+        0,
+        99,
+        0
+      ],
+      "scale": [
+        1.6,
+        1.6,
+        1.6
+      ],
+      "tags": [
+        "rock"
+      ]
+    },
+    {
+      "id": "3fd3be98-f895-4440-9beb-50cb82ce786f",
+      "name": "Rock 3",
+      "scene": "rock.scene.json",
+      "position": [
+        22.76,
+        3.2,
+        -14.58
+      ],
+      "rotation": [
+        0,
+        68,
+        0
+      ],
+      "scale": [
+        1.54,
+        1.54,
+        1.54
+      ],
+      "tags": [
+        "rock"
+      ]
+    },
+    {
+      "id": "cfdcc257-c2fb-4a18-999a-e02fe9d625c9",
+      "name": "Rock 4",
+      "scene": "rock.scene.json",
+      "position": [
+        -8.61,
+        1.95,
+        31.02
+      ],
+      "rotation": [
+        0,
+        339,
+        0
+      ],
+      "scale": [
+        1.48,
+        1.48,
+        1.48
+      ],
+      "tags": [
+        "rock"
+      ]
+    },
+    {
+      "id": "bb7b738e-692f-4736-a75a-2379c0aed9c5",
+      "name": "Rock 5",
+      "scene": "rock.scene.json",
+      "position": [
+        3.35,
+        5.02,
+        14.93
+      ],
+      "rotation": [
+        0,
+        232,
+        0
+      ],
+      "scale": [
+        0.65,
+        0.65,
+        0.65
+      ],
+      "tags": [
+        "rock"
+      ]
+    },
+    {
+      "id": "2097798c-2bb7-478e-9a8d-482057fa49e5",
+      "name": "Rock 6",
+      "scene": "rock.scene.json",
+      "position": [
+        -14.54,
+        2.13,
+        -30.67
+      ],
+      "rotation": [
+        0,
+        107,
+        0
+      ],
+      "scale": [
+        1.53,
+        1.53,
+        1.53
+      ],
+      "tags": [
+        "rock"
+      ]
+    },
+    {
+      "id": "a7ef4f5d-3d19-44d0-9eec-ab3b8eaca288",
+      "name": "Rock 7",
+      "scene": "rock.scene.json",
+      "position": [
+        16.25,
+        1.48,
+        32.39
+      ],
+      "rotation": [
+        0,
+        142,
+        0
+      ],
+      "scale": [
+        0.86,
+        0.86,
+        0.86
+      ],
+      "tags": [
+        "rock"
+      ]
+    },
+    {
+      "id": "e7ecfd0c-cfd3-47f4-a339-73f63853933d",
+      "name": "Rock 8",
+      "scene": "rock.scene.json",
+      "position": [
+        -22.62,
+        2.69,
+        -23.01
+      ],
+      "rotation": [
+        0,
+        326,
+        0
+      ],
+      "scale": [
+        0.81,
+        0.81,
+        0.81
+      ],
+      "tags": [
+        "rock"
+      ]
+    },
+    {
+      "id": "31419775-3e7c-4173-8b2e-8e4d578a60d8",
+      "name": "Rock 9",
+      "scene": "rock.scene.json",
+      "position": [
+        33.76,
+        1.98,
+        -3.4
+      ],
+      "rotation": [
+        0,
+        33,
+        0
+      ],
+      "scale": [
+        0.74,
+        0.74,
+        0.74
+      ],
+      "tags": [
+        "rock"
+      ]
+    },
+    {
+      "id": "e322e96d-0524-4bfe-b7b8-620169ac0f03",
+      "name": "Rock 10",
+      "scene": "rock.scene.json",
+      "position": [
+        -17.74,
+        4.7,
+        -16.43
+      ],
+      "rotation": [
+        0,
+        149,
+        0
+      ],
+      "scale": [
+        1.17,
+        1.17,
+        1.17
+      ],
+      "tags": [
+        "rock"
+      ]
+    },
+    {
+      "id": "0fe321ec-7f86-4470-a4c1-5c32f7ba38b6",
+      "name": "Rock 11",
+      "scene": "rock.scene.json",
+      "position": [
+        1.64,
+        6.74,
+        -8.37
+      ],
+      "rotation": [
+        0,
+        45,
+        0
+      ],
+      "scale": [
+        0.94,
+        0.94,
+        0.94
+      ],
+      "tags": [
+        "rock"
+      ]
+    },
+    {
+      "id": "37495c5e-17b4-4456-b965-62723f9aa884",
+      "name": "Rock 12",
+      "scene": "rock.scene.json",
+      "position": [
+        0.23,
+        6.76,
+        8.81
+      ],
+      "rotation": [
+        0,
+        144,
+        0
+      ],
+      "scale": [
+        1.46,
+        1.46,
+        1.46
+      ],
+      "tags": [
+        "rock"
+      ]
+    },
+    {
+      "id": "df75c883-f7d1-4059-8824-6cd908411c07",
+      "name": "Rock 13",
+      "scene": "rock.scene.json",
+      "position": [
+        -3.68,
+        2.06,
+        30.87
+      ],
+      "rotation": [
+        0,
+        255,
+        0
+      ],
+      "scale": [
+        1.45,
+        1.45,
+        1.45
+      ],
+      "tags": [
+        "rock"
+      ]
+    },
+    {
+      "id": "000bb5f9-12b9-4643-bb89-ed9bed448d4e",
+      "name": "Rock 14",
+      "scene": "rock.scene.json",
+      "position": [
+        26.91,
+        4.0,
+        -1.82
+      ],
+      "rotation": [
+        0,
+        297,
+        0
+      ],
+      "scale": [
+        1.19,
+        1.19,
+        1.19
+      ],
+      "tags": [
+        "rock"
+      ]
+    },
+    {
+      "id": "85b9c09a-f8cd-4ae9-86f8-d34df1058667",
+      "name": "Rock 15",
+      "scene": "rock.scene.json",
+      "position": [
+        -17.1,
+        2.89,
+        -26.58
+      ],
+      "rotation": [
+        0,
+        260,
+        0
+      ],
+      "scale": [
+        0.75,
+        0.75,
+        0.75
+      ],
+      "tags": [
+        "rock"
+      ]
+    },
+    {
+      "id": "8d2f29e7-c6e0-40a1-8016-202ac844b8fd",
+      "name": "Rock 16",
+      "scene": "rock.scene.json",
+      "position": [
+        10.02,
+        4.6,
+        18.01
+      ],
+      "rotation": [
+        0,
+        84,
+        0
+      ],
+      "scale": [
+        1.06,
+        1.06,
+        1.06
+      ],
+      "tags": [
+        "rock"
+      ]
+    },
+    {
+      "id": "20c26f71-a060-4407-a1ce-6ffba2e3f93a",
+      "name": "Rock 17",
+      "scene": "rock.scene.json",
+      "position": [
+        28.55,
+        3.48,
+        9.89
+      ],
+      "rotation": [
+        0,
+        251,
+        0
+      ],
+      "scale": [
+        0.9,
+        0.9,
+        0.9
+      ],
+      "tags": [
+        "rock"
+      ]
+    },
+    {
+      "id": "393cbcdd-ca5d-499d-8012-899802ad9d2b",
+      "name": "Rock 18",
+      "scene": "rock.scene.json",
+      "position": [
+        1.66,
+        7.45,
+        5.64
+      ],
+      "rotation": [
+        0,
+        109,
+        0
+      ],
+      "scale": [
+        0.99,
+        0.99,
+        0.99
+      ],
+      "tags": [
+        "rock"
+      ]
+    },
+    {
+      "id": "e23f03cc-3e0b-479a-a1ae-8c083c19c315",
+      "name": "Rock 19",
+      "scene": "rock.scene.json",
+      "position": [
+        -2.67,
+        2.02,
+        31.21
+      ],
+      "rotation": [
+        0,
+        89,
+        0
+      ],
+      "scale": [
+        1.24,
+        1.24,
+        1.24
+      ],
+      "tags": [
+        "rock"
+      ]
+    },
+    {
+      "id": "0593dba2-31b1-47f9-b8a1-a5acaca99fd0",
+      "name": "Rock 20",
+      "scene": "rock.scene.json",
+      "position": [
+        31.32,
+        2.5,
+        13.92
+      ],
+      "rotation": [
+        0,
+        151,
+        0
+      ],
+      "scale": [
+        0.91,
+        0.91,
+        0.91
+      ],
+      "tags": [
+        "rock"
+      ]
+    },
+    {
+      "id": "3a0ea6e1-7e31-408b-ac88-b7e4568a8c29",
+      "name": "Rock 21",
+      "scene": "rock.scene.json",
+      "position": [
+        -16.51,
+        3.58,
+        11.38
+      ],
+      "rotation": [
+        0,
+        151,
+        0
+      ],
+      "scale": [
+        1.53,
+        1.53,
+        1.53
+      ],
+      "tags": [
+        "rock"
+      ]
+    },
+    {
+      "id": "bd37929d-d85b-4813-8450-7ee534893498",
+      "name": "Rock 22",
+      "scene": "rock.scene.json",
+      "position": [
+        12.41,
+        3.27,
+        -20.53
+      ],
+      "rotation": [
+        0,
+        349,
+        0
+      ],
+      "scale": [
+        1.4,
+        1.4,
+        1.4
+      ],
+      "tags": [
+        "rock"
+      ]
+    },
+    {
+      "id": "38b079e1-43d8-4c2a-b8ea-1be74b80b828",
+      "name": "Rock 23",
+      "scene": "rock.scene.json",
+      "position": [
+        -12.8,
+        2.95,
+        21.76
+      ],
+      "rotation": [
+        0,
+        343,
+        0
+      ],
+      "scale": [
+        0.83,
+        0.83,
+        0.83
+      ],
+      "tags": [
+        "rock"
+      ]
+    },
+    {
+      "id": "6ac26ae0-e90f-4aa5-839c-9844f2e2054d",
+      "name": "Rock 24",
+      "scene": "rock.scene.json",
+      "position": [
+        -0.29,
+        3.86,
+        -21.26
+      ],
+      "rotation": [
+        0,
+        53,
+        0
+      ],
+      "scale": [
+        0.82,
+        0.82,
+        0.82
+      ],
+      "tags": [
+        "rock"
+      ]
+    },
+    {
+      "id": "245448c8-6a56-40d4-ad6e-2f210f650638",
+      "name": "Rock 25",
+      "scene": "rock.scene.json",
+      "position": [
+        -7.24,
+        4.34,
+        -19.52
+      ],
+      "rotation": [
+        0,
+        142,
+        0
+      ],
+      "scale": [
+        1.57,
+        1.57,
+        1.57
+      ],
+      "tags": [
+        "rock"
+      ]
+    },
+    {
+      "id": "e5ee4c91-b647-4e23-941b-1cfbbb93c8eb",
+      "name": "Cabin",
+      "position": [
+        6,
+        6.07,
+        12
+      ],
+      "rotation": [
+        0,
+        20,
+        0
+      ],
+      "tags": [
+        "cabin"
+      ],
+      "children": [
+        {
+          "id": "ff5e1d1f-1451-4ee7-8a99-30d0544940e1",
+          "name": "Walls",
+          "mesh": {
+            "shape": "box",
+            "size": [
+              4,
+              2.5,
+              3
+            ]
+          },
+          "position": [
+            0,
+            1.25,
+            0
+          ],
+          "material": {
+            "color": "#a87a4f"
+          },
+          "collision": {
+            "shape": "box"
+          }
+        },
+        {
+          "id": "2f7dba08-a708-4ef9-a196-77b5bf0e11e0",
+          "name": "Roof",
+          "mesh": {
+            "shape": "box",
+            "size": [
+              4.6,
+              0.3,
+              3.6
+            ]
+          },
+          "position": [
+            0,
+            2.7,
+            0
+          ],
+          "material": {
+            "color": "#7a3b2e"
+          }
+        },
+        {
+          "id": "082a2f4d-4fd3-4aa1-ae6c-d6d160ed33a0",
+          "name": "Lamp",
+          "light": {
+            "type": "point",
+            "color": "#ffcc77",
+            "intensity": 2,
+            "range": 8
+          },
+          "position": [
+            0,
+            3.2,
+            2
+          ]
+        }
+      ]
+    }
+  ]
+}

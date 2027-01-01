@@ -1,0 +1,103 @@
+# plaatengine
+
+A simple and small 3D game framework, a bit like three.js but with the platform layer included. A
+game is only game code: plaatengine opens the window, runs a fixed step game loop and gives it input,
+audio, saved settings, a scene renderer, a 2D layer and immediate mode widgets, on every platform
+[bwebgpu](../bwebgpu) runs on, including the web, and on Windows XP, the Wii and the Wii U. See the [plan](../../../docs/plaatengine-plan.md) for
+where it goes next.
+
+## Getting Started
+
+```rust,no_run
+use plaatengine::math::{Color, Quat, Vec3, vec3};
+use plaatengine::{Camera, Config, Context, Frame, Game, Geometry, Material, Node, NodeId, Scene, SceneLight};
+
+struct Spinner {
+    scene: Scene,
+    cube: NodeId,
+    camera: NodeId,
+}
+
+impl Game for Spinner {
+    fn init(_ctx: &mut Context) -> Self {
+        let mut scene = Scene::new();
+        let cube = scene.add(
+            None,
+            Node::mesh(Geometry::cube(Vec3::ONE), Material::lambert().with_color(Color::hex(0xe53935))),
+        );
+        scene.add(
+            None,
+            Node::light(SceneLight::directional(Color::WHITE, 1.0))
+                .with_position(vec3(2.0, 4.0, 3.0))
+                .looking_at(Vec3::ZERO),
+        );
+        let camera = scene.add(
+            None,
+            Node::camera(Camera::perspective(60.0, 0.1, 100.0))
+                .with_position(vec3(0.0, 1.5, 3.0))
+                .looking_at(Vec3::ZERO),
+        );
+        Self { scene, cube, camera }
+    }
+
+    fn update(&mut self, _ctx: &mut Context, dt: f32) {
+        self.scene.node_mut(self.cube).rotation *= Quat::from_rotation_y(dt);
+    }
+
+    fn render(&mut self, _ctx: &mut Context, frame: &mut Frame<'_>) {
+        frame.scene(&mut self.scene, self.camera);
+        frame.ui(|ui| ui.label("Hello plaatengine"));
+    }
+}
+
+fn main() {
+    plaatengine::run::<Spinner>(Config::new("Spinner"));
+}
+```
+
+## Features
+
+- **Scene**: an arena of nodes with a transform, a name and tags: groups, meshes, instanced meshes,
+  cameras and directional or point lights, with `find`, `find_tagged` and camera rays for picking
+- **Geometry**: boxes, planes, spheres, cylinders or your own vertices, uploaded on first use
+- **Material**: unlit or lit, color, PNG or JPEG texture, repeat, opaque, cutout, blended or
+  additive alpha, fog and double sided
+- **Renderer**: frustum culling, the 4 most important lights, opaque draws sorted by material and
+  transparent draws from back to front, vertex lighting and linear fog
+- **2D and UI**: rectangles, lines, images and text from a glyph atlas that bcanvas fills with the
+  system font, or the 5x7 `pixel_font` on the consoles, and panels, labels, buttons, checkboxes and
+  sliders
+- **Platform**: keyboard, mouse, touch and gamepad input with named actions and `PadButton`s, WAV
+  and sfxr sounds, saved settings, pointer lock, safe areas, pause on focus loss and an F3 debug
+  overlay
+
+## How it draws
+
+Games use the scene, the 2D layer and the widgets. Below them is a fixed function `Backend`
+trait with one vertex format, vertex lighting with at most 4 lights, linear fog, a few blend
+states and textured triangles, so every platform has a small backend, picked at compile time:
+
+| Platform             | Backend | How                                                                          |
+| -------------------- | ------- | ---------------------------------------------------------------------------- |
+| Desktop, mobile, web | bwebgpu | One storage buffer of model matrices and materials, one render pass          |
+| Windows XP           | d3d9    | Direct3D 9's fixed function pipeline and hardware lights                     |
+| Wii                  | gx      | GX's hardware lights and fog, RGBA8 tiled textures and indexed vertex arrays |
+| Wii U                | gx2     | CPU vertex lighting, two small Latte shaders and per pixel fog               |
+
+The fixed function backends light in gamma space with light colors that come close to the linear
+lighting of the others. The consoles are fixed at 480 logical pixels high: the Wii follows its 4:3
+or 16:9 setting, the Wii U draws each frame once and scales it to the TV and the GamePad.
+
+## Example
+
+```sh
+cargo run -p example-plaatengine-cube
+tools/wii-toolchain/bin/cargo build --release -p example-plaatengine-cube
+tools/wiiu-toolchain/bin/cargo build --release -p example-plaatengine-cube
+```
+
+## License
+
+Copyright © 2026 [Bastiaan van der Plaat](https://github.com/bplaat)
+
+Licensed under the [MIT](../../../LICENSE) license.
