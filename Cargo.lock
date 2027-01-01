@@ -1617,7 +1617,6 @@ dependencies = [
  "ndk-context",
  "objc2",
  "objc2-core-foundation",
- "serde_json",
  "tempfile",
  "web-sys",
  "windows-strings",

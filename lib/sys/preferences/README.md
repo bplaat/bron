@@ -7,8 +7,8 @@ A minimal library to save simple settings on desktop, mobile and the web, with t
 | Android     | Native SharedPreferences through JNI          | Local `jni`                       |
 | iOS / macOS | Native NSUserDefaults suite                   | Local `objc2`                     |
 | Windows     | Registry values under `HKEY_CURRENT_USER`     | -                                 |
-| Linux       | JSON file in the application config directory | Local `directories`, `serde_json` |
-| Wii / Wii U | JSON file in `/data/<app>` on the SD card     | `serde_json`                      |
+| Linux       | INI file in the application config directory  | Local `directories`               |
+| Wii / Wii U | INI file in `/data/<app>` on the SD card      | -                                 |
 | Web         | Typed strings in the page's `localStorage`    | `web-sys`                         |
 
 ```rust,no_run
@@ -54,13 +54,26 @@ and `RegDeleteKeyValueW`; Windows XP builds load them at runtime and fall back t
 
 ### Linux
 
-`preferences.json` in `directories::ProjectDirs::from_path(id).config_dir()`. Writes read the current file,
+`preferences.ini` in `directories::ProjectDirs::from_path(id).config_dir()`, one sorted `key = value` line per
+preference:
+
+```ini
+dark_mode = true
+launches = 42
+username = "Bastiaan"
+volume = 0.75
+```
+
+Booleans are `true` or `false`, integers plain digits and floats always have a `.` or exponent. Strings are quoted
+with `\"`, `\\`, `\n`, `\r`, `\t`, `\0` and `\u{hex}` escapes; unquoted text reads as a string too, for hand edits.
+Keys other than ASCII letters, digits, `_`, `-` and `.` are quoted the same way. Blank lines, `;` and `#` comments and
+sections are ignored. Writes read the current file,
 synchronize a temporary file and atomically replace the destination; new directory entries and the replacement are
 synchronized as well.
 
 ### Wii and Wii U
 
-The same JSON file as Linux in `/data/<app>/preferences.json` on the SD card, where `<app>` is the last part of
+The same INI file as Linux in `/data/<app>/preferences.ini` on the SD card, where `<app>` is the last part of
 the id, like `/data/frogger` for `nl.bplaat.frogger`.
 
 ## Limitations
@@ -84,4 +97,4 @@ the id, like `/data/frogger` for `nl.bplaat.frogger`.
 
 - Operations are serialized across handles in one process, concurrent writers in different processes are
   unsupported.
-- Corrupt JSON returns an error and is preserved.
+- Damaged lines are skipped and dropped on the next write, a damaged value returns an error.
