@@ -10,7 +10,7 @@ metal = { framework = "Metal" }
 quartzcore = { framework = "QuartzCore" }
 
 [build]
-cflags = "--embed-dir=src/assets"
+cflags = "--embed-dir=assets"
 
 [bundle]
 name = "Blocks"

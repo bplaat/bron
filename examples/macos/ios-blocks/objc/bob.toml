@@ -11,7 +11,7 @@ quartzcore = { framework = "QuartzCore" }
 uikit = { framework = "UIKit" }
 
 [build]
-cflags = "--embed-dir=src/assets"
+cflags = "--embed-dir=assets"
 
 [bundle]
 name = "Blocks"

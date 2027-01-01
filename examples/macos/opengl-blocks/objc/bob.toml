@@ -10,7 +10,7 @@ opengl = { framework = "OpenGL" }
 quartzcore = { framework = "QuartzCore" }
 
 [build]
-cflags = "--embed-dir=src/assets -Wno-deprecated-declarations"
+cflags = "--embed-dir=assets -Wno-deprecated-declarations"
 
 [bundle]
 name = "Blocks"
