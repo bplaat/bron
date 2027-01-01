@@ -37,7 +37,12 @@ impl Error {
         }
     }
 
-    #[allow(dead_code)]
+    #[cfg(any(
+        test,
+        all(unix, not(target_os = "ios")),
+        target_os = "wii",
+        target_os = "wiiu"
+    ))]
     const fn from_errno(errno: i32) -> Self {
         match NonZeroI32::new(errno.wrapping_neg()) {
             Some(code) if errno > 0 => Self(code),
@@ -45,8 +50,11 @@ impl Error {
         }
     }
 
-    #[cfg(any(unix, target_os = "wii", target_os = "wiiu"))]
-    #[allow(dead_code)]
+    #[cfg(any(
+        all(unix, not(target_os = "ios")),
+        target_os = "wii",
+        target_os = "wiiu"
+    ))]
     fn from_io(error: &std::io::Error) -> Self {
         error
             .raw_os_error()

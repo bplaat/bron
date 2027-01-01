@@ -6,8 +6,6 @@
 
 //! A minimal replacement for the [directories](https://crates.io/crates/directories) crate
 
-#![allow(unused)]
-
 use std::path::PathBuf;
 
 #[cfg(not(any(unix, windows)))]
@@ -209,7 +207,9 @@ pub(crate) mod windows {
         fn GetCurrentProcess() -> *mut std::ffi::c_void;
         #[cfg(not(any(target_vendor = "winxp", target_vendor = "win7")))]
         fn GetCurrentPackageFamilyName(length: *mut u32, name: *mut u16) -> i32;
+        #[cfg(any(target_vendor = "winxp", target_vendor = "win7"))]
         fn GetModuleHandleA(name: *const i8) -> *mut std::ffi::c_void;
+        #[cfg(any(target_vendor = "winxp", target_vendor = "win7"))]
         fn GetProcAddress(
             module: *mut std::ffi::c_void,
             name: *const i8,
@@ -481,6 +481,7 @@ pub struct ProjectDirs {
 
 impl ProjectDirs {
     /// Creates a ProjectDirs struct from values describing the project
+    #[allow(unused_variables, reason = "each platform uses a different part")]
     pub fn from(qualifier: &str, organization: &str, application: &str) -> Option<Self> {
         Self::from_path(cfg_select! {
             // Mobile apps are sandboxed, so their directories already belong to the app
@@ -527,6 +528,7 @@ impl ProjectDirs {
 /// Provides paths of user-facing standard directories, not available on sandboxed Android and iOS
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 pub struct UserDirs {
+    #[cfg_attr(windows, allow(dead_code, reason = "Windows uses known folders"))]
     home_dir: PathBuf,
 }
 
