@@ -444,7 +444,8 @@ impl<'local> Env<'local> {
         let class = self.get_object_class(obj.as_ref())?;
         let method = self.get_method_id(&class, name, sig);
         self.delete_local_ref(class);
-        let args = args.iter().map(JValue::as_jni).collect::<Vec<_>>();
+        let args = jni_args(sig, args)?;
+        // SAFETY: The method was looked up on the class of `obj` with `sig`, which `args` match.
         unsafe { self.call_method_unchecked(obj, method?, sig.ret(), &args) }
     }
 
@@ -464,7 +465,8 @@ impl<'local> Env<'local> {
         let (class, sig) = (class.lookup(self)?, sig.as_ref());
         let class = class.as_ref();
         let method = self.get_static_method_id(class, name, sig)?;
-        let args = args.iter().map(JValue::as_jni).collect::<Vec<_>>();
+        let args = jni_args(sig, args)?;
+        // SAFETY: The method was looked up on `class` with `sig`, which `args` match.
         unsafe { self.call_static_method_unchecked(class, method, sig.ret(), &args) }
     }
 
@@ -503,8 +505,10 @@ impl<'local> Env<'local> {
     {
         let class = class.lookup(self)?;
         let class = class.as_ref();
+        let ctor_sig = ctor_sig.as_ref();
         let ctor = self.get_method_id(class, jni_str!("<init>"), ctor_sig)?;
-        let args = ctor_args.iter().map(JValue::as_jni).collect::<Vec<_>>();
+        let args = jni_args(ctor_sig, ctor_args)?;
+        // SAFETY: The constructor was looked up on `class` with `ctor_sig`, which `args` match.
         unsafe { self.new_object_unchecked(class, ctor, &args) }
     }
 
@@ -682,6 +686,28 @@ impl<'local> Env<'local> {
             Err(Error::JniCall(JniError::from_code(result)))
         }
     }
+}
+
+// Convert method arguments to JNI values, they must match the signature or JNI reads garbage.
+fn jni_args(sig: &MethodSignature<'_, '_>, args: &[JValue]) -> Result<Vec<jvalue>> {
+    let valid = |(arg, ty): (&JValue, &JavaType)| {
+        matches!(
+            (arg, ty),
+            (JValue::Object(_), JavaType::Object | JavaType::Array)
+                | (JValue::Bool(_), JavaType::Primitive(Primitive::Boolean))
+                | (JValue::Byte(_), JavaType::Primitive(Primitive::Byte))
+                | (JValue::Char(_), JavaType::Primitive(Primitive::Char))
+                | (JValue::Short(_), JavaType::Primitive(Primitive::Short))
+                | (JValue::Int(_), JavaType::Primitive(Primitive::Int))
+                | (JValue::Long(_), JavaType::Primitive(Primitive::Long))
+                | (JValue::Float(_), JavaType::Primitive(Primitive::Float))
+                | (JValue::Double(_), JavaType::Primitive(Primitive::Double))
+        )
+    };
+    if args.len() != sig.args().len() || !args.iter().zip(sig.args()).all(valid) {
+        return Err(Error::JniCall(JniError::InvalidArguments));
+    }
+    Ok(args.iter().map(JValue::as_jni).collect())
 }
 
 pub(crate) const fn non_null(object: sys::jobject, context: &'static str) -> Result<sys::jobject> {
