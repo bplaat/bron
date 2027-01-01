@@ -57,14 +57,11 @@ impl Transpiler {
         if class_.methods[method_name].class_ == class_.name {
             return class_;
         }
-        if class_.parent_name.is_none() {
+        let Some(parent_name) = &class_.parent_name else {
             eprintln!("[ERROR] No class implements method: {method_name}");
             exit(1);
-        }
-        self.find_class_for_method(
-            &self.classes[class_.parent_name.as_ref().expect("parent_name is Some")],
-            method_name,
-        )
+        };
+        self.find_class_for_method(&self.classes[parent_name], method_name)
     }
 
     fn concrete_subclasses(&self, target_name: &str) -> Vec<String> {
@@ -86,24 +83,20 @@ impl Transpiler {
     }
 
     fn static_method_signature(&self, class_: &Class, method: &Method) -> String {
-        let mut sig = format!(
-            "{} {}_{}(",
-            method.return_type, class_.snake_name, method.name
-        );
-        if !method.arguments.is_empty() {
-            sig.push_str(
-                &method
-                    .arguments
-                    .iter()
-                    .map(|a| format!("{} {}", a.type_, a.name))
-                    .collect::<Vec<_>>()
-                    .join(", "),
-            );
+        let arguments = if method.arguments.is_empty() {
+            "void".to_owned()
         } else {
-            sig.push_str("void");
-        }
-        sig.push(')');
-        sig
+            method
+                .arguments
+                .iter()
+                .map(|a| format!("{} {}", a.type_, a.name))
+                .collect::<Vec<_>>()
+                .join(", ")
+        };
+        format!(
+            "{} {}_{}({arguments})",
+            method.return_type, class_.snake_name, method.name
+        )
     }
 
     fn codegen_static_method_declaration(&self, class_: &Class, method: &Method) -> String {
@@ -483,22 +476,23 @@ impl Transpiler {
         is_header: bool,
     ) -> String {
         let mut g = String::new();
+        let snake_name = self.classes[class_name].snake_name.clone();
+        let own_fields: Vec<Field> = self.classes[class_name]
+            .fields
+            .values()
+            .filter(|f| f.class_ == class_name)
+            .cloned()
+            .collect();
 
-        if parent_class_name.is_some() {
-            let pname = parent_class_name
-                .as_ref()
-                .expect("parent class name is set")
-                .clone();
-
+        if let Some(pname) = parent_class_name {
             // Auto init
-            let field_needs_init = self.classes[class_name]
+            let class_ = &self.classes[class_name];
+            let field_needs_init = class_
                 .fields
                 .values()
                 .any(|f| f.attributes.contains_key("init") || f.default.is_some());
-            let init_class = self.classes[class_name].methods["init"].class_.clone();
-            if init_class != class_name && field_needs_init {
-                // Build init arguments
-                let init_args: Vec<Argument> = self.classes[class_name]
+            if class_.methods["init"].class_ != class_name && field_needs_init {
+                let init_args: Vec<Argument> = class_
                     .fields
                     .values()
                     .filter(|f| f.attributes.contains_key("init"))
@@ -507,242 +501,163 @@ impl Transpiler {
                         type_: f.type_.clone(),
                     })
                     .collect();
-                let parent_init_args: Vec<String> = self.classes[&pname].methods["init"]
-                    .arguments
-                    .iter()
-                    .map(|a| a.name.clone())
-                    .collect();
-
-                self.classes
-                    .get_mut(class_name)
-                    .expect("class exists")
-                    .methods
-                    .get_mut("init")
-                    .expect("init method exists")
-                    .class_ = class_name.to_owned();
-                self.classes
-                    .get_mut(class_name)
-                    .expect("class exists")
-                    .methods
-                    .get_mut("init")
-                    .expect("init method exists")
-                    .arguments = init_args.clone();
-
-                let snake_name = self.classes[class_name].snake_name.clone();
-                let parent_snake = to_snake_case(&pname);
-
-                g += &format!("void _{snake_name}_init(");
-                let sig_args: Vec<String> = iter::once(format!("{class_name}* this"))
+                let parent_init_args = iter::once("this".to_owned())
+                    .chain(
+                        self.classes[pname].methods["init"]
+                            .arguments
+                            .iter()
+                            .map(|a| a.name.clone()),
+                    )
+                    .collect::<Vec<_>>()
+                    .join(", ");
+                let sig_args = iter::once(format!("{class_name}* this"))
                     .chain(init_args.iter().map(|a| format!("{} {}", a.type_, a.name)))
-                    .collect();
-                g += &sig_args.join(", ");
-                g += ") {\n";
-                g += &format!(
-                    "    {}_init({});\n",
-                    parent_snake,
-                    iter::once("this".to_owned())
-                        .chain(parent_init_args)
-                        .collect::<Vec<_>>()
-                        .join(", ")
-                );
+                    .collect::<Vec<_>>()
+                    .join(", ");
 
-                // Field assignments for new fields
-                let fields: Vec<Field> = self.classes[class_name]
-                    .fields
-                    .values()
-                    .filter(|f| f.class_ == class_name)
-                    .cloned()
-                    .collect();
-                for field in &fields {
-                    if let Some(ref default) = field.default {
-                        g += &format!("    this->{} = {};\n", field.name, default);
+                g += &format!("void _{snake_name}_init({sig_args}) {{\n");
+                g += &format!("    {}_init({parent_init_args});\n", to_snake_case(pname));
+                for field in &own_fields {
+                    if let Some(default) = &field.default {
+                        g += &format!("    this->{} = {default};\n", field.name);
                     }
-                    if field.attributes.contains_key("init") {
-                        let init_attrs = &field.attributes["init"];
-                        if !init_attrs.is_empty() {
-                            g += &format!(
-                                "    this->{} = {}({});\n",
-                                field.name, init_attrs[0], field.name
-                            );
-                        } else {
-                            g += &format!("    this->{} = {};\n", field.name, field.name);
+                    if let Some(init_attrs) = field.attributes.get("init") {
+                        match init_attrs.first() {
+                            Some(init) => {
+                                g += &format!("    this->{0} = {init}({0});\n", field.name)
+                            }
+                            None => g += &format!("    this->{0} = {0};\n", field.name),
                         }
                     }
                 }
                 g += "}\n\n";
+
+                let init = self.method_mut(class_name, "init");
+                init.class_ = class_name.to_owned();
+                init.arguments = init_args;
             }
 
             // Auto deinit
-            let field_needs_deinit = self.classes[class_name]
-                .fields
-                .values()
-                .any(|f| f.class_ == class_name && f.attributes.contains_key("deinit"));
-            if field_needs_deinit {
-                self.classes
-                    .get_mut(class_name)
-                    .expect("class exists")
-                    .methods
-                    .get_mut("deinit")
-                    .expect("deinit method exists")
-                    .class_ = class_name.to_owned();
-
-                let snake_name = self.classes[class_name].snake_name.clone();
+            let deinit_fields: Vec<&Field> = own_fields
+                .iter()
+                .filter(|f| f.attributes.contains_key("deinit"))
+                .collect();
+            if !deinit_fields.is_empty() {
                 g += &format!("void _{snake_name}_deinit({class_name}* this) {{\n");
-
-                let fields: Vec<Field> = self.classes[class_name]
-                    .fields
-                    .values()
-                    .filter(|f| f.class_ == class_name && f.attributes.contains_key("deinit"))
-                    .cloned()
-                    .collect();
-                for field in &fields {
-                    let deinit_attrs = &field.attributes["deinit"];
-                    if !deinit_attrs.is_empty() {
-                        g += &format!("    {}(this->{});\n", deinit_attrs[0], field.name);
+                for field in deinit_fields {
+                    if let Some(deinit) = field.attributes["deinit"].first() {
+                        g += &format!("    {deinit}(this->{});\n", field.name);
+                    } else if let Some(class_) = self
+                        .classes
+                        .values()
+                        .find(|c| field.type_.starts_with(&c.name))
+                    {
+                        g += &format!("    {}_free(this->{});\n", class_.snake_name, field.name);
                     } else {
-                        // Try to find matching class for free
-                        let field_type = field.type_.clone();
-                        let found_class = self
-                            .classes
-                            .values()
-                            .find(|c| field_type.starts_with(&c.name))
-                            .map(|c| c.snake_name.clone());
-                        if let Some(sc) = found_class {
-                            g += &format!("    {}_free(this->{});\n", sc, field.name);
-                        } else {
-                            g += &format!("    free(this->{});\n", field.name);
-                        }
+                        g += &format!("    free(this->{});\n", field.name);
                     }
                 }
-                let class_with_deinit = self
-                    .find_class_for_method(&self.classes[&pname], "deinit")
-                    .name
-                    .clone();
-                let class_with_deinit_snake = to_snake_case(&class_with_deinit);
+                let parent_deinit = &self
+                    .find_class_for_method(&self.classes[pname], "deinit")
+                    .name;
                 g += &format!(
-                    "    _{}_{}_deinit(({}*)this);\n",
-                    class_with_deinit_snake, "deinit", class_with_deinit
-                );
-                // Simplify: just call _{snake_deinit_class}_deinit
-                // Actually fix: need exact call
-                g = g
-                    .trim_end_matches(&format!(
-                        "    _{}_{}_deinit(({}*)this);\n",
-                        class_with_deinit_snake, "deinit", class_with_deinit
-                    ))
-                    .to_owned();
-                g += &format!(
-                    "    _{class_with_deinit_snake}_deinit(({class_with_deinit}*)this);\n"
+                    "    _{}_deinit(({parent_deinit}*)this);\n",
+                    to_snake_case(parent_deinit)
                 );
                 g += "}\n\n";
+
+                self.method_mut(class_name, "deinit").class_ = class_name.to_owned();
             }
 
-            // Auto getters
-            let getter_fields: Vec<Field> = self.classes[class_name]
-                .fields
-                .values()
-                .filter(|f| {
-                    f.class_ == class_name
-                        && (f.attributes.contains_key("get") || f.attributes.contains_key("prop"))
-                })
-                .cloned()
-                .collect();
-            for field in getter_fields {
-                let method_name = format!("get_{}", field.name);
-                let snake_name = self.classes[class_name].snake_name.clone();
-                self.classes
-                    .get_mut(class_name)
-                    .expect("class exists")
-                    .methods
-                    .insert(
-                        method_name.clone(),
-                        Method {
-                            name: method_name.clone(),
-                            return_type: field.type_.clone(),
-                            is_return_self: false,
-                            is_virtual: false,
-                            is_static: false,
-                            arguments: Vec::new(),
-                            class_: class_name.to_owned(),
-                            origin_class: class_name.to_owned(),
-                        },
+            // Auto getters and setters
+            for field in &own_fields {
+                let is_prop = field.attributes.contains_key("prop");
+                if is_prop || field.attributes.contains_key("get") {
+                    g += &format!(
+                        "{} _{snake_name}_get_{1}({class_name}* this) {{\n    return this->{1};\n}}\n\n",
+                        field.type_, field.name
                     );
-                g += &format!(
-                    "{} _{}_get_{}({}* this) {{\n",
-                    field.type_, snake_name, field.name, class_name
-                );
-                g += &format!("    return this->{};\n", field.name);
-                g += "}\n\n";
+                    self.add_method(
+                        class_name,
+                        format!("get_{}", field.name),
+                        field.type_.clone(),
+                        Vec::new(),
+                    );
+                }
             }
-
-            // Auto setters
-            let setter_fields: Vec<Field> = self.classes[class_name]
-                .fields
-                .values()
-                .filter(|f| {
-                    f.class_ == class_name
-                        && (f.attributes.contains_key("set") || f.attributes.contains_key("prop"))
-                })
-                .cloned()
-                .collect();
-            for field in setter_fields {
-                let method_name = format!("set_{}", field.name);
-                let snake_name = self.classes[class_name].snake_name.clone();
-                self.classes
-                    .get_mut(class_name)
-                    .expect("class exists")
-                    .methods
-                    .insert(
-                        method_name.clone(),
-                        Method {
-                            name: method_name.clone(),
-                            return_type: "void".to_owned(),
-                            is_return_self: false,
-                            is_virtual: false,
-                            is_static: false,
-                            arguments: vec![Argument {
-                                name: field.name.clone(),
-                                type_: field.type_.clone(),
-                            }],
-                            class_: class_name.to_owned(),
-                            origin_class: class_name.to_owned(),
-                        },
+            for field in &own_fields {
+                let is_prop = field.attributes.contains_key("prop");
+                if is_prop || field.attributes.contains_key("set") {
+                    g += &format!(
+                        "void _{snake_name}_set_{1}({class_name}* this, {0} {1}) {{\n    this->{1} = {1};\n}}\n\n",
+                        field.type_, field.name
                     );
-                g += &format!(
-                    "void _{}_set_{}({}* this, {} {}) {{\n",
-                    snake_name, field.name, class_name, field.type_, field.name
-                );
-                g += &format!("    this->{} = {};\n", field.name, field.name);
-                g += "}\n\n";
+                    let argument = Argument {
+                        name: field.name.clone(),
+                        type_: field.type_.clone(),
+                    };
+                    self.add_method(
+                        class_name,
+                        format!("set_{}", field.name),
+                        "void".to_owned(),
+                        vec![argument],
+                    );
+                }
             }
         }
 
         // New method (all non-abstract classes)
         if !self.classes[class_name].is_abstract {
-            let init_args: Vec<Argument> =
-                self.classes[class_name].methods["init"].arguments.clone();
             let new_method = Method {
                 name: "new".to_owned(),
                 return_type: format!("{class_name}*"),
                 is_return_self: false,
                 is_virtual: false,
                 is_static: true,
-                arguments: init_args,
+                arguments: self.classes[class_name].methods["init"].arguments.clone(),
                 class_: class_name.to_owned(),
                 origin_class: class_name.to_owned(),
             };
-            self.classes
-                .get_mut(class_name)
-                .expect("class exists")
-                .methods
-                .insert("new".to_owned(), new_method.clone());
             if !is_header {
-                let class_ = &self.classes[class_name];
-                g += &self.codegen_static_method_definition(class_, &new_method);
+                g += &self.codegen_static_method_definition(&self.classes[class_name], &new_method);
             }
+            self.class_mut(class_name)
+                .methods
+                .insert("new".to_owned(), new_method);
         }
 
         g
+    }
+
+    fn class_mut(&mut self, class_name: &str) -> &mut Class {
+        self.classes.get_mut(class_name).expect("class exists")
+    }
+
+    fn method_mut(&mut self, class_name: &str, method_name: &str) -> &mut Method {
+        self.class_mut(class_name)
+            .methods
+            .get_mut(method_name)
+            .expect("method exists")
+    }
+
+    fn add_method(
+        &mut self,
+        class_name: &str,
+        name: String,
+        return_type: String,
+        arguments: Vec<Argument>,
+    ) {
+        let method = Method {
+            name: name.clone(),
+            return_type,
+            is_return_self: false,
+            is_virtual: false,
+            is_static: false,
+            arguments,
+            class_: class_name.to_owned(),
+            origin_class: class_name.to_owned(),
+        };
+        self.class_mut(class_name).methods.insert(name, method);
     }
 
     fn codegen_class_struct(&self, class_name: &str) -> String {
