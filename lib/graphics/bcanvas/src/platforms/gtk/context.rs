@@ -316,16 +316,6 @@ impl PlatformCanvasContext {
             cairo_clip(self.cr);
         }
     }
-    pub(crate) fn translate(&mut self, x: f32, y: f32) {
-        self.apply_matrix([1.0, 0.0, 0.0, 1.0, x.into(), y.into()], false);
-    }
-    pub(crate) fn rotate(&mut self, a: f32) {
-        let (sin, cos) = f64::from(a).sin_cos();
-        self.apply_matrix([cos, sin, -sin, cos, 0.0, 0.0], false);
-    }
-    pub(crate) fn scale(&mut self, x: f32, y: f32) {
-        self.apply_matrix([x.into(), 0.0, 0.0, y.into(), 0.0, 0.0], false);
-    }
     pub(crate) fn transform(&mut self, a: f32, b: f32, c: f32, d: f32, e: f32, f: f32) {
         self.apply_matrix(
             [a.into(), b.into(), c.into(), d.into(), e.into(), f.into()],
@@ -729,23 +719,23 @@ mod tests {
             fill: Color::rgb(255, 0, 0).into(),
             ..CanvasState::default()
         };
-        canvas.translate(1.0, 0.0);
+        canvas.transform(1.0, 0.0, 0.0, 1.0, 1.0, 0.0);
         canvas.save();
-        canvas.scale(0.0, 1.0);
-        canvas.scale(2.0, 1.0);
+        canvas.transform(0.0, 0.0, 0.0, 1.0, 0.0, 0.0);
+        canvas.transform(2.0, 0.0, 0.0, 1.0, 0.0, 0.0);
         canvas.set_transform(1.0, 2.0, 2.0, 4.0, 0.0, 0.0);
-        canvas.translate(f32::INFINITY, 0.0);
-        canvas.rotate(f32::NAN);
+        canvas.transform(1.0, 0.0, 0.0, 1.0, f32::INFINITY, 0.0);
+        canvas.transform(f32::NAN, f32::NAN, f32::NAN, f32::NAN, 0.0, 0.0);
         canvas.set_transform(1.0, 0.0, 0.0, 1.0, f32::NAN, 0.0);
         assert_eq!(unsafe { cairo_status(surface.1) }, 0);
         canvas.fill_rect(&state, 0.0, 0.0, 1.0, 1.0);
         canvas.restore();
         canvas.fill_rect(&state, 1.0, 0.0, 1.0, 1.0);
         canvas.save();
-        canvas.scale(0.0, 1.0);
+        canvas.transform(0.0, 0.0, 0.0, 1.0, 0.0, 0.0);
         canvas.reset_transform();
         canvas.fill_rect(&state, 0.0, 0.0, 1.0, 1.0);
-        canvas.scale(0.0, 1.0);
+        canvas.transform(0.0, 0.0, 0.0, 1.0, 0.0, 0.0);
         canvas.clip(&Path::default(), FillRule::NonZero);
         canvas.set_transform(1.0, 0.0, 0.0, 1.0, 0.0, 0.0);
         canvas.fill_rect(&state, 3.0, 0.0, 1.0, 1.0);
@@ -760,15 +750,15 @@ mod tests {
         let surface = Surface::new();
         unsafe { cairo_scale(surface.1, 2.0, 2.0) };
         let mut canvas = unsafe { PlatformCanvasContext::new(surface.1) };
-        canvas.translate(1.0, 2.0);
-        canvas.scale(3.0, -4.0);
+        canvas.transform(1.0, 0.0, 0.0, 1.0, 1.0, 2.0);
+        canvas.transform(3.0, 0.0, 0.0, -4.0, 0.0, 0.0);
         let mut m = canvas.initial;
         unsafe { cairo_get_matrix(surface.1, &mut m) };
         assert_eq!([m.xx, m.yy, m.x0, m.y0], [6.0, -8.0, 2.0, 4.0]);
         canvas.set_transform(1.0, 0.0, 0.0, 1.0, 3.0, 4.0);
         unsafe { cairo_get_matrix(surface.1, &mut m) };
         assert_eq!([m.xx, m.yy, m.x0, m.y0], [2.0, 2.0, 6.0, 8.0]);
-        canvas.scale(0.0001, 0.0001);
+        canvas.transform(0.0001, 0.0, 0.0, 0.0001, 0.0, 0.0);
         unsafe { cairo_get_matrix(surface.1, &mut m) };
         assert!(m.xx > 0.0 && m.xx < 0.001);
         assert_eq!(unsafe { cairo_status(surface.1) }, 0);

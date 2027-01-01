@@ -1123,45 +1123,27 @@ impl<'a> CanvasRenderingContext2d<'a> {
     }
     /// Translate the current transform.
     pub fn translate(&mut self, x: f32, y: f32) {
-        if ![x, y].iter().all(|v| v.is_finite()) {
-            return;
-        }
-        self.state.transform = self
-            .state
-            .transform
-            .concat(Transform([1.0, 0.0, 0.0, 1.0, x, y]));
-        self.backend.translate(x, y);
+        self.concat(Transform([1.0, 0.0, 0.0, 1.0, x, y]));
     }
     /// Rotate the current transform by radians.
     pub fn rotate(&mut self, angle: f32) {
-        if !angle.is_finite() {
-            return;
-        }
         let (sin, cos) = angle.sin_cos();
-        self.state.transform = self
-            .state
-            .transform
-            .concat(Transform([cos, sin, -sin, cos, 0.0, 0.0]));
-        self.backend.rotate(angle);
+        self.concat(Transform([cos, sin, -sin, cos, 0.0, 0.0]));
     }
     /// Scale the current transform.
     pub fn scale(&mut self, x: f32, y: f32) {
-        if ![x, y].iter().all(|v| v.is_finite()) {
-            return;
-        }
-        self.state.transform = self
-            .state
-            .transform
-            .concat(Transform([x, 0.0, 0.0, y, 0.0, 0.0]));
-        self.backend.scale(x, y);
+        self.concat(Transform([x, 0.0, 0.0, y, 0.0, 0.0]));
     }
     /// Multiply the current transform with an affine transform.
     pub fn transform(&mut self, a: f32, b: f32, c: f32, d: f32, e: f32, f: f32) {
-        if ![a, b, c, d, e, f].iter().all(|v| v.is_finite()) {
+        self.concat(Transform([a, b, c, d, e, f]));
+    }
+    fn concat(&mut self, transform: Transform) {
+        if !transform.0.iter().all(|v| v.is_finite()) {
             return;
         }
-        self.state.transform = self.state.transform.concat(Transform([a, b, c, d, e, f]));
-        self.backend.transform(a, b, c, d, e, f);
+        self.state.transform = self.state.transform.concat(transform);
+        self.backend.transform(transform);
     }
     /// Replace the current affine transform.
     pub fn set_transform(&mut self, a: f32, b: f32, c: f32, d: f32, e: f32, f: f32) {

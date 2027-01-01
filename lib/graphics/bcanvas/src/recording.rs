@@ -58,6 +58,7 @@ macro_rules! ops {
         // The rare large ops are boxed, which keeps every op small.
         pub(crate) enum Op {
             $($op { $($arg: $ty),* },)*
+            Transform(Transform),
             SetTransform(Transform),
             Replay(Box<(Ops, Transform)>),
             LinearRgb(Ops,[f32;2]),
@@ -91,6 +92,7 @@ macro_rules! ops {
                 for op in ops.iter() {
                     match op {
                         $(Op::$op { $($arg),* } => self.$method($(*$arg),*),)*
+                        Op::Transform(transform) => self.transform(*transform),
                         Op::SetTransform(transform) => self.set_transform(base.concat(*transform)),
                         Op::Replay(replay) => self.replay(&replay.0, base.concat(replay.1), scale, viewport),
                         Op::LinearRgb(ops,size) => self.linear_rgb(ops,*size,base,scale,viewport),
@@ -124,10 +126,6 @@ ops! {
     ClearRect => clear_rect(x: f32, y: f32, w: f32, h: f32);
     EndMask => end_mask();
     EndLayer => end_layer();
-    Translate => translate(x: f32, y: f32);
-    Rotate => rotate(angle: f32);
-    Scale => scale(x: f32, y: f32);
-    ConcatTransform => transform(a: f32, b: f32, c: f32, d: f32, e: f32, f: f32);
 }
 
 impl Backend {
@@ -197,6 +195,16 @@ impl Backend {
             [x, y, size[0], size[1]],
         );
         self.restore();
+    }
+
+    pub(crate) fn transform(&mut self, transform: Transform) {
+        match self {
+            Self::Platform(platform) => {
+                let [a, b, c, d, e, f] = transform.0;
+                platform.transform(a, b, c, d, e, f);
+            }
+            Self::Recording(recorder) => recorder.ops.push(Op::Transform(transform)),
+        }
     }
 
     pub(crate) fn set_transform(&mut self, transform: Transform) {

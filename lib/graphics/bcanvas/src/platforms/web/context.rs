@@ -309,18 +309,6 @@ impl PlatformCanvasContext {
             .clip_with_path_2d_and_winding(&path_2d(path, None), winding(rule));
     }
 
-    pub(crate) fn translate(&mut self, x: f32, y: f32) {
-        let _ = self.context.translate(f64::from(x), f64::from(y));
-    }
-
-    pub(crate) fn rotate(&mut self, a: f32) {
-        let _ = self.context.rotate(f64::from(a));
-    }
-
-    pub(crate) fn scale(&mut self, x: f32, y: f32) {
-        let _ = self.context.scale(f64::from(x), f64::from(y));
-    }
-
     pub(crate) fn transform(&mut self, a: f32, b: f32, c: f32, d: f32, e: f32, f: f32) {
         let [a, b, c, d, e, f] = [a, b, c, d, e, f].map(f64::from);
         let _ = self.context.transform(a, b, c, d, e, f);

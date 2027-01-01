@@ -53,9 +53,6 @@ impl PlatformCanvasContext {
             dest: [f32; 4]
         );
         fn clip(&mut self, path: &Path, rule: FillRule);
-        fn translate(&mut self, x: f32, y: f32);
-        fn rotate(&mut self, angle: f32);
-        fn scale(&mut self, x: f32, y: f32);
         fn transform(&mut self, a: f32, b: f32, c: f32, d: f32, e: f32, f: f32);
         fn set_transform(&mut self, a: f32, b: f32, c: f32, d: f32, e: f32, f: f32);
         fn reset_transform(&mut self);

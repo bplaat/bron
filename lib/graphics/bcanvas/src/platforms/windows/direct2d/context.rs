@@ -1170,18 +1170,9 @@ impl Context {
         .unwrap_or_else(|_| self.resources.strokes[cap * 3 + join].clone())
     }
 
-    pub(crate) fn translate(&mut self, x: f32, y: f32) {
-        self.concat(Transform([1.0, 0.0, 0.0, 1.0, x, y]));
-    }
-    pub(crate) fn rotate(&mut self, angle: f32) {
-        let (s, c) = angle.sin_cos();
-        self.concat(Transform([c, s, -s, c, 0.0, 0.0]));
-    }
-    pub(crate) fn scale(&mut self, x: f32, y: f32) {
-        self.concat(Transform([x, 0.0, 0.0, y, 0.0, 0.0]));
-    }
     pub(crate) fn transform(&mut self, a: f32, b: f32, c: f32, d: f32, e: f32, f: f32) {
-        self.concat(Transform([a, b, c, d, e, f]));
+        self.transform = self.transform.concat(Transform([a, b, c, d, e, f]));
+        self.apply_transform();
     }
     pub(crate) fn set_transform(&mut self, a: f32, b: f32, c: f32, d: f32, e: f32, f: f32) {
         self.transform = Transform([a, b, c, d, e, f]);
@@ -1189,10 +1180,6 @@ impl Context {
     }
     pub(crate) fn reset_transform(&mut self) {
         self.transform = Transform::IDENTITY;
-        self.apply_transform();
-    }
-    fn concat(&mut self, transform: Transform) {
-        self.transform = self.transform.concat(transform);
         self.apply_transform();
     }
     fn apply_transform(&self) {

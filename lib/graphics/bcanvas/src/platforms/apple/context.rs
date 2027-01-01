@@ -382,24 +382,12 @@ impl PlatformCanvasContext {
             CGContextRestoreGState(self.context);
         }
     }
-    pub(crate) fn translate(&mut self, x: f32, y: f32) {
-        self.concat(affine([1.0, 0.0, 0.0, 1.0, x, y]));
-    }
-    pub(crate) fn rotate(&mut self, a: f32) {
-        let (sin, cos) = a.sin_cos();
-        self.concat(affine([cos, sin, -sin, cos, 0.0, 0.0]));
-    }
-    pub(crate) fn scale(&mut self, x: f32, y: f32) {
-        self.concat(affine([x, 0.0, 0.0, y, 0.0, 0.0]));
-    }
-    pub(crate) fn transform(&mut self, a: f32, b: f32, c: f32, d: f32, e: f32, f: f32) {
-        self.concat(affine([a, b, c, d, e, f]));
-    }
     // A singular transform stays singular until it is replaced.
-    fn concat(&mut self, transform: CGAffineTransform) {
+    pub(crate) fn transform(&mut self, a: f32, b: f32, c: f32, d: f32, e: f32, f: f32) {
         if self.singular {
             return;
         }
+        let transform = affine([a, b, c, d, e, f]);
         let ctm = unsafe { CGAffineTransformConcat(transform, CGContextGetCTM(self.context)) };
         self.singular = !invertible(ctm);
         if !self.singular {
