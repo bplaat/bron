@@ -90,7 +90,7 @@ const fn icon_link(text: &'static str, url: &'static str, icon: &'static str, dy
 
 macro_rules! icons {
     ($($name:literal),*) => {
-        [$(($name, include_bytes!(concat!("assets/", $name, ".tvg")).as_slice())),*]
+        [$(($name, include_bytes!(concat!("../assets/", $name, ".tvg")).as_slice())),*]
     };
 }
 
@@ -639,8 +639,8 @@ impl App {
             size,
             palette: Palette::for_theme(theme),
             avatars: [
-                decode(include_bytes!("assets/avatar.png")),
-                decode(include_bytes!("assets/avatar@2x.png")),
+                decode(include_bytes!("../assets/avatar.png")),
+                decode(include_bytes!("../assets/avatar@2x.png")),
             ],
             icons: ICONS
                 .iter()
