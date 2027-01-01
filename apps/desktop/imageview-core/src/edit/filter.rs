@@ -49,9 +49,18 @@ impl Parameter {
         self
     }
 
+    /// The step of its slider, a tenth for small ranges.
+    pub fn step(&self) -> f32 {
+        if self.max - self.min <= 10.0 {
+            0.1
+        } else {
+            1.0
+        }
+    }
+
     /// The text of a value next to its slider, with a decimal for small ranges.
     pub fn value_text(&self, value: f32) -> String {
-        if self.max - self.min <= 10.0 {
+        if self.step() < 1.0 {
             format!("{value:.1}")
         } else {
             format!("{}", value.round() as i64)

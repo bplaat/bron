@@ -9,13 +9,14 @@
 //! them. It stays open while the image is used, like dragging the crop rectangle.
 
 use std::cell::{Cell, RefCell};
-use std::ffi::{CStr, CString, c_void};
+use std::ffi::{CStr, c_void};
 use std::ptr::{null, null_mut};
 use std::rc::Rc;
 
 use bwindow::WindowId;
 use imageview_core::edit::{Control, Tool};
 
+use super::c_string;
 use super::headers::*;
 use super::toolbar::send;
 use crate::AppEvent;
@@ -30,10 +31,6 @@ const SCROLL_BAR: i32 = 12;
 const WINDOW_MARGIN: i32 = 220;
 // The largest size of an image side.
 const MAXIMUM_LENGTH: f64 = 1_000_000.0;
-
-fn c_string(text: &str) -> CString {
-    CString::new(text).expect("text contains no NUL")
-}
 
 // A control, with the label of the value of a slider.
 struct Entry {
@@ -212,12 +209,11 @@ unsafe fn control_widgets(control: Control) -> (*mut c_void, *mut c_void, *mut c
     unsafe {
         match control {
             Control::Slider(parameter) => {
-                let range = f64::from(parameter.max - parameter.min);
                 let slider = gtk_scale_new_with_range(
                     GTK_ORIENTATION_HORIZONTAL,
                     f64::from(parameter.min),
                     f64::from(parameter.max),
-                    if range <= 10.0 { 0.1 } else { 1.0 },
+                    f64::from(parameter.step()),
                 );
                 gtk_scale_set_draw_value(slider, 0);
                 gtk_widget_set_size_request(slider, SLIDER_WIDTH, -1);

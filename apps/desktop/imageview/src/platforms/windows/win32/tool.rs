@@ -17,7 +17,7 @@ use std::ptr::{null, null_mut};
 use std::rc::Rc;
 
 use bwindow::WindowId;
-use imageview_core::edit::{Control, Tool};
+use imageview_core::edit::{Control, Parameter, Tool};
 use windows_strings::{PCWSTR, w, wide};
 
 use super::headers::*;
@@ -81,9 +81,12 @@ pub(super) struct ToolPanel {
 }
 
 // The trackbar steps of a slider: its step and the number of steps.
-fn steps(min: f32, max: f32) -> (f32, isize) {
-    let step = if max - min <= 10.0 { 0.1 } else { 1.0 };
-    (step, ((max - min) / step).round() as isize)
+fn steps(parameter: Parameter) -> (f32, isize) {
+    let step = parameter.step();
+    (
+        step,
+        ((parameter.max - parameter.min) / step).round() as isize,
+    )
 }
 
 impl ToolPanel {
@@ -186,7 +189,7 @@ impl ToolPanel {
                         [CONTROL_LEFT, y, wide_width - VALUE_WIDTH, ROW_HEIGHT],
                         false,
                     );
-                    let (_, count) = steps(parameter.min, parameter.max);
+                    let (_, count) = steps(parameter);
                     // SAFETY: The trackbar is alive.
                     unsafe {
                         SendMessageW(slider, TBM_SETRANGEMIN, 0, 0);
@@ -399,7 +402,7 @@ impl State {
                 unsafe {
                     match entry.control {
                         Control::Slider(parameter) => {
-                            let (step, _) = steps(parameter.min, parameter.max);
+                            let (step, _) = steps(parameter);
                             let position = SendMessageW(entry.hwnd, TBM_GETPOS, 0, 0);
                             (parameter.min + position as f32 * step).min(parameter.max)
                         }
@@ -442,7 +445,7 @@ impl State {
             unsafe {
                 match entry.control {
                     Control::Slider(parameter) => {
-                        let (step, _) = steps(parameter.min, parameter.max);
+                        let (step, _) = steps(parameter);
                         let position = ((value - parameter.min) / step).round() as isize;
                         SendMessageW(entry.hwnd, TBM_SETPOS, 1, position);
                     }

@@ -9,12 +9,13 @@
 //! Without the `edit` feature there are only the view controls.
 
 use std::cell::{Cell, RefCell};
-use std::ffi::{CStr, CString, c_void};
+use std::ffi::{CStr, c_void};
 use std::ptr::{from_ref, null};
 
 use bwindow::EventLoopProxy;
 use imageview_core::Media;
 
+use super::c_string;
 use super::headers::*;
 use crate::AppEvent;
 
@@ -521,12 +522,11 @@ impl Toolbar {
 /// Shows the decoded image dimensions beneath the filename.
 pub(super) unsafe fn show_size(bar: *mut c_void, media: &Media) {
     let (width, height) = media.size();
-    let subtitle = CString::new(format!(
+    let subtitle = c_string(&format!(
         "{} × {}",
         width.round() as i64,
         height.round() as i64
-    ))
-    .expect("image dimensions contain no NUL");
+    ));
     // SAFETY: The caller supplies a live header bar; GTK copies the subtitle.
     unsafe { gtk_header_bar_set_subtitle(bar, subtitle.as_ptr()) };
 }

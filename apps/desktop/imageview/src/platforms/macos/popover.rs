@@ -134,11 +134,7 @@ impl Target {
                         // labels show.
                         Control::Slider(parameter) => {
                             let value: f64 = msg_send![&*entry.view, doubleValue];
-                            let steps = if parameter.max - parameter.min <= 10.0 {
-                                10.0
-                            } else {
-                                1.0
-                            };
+                            let steps = f64::from(parameter.step().recip());
                             ((value * steps).round() / steps) as f32
                         }
                         // Only the digits count, whatever separators are typed.

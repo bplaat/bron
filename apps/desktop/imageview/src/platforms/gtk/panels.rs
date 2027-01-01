@@ -18,6 +18,7 @@ use bcanvas::NativeContext;
 use bwindow::WindowId;
 use imageview_core::{InfoSection, Media, MediaRenderer};
 
+use super::c_string;
 use super::headers::*;
 use super::toolbar::send;
 use crate::AppEvent;
@@ -385,12 +386,8 @@ impl Inspector {
             gtk_widget_set_margin_bottom(content, MARGIN);
             for section in sections {
                 let title = label(section.title);
-                gtk_label_set_markup(
-                    title,
-                    CString::new(format!("<b>{}</b>", escape(section.title)))
-                        .expect("title without NUL")
-                        .as_ptr(),
-                );
+                let markup = c_string(&format!("<b>{}</b>", escape(section.title)));
+                gtk_label_set_markup(title, markup.as_ptr());
                 gtk_widget_set_margin_top(title, 18);
                 gtk_widget_set_margin_bottom(title, 6);
                 gtk_box_pack_start(content, title, 0, 0, 0);

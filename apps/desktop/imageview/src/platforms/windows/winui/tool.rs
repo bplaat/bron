@@ -52,14 +52,13 @@ fn xaml(tool: Tool, controls: &[Control]) -> String {
         let name = format!(r#"x:Name="Control{index}" Grid.Row="{row}" Grid.Column="1""#);
         match control {
             Control::Slider(parameter) => {
-                let range = parameter.max - parameter.min;
                 _ = write!(
                     rows,
                     r#"{}<Slider {name} Width="{SLIDER_WIDTH}" VerticalAlignment="Center" Minimum="{}" Maximum="{}" StepFrequency="{}" /><TextBlock x:Name="Value{index}" Grid.Row="{row}" Grid.Column="2" MinWidth="36" VerticalAlignment="Center" TextAlignment="Right" />"#,
                     label(parameter.label),
                     parameter.min,
                     parameter.max,
-                    if range <= 10.0 { 0.1 } else { 1.0 },
+                    parameter.step(),
                 );
             }
             Control::Number { label: text } => {

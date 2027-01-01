@@ -8,12 +8,13 @@
 //! closes, so their values are followed here.
 
 use std::cell::Cell;
-use std::ffi::{CStr, CString, c_void};
+use std::ffi::{CStr, c_void};
 use std::ptr::null;
 use std::rc::Rc;
 
 use bwindow::NativeFileDialog;
 
+use super::c_string;
 use super::headers::*;
 use crate::save::{
     SaveRequest, format_of, has_quality, natural_scale, scale_at, scale_titles, with_extension,
@@ -21,10 +22,6 @@ use crate::save::{
 
 const SPACING: u32 = 8;
 const QUALITY_WIDTH: i32 = 160;
-
-fn c_string(text: &str) -> CString {
-    CString::new(text).expect("text contains no NUL")
-}
 
 struct State {
     chooser: *mut c_void,

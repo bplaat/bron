@@ -12,7 +12,7 @@
 #![allow(unsafe_code)]
 
 use std::cell::{Cell, RefCell};
-use std::ffi::{CStr, c_void};
+use std::ffi::{CStr, CString, c_void};
 use std::ptr::{from_ref, null, null_mut};
 use std::rc::Rc;
 
@@ -300,6 +300,11 @@ impl MediaView {
         self.state.dark.set(theme == Theme::Dark);
         self.state.redraw_media();
     }
+}
+
+/// Create a C string of text without NUL
+fn c_string(text: &str) -> CString {
+    CString::new(text).expect("text contains no NUL")
 }
 
 // Adds a running spinner in the middle of an overlay, which keeps it there.
