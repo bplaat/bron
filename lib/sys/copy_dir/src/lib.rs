@@ -6,7 +6,7 @@
 
 //! A minimal replacement for the [copy_dir](https://crates.io/crates/copy_dir) crate
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::{fs, io};
 
 /// Recursively copies all files and directories from `from` to `to`.
@@ -33,36 +33,34 @@ pub fn copy_dir(from: impl AsRef<Path>, to: impl AsRef<Path>) -> io::Result<()> 
     if dst.exists() {
         fs::remove_dir_all(dst)?;
     }
-    fs::create_dir_all(dst)?;
+    copy_recursive(src, dst)
+}
 
-    fn copy_dir(src: &Path, dst: &Path) -> io::Result<()> {
-        fs::create_dir_all(dst)?;
-        for entry in fs::read_dir(src)? {
-            let entry = entry?;
-            let dst_path = dst.join(entry.file_name());
-            let file_type = entry.file_type()?;
-            if file_type.is_symlink() {
-                return Err(io::Error::new(
-                    io::ErrorKind::InvalidInput,
-                    format!(
-                        "symbolic links are not supported: {}",
-                        entry.path().display()
-                    ),
-                ));
-            }
-            if file_type.is_dir() {
-                copy_dir(&entry.path(), &dst_path)?;
-            } else if file_type.is_file() {
-                fs::copy(entry.path(), dst_path)?;
-            }
+fn copy_recursive(src: &Path, dst: &Path) -> io::Result<()> {
+    fs::create_dir_all(dst)?;
+    for entry in fs::read_dir(src)? {
+        let entry = entry?;
+        let file_type = entry.file_type()?;
+        if file_type.is_symlink() {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                format!(
+                    "symbolic links are not supported: {}",
+                    entry.path().display()
+                ),
+            ));
         }
-        Ok(())
+        let dst_path = dst.join(entry.file_name());
+        if file_type.is_dir() {
+            copy_recursive(&entry.path(), &dst_path)?;
+        } else if file_type.is_file() {
+            fs::copy(entry.path(), dst_path)?;
+        }
     }
-    copy_dir(src, dst)?;
     Ok(())
 }
 
-fn resolve_destination(path: &Path) -> io::Result<std::path::PathBuf> {
+fn resolve_destination(path: &Path) -> io::Result<PathBuf> {
     let absolute = std::path::absolute(path)?;
     let existing = absolute
         .ancestors()
