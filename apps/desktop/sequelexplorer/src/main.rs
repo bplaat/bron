@@ -107,11 +107,11 @@ fn spawn_api_worker(
                 }))
                 .unwrap_or_else(|_| json!({ "error": "The request failed" }));
                 let _ = event_loop_proxy.send_user_event(AppEvent::UserEvent(
-                    serde_json::to_string(&IpcMessage::ApiRequestResponse {
+                    IpcMessage::ApiRequestResponse {
                         request_id: request.request_id,
                         data,
-                    })
-                    .expect("Failed to serialize API response"),
+                    }
+                    .to_json(),
                 ));
             }
         })
@@ -299,10 +299,7 @@ fn main() {
             if let Some(path) = paths.first() {
                 let path = path.to_string_lossy().into_owned();
                 if page_ready {
-                    webview.send_ipc_message(
-                        serde_json::to_string(&IpcMessage::OpenFile { path })
-                            .expect("Failed to serialize open file message"),
-                    );
+                    webview.send_ipc_message(IpcMessage::OpenFile { path }.to_json());
                 } else {
                     pending_open_path = Some(path);
                 }
@@ -313,10 +310,7 @@ fn main() {
         }
         Event::Action(action) => {
             if page_ready {
-                webview.send_ipc_message(
-                    serde_json::to_string(&IpcMessage::MenuAction { action })
-                        .expect("Failed to serialize menu action"),
-                );
+                webview.send_ipc_message(IpcMessage::MenuAction { action }.to_json());
             } else {
                 pending_menu_action = Some(action);
             }
@@ -324,10 +318,7 @@ fn main() {
         Event::Window(_, bwindow::WindowEvent::DroppedFile(path)) => {
             let path = path.to_string_lossy().into_owned();
             if page_ready {
-                webview.send_ipc_message(
-                    serde_json::to_string(&IpcMessage::OpenFile { path })
-                        .expect("Failed to serialize open file message"),
-                );
+                webview.send_ipc_message(IpcMessage::OpenFile { path }.to_json());
             } else {
                 pending_open_path = Some(path);
             }
@@ -365,27 +356,15 @@ fn main() {
                             _ => None,
                         })
                         .collect();
-                    webview.send_ipc_message(
-                        serde_json::to_string(&IpcMessage::Preferences { values })
-                            .expect("Failed to serialize preferences"),
-                    );
+                    webview.send_ipc_message(IpcMessage::Preferences { values }.to_json());
                     if let Some(path) = pending_open_path.take() {
-                        webview.send_ipc_message(
-                            serde_json::to_string(&IpcMessage::OpenFile { path })
-                                .expect("Failed to serialize open file message"),
-                        );
+                        webview.send_ipc_message(IpcMessage::OpenFile { path }.to_json());
                     } else if !initial_restore_sent {
-                        webview.send_ipc_message(
-                            serde_json::to_string(&IpcMessage::RestoreLastFile)
-                                .expect("Failed to serialize restore last file message"),
-                        );
+                        webview.send_ipc_message(IpcMessage::RestoreLastFile.to_json());
                     }
                     initial_restore_sent = true;
                     if let Some(action) = pending_menu_action.take() {
-                        webview.send_ipc_message(
-                            serde_json::to_string(&IpcMessage::MenuAction { action })
-                                .expect("Failed to serialize menu action"),
-                        );
+                        webview.send_ipc_message(IpcMessage::MenuAction { action }.to_json());
                     }
                 }
                 IpcMessage::SetPreference { key, value } => {
@@ -425,11 +404,11 @@ fn main() {
                         None => true,
                     };
                     webview.send_ipc_message(
-                        serde_json::to_string(&IpcMessage::ShowMessageResponse {
+                        IpcMessage::ShowMessageResponse {
                             request_id,
                             confirmed,
-                        })
-                        .expect("Failed to serialize response"),
+                        }
+                        .to_json(),
                     );
                 }
                 IpcMessage::OpenFileDialog { request_id } => {
@@ -440,9 +419,7 @@ fn main() {
                         .pick_file()
                         .map(|p| p.to_string_lossy().into_owned());
                     let response = IpcMessage::OpenFileDialogResponse { request_id, path };
-                    webview.send_ipc_message(
-                        serde_json::to_string(&response).expect("Failed to serialize response"),
-                    );
+                    webview.send_ipc_message(response.to_json());
                 }
                 IpcMessage::OpenDatabase { request_id, path } => {
                     let request_generation =
@@ -472,9 +449,7 @@ fn main() {
                         ok,
                         error,
                     };
-                    webview.send_ipc_message(
-                        serde_json::to_string(&response).expect("Failed to serialize response"),
-                    );
+                    webview.send_ipc_message(response.to_json());
                 }
                 IpcMessage::ImportSql { request_id } => {
                     let path = FileDialog::new()
@@ -495,23 +470,23 @@ fn main() {
                                     }
                                 };
                                 let _ = event_loop_proxy.send_user_event(AppEvent::UserEvent(
-                                    serde_json::to_string(&IpcMessage::ImportSqlResponse {
+                                    IpcMessage::ImportSqlResponse {
                                         request_id,
                                         cancelled: false,
                                         error,
-                                    })
-                                    .expect("Failed to serialize response"),
+                                    }
+                                    .to_json(),
                                 ));
                             })
                             .expect("Failed to spawn SQL import thread");
                     } else {
                         webview.send_ipc_message(
-                            serde_json::to_string(&IpcMessage::ImportSqlResponse {
+                            IpcMessage::ImportSqlResponse {
                                 request_id,
                                 cancelled: true,
                                 error: None,
-                            })
-                            .expect("Failed to serialize response"),
+                            }
+                            .to_json(),
                         );
                     }
                 }
@@ -542,23 +517,23 @@ fn main() {
                                     })
                                     .err();
                                 let _ = event_loop_proxy.send_user_event(AppEvent::UserEvent(
-                                    serde_json::to_string(&IpcMessage::ExportSqlResponse {
+                                    IpcMessage::ExportSqlResponse {
                                         request_id,
                                         cancelled: false,
                                         error,
-                                    })
-                                    .expect("Failed to serialize response"),
+                                    }
+                                    .to_json(),
                                 ));
                             })
                             .expect("Failed to spawn SQL export thread");
                     } else {
                         webview.send_ipc_message(
-                            serde_json::to_string(&IpcMessage::ExportSqlResponse {
+                            IpcMessage::ExportSqlResponse {
                                 request_id,
                                 cancelled: true,
                                 error: None,
-                            })
-                            .expect("Failed to serialize response"),
+                            }
+                            .to_json(),
                         );
                     }
                 }
@@ -576,7 +551,7 @@ fn main() {
                 } => {
                     if mysql_connection_pending.swap(true, Ordering::AcqRel) {
                         webview.send_ipc_message(
-                            serde_json::to_string(&IpcMessage::OpenMysqlResponse {
+                            IpcMessage::OpenMysqlResponse {
                                 request_id,
                                 ok: false,
                                 error: Some(
@@ -584,8 +559,8 @@ fn main() {
                                 ),
                                 credential_saved: false,
                                 credential_error: None,
-                            })
-                            .expect("Failed to serialize response"),
+                            }
+                            .to_json(),
                         );
                         return;
                     }
@@ -625,10 +600,8 @@ fn main() {
                                     credential_error: None,
                                 }
                             });
-                            let _ = event_loop_proxy.send_user_event(AppEvent::UserEvent(
-                                serde_json::to_string(&response)
-                                    .expect("Failed to serialize MySQL response"),
-                            ));
+                            let _ = event_loop_proxy
+                                .send_user_event(AppEvent::UserEvent(response.to_json()));
                         })
                         .expect("Failed to spawn MySQL connection thread");
                 }
@@ -649,10 +622,8 @@ fn main() {
                                     Err(error) => QueryResponse::Error { error },
                                 },
                             };
-                            let _ = event_loop_proxy.send_user_event(AppEvent::UserEvent(
-                                serde_json::to_string(&response)
-                                    .expect("Failed to serialize query response"),
-                            ));
+                            let _ = event_loop_proxy
+                                .send_user_event(AppEvent::UserEvent(response.to_json()));
                         })
                         .expect("Failed to spawn query thread");
                 }
@@ -691,10 +662,8 @@ fn main() {
                                     Err(error) => RawQueryResponse::Error { error },
                                 },
                             };
-                            let _ = event_loop_proxy.send_user_event(AppEvent::UserEvent(
-                                serde_json::to_string(&response)
-                                    .expect("Failed to serialize query response"),
-                            ));
+                            let _ = event_loop_proxy
+                                .send_user_event(AppEvent::UserEvent(response.to_json()));
                         })
                         .expect("Failed to spawn raw query thread");
                 }
@@ -738,12 +707,12 @@ fn main() {
                                 Err(error) => (false, Some(error)),
                             };
                             let _ = event_loop_proxy.send_user_event(AppEvent::UserEvent(
-                                serde_json::to_string(&IpcMessage::SelectMysqlDatabaseResponse {
+                                IpcMessage::SelectMysqlDatabaseResponse {
                                     request_id,
                                     ok,
                                     error,
-                                })
-                                .expect("Failed to serialize response"),
+                                }
+                                .to_json(),
                             ));
                         })
                         .expect("Failed to spawn MySQL database thread");

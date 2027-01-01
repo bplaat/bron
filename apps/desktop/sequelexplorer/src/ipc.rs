@@ -148,6 +148,13 @@ pub(crate) enum IpcMessage {
     },
 }
 
+impl IpcMessage {
+    /// Serialize message to JSON for the webview
+    pub(crate) fn to_json(&self) -> String {
+        serde_json::to_string(self).expect("Failed to serialize IPC message")
+    }
+}
+
 #[derive(Clone, Copy, Default, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) enum MessageKind {

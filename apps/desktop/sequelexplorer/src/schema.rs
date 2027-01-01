@@ -7,13 +7,13 @@
 use std::collections::BTreeMap;
 use std::fmt::Write;
 
-use anyhow::Result;
+use anyhow::{Result, anyhow, bail};
 use bsql::{Connection, StatementError};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use small_http::{Request, Response};
 
-use crate::database::{DatabaseBackend, State, error_response};
+use crate::database::{DatabaseBackend, State};
 use crate::sql::{quote_identifier, quote_identifiers, quote_mysql_text, quote_text};
 
 #[derive(Clone, Deserialize, Serialize)]
@@ -123,25 +123,28 @@ const FOREIGN_KEY_ACTIONS: [&str; 5] = [
     "SET DEFAULT",
 ];
 
+fn connection_snapshot(state: &State) -> Result<(Connection, DatabaseBackend, Option<String>)> {
+    state
+        .lock()
+        .expect("mutex poisoned")
+        .connection_snapshot()
+        .map_err(anyhow::Error::msg)
+}
+
 pub(crate) fn db_table_schema(req: &Request, state: &State) -> Result<Response> {
     let table = req
         .params
         .get("name")
         .expect("table name should be present");
-    let (connection, backend, database) =
-        match state.lock().expect("mutex poisoned").connection_snapshot() {
-            Ok(snapshot) => snapshot,
-            Err(error) => return Ok(error_response(error)),
-        };
-    let result = match (backend, database.as_deref()) {
-        (DatabaseBackend::Sqlite, _) => load_sqlite_schema(&connection, table),
-        (DatabaseBackend::Mysql, Some(database)) => load_mysql_schema(&connection, database, table),
-        (DatabaseBackend::Mysql, None) => return Ok(error_response("No MySQL database selected")),
+    let (connection, backend, database) = connection_snapshot(state)?;
+    let schema = match (backend, database.as_deref()) {
+        (DatabaseBackend::Sqlite, _) => load_sqlite_schema(&connection, table)?,
+        (DatabaseBackend::Mysql, Some(database)) => {
+            load_mysql_schema(&connection, database, table)?
+        }
+        (DatabaseBackend::Mysql, None) => bail!("No MySQL database selected"),
     };
-    Ok(match result {
-        Ok(schema) => Response::with_json(&schema),
-        Err(error) => error_response(error.to_string()),
-    })
+    Ok(Response::with_json(&schema))
 }
 
 pub(crate) fn db_table_schema_update(req: &Request, state: &State) -> Result<Response> {
@@ -149,37 +152,23 @@ pub(crate) fn db_table_schema_update(req: &Request, state: &State) -> Result<Res
         .params
         .get("name")
         .expect("table name should be present");
-    let change = match serde_json::from_slice::<SchemaChange>(req.body.as_deref().unwrap_or(&[])) {
-        Ok(change) => change,
-        Err(error) => return Ok(error_response(format!("Invalid schema change: {error}"))),
-    };
-    let (connection, backend, database) =
-        match state.lock().expect("mutex poisoned").connection_snapshot() {
-            Ok(snapshot) => snapshot,
-            Err(error) => return Ok(error_response(error)),
-        };
+    let change = serde_json::from_slice::<SchemaChange>(req.body.as_deref().unwrap_or(&[]))
+        .map_err(|error| anyhow!("Invalid schema change: {error}"))?;
+    let (connection, backend, database) = connection_snapshot(state)?;
     let result = apply_schema_change(&connection, backend, database.as_deref(), table, change);
     state.lock().expect("mutex poisoned").clear_table_metadata();
-    Ok(match result {
-        Ok(table) => Response::with_json(json!({ "ok": true, "table": table })),
-        Err(error) => error_response(error.to_string()),
-    })
+    let table = result?;
+    Ok(Response::with_json(json!({ "ok": true, "table": table })))
 }
 
 pub(crate) fn db_tables_create(req: &Request, state: &State) -> Result<Response> {
-    let body = match serde_json::from_slice::<CreateTableBody>(req.body.as_deref().unwrap_or(&[])) {
-        Ok(body) => body,
-        Err(error) => return Ok(error_response(format!("Invalid table: {error}"))),
-    };
-    let (connection, backend, _) = match state.lock().expect("mutex poisoned").connection_snapshot()
-    {
-        Ok(snapshot) => snapshot,
-        Err(error) => return Ok(error_response(error)),
-    };
-    Ok(match create_table(&connection, backend, &body.name) {
-        Ok(()) => Response::with_json(json!({ "ok": true, "table": body.name })),
-        Err(error) => error_response(error.to_string()),
-    })
+    let body = serde_json::from_slice::<CreateTableBody>(req.body.as_deref().unwrap_or(&[]))
+        .map_err(|error| anyhow!("Invalid table: {error}"))?;
+    let (connection, backend, _) = connection_snapshot(state)?;
+    create_table(&connection, backend, &body.name)?;
+    Ok(Response::with_json(
+        json!({ "ok": true, "table": body.name }),
+    ))
 }
 
 pub(crate) fn db_table_operation(req: &Request, state: &State) -> Result<Response> {
@@ -187,22 +176,13 @@ pub(crate) fn db_table_operation(req: &Request, state: &State) -> Result<Respons
         .params
         .get("name")
         .expect("table name should be present");
-    let operation =
-        match serde_json::from_slice::<TableOperation>(req.body.as_deref().unwrap_or(&[])) {
-            Ok(operation) => operation,
-            Err(error) => return Ok(error_response(format!("Invalid table operation: {error}"))),
-        };
-    let (connection, backend, database) =
-        match state.lock().expect("mutex poisoned").connection_snapshot() {
-            Ok(snapshot) => snapshot,
-            Err(error) => return Ok(error_response(error)),
-        };
+    let operation = serde_json::from_slice::<TableOperation>(req.body.as_deref().unwrap_or(&[]))
+        .map_err(|error| anyhow!("Invalid table operation: {error}"))?;
+    let (connection, backend, database) = connection_snapshot(state)?;
     let result = apply_table_operation(&connection, backend, database.as_deref(), table, operation);
     state.lock().expect("mutex poisoned").clear_table_metadata();
-    Ok(match result {
-        Ok(table) => Response::with_json(json!({ "ok": true, "table": table })),
-        Err(error) => error_response(error.to_string()),
-    })
+    let table = result?;
+    Ok(Response::with_json(json!({ "ok": true, "table": table })))
 }
 
 fn load_sqlite_schema(connection: &Connection, table: &str) -> Result<TableSchema, StatementError> {

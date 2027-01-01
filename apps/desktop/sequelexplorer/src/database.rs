@@ -7,9 +7,9 @@
 use std::collections::{HashMap, HashSet};
 use std::fmt::Write;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, MutexGuard};
 
-use anyhow::Result;
+use anyhow::{Result, anyhow, bail};
 use base64::Engine;
 use base64::prelude::BASE64_STANDARD;
 use bsql::{ColumnType, Connection, MysqlTransport, PoolOptions, StatementError, Value};
@@ -128,7 +128,7 @@ impl DatabaseState {
             backend: Some(DatabaseBackend::Mysql),
             mysql_settings: Some(settings),
             database: Some(database),
-            table_metadata: HashMap::new(),
+            ..Self::default()
         }
     }
 
@@ -240,6 +240,14 @@ pub(crate) fn open_mysql(
         .as_ref()
         .map(mysql_identity_credential_account)
         .filter(|account| account != &credential_account);
+    let request_id = request.request_id;
+    let failed = |error: String| IpcMessage::OpenMysqlResponse {
+        request_id,
+        ok: false,
+        error: Some(error),
+        credential_saved: false,
+        credential_error: None,
+    };
     let loaded_saved_password = request.password.is_none();
     let password = match request.password {
         Some(password) => Ok(password),
@@ -255,103 +263,73 @@ pub(crate) fn open_mysql(
     };
     let password = match password {
         Ok(password) => password,
-        Err(error) => {
-            return IpcMessage::OpenMysqlResponse {
-                request_id: request.request_id,
-                ok: false,
-                error: Some(error),
-                credential_saved: false,
-                credential_error: None,
-            };
-        }
+        Err(error) => return failed(error),
     };
-    let settings = if request.transport == "tcp" {
-        Ok(MysqlConnectionSettings::Tcp {
+    let settings = match request.transport.as_str() {
+        "tcp" => MysqlConnectionSettings::Tcp {
             host: request.host,
             port: request.port,
             user: request.user,
             password,
             tls: request.tls,
-        })
-    } else if request.transport == "unix" {
-        Ok(MysqlConnectionSettings::Unix {
+        },
+        "unix" => MysqlConnectionSettings::Unix {
             socket: request.socket,
             user: request.user,
             password,
-        })
+        },
+        _ => return failed("Unknown MySQL transport".to_string()),
+    };
+    let connection = match settings.connect(None) {
+        Ok(connection) => connection,
+        Err(error) => return failed(error),
+    };
+    if connection_generation.load(Ordering::Acquire) != request.connection_generation {
+        return failed("Connection request was superseded".to_string());
+    }
+
+    let (credential_saved, mut credential_error) = if !request.remember {
+        (false, None)
+    } else if loaded_saved_password {
+        (true, None)
     } else {
-        Err("Unknown MySQL transport".to_string())
-    };
-    let result = settings.and_then(|settings| {
-        settings
-            .connect(None)
-            .map(|connection| (connection, settings))
-    });
-    let (ok, error, credential_saved, credential_error) = match result {
-        Ok((connection, settings)) => {
-            if connection_generation.load(Ordering::Acquire) != request.connection_generation {
-                return IpcMessage::OpenMysqlResponse {
-                    request_id: request.request_id,
-                    ok: false,
-                    error: Some("Connection request was superseded".to_string()),
-                    credential_saved: false,
-                    credential_error: None,
-                };
-            }
-            let (credential_saved, mut credential_error) = if request.remember {
-                if loaded_saved_password {
-                    (true, None)
-                } else {
-                    match CredentialEntry::new(MYSQL_CREDENTIAL_SERVICE, &credential_account)
-                        .and_then(|entry| entry.set_secret(settings.password().as_bytes()))
-                    {
-                        Ok(()) => (true, None),
-                        Err(error) => (false, Some(error.to_string())),
-                    }
-                }
-            } else {
-                (false, None)
-            };
-            if !replace_database_state_if_current(
-                state,
-                connection_generation,
-                request.connection_generation,
-                DatabaseState {
-                    connection: Some(connection),
-                    backend: Some(DatabaseBackend::Mysql),
-                    mysql_settings: Some(settings),
-                    database: None,
-                    table_metadata: HashMap::new(),
-                },
-            ) {
-                return IpcMessage::OpenMysqlResponse {
-                    request_id: request.request_id,
-                    ok: false,
-                    error: Some("Connection request was superseded".to_string()),
-                    credential_saved: false,
-                    credential_error: None,
-                };
-            }
-            if request.remember && credential_saved {
-                if let Some(previous_account) = &previous_credential_account {
-                    credential_error = delete_saved_password(previous_account).err();
-                }
-            } else if !request.remember {
-                credential_error = delete_saved_password(&credential_account).err();
-                if credential_error.is_none()
-                    && let Some(previous_account) = &previous_credential_account
-                {
-                    credential_error = delete_saved_password(previous_account).err();
-                }
-            }
-            (true, None, credential_saved, credential_error)
+        match CredentialEntry::new(MYSQL_CREDENTIAL_SERVICE, &credential_account)
+            .and_then(|entry| entry.set_secret(settings.password().as_bytes()))
+        {
+            Ok(()) => (true, None),
+            Err(error) => (false, Some(error.to_string())),
         }
-        Err(error) => (false, Some(error), false, None),
     };
+    let new_state = DatabaseState {
+        connection: Some(connection),
+        backend: Some(DatabaseBackend::Mysql),
+        mysql_settings: Some(settings),
+        ..DatabaseState::default()
+    };
+    if !replace_database_state_if_current(
+        state,
+        connection_generation,
+        request.connection_generation,
+        new_state,
+    ) {
+        return failed("Connection request was superseded".to_string());
+    }
+    if request.remember && credential_saved {
+        if let Some(previous_account) = &previous_credential_account {
+            credential_error = delete_saved_password(previous_account).err();
+        }
+    } else if !request.remember {
+        credential_error = delete_saved_password(&credential_account).err();
+        if credential_error.is_none()
+            && let Some(previous_account) = &previous_credential_account
+        {
+            credential_error = delete_saved_password(previous_account).err();
+        }
+    }
     IpcMessage::OpenMysqlResponse {
-        request_id: request.request_id,
-        ok,
-        error,
+        request_id,
+        ok: true,
+        error: None,
         credential_saved,
         credential_error,
     }
@@ -366,10 +344,10 @@ impl Drop for MysqlConnectionPendingGuard {
 }
 
 // MARK: Database helpers
-fn get_connection(state: &State) -> Result<std::sync::MutexGuard<'_, DatabaseState>, Response> {
+fn get_connection(state: &State) -> Result<MutexGuard<'_, DatabaseState>> {
     let guard = state.lock().expect("mutex poisoned");
     if guard.connection.is_none() {
-        return Err(Response::with_json(json!({ "error": "No database open" })));
+        bail!("No database open");
     }
     Ok(guard)
 }
@@ -423,12 +401,12 @@ fn mysql_identified_by_literal(password: &str, no_backslash_escapes: bool) -> St
     format!("IDENTIFIED BY {literal}")
 }
 
-fn validate_mysql_account_part(value: &str, name: &str) -> Result<(), String> {
+fn validate_mysql_account_part(value: &str, name: &str) -> Result<()> {
     if value.trim().is_empty() {
-        return Err(format!("{name} is required"));
+        bail!("{name} is required");
     }
     if value.contains(['\'', '\\', '\0', '\n', '\r']) {
-        return Err(format!("{name} contains unsupported characters"));
+        bail!("{name} contains unsupported characters");
     }
     Ok(())
 }
@@ -442,10 +420,7 @@ fn current_database(state: &DatabaseState) -> Result<&str, StatementError> {
 
 // MARK: Databases
 pub(crate) fn db_databases(_req: &Request, state: &State) -> Result<Response> {
-    let guard = match get_connection(state) {
-        Ok(guard) => guard,
-        Err(response) => return Ok(response),
-    };
+    let guard = get_connection(state)?;
     if guard.backend != Some(DatabaseBackend::Mysql) {
         return Ok(Response::with_json(Vec::<String>::new()));
     }
@@ -469,30 +444,28 @@ struct DatabaseBody {
     collation: Option<String>,
 }
 
-fn validate_database_name(name: &str) -> Result<(), String> {
+fn validate_database_name(name: &str) -> Result<()> {
     if name.trim().is_empty() {
-        return Err("Database name is required".to_string());
+        bail!("Database name is required");
     }
     if name.contains(['\0', '\n', '\r', '/', '\\', '.']) || name.ends_with(' ') {
-        return Err("Database name contains unsupported characters".to_string());
+        bail!("Database name contains unsupported characters");
     }
     Ok(())
 }
 
-fn validate_charset_name(value: &str, label: &str) -> Result<(), String> {
+fn validate_charset_name(value: &str, label: &str) -> Result<()> {
     if value.is_empty()
         || !value
             .bytes()
             .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_')
     {
-        return Err(format!(
-            "{label} must only contain letters, digits, and underscores"
-        ));
+        bail!("{label} must only contain letters, digits, and underscores");
     }
     Ok(())
 }
 
-fn create_database_sql(body: &DatabaseBody) -> Result<String, String> {
+fn create_database_sql(body: &DatabaseBody) -> Result<String> {
     validate_database_name(&body.name)?;
     let mut sql = format!(
         "CREATE DATABASE {}",
@@ -514,52 +487,32 @@ fn create_database_sql(body: &DatabaseBody) -> Result<String, String> {
 }
 
 pub(crate) fn db_databases_create(req: &Request, state: &State) -> Result<Response> {
-    let body: DatabaseBody = match parse_json_body(req) {
-        Ok(body) => body,
-        Err(response) => return Ok(response),
-    };
-    let sql = match create_database_sql(&body) {
-        Ok(sql) => sql,
-        Err(error) => return Ok(error_response(error)),
-    };
-    let guard = match mysql_connection(state) {
-        Ok(guard) => guard,
-        Err(response) => return Ok(response),
-    };
+    let body: DatabaseBody = parse_json_body(req)?;
+    let sql = create_database_sql(&body)?;
+    let guard = mysql_connection(state)?;
     let conn = guard.connection.as_ref().expect("connection checked above");
-    Ok(match conn.execute(sql, ()) {
-        Ok(_) => Response::with_json(json!({ "ok": true })),
-        Err(error) => error_response(error),
-    })
+    conn.execute(sql, ())?;
+    Ok(Response::with_json(json!({ "ok": true })))
 }
 
 pub(crate) fn db_databases_drop(req: &Request, state: &State) -> Result<Response> {
-    let body: DatabaseBody = match parse_json_body(req) {
-        Ok(body) => body,
-        Err(response) => return Ok(response),
-    };
-    if let Err(error) = validate_database_name(&body.name) {
-        return Ok(error_response(error));
-    }
-    let mut guard = match mysql_connection(state) {
-        Ok(guard) => guard,
-        Err(response) => return Ok(response),
-    };
-    let conn = guard.connection.clone().expect("connection checked above");
+    let body: DatabaseBody = parse_json_body(req)?;
+    validate_database_name(&body.name)?;
+    let mut guard = mysql_connection(state)?;
     let sql = format!(
         "DROP DATABASE {}",
         quote_identifier(DatabaseBackend::Mysql, &body.name)
     );
-    Ok(match conn.execute(sql, ()) {
-        Ok(_) => {
-            if guard.database.as_deref() == Some(body.name.as_str()) {
-                guard.database = None;
-                guard.table_metadata.clear();
-            }
-            Response::with_json(json!({ "ok": true }))
-        }
-        Err(error) => error_response(error),
-    })
+    guard
+        .connection
+        .as_ref()
+        .expect("connection checked above")
+        .execute(sql, ())?;
+    if guard.database.as_deref() == Some(body.name.as_str()) {
+        guard.database = None;
+        guard.table_metadata.clear();
+    }
+    Ok(Response::with_json(json!({ "ok": true })))
 }
 
 // MARK: MySQL users
@@ -609,19 +562,16 @@ const MYSQL_FULL_DATABASE_GRANT_PREDICATE: &str = "Select_priv = 'Y'
     AND Event_priv = 'Y'
     AND Trigger_priv = 'Y'";
 
-fn mysql_connection(state: &State) -> Result<std::sync::MutexGuard<'_, DatabaseState>, Response> {
+fn mysql_connection(state: &State) -> Result<MutexGuard<'_, DatabaseState>> {
     let guard = get_connection(state)?;
     if guard.backend != Some(DatabaseBackend::Mysql) {
-        return Err(Response::with_json(
-            json!({ "error": "This action is only available for MySQL connections" }),
-        ));
+        bail!("This action is only available for MySQL connections");
     }
     Ok(guard)
 }
 
-fn parse_json_body<T: for<'de> Deserialize<'de>>(req: &Request) -> Result<T, Response> {
-    serde_json::from_slice(req.body.as_deref().unwrap_or(&[]))
-        .map_err(|error| Response::with_json(json!({ "error": error.to_string() })))
+fn parse_json_body<T: for<'de> Deserialize<'de>>(req: &Request) -> Result<T> {
+    Ok(serde_json::from_slice(req.body.as_deref().unwrap_or(&[]))?)
 }
 
 fn load_mysql_users(conn: &Connection) -> Result<Vec<MysqlUser>, StatementError> {
@@ -660,25 +610,18 @@ fn load_mysql_users(conn: &Connection) -> Result<Vec<MysqlUser>, StatementError>
         .collect())
 }
 
-fn validate_mysql_databases(
-    conn: &Connection,
-    databases: &[String],
-) -> Result<Vec<String>, String> {
+fn validate_mysql_databases(conn: &Connection, databases: &[String]) -> Result<Vec<String>> {
     let mut databases = databases.to_vec();
     databases.sort();
     databases.dedup();
     let available = conn
-        .query::<String>("SELECT SCHEMA_NAME FROM information_schema.SCHEMATA", ())
-        .map_err(|error| error.to_string())?
-        .collect::<Result<HashSet<_>, _>>()
-        .map_err(|error| error.to_string())?;
+        .query::<String>("SELECT SCHEMA_NAME FROM information_schema.SCHEMATA", ())?
+        .collect::<Result<HashSet<_>, _>>()?;
     if let Some(database) = databases
         .iter()
         .find(|database| !available.contains(*database))
     {
-        return Err(format!(
-            "Database {database} does not exist or is not accessible"
-        ));
+        bail!("Database {database} does not exist or is not accessible");
     }
     Ok(databases)
 }
@@ -765,78 +708,48 @@ fn rollback_mysql_user_update(
 }
 
 pub(crate) fn db_users(_req: &Request, state: &State) -> Result<Response> {
-    let guard = match mysql_connection(state) {
-        Ok(guard) => guard,
-        Err(response) => return Ok(response),
-    };
+    let guard = mysql_connection(state)?;
     let conn = guard.connection.as_ref().expect("connection checked above");
-    match load_mysql_users(conn) {
-        Ok(users) => Ok(Response::with_json(&users)),
-        Err(error) => Ok(Response::with_json(json!({ "error": error.to_string() }))),
-    }
+    Ok(Response::with_json(&load_mysql_users(conn)?))
 }
 
 pub(crate) fn db_users_create(req: &Request, state: &State) -> Result<Response> {
-    let body: MysqlUserBody = match parse_json_body(req) {
-        Ok(body) => body,
-        Err(response) => return Ok(response),
-    };
-    if let Err(error) = validate_mysql_account_part(&body.user, "User")
-        .and_then(|()| validate_mysql_account_part(&body.host, "Host"))
-    {
-        return Ok(Response::with_json(json!({ "error": error })));
-    }
-    let guard = match mysql_connection(state) {
-        Ok(guard) => guard,
-        Err(response) => return Ok(response),
-    };
+    let body: MysqlUserBody = parse_json_body(req)?;
+    validate_mysql_account_part(&body.user, "User")?;
+    validate_mysql_account_part(&body.host, "Host")?;
+    let guard = mysql_connection(state)?;
     let conn = guard.connection.as_ref().expect("connection checked above");
-    let databases = match validate_mysql_databases(conn, &body.databases) {
-        Ok(databases) => databases,
-        Err(error) => return Ok(Response::with_json(json!({ "error": error }))),
-    };
+    let databases = validate_mysql_databases(conn, &body.databases)?;
     let account = mysql_account(&body.user, &body.host);
-    let result = mysql_identified_by(conn, &body.password)
-        .and_then(|identified_by| conn.execute(format!("CREATE USER {account} {identified_by}"), ()))
-        .and_then(|_| {
-            set_mysql_user_databases(conn, &body.user, &body.host, &databases).map_err(|error| {
-                match conn.execute(format!("DROP USER {account}"), ()) {
-                    Ok(_) => error,
-                    Err(rollback_error) => StatementError::new(format!(
-                        "{error}; additionally failed to remove the partially created user: {rollback_error}"
-                    )),
-                }
-            })
-        });
-    match result {
-        Ok(()) => Ok(Response::with_json(json!({ "ok": true }))),
-        Err(error) => Ok(Response::with_json(json!({ "error": error.to_string() }))),
+    conn.execute(
+        format!(
+            "CREATE USER {account} {}",
+            mysql_identified_by(conn, &body.password)?
+        ),
+        (),
+    )?;
+    if let Err(error) = set_mysql_user_databases(conn, &body.user, &body.host, &databases) {
+        if let Err(rollback_error) = conn.execute(format!("DROP USER {account}"), ()) {
+            bail!(
+                "{error}; additionally failed to remove the partially created user: {rollback_error}"
+            );
+        }
+        return Err(error.into());
     }
+    Ok(Response::with_json(json!({ "ok": true })))
 }
 
 pub(crate) fn db_users_update(req: &Request, state: &State) -> Result<Response> {
-    let body: MysqlUserBody = match parse_json_body(req) {
-        Ok(body) => body,
-        Err(response) => return Ok(response),
-    };
+    let body: MysqlUserBody = parse_json_body(req)?;
     let old_user = body.old_user.as_deref().unwrap_or(&body.user);
     let old_host = body.old_host.as_deref().unwrap_or(&body.host);
-    let validation = validate_mysql_account_part(old_user, "Current user")
-        .and_then(|()| validate_mysql_account_part(old_host, "Current host"))
-        .and_then(|()| validate_mysql_account_part(&body.user, "User"))
-        .and_then(|()| validate_mysql_account_part(&body.host, "Host"));
-    if let Err(error) = validation {
-        return Ok(Response::with_json(json!({ "error": error })));
-    }
-    let guard = match mysql_connection(state) {
-        Ok(guard) => guard,
-        Err(response) => return Ok(response),
-    };
+    validate_mysql_account_part(old_user, "Current user")?;
+    validate_mysql_account_part(old_host, "Current host")?;
+    validate_mysql_account_part(&body.user, "User")?;
+    validate_mysql_account_part(&body.host, "Host")?;
+    let guard = mysql_connection(state)?;
     let conn = guard.connection.as_ref().expect("connection checked above");
-    let databases = match validate_mysql_databases(conn, &body.databases) {
-        Ok(databases) => databases,
-        Err(error) => return Ok(Response::with_json(json!({ "error": error }))),
-    };
+    let databases = validate_mysql_databases(conn, &body.databases)?;
     let old_account = mysql_account(old_user, old_host);
     let account = mysql_account(&body.user, &body.host);
     let original_databases = load_full_mysql_user_databases(conn, old_user, old_host)?
@@ -891,35 +804,21 @@ pub(crate) fn db_users_update(req: &Request, state: &State) -> Result<Response> 
 }
 
 pub(crate) fn db_users_delete(req: &Request, state: &State) -> Result<Response> {
-    let body: MysqlUserIdentityBody = match parse_json_body(req) {
-        Ok(body) => body,
-        Err(response) => return Ok(response),
-    };
-    if let Err(error) = validate_mysql_account_part(&body.user, "User")
-        .and_then(|()| validate_mysql_account_part(&body.host, "Host"))
-    {
-        return Ok(Response::with_json(json!({ "error": error })));
-    }
-    let guard = match mysql_connection(state) {
-        Ok(guard) => guard,
-        Err(response) => return Ok(response),
-    };
+    let body: MysqlUserIdentityBody = parse_json_body(req)?;
+    validate_mysql_account_part(&body.user, "User")?;
+    validate_mysql_account_part(&body.host, "Host")?;
+    let guard = mysql_connection(state)?;
     let conn = guard.connection.as_ref().expect("connection checked above");
-    match conn.execute(
+    conn.execute(
         format!("DROP USER {}", mysql_account(&body.user, &body.host)),
         (),
-    ) {
-        Ok(_) => Ok(Response::with_json(json!({ "ok": true }))),
-        Err(error) => Ok(Response::with_json(json!({ "error": error.to_string() }))),
-    }
+    )?;
+    Ok(Response::with_json(json!({ "ok": true })))
 }
 
 // MARK: Tables
 pub(crate) fn db_tables(_req: &Request, state: &State) -> Result<Response> {
-    let guard = match get_connection(state) {
-        Ok(g) => g,
-        Err(e) => return Ok(e),
-    };
+    let guard = get_connection(state)?;
     let conn = guard.connection.as_ref().expect("connection checked above");
     let table_names = match guard.backend.expect("backend set with connection") {
         DatabaseBackend::Sqlite => conn
@@ -1210,74 +1109,56 @@ fn load_table_metadata(
     database: Option<&str>,
     table: &str,
 ) -> Result<TableMetadata, StatementError> {
-    match backend {
-        DatabaseBackend::Sqlite => load_sqlite_table_metadata(conn, table),
+    let mut metadata = match backend {
+        DatabaseBackend::Sqlite => load_sqlite_table_metadata(conn, table)?,
         DatabaseBackend::Mysql => load_mysql_table_metadata(
             conn,
             database.expect("MySQL database checked before loading table metadata"),
             table,
-        ),
-    }
+        )?,
+    };
+    let tables = HashSet::from([table.to_string()]);
+    metadata.foreign_keys = load_foreign_keys(conn, backend, database, &tables)?
+        .into_iter()
+        .map(|((_, column), foreign_key)| (column, foreign_key))
+        .collect();
+    metadata.order_columns = if metadata.key_columns.is_empty() {
+        metadata.columns.clone()
+    } else {
+        metadata.key_columns.clone()
+    };
+    Ok(metadata)
 }
 
 fn load_sqlite_table_metadata(
     conn: &Connection,
     table: &str,
 ) -> Result<TableMetadata, StatementError> {
-    let table_name = quote_text(table);
+    let mut metadata = TableMetadata::default();
+    let mut primary_key = Vec::new();
     // Hidden 1 marks virtual table columns, 2 and 3 are generated columns
-    let rows = conn
-        .query::<(String, String, i64, i64)>(
-            format!(
-                "SELECT name, type, pk, hidden FROM pragma_table_xinfo({table_name})
-                 WHERE hidden <> 1 ORDER BY cid"
-            ),
-            (),
-        )?
-        .collect::<std::result::Result<Vec<_>, _>>()?;
-    let generated_columns = rows
-        .iter()
-        .filter(|(_, _, _, hidden)| *hidden != 0)
-        .map(|(name, _, _, _)| name.clone())
-        .collect();
-    let columns = rows
-        .into_iter()
-        .map(|(name, declared_type, position, _)| (name, declared_type, position))
-        .collect::<Vec<_>>();
-    let mut primary_key = columns
-        .iter()
-        .filter(|(_, _, position)| *position > 0)
-        .map(|(name, _, position)| (*position, name.clone()))
-        .collect::<Vec<_>>();
+    let rows = conn.query::<(String, String, i64, i64)>(
+        format!(
+            "SELECT name, type, pk, hidden FROM pragma_table_xinfo({})
+             WHERE hidden <> 1 ORDER BY cid",
+            quote_text(table)
+        ),
+        (),
+    )?;
+    for row in rows {
+        let (name, declared_type, position, hidden) = row?;
+        if hidden != 0 {
+            metadata.generated_columns.insert(name.clone());
+        }
+        if position > 0 {
+            primary_key.push((position, name.clone()));
+        }
+        metadata.declared_types.insert(name.clone(), declared_type);
+        metadata.columns.push(name);
+    }
     primary_key.sort_by_key(|(position, _)| *position);
-    let key_columns = primary_key
-        .iter()
-        .map(|(_, name)| name.clone())
-        .collect::<Vec<_>>();
-    let order_columns = if primary_key.is_empty() {
-        columns.iter().map(|(name, _, _)| name.clone()).collect()
-    } else {
-        primary_key.into_iter().map(|(_, name)| name).collect()
-    };
-    let declared_types = columns
-        .iter()
-        .cloned()
-        .map(|(name, declared_type, _)| (name, declared_type))
-        .collect();
-    let column_names = columns.into_iter().map(|(name, _, _)| name).collect();
-    let tables = HashSet::from([table.to_string()]);
-    let foreign_keys = load_foreign_keys(conn, DatabaseBackend::Sqlite, None, &tables)?
-        .into_iter()
-        .map(|((_, column), foreign_key)| (column, foreign_key))
-        .collect();
-    Ok(TableMetadata {
-        columns: column_names,
-        generated_columns,
-        declared_types,
-        foreign_keys,
-        key_columns,
-        order_columns,
-    })
+    metadata.key_columns = primary_key.into_iter().map(|(_, name)| name).collect();
+    Ok(metadata)
 }
 
 fn load_mysql_table_metadata(
@@ -1285,51 +1166,31 @@ fn load_mysql_table_metadata(
     database: &str,
     table: &str,
 ) -> Result<TableMetadata, StatementError> {
-    let rows = conn
-        .query::<(String, String, String)>(
-            "SELECT COLUMN_NAME, COLUMN_TYPE, GENERATION_EXPRESSION
-             FROM information_schema.COLUMNS
-             WHERE TABLE_SCHEMA = ? AND TABLE_NAME = ?
-             ORDER BY ORDINAL_POSITION",
-            (database.to_string(), table.to_string()),
-        )?
-        .collect::<std::result::Result<Vec<_>, _>>()?;
-    let generated_columns = rows
-        .iter()
-        .filter(|(_, _, expression)| !expression.is_empty())
-        .map(|(name, _, _)| name.clone())
-        .collect();
-    let columns = rows
-        .into_iter()
-        .map(|(name, column_type, _)| (name, column_type))
-        .collect::<Vec<_>>();
-    let key_columns = conn
+    let mut metadata = TableMetadata::default();
+    let rows = conn.query::<(String, String, String)>(
+        "SELECT COLUMN_NAME, COLUMN_TYPE, GENERATION_EXPRESSION
+         FROM information_schema.COLUMNS
+         WHERE TABLE_SCHEMA = ? AND TABLE_NAME = ?
+         ORDER BY ORDINAL_POSITION",
+        (database.to_string(), table.to_string()),
+    )?;
+    for row in rows {
+        let (name, column_type, expression) = row?;
+        if !expression.is_empty() {
+            metadata.generated_columns.insert(name.clone());
+        }
+        metadata.declared_types.insert(name.clone(), column_type);
+        metadata.columns.push(name);
+    }
+    metadata.key_columns = conn
         .query::<String>(
             "SELECT COLUMN_NAME FROM information_schema.STATISTICS
              WHERE TABLE_SCHEMA = ? AND TABLE_NAME = ? AND INDEX_NAME = 'PRIMARY'
              ORDER BY SEQ_IN_INDEX",
             (database.to_string(), table.to_string()),
         )?
-        .collect::<std::result::Result<Vec<_>, _>>()?;
-    let order_columns = if key_columns.is_empty() {
-        columns.iter().map(|(name, _)| name.clone()).collect()
-    } else {
-        key_columns.clone()
-    };
-    let column_names = columns.iter().map(|(name, _)| name.clone()).collect();
-    let tables = HashSet::from([table.to_string()]);
-    let foreign_keys = load_foreign_keys(conn, DatabaseBackend::Mysql, Some(database), &tables)?
-        .into_iter()
-        .map(|((_, column), foreign_key)| (column, foreign_key))
-        .collect();
-    Ok(TableMetadata {
-        columns: column_names,
-        generated_columns,
-        declared_types: columns.into_iter().collect(),
-        foreign_keys,
-        key_columns,
-        order_columns,
-    })
+        .collect::<Result<Vec<_>, _>>()?;
+    Ok(metadata)
 }
 
 const fn column_type_name(column_type: ColumnType) -> &'static str {
@@ -1506,7 +1367,7 @@ pub(crate) fn error_response(error: impl ToString) -> Response {
     Response::with_json(json!({ "error": error.to_string() }))
 }
 
-fn table_context(state: &State, name: &str) -> Result<TableContext, Response> {
+fn table_context(state: &State, name: &str) -> Result<TableContext> {
     let mut guard = get_connection(state)?;
     let connection = guard.connection.clone().expect("connection checked above");
     let backend = guard.backend.expect("backend set with connection");
@@ -1514,15 +1375,10 @@ fn table_context(state: &State, name: &str) -> Result<TableContext, Response> {
         Some(metadata) => metadata.clone(),
         None => {
             let database = match backend {
-                DatabaseBackend::Mysql => Some(
-                    current_database(&guard)
-                        .map_err(error_response)?
-                        .to_string(),
-                ),
+                DatabaseBackend::Mysql => Some(current_database(&guard)?.to_string()),
                 DatabaseBackend::Sqlite => None,
             };
-            let metadata = load_table_metadata(&connection, backend, database.as_deref(), name)
-                .map_err(error_response)?;
+            let metadata = load_table_metadata(&connection, backend, database.as_deref(), name)?;
             guard
                 .table_metadata
                 .insert(name.to_string(), metadata.clone());
@@ -1536,17 +1392,15 @@ fn table_context(state: &State, name: &str) -> Result<TableContext, Response> {
     })
 }
 
-/// Runs a table route handler, turning database errors into JSON error responses
+/// Runs a table route handler with the context of the table of the route
 fn table_request(
     req: &Request,
     state: &State,
     handler: impl FnOnce(&str, &TableContext) -> Result<Response, StatementError>,
 ) -> Result<Response> {
     let name = req.params.get("name").expect("route has a table name");
-    Ok(match table_context(state, name) {
-        Ok(context) => handler(name, &context).unwrap_or_else(error_response),
-        Err(response) => response,
-    })
+    let context = table_context(state, name)?;
+    Ok(handler(name, &context)?)
 }
 
 // MARK: Table data filters
@@ -1625,12 +1479,10 @@ fn filter_condition(
 
 // MARK: Table data queries
 pub(crate) fn db_table_data(req: &Request, state: &State) -> Result<Response> {
-    let query = match serde_urlencoded::from_str::<TableDataQuery>(req.url.query().unwrap_or("")) {
-        Ok(query) => query,
-        Err(_) => return Ok(error_response("Invalid query parameters")),
-    };
+    let query = serde_urlencoded::from_str::<TableDataQuery>(req.url.query().unwrap_or(""))
+        .map_err(|_| anyhow!("Invalid query parameters"))?;
     if query.offset < 0 || !(1..=1_000).contains(&query.limit) {
-        return Ok(error_response("Offset or limit is out of range"));
+        bail!("Offset or limit is out of range");
     }
     table_request(req, state, |name, context| table_data(name, context, query))
 }
@@ -1754,10 +1606,7 @@ struct TableInsertBody {
 }
 
 pub(crate) fn db_table_insert(req: &Request, state: &State) -> Result<Response> {
-    let body: TableInsertBody = match parse_json_body(req) {
-        Ok(body) => body,
-        Err(response) => return Ok(response),
-    };
+    let body: TableInsertBody = parse_json_body(req)?;
     table_request(req, state, |name, context| {
         if body.rows.is_empty() {
             return Err(StatementError::new("No rows to insert"));
@@ -1839,10 +1688,7 @@ fn insert_row(
 }
 
 pub(crate) fn db_table_update(req: &Request, state: &State) -> Result<Response> {
-    let body: TableUpdateBody = match parse_json_body(req) {
-        Ok(body) => body,
-        Err(response) => return Ok(response),
-    };
+    let body: TableUpdateBody = parse_json_body(req)?;
     table_request(req, state, |name, context| {
         if body.values.is_empty() {
             return Err(StatementError::new("No values to update"));
@@ -1911,10 +1757,7 @@ pub(crate) fn db_table_update(req: &Request, state: &State) -> Result<Response> 
 }
 
 pub(crate) fn db_table_delete(req: &Request, state: &State) -> Result<Response> {
-    let body: TableDeleteBody = match parse_json_body(req) {
-        Ok(body) => body,
-        Err(response) => return Ok(response),
-    };
+    let body: TableDeleteBody = parse_json_body(req)?;
     table_request(req, state, |name, context| {
         if body.rows.is_empty() {
             return Err(StatementError::new("No rows to delete"));
@@ -2582,7 +2425,7 @@ mod tests {
             "http://localhost/",
             Some(json!({ "rows": [key("1"), key("3")] })),
         );
-        let response = db_table_delete(&request, &state).unwrap();
+        let response = db_table_delete(&request, &state).unwrap_or_else(error_response);
         assert!(
             String::from_utf8_lossy(&response.body).contains("A selected row no longer exists")
         );
@@ -2617,7 +2460,9 @@ mod tests {
                 }] })),
             );
             serde_json::from_slice::<serde_json::Value>(
-                &db_table_insert(&request, &state).unwrap().body,
+                &db_table_insert(&request, &state)
+                    .unwrap_or_else(error_response)
+                    .body,
             )
             .unwrap()
         };
@@ -2645,7 +2490,9 @@ mod tests {
                 None,
             );
             serde_json::from_slice::<serde_json::Value>(
-                &db_table_data(&request, &state).unwrap().body,
+                &db_table_data(&request, &state)
+                    .unwrap_or_else(error_response)
+                    .body,
             )
             .unwrap()
         };
