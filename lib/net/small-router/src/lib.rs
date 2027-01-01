@@ -7,7 +7,6 @@
 #![doc = include_str!("../README.md")]
 
 use std::borrow::Cow;
-use std::cmp::Ordering;
 use std::collections::HashMap;
 use std::error::Error;
 use std::sync::Arc;
@@ -200,15 +199,9 @@ impl<T: Clone> RouterBuilder<T> {
         route: impl Into<String>,
         handler: impl Fn(&Request, &T) -> Result<Response> + Send + Sync + 'static,
     ) -> Self {
-        self.routes.push(Route::new(
-            methods.to_vec(),
-            route.into(),
-            Handler::new(
-                Arc::new(handler),
-                self.pre_layers.clone(),
-                self.post_layers.clone(),
-            ),
-        ));
+        let handler = self.handler(handler);
+        self.routes
+            .push(Route::new(methods.to_vec(), route.into(), handler));
         self
     }
 
@@ -321,11 +314,7 @@ impl<T: Clone> RouterBuilder<T> {
         mut self,
         handler: impl Fn(&Request, &T) -> Result<Response> + Send + Sync + 'static,
     ) -> Self {
-        self.not_allowed_method_handler = Some(Handler::new(
-            Arc::new(handler),
-            self.pre_layers.clone(),
-            self.post_layers.clone(),
-        ));
+        self.not_allowed_method_handler = Some(self.handler(handler));
         self
     }
 
@@ -334,11 +323,7 @@ impl<T: Clone> RouterBuilder<T> {
         mut self,
         handler: impl Fn(&Request, &T) -> Result<Response> + Send + Sync + 'static,
     ) -> Self {
-        self.fallback_handler = Some(Handler::new(
-            Arc::new(handler),
-            self.pre_layers.clone(),
-            self.post_layers.clone(),
-        ));
+        self.fallback_handler = Some(self.handler(handler));
         self
     }
 
@@ -351,47 +336,48 @@ impl<T: Clone> RouterBuilder<T> {
         self
     }
 
+    /// Handler with the current layers
+    fn handler(
+        &self,
+        handler: impl Fn(&Request, &T) -> Result<Response> + Send + Sync + 'static,
+    ) -> Handler<T> {
+        Handler::new(
+            Arc::new(handler),
+            self.pre_layers.clone(),
+            self.post_layers.clone(),
+        )
+    }
+
     /// Build router
-    pub fn build(self) -> Router<T> {
+    pub fn build(mut self) -> Router<T> {
+        let not_allowed_method_handler =
+            self.not_allowed_method_handler.take().unwrap_or_else(|| {
+                self.handler(|_, _| {
+                    Ok(Response::with_status(Status::MethodNotAllowed)
+                        .body("405 Method Not Allowed"))
+                })
+            });
+        let fallback_handler = self.fallback_handler.take().unwrap_or_else(|| {
+            self.handler(|_, _| Ok(Response::with_status(Status::NotFound).body("404 Not Found")))
+        });
+
         // Sort routes: longest first, then prefer static parts over params at each position
         let mut routes = self.routes;
         routes.sort_by(|a, b| {
-            let len_cmp = b.parts.len().cmp(&a.parts.len());
-            if len_cmp != Ordering::Equal {
-                return len_cmp;
-            }
-            for (pa, pb) in a.parts.iter().zip(b.parts.iter()) {
-                let score = |p: &RoutePart| matches!(p, RoutePart::Static(_)) as u8;
-                let part_cmp = score(pb).cmp(&score(pa));
-                if part_cmp != Ordering::Equal {
-                    return part_cmp;
-                }
-            }
-            Ordering::Equal
+            let is_static = |part: &RoutePart| matches!(part, RoutePart::Static(_));
+            b.parts.len().cmp(&a.parts.len()).then_with(|| {
+                b.parts
+                    .iter()
+                    .map(is_static)
+                    .cmp(a.parts.iter().map(is_static))
+            })
         });
 
         Router(Arc::new(InnerRouter {
             ctx: self.ctx,
             routes,
-            not_allowed_method_handler: self.not_allowed_method_handler.unwrap_or_else(|| {
-                Handler::new(
-                    Arc::new(|_, _| {
-                        Ok(Response::with_status(Status::MethodNotAllowed)
-                            .body("405 Method Not Allowed"))
-                    }),
-                    self.pre_layers.clone(),
-                    self.post_layers.clone(),
-                )
-            }),
-            fallback_handler: self.fallback_handler.unwrap_or_else(|| {
-                Handler::new(
-                    Arc::new(|_, _| {
-                        Ok(Response::with_status(Status::NotFound).body("404 Not Found"))
-                    }),
-                    self.pre_layers.clone(),
-                    self.post_layers.clone(),
-                )
-            }),
+            not_allowed_method_handler,
+            fallback_handler,
             error_handler: self.error_handler.unwrap_or_else(|| {
                 Arc::new(|req: &Request, _: &T, err: &dyn Error| {
                     // The whole chain of causes, but only the path because queries can hold secrets
