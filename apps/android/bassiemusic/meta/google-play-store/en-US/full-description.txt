@@ -1,0 +1,14 @@
+With BassieMusic you can enjoy your own music on your Android device at any time of the day. The app plays all the songs on your phone, and it's fast and light in use.
+
+Features:
+- Plays all music on your device, sorted by artist and album, with album covers
+- Keeps playing in the background, with a media notification and lock screen controls
+- Works with the play, pause and skip keys of your (Bluetooth) headset
+- Pauses the music for phone calls and when another app plays sound
+- Search through all your songs by title, artist or album
+- Shuffle, and continue where you left off with the last song
+- Fast scroll with a letter bubble to find an artist quickly
+- Light and dark theme, following your system or chosen in the settings
+- In English and Dutch, following the language of your phone
+
+No ads, no account and no tracking. BassieMusic is open source, you can find the code on GitHub.

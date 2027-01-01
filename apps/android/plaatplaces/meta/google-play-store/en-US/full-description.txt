@@ -1,0 +1,19 @@
+PlaatPlaces is an offline app to track the countries, regions, cities and airports you have visited. Everything that premium visited countries apps sell is built in for free.
+
+Features:
+- World map and globe with your visited, lived and wishlist countries, tap a country to set its status
+- Map modes for regions, cities and airports
+- A timeline that colors the map by the year of your first visit
+- Regions for every country, from the Dutch provinces to the four nations of the United Kingdom
+- Country pages with a map, the first visit year, a note and checklists of the regions, cities and airports
+- A passport with your countries, territories, continents, share of the world, trips and days traveling
+- Trips with dates, transport, countries and a note
+- Multiple profiles, compare with another profile or with the backup of a friend
+- Share an image of your map with your stats
+- A home screen widget
+- Export and import JSON backups, Android Auto Backup is enabled as well
+- Light and dark theme, in English and Dutch
+
+196 countries and 42 territories, with map data from Natural Earth.
+
+No account, no ads, no tracking and no network needed. PlaatPlaces is open source, you can find the code on GitHub.

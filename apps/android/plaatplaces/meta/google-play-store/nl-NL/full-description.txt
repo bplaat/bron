@@ -1,0 +1,19 @@
+PlaatPlaces is een offline app om bij te houden welke landen, regio's, steden en vliegvelden je hebt bezocht. Alles waar premium apps voor bezochte landen geld voor vragen zit er gratis in.
+
+Functies:
+- Wereldkaart en globe met je bezochte landen, landen waar je hebt gewoond en je verlanglijst, tik op een land om het aan te passen
+- Kaartweergaven voor regio's, steden en vliegvelden
+- Een tijdlijn die de kaart kleurt op het jaar van je eerste bezoek
+- Regio's voor elk land, van de Nederlandse provincies tot de vier landen van het Verenigd Koninkrijk
+- Landpagina's met een kaart, het jaar van je eerste bezoek, een notitie en lijsten van de regio's, steden en vliegvelden
+- Een paspoort met je landen, gebieden, werelddelen, deel van de wereld, reizen en reisdagen
+- Reizen met data, vervoer, landen en een notitie
+- Meerdere profielen, vergelijk met een ander profiel of met de backup van een vriend
+- Deel een afbeelding van je kaart met je statistieken
+- Een widget voor je startscherm
+- Exporteer en importeer JSON backups, Android Auto Backup staat ook aan
+- Licht en donker thema, in het Nederlands en Engels
+
+196 landen en 42 gebieden, met kaartdata van Natural Earth.
+
+Geen account, geen advertenties, geen tracking en geen internet nodig. PlaatPlaces is open source, de code staat op GitHub.

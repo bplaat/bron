@@ -1,0 +1,14 @@
+Met BassieMusic kan je op elk moment van de dag genieten van je eigen muziek op je Android device. De app speelt alle nummers op je telefoon af en is snel en licht in gebruik.
+
+Functies:
+- Speelt alle muziek op je device af, gesorteerd op artiest en album, met albumhoezen
+- Blijft op de achtergrond spelen, met een mediamelding en bediening op het vergrendelscherm
+- Werkt met de afspeel-, pauze- en volgende-knoppen van je (Bluetooth) headset
+- Pauzeert de muziek bij telefoongesprekken en als een andere app geluid afspeelt
+- Zoek in al je nummers op titel, artiest of album
+- Shuffle, en ga verder waar je gebleven was met het laatste nummer
+- Snel scrollen met een letterbubbel om snel een artiest te vinden
+- Licht en donker thema, volgens je systeem of zelf gekozen in de instellingen
+- In het Nederlands en Engels, volgens de taal van je telefoon
+
+Geen advertenties, geen account en geen tracking. BassieMusic is open source, de code staat op GitHub.
