@@ -11,8 +11,16 @@ repository.workspace = true
 workspace = true
 
 [dependencies]
-cpal = "0.18.2"
 sfxr = "0.1.4"
+
+[target.'cfg(not(any(target_os = "wii", target_os = "wiiu")))'.dependencies]
+cpal = "0.18.2"
+
+[target.'cfg(target_os = "wii")'.dependencies]
+libogc-sys = { path = "../../../tools/wii-toolchain/crates/libogc-sys" }
+
+[target.'cfg(target_os = "wiiu")'.dependencies]
+wut-sys = { path = "../../../tools/wiiu-toolchain/crates/wut-sys" }
 
 [dev-dependencies]
 criterion = "0.8"

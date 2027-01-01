@@ -1,6 +1,6 @@
 # baudio
 
-A small audio mixer for my games on top of [cpal](../cpal). It can play many sounds at once, each with
+A small audio mixer for my games on top of [cpal](../cpal), and on the DSP of the Wii and Wii U. It can play many sounds at once, each with
 its own volume, stereo position and pitch, and it can also make [sfxr](../sfxr) sound effects.
 
 ## Features
@@ -16,6 +16,10 @@ its own volume, stereo position and pitch, and it can also make [sfxr](../sfxr) 
 
 The audio callback only receives commands over a channel, it never waits for the game. Sounds are
 resampled to the device with linear interpolation, so they can have any sample rate.
+
+On the Wii and Wii U each played sound gets one of 16 DSP voices of libogc's AESND or AX, which
+plays its 16-bit samples at the sound's pitch with the volume and pan. The samples of a sound are
+converted once and kept while the sound lives.
 
 ## Example
 
