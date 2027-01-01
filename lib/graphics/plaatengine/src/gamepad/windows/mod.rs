@@ -17,7 +17,7 @@ mod xinput;
 pub(crate) use xinput::Backend;
 
 #[cfg(not(any(target_vendor = "winxp", target_vendor = "win7")))]
-use crate::Gamepad;
+use crate::gamepad::Gamepad;
 
 /// The API that reads the pads, picked at the first poll.
 #[cfg(not(any(target_vendor = "winxp", target_vendor = "win7")))]

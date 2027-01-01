@@ -15,7 +15,7 @@ use objc2::rc::autoreleasepool;
 use objc2::runtime::AnyObject as Object;
 use objc2::{class, msg_send};
 
-use crate::{Axis, Button, Gamepad, Kind};
+use crate::gamepad::{Axis, Button, Gamepad, Kind};
 
 #[link(name = "GameController", kind = "framework")]
 unsafe extern "C" {}
@@ -169,7 +169,7 @@ impl Backend {
                             } else {
                                 vendor
                             };
-                            let index = crate::connect(pads, next_id, name);
+                            let index = crate::gamepad::connect(pads, next_id, name);
                             if pads[index].kind == Kind::Generic {
                                 pads[index].kind = Kind::from_name(&category);
                             }

@@ -21,7 +21,8 @@ mod window;
 pub(crate) mod ffi {
     pub use super::activity::android_with_env;
     pub use super::event_loop::{
-        android_density, android_native_window, android_post, android_post_local, android_surface,
+        AndroidGamepadHandler, android_density, android_device_name, android_native_window,
+        android_post, android_post_local, android_set_gamepad_handler, android_surface,
         android_window_size,
     };
     pub use super::window::{android_back_pressed, android_default_background};

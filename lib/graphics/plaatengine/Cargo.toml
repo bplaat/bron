@@ -19,7 +19,6 @@ cook = ["dep:base64", "dep:bwebgpu-shader-build", "dep:serde_json"]
 base64 = { version = "0.23", optional = true }
 baudio = { path = "../../audio/baudio" }
 bwebgpu-shader-build = { path = "../bwebgpu-shader-build", optional = true }
-bgamepad = { path = "../../ui/bgamepad" }
 cargo-bundle-assets = { path = "../../build/cargo-bundle-assets" }
 image = { path = "../image", default-features = false, features = ["jpeg", "png"] }
 postcard = { version = "1.2", default-features = false, features = ["alloc"] }
@@ -37,6 +36,20 @@ bwindow = { path = "../../ui/bwindow", default-features = false, features = ["re
 # Windows XP renders with the fixed function pipeline of Direct3D 9
 [target.'cfg(not(any(target_vendor = "winxp", target_os = "wii", target_os = "wiiu")))'.dependencies]
 bwebgpu = { path = "../bwebgpu", features = ["image"] }
+
+[target.'cfg(target_vendor = "apple")'.dependencies]
+objc2 = "0.6.5"
+
+[target.'cfg(target_family = "wasm")'.dependencies]
+js-sys = "0.3.107"
+wasm-bindgen = "=0.2.130"
+web-sys = { version = "0.3.107", features = [
+    "Gamepad",
+    "GamepadButton",
+    "GamepadMappingType",
+    "Navigator",
+    "Window",
+] }
 
 [target.'cfg(target_vendor = "winxp")'.dependencies]
 windows-core = "0.101.0"

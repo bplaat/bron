@@ -11,7 +11,7 @@
 use std::ffi::c_void;
 use std::time::{Duration, Instant};
 
-use crate::{Axis, Button, Gamepad, Kind};
+use crate::gamepad::{Axis, Button, Gamepad, Kind};
 
 const SLOTS: usize = 4;
 const ERROR_SUCCESS: u32 = 0;
@@ -183,8 +183,11 @@ impl Backend {
                     }
                 }
                 (true, None) => {
-                    let index =
-                        crate::connect(pads, next_id, format!("Xbox Controller {}", slot + 1));
+                    let index = crate::gamepad::connect(
+                        pads,
+                        next_id,
+                        format!("Xbox Controller {}", slot + 1),
+                    );
                     pads[index].kind = Kind::Xbox;
                     read(&mut pads[index], &state.gamepad);
                     *id = Some(pads[index].id);

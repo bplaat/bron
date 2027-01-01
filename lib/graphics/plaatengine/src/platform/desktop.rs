@@ -15,13 +15,13 @@ use crate::ui::Pointer;
 use crate::{Audio, Config, Context, Game, Host, Storage};
 
 /// The window of the game, none when it runs headless, and the gamepads.
-pub(crate) struct Window(Option<bwindow::Window>, bgamepad::Gamepads);
+pub(crate) struct Window(Option<bwindow::Window>, crate::gamepad::Gamepads);
 
 impl Window {
     /// No window, for running headless.
     #[cfg(not(target_vendor = "winxp"))]
     pub(crate) const fn headless() -> Self {
-        Self(None, bgamepad::Gamepads::new())
+        Self(None, crate::gamepad::Gamepads::new())
     }
 
     pub(crate) fn set_rumble(&mut self, id: u32, low: f32, high: f32) {
@@ -158,7 +158,7 @@ pub(crate) fn run<G: Game>(config: &Config) {
     let window_id = window.id();
     let mut ctx = Context::new(
         config,
-        Window(Some(window), bgamepad::Gamepads::new()),
+        Window(Some(window), crate::gamepad::Gamepads::new()),
         vec2(size.width, size.height),
         [insets.top, insets.right, insets.bottom, insets.left],
         Audio::new(),

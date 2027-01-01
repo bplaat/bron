@@ -4,13 +4,61 @@
  * SPDX-License-Identifier: MIT
  */
 
-#![doc = include_str!("../README.md")]
+//! Gamepads in one standard layout, like SDL's gamepads and the browser's standard gamepad:
+//! every pad is read into positional buttons and axes, and its kind gives the names printed on
+//! its buttons.
+//!
+//! | Platform      | Backend                                                |
+//! | ------------- | ------------------------------------------------------ |
+//! | Windows 10+   | GameInput for Xbox, PlayStation and other pads, XInput |
+//! | Windows XP, 7 | XInput, loaded at runtime                              |
+//! | macOS, iOS    | The extended gamepads of the GameController framework  |
+//! | Linux         | evdev, mapped with SDL's game controller database      |
+//! | Web           | `navigator.getGamepads()` with the standard mapping    |
+//! | Android       | The gamepad events of the activity, handed over by bwindow |
+//! | Consoles      | Read by their host and filled in with `Gamepad::new`   |
 
-mod platforms;
-
-/// Hands Android's gamepad events to this crate, for the window library.
 #[cfg(target_os = "android")]
-pub use platforms::android;
+mod android;
+#[cfg(target_vendor = "apple")]
+mod apple;
+#[cfg(target_os = "linux")]
+mod linux;
+#[cfg(any(target_os = "linux", test))]
+mod mapping;
+#[cfg(not(any(
+    windows,
+    target_vendor = "apple",
+    target_os = "linux",
+    target_os = "android",
+    target_family = "wasm",
+    console
+)))]
+mod none;
+#[cfg(target_family = "wasm")]
+mod web;
+#[cfg(windows)]
+mod windows;
+
+#[cfg(target_os = "android")]
+use android::Backend;
+#[cfg(target_vendor = "apple")]
+use apple::Backend;
+#[cfg(target_os = "linux")]
+use linux::Backend;
+#[cfg(not(any(
+    windows,
+    target_vendor = "apple",
+    target_os = "linux",
+    target_os = "android",
+    target_family = "wasm",
+    console
+)))]
+use none::Backend;
+#[cfg(target_family = "wasm")]
+use web::Backend;
+#[cfg(windows)]
+use windows::Backend;
 
 /// A button of the standard layout, named by where it is like in SDL 3, so a game works the
 /// same with every kind of pad. [`Kind::label`] gives the name printed on it.
@@ -143,6 +191,20 @@ impl Kind {
             Self::Nintendo
         } else {
             Self::Generic
+        }
+    }
+
+    /// The kind of a pad by its USB vendor id.
+    #[cfg(any(
+        all(windows, not(any(target_vendor = "winxp", target_vendor = "win7"))),
+        target_os = "linux"
+    ))]
+    pub(crate) const fn from_vendor(vendor: u16) -> Self {
+        match vendor {
+            0x045e => Self::Xbox,
+            0x054c => Self::PlayStation,
+            0x057e => Self::Nintendo,
+            _ => Self::Generic,
         }
     }
 
@@ -331,42 +393,38 @@ impl Gamepad {
     }
 }
 
-/// The connected pads of the system.
-pub struct Gamepads {
-    backend: platforms::Backend,
+/// The connected pads of the system, the console hosts read their own.
+#[cfg(not(console))]
+pub(crate) struct Gamepads {
+    backend: Backend,
     pads: Vec<Gamepad>,
     next_id: u32,
 }
 
-impl Default for Gamepads {
-    fn default() -> Self {
-        Self::new()
-    }
-}
-
+#[cfg(not(console))]
 impl Gamepads {
     /// Starts reading the pads, they show up at the first [`Gamepads::poll`].
-    pub const fn new() -> Self {
+    pub(crate) const fn new() -> Self {
         Self {
-            backend: platforms::Backend::new(),
+            backend: Backend::new(),
             pads: Vec::new(),
             next_id: 1,
         }
     }
 
     /// Reads the pads, once every frame.
-    pub fn poll(&mut self) {
+    pub(crate) fn poll(&mut self) {
         self.backend.poll(&mut self.pads, &mut self.next_id);
     }
 
     /// The connected pads, in the order they connected.
-    pub fn pads(&self) -> &[Gamepad] {
+    pub(crate) fn pads(&self) -> &[Gamepad] {
         &self.pads
     }
 
     /// Rumbles a pad with the strength of its low and high frequency motors from 0 to 1, zero
     /// stops it. Pads without rumble ignore it.
-    pub fn set_rumble(&mut self, id: u32, low: f32, high: f32) {
+    pub(crate) fn set_rumble(&mut self, id: u32, low: f32, high: f32) {
         self.backend
             .set_rumble(&self.pads, id, low.clamp(0.0, 1.0), high.clamp(0.0, 1.0));
     }
@@ -374,13 +432,8 @@ impl Gamepads {
 
 /// Adds a newly connected pad and returns where it is.
 #[cfg_attr(
-    not(any(
-        windows,
-        target_vendor = "apple",
-        target_os = "linux",
-        target_family = "wasm"
-    )),
-    allow(dead_code, reason = "platforms without a backend have no pads")
+    not(any(windows, target_vendor = "apple", target_family = "wasm")),
+    allow(dead_code, reason = "only these backends connect pads by name")
 )]
 fn connect(pads: &mut Vec<Gamepad>, next_id: &mut u32, name: String) -> usize {
     let kind = Kind::from_name(&name);

@@ -9,7 +9,7 @@
 
 use wasm_bindgen::JsCast;
 
-use crate::{Axis, Button, Gamepad};
+use crate::gamepad::{Axis, Button, Gamepad};
 
 /// The buttons of the standard mapping in their order.
 const BUTTONS: [Button; 17] = [
@@ -63,7 +63,7 @@ impl Backend {
             let id = match self.indices.iter().find(|(known, _)| *known == index) {
                 Some(&(_, id)) => id,
                 None => {
-                    let position = crate::connect(pads, next_id, gamepad.id());
+                    let position = crate::gamepad::connect(pads, next_id, gamepad.id());
                     self.indices.push((index, pads[position].id));
                     pads[position].id
                 }

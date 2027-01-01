@@ -496,8 +496,9 @@ Mouse, keyboard, touch and gamepads are the default controls of every game, like
 controllers and the browser's standard gamepad: every pad is read into one layout of positional
 buttons and axes, and its kind gives the labels printed on it.
 
-- [x] `bgamepad`: the standard layout with GameInput and XInput on Windows, GameController on Apple, evdev on
-      Linux, the browser's gamepads and Android's gamepads through bwindow
+- [x] Gamepads in the engine: the standard layout with GameInput and XInput on Windows, GameController on
+      Apple, evdev with SDL's game controller database on Linux, the browser's gamepads and Android's
+      gamepads handed over by bwindow
 - [x] plaatengine input: the connected gamepads, actions bound to gamepad buttons and axes, the
       last used device and the labels of the last used pad
 - [x] Wii and Wii U: every Wii Remote with its Nunchuk or Classic Controller, their IR pointers

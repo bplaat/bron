@@ -6,7 +6,7 @@
 
 //! Platforms without pads of their own, or whose host reads them, like the consoles.
 
-use crate::Gamepad;
+use crate::gamepad::Gamepad;
 
 pub(crate) struct Backend;
 

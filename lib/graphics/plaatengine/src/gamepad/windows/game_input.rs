@@ -12,7 +12,7 @@
 use std::ffi::c_void;
 use std::sync::Mutex;
 
-use crate::{Axis, Button, Gamepad, Kind};
+use crate::gamepad::{Axis, Button, Gamepad, Kind};
 
 type Hresult = i32;
 
@@ -238,12 +238,14 @@ fn create() -> Option<Com<GameInputVtbl>> {
 fn identify(device: &Com<DeviceVtbl>) -> (&'static str, Kind) {
     // SAFETY: GameInput returns info that lives as long as the device.
     let vendor = unsafe { (*(device.vtbl().get_device_info)(device.raw())).vendor_id };
-    match vendor {
-        0x045e => ("Xbox Controller", Kind::Xbox),
-        0x054c => ("PlayStation Controller", Kind::PlayStation),
-        0x057e => ("Nintendo Controller", Kind::Nintendo),
-        _ => ("Gamepad", Kind::Generic),
-    }
+    let kind = Kind::from_vendor(vendor);
+    let name = match kind {
+        Kind::Xbox => "Xbox Controller",
+        Kind::PlayStation => "PlayStation Controller",
+        Kind::Nintendo => "Nintendo Controller",
+        _ => "Gamepad",
+    };
+    (name, kind)
 }
 
 /// Copies a GameInput state into a pad, GameInput's sticks point up.
@@ -312,7 +314,7 @@ impl Backend {
             match (connected, known) {
                 (true, None) => {
                     let (name, kind) = identify(&device);
-                    let index = crate::connect(pads, next_id, name.to_string());
+                    let index = crate::gamepad::connect(pads, next_id, name.to_string());
                     pads[index].kind = kind;
                     self.devices.push((device, pads[index].id));
                 }

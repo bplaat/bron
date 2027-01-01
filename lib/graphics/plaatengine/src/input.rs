@@ -7,11 +7,13 @@
 //! The keyboard, mouse, touch and gamepad state of a game. Presses and releases are kept until
 //! the next fixed update has seen them, so a short tap is never lost between two updates. The
 //! first finger also moves the pointer, so mouse code works on touch screens. Every connected
-//! gamepad is read into bgamepad's standard layout, the stick directions also act as buttons.
+//! gamepad is read into the standard gamepad layout, the stick directions also act as buttons.
 
 use std::collections::{HashMap, HashSet};
 
-pub use bgamepad::{Axis as GamepadAxis, Button as GamepadButton, Gamepad, Kind as GamepadKind};
+pub use crate::gamepad::{
+    Axis as GamepadAxis, Button as GamepadButton, Gamepad, Kind as GamepadKind,
+};
 
 use crate::math::{Vec2, vec2};
 

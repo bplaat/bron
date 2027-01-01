@@ -4,12 +4,12 @@
  * SPDX-License-Identifier: MIT
  */
 
-//! Android's gamepads come as key and joystick motion events of the activity's input queue, the
-//! window library hands them to [`handle_key`] and [`handle_motion`] and polling copies them.
+//! Android's gamepads come as key and joystick motion events of the activity's input queue, bwindow
+//! hands them to [`handle_key`] and [`handle_motion`] and polling copies them.
 
 use std::sync::Mutex;
 
-use crate::{Axis, Button, Gamepad};
+use crate::gamepad::{Axis, Button, Gamepad};
 
 const KEYS: [(i32, Button); 17] = [
     (96, Button::South),
@@ -44,15 +44,15 @@ const AXIS_BRAKE: i32 = 23;
 /// The pads the events have shown by their Android device id, with a zero id until polled.
 static DEVICES: Mutex<Vec<(i32, Gamepad)>> = Mutex::new(Vec::new());
 
-fn with_device(device: i32, name: impl FnOnce() -> String, change: impl FnOnce(&mut Gamepad)) {
+fn with_device(device: i32, change: impl FnOnce(&mut Gamepad)) {
     let mut devices = DEVICES
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
     let index = match devices.iter().position(|(known, _)| *known == device) {
         Some(index) => index,
         None => {
-            let name = name();
-            let kind = crate::Kind::from_name(&name);
+            let name = bwindow::ffi::android_device_name(device);
+            let kind = crate::gamepad::Kind::from_name(&name);
             devices.push((device, Gamepad::new(0, name, kind)));
             devices.len() - 1
         }
@@ -61,11 +61,11 @@ fn with_device(device: i32, name: impl FnOnce() -> String, change: impl FnOnce(&
 }
 
 /// Applies a key event of a gamepad, false when the key isn't a gamepad button.
-pub fn handle_key(device: i32, name: impl FnOnce() -> String, key_code: i32, down: bool) -> bool {
+fn handle_key(device: i32, key_code: i32, down: bool) -> bool {
     let Some(&(_, button)) = KEYS.iter().find(|(code, _)| *code == key_code) else {
         return false;
     };
-    with_device(device, name, |pad| match button {
+    with_device(device, |pad| match button {
         Button::LeftTrigger => pad.set_axis(Axis::LeftTrigger, f32::from(u8::from(down))),
         Button::RightTrigger => pad.set_axis(Axis::RightTrigger, f32::from(u8::from(down))),
         _ => pad.set_down(button, down),
@@ -74,8 +74,8 @@ pub fn handle_key(device: i32, name: impl FnOnce() -> String, key_code: i32, dow
 }
 
 /// Applies a joystick motion event of a gamepad, `axis` reads an axis of the event.
-pub fn handle_motion(device: i32, name: impl FnOnce() -> String, axis: impl Fn(i32) -> f32) {
-    with_device(device, name, |pad| {
+fn handle_motion(device: i32, axis: &dyn Fn(i32) -> f32) {
+    with_device(device, |pad| {
         pad.set_axis(Axis::LeftX, axis(AXIS_X));
         pad.set_axis(Axis::LeftY, axis(AXIS_Y));
         pad.set_axis(Axis::RightX, axis(AXIS_Z));
@@ -99,6 +99,10 @@ impl Backend {
 
     #[allow(clippy::unused_self, reason = "the events keep the state")]
     pub(crate) fn poll(&mut self, pads: &mut Vec<Gamepad>, next_id: &mut u32) {
+        bwindow::ffi::android_set_gamepad_handler(bwindow::ffi::AndroidGamepadHandler {
+            key: handle_key,
+            motion: handle_motion,
+        });
         let mut devices = DEVICES
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);

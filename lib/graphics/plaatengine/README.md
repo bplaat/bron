@@ -69,7 +69,7 @@ fn main() {
   sliders
 - **Custom shaders**: WGSL shaders with their own uniforms, storage, texture arrays and vertex
   data that enhance materials on webgpu
-- **Platform**: keyboard, mouse, touch and every connected gamepad in bgamepad's standard layout,
+- **Platform**: keyboard, mouse, touch and every connected gamepad in one standard layout,
   named actions bound to keys, gamepad buttons and stick directions, the last used device with the
   button labels and accept button of the pad in use, rumble, WAV and sfxr sounds, saved settings,
   pointer lock, safe areas, pause on focus loss and an F3 debug overlay

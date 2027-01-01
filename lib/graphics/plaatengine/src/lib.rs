@@ -13,6 +13,7 @@ pub mod build;
 mod draw2d;
 mod font;
 mod format;
+mod gamepad;
 mod geometry;
 mod input;
 mod material;

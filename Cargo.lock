@@ -147,16 +147,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "bgamepad"
-version = "0.1.0"
-dependencies = [
- "js-sys",
- "objc2",
- "wasm-bindgen",
- "web-sys",
-]
-
-[[package]]
 name = "bible-tools"
 version = "0.1.0"
 dependencies = [
@@ -345,7 +335,6 @@ dependencies = [
 name = "bwindow"
 version = "0.1.0"
 dependencies = [
- "bgamepad",
  "block2",
  "build-utils",
  "directories",
@@ -1537,20 +1526,23 @@ dependencies = [
  "base64",
  "baudio",
  "bcanvas",
- "bgamepad",
  "bwebgpu",
  "bwebgpu-shader-build",
  "bwindow",
  "cargo-bundle-assets",
  "gxtexconv",
  "image",
+ "js-sys",
  "libogc-sys",
+ "objc2",
  "postcard",
  "preferences",
  "serde",
  "serde_json",
  "sfxr",
  "tempfile",
+ "wasm-bindgen",
+ "web-sys",
  "web-time",
  "windows-core",
  "wut-sys",
