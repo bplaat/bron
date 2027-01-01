@@ -4,12 +4,12 @@
  * SPDX-License-Identifier: MIT
  */
 
-use bsql::{Connection, execute_args, preprocess_fts_query, query_args};
+use bsql::{Connection, Value, execute_args, query_args};
 use from_derive::FromStruct;
 use jiff::Timestamp;
 use small_web_framework::auth::{User, UserRole, get_user};
 use small_web_framework::prelude::*;
-use small_web_framework::{IndexQuery, authorize};
+use small_web_framework::{IndexQuery, PageQuery, authorize};
 use uuid::Uuid;
 use validate::Validate;
 
@@ -179,63 +179,24 @@ pub(crate) fn fetch_notes_page(
     user_id: Option<Uuid>,
     query: &IndexQuery,
 ) -> Result<(i64, Vec<api::Note>)> {
-    let offset = query.offset();
-    if let Some(q) = query.search() {
-        let fts_query = preprocess_fts_query(q, &["title", "body"]);
-        match user_id {
-            None => {
-                let total = ctx.database.query_some::<i64>(
-                    &format!("SELECT COUNT(id) FROM notes WHERE {filter} AND id IN (SELECT id FROM notes_fts WHERE notes_fts MATCH ?)"),
-                    fts_query.clone(),
-                )?;
-                let notes = query_args!(
-                    Note, ctx.database,
-                    format!("SELECT {} FROM notes WHERE {filter} AND id IN (SELECT id FROM notes_fts WHERE notes_fts MATCH :fts_query) ORDER BY position ASC, updated_at DESC LIMIT :limit OFFSET :offset", Note::columns()),
-                    Args { fts_query: fts_query, limit: query.limit, offset: offset }
-                )?.map(|r| r.map(Into::into)).collect::<Result<Vec<_>, _>>()?;
-                Ok((total, notes))
-            }
-            Some(uid) => {
-                let total = ctx.database.query_some::<i64>(
-                    &format!("SELECT COUNT(id) FROM notes WHERE {filter} AND user_id = ? AND id IN (SELECT id FROM notes_fts WHERE notes_fts MATCH ?)"),
-                    (uid, fts_query.clone()),
-                )?;
-                let notes = query_args!(
-                    Note, ctx.database,
-                    format!("SELECT {} FROM notes WHERE {filter} AND user_id = :user_id AND id IN (SELECT id FROM notes_fts WHERE notes_fts MATCH :fts_query) ORDER BY position ASC, updated_at DESC LIMIT :limit OFFSET :offset", Note::columns()),
-                    Args { user_id: uid, fts_query: fts_query, limit: query.limit, offset: offset }
-                )?.map(|r| r.map(Into::into)).collect::<Result<Vec<_>, _>>()?;
-                Ok((total, notes))
-            }
-        }
-    } else {
-        match user_id {
-            None => {
-                let total = ctx.database.query_some::<i64>(
-                    &format!("SELECT COUNT(id) FROM notes WHERE {filter}"),
-                    (),
-                )?;
-                let notes = query_args!(
-                    Note, ctx.database,
-                    format!("SELECT {} FROM notes WHERE {filter} ORDER BY position ASC, updated_at DESC LIMIT :limit OFFSET :offset", Note::columns()),
-                    Args { limit: query.limit, offset: offset }
-                )?.map(|r| r.map(Into::into)).collect::<Result<Vec<_>, _>>()?;
-                Ok((total, notes))
-            }
-            Some(uid) => {
-                let total = ctx.database.query_some::<i64>(
-                    &format!("SELECT COUNT(id) FROM notes WHERE {filter} AND user_id = ?"),
-                    uid,
-                )?;
-                let notes = query_args!(
-                    Note, ctx.database,
-                    format!("SELECT {} FROM notes WHERE {filter} AND user_id = :user_id ORDER BY position ASC, updated_at DESC LIMIT :limit OFFSET :offset", Note::columns()),
-                    Args { user_id: uid, limit: query.limit, offset: offset }
-                )?.map(|r| r.map(Into::into)).collect::<Result<Vec<_>, _>>()?;
-                Ok((total, notes))
-            }
-        }
+    let mut conditions = filter.to_string();
+    let mut params = Vec::new();
+    if let Some(user_id) = user_id {
+        conditions.push_str(" AND user_id = ?");
+        params.push(Value::from(user_id));
     }
+    let (total, notes) = query.fetch_page::<Note>(
+        &ctx.database,
+        PageQuery {
+            table: "notes",
+            columns: Note::columns(),
+            conditions: &conditions,
+            params,
+            search_columns: &["title", "body"],
+            order_by: "position ASC, updated_at DESC",
+        },
+    )?;
+    Ok((total, notes.into_iter().map(Into::into).collect()))
 }
 
 /// The note of the `note_id` path parameter when the authed user passes the policy, admins can
