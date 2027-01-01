@@ -180,9 +180,6 @@ fn find_rc_exe() -> Option<PathBuf> {
         .map(PathBuf::from)
         .unwrap_or_else(|| PathBuf::from(r"C:\Program Files (x86)"))
         .join(r"Windows Kits\10\bin");
-    if !kit_root.exists() {
-        return None;
-    }
 
     let arch = if cfg!(target_arch = "x86_64") {
         "x64"
@@ -192,30 +189,22 @@ fn find_rc_exe() -> Option<PathBuf> {
         "x86"
     };
 
-    let mut best_version: Option<MicrosoftVersion> = None;
-    let mut best_path: Option<PathBuf> = None;
-    if let Ok(entries) = fs::read_dir(&kit_root) {
-        for entry in entries.flatten() {
-            let path = entry.path();
-            if !path.is_dir() {
-                continue;
-            }
-
-            if let Some(version_str) = path.file_name().and_then(|s| s.to_str())
-                && let Ok(version) = MicrosoftVersion::parse(version_str)
-            {
-                let rc_path = path.join(arch).join("rc.exe");
-                if rc_path.exists()
-                    && (best_version.is_none()
-                        || &version > best_version.as_ref().expect("Should be some"))
-                {
-                    best_version = Some(version.clone());
-                    best_path = Some(rc_path);
-                }
-            }
+    let mut best: Option<(MicrosoftVersion, PathBuf)> = None;
+    for entry in fs::read_dir(&kit_root).ok()?.flatten() {
+        let path = entry.path();
+        let Some(Ok(version)) = path
+            .file_name()
+            .and_then(|name| name.to_str())
+            .map(MicrosoftVersion::parse)
+        else {
+            continue;
+        };
+        let rc_path = path.join(arch).join("rc.exe");
+        if rc_path.exists() && best.as_ref().is_none_or(|(best, _)| version > *best) {
+            best = Some((version, rc_path));
         }
     }
-    best_path
+    best.map(|(_, rc_path)| rc_path)
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
