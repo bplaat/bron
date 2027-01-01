@@ -8,6 +8,7 @@ use std::sync::{Mutex, mpsc};
 use std::time::Duration;
 
 use super::*;
+use crate::Value;
 
 #[test]
 fn pool_options_defaults() {
@@ -42,6 +43,33 @@ fn poisoned_lease_lock_is_recovered_before_reuse() -> Result<(), StatementError>
     assert!(!lease.healthy.load(Ordering::Acquire));
     drop(lease);
     database.execute("CREATE TABLE items (id INTEGER PRIMARY KEY) STRICT", ())?;
+    Ok(())
+}
+
+#[test]
+fn query_binds_a_list_of_values() -> Result<(), StatementError> {
+    let database = Connection::open_sqlite_memory().expect("open SQLite");
+    database.execute(
+        "CREATE TABLE items (id INTEGER PRIMARY KEY, name TEXT) STRICT",
+        (),
+    )?;
+    database.execute(
+        "INSERT INTO items VALUES (?, ?), (?, ?)",
+        vec![
+            Value::from(1_i64),
+            Value::from("a".to_owned()),
+            Value::from(2_i64),
+            Value::from("b".to_owned()),
+        ],
+    )?;
+    let params = [Value::from(1_i64), Value::from("b".to_owned())];
+    assert_eq!(
+        database.query_some::<i64>(
+            "SELECT COUNT(id) FROM items WHERE id = ? OR name = ?",
+            params.as_slice()
+        )?,
+        2
+    );
     Ok(())
 }
 

@@ -25,6 +25,21 @@ impl<T: Into<Value>> Bind for T {
     }
 }
 
+impl Bind for Vec<Value> {
+    fn bind(self, statement: &mut RawStatement) -> Result<(), StatementError> {
+        for (index, value) in self.into_iter().enumerate() {
+            statement.bind_value(index as i32, value)?;
+        }
+        Ok(())
+    }
+}
+
+impl Bind for &[Value] {
+    fn bind(self, statement: &mut RawStatement) -> Result<(), StatementError> {
+        self.to_vec().bind(statement)
+    }
+}
+
 macro_rules! impl_bind_for_tuple {
     ($($n:tt: $t:ident),*) => (
         impl<$($t,)*> Bind for ($($t,)*)
