@@ -221,6 +221,11 @@ impl Renderer {
         });
         for item in opaque.iter().chain(&transparent) {
             self.material(&item.material.state(), item.material.texture.as_ref());
+            #[cfg(webgpu)]
+            if let Some(custom) = &item.material.shader {
+                self.draw_custom(item, custom);
+                continue;
+            }
             let count = item.geometry.0.indices.len() as u32;
             self.mesh(item.geometry);
             let mesh = &self.meshes[&item.geometry.0.id].1;
@@ -228,6 +233,32 @@ impl Renderer {
             self.stats.draws += 1;
             self.stats.instances += item.transforms.len();
         }
+    }
+}
+
+impl Renderer {
+    /// Draws an item with its custom shader, a custom geometry with its own vertex data.
+    #[cfg(webgpu)]
+    fn draw_custom(&mut self, item: &DrawItem<'_>, custom: &crate::shader::CustomShader) {
+        use crate::render::CustomSource;
+        if item.geometry.0.custom.is_some() {
+            self.backend.draw_custom(
+                custom,
+                &CustomSource::Vertices(&item.geometry.0),
+                &item.transforms,
+            );
+        } else {
+            let count = item.geometry.0.indices.len() as u32;
+            self.mesh(item.geometry);
+            let mesh = &self.meshes[&item.geometry.0.id].1;
+            self.backend.draw_custom(
+                custom,
+                &CustomSource::Mesh(mesh, 0..count),
+                &item.transforms,
+            );
+        }
+        self.stats.draws += item.transforms.len();
+        self.stats.instances += item.transforms.len();
     }
 }
 

@@ -29,7 +29,7 @@ pub(crate) use gx::Gx as ActiveBackend;
 #[cfg(target_os = "wiiu")]
 pub(crate) use gx2::Gx2 as ActiveBackend;
 #[cfg(not(any(target_vendor = "winxp", console)))]
-pub(crate) use webgpu::WebGpu as ActiveBackend;
+pub(crate) use webgpu::{CustomSource, WebGpu as ActiveBackend};
 
 /// The most lights that light one draw.
 pub const MAX_LIGHTS: usize = 4;

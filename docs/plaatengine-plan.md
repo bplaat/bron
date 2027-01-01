@@ -14,7 +14,7 @@ RTS, an FPS and an RPG.
 - **Fixed function look**: a small fixed material model that maps to bwebgpu, Wii GX, Wii U GX2 and Direct3D 9
 - **Open formats**: PNG, JPG, glTF, SVG / TinyVG and WAV, only the scene is our own JSON
 - **Its own editor**: built with plaatengine itself, like Godot, it opens a game crate and edits its `assets/`
-- **Simple and small**: one crate, no physics engine, no custom shaders in the core, no ECS
+- **Simple and small**: one crate, no physics engine, no ECS, custom shaders only as a webgpu enhancement over the fixed function look
 
 ## Crates
 
@@ -506,9 +506,9 @@ buttons and axes, and its kind gives the labels printed on it.
 
 ### 6. Custom shaders
 
-- [ ] Materials with a custom WGSL shader on webgpu over their fixed function baseline, which the
+- [x] Materials with a custom WGSL shader on webgpu over their fixed function baseline, which the
       other backends draw
-- [ ] Custom vertex data, uniforms and texture arrays for those shaders
+- [x] Custom vertex data, uniforms and texture arrays for those shaders
 
 ### 7. PlaatCraft on plaatengine
 

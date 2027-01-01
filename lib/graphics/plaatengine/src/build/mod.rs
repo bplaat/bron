@@ -13,7 +13,8 @@
 //! ```
 //!
 //! Scenes and glTF models become postcard files with the same paths in `OUT_DIR/assets`, the
-//! other files are copied. The game embeds that folder with cargo-bundle-assets.
+//! other files are copied. The game embeds that folder with cargo-bundle-assets. [`shaders`]
+//! compiles the custom WGSL shaders that [`shader!`](crate::shader) includes.
 
 mod gltf;
 mod scene;
@@ -55,6 +56,30 @@ pub fn cook(dir: &str) {
     if let Err(error) = cook_dir(Path::new(dir), &Path::new(&out_dir).join(dir)) {
         panic!("{error}");
     }
+}
+
+/// Compiles custom WGSL shaders into `OUT_DIR`, on the platforms that draw them, each named by
+/// its file name for [`shader!`](crate::shader).
+///
+/// # Panics
+/// When a shader doesn't compile, which fails the build with the reason.
+pub fn shaders(paths: &[&str]) {
+    let os = std::env::var("CARGO_CFG_TARGET_OS").unwrap_or_default();
+    let vendor = std::env::var("CARGO_CFG_TARGET_VENDOR").unwrap_or_default();
+    if matches!(os.as_str(), "wii" | "wiiu") || vendor == "winxp" {
+        return;
+    }
+    paths
+        .iter()
+        .fold(bwebgpu_shader_build::Builder::new(), |builder, path| {
+            let name = Path::new(path)
+                .file_name()
+                .and_then(|name| name.to_str())
+                .expect("Shader paths end in a file name");
+            builder.shader(name, path)
+        })
+        .compile()
+        .expect("Compile the shaders");
 }
 
 /// Cooks every file of a folder into an empty output folder.

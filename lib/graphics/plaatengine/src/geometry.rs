@@ -13,6 +13,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 use crate::math::{Aabb, Color, Vec3, vec3};
 use crate::render::Vertex;
+use crate::shader::VertexLayout;
 
 static NEXT_ID: AtomicUsize = AtomicUsize::new(1);
 
@@ -26,6 +27,22 @@ pub(crate) struct GeometryData {
     pub(crate) vertices: Vec<Vertex>,
     pub(crate) indices: Vec<u32>,
     pub(crate) bounds: Aabb,
+    /// The custom vertex data of a custom shader, instead of the vertices.
+    #[cfg_attr(
+        not(webgpu),
+        allow(dead_code, reason = "only webgpu draws custom shaders")
+    )]
+    pub(crate) custom: Option<CustomVertices>,
+}
+
+/// Custom vertex data in a layout.
+#[cfg_attr(
+    not(webgpu),
+    allow(dead_code, reason = "only webgpu draws custom shaders")
+)]
+pub(crate) struct CustomVertices {
+    pub(crate) data: Vec<u8>,
+    pub(crate) layout: VertexLayout,
 }
 
 /// Shared triangles in the one vertex format, front faces turn counterclockwise.
@@ -61,6 +78,27 @@ impl Geometry {
             vertices,
             indices,
             bounds,
+            custom: None,
+        }))
+    }
+
+    /// Custom vertex data for a custom shader, in world or model space within bounds, which are
+    /// used to cull it. Only webgpu draws it, see [`Shader::SUPPORTED`](crate::Shader).
+    ///
+    /// # Panics
+    /// When the data isn't a whole number of elements of the layout.
+    pub fn custom(data: Vec<u8>, layout: VertexLayout, bounds: Aabb) -> Self {
+        let stride = layout.stride() as usize;
+        assert!(
+            stride > 0 && data.len().is_multiple_of(stride),
+            "Custom vertex data is whole elements"
+        );
+        Self(Rc::new(GeometryData {
+            id: next_id(),
+            vertices: Vec::new(),
+            indices: Vec::new(),
+            bounds,
+            custom: Some(CustomVertices { data, layout }),
         }))
     }
 

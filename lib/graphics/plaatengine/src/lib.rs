@@ -22,6 +22,7 @@ mod platform;
 mod render;
 mod renderer;
 mod scene;
+mod shader;
 mod storage;
 mod terrain;
 #[cfg(not(any(target_vendor = "winxp", console)))]
@@ -45,9 +46,20 @@ pub use crate::render::{Fog, MAX_LIGHTS, Rect, Vertex};
 pub use crate::renderer::RenderStats;
 use crate::renderer::Renderer;
 pub use crate::scene::{Camera, Node, NodeId, NodeKind, Projection, Scene, SceneLight};
+pub use crate::shader::{
+    CUSTOM_UNIFORMS_OFFSET, CustomShader, ENGINE_UNIFORMS_WGSL, ENGINE_VERTEX_WGSL, Shader,
+    StorageBuffer, TextureArray, VertexFormat, VertexLayout,
+};
 pub use crate::storage::{Storage, Value};
 pub use crate::terrain::Terrain;
 pub use crate::ui::{Anchor, Theme, Ui};
+
+/// What the macros of the crate use.
+#[doc(hidden)]
+pub mod __private {
+    #[cfg(webgpu)]
+    pub use bwebgpu;
+}
 use crate::ui::{Pointer, UiState};
 
 /// A game: its state and what it does every update and frame.

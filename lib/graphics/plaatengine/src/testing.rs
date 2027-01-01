@@ -89,8 +89,11 @@ pub fn render<G: Game>(config: &Config, frames: u32, width: u32, height: u32) ->
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::math::{Vec3, vec3};
-    use crate::{Camera, Frame, Geometry, Material, Node, NodeId, Scene};
+    use crate::math::{Aabb, Vec3, vec3};
+    use crate::{
+        Camera, CustomShader, Frame, Geometry, Material, Node, NodeId, Scene, StorageBuffer,
+        VertexFormat, VertexLayout,
+    };
 
     struct Plane {
         scene: Scene,
@@ -131,6 +134,94 @@ mod tests {
         fn render(&mut self, _ctx: &mut Context, frame: &mut Frame<'_>) {
             frame.scene(&mut self.scene, self.camera);
         }
+    }
+
+    /// A cube drawn by a custom shader in its uniform color, and two quads of custom vertex data
+    /// that sample the layers of a texture array at offsets from the storage.
+    struct Custom {
+        scene: Scene,
+        camera: NodeId,
+    }
+
+    impl Game for Custom {
+        fn init(_ctx: &mut Context) -> Self {
+            let mut scene = Scene::new();
+            scene.background = Color::BLACK;
+            let solid = |r, g, b| crate::Texture::from_rgba(1, 1, vec![r, g, b, 255]);
+            let shader =
+                CustomShader::new(crate::shader!("custom_test.wgsl", "vs_mesh", "fs_mesh"))
+                    .with_uniforms(&[1.0, 0.0, 1.0, 1.0])
+                    .with_layers(crate::TextureArray::new(vec![
+                        solid(255, 0, 0),
+                        solid(0, 0, 255),
+                    ]))
+                    .with_storage(StorageBuffer::new(
+                        [[-1.5_f32, 0.0, 1.0, 0.0], [0.5, 0.0, 1.0, 0.0]]
+                            .as_flattened()
+                            .iter()
+                            .flat_map(|f| f.to_ne_bytes())
+                            .collect(),
+                    ));
+            scene.add(
+                None,
+                Node::mesh(
+                    Geometry::cube(Vec3::splat(1.0)),
+                    Material::unlit()
+                        .with_color(Color::rgb(0, 255, 0))
+                        .with_shader(shader.clone()),
+                )
+                .with_position(vec3(0.0, 0.0, -1.0)),
+            );
+            // Layer 0 at the first offset, layer 1 at the second
+            let quads: Vec<u8> = [[0_u32, 0], [1, 1]]
+                .as_flattened()
+                .iter()
+                .flat_map(|i| i.to_ne_bytes())
+                .collect();
+            let quad_shader = CustomShader {
+                shader: crate::shader!("custom_test.wgsl", "vs_quad", "fs_quad"),
+                ..shader
+            };
+            scene.add(
+                None,
+                Node::mesh(
+                    Geometry::custom(
+                        quads,
+                        VertexLayout::per_instance(&[VertexFormat::Uint32x2], 6),
+                        Aabb {
+                            min: vec3(-2.0, -1.0, -1.0),
+                            max: vec3(2.0, 1.0, 2.0),
+                        },
+                    ),
+                    Material::unlit().double_sided().with_shader(quad_shader),
+                ),
+            );
+            let camera = scene.add(
+                None,
+                Node::camera(Camera::perspective(60.0, 0.1, 100.0))
+                    .with_position(vec3(0.0, 5.0, 0.01))
+                    .looking_at(Vec3::ZERO),
+            );
+            Self { scene, camera }
+        }
+
+        fn update(&mut self, _ctx: &mut Context, _dt: f32) {}
+
+        fn render(&mut self, _ctx: &mut Context, frame: &mut Frame<'_>) {
+            frame.scene(&mut self.scene, self.camera);
+        }
+    }
+
+    #[test]
+    fn custom_shaders_read_uniforms_layers_storage_and_vertex_data() {
+        let snapshot = render::<Custom>(&Config::new("Custom"), 1, 64, 64);
+        if let Some(path) = std::env::var_os("PLAATENGINE_SNAPSHOT") {
+            std::fs::write(path, snapshot.to_png()).expect("Write snapshot");
+        }
+        // The cube in the top half, the quads below it on the left and the right
+        assert_eq!(snapshot.pixel(32, 20), Color::rgb(255, 0, 255));
+        assert_eq!(snapshot.pixel(20, 36), Color::rgb(255, 0, 0));
+        assert_eq!(snapshot.pixel(43, 36), Color::rgb(0, 0, 255));
     }
 
     #[test]

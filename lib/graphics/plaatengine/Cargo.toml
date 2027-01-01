@@ -13,11 +13,12 @@ workspace = true
 
 [features]
 # Cooks the assets of a game in its build script, see `plaatengine::build`
-cook = ["dep:base64", "dep:serde_json"]
+cook = ["dep:base64", "dep:bwebgpu-shader-build", "dep:serde_json"]
 
 [dependencies]
 base64 = { version = "0.23", optional = true }
 baudio = { path = "../../audio/baudio" }
+bwebgpu-shader-build = { path = "../bwebgpu-shader-build", optional = true }
 bgamepad = { path = "../../ui/bgamepad" }
 cargo-bundle-assets = { path = "../../build/cargo-bundle-assets" }
 image = { path = "../image", default-features = false, features = ["jpeg", "png"] }

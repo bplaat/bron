@@ -5,11 +5,13 @@
  */
 
 //! Walk over an island loaded from a `.scene.json` with a heightmap terrain, glTF trees and rocks
-//! placed as prefabs, and a cabin. Look at a tree to read the wood from its glTF extras.
+//! placed as prefabs, and a cabin. Look at a tree to read the wood from its glTF extras. The sea
+//! has a custom water shader on webgpu over its plain blended material.
 
 use plaatengine::math::{Color, Quat, Ray, Vec3, vec2, vec3};
 use plaatengine::{
-    Anchor, Camera, Config, Context, Frame, Game, KeyCode, MouseButton, Node, NodeId, Scene,
+    Anchor, Camera, Config, Context, CustomShader, Frame, Game, KeyCode, MouseButton, Node, NodeId,
+    NodeKind, Scene,
 };
 
 /// The cooked assets, see `build.rs`.
@@ -31,6 +33,7 @@ pub struct Island {
     yaw: f32,
     pitch: f32,
     looking_at: Option<String>,
+    water: Option<NodeId>,
 }
 
 impl Island {
@@ -124,6 +127,15 @@ impl Game for Island {
         let spawn = scene.find_tagged("spawn").next().expect("Spawn marker");
         let position = scene.node(spawn).world_position();
         let camera = scene.add(None, Node::camera(Camera::perspective(70.0, 0.1, 300.0)));
+        let water = scene.find_tagged("water").next();
+        if let Some(water) = water
+            && let NodeKind::Mesh { material, .. } = &mut scene.node_mut(water).kind
+        {
+            material.shader = Some(
+                CustomShader::new(plaatengine::shader!("water.wgsl", "vs_water", "fs_water"))
+                    .with_uniforms(&[0.0; 4]),
+            );
+        }
         Self {
             scene,
             camera,
@@ -131,6 +143,7 @@ impl Game for Island {
             yaw: 0.0,
             pitch: -0.15,
             looking_at: None,
+            water,
         }
     }
 
@@ -175,6 +188,14 @@ impl Game for Island {
         camera.position = eye;
         camera.rotation = rotation;
         self.looking_at = self.describe_target();
+
+        // The waves move with the time
+        if let Some(water) = self.water
+            && let NodeKind::Mesh { material, .. } = &mut self.scene.node_mut(water).kind
+            && let Some(shader) = &mut material.shader
+        {
+            shader.set_uniforms(&[ctx.time.elapsed as f32, 0.0, 0.0, 0.0]);
+        }
     }
 
     fn render(&mut self, ctx: &mut Context, frame: &mut Frame<'_>) {

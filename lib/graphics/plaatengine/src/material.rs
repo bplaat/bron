@@ -12,6 +12,7 @@ use std::rc::Rc;
 use crate::geometry::next_id;
 use crate::math::{Color, Vec2, vec2};
 use crate::render::{Blend, MaterialState, TextureData};
+use crate::shader::CustomShader;
 
 pub(crate) struct TextureAsset {
     pub(crate) id: usize,
@@ -123,6 +124,8 @@ pub struct Material {
     pub repeat: Vec2,
     /// How far the texture is moved, in texture widths.
     pub offset: Vec2,
+    /// The custom shader that draws it on webgpu, the other backends draw the fields above.
+    pub shader: Option<CustomShader>,
 }
 
 impl PartialEq for Texture {
@@ -149,6 +152,7 @@ impl Material {
             double_sided: false,
             repeat: vec2(1.0, 1.0),
             offset: Vec2::ZERO,
+            shader: None,
         }
     }
 
@@ -174,6 +178,12 @@ impl Material {
     /// The material with an alpha mode.
     pub const fn with_alpha(mut self, alpha: AlphaMode) -> Self {
         self.alpha = alpha;
+        self
+    }
+
+    /// The material drawn by a custom shader on webgpu, over its fixed function look.
+    pub fn with_shader(mut self, shader: CustomShader) -> Self {
+        self.shader = Some(shader);
         self
     }
 

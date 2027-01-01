@@ -15,9 +15,13 @@ mod wiiu;
 
 fn main() {
     println!("cargo::rustc-check-cfg=cfg(console)");
+    println!("cargo::rustc-check-cfg=cfg(webgpu)");
     let os = std::env::var("CARGO_CFG_TARGET_OS").unwrap_or_default();
+    let xp = std::env::var("CARGO_CFG_TARGET_VENDOR").as_deref() == Ok("winxp");
     if matches!(os.as_str(), "wii" | "wiiu") {
         println!("cargo::rustc-cfg=console");
+    } else if !xp {
+        println!("cargo::rustc-cfg=webgpu");
     }
     match os.as_str() {
         "wii" => {}
@@ -28,9 +32,10 @@ fn main() {
                 Path::new("src/render/gx2/shader.psh"),
             );
         }
-        _ if std::env::var("CARGO_CFG_TARGET_VENDOR").as_deref() == Ok("winxp") => {}
+        _ if xp => {}
         _ => bwebgpu_shader_build::Builder::new()
             .shader("plaatengine.wgsl", "src/render/plaatengine.wgsl")
+            .shader("custom_test.wgsl", "src/render/custom_test.wgsl")
             .compile()
             .expect("failed to compile shaders"),
     }

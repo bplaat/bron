@@ -8,7 +8,9 @@
 //! and one vertex buffer, so the draws of a frame are recorded first: their model matrices and
 //! materials go in one storage buffer that the shader reads with the instance index, the
 //! immediate triangles in one vertex buffer, and `present` encodes them all in one render pass.
+//! Custom shaders get their own pipelines and a uniform buffer and bind group for every draw.
 
+use std::cell::RefCell;
 use std::collections::HashMap;
 use std::ops::Range;
 use std::rc::{Rc, Weak};
@@ -16,7 +18,12 @@ use std::rc::{Rc, Weak};
 use super::{
     Backend, Blend, Environment, Light, MAX_LIGHTS, MaterialState, Rect, TextureData, Vertex,
 };
+use crate::geometry::GeometryData;
 use crate::math::{Color, Mat4};
+use crate::shader::{
+    CUSTOM_UNIFORMS_OFFSET, CustomShader, ShaderAsset, StorageData, TextureArrayAsset,
+    VertexFormat, VertexLayout,
+};
 
 /// The most environments in a frame, more reuse the last one.
 const MAX_ENVIRONMENTS: usize = 8;
@@ -52,17 +59,70 @@ struct PipelineKey {
     cull: bool,
 }
 
+/// The pipeline of a custom shader: the shader, its state, whether it samples a texture array
+/// and the custom vertex layout, none for the engine vertex.
+#[derive(Clone, PartialEq, Eq, Hash)]
+struct CustomKey {
+    shader: usize,
+    state: PipelineKey,
+    array: bool,
+    layout: Option<VertexLayout>,
+}
+
 enum Source {
     Mesh(Rc<MeshInner>, Range<u32>),
     Immediate(Range<u32>),
+    Vertices(bwebgpu::Buffer, Range<u32>),
+}
+
+/// What a command binds: the fixed function pipeline with a texture, resolved when the frame is
+/// encoded, or a custom pipeline with its bind group.
+enum Bind {
+    Fixed(PipelineKey, Rc<TextureInner>),
+    Custom(bwebgpu::RenderPipeline, bwebgpu::BindGroup),
 }
 
 struct Command {
-    pipeline: PipelineKey,
-    texture: Rc<TextureInner>,
+    bind: Bind,
     viewport: Rect,
     source: Source,
     instances: Range<u32>,
+}
+
+/// What a custom shader draws.
+pub(crate) enum CustomSource<'a> {
+    /// A range of the indices of a mesh of engine vertices.
+    Mesh(&'a Mesh, Range<u32>),
+    /// The custom vertex data of a geometry.
+    Vertices(&'a Rc<GeometryData>),
+}
+
+/// The GPU objects of custom shaders, with the assets they were made from.
+#[derive(Default)]
+struct CustomCache {
+    modules: HashMap<usize, (Weak<ShaderAsset>, bwebgpu::ShaderModule)>,
+    pipelines: HashMap<CustomKey, bwebgpu::RenderPipeline>,
+    vertices: HashMap<usize, (Weak<GeometryData>, bwebgpu::Buffer)>,
+    storages: HashMap<usize, (Weak<RefCell<StorageData>>, u64, bwebgpu::Buffer)>,
+    arrays: HashMap<usize, (Weak<TextureArrayAsset>, Rc<TextureInner>)>,
+    /// A uniform buffer for every custom draw of a frame, reused by the next frames.
+    uniforms: Vec<GrowBuffer>,
+}
+
+impl CustomCache {
+    /// Forgets the objects of assets that are gone.
+    fn prune(&mut self) {
+        self.modules
+            .retain(|_, (shader, _)| shader.strong_count() > 0);
+        let modules = &self.modules;
+        self.pipelines
+            .retain(|key, _| modules.contains_key(&key.shader));
+        self.vertices
+            .retain(|_, (geometry, _)| geometry.strong_count() > 0);
+        self.storages
+            .retain(|_, (storage, ..)| storage.strong_count() > 0);
+        self.arrays.retain(|_, (array, _)| array.strong_count() > 0);
+    }
 }
 
 /// A buffer that grows to the largest size a frame needed.
@@ -151,12 +211,20 @@ pub(crate) struct WebGpu {
     groups: HashMap<u64, (Weak<TextureInner>, bwebgpu::BindGroup)>,
     white: Texture,
     next_texture_id: u64,
+    /// The bind group layouts and pipeline layouts of custom shaders, with a texture and with a
+    /// texture array.
+    custom_layouts: [(bwebgpu::BindGroupLayout, bwebgpu::PipelineLayout); 2],
+    /// The storage of custom shaders without storage.
+    empty_storage: bwebgpu::Buffer,
+    custom: CustomCache,
 
     // The frame being recorded
     frame: Option<FrameTexture>,
     clear: Color,
     environments: Vec<u8>,
     environment_count: usize,
+    environment: Environment,
+    custom_draws: usize,
     draws: Vec<f32>,
     immediate: Vec<u8>,
     commands: Vec<Command>,
@@ -230,55 +298,17 @@ impl WebGpu {
         height: u32,
     ) -> Self {
         let depth = create_depth(&device, width, height);
-
-        let entries = [
-            (
-                0,
-                bwebgpu::ShaderStages::VERTEX | bwebgpu::ShaderStages::FRAGMENT,
-                bwebgpu::BindingType::Buffer {
-                    ty: bwebgpu::BufferBindingType::Uniform,
-                    has_dynamic_offset: false,
-                    min_binding_size: None,
-                },
-            ),
-            (
-                1,
-                bwebgpu::ShaderStages::FRAGMENT,
-                bwebgpu::BindingType::Texture {
-                    sample_type: bwebgpu::TextureSampleType::Float { filterable: true },
-                    view_dimension: bwebgpu::TextureViewDimension::D2,
-                    multisampled: false,
-                },
-            ),
-            (
-                2,
-                bwebgpu::ShaderStages::FRAGMENT,
-                bwebgpu::BindingType::Sampler(bwebgpu::SamplerBindingType::Filtering),
-            ),
-            (
-                3,
-                bwebgpu::ShaderStages::VERTEX,
-                bwebgpu::BindingType::Buffer {
-                    ty: bwebgpu::BufferBindingType::Storage { read_only: true },
-                    has_dynamic_offset: false,
-                    min_binding_size: None,
-                },
-            ),
-        ]
-        .map(|(binding, visibility, ty)| bwebgpu::BindGroupLayoutEntry {
-            binding,
-            visibility,
-            ty,
-            count: None,
-        });
-        let layout = device.create_bind_group_layout(&bwebgpu::BindGroupLayoutDescriptor {
-            label: None,
-            entries: &entries,
-        });
-        let pipeline_layout = device.create_pipeline_layout(&bwebgpu::PipelineLayoutDescriptor {
-            label: None,
-            bind_group_layouts: &[Some(&layout)],
-        });
+        let (layout, pipeline_layout) = create_layout(&device, bwebgpu::TextureViewDimension::D2);
+        let custom_layouts = [
+            create_layout(&device, bwebgpu::TextureViewDimension::D2),
+            create_layout(&device, bwebgpu::TextureViewDimension::D2Array),
+        ];
+        let empty_storage = create_buffer(
+            &device,
+            bwebgpu::BufferUsages::STORAGE | bwebgpu::BufferUsages::COPY_DST,
+            16,
+        );
+        queue.write_buffer(&empty_storage, 0, &[0; 16]);
         let shader = device.create_shader_module(bwebgpu::include_wgsl!("plaatengine.wgsl"));
 
         let frame_buffer = create_buffer(
@@ -327,10 +357,15 @@ impl WebGpu {
             groups: HashMap::new(),
             white,
             next_texture_id: 0,
+            custom_layouts,
+            empty_storage,
+            custom: CustomCache::default(),
             frame: None,
             clear: Color::BLACK,
             environments: Vec::new(),
             environment_count: 0,
+            environment: Environment::default(),
+            custom_draws: 0,
             draws: Vec::new(),
             immediate: Vec::new(),
             commands: Vec::new(),
@@ -353,70 +388,19 @@ impl WebGpu {
         if let Some(pipeline) = self.pipelines.get(&key) {
             return pipeline.clone();
         }
-        let attribute = |format, offset, shader_location| bwebgpu::VertexAttribute {
-            format,
-            offset,
-            shader_location,
-        };
-        let pipeline = self
-            .device
-            .create_render_pipeline(&bwebgpu::RenderPipelineDescriptor {
-                label: None,
-                layout: Some(&self.pipeline_layout),
-                vertex: bwebgpu::VertexState {
-                    module: &self.shader,
-                    entry_point: Some("vs_main"),
-                    compilation_options: Default::default(),
-                    buffers: &[Some(bwebgpu::VertexBufferLayout {
-                        array_stride: VERTEX_SIZE as u64,
-                        step_mode: bwebgpu::VertexStepMode::Vertex,
-                        attributes: &[
-                            attribute(bwebgpu::VertexFormat::Float32x3, 0, 0),
-                            attribute(bwebgpu::VertexFormat::Sint16x4, 12, 1),
-                            attribute(bwebgpu::VertexFormat::Unorm8x4, 20, 2),
-                            attribute(bwebgpu::VertexFormat::Float32x2, 24, 3),
-                        ],
-                    })],
-                },
-                primitive: bwebgpu::PrimitiveState {
-                    cull_mode: key.cull.then_some(bwebgpu::Face::Back),
-                },
-                depth_stencil: Some(bwebgpu::DepthStencilState {
-                    format: bwebgpu::TextureFormat::Depth32Float,
-                    depth_write_enabled: Some(key.depth_write),
-                    depth_compare: Some(if key.depth_test {
-                        bwebgpu::CompareFunction::LessEqual
-                    } else {
-                        bwebgpu::CompareFunction::Always
-                    }),
-                    stencil: Default::default(),
-                    bias: Default::default(),
-                }),
-                multisample: Default::default(),
-                fragment: Some(bwebgpu::FragmentState {
-                    module: &self.shader,
-                    entry_point: Some("fs_main"),
-                    compilation_options: Default::default(),
-                    targets: &[Some(bwebgpu::ColorTargetState {
-                        format: self.format,
-                        blend: match key.blend {
-                            Blend::Opaque => None,
-                            Blend::Alpha => Some(bwebgpu::BlendState::ALPHA_BLENDING),
-                            Blend::Additive => Some(bwebgpu::BlendState {
-                                color: bwebgpu::BlendComponent {
-                                    src_factor: bwebgpu::BlendFactor::SrcAlpha,
-                                    dst_factor: bwebgpu::BlendFactor::One,
-                                    operation: bwebgpu::BlendOperation::Add,
-                                },
-                                alpha: bwebgpu::BlendComponent::OVER,
-                            }),
-                        },
-                        write_mask: bwebgpu::ColorWrites::ALL,
-                    })],
-                }),
-                multiview_mask: None,
-                cache: None,
-            });
+        let pipeline = create_pipeline(
+            &self.device,
+            &self.pipeline_layout,
+            &self.shader,
+            ("vs_main", "fs_main"),
+            bwebgpu::VertexBufferLayout {
+                array_stride: VERTEX_SIZE as u64,
+                step_mode: bwebgpu::VertexStepMode::Vertex,
+                attributes: &ENGINE_ATTRIBUTES,
+            },
+            key,
+            self.format,
+        );
         self.pipelines.insert(key, pipeline.clone());
         pipeline
     }
@@ -479,18 +463,448 @@ impl WebGpu {
             ]);
         }
         self.commands.push(Command {
-            pipeline: PipelineKey {
-                blend: state.blend,
-                depth_test: state.depth_test,
-                depth_write: state.depth_write,
-                cull: state.cull,
-            },
-            texture: self.texture.clone().unwrap_or_else(|| self.white.0.clone()),
+            bind: Bind::Fixed(
+                pipeline_key(&state),
+                self.texture.clone().unwrap_or_else(|| self.white.0.clone()),
+            ),
             viewport: self.viewport,
             source,
             instances: first..first + transforms.len() as u32,
         });
     }
+
+    /// Draws with a custom shader and the current state, once for every model matrix.
+    pub(crate) fn draw_custom(
+        &mut self,
+        custom: &CustomShader,
+        source: &CustomSource<'_>,
+        transforms: &[Mat4],
+    ) {
+        if self.frame.is_none() {
+            return;
+        }
+        let (source, layout, instances) = match source {
+            CustomSource::Mesh(mesh, range) => {
+                if range.is_empty() {
+                    return;
+                }
+                (Source::Mesh(mesh.0.clone(), range.clone()), None, 0..1)
+            }
+            CustomSource::Vertices(geometry) => {
+                let Some(vertices) = &geometry.custom else {
+                    return;
+                };
+                let layout = &vertices.layout;
+                let count = (vertices.data.len() / layout.stride() as usize) as u32;
+                if count == 0 {
+                    return;
+                }
+                let buffer = self.custom_vertices(geometry);
+                let (range, instances) = if layout.per_instance {
+                    (0..layout.vertices, 0..count)
+                } else {
+                    (0..count, 0..1)
+                };
+                (
+                    Source::Vertices(buffer, range),
+                    Some(layout.clone()),
+                    instances,
+                )
+            }
+        };
+        let key = CustomKey {
+            shader: custom.shader.0.id,
+            state: pipeline_key(&self.material),
+            array: custom.layers.is_some(),
+            layout,
+        };
+        let pipeline = self.custom_pipeline(&custom.shader.0, key.clone());
+        let (view, sampler) = match &custom.layers {
+            Some(layers) => {
+                let array = self.texture_array(&layers.0);
+                (array.view.clone(), array.sampler.clone())
+            }
+            None => {
+                let texture = self.texture.clone().unwrap_or_else(|| self.white.0.clone());
+                (texture.view.clone(), texture.sampler.clone())
+            }
+        };
+        let storage = match &custom.storage {
+            Some(storage) => self.storage(&storage.0),
+            None => self.empty_storage.clone(),
+        };
+        for transform in transforms {
+            let uniforms = self.custom_uniforms(custom, transform);
+            let group = self
+                .device
+                .create_bind_group(&bwebgpu::BindGroupDescriptor {
+                    label: None,
+                    layout: &self.custom_layouts[usize::from(key.array)].0,
+                    entries: &[
+                        bwebgpu::BindGroupEntry {
+                            binding: 0,
+                            resource: bwebgpu::BindingResource::Buffer(bwebgpu::BufferBinding {
+                                buffer: &uniforms,
+                            }),
+                        },
+                        bwebgpu::BindGroupEntry {
+                            binding: 1,
+                            resource: bwebgpu::BindingResource::TextureView(&view),
+                        },
+                        bwebgpu::BindGroupEntry {
+                            binding: 2,
+                            resource: bwebgpu::BindingResource::Sampler(&sampler),
+                        },
+                        bwebgpu::BindGroupEntry {
+                            binding: 3,
+                            resource: bwebgpu::BindingResource::Buffer(bwebgpu::BufferBinding {
+                                buffer: &storage,
+                            }),
+                        },
+                    ],
+                });
+            self.commands.push(Command {
+                bind: Bind::Custom(pipeline.clone(), group),
+                viewport: self.viewport,
+                source: match &source {
+                    Source::Mesh(mesh, range) => Source::Mesh(mesh.clone(), range.clone()),
+                    Source::Immediate(range) => Source::Immediate(range.clone()),
+                    Source::Vertices(buffer, range) => {
+                        Source::Vertices(buffer.clone(), range.clone())
+                    }
+                },
+                instances: instances.clone(),
+            });
+        }
+    }
+
+    /// Writes the engine block and the material's uniforms into the next uniform buffer.
+    fn custom_uniforms(&mut self, custom: &CustomShader, model: &Mat4) -> bwebgpu::Buffer {
+        let environment = &self.environment;
+        let state = &self.material;
+        let mut floats = Vec::with_capacity(CUSTOM_UNIFORMS_OFFSET / 4);
+        floats.extend(model.to_cols_array());
+        floats.extend(self.view_projection.to_cols_array());
+        let camera = environment.camera_position;
+        floats.extend([camera.x, camera.y, camera.z, 1.0]);
+        let [r, g, b] = linear_rgb(environment.ambient, environment.ambient_intensity);
+        floats.extend([r, g, b, 1.0]);
+        match environment.lights.iter().find_map(|light| match light {
+            Light::Directional {
+                direction,
+                color,
+                intensity,
+            } => Some((-direction.normalize(), linear_rgb(*color, *intensity))),
+            Light::Point { .. } => None,
+        }) {
+            Some((towards, [r, g, b])) => {
+                floats.extend([towards.x, towards.y, towards.z, 1.0, r, g, b, 1.0]);
+            }
+            None => floats.extend([0.0; 8]),
+        }
+        match environment.fog {
+            Some(fog) => {
+                let [r, g, b] = linear_rgb(fog.color, 1.0);
+                let fogged = f32::from(u8::from(state.fog));
+                floats.extend([r, g, b, fogged, fog.start, fog.end, 0.0, 0.0]);
+            }
+            None => floats.extend([0.0; 8]),
+        }
+        floats.extend(state.color.to_linear());
+        let encode = if self.format.is_srgb() { 0.0 } else { 1.0 };
+        floats.extend([encode, self.viewport.width, self.viewport.height, 0.0]);
+        let mut bytes: Vec<u8> = floats.iter().flat_map(|f| f.to_ne_bytes()).collect();
+        bytes.extend(&custom.uniforms);
+        // Uniform buffers are read in whole vectors
+        bytes.resize(bytes.len().next_multiple_of(16), 0);
+
+        if self.custom.uniforms.len() <= self.custom_draws {
+            self.custom.uniforms.push(GrowBuffer::new(
+                &self.device,
+                bwebgpu::BufferUsages::UNIFORM,
+                bytes.len() as u64,
+            ));
+        }
+        let buffer = &mut self.custom.uniforms[self.custom_draws];
+        buffer.write(&self.device, &self.queue, &bytes);
+        self.custom_draws += 1;
+        buffer.buffer.clone()
+    }
+
+    fn custom_pipeline(
+        &mut self,
+        shader: &Rc<ShaderAsset>,
+        key: CustomKey,
+    ) -> bwebgpu::RenderPipeline {
+        if let Some(pipeline) = self.custom.pipelines.get(&key) {
+            return pipeline.clone();
+        }
+        let device = &self.device;
+        let (_, module) = self.custom.modules.entry(shader.id).or_insert_with(|| {
+            (
+                Rc::downgrade(shader),
+                device.create_shader_module(shader.module),
+            )
+        });
+        let attributes: Vec<bwebgpu::VertexAttribute> = match &key.layout {
+            Some(layout) => layout
+                .attributes
+                .iter()
+                .scan(0, |offset, format| {
+                    let attribute = bwebgpu::VertexAttribute {
+                        format: vertex_format(*format),
+                        offset: *offset,
+                        shader_location: 0,
+                    };
+                    *offset += u64::from(format.size());
+                    Some(attribute)
+                })
+                .enumerate()
+                .map(|(location, attribute)| bwebgpu::VertexAttribute {
+                    shader_location: location as u32,
+                    ..attribute
+                })
+                .collect(),
+            None => ENGINE_ATTRIBUTES.to_vec(),
+        };
+        let buffer = bwebgpu::VertexBufferLayout {
+            array_stride: key
+                .layout
+                .as_ref()
+                .map_or(VERTEX_SIZE as u64, |layout| u64::from(layout.stride())),
+            step_mode: if key
+                .layout
+                .as_ref()
+                .is_some_and(|layout| layout.per_instance)
+            {
+                bwebgpu::VertexStepMode::Instance
+            } else {
+                bwebgpu::VertexStepMode::Vertex
+            },
+            attributes: &attributes,
+        };
+        let pipeline = create_pipeline(
+            device,
+            &self.custom_layouts[usize::from(key.array)].1,
+            module,
+            (shader.vertex, shader.fragment),
+            buffer,
+            key.state,
+            self.format,
+        );
+        self.custom.pipelines.insert(key, pipeline.clone());
+        pipeline
+    }
+
+    fn custom_vertices(&mut self, geometry: &Rc<GeometryData>) -> bwebgpu::Buffer {
+        let device = &self.device;
+        let queue = &self.queue;
+        self.custom
+            .vertices
+            .entry(geometry.id)
+            .or_insert_with(|| {
+                let data = geometry
+                    .custom
+                    .as_ref()
+                    .map_or(&[][..], |vertices| &vertices.data);
+                let buffer = create_buffer(
+                    device,
+                    bwebgpu::BufferUsages::VERTEX | bwebgpu::BufferUsages::COPY_DST,
+                    (data.len() as u64).max(4),
+                );
+                if !data.is_empty() {
+                    queue.write_buffer(&buffer, 0, data);
+                }
+                (Rc::downgrade(geometry), buffer)
+            })
+            .1
+            .clone()
+    }
+
+    fn storage(&mut self, storage: &Rc<RefCell<StorageData>>) -> bwebgpu::Buffer {
+        let data = storage.borrow();
+        if let Some((_, version, buffer)) = self.custom.storages.get(&data.id)
+            && *version == data.version
+        {
+            return buffer.clone();
+        }
+        // Storage is read in whole vectors, at least one
+        let mut bytes = data.bytes.clone();
+        bytes.resize(bytes.len().next_multiple_of(16).max(16), 0);
+        let buffer = create_buffer(
+            &self.device,
+            bwebgpu::BufferUsages::STORAGE | bwebgpu::BufferUsages::COPY_DST,
+            bytes.len() as u64,
+        );
+        self.queue.write_buffer(&buffer, 0, &bytes);
+        self.custom.storages.insert(
+            data.id,
+            (Rc::downgrade(storage), data.version, buffer.clone()),
+        );
+        buffer
+    }
+
+    fn texture_array(&mut self, array: &Rc<TextureArrayAsset>) -> Rc<TextureInner> {
+        if let Some((_, texture)) = self.custom.arrays.get(&array.id) {
+            return texture.clone();
+        }
+        let mut layers: Vec<&TextureData> =
+            array.layers.iter().map(|layer| &layer.0.data).collect();
+        if layers.len() == 1 {
+            layers.push(layers[0]);
+        }
+        self.next_texture_id += 1;
+        let texture =
+            upload_texture_layers(&self.device, &self.queue, &layers, self.next_texture_id);
+        self.custom
+            .arrays
+            .insert(array.id, (Rc::downgrade(array), texture.0.clone()));
+        texture.0
+    }
+}
+
+const fn pipeline_key(state: &MaterialState) -> PipelineKey {
+    PipelineKey {
+        blend: state.blend,
+        depth_test: state.depth_test,
+        depth_write: state.depth_write,
+        cull: state.cull,
+    }
+}
+
+const fn vertex_format(format: VertexFormat) -> bwebgpu::VertexFormat {
+    match format {
+        VertexFormat::Float32x2 => bwebgpu::VertexFormat::Float32x2,
+        VertexFormat::Float32x3 => bwebgpu::VertexFormat::Float32x3,
+        VertexFormat::Float32x4 => bwebgpu::VertexFormat::Float32x4,
+        VertexFormat::Uint32x2 => bwebgpu::VertexFormat::Uint32x2,
+        VertexFormat::Uint32x3 => bwebgpu::VertexFormat::Uint32x3,
+        VertexFormat::Uint8x4 => bwebgpu::VertexFormat::Uint8x4,
+        VertexFormat::Unorm8x4 => bwebgpu::VertexFormat::Unorm8x4,
+        VertexFormat::Sint16x4 => bwebgpu::VertexFormat::Sint16x4,
+    }
+}
+
+/// The attributes of the engine vertex.
+const ENGINE_ATTRIBUTES: [bwebgpu::VertexAttribute; 4] =
+    bwebgpu::vertex_attr_array![0 => Float32x3, 1 => Sint16x4, 2 => Unorm8x4, 3 => Float32x2];
+
+/// The bind group of the uniform, texture, sampler and storage, which the vertex stage reads, and
+/// its pipeline layout.
+fn create_layout(
+    device: &bwebgpu::Device,
+    dimension: bwebgpu::TextureViewDimension,
+) -> (bwebgpu::BindGroupLayout, bwebgpu::PipelineLayout) {
+    let both = bwebgpu::ShaderStages::VERTEX | bwebgpu::ShaderStages::FRAGMENT;
+    let entries = [
+        (
+            0,
+            both,
+            bwebgpu::BindingType::Buffer {
+                ty: bwebgpu::BufferBindingType::Uniform,
+                has_dynamic_offset: false,
+                min_binding_size: None,
+            },
+        ),
+        (
+            1,
+            bwebgpu::ShaderStages::FRAGMENT,
+            bwebgpu::BindingType::Texture {
+                sample_type: bwebgpu::TextureSampleType::Float { filterable: true },
+                view_dimension: dimension,
+                multisampled: false,
+            },
+        ),
+        (
+            2,
+            bwebgpu::ShaderStages::FRAGMENT,
+            bwebgpu::BindingType::Sampler(bwebgpu::SamplerBindingType::Filtering),
+        ),
+        (
+            3,
+            bwebgpu::ShaderStages::VERTEX,
+            bwebgpu::BindingType::Buffer {
+                ty: bwebgpu::BufferBindingType::Storage { read_only: true },
+                has_dynamic_offset: false,
+                min_binding_size: None,
+            },
+        ),
+    ]
+    .map(|(binding, visibility, ty)| bwebgpu::BindGroupLayoutEntry {
+        binding,
+        visibility,
+        ty,
+        count: None,
+    });
+    let layout = device.create_bind_group_layout(&bwebgpu::BindGroupLayoutDescriptor {
+        label: None,
+        entries: &entries,
+    });
+    let pipeline_layout = device.create_pipeline_layout(&bwebgpu::PipelineLayoutDescriptor {
+        label: None,
+        bind_group_layouts: &[Some(&layout)],
+    });
+    (layout, pipeline_layout)
+}
+
+/// A render pipeline for a shader, a vertex buffer layout and a state.
+fn create_pipeline(
+    device: &bwebgpu::Device,
+    layout: &bwebgpu::PipelineLayout,
+    module: &bwebgpu::ShaderModule,
+    (vertex, fragment): (&str, &str),
+    buffer: bwebgpu::VertexBufferLayout<'_>,
+    key: PipelineKey,
+    format: bwebgpu::TextureFormat,
+) -> bwebgpu::RenderPipeline {
+    device.create_render_pipeline(&bwebgpu::RenderPipelineDescriptor {
+        label: None,
+        layout: Some(layout),
+        vertex: bwebgpu::VertexState {
+            module,
+            entry_point: Some(vertex),
+            compilation_options: Default::default(),
+            buffers: &[Some(buffer)],
+        },
+        primitive: bwebgpu::PrimitiveState {
+            cull_mode: key.cull.then_some(bwebgpu::Face::Back),
+        },
+        depth_stencil: Some(bwebgpu::DepthStencilState {
+            format: bwebgpu::TextureFormat::Depth32Float,
+            depth_write_enabled: Some(key.depth_write),
+            depth_compare: Some(if key.depth_test {
+                bwebgpu::CompareFunction::LessEqual
+            } else {
+                bwebgpu::CompareFunction::Always
+            }),
+            stencil: Default::default(),
+            bias: Default::default(),
+        }),
+        multisample: Default::default(),
+        fragment: Some(bwebgpu::FragmentState {
+            module,
+            entry_point: Some(fragment),
+            compilation_options: Default::default(),
+            targets: &[Some(bwebgpu::ColorTargetState {
+                format,
+                blend: match key.blend {
+                    Blend::Opaque => None,
+                    Blend::Alpha => Some(bwebgpu::BlendState::ALPHA_BLENDING),
+                    Blend::Additive => Some(bwebgpu::BlendState {
+                        color: bwebgpu::BlendComponent {
+                            src_factor: bwebgpu::BlendFactor::SrcAlpha,
+                            dst_factor: bwebgpu::BlendFactor::One,
+                            operation: bwebgpu::BlendOperation::Add,
+                        },
+                        alpha: bwebgpu::BlendComponent::OVER,
+                    }),
+                },
+                write_mask: bwebgpu::ColorWrites::ALL,
+            })],
+        }),
+        multiview_mask: None,
+        cache: None,
+    })
 }
 
 fn create_depth(device: &bwebgpu::Device, width: u32, height: u32) -> bwebgpu::TextureView {
@@ -518,10 +932,23 @@ fn upload_texture(
     data: &TextureData,
     id: u64,
 ) -> Texture {
+    upload_texture_layers(device, queue, &[data], id)
+}
+
+/// Uploads layers of the same size, as a texture array when there are more. A single layer of
+/// an array is repeated, because an array view needs more than one.
+fn upload_texture_layers(
+    device: &bwebgpu::Device,
+    queue: &bwebgpu::Queue,
+    layers: &[&TextureData],
+    id: u64,
+) -> Texture {
+    let data = layers[0];
+    let count = layers.len() as u32;
     let size = bwebgpu::Extent3d {
         width: data.width,
         height: data.height,
-        depth_or_array_layers: 1,
+        depth_or_array_layers: count,
     };
     let texture = device.create_texture(&bwebgpu::TextureDescriptor {
         label: None,
@@ -533,21 +960,31 @@ fn upload_texture(
         usage: bwebgpu::TextureUsages::TEXTURE_BINDING | bwebgpu::TextureUsages::COPY_DST,
         view_formats: &[],
     });
-    queue.write_texture(
-        bwebgpu::TexelCopyTextureInfo {
-            texture: &texture,
-            mip_level: 0,
-            origin: Default::default(),
-            aspect: bwebgpu::TextureAspect::All,
-        },
-        &data.pixels,
-        bwebgpu::TexelCopyBufferLayout {
-            offset: 0,
-            bytes_per_row: Some(data.width * 4),
-            rows_per_image: Some(data.height),
-        },
-        size,
-    );
+    for (z, layer) in layers.iter().enumerate() {
+        queue.write_texture(
+            bwebgpu::TexelCopyTextureInfo {
+                texture: &texture,
+                mip_level: 0,
+                origin: bwebgpu::Origin3d {
+                    x: 0,
+                    y: 0,
+                    z: z as u32,
+                },
+                aspect: bwebgpu::TextureAspect::All,
+            },
+            &layer.pixels,
+            bwebgpu::TexelCopyBufferLayout {
+                offset: 0,
+                bytes_per_row: Some(data.width * 4),
+                rows_per_image: Some(data.height),
+            },
+            bwebgpu::Extent3d {
+                width: data.width,
+                height: data.height,
+                depth_or_array_layers: 1,
+            },
+        );
+    }
     let address = if data.repeat {
         bwebgpu::AddressMode::Repeat
     } else {
@@ -654,6 +1091,8 @@ impl Backend for WebGpu {
         self.clear = Color::BLACK;
         self.environments.clear();
         self.environment_count = 0;
+        self.custom_draws = 0;
+        self.custom.prune();
         self.draws.clear();
         self.immediate.clear();
         self.commands.clear();
@@ -744,6 +1183,7 @@ impl Backend for WebGpu {
             }
         }
         self.environment_count += 1;
+        self.environment = environment.clone();
     }
 
     fn material(&mut self, state: &MaterialState, texture: Option<&Texture>) {
@@ -793,11 +1233,9 @@ impl Backend for WebGpu {
         let commands = std::mem::take(&mut self.commands);
         let resolved: Vec<_> = commands
             .iter()
-            .map(|command| {
-                (
-                    self.pipeline(command.pipeline),
-                    self.group(&command.texture),
-                )
+            .map(|command| match &command.bind {
+                Bind::Fixed(key, texture) => (self.pipeline(*key), self.group(texture)),
+                Bind::Custom(pipeline, group) => (pipeline.clone(), group.clone()),
             })
             .collect();
 
@@ -848,6 +1286,10 @@ impl Backend for WebGpu {
                     }
                     Source::Immediate(range) => {
                         pass.set_vertex_buffer(0, self.immediate_buffer.buffer.slice(..));
+                        pass.draw(range.clone(), command.instances.clone());
+                    }
+                    Source::Vertices(buffer, range) => {
+                        pass.set_vertex_buffer(0, buffer.slice(..));
                         pass.draw(range.clone(), command.instances.clone());
                     }
                 }

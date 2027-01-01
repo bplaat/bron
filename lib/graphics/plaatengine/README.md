@@ -67,6 +67,8 @@ fn main() {
 - **2D and UI**: rectangles, lines, images and text from a glyph atlas that bcanvas fills with the
   system font, or the 5x7 `pixel_font` on the consoles, and panels, labels, buttons, checkboxes and
   sliders
+- **Custom shaders**: WGSL shaders with their own uniforms, storage, texture arrays and vertex
+  data that enhance materials on webgpu
 - **Platform**: keyboard, mouse, touch and every connected gamepad in bgamepad's standard layout,
   named actions bound to keys, gamepad buttons and stick directions, the last used device with the
   button labels and accept button of the pad in use, rumble, WAV and sfxr sounds, saved settings,
@@ -91,6 +93,30 @@ states and textured triangles, so every platform has a small backend, picked at 
 The fixed function backends light in gamma space with light colors that come close to the linear
 lighting of the others. The consoles are fixed at 480 logical pixels high: the Wii follows its 4:3
 or 16:9 setting, the Wii U draws each frame once and scales it to the TV and the GamePad.
+
+## Custom shaders
+
+A material can have a custom WGSL shader that draws it on webgpu, over its fixed function look
+that the other backends draw. The build script compiles the shaders, `shader!` includes one:
+
+```rust,ignore
+// build.rs, with plaatengine's `cook` feature as a build dependency
+plaatengine::build::shaders(&["src/shaders/water.wgsl"]);
+
+// the game
+let water = Material::unlit().with_color(Color::rgba(255, 255, 255, 176)).with_shader(
+    CustomShader::new(plaatengine::shader!("water.wgsl", "vs_water", "fs_water"))
+        .with_uniforms(&[0.0; 4]),
+);
+```
+
+Binding 0 is a uniform that starts with the `Engine` block of `ENGINE_UNIFORMS_WGSL`: the model
+and view projection matrices, the camera, the ambient light, the first directional light, the
+fog, the material color and whether to gamma encode. The material's own uniforms follow at byte 256. Binding 1 and 2 are the material's texture, or a `TextureArray` as `texture_2d_array`, and
+its sampler. Binding 3 is a `StorageBuffer` that the vertex stage reads. The vertex input is the
+engine vertex of `ENGINE_VERTEX_WGSL`, or the custom vertex data of `Geometry::custom`, per vertex
+or per instance, which only webgpu draws, see `Shader::SUPPORTED`. The sea of the island example
+has a custom water shader.
 
 ## Example
 

@@ -4,8 +4,9 @@
  * SPDX-License-Identifier: MIT
  */
 
-//! Cooks the island assets into `OUT_DIR`.
+//! Cooks the island assets and compiles its water shader into `OUT_DIR`.
 
 fn main() {
     plaatengine::build::cook("assets");
+    plaatengine::build::shaders(&["src/shaders/water.wgsl"]);
 }
