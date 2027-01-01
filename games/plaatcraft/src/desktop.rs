@@ -911,7 +911,13 @@ impl Game {
         self.menu.page = menu::Page::Pause;
         if self.touch.is_some() {
             self.paused = false;
-        } else if let Err(error) = self.window.request_pointer_lock() {
+        } else {
+            self.lock_pointer();
+        }
+    }
+
+    fn lock_pointer(&mut self) {
+        if let Err(error) = self.window.request_pointer_lock() {
             eprintln!("Could not lock pointer: {error}");
         }
     }
@@ -931,11 +937,8 @@ impl Game {
     fn close_chat(&mut self) {
         if self.chat.typing() {
             self.chat.close();
-            if self.world.is_some()
-                && self.touch.is_none()
-                && let Err(error) = self.window.request_pointer_lock()
-            {
-                eprintln!("Could not lock pointer: {error}");
+            if self.world.is_some() && self.touch.is_none() {
+                self.lock_pointer();
             }
         }
     }
@@ -1006,8 +1009,8 @@ impl Game {
         }
         if self.inventory.open {
             self.window.exit_pointer_lock();
-        } else if let Err(error) = self.window.request_pointer_lock() {
-            eprintln!("Could not lock pointer: {error}");
+        } else {
+            self.lock_pointer();
         }
     }
 
@@ -1301,8 +1304,8 @@ impl Game {
                         .iter()
                         .map(|edit| {
                             (
-                                edit.position[0].div_euclid(16),
-                                edit.position[2].div_euclid(16),
+                                edit.position[0].div_euclid(world::CHUNK_SIZE as i64),
+                                edit.position[2].div_euclid(world::CHUNK_SIZE as i64),
                             )
                         })
                         .collect();
@@ -1644,7 +1647,8 @@ impl Game {
         }
     }
 
-    fn render(&mut self) {
+    // Runs the passed time: the server's responses, the controls, the physics and the animations.
+    fn update(&mut self) {
         self.receive();
         if let Some(discovery) = &self.discovery {
             self.menu.update_servers(discovery.receive());
@@ -1681,6 +1685,9 @@ impl Game {
                 .particles
                 .update(dt, |position| interaction.block(position));
         }
+    }
+
+    fn render(&mut self) {
         let (width, height) = self.surface.size();
         if width == 0 || height == 0 {
             return;
@@ -1715,9 +1722,9 @@ impl Game {
             .and_then(|world| world.interaction.target);
         if let Some(hit) = target {
             let position = [
-                (hit.position[0] - self.gpu_center.0 * 16) as f32,
+                (hit.position[0] - self.gpu_center.0 * world::CHUNK_SIZE as i64) as f32,
                 hit.position[1] as f32,
-                (hit.position[2] - self.gpu_center.1 * 16) as f32,
+                (hit.position[2] - self.gpu_center.1 * world::CHUNK_SIZE as i64) as f32,
             ];
             self.queue
                 .write_buffer(&self.selection_buffer, 0, &offset_bytes(position)[..12]);
@@ -1745,8 +1752,7 @@ impl Game {
         if menu_open {
             self.menu
                 .prepare(&painter, &menu_layout, self.pointer, self.settings);
-        }
-        if !menu_open {
+        } else {
             self.chat.prepare(&painter);
         }
         let others = self.world.as_ref().map(|world| &world.others);
@@ -1907,8 +1913,6 @@ impl Game {
                 self.inventory
                     .draw_panel(&self.hud, &mut pass, &inventory_layout, scale, target);
                 self.draw_icons(&mut pass, panel_icons, scale);
-            }
-            if !menu_open {
                 self.chat.draw(&self.hud, &mut pass, self.safe_area, target);
             }
         }
@@ -2125,6 +2129,7 @@ pub(crate) fn main() {
                 // Request the next frame first, so a frame that takes most of a display
                 // refresh does not miss the next one and wait for the refresh after it.
                 game.window.request_animation_frame();
+                game.update();
                 game.render();
             }
             _ => {}
