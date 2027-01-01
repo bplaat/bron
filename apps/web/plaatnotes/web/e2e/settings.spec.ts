@@ -10,13 +10,13 @@ import { expect, test, type Page } from '@playwright/test';
 const GOOGLE_KEEP_ZIP_B64 =
     'UEsDBBQAAAAAAHNrjFwIITQ31QAAANUAAAAXAAAAVGFrZW91dC9LZWVwL25vdGUwLmpzb257InRpdGxlIjogIkltcG9ydGVkIG5vdGUgb25lIiwgInRleHRDb250ZW50IjogIkltcG9ydGVkIGJvZHkgb25lIiwgImlzUGlubmVkIjogZmFsc2UsICJpc0FyY2hpdmVkIjogZmFsc2UsICJpc1RyYXNoZWQiOiBmYWxzZSwgImNyZWF0ZWRUaW1lc3RhbXBVc2VjIjogMTcwMDAwMDAwMDAwMDAwMCwgInVzZXJFZGl0ZWRUaW1lc3RhbXBVc2VjIjogMTcwMDAwMDAwMDAwMDAwMH1QSwMEFAAAAAAAc2uMXEHt81vVAAAA1QAAABcAAABUYWtlb3V0L0tlZXAvbm90ZTEuanNvbnsidGl0bGUiOiAiSW1wb3J0ZWQgbm90ZSB0d28iLCAidGV4dENvbnRlbnQiOiAiSW1wb3J0ZWQgYm9keSB0d28iLCAiaXNQaW5uZWQiOiBmYWxzZSwgImlzQXJjaGl2ZWQiOiBmYWxzZSwgImlzVHJhc2hlZCI6IGZhbHNlLCAiY3JlYXRlZFRpbWVzdGFtcFVzZWMiOiAxNzAwMDAwMDAwMDAwMDAwLCAidXNlckVkaXRlZFRpbWVzdGFtcFVzZWMiOiAxNzAwMDAwMDAwMDAwMDAwfVBLAQIUAxQAAAAAAHNrjFwIITQ31QAAANUAAAAXAAAAAAAAAAAAAACAAQAAAABUYWtlb3V0L0tlZXAvbm90ZTAuanNvblBLAQIUAxQAAAAAAHNrjFxB7fNb1QAAANUAAAAXAAAAAAAAAAAAAACAAQoBAABUYWtlb3V0L0tlZXAvbm90ZTEuanNvblBLBQYAAAAAAgACAIoAAAAUAgAAAAA=';
 
-async function authState(page: Page): Promise<{ token: string; userId: string; headers: Record<string, string> }> {
+async function authState(page: Page): Promise<{ userId: string; headers: Record<string, string> }> {
     if (!page.url().startsWith('http')) await page.goto('/');
-    const token = await page.evaluate(() => localStorage.getItem('token') ?? '');
-    const headers = { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' };
+    // The requests of the page share its session cookie, changing ones need the CSRF header
+    const headers = { 'X-Requested-With': 'e2e', 'Content-Type': 'application/json' };
     const res = await page.request.get('/api/auth/validate', { headers });
     const { user } = await res.json();
-    return { token, userId: user.id, headers };
+    return { userId: user.id, headers };
 }
 
 async function deleteNotesByQuery(page: Page, query: string): Promise<void> {

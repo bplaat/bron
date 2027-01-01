@@ -135,7 +135,9 @@ Most of these libraries are intended primarily for personal use, but can still b
 
 - [bwebview](lib/ui/bwebview) A cross-platform webview library for Rust with minimal dependencies
 - [bwindow](lib/ui/bwindow) Native windows and one typed main event loop
+- [petite-ui](lib/ui/petite-ui) The shared petite-vue, styles, and helpers of the bwebview apps
 - [plaatui](lib/ui/plaatui) A Preact web components ui library for my own services
+- [plaatui-account](lib/ui/plaatui-account) The account pages and services of the plaatui apps with small-web-framework accounts
 
 **Graphics**
 
@@ -159,6 +161,7 @@ Most of these libraries are intended primarily for personal use, but can still b
 - [Fetch](lib/android/fetch) Some utils to fetch data and image from the internet
 - [Maps](lib/android/maps) A small interactive [OpenStreetMap](https://www.openstreetmap.org/) widget with markers
 - [Material](lib/android/material) A small [Material 3](https://m3.material.io/) theme, styles and components library
+- [Signals](lib/android/signals) Declarative UI with plain Android views in Java, with signals like Preact Signals
 
 **Apple**
 
@@ -216,6 +219,7 @@ Most of these libraries are intended primarily for personal use, but can still b
 - [dotenvy](lib/sys/dotenvy) A minimal replacement for the [dotenvy](https://crates.io/crates/dotenvy) crate that only reads the given `.env` file
 - [enable-ansi-support](lib/sys/enable-ansi-support) A minimal replacement for the [enable-ansi-support](https://crates.io/crates/enable-ansi-support) crate
 - [glib-ffi](lib/sys/glib-ffi) Shared GLib and GObject reference ownership, GError cleanup and signal connection
+- [gtk-ffi](lib/sys/gtk-ffi) The GTK, GDK and GIO declarations the hand-written GTK bindings share
 - [jni](lib/sys/jni) A minimal replacement for the [jni](https://crates.io/crates/jni) crate
 - [keyring](lib/sys/keyring) A minimal replacement for the [keyring](https://crates.io/crates/keyring) crate
 - [ndk-context](lib/sys/ndk-context) A minimal replacement for the [ndk-context](https://crates.io/crates/ndk-context) crate
@@ -226,6 +230,7 @@ Most of these libraries are intended primarily for personal use, but can still b
 - [terminal_size](lib/sys/terminal_size) A minimal replacement for the [terminal_size](https://crates.io/crates/terminal_size) crate
 - [threadpool](lib/sys/threadpool) A fixed and scalable thread pool for Rust
 - [web-time](lib/sys/web-time) A minimal replacement for the [web-time](https://crates.io/crates/web-time) crate
+- [win32-ffi](lib/sys/win32-ffi) The Win32 declarations the hand-written Windows bindings share
 - [windows-core](lib/sys/windows-core) A minimal replacement for COM primitives and reference ownership
 - [windows-strings](lib/sys/windows-strings) A minimal replacement for Win32 string pointers and UTF-16 literals
 

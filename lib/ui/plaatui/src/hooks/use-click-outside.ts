@@ -11,17 +11,15 @@ import { useEffect, useRef } from 'preact/hooks';
 // outside that container calls `onClose`.
 export function useClickOutside<T extends HTMLElement>(active: boolean, onClose: () => void): RefObject<T | null> {
     const ref = useRef<T>(null);
-    const onCloseRef = useRef(onClose);
-    onCloseRef.current = onClose;
 
     useEffect(() => {
         if (!active) return;
         function onDown(e: MouseEvent) {
-            if (ref.current && !ref.current.contains(e.target as Node)) onCloseRef.current();
+            if (ref.current && !ref.current.contains(e.target as Node)) onClose();
         }
         document.addEventListener('mousedown', onDown);
         return () => document.removeEventListener('mousedown', onDown);
-    }, [active]);
+    }, [active, onClose]);
 
     return ref;
 }

@@ -6,6 +6,11 @@
 
 package nl.plaatsoft.plaatplaces.activities;
 
+import static nl.plaatsoft.android.signals.Bindings.bind;
+import static nl.plaatsoft.android.signals.Bindings.text;
+import static nl.plaatsoft.android.signals.Signals.computed;
+import static nl.plaatsoft.android.signals.Signals.effect;
+
 import java.text.NumberFormat;
 import java.time.LocalDate;
 import java.time.ZoneId;
@@ -23,6 +28,7 @@ import android.widget.TextView;
 import androidx.recyclerview.widget.RecyclerView;
 
 import nl.plaatsoft.android.material.EdgeToEdgeUtils;
+import nl.plaatsoft.android.signals.Computed;
 import nl.plaatsoft.plaatplaces.MapData;
 import nl.plaatsoft.plaatplaces.MapRenderer;
 import nl.plaatsoft.plaatplaces.Places;
@@ -39,14 +45,11 @@ public class CountryActivity extends BaseActivity {
     private static final int[] STATUS_ORDER = {
         Place.STATUS_VISITED, Place.STATUS_LIVED, Place.STATUS_WISHLIST, Place.STATUS_NONE};
 
-    private final Runnable onPlacesChange = this::update;
-
     private @SuppressWarnings({"null", "NullAway.Init"}) Places places;
     private @SuppressWarnings({"null", "NullAway.Init"}) MapView mapView;
     private @SuppressWarnings({"null", "NullAway.Init"}) View header;
     private @SuppressWarnings({"null", "NullAway.Init"}) EditText noteInput;
     private @SuppressWarnings({"null", "NullAway.Init"}) CountryAdapter adapter;
-    private @Nullable MapData data;
     private MapData.@Nullable Country country;
 
     @Override
@@ -72,7 +75,6 @@ public class CountryActivity extends BaseActivity {
                 finish();
                 return;
             }
-            this.data = data;
             this.country = country;
             setup(data, country);
         });
@@ -84,12 +86,6 @@ public class CountryActivity extends BaseActivity {
         var country = this.country;
         if (country != null)
             places.setNote(Place.TYPE_COUNTRY, country.code(), noteInput.getText().toString().trim());
-    }
-
-    @Override
-    protected void onDestroy() {
-        super.onDestroy();
-        places.removeListener(onPlacesChange);
     }
 
     private void setup(MapData data, MapData.Country country) {
@@ -125,23 +121,43 @@ public class CountryActivity extends BaseActivity {
                 toggle(Place.TYPE_REGION, region.code());
         });
 
-        // Statuses
+        // Header
+        Computed<@Nullable Place> place = computed(() -> {
+            places.version();
+            return places.getPlace(Place.TYPE_COUNTRY, country.code());
+        });
         LinearLayout statusesList = header.findViewById(R.id.country_statuses);
         var statuses = getResources().getStringArray(R.array.statuses);
         for (var status : STATUS_ORDER) {
             var chip = (TextView)LayoutInflater.from(this).inflate(R.layout.item_chip, statusesList, false);
             chip.setText(statuses[status]);
             chip.setOnClickListener(view -> places.setStatus(Place.TYPE_COUNTRY, country.code(), status, null));
+            bind(chip, View::setSelected, () -> {
+                var current = place.get();
+                return (current != null ? current.status() : Place.STATUS_NONE) == status;
+            });
             statusesList.addView(chip);
         }
-
         header.findViewById(R.id.country_year_button).setOnClickListener(view -> showYearDialog(country));
-        var place = places.getPlace(Place.TYPE_COUNTRY, country.code());
-        var note = place != null ? place.note() : null;
+        text(header.findViewById(R.id.country_year_label), () -> {
+            var current = place.get();
+            var year = current != null ? current.year() : null;
+            return year != null ? String.valueOf(year) : getString(R.string.country_year_unknown);
+        });
+        var continents = getResources().getStringArray(R.array.continents);
+        ((TextView)header.findViewById(R.id.country_info_label))
+            .setText(getString(R.string.country_info_label, continents[Stats.continentIndex(country.continent())],
+                NumberFormat.getIntegerInstance().format(country.area())));
+        var current = place.get();
+        var note = current != null ? current.note() : null;
         noteInput.setText(note != null ? note : "");
 
-        places.addListener(onPlacesChange);
-        update();
+        // Map and rows
+        effect(() -> {
+            places.version();
+            mapView.invalidate();
+            adapter.submit(rows(data, country));
+        });
     }
 
     private void onRowClick(CountryAdapter.Row row) {
@@ -180,28 +196,8 @@ public class CountryActivity extends BaseActivity {
             .show();
     }
 
-    private void update() {
-        var data = this.data;
-        var country = this.country;
-        if (data == null || country == null)
-            return;
-        mapView.invalidate();
-
-        // Header
-        var status = places.getStatus(Place.TYPE_COUNTRY, country.code());
-        LinearLayout statusesList = header.findViewById(R.id.country_statuses);
-        for (var i = 0; i < STATUS_ORDER.length; i++)
-            statusesList.getChildAt(i).setSelected(STATUS_ORDER[i] == status);
-        var place = places.getPlace(Place.TYPE_COUNTRY, country.code());
-        var year = place != null ? place.year() : null;
-        ((TextView)header.findViewById(R.id.country_year_label))
-            .setText(year != null ? String.valueOf(year) : getString(R.string.country_year_unknown));
-        var continents = getResources().getStringArray(R.array.continents);
-        ((TextView)header.findViewById(R.id.country_info_label))
-            .setText(getString(R.string.country_info_label, continents[Stats.continentIndex(country.continent())],
-                NumberFormat.getIntegerInstance().format(country.area())));
-
-        // Regions, cities and airports
+    /// The header with the regions, cities and airports of the country
+    private List<CountryAdapter.Row> rows(MapData data, MapData.Country country) {
         var regionRows = new ArrayList<CountryAdapter.Row>();
         for (var region : data.getRegions(country.code()))
             regionRows.add(row(Place.TYPE_REGION, region.code(), region.name(this), ""));
@@ -215,15 +211,16 @@ public class CountryActivity extends BaseActivity {
         for (var airport : data.getAirports(country.code()))
             airportRows.add(row(Place.TYPE_AIRPORT, airport.code(), airport.name(), airport.code()));
         var rows = new ArrayList<CountryAdapter.Row>();
+        rows.add(CountryAdapter.Row.header());
         addSection(rows, R.string.country_regions_label, regionRows);
         addSection(rows, R.string.country_cities_label, cityRows);
         addSection(rows, R.string.country_airports_label, airportRows);
-        adapter.setRows(rows);
+        return rows;
     }
 
     private CountryAdapter.Row row(int type, String code, String label, String details) {
         return new CountryAdapter.Row(
-            false, label, details, type, code, places.getStatus(type, code) != Place.STATUS_NONE);
+            CountryAdapter.KIND_ITEM, type, code, label, details, places.getStatus(type, code) != Place.STATUS_NONE);
     }
 
     /// Adds a section with its items and how many of them are visited
@@ -235,7 +232,7 @@ public class CountryActivity extends BaseActivity {
             if (item.checked())
                 visited++;
         }
-        rows.add(CountryAdapter.Row.section(getString(label, visited, items.size())));
+        rows.add(CountryAdapter.Row.section(items.get(0).type(), getString(label, visited, items.size())));
         rows.addAll(items);
     }
 }

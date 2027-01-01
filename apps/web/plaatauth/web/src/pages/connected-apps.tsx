@@ -15,8 +15,10 @@ import {
     Page,
     PageTitle,
     SecondaryButton,
+    useLoad,
+    useTitle,
 } from 'plaatui';
-import { useEffect, useState } from 'preact/hooks';
+import { useState } from 'preact/hooks';
 import { type ConnectedApp } from '../../src-gen/api.ts';
 import { AppIcon } from '../components/app-icon.tsx';
 import { AppLayout } from '../components/app-layout.tsx';
@@ -33,17 +35,14 @@ function accessLabel(app: ConnectedApp): string {
 }
 
 export function ConnectedApps() {
-    const [apps, setApps] = useState<ConnectedApp[] | null>(null);
+    const apps = useLoad<ConnectedApp[] | null>(listConnectedApps, null);
     const [confirm, setConfirm] = useState<ConnectedApp | null>(null);
 
-    useEffect(() => {
-        document.title = `PlaatAuth - ${t('page.connected_apps')}`;
-        void listConnectedApps().then(setApps);
-    }, []);
+    useTitle(t('page.connected_apps'));
 
     async function doRevoke() {
         if (confirm && (await revokeConnectedApp(confirm.id))) {
-            setApps((apps) => apps?.filter((app) => app.id !== confirm.id) ?? null);
+            apps.value = apps.value?.filter((app) => app.id !== confirm.id) ?? null;
         }
         setConfirm(null);
     }
@@ -52,13 +51,13 @@ export function ConnectedApps() {
         <AppLayout>
             <Page size="narrow">
                 <PageTitle>{t('connected_apps.heading')}</PageTitle>
-                {apps === null && <LoadingText initial>{t('app.loading')}</LoadingText>}
-                {apps?.length === 0 && (
+                {apps.value === null && <LoadingText initial>{t('app.loading')}</LoadingText>}
+                {apps.value?.length === 0 && (
                     <EmptyState icon={<LinkIcon class="is-huge" />} message={t('connected_apps.empty')} />
                 )}
-                {apps && apps.length > 0 && (
+                {apps.value && apps.value.length > 0 && (
                     <div class="list">
-                        {apps.map((app) => (
+                        {apps.value.map((app) => (
                             <Card key={app.id} class="item-card" padded={false}>
                                 <AppIcon app={app} size="small" />
                                 <div class="item-card-body">

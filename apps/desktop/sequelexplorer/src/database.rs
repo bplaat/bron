@@ -210,7 +210,7 @@ fn delete_saved_password(account: &str) -> std::result::Result<(), String> {
 }
 
 pub(crate) struct OpenMysqlRequest {
-    pub(crate) request_id: u64,
+    pub(crate) id: u64,
     pub(crate) connection_generation: u64,
     pub(crate) transport: String,
     pub(crate) host: String,
@@ -240,9 +240,9 @@ pub(crate) fn open_mysql(
         .as_ref()
         .map(mysql_identity_credential_account)
         .filter(|account| account != &credential_account);
-    let request_id = request.request_id;
+    let id = request.id;
     let failed = |error: String| IpcMessage::OpenMysqlResponse {
-        request_id,
+        id,
         ok: false,
         error: Some(error),
         credential_saved: false,
@@ -327,7 +327,7 @@ pub(crate) fn open_mysql(
         }
     }
     IpcMessage::OpenMysqlResponse {
-        request_id,
+        id,
         ok: true,
         error: None,
         credential_saved,
@@ -896,6 +896,7 @@ fn cell_value(value: Value) -> CellValue {
 }
 
 #[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
 struct TableData {
     columns: Vec<ColumnInfo>,
     rows: Vec<Vec<CellValue>>,
@@ -904,6 +905,7 @@ struct TableData {
 }
 
 #[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
 struct ColumnInfo {
     name: String,
     r#type: String,
@@ -2072,11 +2074,11 @@ mod tests {
     fn query_ipc_preserves_request_id_rows_and_metadata() {
         let request: IpcMessage = serde_json::from_value(json!({
             "type": "runQuery",
-            "requestId": 42,
+            "id": 42,
             "sql": "SELECT parent_id, payload FROM children",
         }))
         .expect("deserialize query request");
-        let IpcMessage::RunQuery { request_id, sql } = request else {
+        let IpcMessage::RunQuery { id, sql } = request else {
             panic!("expected query request");
         };
         let state = query_state();
@@ -2086,15 +2088,15 @@ mod tests {
             .expect("query worker completed")
             .expect("run query");
         let response = serde_json::to_value(IpcMessage::RunQueryResponse {
-            request_id,
+            id,
             result: QueryResponse::Success(result),
         })
         .expect("serialize query response");
 
         assert_eq!(response["type"], "runQueryResponse");
-        assert_eq!(response["requestId"], 42);
-        assert_eq!(response["columns"][0]["foreign_key"]["table"], "parents");
-        assert_eq!(response["columns"][1]["is_blob"], true);
+        assert_eq!(response["id"], 42);
+        assert_eq!(response["columns"][0]["foreignKey"]["table"], "parents");
+        assert_eq!(response["columns"][1]["isBlob"], true);
         assert_eq!(response["rows"][0][0]["value"], "1");
         assert_eq!(response["rows"][0][1]["value"], "AP+A");
         assert_eq!(response["truncated"], false);
@@ -2114,7 +2116,7 @@ mod tests {
         let state = Arc::new(Mutex::new(DatabaseState::default()));
         let error = query_connection(&state).err().expect("no database");
         let response = serde_json::to_value(IpcMessage::RunQueryResponse {
-            request_id: 43,
+            id: 43,
             result: QueryResponse::Error { error },
         })
         .expect("serialize query error");
@@ -2122,7 +2124,7 @@ mod tests {
             response,
             json!({
                 "type": "runQueryResponse",
-                "requestId": 43,
+                "id": 43,
                 "error": "No database open",
             })
         );

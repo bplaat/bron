@@ -4,5 +4,5 @@
     x:Name="Edit"
     Content="Edit"
     Style="{StaticResource TextButton}"
-    ToolTipService.ToolTip="Edit image (Ctrl+E)"
+    ToolTipService.ToolTip="{tooltip:ToggleEdit}"
 />

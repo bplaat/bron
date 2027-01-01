@@ -20,6 +20,7 @@ use objc2_core_foundation::{CFRetained, CFString, cfstr};
 
 use super::headers::*;
 use crate::AppEvent;
+use crate::action::Action;
 
 const NS_TOOLBAR_DISPLAY_MODE_ICON_ONLY: u64 = 2;
 const NS_TOOLBAR_ITEM_GROUP_SELECTION_MODE_SELECT_ONE: i64 = 0;
@@ -31,21 +32,6 @@ const NS_WINDOW_TOOLBAR_STYLE_UNIFIED: i64 = 3;
 // The separator that keeps the sidebar toggle above the sidebar.
 const SIDEBAR_SEPARATOR: &str = "imageview.toolbar.sidebar";
 
-// A button with its tooltip, menu action and SF Symbols image.
-struct Button {
-    label: &'static str,
-    action: &'static str,
-    symbol: &'static str,
-}
-
-const fn button(label: &'static str, action: &'static str, symbol: &'static str) -> Button {
-    Button {
-        label,
-        action,
-        symbol,
-    }
-}
-
 enum Item {
     // Related buttons shown as one control with dividers, a navigational one at the leading
     // edge before the title. A toggled group always shows one of its buttons as on. The symbol
@@ -53,32 +39,37 @@ enum Item {
     Group {
         label: &'static str,
         symbol: &'static str,
-        buttons: &'static [Button],
+        buttons: &'static [Action],
         navigational: bool,
         toggled: bool,
     },
-    // A button with an image that opens a menu, with separators between its sections.
+    // A button with an image that opens a menu, with a separator before each action that
+    // starts a section.
     #[cfg(feature = "edit")]
     Menu {
         label: &'static str,
         symbol: &'static str,
-        sections: &'static [&'static [Button]],
+        actions: &'static [(Action, bool)],
     },
-    // A button with a title instead of an image.
+    // A button with a title instead of an image, with the image of its overflow menu entry.
     #[cfg(feature = "edit")]
-    Text(Button),
+    Text {
+        action: Action,
+        title: &'static str,
+        symbol: &'static str,
+    },
     FlexibleSpace,
 }
 
 impl Item {
-    // The buttons of the item, menu sections after each other.
-    fn buttons(&self) -> Vec<&Button> {
+    // The actions of the buttons of the item, menu sections after each other.
+    fn buttons(&self) -> Vec<Action> {
         match self {
-            Self::Group { buttons, .. } => buttons.iter().collect(),
+            Self::Group { buttons, .. } => buttons.to_vec(),
             #[cfg(feature = "edit")]
-            Self::Menu { sections, .. } => sections.iter().flat_map(|section| *section).collect(),
+            Self::Menu { actions, .. } => actions.iter().map(|(action, _)| *action).collect(),
             #[cfg(feature = "edit")]
-            Self::Text(button) => vec![button],
+            Self::Text { action, .. } => vec![*action],
             Self::FlexibleSpace => Vec::new(),
         }
     }
@@ -126,10 +117,7 @@ const VIEW_ITEMS: &[Item] = &[
     Item::Group {
         label: "Navigate",
         symbol: "arrow.left.arrow.right",
-        buttons: &[
-            button("Previous Image", "view.previous", "chevron.left"),
-            button("Next Image", "view.next", "chevron.right"),
-        ],
+        buttons: &[Action::Previous, Action::Next],
         navigational: true,
         toggled: false,
     },
@@ -137,23 +125,23 @@ const VIEW_ITEMS: &[Item] = &[
     Item::Group {
         label: "Zoom",
         symbol: "magnifyingglass",
-        buttons: &[
-            button("Zoom Out", "view.zoom_out", "minus.magnifyingglass"),
-            button("Actual Size", "view.actual_size", "1.magnifyingglass"),
-            button("Zoom In", "view.zoom_in", "plus.magnifyingglass"),
-        ],
+        buttons: &[Action::ZoomOut, Action::ActualSize, Action::ZoomIn],
         navigational: false,
         toggled: false,
     },
     Item::Group {
         label: "Info",
         symbol: "info.circle",
-        buttons: &[button("Show Info", "view.info", "info.circle")],
+        buttons: &[Action::Info],
         navigational: false,
         toggled: true,
     },
     #[cfg(feature = "edit")]
-    Item::Text(button("Edit", "edit.toggle", "pencil.tip.crop.circle")),
+    Item::Text {
+        action: Action::ToggleEdit,
+        title: "Edit",
+        symbol: "pencil.tip.crop.circle",
+    },
 ];
 
 #[cfg(feature = "edit")]
@@ -161,10 +149,7 @@ const EDIT_ITEMS: &[Item] = &[
     Item::Group {
         label: "History",
         symbol: "clock.arrow.circlepath",
-        buttons: &[
-            button("Undo", "edit.undo", "arrow.uturn.backward"),
-            button("Redo", "edit.redo", "arrow.uturn.forward"),
-        ],
+        buttons: &[Action::Undo, Action::Redo],
         navigational: true,
         toggled: false,
     },
@@ -173,13 +158,9 @@ const EDIT_ITEMS: &[Item] = &[
         label: "Select",
         symbol: "rectangle.dashed",
         buttons: &[
-            button("Whole Image", "select.whole", "photo"),
-            button(
-                "Rectangle Selection",
-                "select.rectangle",
-                "rectangle.dashed",
-            ),
-            button("Ellipse Selection", "select.ellipse", "circle.dashed"),
+            Action::SelectWhole,
+            Action::SelectRectangle,
+            Action::SelectEllipse,
         ],
         navigational: false,
         toggled: true,
@@ -188,18 +169,10 @@ const EDIT_ITEMS: &[Item] = &[
         label: "Transform",
         symbol: "rotate.right",
         buttons: &[
-            button("Rotate Left", "image.rotate_left", "rotate.left"),
-            button("Rotate Right", "image.rotate_right", "rotate.right"),
-            button(
-                "Flip Horizontal",
-                "image.flip_horizontal",
-                "arrow.left.and.right.righttriangle.left.righttriangle.right",
-            ),
-            button(
-                "Flip Vertical",
-                "image.flip_vertical",
-                "arrow.up.and.down.righttriangle.up.righttriangle.down",
-            ),
+            Action::RotateLeft,
+            Action::RotateRight,
+            Action::FlipHorizontal,
+            Action::FlipVertical,
         ],
         navigational: false,
         toggled: false,
@@ -207,66 +180,34 @@ const EDIT_ITEMS: &[Item] = &[
     Item::Group {
         label: "Crop",
         symbol: "crop",
-        buttons: &[button("Crop", "image.crop", "crop")],
+        buttons: &[Action::Crop],
         navigational: false,
         toggled: false,
     },
     Item::Group {
         label: "Resize",
         symbol: "arrow.up.left.and.arrow.down.right",
-        buttons: &[button(
-            "Resize",
-            "image.resize",
-            "arrow.up.left.and.arrow.down.right",
-        )],
+        buttons: &[Action::Resize],
         navigational: false,
         toggled: false,
     },
     Item::Group {
         label: "Adjust",
         symbol: "slider.horizontal.3",
-        buttons: &[button("Adjust", "filter.adjust", "slider.horizontal.3")],
+        buttons: &[Action::Adjust],
         navigational: false,
         toggled: false,
     },
     Item::Menu {
         label: "Filters",
         symbol: "camera.filters",
-        sections: &[
-            &[button(
-                "Auto Enhance",
-                "filter.auto_enhance",
-                "wand.and.stars",
-            )],
-            &[
-                button("Grayscale", "filter.grayscale", "circle.lefthalf.filled"),
-                button("Sepia", "filter.sepia", "camera.filters"),
-                button("Invert", "filter.invert", "circle.righthalf.filled.inverse"),
-                button(
-                    "Threshold...",
-                    "filter.threshold",
-                    "circle.grid.2x1.left.filled",
-                ),
-                button("Solarize...", "filter.solarize", "sun.max"),
-            ],
-            &[
-                button("Gaussian Blur...", "filter.gaussian_blur", "drop"),
-                button("Box Blur...", "filter.box_blur", "square.dashed"),
-                button("Motion Blur...", "filter.motion_blur", "wind"),
-                button(
-                    "Radial Blur...",
-                    "filter.radial_blur",
-                    "smallcircle.filled.circle",
-                ),
-            ],
-            &[
-                button("Sharpen...", "filter.sharpen", "wand.and.rays"),
-                button("Reduce Noise...", "filter.reduce_noise", "aqi.medium"),
-                button("Pixelate...", "filter.pixelate", "square.grid.3x3"),
-            ],
-        ],
+        actions: Action::FILTERS,
     },
-    Item::Text(button("Done", "edit.toggle", "checkmark.circle")),
+    Item::Text {
+        action: Action::ToggleEdit,
+        title: "Done",
+        symbol: "checkmark.circle",
+    },
 ];
 
 pub(super) struct DelegateIvars {
@@ -378,8 +319,7 @@ impl ToolbarDelegate {
                     let labels: *mut Object =
                         msg_send![class!(NSMutableArray), arrayWithCapacity: buttons.len()];
                     for button in *buttons {
-                        let _: () =
-                            msg_send![images, addObject: symbol(button.symbol, button.label)];
+                        let _: () = msg_send![images, addObject: action_symbol(*button)];
                         let _: () = msg_send![labels, addObject: cfstr!("")];
                     }
                     let group: Retained<Object> = msg_send![class!(NSToolbarItemGroup),
@@ -400,7 +340,7 @@ impl ToolbarDelegate {
                     let subitems: *mut Object = msg_send![&*group, subitems];
                     for (index, button) in buttons.iter().enumerate() {
                         let subitem: *mut Object = msg_send![subitems, objectAtIndex: index];
-                        let _: () = msg_send![subitem, setToolTip: ns_string(button.label)];
+                        let _: () = msg_send![subitem, setToolTip: ns_string(&button.tooltip())];
                     }
                     // Editing starts with the first button on, like the whole image.
                     if *toggled && buttons.len() > 1 {
@@ -428,33 +368,38 @@ impl ToolbarDelegate {
                 Item::Menu {
                     label,
                     symbol: image,
-                    sections,
+                    actions,
                 } => {
                     let item: Allocated<Object> = msg_send![class!(NSMenuToolbarItem), alloc];
                     let item: Retained<Object> =
                         msg_send![item, initWithItemIdentifier: identifier];
-                    let items = menu(label, sections, identifier, target);
+                    let items = menu(label, actions, identifier, target);
                     let _: () = msg_send![&*item, setMenu: &*items];
                     let _: () = msg_send![&*item, setImage: symbol(image, label)];
                     // A menu has one place, so the overflow entry gets its own.
                     let overflow =
-                        submenu_item(label, image, &menu(label, sections, identifier, target));
+                        submenu_item(label, image, &menu(label, actions, identifier, target));
                     let _: () = msg_send![&*item, setMenuFormRepresentation: &*overflow];
                     let _: () = msg_send![&*item, setLabel: ns_string(label)];
                     let _: () = msg_send![&*item, setToolTip: ns_string(label)];
                     item
                 }
                 #[cfg(feature = "edit")]
-                Item::Text(button) => {
+                Item::Text {
+                    action,
+                    title,
+                    symbol: image,
+                } => {
                     let item: Allocated<Object> = msg_send![class!(NSToolbarItem), alloc];
                     let item: Retained<Object> =
                         msg_send![item, initWithItemIdentifier: identifier];
-                    let _: () = msg_send![&*item, setTitle: ns_string(button.label)];
-                    let _: () = msg_send![&*item, setLabel: ns_string(button.label)];
+                    let _: () = msg_send![&*item, setTitle: ns_string(title)];
+                    let _: () = msg_send![&*item, setLabel: ns_string(title)];
+                    let _: () = msg_send![&*item, setToolTip: ns_string(&action.tooltip())];
                     let _: () = msg_send![&*item, setBordered: Bool::YES];
                     let _: () = msg_send![&*item, setTarget: target];
                     let _: () = msg_send![&*item, setAction: sel!(buttonSelected:)];
-                    let overflow = entry(button, 0, identifier, target);
+                    let overflow = entry(title, image, 0, identifier, target);
                     let _: () = msg_send![&*item, setMenuFormRepresentation: &*overflow];
                     item
                 }
@@ -475,7 +420,7 @@ impl ToolbarDelegate {
             .ok()
             .and_then(|index| item.buttons().get(index).copied())
         {
-            super::send(AppEvent::Action(button.action));
+            super::send(AppEvent::Action(button));
         }
     }
 }
@@ -514,11 +459,11 @@ fn item_identifiers(mode: Mode, sidebar: bool) -> *mut Object {
     }
 }
 
-// A menu of buttons with separators between the sections, which run the actions of the item
-// of an identifier.
+// A menu of actions with a separator before each that starts a section, which run the actions
+// of the item of an identifier.
 fn menu(
     label: &str,
-    sections: &[&[Button]],
+    actions: &[(Action, bool)],
     identifier: &CFString,
     target: *mut Object,
 ) -> Retained<Object> {
@@ -526,24 +471,39 @@ fn menu(
     unsafe {
         let menu: Allocated<Object> = msg_send![class!(NSMenu), alloc];
         let menu: Retained<Object> = msg_send![menu, initWithTitle: ns_string(label)];
-        let mut index: isize = 0;
-        for (section_index, section) in sections.iter().enumerate() {
-            if section_index > 0 {
+        for (index, (action, section)) in actions.iter().enumerate() {
+            if *section && index > 0 {
                 let separator: *mut Object = msg_send![class!(NSMenuItem), separatorItem];
                 let _: () = msg_send![&*menu, addItem: separator];
             }
-            for button in *section {
-                let _: () = msg_send![&*menu, addItem: &*entry(button, index, identifier, target)];
-                index += 1;
-            }
+            let entry = action_entry(*action, index as isize, identifier, target);
+            let _: () = msg_send![&*menu, addItem: &*entry];
         }
         menu
     }
 }
 
-// A menu item that runs the action of the button at an index of the item of an identifier.
+// A menu item that runs the action at an index of the item of an identifier.
+fn action_entry(
+    action: Action,
+    index: isize,
+    identifier: &CFString,
+    target: *mut Object,
+) -> Retained<Object> {
+    entry(
+        action.label(),
+        action.icon().unwrap_or_default(),
+        index,
+        identifier,
+        target,
+    )
+}
+
+// A menu item with a title and image that runs the action at an index of the item of an
+// identifier.
 fn entry(
-    button: &Button,
+    title: &str,
+    image: &str,
     index: isize,
     identifier: &CFString,
     target: *mut Object,
@@ -552,11 +512,11 @@ fn entry(
     unsafe {
         let entry: Allocated<Object> = msg_send![class!(NSMenuItem), alloc];
         let entry: Retained<Object> = msg_send![entry,
-            initWithTitle: ns_string(button.label),
+            initWithTitle: ns_string(title),
             action: sel!(menuItemSelected:),
             keyEquivalent: cfstr!("")
         ];
-        let _: () = msg_send![&*entry, setImage: symbol(button.symbol, button.label)];
+        let _: () = msg_send![&*entry, setImage: symbol(image, title)];
         let _: () = msg_send![&*entry, setTarget: target];
         let _: () = msg_send![&*entry, setRepresentedObject: identifier];
         let _: () = msg_send![&*entry, setTag: index];
@@ -569,14 +529,15 @@ fn entry(
 fn overflow_item(
     label: &str,
     image: &str,
-    buttons: &[Button],
+    buttons: &[Action],
     identifier: &CFString,
     target: *mut Object,
 ) -> Retained<Object> {
     if let [button] = buttons {
-        return entry(button, 0, identifier, target);
+        return action_entry(*button, 0, identifier, target);
     }
-    submenu_item(label, image, &menu(label, &[buttons], identifier, target))
+    let actions: Vec<_> = buttons.iter().map(|button| (*button, false)).collect();
+    submenu_item(label, image, &menu(label, &actions, identifier, target))
 }
 
 // A menu item with an image that opens a submenu.
@@ -589,6 +550,11 @@ fn submenu_item(label: &str, image: &str, menu: &Object) -> Retained<Object> {
         let _: () = msg_send![&*item, setSubmenu: menu];
         item
     }
+}
+
+// The autoreleased SF Symbols image of an action, described by its title.
+fn action_symbol(action: Action) -> *mut Object {
+    symbol(action.icon().unwrap_or_default(), action.title())
 }
 
 // The autoreleased SF Symbols image, described by a label.
@@ -670,10 +636,10 @@ impl Toolbars {
     }
 
     /// Shows the switch of the view toolbar with an action as on or off.
-    pub(super) fn set_switch(&self, action: &str, on: bool) {
+    pub(super) fn set_switch(&self, action: Action, on: bool) {
         let Some(index) = VIEW_ITEMS
             .iter()
-            .position(|item| item.buttons().iter().any(|button| button.action == action))
+            .position(|item| item.buttons().contains(&action))
         else {
             return;
         };
@@ -714,7 +680,7 @@ impl Toolbars {
     }
 
     /// Shows the button of a toggled group of the edit toolbar with an action as on.
-    pub(super) fn set_toggled(&self, action: &str) {
+    pub(super) fn set_toggled(&self, action: Action) {
         for (index, item) in EDIT_ITEMS.iter().enumerate() {
             let Item::Group {
                 buttons,
@@ -724,7 +690,7 @@ impl Toolbars {
             else {
                 continue;
             };
-            let Some(on) = buttons.iter().position(|button| button.action == action) else {
+            let Some(on) = buttons.iter().position(|button| *button == action) else {
                 continue;
             };
             if let Some(group) = self.edit_item_at(index) {
@@ -738,11 +704,10 @@ impl Toolbars {
 
     /// Enables the Edit button of the view toolbar.
     pub(super) fn set_editable(&self, editable: bool) {
-        let Some(index) = VIEW_ITEMS.iter().position(|item| {
-            item.buttons()
-                .iter()
-                .any(|button| button.action == "edit.toggle")
-        }) else {
+        let Some(index) = VIEW_ITEMS
+            .iter()
+            .position(|item| item.buttons().contains(&Action::ToggleEdit))
+        else {
             return;
         };
         if let Some(item) = self.item_at(Mode::View, index) {
@@ -755,10 +720,10 @@ impl Toolbars {
     }
 
     /// The edit toolbar item with a button that runs an action, to show a popover at.
-    pub(super) fn edit_item(&self, action: &str) -> Option<*mut Object> {
+    pub(super) fn edit_item(&self, action: Action) -> Option<*mut Object> {
         let index = EDIT_ITEMS
             .iter()
-            .position(|item| item.buttons().iter().any(|button| button.action == action))?;
+            .position(|item| item.buttons().contains(&action))?;
         self.edit_item_at(index)
     }
 

@@ -6,6 +6,12 @@
 
 package nl.bplaat.hikeandseek.activities;
 
+import static nl.plaatsoft.android.signals.Bindings.visible;
+import static nl.plaatsoft.android.signals.Signals.effect;
+import static nl.plaatsoft.android.signals.Signals.signal;
+
+import java.util.List;
+
 import android.content.Intent;
 import android.os.Build;
 import android.os.Bundle;
@@ -21,8 +27,10 @@ import nl.bplaat.hikeandseek.R;
 import nl.bplaat.hikeandseek.Scanner;
 import nl.bplaat.hikeandseek.Sheets;
 import nl.bplaat.hikeandseek.components.SheetsAdapter;
+import nl.bplaat.hikeandseek.models.Sheet;
 import nl.plaatsoft.android.alerts.UpdateAlert;
 import nl.plaatsoft.android.material.EdgeToEdgeUtils;
+import nl.plaatsoft.android.signals.Signal;
 
 import org.jspecify.annotations.Nullable;
 
@@ -31,6 +39,7 @@ public class MainActivity extends BaseActivity {
     private final ActivityResultLauncher<Intent> settingsLauncher =
         registerForActivityResult(new ActivityResultContracts.StartActivityForResult(), result -> onSettingsClosed());
 
+    private final Signal<List<Sheet>> sheets = signal(List.of());
     private final SheetsAdapter adapter = new SheetsAdapter(sheet -> SheetActivity.open(this, sheet.id));
     private @SuppressWarnings({"null", "NullAway.Init"}) RecyclerView list;
     private int oldLanguage = -1;
@@ -43,6 +52,9 @@ public class MainActivity extends BaseActivity {
         list = findViewById(R.id.main_sheets_list);
         EdgeToEdgeUtils.applyWindowInsets(getWindow(), list);
         list.setAdapter(adapter);
+        effect(() -> adapter.submit(sheets.get()));
+        visible(list, () -> !sheets.get().isEmpty());
+        visible(findViewById(R.id.main_empty_page), () -> sheets.get().isEmpty());
 
         View scanButton = findViewById(R.id.main_scan_button);
         scanButton.setOnClickListener(view -> ScanActivity.open(this, 0));
@@ -72,10 +84,7 @@ public class MainActivity extends BaseActivity {
     @Override
     protected void onResume() {
         super.onResume();
-        var sheets = Sheets.get(this).getAll();
-        adapter.setSheets(sheets);
-        list.setVisibility(sheets.isEmpty() ? View.GONE : View.VISIBLE);
-        findViewById(R.id.main_empty_page).setVisibility(sheets.isEmpty() ? View.VISIBLE : View.GONE);
+        sheets.set(Sheets.get(this).getAll());
     }
 
     private void onSettingsClosed() {

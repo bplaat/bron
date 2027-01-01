@@ -1882,10 +1882,7 @@ unsafe extern "C" {
 
 #[cfg(all(feature = "window", not(target_os = "android")))]
 unsafe extern "C" {
-    pub(super) fn gtk_widget_get_window(widget: *mut c_void) -> *mut c_void;
-    pub(super) fn gtk_widget_get_scale_factor(widget: *mut c_void) -> i32;
     pub(super) fn gtk_widget_get_frame_clock(widget: *mut c_void) -> *mut c_void;
-    pub(super) fn gdk_window_get_display(window: *mut c_void) -> *mut c_void;
     pub(super) fn gdk_x11_display_get_xdisplay(display: *mut c_void) -> *mut c_void;
     pub(super) fn gdk_x11_window_get_xid(window: *mut c_void) -> c_ulong;
     pub(super) fn gdk_wayland_display_get_wl_display(display: *mut c_void) -> *mut c_void;
@@ -1902,15 +1899,6 @@ unsafe extern "C" {
 }
 
 pub(super) type GetProc = unsafe extern "system" fn(Instance, *const c_char) -> *const c_void;
-
-#[repr(C)]
-#[derive(Default)]
-pub(super) struct Allocation {
-    pub x: i32,
-    pub y: i32,
-    pub width: i32,
-    pub height: i32,
-}
 
 #[repr(C)]
 #[derive(Default)]
@@ -1934,13 +1922,7 @@ pub(super) struct WindowAttributes {
 #[cfg(all(feature = "window", not(target_os = "android")))]
 unsafe extern "C" {
     pub(super) fn gtk_widget_realize(widget: *mut c_void);
-    pub(super) fn gtk_widget_unrealize(widget: *mut c_void);
     pub(super) fn gtk_widget_get_realized(widget: *mut c_void) -> i32;
-    pub(super) fn gtk_widget_hide(widget: *mut c_void);
-    pub(super) fn gtk_container_check_resize(widget: *mut c_void);
-    pub(super) fn gtk_widget_get_allocated_width(widget: *mut c_void) -> i32;
-    pub(super) fn gtk_widget_get_allocated_height(widget: *mut c_void) -> i32;
-    pub(super) fn gtk_widget_get_allocation(widget: *mut c_void, allocation: *mut Allocation);
     pub(super) fn gtk_widget_get_parent_window(widget: *mut c_void) -> *mut c_void;
     pub(super) fn gtk_widget_get_visual(widget: *mut c_void) -> *mut c_void;
     pub(super) fn gtk_widget_get_events(widget: *mut c_void) -> i32;
@@ -1956,20 +1938,19 @@ unsafe extern "C" {
     pub(super) fn gdk_window_destroy(window: *mut c_void);
     pub(super) fn gdk_window_ensure_native(window: *mut c_void) -> i32;
     pub(super) fn gdk_wayland_display_get_type() -> usize;
-    pub(super) fn g_type_check_instance_is_a(instance: *mut c_void, type_: usize) -> i32;
 }
 
 #[cfg(all(feature = "window", not(target_os = "android")))]
 pub(super) use glib_ffi::{
-    G_CONNECT_AFTER, G_CONNECT_DEFAULT, G_SIGNAL_MATCH_DATA, OwnedObject, g_signal_connect_data,
-    g_signal_handlers_disconnect_matched,
+    G_CONNECT_AFTER, G_CONNECT_DEFAULT, G_SIGNAL_MATCH_DATA, OwnedObject, g_object_get_data,
+    g_object_set_data, g_signal_connect_data, g_signal_handlers_disconnect_matched,
+    g_type_check_instance_is_a,
 };
+#[cfg(all(feature = "window", not(target_os = "android")))]
+pub(super) use gtk_ffi::*;
 
 #[cfg(all(feature = "window", not(target_os = "android")))]
 unsafe extern "C" {
-    pub(super) fn gtk_widget_show(widget: *mut c_void);
-    pub(super) fn g_object_get_data(object: *mut c_void, key: *const c_char) -> *mut c_void;
-    pub(super) fn g_object_set_data(object: *mut c_void, key: *const c_char, data: *mut c_void);
     pub(super) fn gdk_window_set_invalidate_handler(
         window: *mut c_void,
         handler: Option<extern "C" fn(*mut c_void, *mut c_void)>,

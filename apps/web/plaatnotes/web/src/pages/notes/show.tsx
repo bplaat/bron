@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: MIT
  */
 
+import { batch, useSignal } from '@preact/signals';
 import {
     ArrowLeftIcon,
     DeleteIcon,
@@ -13,8 +14,9 @@ import {
     PackageUpIcon,
     PinIcon,
     RestoreIcon,
+    useTitle,
 } from 'plaatui';
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useRef } from 'preact/hooks';
 import { useLocation, useParams } from 'wouter-preact';
 import { type Note, type NoteUpdateBody } from '../../../src-gen/api.ts';
 import { PlaatNotesNavbar } from '../../components/navbar.tsx';
@@ -28,8 +30,9 @@ function hasMeaningfulBody(body: string): boolean {
     return body.replace(/<br\s*\/?>/gi, '').trim().length > 0;
 }
 
-function noteTitle(note: Note): string {
-    return `PlaatNotes - ${note.title || note.body.slice(0, 40)}`;
+// The name of a note in the window title
+function noteName(note: Note): string {
+    return note.title || note.body.slice(0, 40);
 }
 
 export function NotesShow() {
@@ -37,18 +40,18 @@ export function NotesShow() {
     const [, navigate] = useLocation();
     const isNew = !note_id;
 
-    const [isLoading, setIsLoading] = useState(!isNew);
-    const [notFound, setNotFound] = useState(false);
-    const [title, setTitle] = useState('');
-    const [body, setBody] = useState('');
-    const [isPinned, setIsPinned] = useState(false);
-    const [isArchived, setIsArchived] = useState(false);
-    const [isTrashed, setIsTrashed] = useState(false);
-    const [saveStatus, setSaveStatus] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
-
-    const noteRef = useRef<Note | null>(null);
+    const note = useSignal<Note | null>(null);
+    const isLoading = useSignal(!isNew);
+    const notFound = useSignal(false);
     // The latest input, `dirty` until it is stored
-    const draft = useRef({ title: '', body: '', isPinned: false });
+    const title = useSignal('');
+    const body = useSignal('');
+    const isPinned = useSignal(false);
+    const isArchived = useSignal(false);
+    const isTrashed = useSignal(false);
+    const saveStatus = useSignal<'idle' | 'saving' | 'saved' | 'error'>('idle');
+    useTitle(isNew ? t('page.create') : note.value ? noteName(note.value) : t('page.note_loading'));
+
     const dirty = useRef(false);
     const mounted = useRef(true);
     const lastSave = useRef<Promise<boolean>>(Promise.resolve(true));
@@ -56,32 +59,23 @@ export function NotesShow() {
     const savedTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
     useEffect(() => {
-        if (isNew) {
-            document.title = `PlaatNotes - ${t('page.create')}`;
-            return;
-        }
         // A note that was just created here only got its URL, the editor is ahead of the server
-        if (noteRef.current?.id === note_id) {
-            document.title = noteTitle(noteRef.current);
-            return;
-        }
-        void (async () => {
-            document.title = `PlaatNotes - ${t('page.note_loading')}`;
-            const loaded = await fetchNote(note_id!);
+        if (isNew || note.peek()?.id === note_id) return;
+        void fetchNote(note_id!).then((loaded) => {
             if (!loaded) {
-                setNotFound(true);
+                notFound.value = true;
                 return;
             }
-            noteRef.current = loaded;
-            draft.current = { title: loaded.title || '', body: loaded.body, isPinned: loaded.isPinned };
-            setTitle(loaded.title || '');
-            setBody(loaded.body);
-            setIsPinned(loaded.isPinned);
-            setIsArchived(loaded.isArchived);
-            setIsTrashed(loaded.isTrashed);
-            setIsLoading(false);
-            document.title = noteTitle(loaded);
-        })();
+            batch(() => {
+                note.value = loaded;
+                title.value = loaded.title || '';
+                body.value = loaded.body;
+                isPinned.value = loaded.isPinned;
+                isArchived.value = loaded.isArchived;
+                isTrashed.value = loaded.isTrashed;
+                isLoading.value = false;
+            });
+        });
     }, [note_id]);
 
     // Flush pending save on unmount
@@ -94,21 +88,22 @@ export function NotesShow() {
     }, []);
 
     async function storeDraft(changes: Partial<NoteUpdateBody>): Promise<boolean> {
-        const { title, body, isPinned } = draft.current;
+        const draft = { title: title.peek(), body: body.peek(), isPinned: isPinned.peek() };
         dirty.current = false;
-        if (noteRef.current) {
-            const saved = await updateNote(noteRef.current, { title, body, isPinned, ...changes });
-            if (saved) noteRef.current = saved;
+        const current = note.peek();
+        if (current) {
+            const saved = await updateNote(current, { ...draft, ...changes });
+            if (saved) note.value = saved;
             else dirty.current = true;
             return saved !== null;
         }
-        if (!hasMeaningfulBody(body)) return true;
-        const created = await createNote({ title: title || undefined, body, isPinned });
+        if (!hasMeaningfulBody(draft.body)) return true;
+        const created = await createNote({ ...draft, title: draft.title || undefined });
         if (!created) {
             dirty.current = true;
             return false;
         }
-        noteRef.current = created;
+        note.value = created;
         if (mounted.current) window.history.replaceState(null, '', `/notes/${created.id}`);
         return true;
     }
@@ -122,52 +117,48 @@ export function NotesShow() {
         if (!mounted.current) return ok;
         if (savedTimer.current) clearTimeout(savedTimer.current);
         if (!ok) {
-            setSaveStatus('error');
+            saveStatus.value = 'error';
         } else if (!dirty.current) {
-            setSaveStatus(noteRef.current ? 'saved' : 'idle');
-            savedTimer.current = setTimeout(() => setSaveStatus('idle'), 2000);
+            saveStatus.value = note.peek() ? 'saved' : 'idle';
+            savedTimer.current = setTimeout(() => (saveStatus.value = 'idle'), 2000);
         }
         return ok;
     }
 
     function scheduleSave() {
         dirty.current = true;
-        setSaveStatus('saving');
+        saveStatus.value = 'saving';
         if (savedTimer.current) clearTimeout(savedTimer.current);
         if (saveTimeout.current) clearTimeout(saveTimeout.current);
         saveTimeout.current = setTimeout(() => void save(), 600);
     }
 
     function handleTitleInput(newTitle: string) {
-        setTitle(newTitle);
-        draft.current.title = newTitle;
+        title.value = newTitle;
         scheduleSave();
     }
 
     function handleBodyInput(newBody: string) {
-        setBody(newBody);
-        draft.current.body = newBody;
+        body.value = newBody;
         scheduleSave();
     }
 
     async function handlePin() {
-        const newIsPinned = !isPinned;
-        setIsPinned(newIsPinned);
-        draft.current.isPinned = newIsPinned;
-        if (noteRef.current) await save();
+        isPinned.value = !isPinned.value;
+        if (note.peek()) await save();
     }
 
     async function handleArchive() {
-        if (await save({ isArchived: !isArchived })) navigate(isArchived ? '/' : '/archive');
+        if (await save({ isArchived: !isArchived.value })) navigate(isArchived.value ? '/' : '/archive');
     }
 
     async function handleTrash() {
-        if (await save({ isTrashed: !isTrashed })) navigate(isTrashed ? '/' : '/trash');
+        if (await save({ isTrashed: !isTrashed.value })) navigate(isTrashed.value ? '/' : '/trash');
     }
 
-    if (notFound) return <NotFound />;
+    if (notFound.value) return <NotFound />;
 
-    if (isLoading) {
+    if (isLoading.value) {
         return (
             <div class="layout">
                 <PlaatNotesNavbar />
@@ -182,7 +173,7 @@ export function NotesShow() {
             <main class="note-show-main">
                 <div class="note-show-header">
                     <IconButton
-                        onClick={() => navigate(isArchived ? '/archive' : isTrashed ? '/trash' : '/')}
+                        onClick={() => navigate(isArchived.value ? '/archive' : isTrashed.value ? '/trash' : '/')}
                         class="has-text-muted"
                         title={t('notes_show.back')}
                     >
@@ -192,8 +183,8 @@ export function NotesShow() {
                     <div class="spacer" />
                     <IconButton
                         onClick={handlePin}
-                        class={isPinned ? 'is-active' : 'has-text-muted'}
-                        title={isPinned ? t('note.unpin') : t('note.pin')}
+                        class={isPinned.value ? 'is-active' : 'has-text-muted'}
+                        title={isPinned.value ? t('note.unpin') : t('note.pin')}
                     >
                         <PinIcon class="is-md" />
                     </IconButton>
@@ -201,38 +192,38 @@ export function NotesShow() {
                         <>
                             <IconButton
                                 onClick={handleArchive}
-                                class={isArchived ? 'is-active' : 'has-text-muted'}
-                                title={isArchived ? t('note.unarchive') : t('note.archive')}
+                                class={isArchived.value ? 'is-active' : 'has-text-muted'}
+                                title={isArchived.value ? t('note.unarchive') : t('note.archive')}
                             >
-                                {isArchived ? <PackageUpIcon class="is-md" /> : <PackageDownIcon class="is-md" />}
+                                {isArchived.value ? <PackageUpIcon class="is-md" /> : <PackageDownIcon class="is-md" />}
                             </IconButton>
                             <IconButton
                                 onClick={handleTrash}
-                                class={isTrashed ? 'is-active-danger' : 'has-text-muted'}
-                                title={isTrashed ? t('note.restore') : t('note.trash')}
+                                class={isTrashed.value ? 'is-active-danger' : 'has-text-muted'}
+                                title={isTrashed.value ? t('note.restore') : t('note.trash')}
                             >
-                                {isTrashed ? <RestoreIcon class="is-md" /> : <DeleteIcon class="is-md" />}
+                                {isTrashed.value ? <RestoreIcon class="is-md" /> : <DeleteIcon class="is-md" />}
                             </IconButton>
                         </>
                     )}
                 </div>
 
                 <NoteEditorCard
-                    title={title}
+                    title={title.value}
                     onTitleInput={handleTitleInput}
                     titlePlaceholder={isNew ? t('notes_create.title_placeholder') : t('notes_show.title_placeholder')}
-                    body={body}
+                    body={body.value}
                     onBodyInput={handleBodyInput}
                     bodyPlaceholder={isNew ? t('notes_create.body_placeholder') : t('notes_show.body_placeholder')}
                     autoFocus={isNew}
                     footer={
                         <p class="save-status">
-                            {saveStatus === 'saving' && <span class="is-saving">{t('notes_show.saving')}</span>}
-                            {saveStatus === 'saved' && <span class="is-saved">{t('notes_show.saved')}</span>}
-                            {saveStatus === 'error' && <span class="is-error">{t('notes_show.save_error')}</span>}
-                            {saveStatus === 'idle' &&
-                                noteRef.current &&
-                                t('notes_show.last_updated', formatDate(noteRef.current.updatedAt))}
+                            {saveStatus.value === 'saving' && <span class="is-saving">{t('notes_show.saving')}</span>}
+                            {saveStatus.value === 'saved' && <span class="is-saved">{t('notes_show.saved')}</span>}
+                            {saveStatus.value === 'error' && <span class="is-error">{t('notes_show.save_error')}</span>}
+                            {saveStatus.value === 'idle' &&
+                                note.value &&
+                                t('notes_show.last_updated', formatDate(note.value.updatedAt))}
                         </p>
                     }
                 />

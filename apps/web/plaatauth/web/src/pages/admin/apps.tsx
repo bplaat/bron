@@ -39,9 +39,11 @@ import {
     showToast,
     SmallIconButton,
     Table,
+    useLoad,
+    useTitle,
     withScheme,
 } from 'plaatui';
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useRef, useState } from 'preact/hooks';
 import {
     type App,
     type AppBody,
@@ -154,9 +156,9 @@ function CredentialsDialog({ result, onClose }: { result: AppSecretResponse; onC
 }
 
 export function AdminApps() {
-    const [apps, setApps] = useState<App[] | null>(null);
-    const [groups, setGroups] = useState<Group[]>([]);
-    const [users, setUsers] = useState<User[]>([]);
+    const apps = useLoad<App[] | null>(listApps, null);
+    const groups = useLoad<Group[]>(listGroups, []);
+    const users = useLoad<User[]>(listUsers, []);
     const [editing, setEditing] = useState<App | 'new' | null>(null);
     const [form, setForm] = useState<AppBody>(EMPTY_FORM);
     const [report, setReport] = useState<Report | null>(null);
@@ -165,15 +167,10 @@ export function AdminApps() {
     const iconInput = useRef<HTMLInputElement>(null);
     const iconApp = useRef<App | null>(null);
 
-    useEffect(() => {
-        document.title = `PlaatAuth - ${t('admin.apps.heading')}`;
-        void listApps().then(setApps);
-        void listGroups().then(setGroups);
-        void listUsers().then(setUsers);
-    }, []);
+    useTitle(t('admin.apps.heading'));
 
     function replaceApp(app: App) {
-        setApps((as) => as!.map((a) => (a.id === app.id ? app : a)));
+        apps.value = apps.value!.map((a) => (a.id === app.id ? app : a));
     }
 
     function open(app: App | 'new') {
@@ -191,7 +188,7 @@ export function AdminApps() {
             return;
         }
         if (editing === 'new') {
-            setApps((as) => [...(as ?? []), data.app]);
+            apps.value = [...(apps.value ?? []), data.app];
         } else {
             replaceApp(data.app);
         }
@@ -205,7 +202,7 @@ export function AdminApps() {
         const { kind, app } = confirm;
         setConfirm(null);
         if (kind === 'delete' && (await deleteApp(app.id))) {
-            setApps((as) => as!.filter((a) => a.id !== app.id));
+            apps.value = apps.value!.filter((a) => a.id !== app.id);
         }
         if (kind === 'secret') {
             const { data } = await regenerateAppSecret(app.id);
@@ -248,11 +245,11 @@ export function AdminApps() {
                     </Button>
                 </div>
 
-                {apps === null && <LoadingText initial>{t('app.loading')}</LoadingText>}
-                {apps?.length === 0 && (
+                {apps.value === null && <LoadingText initial>{t('app.loading')}</LoadingText>}
+                {apps.value?.length === 0 && (
                     <EmptyState icon={<LinkIcon class="is-huge" />} message={t('admin.apps.empty')} />
                 )}
-                {apps && apps.length > 0 && (
+                {apps.value && apps.value.length > 0 && (
                     <Card clipped padded={false}>
                         <Table>
                             <thead>
@@ -264,7 +261,7 @@ export function AdminApps() {
                                 </tr>
                             </thead>
                             <tbody>
-                                {apps.map((app) => (
+                                {apps.value.map((app) => (
                                     <tr key={app.id}>
                                         <td>
                                             <div class="cell-name">
@@ -447,7 +444,7 @@ export function AdminApps() {
                             error={errorText(report, 'group_ids')}
                         >
                             <MemberPicker
-                                options={groups.map((g) => ({ id: g.id, label: g.name }))}
+                                options={groups.value.map((g) => ({ id: g.id, label: g.name }))}
                                 selected={form.groupIds}
                                 empty={t('admin.groups.empty')}
                                 onChange={(groupIds) => set({ groupIds })}
@@ -459,7 +456,7 @@ export function AdminApps() {
                             error={errorText(report, 'user_ids')}
                         >
                             <MemberPicker
-                                options={users.map((u) => ({ id: u.id, label: `${u.name} (${u.username})` }))}
+                                options={users.value.map((u) => ({ id: u.id, label: `${u.name} (${u.username})` }))}
                                 selected={form.userIds}
                                 empty={t('admin.no_users')}
                                 onChange={(userIds) => set({ userIds })}

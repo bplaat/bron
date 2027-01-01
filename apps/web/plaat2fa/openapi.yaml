@@ -248,6 +248,7 @@ paths:
       summary: Validate current session
       security:
         - BearerAuth: []
+        - CookieAuth: []
       responses:
         '200':
           description: Session is valid
@@ -264,6 +265,7 @@ paths:
       summary: Logout and expire current session
       security:
         - BearerAuth: []
+        - CookieAuth: []
       responses:
         '204':
           description: Logout successful
@@ -280,6 +282,7 @@ paths:
         `/users/{id}/sessions` to view their own sessions.
       security:
         - BearerAuth: []
+        - CookieAuth: []
       parameters:
         - $ref: '#/components/parameters/Query'
         - $ref: '#/components/parameters/Page'
@@ -308,6 +311,7 @@ paths:
       summary: Get session details
       security:
         - BearerAuth: []
+        - CookieAuth: []
       parameters:
         - name: sessionId
           in: path
@@ -336,6 +340,7 @@ paths:
       description: Admins delete sessions permanently. Normal users revoke their own sessions by expiring them while retaining their history.
       security:
         - BearerAuth: []
+        - CookieAuth: []
       parameters:
         - name: sessionId
           in: path
@@ -362,6 +367,7 @@ paths:
       summary: Get all users
       security:
         - BearerAuth: []
+        - CookieAuth: []
       parameters:
         - $ref: '#/components/parameters/Query'
         - $ref: '#/components/parameters/Page'
@@ -388,6 +394,7 @@ paths:
       summary: Create a new user
       security:
         - BearerAuth: []
+        - CookieAuth: []
       requestBody:
         required: true
         content:
@@ -421,6 +428,7 @@ paths:
       summary: Get a user by ID
       security:
         - BearerAuth: []
+        - CookieAuth: []
       parameters:
         - $ref: '#/components/parameters/UserId'
       responses:
@@ -444,6 +452,7 @@ paths:
       description: If an admin supplies a new password, all sessions for the user are revoked and retained as history.
       security:
         - BearerAuth: []
+        - CookieAuth: []
       parameters:
         - $ref: '#/components/parameters/UserId'
       requestBody:
@@ -481,6 +490,7 @@ paths:
       summary: Delete a user by ID
       security:
         - BearerAuth: []
+        - CookieAuth: []
       parameters:
         - $ref: '#/components/parameters/UserId'
       responses:
@@ -500,6 +510,7 @@ paths:
       summary: Change user password
       security:
         - BearerAuth: []
+        - CookieAuth: []
       parameters:
         - $ref: '#/components/parameters/UserId'
       requestBody:
@@ -538,6 +549,7 @@ paths:
         that user's password. Intended for admins to impersonate a user for support purposes.
       security:
         - BearerAuth: []
+        - CookieAuth: []
       parameters:
         - $ref: '#/components/parameters/UserId'
       responses:
@@ -562,6 +574,7 @@ paths:
       summary: Get all active sessions for a user
       security:
         - BearerAuth: []
+        - CookieAuth: []
       parameters:
         - $ref: '#/components/parameters/UserId'
         - $ref: '#/components/parameters/Query'
@@ -596,6 +609,7 @@ paths:
         all accounts offline. Admins can get the accounts of any user.
       security:
         - BearerAuth: []
+        - CookieAuth: []
       parameters:
         - $ref: '#/components/parameters/UserId'
       responses:
@@ -619,6 +633,7 @@ paths:
       description: The new account is placed last.
       security:
         - BearerAuth: []
+        - CookieAuth: []
       parameters:
         - $ref: '#/components/parameters/UserId'
       requestBody:
@@ -656,6 +671,7 @@ paths:
         Used to finish a mass import. When one account is invalid nothing is created.
       security:
         - BearerAuth: []
+        - CookieAuth: []
       parameters:
         - $ref: '#/components/parameters/UserId'
       requestBody:
@@ -691,6 +707,7 @@ paths:
       description: The given accounts come first in the given order, the other accounts keep their order after them.
       security:
         - BearerAuth: []
+        - CookieAuth: []
       parameters:
         - $ref: '#/components/parameters/UserId'
       requestBody:
@@ -717,6 +734,7 @@ paths:
       summary: Get all groups of a user
       security:
         - BearerAuth: []
+        - CookieAuth: []
       parameters:
         - $ref: '#/components/parameters/UserId'
       responses:
@@ -740,6 +758,7 @@ paths:
       description: The new group is placed last.
       security:
         - BearerAuth: []
+        - CookieAuth: []
       parameters:
         - $ref: '#/components/parameters/UserId'
       requestBody:
@@ -774,6 +793,7 @@ paths:
       summary: Reorder the groups of a user
       security:
         - BearerAuth: []
+        - CookieAuth: []
       parameters:
         - $ref: '#/components/parameters/UserId'
       requestBody:
@@ -807,6 +827,7 @@ paths:
         everything is returned. Invalid records are skipped.
       security:
         - BearerAuth: []
+        - CookieAuth: []
       parameters:
         - $ref: '#/components/parameters/UserId'
       requestBody:
@@ -840,6 +861,7 @@ paths:
         Plaat2FA can import again.
       security:
         - BearerAuth: []
+        - CookieAuth: []
       parameters:
         - $ref: '#/components/parameters/UserId'
       responses:
@@ -865,6 +887,7 @@ paths:
       description: Returns one otpauth URI per line, which most authenticator apps can import.
       security:
         - BearerAuth: []
+        - CookieAuth: []
       parameters:
         - $ref: '#/components/parameters/UserId'
       responses:
@@ -891,6 +914,7 @@ paths:
       description: Admins can get any account; normal users only their own.
       security:
         - BearerAuth: []
+        - CookieAuth: []
       parameters:
         - $ref: '#/components/parameters/AccountId'
       responses:
@@ -914,6 +938,7 @@ paths:
       description: Admins can update any account; normal users only their own.
       security:
         - BearerAuth: []
+        - CookieAuth: []
       parameters:
         - $ref: '#/components/parameters/AccountId'
       requestBody:
@@ -947,6 +972,7 @@ paths:
       description: Admins can delete any account; normal users only their own.
       security:
         - BearerAuth: []
+        - CookieAuth: []
       parameters:
         - $ref: '#/components/parameters/AccountId'
       responses:
@@ -970,6 +996,7 @@ paths:
         increments it, so every call returns a new code.
       security:
         - BearerAuth: []
+        - CookieAuth: []
       parameters:
         - $ref: '#/components/parameters/AccountId'
       responses:
@@ -995,6 +1022,7 @@ paths:
       summary: Get a group by ID
       security:
         - BearerAuth: []
+        - CookieAuth: []
       parameters:
         - $ref: '#/components/parameters/GroupId'
       responses:
@@ -1017,6 +1045,7 @@ paths:
       summary: Rename a group by ID
       security:
         - BearerAuth: []
+        - CookieAuth: []
       parameters:
         - $ref: '#/components/parameters/GroupId'
       requestBody:
@@ -1050,6 +1079,7 @@ paths:
       description: The accounts in the group are kept and no longer belong to a group.
       security:
         - BearerAuth: []
+        - CookieAuth: []
       parameters:
         - $ref: '#/components/parameters/GroupId'
       responses:
@@ -1076,6 +1106,7 @@ paths:
         already has are marked as duplicate. Create the chosen accounts with the batch endpoint.
       security:
         - BearerAuth: []
+        - CookieAuth: []
       requestBody:
         required: true
         content:
@@ -1105,6 +1136,13 @@ components:
       type: http
       scheme: bearer
       bearerFormat: token
+    CookieAuth:
+      type: apiKey
+      in: cookie
+      name: plaat2fa_session
+      description: >-
+        HttpOnly session cookie of the web app, named __Host-plaat2fa_session over https. The login routes set it
+        when the request has the X-Requested-With header, changing requests that use it need that header too.
 
   # MARK: Parameters
   parameters:

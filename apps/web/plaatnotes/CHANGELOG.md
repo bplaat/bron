@@ -9,6 +9,10 @@ All notable changes to this project will be documented in this file.
 - Add an `api` command that sends requests to the API as an admin, for agents and scripts.
 - Show the arguments and options of each command with `help <command>`.
 
+### Changed
+
+- Keep the session of the web app in an HttpOnly cookie instead of local storage, so scripts on the page can't read it. Everyone logs in again once.
+
 ### Fixed
 
 - Skip Dutch name particles like "van der" and "vd" in avatar initials, so Bastiaan van der Plaat gives BP.

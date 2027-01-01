@@ -102,3 +102,6 @@ export class Ipc {
         return response;
     }
 }
+
+// The connection of the app, to the native side or over the LAN server
+export const ipc = new Ipc();

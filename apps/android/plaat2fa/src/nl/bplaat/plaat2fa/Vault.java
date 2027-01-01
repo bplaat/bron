@@ -6,6 +6,8 @@
 
 package nl.bplaat.plaat2fa;
 
+import static nl.plaatsoft.android.signals.Signals.signal;
+
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
@@ -35,6 +37,7 @@ import android.util.Log;
 
 import nl.bplaat.plaat2fa.models.Account;
 import nl.bplaat.plaat2fa.models.Group;
+import nl.plaatsoft.android.signals.Signal;
 
 import org.json.JSONArray;
 import org.json.JSONException;
@@ -65,7 +68,7 @@ public final class Vault {
     }
 
     private final AtomicFile file;
-    private final List<Runnable> listeners = new ArrayList<>();
+    private final Signal<Integer> version = signal(0);
     private List<Group> groups = new ArrayList<>();
     private List<Account> accounts = new ArrayList<>();
     // Deletions that are not synced yet: id to deletion time
@@ -81,13 +84,10 @@ public final class Vault {
             load();
     }
 
-    // MARK: Listeners
-    public void addListener(Runnable listener) {
-        listeners.add(listener);
-    }
-
-    public void removeListener(Runnable listener) {
-        listeners.remove(listener);
+    // MARK: Changes
+    /// Changes when the vault is saved, read it in an effect or computed to rerun it then
+    public int version() {
+        return version.get();
     }
 
     // MARK: Groups
@@ -425,8 +425,7 @@ public final class Vault {
             if (output != null)
                 file.failWrite(output);
         }
-        for (var listener : new ArrayList<>(listeners))
-            listener.run();
+        version.set(version.peek() + 1);
     }
 
     private static SecretKey getKey() throws GeneralSecurityException, IOException {

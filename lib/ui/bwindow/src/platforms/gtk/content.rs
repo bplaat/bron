@@ -11,7 +11,7 @@
 
 use std::cell::{Cell, RefCell};
 use std::collections::HashSet;
-use std::ffi::{c_char, c_void};
+use std::ffi::c_void;
 use std::ptr::{null, null_mut};
 
 use super::headers::*;
@@ -30,18 +30,12 @@ const INPUT_EVENTS: i32 = (1 << 2)
     | (1 << 14)
     | (1 << 21)
     | (1 << 23);
-const GDK_BUTTON_PRESS: i32 = 4;
 const GDK_KEY_PRESS: i32 = 8;
 const GDK_KEY_RELEASE: i32 = 9;
 const GDK_SEAT_CAPABILITY_POINTER: u32 = 1;
 const GDK_BLANK_CURSOR: i32 = -2;
 
 unsafe extern "C" {
-    fn gtk_drawing_area_new() -> *mut GtkWidget;
-    fn gtk_widget_set_can_focus(widget: *mut GtkWidget, can_focus: i32);
-    fn gtk_widget_add_events(widget: *mut GtkWidget, events: i32);
-    fn gtk_widget_grab_focus(widget: *mut GtkWidget);
-    fn gtk_container_check_resize(container: *mut GtkWidget);
     fn gtk_get_event_widget(event: *const GdkEvent) -> *mut GtkWidget;
     fn gtk_window_activate_key(window: *mut GtkWindow, event: *const GdkEvent) -> i32;
     fn gtk_container_forall(
@@ -49,13 +43,7 @@ unsafe extern "C" {
         callback: extern "C" fn(*mut GtkWidget, *mut c_void),
         data: *mut c_void,
     );
-    fn gtk_bin_get_child(bin: *mut GtkWidget) -> *mut GtkWidget;
-    fn gtk_widget_get_mapped(widget: *mut GtkWidget) -> i32;
-    fn gtk_widget_get_allocation(widget: *mut GtkWidget, allocation: *mut GdkRectangle);
     fn gdk_event_get_window(event: *const GdkEvent) -> *mut c_void;
-    fn gdk_window_get_display(window: *mut c_void) -> *mut GdkDisplay;
-    fn gdk_cursor_new_from_name(display: *mut GdkDisplay, name: *const c_char) -> *mut GObject;
-    fn gdk_window_set_cursor(window: *mut c_void, cursor: *mut GObject);
     fn gdk_display_get_default_seat(display: *mut GdkDisplay) -> *mut c_void;
     fn gdk_cursor_new_for_display(display: *mut GdkDisplay, cursor_type: i32) -> *mut GObject;
     fn gdk_seat_grab(

@@ -19,7 +19,7 @@ use crate::engine::CleanupResult;
     rename_all_fields = "camelCase"
 )]
 pub(crate) enum IpcRequest {
-    Initialize,
+    Ready,
     RestartElevated,
     StartScan,
     CancelScan,
@@ -107,19 +107,20 @@ pub(crate) fn update_progress(window: &mut Window, state: ProgressBarState) {
     }
 }
 
-pub(crate) fn send_push(proxy: &Arc<EventLoopProxy<crate::AppEvent>>, push: IpcPush<'_>) {
-    match serde_json::to_string(&push) {
-        Ok(json) => {
-            let _ = proxy.send_user_event(crate::AppEvent::UserEvent(json));
-        }
-        Err(error) => {
-            let fallback = serde_json::to_string(&IpcPush::FatalError {
+impl IpcPush<'_> {
+    /// Serialize to JSON for the webview, a push that fails to serialize becomes a fatal error
+    pub(crate) fn to_json(&self) -> String {
+        serde_json::to_string(self).unwrap_or_else(|error| {
+            serde_json::to_string(&IpcPush::FatalError {
                 message: error.to_string(),
             })
-            .expect("fatal error should serialize");
-            let _ = proxy.send_user_event(crate::AppEvent::UserEvent(fallback));
-        }
+            .expect("fatal error should serialize")
+        })
     }
+}
+
+pub(crate) fn send_push(proxy: &Arc<EventLoopProxy<crate::AppEvent>>, push: IpcPush<'_>) {
+    let _ = proxy.send_user_event(crate::AppEvent::UserEvent(push.to_json()));
 }
 
 // MARK: Tests

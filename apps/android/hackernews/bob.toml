@@ -11,6 +11,7 @@ activity = { maven = "androidx.activity:activity:1.13.1" }
 alerts = { path = "../../../lib/android/alerts" }
 jspecify = { maven = "org.jspecify:jspecify:1.0.0" }
 material = { path = "../../../lib/android/material" }
+signals = { path = "../../../lib/android/signals" }
 swiperefreshlayout = { maven = "androidx.swiperefreshlayout:swiperefreshlayout:1.2.0" }
 webkit = { maven = "androidx.webkit:webkit:1.18.0" }
 

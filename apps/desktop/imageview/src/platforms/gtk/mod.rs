@@ -26,6 +26,8 @@ use self::panels::{Inspector, Sidebar};
 pub(crate) use self::save::SaveOptions;
 pub(crate) use self::thumbnail::thumbnail;
 use self::toolbar::Toolbar;
+use super::send;
+use crate::action::Action;
 use crate::viewport::{Axis, LINE, Step, Viewport};
 
 #[cfg(feature = "edit")]
@@ -246,9 +248,9 @@ impl MediaView {
     // several pages.
     fn update_switches(&self) {
         let toolbar = &self.state.toolbar;
-        toolbar.set_switch_visible("view.sidebar", self.sidebar.is_available());
-        toolbar.set_switch("view.sidebar", self.sidebar.is_open());
-        toolbar.set_switch("view.info", self.inspector.is_open());
+        toolbar.set_switch_visible(Action::Sidebar, self.sidebar.is_available());
+        toolbar.set_switch(Action::Sidebar, self.sidebar.is_open());
+        toolbar.set_switch(Action::Info, self.inspector.is_open());
     }
 
     /// The shown media.

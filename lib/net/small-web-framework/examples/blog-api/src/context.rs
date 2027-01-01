@@ -15,6 +15,7 @@ use crate::models::Post;
 const AUTH_OPTIONS: AuthOptions = AuthOptions {
     app_name: "Blog",
     oidc_login_cookie: None,
+    session_cookie: None,
     app_logins: false,
     password_reset: false,
     login_alerts: false,

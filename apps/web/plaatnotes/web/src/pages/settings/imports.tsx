@@ -18,17 +18,16 @@ import {
     IconText,
     Page,
     PageTitle,
+    useTitle,
 } from 'plaatui';
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { apiFetch } from 'plaatui-account';
+import { useRef, useState } from 'preact/hooks';
 import { type ImportGoogleKeepResponse } from '../../../src-gen/api.ts';
 import { SettingsLayout } from '../../components/settings-layout.tsx';
-import { authFetch } from '../../services/auth.service.ts';
 import { t } from '../../services/i18n.service.ts';
 
 export function SettingsImports() {
-    useEffect(() => {
-        document.title = `PlaatNotes - ${t('settings.imports')}`;
-    }, []);
+    useTitle(t('settings.imports'));
 
     const [file, setFile] = useState<File | null>(null);
     const [loading, setLoading] = useState(false);
@@ -46,7 +45,7 @@ export function SettingsImports() {
         try {
             const arrayBuffer = await file.arrayBuffer();
 
-            const res = await authFetch(`/api/imports/google-keep`, {
+            const res = await apiFetch(`/api/imports/google-keep`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/zip' },
                 body: arrayBuffer,

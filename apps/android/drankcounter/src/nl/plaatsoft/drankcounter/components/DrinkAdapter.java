@@ -6,6 +6,9 @@
 
 package nl.plaatsoft.drankcounter.components;
 
+import static nl.plaatsoft.android.signals.Bindings.bind;
+import static nl.plaatsoft.android.signals.Bindings.text;
+
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
@@ -21,64 +24,77 @@ import android.view.Gravity;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
-import android.widget.ImageButton;
 import android.widget.ImageView;
 import android.widget.PopupMenu;
-import android.widget.TextView;
-import androidx.recyclerview.widget.RecyclerView;
 
+import nl.plaatsoft.android.signals.ItemAdapter;
+import nl.plaatsoft.android.signals.ReadSignal;
 import nl.plaatsoft.drankcounter.R;
 import nl.plaatsoft.drankcounter.Settings;
 import nl.plaatsoft.drankcounter.models.Drink;
 
-public class DrinkAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
-    private static final int VIEW_TYPE_HEADER = 0;
-    private static final int VIEW_TYPE_DRINK = 1;
+import org.jspecify.annotations.Nullable;
 
-    private static class HeaderViewHolder extends RecyclerView.ViewHolder {
-        private final TextView label;
+/// The drinks grouped by day under a section label
+public class DrinkAdapter extends ItemAdapter<DrinkAdapter.Row> {
+    /// A day section label or a drink
+    public static record Row(String label, @Nullable Drink drink) {}
 
-        HeaderViewHolder(View view) {
-            super(view);
-            label = view.findViewById(R.id.drink_section_label);
-        }
-    }
-
-    private static class DrinkViewHolder extends RecyclerView.ViewHolder {
-        private final ImageView icon;
-        private final TextView type;
-        private final TextView time;
-        private final ImageButton menuButton;
-
-        DrinkViewHolder(View view) {
-            super(view);
-            icon = view.findViewById(R.id.drink_icon);
-            type = view.findViewById(R.id.drink_type);
-            time = view.findViewById(R.id.drink_datetime);
-            menuButton = view.findViewById(R.id.drink_menu_button);
-        }
-    }
-
-    private final Context context;
-    private final Consumer<Drink> onDeleteDrink;
     private final DateTimeFormatter dayDisplayFormat;
-    private final DateTimeFormatter timeFormat;
     private final String todayLabel;
     private final String yesterdayLabel;
-    private final List<Object> items = new ArrayList<>();
+
+    private final Context context;
+    private final Locale locale;
+    private final Consumer<Drink> onDeleteDrink;
 
     public DrinkAdapter(Context context, Consumer<Drink> onDeleteDrink) {
+        super(row -> row.drink() != null ? "drink:" + row.drink().id() : "day:" + row.label());
         this.context = context;
+        this.locale = getLocaleFromSettings(new Settings(context));
         this.onDeleteDrink = onDeleteDrink;
-        var settings = new Settings(context);
-        var locale = getLocaleFromSettings(settings);
-        this.dayDisplayFormat = DateTimeFormatter.ofPattern("d MMMM", locale);
-        this.timeFormat = DateTimeFormatter.ofPattern("HH:mm", locale);
-        this.todayLabel = context.getString(R.string.day_header_today);
-        this.yesterdayLabel = context.getString(R.string.day_header_yesterday);
+        dayDisplayFormat = DateTimeFormatter.ofPattern("d MMMM", locale);
+        todayLabel = context.getString(R.string.day_header_today);
+        yesterdayLabel = context.getString(R.string.day_header_yesterday);
     }
 
-    private Locale getLocaleFromSettings(Settings settings) {
+    @Override
+    protected int viewType(Row row) {
+        return row.drink() != null ? 1 : 0;
+    }
+
+    @Override
+    protected View render(ViewGroup parent, ReadSignal<Row> row) {
+        var inflater = LayoutInflater.from(context);
+        var drink = row.peek().drink();
+        if (drink == null) {
+            var view = inflater.inflate(R.layout.item_drink_section_header, parent, false);
+            text(view.findViewById(R.id.drink_section_label), () -> row.get().label());
+            return view;
+        }
+
+        var timeFormat = DateTimeFormatter.ofPattern("HH:mm", locale);
+        var view = inflater.inflate(R.layout.item_drink, parent, false);
+        bind(view.<ImageView>findViewById(R.id.drink_icon), ImageView::setImageResource,
+            () -> getIconResource(drinkOf(row.get()).type()));
+        text(view.findViewById(R.id.drink_type), () -> getTypeString(context, drinkOf(row.get()).type()));
+        text(view.findViewById(R.id.drink_datetime), () -> timeFormat.format(createdAt(drinkOf(row.get()))));
+        view.findViewById(R.id.drink_menu_button).setOnClickListener(button -> {
+            var menu = new PopupMenu(context, button, Gravity.END);
+            menu.getMenuInflater().inflate(R.menu.item_drink_options, menu.getMenu());
+            menu.setOnMenuItemClickListener(item -> {
+                if (item.getItemId() == R.id.menu_item_drink_delete) {
+                    onDeleteDrink.accept(drinkOf(row.peek()));
+                    return true;
+                }
+                return false;
+            });
+            menu.show();
+        });
+        return view;
+    }
+
+    private static Locale getLocaleFromSettings(Settings settings) {
         return switch (settings.getLanguage()) {
             case Settings.LANGUAGE_ENGLISH -> Locale.forLanguageTag("en");
             case Settings.LANGUAGE_DUTCH -> Locale.forLanguageTag("nl");
@@ -86,44 +102,19 @@ public class DrinkAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> 
         };
     }
 
+    // A row of the drink view type always has a drink
+    private static Drink drinkOf(Row row) {
+        var drink = row.drink();
+        if (drink == null)
+            throw new IllegalStateException("Row without a drink");
+        return drink;
+    }
+
     private static ZonedDateTime createdAt(Drink drink) {
         return Instant.ofEpochSecond(drink.createdAt()).atZone(ZoneId.systemDefault());
     }
 
-    public void setDrinks(List<Drink> drinks) {
-        items.clear();
-        var today = LocalDate.now(ZoneId.systemDefault());
-        var yesterday = today.minusDays(1);
-
-        LocalDate lastDay = null;
-        for (var drink : drinks) {
-            var day = createdAt(drink).toLocalDate();
-            if (!day.equals(lastDay)) {
-                if (day.equals(today)) {
-                    items.add(todayLabel);
-                } else if (day.equals(yesterday)) {
-                    items.add(yesterdayLabel);
-                } else {
-                    items.add(dayDisplayFormat.format(day));
-                }
-                lastDay = day;
-            }
-            items.add(drink);
-        }
-        notifyDataSetChanged();
-    }
-
-    @Override
-    public int getItemCount() {
-        return items.size();
-    }
-
-    @Override
-    public int getItemViewType(int position) {
-        return items.get(position) instanceof Drink ? VIEW_TYPE_DRINK : VIEW_TYPE_HEADER;
-    }
-
-    private int getIconResource(int type) {
+    private static int getIconResource(int type) {
         return switch (type) {
             case Drink.TYPE_BEER -> R.drawable.ic_glass_mug;
             case Drink.TYPE_WINE -> R.drawable.ic_glass_wine;
@@ -132,7 +123,7 @@ public class DrinkAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> 
         };
     }
 
-    private String getTypeString(int type) {
+    private static String getTypeString(Context context, int type) {
         return switch (type) {
             case Drink.TYPE_BEER -> context.getString(R.string.drink_type_beer);
             case Drink.TYPE_WINE -> context.getString(R.string.drink_type_wine);
@@ -141,38 +132,22 @@ public class DrinkAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> 
         };
     }
 
-    @Override
-    public RecyclerView.ViewHolder onCreateViewHolder(ViewGroup parent, int viewType) {
-        var inflater = LayoutInflater.from(context);
-        return viewType == VIEW_TYPE_HEADER
-            ? new HeaderViewHolder(inflater.inflate(R.layout.item_drink_section_header, parent, false))
-            : new DrinkViewHolder(inflater.inflate(R.layout.item_drink, parent, false));
-    }
-
-    @Override
-    public void onBindViewHolder(RecyclerView.ViewHolder holder, int position) {
-        var item = items.get(position);
-        if (holder instanceof HeaderViewHolder headerHolder)
-            headerHolder.label.setText((String)item);
-        if (holder instanceof DrinkViewHolder drinkHolder)
-            bindDrink(drinkHolder, (Drink)item);
-    }
-
-    private void bindDrink(DrinkViewHolder drinkHolder, Drink drink) {
-        drinkHolder.icon.setImageResource(getIconResource(drink.type()));
-        drinkHolder.type.setText(getTypeString(drink.type()));
-        drinkHolder.time.setText(timeFormat.format(createdAt(drink)));
-        drinkHolder.menuButton.setOnClickListener(view -> {
-            var menu = new PopupMenu(context, view, Gravity.END);
-            menu.getMenuInflater().inflate(R.menu.item_drink_options, menu.getMenu());
-            menu.setOnMenuItemClickListener(item -> {
-                if (item.getItemId() == R.id.menu_item_drink_delete) {
-                    onDeleteDrink.accept(drink);
-                    return true;
-                }
-                return false;
-            });
-            menu.show();
-        });
+    public void setDrinks(List<Drink> drinks) {
+        var today = LocalDate.now(ZoneId.systemDefault());
+        var yesterday = today.minusDays(1);
+        var rows = new ArrayList<Row>();
+        LocalDate lastDay = null;
+        for (var drink : drinks) {
+            var day = createdAt(drink).toLocalDate();
+            if (!day.equals(lastDay)) {
+                var label = day.equals(today) ? todayLabel
+                    : day.equals(yesterday)   ? yesterdayLabel
+                                              : dayDisplayFormat.format(day);
+                rows.add(new Row(label, null));
+                lastDay = day;
+            }
+            rows.add(new Row("", drink));
+        }
+        submit(rows);
     }
 }

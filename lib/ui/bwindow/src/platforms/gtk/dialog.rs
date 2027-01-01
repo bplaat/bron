@@ -142,7 +142,7 @@ fn run_file_dialog(mut dialog: crate::FileDialog<'_>, action: Action) -> Option<
                 accept.as_ptr(),
                 GTK_RESPONSE_ACCEPT,
                 std::ptr::null::<c_char>(),
-            ) as *mut c_void
+            )
         };
 
         match action {

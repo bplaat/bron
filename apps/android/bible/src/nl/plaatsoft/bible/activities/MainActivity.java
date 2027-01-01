@@ -6,6 +6,14 @@
 
 package nl.plaatsoft.bible.activities;
 
+import static nl.plaatsoft.android.signals.Bindings.bind;
+import static nl.plaatsoft.android.signals.Bindings.text;
+import static nl.plaatsoft.android.signals.Bindings.visible;
+import static nl.plaatsoft.android.signals.Signals.batch;
+import static nl.plaatsoft.android.signals.Signals.computed;
+import static nl.plaatsoft.android.signals.Signals.effect;
+import static nl.plaatsoft.android.signals.Signals.signal;
+
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -41,6 +49,7 @@ import androidx.viewpager2.widget.ViewPager2;
 
 import nl.plaatsoft.android.alerts.UpdateAlert;
 import nl.plaatsoft.android.material.EdgeToEdgeUtils;
+import nl.plaatsoft.android.signals.Signal;
 import nl.plaatsoft.bible.R;
 import nl.plaatsoft.bible.Settings;
 import nl.plaatsoft.bible.models.Bible;
@@ -60,6 +69,11 @@ import nl.plaatsoft.bible.views.SongPagesAdapter;
 import org.jspecify.annotations.Nullable;
 
 public class MainActivity extends BaseActivity implements PopupMenu.OnMenuItemClickListener {
+    private static final int PAGE_NO_BIBLES = 0;
+    private static final int PAGE_CHAPTER = 1;
+    private static final int PAGE_CHAPTER_NOT_AVAILABLE = 2;
+    private static final int PAGE_SONG = 3;
+
     private final ActivityResultLauncher<Intent> searchLauncher =
         registerForActivityResult(new ActivityResultContracts.StartActivityForResult(), this::onSearchClosed);
     private final ActivityResultLauncher<Intent> settingsLauncher =
@@ -77,15 +91,18 @@ public class MainActivity extends BaseActivity implements PopupMenu.OnMenuItemCl
     private @SuppressWarnings("null") LinearLayout drawerSongBundles;
     private @SuppressWarnings("null") TextView nameButton;
     private @SuppressWarnings("null") TextView indexButton;
-    private @SuppressWarnings("null") View searchButton;
     private @SuppressWarnings("null") ViewPager2 chapterPager;
-    private @SuppressWarnings("null") ScrollView chapterNotAvailablePage;
-    private @SuppressWarnings("null") ScrollView noBiblesPage;
     private @SuppressWarnings("null") ViewPager2 songPager;
     private final ChapterPagesAdapter chapterPagesAdapter = new ChapterPagesAdapter();
     private final SongPagesAdapter songPagesAdapter = new SongPagesAdapter();
 
     // State
+    private final Signal<Integer> page = signal(PAGE_CHAPTER);
+    private final Signal<String> title = signal("");
+    private final Signal<String> index = signal("");
+    // The path of the open bible or song bundle, the drawer shows it selected
+    private final Signal<String> openPath = signal("");
+    private final Signal<Boolean> drawerOpen = signal(false);
     private BibleService bibleService = BibleService.getInstance();
     private SongBundleService songBundleService = SongBundleService.getInstance();
     private Handler handler = new Handler(Looper.getMainLooper());
@@ -119,11 +136,23 @@ public class MainActivity extends BaseActivity implements PopupMenu.OnMenuItemCl
         nameButton = findViewById(R.id.main_name_button);
         indexButton = findViewById(R.id.main_index_button);
         chapterPager = findViewById(R.id.main_chapter_pager);
-        chapterNotAvailablePage = findViewById(R.id.main_chapter_not_available_page);
-        noBiblesPage = findViewById(R.id.main_no_bibles_page);
+        ScrollView chapterNotAvailablePage = findViewById(R.id.main_chapter_not_available_page);
+        ScrollView noBiblesPage = findViewById(R.id.main_no_bibles_page);
         songPager = findViewById(R.id.main_song_pager);
         EdgeToEdgeUtils.applyWindowInsets(
             getWindow(), findViewById(R.id.main_drawer_scroll), chapterNotAvailablePage, noBiblesPage);
+
+        // Pages
+        var hasContent = computed(() -> page.get() != PAGE_NO_BIBLES);
+        text(nameButton, title);
+        text(indexButton, index);
+        bind(nameButton, View::setClickable, () -> hasContent.get() && page.get() != PAGE_SONG);
+        visible(indexButton, hasContent);
+        visible(findViewById(R.id.main_search_button), hasContent);
+        visible(noBiblesPage, () -> !hasContent.get());
+        visible(chapterPager, () -> page.get() == PAGE_CHAPTER);
+        visible(chapterNotAvailablePage, () -> page.get() == PAGE_CHAPTER_NOT_AVAILABLE);
+        visible(songPager, () -> page.get() == PAGE_SONG);
 
         // Let the pages scroll behind the navigation bar
         ViewCompat.setOnApplyWindowInsetsListener(findViewById(R.id.main_pages), (view, windowInsets) -> {
@@ -189,8 +218,8 @@ public class MainActivity extends BaseActivity implements PopupMenu.OnMenuItemCl
         });
 
         // Search button
-        searchButton = findViewById(R.id.main_search_button);
-        searchButton.setOnClickListener(view -> searchLauncher.launch(new Intent(this, SearchActivity.class)));
+        findViewById(R.id.main_search_button)
+            .setOnClickListener(view -> searchLauncher.launch(new Intent(this, SearchActivity.class)));
 
         // Options menu button
         findViewById(R.id.main_options_menu_button).setOnClickListener(view -> {
@@ -212,14 +241,15 @@ public class MainActivity extends BaseActivity implements PopupMenu.OnMenuItemCl
         drawer.addDrawerListener(new DrawerLayout.SimpleDrawerListener() {
             @Override
             public void onDrawerOpened(View drawerView) {
-                backCallback.setEnabled(true);
+                drawerOpen.set(true);
             }
 
             @Override
             public void onDrawerClosed(View drawerView) {
-                backCallback.setEnabled(false);
+                drawerOpen.set(false);
             }
         });
+        effect(() -> backCallback.setEnabled(drawerOpen.get()));
 
         // App bar title uses the bible font
         nameButton.setTypeface(settings.getFontTypeface());
@@ -402,8 +432,10 @@ public class MainActivity extends BaseActivity implements PopupMenu.OnMenuItemCl
         openType = settings.getOpenType();
         if (openType == Settings.OPEN_TYPE_BIBLE && bibles.isEmpty()) {
             openType = -1;
-            nameButton.setText(R.string.app_name);
-            openPage(noBiblesPage);
+            batch(() -> {
+                title.set(getString(R.string.app_name));
+                page.set(PAGE_NO_BIBLES);
+            });
         }
 
         if (openType == Settings.OPEN_TYPE_BIBLE) {
@@ -422,7 +454,7 @@ public class MainActivity extends BaseActivity implements PopupMenu.OnMenuItemCl
             songPagesAdapter.setSongBundle(songBundle);
             openSong(settings.getOpenSongNumber(), settings.getOpenSongScroll());
         }
-        updateDrawerSelection();
+        openPath.set(openType == Settings.OPEN_TYPE_BIBLE ? settings.getOpenBible() : settings.getOpenSongBundle());
     }
 
     private void openBookAndChapter(String bookKey, int chapterNumber, int scrollY) {
@@ -441,9 +473,12 @@ public class MainActivity extends BaseActivity implements PopupMenu.OnMenuItemCl
         }
         openBook = null;
         openChapter = null;
-        nameButton.setText(book != null ? book.name() : bookKey + "?");
-        indexButton.setText(String.valueOf(chapterNumber));
-        openPage(chapterNotAvailablePage);
+        var bookName = book != null ? book.name() : bookKey + "?";
+        batch(() -> {
+            title.set(bookName);
+            index.set(String.valueOf(chapterNumber));
+            page.set(PAGE_CHAPTER_NOT_AVAILABLE);
+        });
     }
 
     private void openChapter(String bookKey, int chapterNumber) {
@@ -462,7 +497,7 @@ public class MainActivity extends BaseActivity implements PopupMenu.OnMenuItemCl
 
         var position = chapterPagesAdapter.indexOf(bookKey, chapterNumber);
         chapterPagesAdapter.setPending(position, scrollY, highlightVerseId);
-        openPage(chapterPager);
+        page.set(PAGE_CHAPTER);
         if (chapterPager.getCurrentItem() == position)
             onChapterSelected(position);
         else
@@ -470,19 +505,21 @@ public class MainActivity extends BaseActivity implements PopupMenu.OnMenuItemCl
     }
 
     private void onChapterSelected(int position) {
-        var page = chapterPagesAdapter.getPage(position);
-        openBook = page.book();
-        openChapter = page.chapter();
-        settings.setOpenBook(page.book().key());
-        settings.setOpenChapter(page.chapter().number());
-        nameButton.setText(page.book().name());
-        indexButton.setText(String.valueOf(page.chapter().number()));
+        var chapterPage = chapterPagesAdapter.getPage(position);
+        openBook = chapterPage.book();
+        openChapter = chapterPage.chapter();
+        settings.setOpenBook(chapterPage.book().key());
+        settings.setOpenChapter(chapterPage.chapter().number());
+        batch(() -> {
+            title.set(chapterPage.book().name());
+            index.set(String.valueOf(chapterPage.chapter().number()));
+        });
     }
 
     private void openSong(String songNumber, int scrollY) {
         var position = Math.max(songPagesAdapter.indexOf(songNumber), 0);
         songPagesAdapter.setPending(position, scrollY);
-        openPage(songPager);
+        page.set(PAGE_SONG);
         if (songPager.getCurrentItem() == position)
             onSongSelected(position);
         else
@@ -493,19 +530,11 @@ public class MainActivity extends BaseActivity implements PopupMenu.OnMenuItemCl
         var song = songPagesAdapter.getSong(position);
         openSong = song;
         settings.setOpenSongNumber(song.number());
-        nameButton.setText(Objects.requireNonNull(openSongBundle).name());
-        indexButton.setText(song.number());
-    }
-
-    private void openPage(View page) {
-        var hasContent = !page.equals(noBiblesPage);
-        nameButton.setClickable(hasContent && !page.equals(songPager));
-        indexButton.setVisibility(hasContent ? View.VISIBLE : View.GONE);
-        searchButton.setVisibility(hasContent ? View.VISIBLE : View.GONE);
-        noBiblesPage.setVisibility(hasContent ? View.GONE : View.VISIBLE);
-        chapterPager.setVisibility(page.equals(chapterPager) ? View.VISIBLE : View.GONE);
-        chapterNotAvailablePage.setVisibility(page.equals(chapterNotAvailablePage) ? View.VISIBLE : View.GONE);
-        songPager.setVisibility(page.equals(songPager) ? View.VISIBLE : View.GONE);
+        var songBundleName = Objects.requireNonNull(openSongBundle).name();
+        batch(() -> {
+            title.set(songBundleName);
+            index.set(song.number());
+        });
     }
 
     private static int getPageScrollY(ViewPager2 pager, int position) {
@@ -544,7 +573,8 @@ public class MainActivity extends BaseActivity implements PopupMenu.OnMenuItemCl
         var item = new LinearLayout(this, null, 0, R.style.DrawerItem);
         item.setLayoutParams(new LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
-        item.setTag(path);
+        // Only the selected state changes, so the background color animates
+        bind(item, View::setSelected, () -> openPath.get().equals(path));
         item.setOnClickListener(view -> {
             saveScroll();
             onSelect.run();
@@ -566,16 +596,5 @@ public class MainActivity extends BaseActivity implements PopupMenu.OnMenuItemCl
         if (language.equals("de"))
             meta.setText(R.string.settings_language_german);
         item.addView(meta);
-    }
-
-    // Only change the selected state of the existing items so their background color animates
-    private void updateDrawerSelection() {
-        var openPath = openType == Settings.OPEN_TYPE_BIBLE ? settings.getOpenBible() : settings.getOpenSongBundle();
-        for (var group : List.of(drawerBibles, drawerSongBundles)) {
-            for (var i = 0; i < group.getChildCount(); i++) {
-                var item = group.getChildAt(i);
-                item.setSelected(openPath.equals(item.getTag()));
-            }
-        }
     }
 }

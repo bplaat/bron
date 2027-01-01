@@ -8,7 +8,7 @@ use std::time::Duration;
 
 use anyhow::Result;
 use jiff::Timestamp;
-use small_http::{Request, Response, Status};
+use small_http::{Method, Request, Response, Status};
 
 use crate::auth::consts::OIDC_SESSION_CHECK_INTERVAL_SECONDS;
 use crate::auth::controllers::auth::sync_user_role;
@@ -36,16 +36,32 @@ pub fn auth_required_pre_layer<C: HasAuth>(req: &Request, ctx: &mut C) -> Result
 }
 
 // MARK: Utils
-/// Set the session and user of the bearer token of the request, returns whether it is valid
-fn set_user<C: HasAuth>(req: &Request, ctx: &mut C) -> Result<bool> {
-    let Some(token) = req
+/// Header the web app sends with every API request. Other sites can't send it, so a changing
+/// request that logs in with the session cookie, which browsers send for any site, needs it.
+pub const CSRF_HEADER: &str = "X-Requested-With";
+
+/// The session token of the request, of its bearer token or else its session cookie
+fn session_token(req: &Request, auth: &Auth) -> Option<String> {
+    if let Some(token) = req
         .headers
         .get("Authorization")
         .and_then(|authorization| authorization.strip_prefix("Bearer "))
-    else {
+    {
+        return Some(token.trim().to_string());
+    }
+    let changes = !matches!(req.method, Method::Get | Method::Head | Method::Options);
+    if changes && req.headers.get(CSRF_HEADER).is_none() {
+        return None;
+    }
+    req.cookie(&auth.session_cookie_name()?).map(str::to_string)
+}
+
+/// Set the session and user of the session token of the request, returns whether it is valid
+fn set_user<C: HasAuth>(req: &Request, ctx: &mut C) -> Result<bool> {
+    let Some(token) = session_token(req, ctx.auth()) else {
         return Ok(false);
     };
-    let Some((session, user)) = lookup_session_and_user(token.trim(), ctx.auth())? else {
+    let Some((session, user)) = lookup_session_and_user(&token, ctx.auth())? else {
         return Ok(false);
     };
     let auth = ctx.auth_mut();

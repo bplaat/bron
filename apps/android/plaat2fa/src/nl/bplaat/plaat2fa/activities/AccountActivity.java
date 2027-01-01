@@ -6,14 +6,20 @@
 
 package nl.bplaat.plaat2fa.activities;
 
+import static nl.plaatsoft.android.signals.Bindings.input;
+import static nl.plaatsoft.android.signals.Bindings.text;
+import static nl.plaatsoft.android.signals.Bindings.visible;
+import static nl.plaatsoft.android.signals.Signals.batch;
+import static nl.plaatsoft.android.signals.Signals.computed;
+import static nl.plaatsoft.android.signals.Signals.effect;
+import static nl.plaatsoft.android.signals.Signals.signal;
+
 import java.io.IOException;
 import java.util.List;
 import java.util.Locale;
 
 import android.app.AlertDialog;
 import android.os.Bundle;
-import android.text.Editable;
-import android.text.TextWatcher;
 import android.util.Log;
 import android.view.View;
 import android.widget.EditText;
@@ -29,6 +35,7 @@ import nl.bplaat.plaat2fa.Vault;
 import nl.bplaat.plaat2fa.components.AccountIcon;
 import nl.bplaat.plaat2fa.models.Account;
 import nl.plaatsoft.android.material.EdgeToEdgeUtils;
+import nl.plaatsoft.android.signals.Signal;
 
 import org.jspecify.annotations.Nullable;
 
@@ -40,6 +47,12 @@ public class AccountActivity extends BaseActivity {
     private static final String[] TYPES = {Account.TYPE_TOTP, Account.TYPE_HOTP, Account.TYPE_STEAM};
     private static final String[] ALGORITHMS = {"sha1", "sha256", "sha512"};
 
+    private final Signal<String> service = signal("");
+    private final Signal<String> otpType = signal(Account.TYPE_TOTP);
+    private final Signal<String> algorithm = signal(ALGORITHMS[0]);
+    private final Signal<@Nullable String> groupId = signal(null);
+    private final Signal<@Nullable String> icon = signal(null);
+    private final Signal<@Nullable Integer> error = signal(null);
     private final ActivityResultLauncher<String[]> iconLauncher =
         registerForActivityResult(new ActivityResultContracts.OpenDocument(), uri -> {
             if (uri == null)
@@ -50,9 +63,10 @@ public class AccountActivity extends BaseActivity {
                     showError(R.string.account_error_icon);
                     return;
                 }
-                this.account.icon = icon;
-                this.errorLabel.setVisibility(View.GONE);
-                updateLabels();
+                batch(() -> {
+                    this.icon.set(icon);
+                    error.set(null);
+                });
             } catch (IOException | RuntimeException exception) {
                 Log.e(getPackageName(), "Can't read icon", exception);
                 showError(R.string.account_error_icon);
@@ -61,15 +75,11 @@ public class AccountActivity extends BaseActivity {
 
     private @SuppressWarnings({"null", "NullAway.Init"}) Vault vault;
     private @SuppressWarnings({"null", "NullAway.Init"}) Account account;
-    private @SuppressWarnings({"null", "NullAway.Init"}) TextView letterView;
-    private @SuppressWarnings({"null", "NullAway.Init"}) ImageView iconView;
-    private @SuppressWarnings({"null", "NullAway.Init"}) EditText serviceInput;
     private @SuppressWarnings({"null", "NullAway.Init"}) EditText accountInput;
     private @SuppressWarnings({"null", "NullAway.Init"}) EditText secretInput;
     private @SuppressWarnings({"null", "NullAway.Init"}) EditText digitsInput;
     private @SuppressWarnings({"null", "NullAway.Init"}) EditText periodInput;
     private @SuppressWarnings({"null", "NullAway.Init"}) EditText counterInput;
-    private @SuppressWarnings({"null", "NullAway.Init"}) TextView errorLabel;
 
     @Override
     public void onCreate(@Nullable Bundle savedInstanceState) {
@@ -92,59 +102,60 @@ public class AccountActivity extends BaseActivity {
         ((TextView)findViewById(R.id.account_title))
             .setText(existing != null ? R.string.account_edit_title_label : R.string.account_create_title_label);
         var deleteButton = findViewById(R.id.account_delete_button);
-        deleteButton.setVisibility(existing != null ? View.VISIBLE : View.GONE);
+        if (existing != null)
+            deleteButton.setVisibility(View.VISIBLE);
         deleteButton.setOnClickListener(view -> confirmDelete());
         findViewById(R.id.account_save_button).setOnClickListener(view -> save());
 
         // Inputs
-        letterView = findViewById(R.id.account_letter);
-        iconView = findViewById(R.id.account_icon);
-        serviceInput = findViewById(R.id.account_service_input);
+        EditText serviceInput = findViewById(R.id.account_service_input);
         accountInput = findViewById(R.id.account_account_input);
         secretInput = findViewById(R.id.account_secret_input);
         digitsInput = findViewById(R.id.account_digits_input);
         periodInput = findViewById(R.id.account_period_input);
         counterInput = findViewById(R.id.account_counter_input);
-        errorLabel = findViewById(R.id.account_error_label);
-        serviceInput.setText(account.service);
+        service.set(account.service);
+        otpType.set(account.otpType);
+        algorithm.set(account.algorithm);
+        groupId.set(account.groupId);
+        icon.set(account.icon);
+        input(serviceInput, service);
         accountInput.setText(account.account);
         secretInput.setText(account.secret);
         digitsInput.setText(String.valueOf(account.digits));
         periodInput.setText(String.valueOf(account.period));
         counterInput.setText(String.valueOf(account.counter));
-        serviceInput.addTextChangedListener(new TextWatcher() {
-            @Override
-            public void beforeTextChanged(CharSequence text, int start, int count, int after) {}
-
-            @Override
-            public void onTextChanged(CharSequence text, int start, int before, int count) {}
-
-            @Override
-            public void afterTextChanged(Editable text) {
-                AccountIcon.bind(letterView, iconView, text.toString(), account.icon);
-            }
-        });
+        TextView letterView = findViewById(R.id.account_letter);
+        ImageView iconView = findViewById(R.id.account_icon);
+        effect(() -> AccountIcon.bind(letterView, iconView, service.get(), icon.get()));
 
         // Choices
         var typeNames = new String[] {getString(R.string.account_type_totp), getString(R.string.account_type_hotp),
             getString(R.string.account_type_steam)};
         findViewById(R.id.account_type_input)
             .setOnClickListener(
-                view -> choose(R.string.account_type_button, typeNames, indexOf(TYPES, account.otpType), which -> {
-                    account.otpType = TYPES[which];
-                    if (account.otpType.equals(Account.TYPE_STEAM))
+                view -> choose(R.string.account_type_button, typeNames, indexOf(TYPES, otpType.get()), which -> {
+                    otpType.set(TYPES[which]);
+                    if (TYPES[which].equals(Account.TYPE_STEAM))
                         digitsInput.setText(String.valueOf(Account.STEAM_DIGITS));
                 }));
+        text(findViewById(R.id.account_type_input), () -> typeNames[indexOf(TYPES, otpType.get())]);
         var algorithmNames = new String[ALGORITHMS.length];
         for (var i = 0; i < ALGORITHMS.length; i++)
             algorithmNames[i] = ALGORITHMS[i].toUpperCase(Locale.ROOT).replace("SHA", "SHA-");
         findViewById(R.id.account_algorithm_input)
             .setOnClickListener(view
-                -> choose(R.string.account_algorithm_button, algorithmNames, indexOf(ALGORITHMS, account.algorithm),
-                    which -> account.algorithm = ALGORITHMS[which]));
+                -> choose(R.string.account_algorithm_button, algorithmNames, indexOf(ALGORITHMS, algorithm.get()),
+                    which -> algorithm.set(ALGORITHMS[which])));
+        text(findViewById(R.id.account_algorithm_input),
+            () -> algorithm.get().toUpperCase(Locale.ROOT).replace("SHA", "SHA-"));
         findViewById(R.id.account_group_input).setOnClickListener(view -> chooseGroup());
+        text(findViewById(R.id.account_group_input), () -> {
+            var group = vault.findGroup(groupId.get());
+            return group != null ? group.name : getString(R.string.account_group_none);
+        });
         findViewById(R.id.account_icon_input).setOnClickListener(view -> {
-            if (account.icon == null) {
+            if (icon.get() == null) {
                 iconLauncher.launch(AccountIcon.mimeTypes());
                 return;
             }
@@ -156,13 +167,27 @@ public class AccountActivity extends BaseActivity {
                         if (which == 0) {
                             iconLauncher.launch(AccountIcon.mimeTypes());
                         } else {
-                            account.icon = null;
-                            updateLabels();
+                            icon.set(null);
                         }
                     })
                 .show();
         });
-        updateLabels();
+        text(findViewById(R.id.account_icon_input),
+            () -> getText(icon.get() != null ? R.string.account_icon_custom : R.string.account_icon_none));
+
+        // Steam codes always have five characters and only HOTP accounts have a counter
+        var isSteam = computed(() -> otpType.get().equals(Account.TYPE_STEAM));
+        var isHotp = computed(() -> otpType.get().equals(Account.TYPE_HOTP));
+        visible(findViewById(R.id.account_algorithm_layout), () -> !isSteam.get());
+        visible(findViewById(R.id.account_digits_layout), () -> !isSteam.get());
+        visible(findViewById(R.id.account_period_layout), () -> !isHotp.get());
+        visible(findViewById(R.id.account_counter_layout), isHotp);
+        TextView errorLabel = findViewById(R.id.account_error_label);
+        visible(errorLabel, () -> error.get() != null);
+        text(errorLabel, () -> {
+            var messageId = error.get();
+            return messageId != null ? getText(messageId) : null;
+        });
     }
 
     private interface OnChoose {
@@ -176,7 +201,6 @@ public class AccountActivity extends BaseActivity {
                 (dialog, which) -> {
                     dialog.dismiss();
                     onChoose.onChoose(which);
-                    updateLabels();
                 })
             .show();
     }
@@ -188,35 +212,20 @@ public class AccountActivity extends BaseActivity {
         var selected = 0;
         for (var i = 0; i < groups.size(); i++) {
             names[i + 1] = groups.get(i).name;
-            if (groups.get(i).id.equals(account.groupId))
+            if (groups.get(i).id.equals(groupId.get()))
                 selected = i + 1;
         }
         choose(R.string.account_group_button, names, selected,
-            which -> account.groupId = which == 0 ? null : groups.get(which - 1).id);
-    }
-
-    private void updateLabels() {
-        var typeNames = new int[] {R.string.account_type_totp, R.string.account_type_hotp, R.string.account_type_steam};
-        ((TextView)findViewById(R.id.account_type_input)).setText(typeNames[indexOf(TYPES, account.otpType)]);
-        ((TextView)findViewById(R.id.account_algorithm_input))
-            .setText(account.algorithm.toUpperCase(Locale.ROOT).replace("SHA", "SHA-"));
-        var group = vault.findGroup(account.groupId);
-        ((TextView)findViewById(R.id.account_group_input))
-            .setText(group != null ? group.name : getString(R.string.account_group_none));
-        ((TextView)findViewById(R.id.account_icon_input))
-            .setText(account.icon != null ? R.string.account_icon_custom : R.string.account_icon_none);
-        AccountIcon.bind(letterView, iconView, serviceInput.getText().toString(), account.icon);
-
-        // Steam codes always have five characters and only HOTP accounts have a counter
-        var isSteam = account.otpType.equals(Account.TYPE_STEAM);
-        findViewById(R.id.account_algorithm_layout).setVisibility(isSteam ? View.GONE : View.VISIBLE);
-        findViewById(R.id.account_digits_layout).setVisibility(isSteam ? View.GONE : View.VISIBLE);
-        findViewById(R.id.account_period_layout).setVisibility(account.isHotp() ? View.GONE : View.VISIBLE);
-        findViewById(R.id.account_counter_layout).setVisibility(account.isHotp() ? View.VISIBLE : View.GONE);
+            which -> groupId.set(which == 0 ? null : groups.get(which - 1).id));
     }
 
     private void save() {
-        var service = serviceInput.getText().toString().trim();
+        // The form values go into the account first, the validation reads them from there
+        account.otpType = otpType.get();
+        account.algorithm = algorithm.get();
+        account.groupId = groupId.get();
+        account.icon = icon.get();
+        var service = this.service.get().trim();
         var secret = Native.normalizeSecret(secretInput.getText().toString());
         var digits = parseNumber(digitsInput);
         var period = parseNumber(periodInput);
@@ -265,8 +274,7 @@ public class AccountActivity extends BaseActivity {
     }
 
     private void showError(int messageId) {
-        errorLabel.setText(messageId);
-        errorLabel.setVisibility(View.VISIBLE);
+        error.set(messageId);
     }
 
     private static long parseNumber(EditText input) {

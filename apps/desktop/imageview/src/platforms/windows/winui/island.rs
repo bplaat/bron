@@ -28,6 +28,7 @@ use super::edit;
 pub(crate) use super::edit::Mark;
 use super::headers::*;
 use super::winrt::*;
+use crate::action::{Action, fill_xaml};
 
 /// The height of the header bar, the tall caption buttons of the window fill it.
 pub(crate) const HEADER_HEIGHT: f64 = 48.0;
@@ -77,14 +78,14 @@ const DOWNLOAD_URL: &str = "https://learn.microsoft.com/windows/apps/windows-app
 const STATEREPOSITORY_E_DEPENDENCY_NOT_RESOLVED: HRESULT = 0x8067_0016_u32 as i32;
 
 // The header bar buttons and the application actions they perform.
-const VIEW_ACTIONS: &[(&[u16], &str)] = &[
-    (w!("Previous"), "view.previous"),
-    (w!("Next"), "view.next"),
-    (w!("ZoomOut"), "view.zoom_out"),
-    (w!("ResetZoom"), "view.zoom_to_fit"),
-    (w!("ZoomIn"), "view.zoom_in"),
-    (w!("SidebarButton"), "view.sidebar"),
-    (w!("InfoButton"), "view.info"),
+const VIEW_ACTIONS: &[(&[u16], Action)] = &[
+    (w!("Previous"), Action::Previous),
+    (w!("Next"), Action::Next),
+    (w!("ZoomOut"), Action::ZoomOut),
+    (w!("ResetZoom"), Action::ZoomToFit),
+    (w!("ZoomIn"), Action::ZoomIn),
+    (w!("SidebarButton"), Action::Sidebar),
+    (w!("InfoButton"), Action::Info),
 ];
 
 // The scroll viewer zooms from 0.1, so it shows the media at this scale and zooms that by the
@@ -149,7 +150,7 @@ const EDIT_XAML: [(&str, &str); 5] = [
 ];
 
 // The header bar buttons and menu items and the application actions they perform.
-fn actions() -> impl Iterator<Item = &'static (&'static [u16], &'static str)> {
+fn actions() -> impl Iterator<Item = &'static (&'static [u16], Action)> {
     let actions = VIEW_ACTIONS.iter();
     #[cfg(feature = "edit")]
     let actions = actions.chain(edit::EDIT_ACTIONS);
@@ -332,8 +333,8 @@ fn add_framework() -> std::result::Result<(), StartError> {
             return Err(StartError::Unsupported);
         }
         (
-            std::mem::transmute::<*mut c_void, TryCreatePackageDependency>(try_create),
-            std::mem::transmute::<*mut c_void, AddPackageDependency>(add),
+            std::mem::transmute::<*const c_void, TryCreatePackageDependency>(try_create),
+            std::mem::transmute::<*const c_void, AddPackageDependency>(add),
         )
     };
     let architecture = match std::env::consts::ARCH {
@@ -612,7 +613,7 @@ type View = (Option<f64>, Option<f64>, Option<f64>);
 /// What follows the input of an island.
 pub(crate) struct Handlers {
     /// Runs the application action of a button or menu item.
-    pub(crate) action: Box<dyn Fn(&'static str)>,
+    pub(crate) action: Box<dyn Fn(Action)>,
     /// Follows every change of the zoom or scroll position, with whether it settled.
     pub(crate) view: Box<dyn Fn(bool)>,
     /// Takes drags that crop or select first, returns whether it does.
@@ -884,7 +885,8 @@ impl Island {
             .iter()
             .fold(XAML.to_owned(), |xaml, (placeholder, part)| {
                 xaml.replace(placeholder, part)
-            })
+            });
+        let xaml = fill_xaml(&xaml)
             .replace("{MIN_ZOOM}", &MIN_ZOOM_FACTOR.to_string())
             .replace("{MAX_ZOOM}", &MAX_ZOOM_FACTOR.to_string())
             .replace("{SIDEBAR_WIDTH}", &SIDEBAR_WIDTH.to_string())
@@ -1024,7 +1026,7 @@ impl Island {
             .map_err(failed("title bar"))?;
         }
 
-        let on_action: Rc<dyn Fn(&'static str)> = Rc::from(on_action);
+        let on_action: Rc<dyn Fn(Action)> = Rc::from(on_action);
         let clicked = {
             let on_action = on_action.clone();
             #[cfg(feature = "edit")]
@@ -1047,10 +1049,10 @@ impl Island {
                     return;
                 };
                 #[cfg(feature = "edit")]
-                if !edit::clicked(&sender, name, action, &toggled, &opened) {
+                if !edit::clicked(&sender, name, *action, &toggled, &opened) {
                     return;
                 }
-                on_action(action);
+                on_action(*action);
             })
         };
         for (name, _) in actions() {

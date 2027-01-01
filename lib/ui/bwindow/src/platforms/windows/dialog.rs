@@ -65,7 +65,7 @@ impl crate::MessageDialogInterface for PlatformMessageDialog {
         let config = TASKDIALOGCONFIG {
             cbSize: size_of::<TASKDIALOGCONFIG>() as u32,
             hwndParent: parent,
-            hInstance: null(),
+            hInstance: null_mut(),
             dwFlags: TDF_ALLOW_DIALOG_CANCELLATION,
             dwCommonButtons: common_buttons,
             pszWindowTitle: title.as_ptr(),

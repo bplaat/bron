@@ -6,6 +6,9 @@
 
 package nl.plaatsoft.bassietest.activities;
 
+import static nl.plaatsoft.android.signals.Signals.effect;
+import static nl.plaatsoft.android.signals.Signals.signal;
+
 import java.nio.charset.StandardCharsets;
 
 import android.animation.AnimatorSet;
@@ -31,6 +34,7 @@ import nl.plaatsoft.android.alerts.UpdateAlert;
 import nl.plaatsoft.android.fetch.FetchDataTask;
 import nl.plaatsoft.android.fetch.FetchImageTask;
 import nl.plaatsoft.android.material.EdgeToEdgeUtils;
+import nl.plaatsoft.android.signals.Signal;
 import nl.plaatsoft.bassietest.R;
 
 import org.json.JSONException;
@@ -43,26 +47,42 @@ public class MainActivity extends BaseActivity implements PopupMenu.OnMenuItemCl
     private final OnBackPressedCallback backCallback = new OnBackPressedCallback(false) {
         @Override
         public void handleOnBackPressed() {
-            pageSwitcher.showPrevious();
-            setEnabled(false);
+            dataShown.set(false);
         }
     };
 
     private final Handler handler = new Handler(Looper.getMainLooper());
-    private @SuppressWarnings("null") ViewSwitcher pageSwitcher;
+    private final Signal<Boolean> dataShown = signal(false);
+    private final Signal<@Nullable String> location = signal(null);
     private int oldLanguage = -1;
     private int oldTheme = -1;
-    private boolean imageLoaded = false;
-    private boolean infoLoaded = false;
+    private boolean dataLoaded = false;
 
     @Override
     public void onCreate(@Nullable Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         getOnBackPressedDispatcher().addCallback(this, backCallback);
         setContentView(R.layout.activity_main);
-        pageSwitcher = findViewById(R.id.main_page_switcher);
+        ViewSwitcher pageSwitcher = findViewById(R.id.main_page_switcher);
         EdgeToEdgeUtils.applyWindowInsets(
             getWindow(), findViewById(R.id.main_landing_page), findViewById(R.id.main_data_page));
+        effect(() -> pageSwitcher.setDisplayedChild(dataShown.get() ? 1 : 0));
+        effect(() -> backCallback.setEnabled(dataShown.get()));
+
+        // Fade the location in when it is loaded, as animating the background color would lose the round corners
+        TextView locationLabel = findViewById(R.id.main_data_location_label);
+        effect(() -> {
+            var text = location.get();
+            if (text == null)
+                return;
+            locationLabel.setText(text);
+            var set = new AnimatorSet();
+            set.playTogether(ObjectAnimator.ofInt(locationLabel.getBackground(), "alpha", 255, 0),
+                ObjectAnimator.ofArgb(
+                    locationLabel, "textColor", Color.TRANSPARENT, getColor(R.color.primary_text_color)));
+            set.setDuration(getResources().getInteger(R.integer.animation_duration));
+            set.start();
+        });
 
         // Options menu button
         findViewById(R.id.main_options_menu_button).setOnClickListener(view -> {
@@ -74,46 +94,33 @@ public class MainActivity extends BaseActivity implements PopupMenu.OnMenuItemCl
 
         // Landing action button
         findViewById(R.id.main_landing_hero_button).setOnClickListener(view -> {
-            pageSwitcher.showNext();
-            backCallback.setEnabled(true);
+            dataShown.set(true);
+            if (dataLoaded)
+                return;
+            dataLoaded = true;
 
             // Fetch random Unsplash image
-            if (!imageLoaded) {
-                imageLoaded = true;
-                var density = getResources().getDisplayMetrics().density;
-                FetchImageTask.with(this)
-                    .load("https://picsum.photos/" + (int)(320 * density) + "/" + (int)(240 * density))
-                    .noCache()
-                    .fadeIn()
-                    .loadingColor(getColor(R.color.loading_color))
-                    .into(findViewById(R.id.main_data_random_image))
-                    .fetch();
-            }
+            var density = getResources().getDisplayMetrics().density;
+            FetchImageTask.with(this)
+                .load("https://picsum.photos/" + (int)(320 * density) + "/" + (int)(240 * density))
+                .noCache()
+                .fadeIn()
+                .loadingColor(getColor(R.color.loading_color))
+                .into(findViewById(R.id.main_data_random_image))
+                .fetch();
 
             // Fetch IP info
-            if (!infoLoaded) {
-                infoLoaded = true;
-                FetchDataTask.with(this)
-                    .load("https://ipinfo.io/json")
-                    .then(data -> {
-                        try {
-                            var jsonData = new JSONObject(new String(data, StandardCharsets.UTF_8));
-                            var locationLabel = (TextView)findViewById(R.id.main_data_location_label);
-                            locationLabel.setText(jsonData.getString("city") + ", " + jsonData.getString("region"));
-
-                            // Fade the drawable, as animating the background color would lose the round corners
-                            var set = new AnimatorSet();
-                            set.playTogether(ObjectAnimator.ofInt(locationLabel.getBackground(), "alpha", 255, 0),
-                                ObjectAnimator.ofArgb(locationLabel, "textColor", Color.TRANSPARENT,
-                                    getColor(R.color.primary_text_color)));
-                            set.setDuration(getResources().getInteger(R.integer.animation_duration));
-                            set.start();
-                        } catch (JSONException exception) {
-                            Log.e(getPackageName(), "Can't parse IP info", exception);
-                        }
-                    })
-                    .fetch();
-            }
+            FetchDataTask.with(this)
+                .load("https://ipinfo.io/json")
+                .then(data -> {
+                    try {
+                        var jsonData = new JSONObject(new String(data, StandardCharsets.UTF_8));
+                        location.set(jsonData.getString("city") + ", " + jsonData.getString("region"));
+                    } catch (JSONException exception) {
+                        Log.e(getPackageName(), "Can't parse IP info", exception);
+                    }
+                })
+                .fetch();
         });
 
         // Show rating alert

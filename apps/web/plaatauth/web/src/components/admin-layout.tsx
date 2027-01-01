@@ -5,10 +5,10 @@
  */
 
 import { AccountMultipleIcon, AppsIcon, FolderOutlineIcon, HistoryIcon, SidebarLayout } from 'plaatui';
+import { RouteSidebarLink } from 'plaatui/router';
 import { type ComponentChildren } from 'preact';
 import { t } from '../services/i18n.service.ts';
 import { PlaatAuthNavbar } from './navbar.tsx';
-import { SidebarLink } from './sidebar-link.tsx';
 
 export function AdminLayout({ children }: { children: ComponentChildren }) {
     return (
@@ -17,10 +17,10 @@ export function AdminLayout({ children }: { children: ComponentChildren }) {
             version={__APP_VERSION__}
             sidebar={
                 <>
-                    <SidebarLink href="/admin/users" label={t('sidebar.users')} icon={AccountMultipleIcon} />
-                    <SidebarLink href="/admin/groups" label={t('sidebar.groups')} icon={FolderOutlineIcon} />
-                    <SidebarLink href="/admin/apps" label={t('sidebar.admin_apps')} icon={AppsIcon} />
-                    <SidebarLink href="/admin/events" label={t('sidebar.events')} icon={HistoryIcon} />
+                    <RouteSidebarLink href="/admin/users" label={t('sidebar.users')} icon={AccountMultipleIcon} />
+                    <RouteSidebarLink href="/admin/groups" label={t('sidebar.groups')} icon={FolderOutlineIcon} />
+                    <RouteSidebarLink href="/admin/apps" label={t('sidebar.admin_apps')} icon={AppsIcon} />
+                    <RouteSidebarLink href="/admin/events" label={t('sidebar.events')} icon={HistoryIcon} />
                 </>
             }
         >

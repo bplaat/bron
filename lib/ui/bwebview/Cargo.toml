@@ -26,6 +26,7 @@ small-http = { version = "0.2.1", optional = true, default-features = false }
 
 [target.'cfg(any(target_os = "linux", target_os = "freebsd", target_os = "dragonfly", target_os = "openbsd", target_os = "netbsd"))'.dependencies]
 glib-ffi = { path = "../../sys/glib-ffi" }
+gtk-ffi = { path = "../../sys/gtk-ffi" }
 
 [target.'cfg(target_os = "android")'.dependencies]
 jni = "0.22.5"
@@ -37,6 +38,7 @@ objc2 = "0.6.5"
 objc2-core-foundation = "0.3.2"
 
 [target.'cfg(windows)'.dependencies]
+win32-ffi = { path = "../../sys/win32-ffi" }
 windows-core = "0.101.0"
 windows-strings = "0.101.0"
 

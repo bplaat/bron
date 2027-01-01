@@ -6,8 +6,8 @@ repo, like those of [bwindow](../../ui/bwindow), [bwebview](../../ui/bwebview) a
 
 ## What it has
 
-- Declarations of `GObject`, `GError`, `GQuark` and `GBoolean`, and the reference counting, freeing
-  and signal connection functions of GLib and GObject
+- Declarations of `GObject`, `GError`, `GQuark` and `GBoolean`, and the reference counting, freeing,
+  object data, type check, main loop source and signal connection functions of GLib and GObject
 - `OwnedObject<T>`, an owned object reference that releases the reference when it is dropped. Create
   one from a reference you own with `from_raw`, from a borrowed object with `retain`, or from a new
   floating object with `from_floating`
@@ -17,8 +17,9 @@ repo, like those of [bwindow](../../ui/bwindow), [bwebview](../../ui/bwebview) a
 ## Linking
 
 The build script links glib-2.0 and gobject-2.0 on the GTK platforms, so not on macOS, iOS, Windows,
-Android or Wasm. Each crate that uses this one keeps the declarations of its own toolkit and links
-its libraries from its own build script.
+Android or Wasm. The GTK, GDK and GIO declarations that several crates share are in
+[gtk-ffi](../gtk-ffi), each crate keeps the rest of its own toolkit and links its libraries from its
+own build script.
 
 ## License
 

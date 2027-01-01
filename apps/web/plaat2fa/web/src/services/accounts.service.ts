@@ -5,6 +5,7 @@
  */
 
 import { signal } from '@preact/signals';
+import { $authUser, apiFetch } from 'plaatui-account';
 import {
     type Account,
     type AccountBatchCreateResponse,
@@ -14,7 +15,6 @@ import {
     type ImportParseResponse,
     type Report,
 } from '../../src-gen/api.ts';
-import { $authUser, authFetch } from './auth.service.ts';
 
 export const $searchQuery = signal('');
 export const $hideCodes = signal(localStorage.getItem('hide_codes') === 'true');
@@ -33,7 +33,7 @@ async function sendJson<T>(
     method: string,
     body: unknown,
 ): Promise<{ data: T | null; report: Report | null }> {
-    const res = await authFetch(url, {
+    const res = await apiFetch(url, {
         method,
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body),
@@ -43,14 +43,14 @@ async function sendJson<T>(
 }
 
 export async function listAccounts(): Promise<Account[] | null> {
-    const res = await authFetch(userUrl('/accounts'));
+    const res = await apiFetch(userUrl('/accounts'));
     if (!res.ok) return null;
     const { data }: AccountIndexResponse = await res.json();
     return data;
 }
 
 export async function getAccount(id: string): Promise<Account | null> {
-    const res = await authFetch(`/api/accounts/${id}`);
+    const res = await apiFetch(`/api/accounts/${id}`);
     return res.ok ? res.json() : null;
 }
 
@@ -63,12 +63,12 @@ export function updateAccount(id: string, body: AccountCreateBody) {
 }
 
 export async function deleteAccount(id: string): Promise<boolean> {
-    const res = await authFetch(`/api/accounts/${id}`, { method: 'DELETE' });
+    const res = await apiFetch(`/api/accounts/${id}`, { method: 'DELETE' });
     return res.ok;
 }
 
 export async function reorderAccounts(ids: string[]): Promise<boolean> {
-    const res = await authFetch(userUrl('/accounts/reorder'), {
+    const res = await apiFetch(userUrl('/accounts/reorder'), {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ ids }),
@@ -78,7 +78,7 @@ export async function reorderAccounts(ids: string[]): Promise<boolean> {
 
 // Let the server generate a code, for HOTP accounts this uses the next counter value
 export async function fetchOtp(id: string): Promise<AccountOtpResponse | null> {
-    const res = await authFetch(`/api/accounts/${id}/otp`, { method: 'POST' });
+    const res = await apiFetch(`/api/accounts/${id}/otp`, { method: 'POST' });
     return res.ok ? res.json() : null;
 }
 
@@ -92,7 +92,7 @@ export function batchCreateAccounts(accounts: AccountCreateBody[]) {
 
 // Download an export with the auth token, a plain link can't send it
 export async function downloadExport(format: '2fauth' | 'otpauth'): Promise<boolean> {
-    const res = await authFetch(userUrl(`/exports/${format}`));
+    const res = await apiFetch(userUrl(`/exports/${format}`));
     if (!res.ok) return false;
     const link = document.createElement('a');
     link.href = URL.createObjectURL(await res.blob());

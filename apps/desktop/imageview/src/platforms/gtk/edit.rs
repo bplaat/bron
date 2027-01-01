@@ -16,9 +16,9 @@ use imageview_core::edit::{Control, Selection, Shape, Tool};
 
 use super::headers::*;
 use super::popover::Popover;
-use super::toolbar::send;
-use super::{MediaView, State, add_spinner};
+use super::{MediaView, State, add_spinner, send};
 use crate::AppEvent;
+use crate::action::Action;
 use crate::viewport::Viewport;
 
 impl MediaView {
@@ -43,7 +43,7 @@ impl MediaView {
         controls: &[Control],
         values: &[f32],
         defaults: &[f32],
-        action: &str,
+        action: Action,
     ) {
         self.close_tool();
         if tool == Tool::Crop {
@@ -83,9 +83,9 @@ impl MediaView {
         self.state.mark(|viewport| viewport.set_selecting(shape));
         self.state.show_cursor();
         self.state.toolbar.set_toggled(match shape {
-            None => "select.whole",
-            Some(Shape::Rectangle) => "select.rectangle",
-            Some(Shape::Ellipse) => "select.ellipse",
+            None => Action::SelectWhole,
+            Some(Shape::Rectangle) => Action::SelectRectangle,
+            Some(Shape::Ellipse) => Action::SelectEllipse,
         });
     }
 
@@ -236,8 +236,8 @@ pub(super) unsafe fn paint_marks(
 // Return applies the open tool and escape cancels it, returns whether the key is one of them.
 pub(super) fn key_press(keyval: u32) -> bool {
     let action = match keyval {
-        GDK_KEY_RETURN | GDK_KEY_KP_ENTER => "tool.apply",
-        GDK_KEY_ESCAPE => "tool.cancel",
+        GDK_KEY_RETURN | GDK_KEY_KP_ENTER => Action::ApplyTool,
+        GDK_KEY_ESCAPE => Action::CancelTool,
         _ => return false,
     };
     send(AppEvent::Action(action));
@@ -292,9 +292,9 @@ pub(super) fn mark_end(state: &State) -> bool {
         (marked, marked && cleared)
     };
     if cleared {
-        send(AppEvent::Action("select.whole"));
+        send(AppEvent::Action(Action::SelectWhole));
     } else if marked {
-        send(AppEvent::Action("select.changed"));
+        send(AppEvent::Action(Action::SelectionChanged));
     }
     if marked {
         state.redraw();

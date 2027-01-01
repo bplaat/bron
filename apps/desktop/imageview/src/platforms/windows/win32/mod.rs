@@ -28,9 +28,10 @@ use self::headers::*;
 use self::panels::Panels;
 #[cfg(feature = "edit")]
 use self::tool::ToolPanel;
-use self::toolbar::{ButtonState, FILTERS_MENU, Toolbar};
+use self::toolbar::{ButtonState, Toolbar};
 use super::{Panel, send};
 use crate::AppEvent;
+use crate::action::Action;
 use crate::viewport::{Axis, LINE, Step, Viewport};
 
 mod alert;
@@ -93,20 +94,16 @@ pub(super) fn register_class(name: PCWSTR, proc: WNDPROC, color: i32, style: u32
         let atom = RegisterClassExW(&WNDCLASSEXW {
             cbSize: size_of::<WNDCLASSEXW>() as u32,
             style,
-            lpfnWndProc: proc,
-            cbClsExtra: 0,
-            cbWndExtra: 0,
+            lpfnWndProc: Some(proc),
             hInstance: GetModuleHandleW(null()),
-            hIcon: null_mut(),
             hCursor: LoadCursorW(null_mut(), IDC_ARROW),
             hbrBackground: if color < 0 {
                 null_mut()
             } else {
                 GetSysColorBrush(color)
             },
-            lpszMenuName: null(),
             lpszClassName: name.as_ptr(),
-            hIconSm: null_mut(),
+            ..Default::default()
         });
         assert!(atom != 0, "could not register a classic view class");
     }
@@ -579,21 +576,21 @@ impl State {
     pub(super) fn update_buttons(&self) {
         let editing = self.editing.get();
         #[cfg(feature = "edit")]
-        let shape =
-            self.viewport
-                .borrow()
-                .selecting()
-                .map_or("select.whole", |shape| match shape {
-                    imageview_core::edit::Shape::Rectangle => "select.rectangle",
-                    imageview_core::edit::Shape::Ellipse => "select.ellipse",
-                });
+        let shape = self
+            .viewport
+            .borrow()
+            .selecting()
+            .map_or(Action::SelectWhole, |shape| match shape {
+                imageview_core::edit::Shape::Rectangle => Action::SelectRectangle,
+                imageview_core::edit::Shape::Ellipse => Action::SelectEllipse,
+            });
         // SAFETY: Reading the active window of this thread has no preconditions.
         let active = unsafe { GetActiveWindow() } == self.window;
-        let enabled = |action: &str| !active || bwindow::is_menu_item_enabled(action);
+        let enabled = |action: Action| !active || bwindow::is_menu_item_enabled(action.id());
         self.toolbar.update(editing, |action| {
             let panel = match action {
-                "view.sidebar" => Some(Panel::Pages),
-                "view.info" => Some(Panel::Info),
+                Action::Sidebar => Some(Panel::Pages),
+                Action::Info => Some(Panel::Info),
                 _ => None,
             };
             let (checked, available) =
@@ -603,8 +600,7 @@ impl State {
             ButtonState {
                 shown: available,
                 enabled: match action {
-                    "edit.toggle" if !editing => self.editable.get() && enabled(action),
-                    FILTERS_MENU => enabled("filter.grayscale"),
+                    Action::ToggleEdit if !editing => self.editable.get() && enabled(action),
                     _ => enabled(action),
                 },
                 checked,
@@ -841,9 +837,9 @@ impl State {
             #[cfg(feature = "edit")]
             VK_RETURN | VK_ESCAPE if self.tool.borrow().is_some() => {
                 send(AppEvent::Action(if key == VK_RETURN {
-                    "tool.apply"
+                    Action::ApplyTool
                 } else {
-                    "tool.cancel"
+                    Action::CancelTool
                 }));
                 return true;
             }

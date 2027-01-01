@@ -186,6 +186,7 @@ paths:
       summary: Validate current session
       security:
         - BearerAuth: []
+        - CookieAuth: []
       responses:
         '200':
           description: Session is valid
@@ -202,6 +203,7 @@ paths:
       summary: Logout and expire current session
       security:
         - BearerAuth: []
+        - CookieAuth: []
       responses:
         '204':
           description: Logout successful
@@ -218,6 +220,7 @@ paths:
         `/users/{id}/sessions` to view their own sessions.
       security:
         - BearerAuth: []
+        - CookieAuth: []
       parameters:
         - $ref: '#/components/parameters/Query'
         - $ref: '#/components/parameters/Page'
@@ -246,6 +249,7 @@ paths:
       summary: Get session details
       security:
         - BearerAuth: []
+        - CookieAuth: []
       parameters:
         - name: sessionId
           in: path
@@ -274,6 +278,7 @@ paths:
       description: Admins delete sessions permanently. Normal users revoke their own sessions by expiring them while retaining their history.
       security:
         - BearerAuth: []
+        - CookieAuth: []
       parameters:
         - name: sessionId
           in: path
@@ -300,6 +305,7 @@ paths:
       summary: Get all users
       security:
         - BearerAuth: []
+        - CookieAuth: []
       parameters:
         - $ref: '#/components/parameters/Query'
         - $ref: '#/components/parameters/Page'
@@ -326,6 +332,7 @@ paths:
       summary: Create a new user
       security:
         - BearerAuth: []
+        - CookieAuth: []
       requestBody:
         required: true
         content:
@@ -359,6 +366,7 @@ paths:
       summary: Get a user by ID
       security:
         - BearerAuth: []
+        - CookieAuth: []
       parameters:
         - $ref: '#/components/parameters/UserId'
       responses:
@@ -382,6 +390,7 @@ paths:
       description: If an admin supplies a new password, all sessions for the user are revoked and retained as history.
       security:
         - BearerAuth: []
+        - CookieAuth: []
       parameters:
         - $ref: '#/components/parameters/UserId'
       requestBody:
@@ -419,6 +428,7 @@ paths:
       summary: Delete a user by ID
       security:
         - BearerAuth: []
+        - CookieAuth: []
       parameters:
         - $ref: '#/components/parameters/UserId'
       responses:
@@ -438,6 +448,7 @@ paths:
       summary: Change user password
       security:
         - BearerAuth: []
+        - CookieAuth: []
       parameters:
         - $ref: '#/components/parameters/UserId'
       requestBody:
@@ -476,6 +487,7 @@ paths:
         that user's password. Intended for admins to impersonate a user for support purposes.
       security:
         - BearerAuth: []
+        - CookieAuth: []
       parameters:
         - $ref: '#/components/parameters/UserId'
       responses:
@@ -502,6 +514,7 @@ paths:
         Returns active notes for the specified user: non-trashed, non-archived, and non-pinned.
       security:
         - BearerAuth: []
+        - CookieAuth: []
       parameters:
         - $ref: '#/components/parameters/UserId'
         - $ref: '#/components/parameters/Query'
@@ -531,6 +544,7 @@ paths:
       summary: Create a new note for a user
       security:
         - BearerAuth: []
+        - CookieAuth: []
       parameters:
         - $ref: '#/components/parameters/UserId'
       requestBody:
@@ -571,6 +585,7 @@ paths:
         Pinned notes are excluded from the main `/users/{id}/notes` index.
       security:
         - BearerAuth: []
+        - CookieAuth: []
       parameters:
         - $ref: '#/components/parameters/UserId'
         - $ref: '#/components/parameters/Query'
@@ -605,6 +620,7 @@ paths:
         Archived notes are excluded from the main `/users/{id}/notes` index.
       security:
         - BearerAuth: []
+        - CookieAuth: []
       parameters:
         - $ref: '#/components/parameters/UserId'
         - $ref: '#/components/parameters/Query'
@@ -639,6 +655,7 @@ paths:
         Trashed notes are excluded from all other note index endpoints until permanently deleted.
       security:
         - BearerAuth: []
+        - CookieAuth: []
       parameters:
         - $ref: '#/components/parameters/UserId'
         - $ref: '#/components/parameters/Query'
@@ -672,6 +689,7 @@ paths:
         Permanently deletes all trashed notes for the specified user.
       security:
         - BearerAuth: []
+        - CookieAuth: []
       parameters:
         - $ref: '#/components/parameters/UserId'
       responses:
@@ -695,6 +713,7 @@ paths:
         Only affects notes that are not pinned, archived, or trashed.
       security:
         - BearerAuth: []
+        - CookieAuth: []
       parameters:
         - $ref: '#/components/parameters/UserId'
       requestBody:
@@ -727,6 +746,7 @@ paths:
         Only affects notes where is_pinned=true and is_trashed=false.
       security:
         - BearerAuth: []
+        - CookieAuth: []
       parameters:
         - $ref: '#/components/parameters/UserId'
       requestBody:
@@ -759,6 +779,7 @@ paths:
         Only affects notes where is_archived=true and is_trashed=false.
       security:
         - BearerAuth: []
+        - CookieAuth: []
       parameters:
         - $ref: '#/components/parameters/UserId'
       requestBody:
@@ -788,6 +809,7 @@ paths:
       summary: Get all active sessions for a user
       security:
         - BearerAuth: []
+        - CookieAuth: []
       parameters:
         - $ref: '#/components/parameters/UserId'
         - $ref: '#/components/parameters/Query'
@@ -823,6 +845,7 @@ paths:
         Admin only; normal users should use `/users/{id}/notes` to view their own notes.
       security:
         - BearerAuth: []
+        - CookieAuth: []
       parameters:
         - $ref: '#/components/parameters/Query'
         - $ref: '#/components/parameters/Page'
@@ -852,6 +875,7 @@ paths:
         Admin only; normal users should use `POST /users/{userId}/notes`.
       security:
         - BearerAuth: []
+        - CookieAuth: []
       requestBody:
         required: true
         content:
@@ -890,6 +914,7 @@ paths:
         Admins can access any note; normal users can only access their own.
       security:
         - BearerAuth: []
+        - CookieAuth: []
       parameters:
         - $ref: '#/components/parameters/NoteId'
       responses:
@@ -915,6 +940,7 @@ paths:
         Admins can update any note; normal users can only update their own.
       security:
         - BearerAuth: []
+        - CookieAuth: []
       parameters:
         - $ref: '#/components/parameters/NoteId'
       requestBody:
@@ -953,6 +979,7 @@ paths:
         Admins can delete any note; normal users can only delete their own.
       security:
         - BearerAuth: []
+        - CookieAuth: []
       parameters:
         - $ref: '#/components/parameters/NoteId'
       responses:
@@ -974,6 +1001,7 @@ paths:
       summary: Import notes from a Google Keep Takeout zip archive
       security:
         - BearerAuth: []
+        - CookieAuth: []
       requestBody:
         required: true
         content:
@@ -1008,6 +1036,13 @@ components:
       type: http
       scheme: bearer
       bearerFormat: token
+    CookieAuth:
+      type: apiKey
+      in: cookie
+      name: plaatnotes_session
+      description: >-
+        HttpOnly session cookie of the web app, named __Host-plaatnotes_session over https. The login routes set it
+        when the request has the X-Requested-With header, changing requests that use it need that header too.
 
   # MARK: Parameters
   parameters:

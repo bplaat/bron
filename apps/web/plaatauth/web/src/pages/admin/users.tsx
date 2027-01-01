@@ -32,8 +32,10 @@ import {
     ShieldKeyIcon,
     SmallIconButton,
     Table,
+    useLoad,
+    useTitle,
 } from 'plaatui';
-import { useEffect, useState } from 'preact/hooks';
+import { useState } from 'preact/hooks';
 import { type Report, type User, type UserBody, type UserRole } from '../../../src-gen/api.ts';
 import { AdminLayout } from '../../components/admin-layout.tsx';
 import { createUser, deleteUser, listUsers, resetUserMfa, updateUser } from '../../services/admin.service.ts';
@@ -52,17 +54,14 @@ const EMPTY_FORM: UserBody = {
 
 export function AdminUsers() {
     const authUser = $authUser.value!;
-    const [users, setUsers] = useState<User[] | null>(null);
+    const users = useLoad<User[] | null>(listUsers, null);
     const [editing, setEditing] = useState<User | 'new' | null>(null);
     const [form, setForm] = useState<UserBody>(EMPTY_FORM);
     const [report, setReport] = useState<Report | null>(null);
     const [submitting, setSubmitting] = useState(false);
     const [confirm, setConfirm] = useState<{ kind: 'delete' | 'mfa'; user: User } | null>(null);
 
-    useEffect(() => {
-        document.title = `PlaatAuth - ${t('admin.users.heading')}`;
-        void listUsers().then(setUsers);
-    }, []);
+    useTitle(t('admin.users.heading'));
 
     function open(user: User | 'new') {
         setForm(
@@ -94,7 +93,8 @@ export function AdminUsers() {
             return;
         }
         if (data.id === $authUser.value!.id) $authUser.value = data;
-        setUsers((us) => (editing === 'new' ? [...(us ?? []), data] : us!.map((u) => (u.id === data.id ? data : u))));
+        users.value =
+            editing === 'new' ? [...(users.value ?? []), data] : users.value!.map((u) => (u.id === data.id ? data : u));
         setEditing(null);
     }
 
@@ -102,10 +102,10 @@ export function AdminUsers() {
         if (!confirm) return;
         const { kind, user } = confirm;
         if (kind === 'delete' && (await deleteUser(user.id))) {
-            setUsers((us) => us!.filter((u) => u.id !== user.id));
+            users.value = users.value!.filter((u) => u.id !== user.id);
         }
         if (kind === 'mfa' && (await resetUserMfa(user.id))) {
-            setUsers((us) => us!.map((u) => (u.id === user.id ? { ...u, mfaEnabled: false } : u)));
+            users.value = users.value!.map((u) => (u.id === user.id ? { ...u, mfaEnabled: false } : u));
         }
         setConfirm(null);
     }
@@ -127,8 +127,8 @@ export function AdminUsers() {
                 </div>
 
                 <Card clipped padded={false}>
-                    {users === null && <LoadingText padded>{t('app.loading')}</LoadingText>}
-                    {users && (
+                    {users.value === null && <LoadingText padded>{t('app.loading')}</LoadingText>}
+                    {users.value && (
                         <Table>
                             <thead>
                                 <tr>
@@ -140,7 +140,7 @@ export function AdminUsers() {
                                 </tr>
                             </thead>
                             <tbody>
-                                {users.map((user) => (
+                                {users.value.map((user) => (
                                     <tr key={user.id}>
                                         <td>
                                             <div class="cell-name">

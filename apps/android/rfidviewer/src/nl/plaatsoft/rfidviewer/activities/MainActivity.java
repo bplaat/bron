@@ -6,6 +6,12 @@
 
 package nl.plaatsoft.rfidviewer.activities;
 
+import static nl.plaatsoft.android.signals.Bindings.text;
+import static nl.plaatsoft.android.signals.Bindings.visible;
+import static nl.plaatsoft.android.signals.Signals.batch;
+import static nl.plaatsoft.android.signals.Signals.effect;
+import static nl.plaatsoft.android.signals.Signals.signal;
+
 import java.util.Arrays;
 import java.util.Objects;
 
@@ -23,10 +29,8 @@ import android.os.Looper;
 import android.util.Log;
 import android.view.Gravity;
 import android.view.MenuItem;
-import android.view.View;
 import android.widget.PopupMenu;
 import android.widget.ScrollView;
-import android.widget.TextView;
 import androidx.activity.OnBackPressedCallback;
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
@@ -34,6 +38,7 @@ import androidx.core.content.IntentCompat;
 
 import nl.plaatsoft.android.alerts.UpdateAlert;
 import nl.plaatsoft.android.material.EdgeToEdgeUtils;
+import nl.plaatsoft.android.signals.Signal;
 import nl.plaatsoft.rfidviewer.R;
 import nl.plaatsoft.rfidviewer.tasks.MifareReadTask;
 
@@ -42,6 +47,10 @@ import org.jspecify.annotations.Nullable;
 
 public class MainActivity extends BaseActivity implements PopupMenu.OnMenuItemClickListener {
     private static final int PENDING_INTENT_REQUEST_CODE = 0;
+    private static final int PAGE_LANDING = 0;
+    private static final int PAGE_READING = 1;
+    private static final int PAGE_DATA = 2;
+    private static final int PAGE_ERROR = 3;
 
     private final ActivityResultLauncher<Intent> settingsLauncher =
         registerForActivityResult(new ActivityResultContracts.StartActivityForResult(), result -> onSettingsClosed());
@@ -49,17 +58,14 @@ public class MainActivity extends BaseActivity implements PopupMenu.OnMenuItemCl
         @Override
         public void handleOnBackPressed() {
             // When a Mifare task is running cancel it
-            if (readingPage.getVisibility() == View.VISIBLE && mifareReadTask != null)
+            if (page.get() == PAGE_READING && mifareReadTask != null)
                 mifareReadTask.cancel();
-            openPage(landingPage);
+            page.set(PAGE_LANDING);
         }
     };
 
-    private @SuppressWarnings("null") ScrollView landingPage;
-    private @SuppressWarnings("null") ScrollView readingPage;
-    private @SuppressWarnings("null") ScrollView dataPage;
-    private @SuppressWarnings("null") TextView dataOutputLabel;
-    private @SuppressWarnings("null") ScrollView errorPage;
+    private final Signal<Integer> page = signal(PAGE_LANDING);
+    private final Signal<String> dataOutput = signal("");
 
     private final Handler handler = new Handler(Looper.getMainLooper());
     private int oldLanguage = -1;
@@ -76,12 +82,17 @@ public class MainActivity extends BaseActivity implements PopupMenu.OnMenuItemCl
         super.onCreate(savedInstanceState);
         getOnBackPressedDispatcher().addCallback(this, backCallback);
         setContentView(R.layout.activity_main);
-        landingPage = findViewById(R.id.main_landing_page);
-        readingPage = findViewById(R.id.main_reading_page);
-        dataPage = findViewById(R.id.main_data_page);
-        dataOutputLabel = findViewById(R.id.main_data_output_label);
-        errorPage = findViewById(R.id.main_error_page);
+        ScrollView landingPage = findViewById(R.id.main_landing_page);
+        ScrollView readingPage = findViewById(R.id.main_reading_page);
+        ScrollView dataPage = findViewById(R.id.main_data_page);
+        ScrollView errorPage = findViewById(R.id.main_error_page);
         EdgeToEdgeUtils.applyWindowInsets(getWindow(), landingPage, readingPage, dataPage, errorPage);
+        visible(landingPage, () -> page.get() == PAGE_LANDING);
+        visible(readingPage, () -> page.get() == PAGE_READING);
+        visible(dataPage, () -> page.get() == PAGE_DATA);
+        visible(errorPage, () -> page.get() == PAGE_ERROR);
+        text(findViewById(R.id.main_data_output_label), dataOutput);
+        effect(() -> backCallback.setEnabled(page.get() != PAGE_LANDING));
 
         // Write button
         findViewById(R.id.main_write_button).setOnClickListener(view -> {
@@ -171,7 +182,7 @@ public class MainActivity extends BaseActivity implements PopupMenu.OnMenuItemCl
 
             // Check if tag is Mifare Classic
             if (Arrays.asList(tag.getTechList()).contains(MifareClassic.class.getName())) {
-                openPage(readingPage);
+                page.set(PAGE_READING);
 
                 // Read Mifare Classic tag async
                 var mfc = MifareClassic.get(tag);
@@ -206,33 +217,30 @@ public class MainActivity extends BaseActivity implements PopupMenu.OnMenuItemCl
                                                  }
 
                                                  // Set lines in data output label and show data page
-                                                 dataOutputLabel.setText(sb.toString());
-                                                 openPage(dataPage);
+                                                 showData(sb.toString());
                                              } catch (Exception exception) {
                                                  Log.e(getPackageName(), "Can't read Mifare Classic tag", exception);
                                              }
                                          },
                                          exception -> {
                                              Log.e(getPackageName(), "Can't read Mifare Classic tag", exception);
-                                             openPage(errorPage);
+                                             page.set(PAGE_ERROR);
                                          })
                                      .read();
             } else {
                 // Not an Mifare Classic tag print techs list, set data output string and show
                 // data page
                 sb.append("Not Mifare Classic: " + String.join(",", tag.getTechList()));
-                dataOutputLabel.setText(sb.toString());
-                openPage(dataPage);
+                showData(sb.toString());
             }
         }
     }
 
-    private void openPage(ScrollView page) {
-        landingPage.setVisibility(page.equals(landingPage) ? View.VISIBLE : View.GONE);
-        readingPage.setVisibility(page.equals(readingPage) ? View.VISIBLE : View.GONE);
-        dataPage.setVisibility(page.equals(dataPage) ? View.VISIBLE : View.GONE);
-        errorPage.setVisibility(page.equals(errorPage) ? View.VISIBLE : View.GONE);
-        backCallback.setEnabled(!page.equals(landingPage));
+    private void showData(String output) {
+        batch(() -> {
+            dataOutput.set(output);
+            page.set(PAGE_DATA);
+        });
     }
 
     private static char formatAscii(byte value) {

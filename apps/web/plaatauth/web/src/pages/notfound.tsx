@@ -4,17 +4,14 @@
  * SPDX-License-Identifier: MIT
  */
 
-import { NotFoundPage } from 'plaatui';
-import { useEffect } from 'preact/hooks';
+import { NotFoundPage, useTitle } from 'plaatui';
 import { useLocation } from 'wouter-preact';
 import { t } from '../services/i18n.service.ts';
 
 export function NotFound() {
     const [, navigate] = useLocation();
 
-    useEffect(() => {
-        document.title = `PlaatAuth - ${t('page.notfound')}`;
-    }, []);
+    useTitle(t('page.notfound'));
 
     return (
         <NotFoundPage message={t('notfound.message')} homeLabel={t('notfound.go_home')} onHome={() => navigate('/')} />

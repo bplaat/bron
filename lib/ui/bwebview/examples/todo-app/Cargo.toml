@@ -14,7 +14,10 @@ workspace = true
 bwebview = { path = "../..", default-features = false, features = ["rust-embed"] }
 bwindow = { path = "../../../bwindow", default-features = false, features = ["remember_window_state"] }
 directories = "6.0"
-rust-embed = "8.14"
+rust-embed = { version = "8.14", features = ["interpolate-folder-path"] }
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
 uuid = { version = "1.29", features = ["serde"] }
+
+[build-dependencies]
+build-utils = { path = "../../../../build/build-utils" }

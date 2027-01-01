@@ -46,7 +46,7 @@ use crate::schema::{
 use crate::sql_transfer::{export_sql, import_sql};
 
 #[derive(Embed)]
-#[folder = "web"]
+#[folder = "$OUT_DIR/web"]
 struct WebAssets;
 
 // MARK: Main
@@ -86,7 +86,7 @@ fn build_router(state: State) -> Router<State> {
 }
 
 struct ApiRequest {
-    request_id: u64,
+    id: u64,
     method: String,
     path: String,
     body: Option<serde_json::Value>,
@@ -108,7 +108,7 @@ fn spawn_api_worker(
                 .unwrap_or_else(|_| json!({ "error": "The request failed" }));
                 let _ = event_loop_proxy.send_user_event(AppEvent::UserEvent(
                     IpcMessage::ApiRequestResponse {
-                        request_id: request.request_id,
+                        id: request.id,
                         data,
                     }
                     .to_json(),
@@ -377,7 +377,7 @@ fn main() {
                     }
                 }
                 IpcMessage::ShowMessage {
-                    request_id,
+                    id,
                     title,
                     description,
                     level,
@@ -404,24 +404,20 @@ fn main() {
                         None => true,
                     };
                     webview.send_ipc_message(
-                        IpcMessage::ShowMessageResponse {
-                            request_id,
-                            confirmed,
-                        }
-                        .to_json(),
+                        IpcMessage::ShowMessageResponse { id, confirmed }.to_json(),
                     );
                 }
-                IpcMessage::OpenFileDialog { request_id } => {
+                IpcMessage::OpenFileDialog { id } => {
                     let path = FileDialog::new()
                         .parent(&window)
                         .title("Open SQLite Database")
                         .add_filter("SQLite databases", &["db", "sqlite", "sqlite3"])
                         .pick_file()
                         .map(|p| p.to_string_lossy().into_owned());
-                    let response = IpcMessage::OpenFileDialogResponse { request_id, path };
+                    let response = IpcMessage::OpenFileDialogResponse { id, path };
                     webview.send_ipc_message(response.to_json());
                 }
-                IpcMessage::OpenDatabase { request_id, path } => {
+                IpcMessage::OpenDatabase { id, path } => {
                     let request_generation =
                         connection_generation.fetch_add(1, Ordering::AcqRel) + 1;
                     let result = Connection::open_sqlite(
@@ -444,14 +440,10 @@ fn main() {
                         }
                         Err(e) => (false, Some(e.to_string())),
                     };
-                    let response = IpcMessage::OpenDatabaseResponse {
-                        request_id,
-                        ok,
-                        error,
-                    };
+                    let response = IpcMessage::OpenDatabaseResponse { id, ok, error };
                     webview.send_ipc_message(response.to_json());
                 }
-                IpcMessage::ImportSql { request_id } => {
+                IpcMessage::ImportSql { id } => {
                     let path = FileDialog::new()
                         .parent(&window)
                         .title("Import SQL")
@@ -471,7 +463,7 @@ fn main() {
                                 };
                                 let _ = event_loop_proxy.send_user_event(AppEvent::UserEvent(
                                     IpcMessage::ImportSqlResponse {
-                                        request_id,
+                                        id,
                                         cancelled: false,
                                         error,
                                     }
@@ -482,7 +474,7 @@ fn main() {
                     } else {
                         webview.send_ipc_message(
                             IpcMessage::ImportSqlResponse {
-                                request_id,
+                                id,
                                 cancelled: true,
                                 error: None,
                             }
@@ -490,10 +482,7 @@ fn main() {
                         );
                     }
                 }
-                IpcMessage::ExportSql {
-                    request_id,
-                    file_name,
-                } => {
+                IpcMessage::ExportSql { id, file_name } => {
                     let path = FileDialog::new()
                         .parent(&window)
                         .title("Export SQL")
@@ -518,7 +507,7 @@ fn main() {
                                     .err();
                                 let _ = event_loop_proxy.send_user_event(AppEvent::UserEvent(
                                     IpcMessage::ExportSqlResponse {
-                                        request_id,
+                                        id,
                                         cancelled: false,
                                         error,
                                     }
@@ -529,7 +518,7 @@ fn main() {
                     } else {
                         webview.send_ipc_message(
                             IpcMessage::ExportSqlResponse {
-                                request_id,
+                                id,
                                 cancelled: true,
                                 error: None,
                             }
@@ -538,7 +527,7 @@ fn main() {
                     }
                 }
                 IpcMessage::OpenMysql {
-                    request_id,
+                    id,
                     transport,
                     host,
                     port,
@@ -552,7 +541,7 @@ fn main() {
                     if mysql_connection_pending.swap(true, Ordering::AcqRel) {
                         webview.send_ipc_message(
                             IpcMessage::OpenMysqlResponse {
-                                request_id,
+                                id,
                                 ok: false,
                                 error: Some(
                                     "A MySQL connection is already being opened".to_string(),
@@ -565,7 +554,7 @@ fn main() {
                         return;
                     }
                     let request = OpenMysqlRequest {
-                        request_id,
+                        id,
                         connection_generation: connection_generation.fetch_add(1, Ordering::AcqRel)
                             + 1,
                         transport,
@@ -587,13 +576,13 @@ fn main() {
                         .spawn(move || {
                             let _pending_guard =
                                 MysqlConnectionPendingGuard(mysql_connection_pending);
-                            let request_id = request.request_id;
+                            let id = request.id;
                             let response = catch_unwind(AssertUnwindSafe(|| {
                                 open_mysql(request, &state, &connection_generation)
                             }))
                             .unwrap_or_else(|_| {
                                 IpcMessage::OpenMysqlResponse {
-                                    request_id,
+                                    id,
                                     ok: false,
                                     error: Some("Failed to open MySQL connection".to_string()),
                                     credential_saved: false,
@@ -605,7 +594,7 @@ fn main() {
                         })
                         .expect("Failed to spawn MySQL connection thread");
                 }
-                IpcMessage::RunQuery { request_id, sql } => {
+                IpcMessage::RunQuery { id, sql } => {
                     let connection = query_connection(&state);
                     let event_loop_proxy = Arc::clone(&event_loop_proxy);
                     thread::Builder::new()
@@ -616,7 +605,7 @@ fn main() {
                             }))
                             .unwrap_or_else(|_| Err("Failed to run query".to_string()));
                             let response = IpcMessage::RunQueryResponse {
-                                request_id,
+                                id,
                                 result: match result {
                                     Ok(result) => QueryResponse::Success(result),
                                     Err(error) => QueryResponse::Error { error },
@@ -628,19 +617,19 @@ fn main() {
                         .expect("Failed to spawn query thread");
                 }
                 IpcMessage::ApiRequest {
-                    request_id,
+                    id,
                     method,
                     path,
                     body,
                 } => {
                     let _ = api_requests.send(ApiRequest {
-                        request_id,
+                        id,
                         method,
                         path,
                         body,
                     });
                 }
-                IpcMessage::RunRawQuery { request_id, sql } => {
+                IpcMessage::RunRawQuery { id, sql } => {
                     let connection = query_connection(&state);
                     let state = Arc::clone(&state);
                     let event_loop_proxy = Arc::clone(&event_loop_proxy);
@@ -656,7 +645,7 @@ fn main() {
                                 state.clear_table_metadata();
                             }
                             let response = IpcMessage::RunRawQueryResponse {
-                                request_id,
+                                id,
                                 result: match result {
                                     Ok(result) => RawQueryResponse::Success(result),
                                     Err(error) => RawQueryResponse::Error { error },
@@ -667,10 +656,7 @@ fn main() {
                         })
                         .expect("Failed to spawn raw query thread");
                 }
-                IpcMessage::SelectMysqlDatabase {
-                    request_id,
-                    database,
-                } => {
+                IpcMessage::SelectMysqlDatabase { id, database } => {
                     let request_generation =
                         connection_generation.fetch_add(1, Ordering::AcqRel) + 1;
                     let state = Arc::clone(&state);
@@ -707,12 +693,7 @@ fn main() {
                                 Err(error) => (false, Some(error)),
                             };
                             let _ = event_loop_proxy.send_user_event(AppEvent::UserEvent(
-                                IpcMessage::SelectMysqlDatabaseResponse {
-                                    request_id,
-                                    ok,
-                                    error,
-                                }
-                                .to_json(),
+                                IpcMessage::SelectMysqlDatabaseResponse { id, ok, error }.to_json(),
                             ));
                         })
                         .expect("Failed to spawn MySQL database thread");

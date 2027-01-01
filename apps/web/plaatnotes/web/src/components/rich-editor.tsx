@@ -271,6 +271,7 @@ export function RichEditor({ value, onInput, placeholder, class: className, auto
                     <div
                         ref={editorRef}
                         contentEditable={true}
+                        tabIndex={0}
                         class="rich-editor-content"
                         role="textbox"
                         aria-multiline="true"

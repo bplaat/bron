@@ -16,7 +16,7 @@ use serde::{Deserialize, Serialize};
 use crate::downloader::{Downloader, ProgressEvent};
 use crate::options::Options;
 use crate::services::metadata::MetadataService;
-use crate::structs::deezer::AlbumSmall;
+use crate::structs::deezer::{AlbumSmall, SearchTrack};
 
 pub(crate) enum AppEvent {
     Webview(bwindow::WindowId, WebviewEvent),
@@ -24,13 +24,17 @@ pub(crate) enum AppEvent {
 }
 
 #[derive(Embed)]
-#[folder = "web"]
+#[folder = "$OUT_DIR/web"]
 struct WebAssets;
 
 // MARK: IPC messages
 
 #[derive(Deserialize)]
-#[serde(tag = "type", rename_all = "camelCase")]
+#[serde(
+    tag = "type",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
 enum IpcRequest {
     Search { query: String },
     GetArtistAlbums { artist_id: i64 },
@@ -39,28 +43,26 @@ enum IpcRequest {
 }
 
 #[derive(Serialize)]
-#[serde(tag = "type", rename_all = "camelCase")]
+#[serde(
+    tag = "type",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
 #[allow(clippy::enum_variant_names)]
 enum IpcPush {
     SearchResults {
-        results: Vec<serde_json::Value>,
+        results: Vec<SearchResult>,
     },
     ArtistAlbums {
-        #[serde(rename = "artistId")]
         artist_id: i64,
-        albums: Vec<AlbumSmall>,
+        albums: Vec<SearchResult>,
     },
     AlbumQueued {
-        #[serde(rename = "albumId")]
         album_id: i64,
         title: String,
-        #[serde(rename = "coverSmall")]
         cover_small: String,
-        #[serde(rename = "artistName")]
         artist_name: String,
-        #[serde(rename = "startIndex")]
         start_index: usize,
-        #[serde(rename = "trackCount")]
         track_count: usize,
     },
     TrackAdded {
@@ -83,6 +85,48 @@ enum IpcPush {
     TrackFailed {
         index: usize,
     },
+}
+
+#[derive(Serialize)]
+#[serde(
+    tag = "type",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
+enum SearchResult {
+    Artist {
+        id: i64,
+        name: String,
+        picture_small: String,
+    },
+    Album {
+        id: i64,
+        title: String,
+        cover: String,
+        cover_small: Option<String>,
+        track_count: Option<i64>,
+        record_type: Option<String>,
+        artist_id: Option<i64>,
+        artist_name: Option<String>,
+    },
+}
+
+impl From<AlbumSmall> for SearchResult {
+    fn from(album: AlbumSmall) -> Self {
+        let (artist_id, artist_name) = album
+            .artist
+            .map_or((None, None), |artist| (Some(artist.id), Some(artist.name)));
+        Self::Album {
+            id: album.id,
+            title: album.title,
+            cover: album.cover,
+            cover_small: album.cover_small,
+            track_count: album.nb_tracks,
+            record_type: Some(album.record_type),
+            artist_id,
+            artist_name,
+        }
+    }
 }
 
 impl From<ProgressEvent> for Option<IpcPush> {
@@ -136,31 +180,29 @@ fn send_push(proxy: &Arc<EventLoopProxy<AppEvent>>, push: IpcPush) {
     let _ = proxy.send_user_event(AppEvent::UserEvent(json));
 }
 
-fn build_search_results(
-    tracks: Vec<crate::structs::deezer::SearchTrack>,
-) -> Vec<serde_json::Value> {
+fn build_search_results(tracks: Vec<SearchTrack>) -> Vec<SearchResult> {
     let mut seen_artists: HashSet<i64> = HashSet::new();
     let mut seen_albums: HashSet<i64> = HashSet::new();
     let mut results = Vec::new();
     for track in tracks {
         if seen_artists.insert(track.artist.id) {
-            results.push(serde_json::json!({
-                "type": "artist",
-                "id": track.artist.id,
-                "name": track.artist.name,
-                "picture_small": track.artist.picture_small,
-            }));
+            results.push(SearchResult::Artist {
+                id: track.artist.id,
+                name: track.artist.name.clone(),
+                picture_small: track.artist.picture_small,
+            });
         }
         if seen_albums.insert(track.album.id) {
-            results.push(serde_json::json!({
-                "type": "album",
-                "id": track.album.id,
-                "title": track.album.title,
-                "cover": track.album.cover,
-                "cover_small": track.album.cover_small,
-                "artist_id": track.artist.id,
-                "artist_name": track.artist.name,
-            }));
+            results.push(SearchResult::Album {
+                id: track.album.id,
+                title: track.album.title,
+                cover: track.album.cover,
+                cover_small: Some(track.album.cover_small),
+                track_count: None,
+                record_type: None,
+                artist_id: Some(track.artist.id),
+                artist_name: Some(track.artist.name),
+            });
         }
     }
     results
@@ -177,8 +219,7 @@ fn background_worker(cmd_rx: mpsc::Receiver<GuiCommand>, proxy: Arc<EventLoopPro
         .spawn(move || {
             for event in prog_rx {
                 if let Some(push) = Option::<IpcPush>::from(event) {
-                    let json = serde_json::to_string(&push).expect("Failed to serialize IPC push");
-                    let _ = bridge_proxy.send_user_event(AppEvent::UserEvent(json));
+                    send_push(&bridge_proxy, push);
                 }
             }
         })
@@ -196,7 +237,10 @@ fn background_worker(cmd_rx: mpsc::Receiver<GuiCommand>, proxy: Arc<EventLoopPro
             GuiCommand::GetArtistAlbums { artist_id } => {
                 let albums = metadata_service
                     .get_artist_albums(artist_id)
-                    .unwrap_or_default();
+                    .unwrap_or_default()
+                    .into_iter()
+                    .map(SearchResult::from)
+                    .collect();
                 send_push(&proxy, IpcPush::ArtistAlbums { artist_id, albums });
             }
             GuiCommand::QueueAlbum {

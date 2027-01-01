@@ -12,44 +12,15 @@
 
 use std::ffi::{c_char, c_void};
 
+pub(crate) use win32_ffi::*;
 use windows_core::GUID;
 use windows_core::raw::IUnknownVtbl;
 
 // MARK: Win32
-pub(crate) type BOOL = i32;
 pub(crate) const TRUE: BOOL = 1;
 pub(crate) type w_char = u16;
-pub(crate) type HANDLE = *mut c_void;
-pub(crate) type HMODULE = *const c_void;
 
-#[link(name = "kernel32")]
-unsafe extern "system" {
-    pub(crate) fn LoadLibraryW(lpLibFileName: *const u16) -> HMODULE;
-    pub(crate) fn GetProcAddress(hModule: HMODULE, lpProcName: *const c_char) -> *const c_void;
-    pub(crate) fn GetLastError() -> u32;
-    pub(crate) fn GetCurrentThreadId() -> u32;
-    pub(crate) fn GetModuleHandleW(lpModuleName: *const w_char) -> HMODULE;
-}
-
-pub(crate) type HWND = HANDLE;
-pub(crate) type HCURSOR = HANDLE;
-pub(crate) type LPARAM = isize;
 pub(crate) const IDC_APPSTARTING: *const w_char = 32650 as *const w_char;
-
-#[repr(C)]
-pub(crate) struct POINT {
-    pub(crate) x: i32,
-    pub(crate) y: i32,
-}
-
-#[repr(C)]
-#[derive(Default, Clone)]
-pub(crate) struct RECT {
-    pub(crate) left: i32,
-    pub(crate) top: i32,
-    pub(crate) right: i32,
-    pub(crate) bottom: i32,
-}
 
 #[link(name = "user32")]
 unsafe extern "system" {
@@ -58,27 +29,8 @@ unsafe extern "system" {
         lpEnumFunc: unsafe extern "system" fn(HWND, LPARAM) -> BOOL,
         lParam: LPARAM,
     ) -> BOOL;
-    pub(crate) fn GetClientRect(hWnd: HWND, rect: *mut RECT) -> i32;
-    pub(crate) fn LoadCursorW(hInstance: HMODULE, lpCursorName: *const w_char) -> HCURSOR;
-    pub(crate) fn CreateWindowExW(
-        dwExStyle: u32,
-        lpClassName: *const w_char,
-        lpWindowName: *const w_char,
-        dwStyle: u32,
-        x: i32,
-        y: i32,
-        nWidth: i32,
-        nHeight: i32,
-        hWndParent: HWND,
-        hMenu: HANDLE,
-        hInstance: HMODULE,
-        lpParam: *mut c_void,
-    ) -> HWND;
     pub(crate) fn RegisterClassW(lpWndClass: *const WNDCLASSW) -> u16;
     pub(crate) fn GetWindowThreadProcessId(hWnd: HWND, lpdwProcessId: *mut u32) -> u32;
-    pub(crate) fn PostMessageW(hWnd: HWND, Msg: u32, wParam: usize, lParam: LPARAM) -> BOOL;
-    pub(crate) fn DefWindowProcW(hWnd: HWND, Msg: u32, wParam: usize, lParam: LPARAM) -> isize;
-    pub(crate) fn SetCursor(hCursor: HCURSOR) -> HCURSOR;
 }
 
 pub(crate) const HWND_MESSAGE: HWND = -3isize as HWND;

@@ -21,69 +21,91 @@ const FONT_SIZE: usize = 256 * 8;
 const LAST_FONT_PATH: &str = "last_font_path";
 
 #[derive(Embed)]
-#[folder = "web"]
+#[folder = "$OUT_DIR/web"]
 struct WebAssets;
 
 // MARK: IPC messages
 #[derive(Deserialize, Serialize)]
-#[serde(tag = "type", rename_all = "camelCase")]
+#[serde(
+    tag = "type",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
 enum IpcMessage {
     Ready,
     ShowError {
+        id: u64,
         title: String,
         description: String,
     },
-    ShowErrorResponse,
+    ShowErrorResponse {
+        id: u64,
+    },
     MenuAction {
         action: String,
     },
     OpenFile {
         path: String,
     },
-    OpenFileDialog,
+    OpenFileDialog {
+        id: u64,
+    },
     OpenFileDialogResponse {
+        id: u64,
         path: Option<String>,
     },
     OpenFont {
+        id: u64,
         path: String,
     },
     OpenFontResponse {
+        id: u64,
         ok: bool,
         data: Option<Vec<u8>>,
         error: Option<String>,
     },
     SaveFileDialog {
+        id: u64,
         filename: String,
     },
     SaveFileDialogResponse {
+        id: u64,
         path: Option<String>,
     },
     SaveFont {
+        id: u64,
         path: String,
         data: Vec<u8>,
     },
     SaveFontResponse {
+        id: u64,
         ok: bool,
         error: Option<String>,
     },
     ExportFileDialog {
+        id: u64,
         filename: String,
     },
     ExportFileDialogResponse {
+        id: u64,
         path: Option<String>,
     },
     ExportFile {
+        id: u64,
         path: String,
         text: String,
     },
     ExportFileResponse {
+        id: u64,
         ok: bool,
         error: Option<String>,
     },
     ConfirmSaveChanges {
+        id: u64,
         filename: String,
     },
     ConfirmSaveChangesResponse {
+        id: u64,
         choice: String,
     },
     CloseRequested,
@@ -92,6 +114,12 @@ enum IpcMessage {
     MacosDocumentEdited {
         edited: bool,
     },
+}
+
+impl IpcMessage {
+    fn to_json(&self) -> String {
+        serde_json::to_string(self).expect("Failed to serialize IPC message")
+    }
 }
 
 // MARK: Preferences
@@ -265,10 +293,7 @@ fn main() {
         {
             let path = path.to_string_lossy().into_owned();
             if page_ready {
-                webview.send_ipc_message(
-                    serde_json::to_string(&IpcMessage::OpenFile { path })
-                        .expect("Failed to serialize open file message"),
-                );
+                webview.send_ipc_message(IpcMessage::OpenFile { path }.to_json());
             } else {
                 pending_open_path = Some(path);
             }
@@ -283,10 +308,10 @@ fn main() {
         if let Event::Action(action) = &event {
             if page_ready {
                 webview.send_ipc_message(
-                    serde_json::to_string(&IpcMessage::MenuAction {
+                    IpcMessage::MenuAction {
                         action: action.clone(),
-                    })
-                    .expect("Failed to serialize menu action"),
+                    }
+                    .to_json(),
                 );
             } else {
                 pending_menu_action = Some(action.clone());
@@ -295,10 +320,7 @@ fn main() {
         if let Event::Window(_, WindowEvent::CloseRequested(request)) = &event {
             request.prevent_default();
             if page_ready {
-                webview.send_ipc_message(
-                    serde_json::to_string(&IpcMessage::CloseRequested)
-                        .expect("Failed to serialize close request"),
-                );
+                webview.send_ipc_message(IpcMessage::CloseRequested.to_json());
             } else {
                 window.close();
             }
@@ -306,10 +328,7 @@ fn main() {
         if let Event::Window(_, WindowEvent::DroppedFile(path)) = &event {
             let path = path.to_string_lossy().into_owned();
             if page_ready {
-                webview.send_ipc_message(
-                    serde_json::to_string(&IpcMessage::OpenFile { path })
-                        .expect("Failed to serialize open file message"),
-                );
+                webview.send_ipc_message(IpcMessage::OpenFile { path }.to_json());
             } else {
                 pending_open_path = Some(path);
             }
@@ -327,55 +346,51 @@ fn main() {
                     page_ready = true;
                     if let Some(path) = pending_open_path.take().or_else(|| last_font_path(&prefs))
                     {
-                        webview.send_ipc_message(
-                            serde_json::to_string(&IpcMessage::OpenFile { path })
-                                .expect("Failed to serialize open file message"),
-                        );
+                        webview.send_ipc_message(IpcMessage::OpenFile { path }.to_json());
                     }
                     if let Some(action) = pending_menu_action.take() {
-                        webview.send_ipc_message(
-                            serde_json::to_string(&IpcMessage::MenuAction { action })
-                                .expect("Failed to serialize menu action"),
-                        );
+                        webview.send_ipc_message(IpcMessage::MenuAction { action }.to_json());
                     }
                 }
-                IpcMessage::ShowError { title, description } => {
+                IpcMessage::ShowError {
+                    id,
+                    title,
+                    description,
+                } => {
                     MessageDialog::new()
                         .parent(&window)
                         .title(title)
                         .description(description)
                         .level(MessageLevel::Error)
                         .show();
-                    webview.send_ipc_message(
-                        serde_json::to_string(&IpcMessage::ShowErrorResponse)
-                            .expect("Failed to serialize response"),
-                    );
+                    webview.send_ipc_message(IpcMessage::ShowErrorResponse { id }.to_json());
                 }
-                IpcMessage::OpenFileDialog => {
+                IpcMessage::OpenFileDialog { id } => {
                     let path = FileDialog::new()
                         .parent(&window)
                         .title("Open Pixel Font File")
                         .add_filter("Pixel Font files", &["pf"])
                         .pick_file()
                         .map(|p| p.to_string_lossy().into_owned());
-                    let response = IpcMessage::OpenFileDialogResponse { path };
-                    webview.send_ipc_message(
-                        serde_json::to_string(&response).expect("Failed to serialize response"),
-                    );
+                    let response = IpcMessage::OpenFileDialogResponse { id, path };
+                    webview.send_ipc_message(response.to_json());
                 }
-                IpcMessage::OpenFont { path } => {
+                IpcMessage::OpenFont { id, path } => {
                     let response = match std::fs::read(&path) {
                         Ok(bytes) if bytes.len() >= FONT_SIZE => IpcMessage::OpenFontResponse {
+                            id,
                             ok: true,
                             data: Some(bytes[..FONT_SIZE].to_vec()),
                             error: None,
                         },
                         Ok(_) => IpcMessage::OpenFontResponse {
+                            id,
                             ok: false,
                             data: None,
                             error: Some("File is too small (need at least 2048 bytes)".to_string()),
                         },
                         Err(e) => IpcMessage::OpenFontResponse {
+                            id,
                             ok: false,
                             data: None,
                             error: Some(e.to_string()),
@@ -389,11 +404,9 @@ fn main() {
                     {
                         eprintln!("Failed to remove last font path: {error}");
                     }
-                    webview.send_ipc_message(
-                        serde_json::to_string(&response).expect("Failed to serialize response"),
-                    );
+                    webview.send_ipc_message(response.to_json());
                 }
-                IpcMessage::SaveFileDialog { filename } => {
+                IpcMessage::SaveFileDialog { id, filename } => {
                     let path = FileDialog::new()
                         .parent(&window)
                         .title("Save Pixel Font File")
@@ -401,14 +414,13 @@ fn main() {
                         .add_filter("Pixel Font files", &["pf"])
                         .save_file()
                         .map(|p| p.to_string_lossy().into_owned());
-                    let response = IpcMessage::SaveFileDialogResponse { path };
-                    webview.send_ipc_message(
-                        serde_json::to_string(&response).expect("Failed to serialize response"),
-                    );
+                    let response = IpcMessage::SaveFileDialogResponse { id, path };
+                    webview.send_ipc_message(response.to_json());
                 }
-                IpcMessage::SaveFont { path, data } => {
+                IpcMessage::SaveFont { id, path, data } => {
                     let response = if data.len() != FONT_SIZE {
                         IpcMessage::SaveFontResponse {
+                            id,
                             ok: false,
                             error: Some(format!(
                                 "Invalid font data size: expected {FONT_SIZE} bytes, got {}",
@@ -420,48 +432,46 @@ fn main() {
                             Ok(()) => {
                                 save_last_font_path(&prefs, &path);
                                 IpcMessage::SaveFontResponse {
+                                    id,
                                     ok: true,
                                     error: None,
                                 }
                             }
                             Err(e) => IpcMessage::SaveFontResponse {
+                                id,
                                 ok: false,
                                 error: Some(e.to_string()),
                             },
                         }
                     };
-                    webview.send_ipc_message(
-                        serde_json::to_string(&response).expect("Failed to serialize response"),
-                    );
+                    webview.send_ipc_message(response.to_json());
                 }
-                IpcMessage::ExportFileDialog { filename } => {
+                IpcMessage::ExportFileDialog { id, filename } => {
                     let path = FileDialog::new()
                         .parent(&window)
                         .title("Export Font File")
                         .file_name(&filename)
                         .save_file()
                         .map(|p| p.to_string_lossy().into_owned());
-                    let response = IpcMessage::ExportFileDialogResponse { path };
-                    webview.send_ipc_message(
-                        serde_json::to_string(&response).expect("Failed to serialize response"),
-                    );
+                    let response = IpcMessage::ExportFileDialogResponse { id, path };
+                    webview.send_ipc_message(response.to_json());
                 }
-                IpcMessage::ExportFile { path, text } => {
+                IpcMessage::ExportFile { id, path, text } => {
                     let response = match std::fs::write(&path, text.as_bytes()) {
                         Ok(()) => IpcMessage::ExportFileResponse {
+                            id,
                             ok: true,
                             error: None,
                         },
                         Err(e) => IpcMessage::ExportFileResponse {
+                            id,
                             ok: false,
                             error: Some(e.to_string()),
                         },
                     };
-                    webview.send_ipc_message(
-                        serde_json::to_string(&response).expect("Failed to serialize response"),
-                    );
+                    webview.send_ipc_message(response.to_json());
                 }
-                IpcMessage::ConfirmSaveChanges { filename } => {
+                IpcMessage::ConfirmSaveChanges { id, filename } => {
                     let choice = match MessageDialog::new()
                         .parent(&window)
                         .title(format!(
@@ -482,8 +492,7 @@ fn main() {
                     }
                     .to_string();
                     webview.send_ipc_message(
-                        serde_json::to_string(&IpcMessage::ConfirmSaveChangesResponse { choice })
-                            .expect("Failed to serialize response"),
+                        IpcMessage::ConfirmSaveChangesResponse { id, choice }.to_json(),
                     );
                 }
                 IpcMessage::CloseWindow => window.close(),

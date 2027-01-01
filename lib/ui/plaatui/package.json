@@ -6,7 +6,8 @@
     "exports": {
         ".": "./src/index.ts",
         "./utils": "./src/utils.ts",
-        "./base.css": "./src/base.css"
+        "./base.css": "./src/base.css",
+        "./router": "./src/router.tsx"
     },
     "dependencies": {
         "@mdi/js": "^7.4.47",
@@ -14,6 +15,12 @@
     },
     "peerDependencies": {
         "@preact/signals": "^2.12.0",
-        "preact": "^11.3.0"
+        "preact": "^11.3.0",
+        "wouter-preact": "^3.13.0"
+    },
+    "peerDependenciesMeta": {
+        "wouter-preact": {
+            "optional": true
+        }
     }
 }

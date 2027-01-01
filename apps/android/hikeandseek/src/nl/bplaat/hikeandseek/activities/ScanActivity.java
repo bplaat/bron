@@ -6,6 +6,11 @@
 
 package nl.bplaat.hikeandseek.activities;
 
+import static nl.plaatsoft.android.signals.Bindings.bind;
+import static nl.plaatsoft.android.signals.Bindings.text;
+import static nl.plaatsoft.android.signals.Bindings.visible;
+import static nl.plaatsoft.android.signals.Signals.signal;
+
 import java.io.IOException;
 import java.util.Arrays;
 import java.util.Comparator;
@@ -41,7 +46,6 @@ import android.util.Size;
 import android.view.Surface;
 import android.view.TextureView;
 import android.view.View;
-import android.widget.TextView;
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
 
@@ -54,6 +58,7 @@ import nl.bplaat.hikeandseek.models.Scan;
 import nl.bplaat.hikeandseek.models.Sheet;
 import nl.plaatsoft.android.material.EdgeToEdgeUtils;
 import nl.plaatsoft.android.material.Snackbar;
+import nl.plaatsoft.android.signals.Signal;
 
 import org.jspecify.annotations.Nullable;
 
@@ -87,9 +92,11 @@ public class ScanActivity extends BaseActivity implements TextureView.SurfaceTex
     private volatile @Nullable Surface previewSurface;
     private boolean permissionRequested = false;
     private int sensorOrientation = 0;
-    private boolean torch = false;
+    private final Signal<Boolean> hasTorch = signal(false);
+    private final Signal<Boolean> torch = signal(false);
     // From the press on the button until the checkpoints are read
-    private boolean scanning = false;
+    private final Signal<Boolean> scanning = signal(false);
+    private final Signal<PhotoGuide.State> guideState = signal(PhotoGuide.State.READY);
     private @Nullable AlertDialog readingDialog;
     private static int lastScanId = 0;
     private final PhotoGuide guide = new PhotoGuide();
@@ -109,12 +116,23 @@ public class ScanActivity extends BaseActivity implements TextureView.SurfaceTex
         EdgeToEdgeUtils.applyWindowInsets(getWindow());
         findViewById(R.id.scan_back_button).setOnClickListener(view -> finish());
         preview = findViewById(R.id.scan_preview);
-        findViewById(R.id.scan_photo_button).setOnClickListener(view -> takePhoto());
-        findViewById(R.id.scan_torch_button).setOnClickListener(view -> {
-            torch = !torch;
-            view.setSelected(torch);
+        View photoButton = findViewById(R.id.scan_photo_button);
+        photoButton.setOnClickListener(view -> takePhoto());
+        bind(photoButton, View::setEnabled, () -> !scanning.get());
+        View torchButton = findViewById(R.id.scan_torch_button);
+        torchButton.setOnClickListener(view -> {
+            torch.set(!torch.get());
             updatePreview();
         });
+        visible(torchButton, hasTorch);
+        bind(torchButton, View::setSelected, torch);
+        text(findViewById(R.id.scan_hint_label),
+            () -> getText(scanning.get() ? R.string.scan_taking_label : switch (guideState.get()) {
+                case READY -> R.string.scan_hint_label;
+                case DARK -> R.string.scan_dark_label;
+                case UNFOCUSED -> R.string.scan_unfocused_label;
+                case MOVING -> R.string.scan_moving_label;
+            }));
         preview.setSurfaceTextureListener(this);
     }
 
@@ -231,9 +249,8 @@ public class ScanActivity extends BaseActivity implements TextureView.SurfaceTex
             var characteristics = manager.getCameraCharacteristics(cameraId);
             var orientation = characteristics.get(CameraCharacteristics.SENSOR_ORIENTATION);
             sensorOrientation = orientation != null ? orientation : 0;
-            var hasTorch = Boolean.TRUE.equals(characteristics.get(CameraCharacteristics.FLASH_INFO_AVAILABLE));
-            runOnUiThread(
-                () -> findViewById(R.id.scan_torch_button).setVisibility(hasTorch ? View.VISIBLE : View.GONE));
+            var flash = Boolean.TRUE.equals(characteristics.get(CameraCharacteristics.FLASH_INFO_AVAILABLE));
+            runOnUiThread(() -> hasTorch.set(flash));
             var map = characteristics.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP);
             if (map == null)
                 throw new CameraAccessException(CameraAccessException.CAMERA_ERROR);
@@ -322,7 +339,8 @@ public class ScanActivity extends BaseActivity implements TextureView.SurfaceTex
 
     private void setCaptureOptions(CaptureRequest.Builder request) {
         request.set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_PICTURE);
-        request.set(CaptureRequest.FLASH_MODE, torch ? CaptureRequest.FLASH_MODE_TORCH : CaptureRequest.FLASH_MODE_OFF);
+        request.set(
+            CaptureRequest.FLASH_MODE, torch.peek() ? CaptureRequest.FLASH_MODE_TORCH : CaptureRequest.FLASH_MODE_OFF);
     }
 
     // Another app took the camera or it failed, so a photo that is not taken yet never will be
@@ -368,8 +386,9 @@ public class ScanActivity extends BaseActivity implements TextureView.SurfaceTex
             CameraCaptureSession session, CaptureRequest request, TotalCaptureResult result) {
             guide.update(result);
             if (state != guide.getState()) {
-                state = guide.getState();
-                runOnUiThread(ScanActivity.this::updateHint);
+                var newState = guide.getState();
+                state = newState;
+                runOnUiThread(() -> guideState.set(newState));
             }
             var deadline = photoDeadline;
             if (deadline != 0 && (guide.isSharp() || SystemClock.elapsedRealtime() > deadline)) {
@@ -379,20 +398,10 @@ public class ScanActivity extends BaseActivity implements TextureView.SurfaceTex
         }
     }
 
-    private void updateHint() {
-        TextView hintLabel = findViewById(R.id.scan_hint_label);
-        hintLabel.setText(scanning ? R.string.scan_taking_label : switch (guide.getState()) {
-            case READY -> R.string.scan_hint_label;
-            case DARK -> R.string.scan_dark_label;
-            case UNFOCUSED -> R.string.scan_unfocused_label;
-            case MOVING -> R.string.scan_moving_label;
-        });
-    }
-
     // The photo is taken at the first sharp preview frame
     private void takePhoto() {
         var display = preview.getDisplay();
-        if (scanning || session == null || display == null)
+        if (scanning.get() || session == null || display == null)
             return;
         photoOrientation = (sensorOrientation - display.getRotation() * 90 + 360) % 360;
         photoDeadline = SystemClock.elapsedRealtime() + MAX_SHARP_DELAY;
@@ -445,7 +454,7 @@ public class ScanActivity extends BaseActivity implements TextureView.SurfaceTex
 
     private void readPhoto(byte[] jpeg) {
         // The user went back or to another app just before the photo was there
-        if (!scanning || isFinishing() || isDestroyed())
+        if (!scanning.get() || isFinishing() || isDestroyed())
             return;
         // This also turns off the flashlight and keeps the last frame on the screen
         closeCamera();
@@ -508,11 +517,9 @@ public class ScanActivity extends BaseActivity implements TextureView.SurfaceTex
     }
 
     private void setScanning(boolean scanning) {
-        this.scanning = scanning;
         if (!scanning)
             photoDeadline = 0;
-        findViewById(R.id.scan_photo_button).setEnabled(!scanning);
-        updateHint();
+        this.scanning.set(scanning);
     }
 
     private void showMessage(int messageId) {

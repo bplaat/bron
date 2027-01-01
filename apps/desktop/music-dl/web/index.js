@@ -4,11 +4,12 @@
  * SPDX-License-Identifier: MIT
  */
 
-if (navigator.userAgent.includes('bwebview') && navigator.userAgent.includes('Macintosh')) {
-    document.body.classList.add('is-bwebview-macos');
-}
+import 'petite-ui/base.css';
+import 'petite-ui/controls.css';
+import { createApp } from 'petite-ui';
+import './index.css';
 
-PetiteVue.createApp({
+createApp({
     // Search state
     searchQuery: '',
     searchResults: [], // mixed [{ type:'artist'|'album', ...fields }]
@@ -25,8 +26,9 @@ PetiteVue.createApp({
 
     init() {
         window.ipc.addEventListener('message', (e) => this.handlePush(JSON.parse(e.data)));
+        // Only the searching time of tracks shows the clock, so only tick while a track is searching
         setInterval(() => {
-            this.now = Date.now();
+            if (Object.values(this.tracks).some((track) => track.status === 'searching')) this.now = Date.now();
         }, 1000);
     },
 
@@ -98,14 +100,14 @@ PetiteVue.createApp({
         this.hasSearched = true;
         this.drilledArtist = null;
         this.artistAlbums = [];
-        window.ipc.postMessage(JSON.stringify({ type: 'search', query: this.searchQuery }));
+        window.ipc.send({ type: 'search', query: this.searchQuery });
     },
 
     selectArtist(artist) {
         this.drilledArtist = artist;
         this.artistAlbums = [];
         this.isSearching = true;
-        window.ipc.postMessage(JSON.stringify({ type: 'getArtistAlbums', artist_id: artist.id }));
+        window.ipc.send({ type: 'getArtistAlbums', artistId: artist.id });
     },
 
     clearArtist() {
@@ -126,11 +128,11 @@ PetiteVue.createApp({
         if (this.queuedIds[albumId]) return;
         // Mark immediately so the button shows "Queued" right away
         this.queuedIds[albumId] = true;
-        window.ipc.postMessage(JSON.stringify({ type: 'queueAlbum', album_id: albumId, with_cover: false }));
+        window.ipc.send({ type: 'queueAlbum', albumId, withCover: false });
     },
 
     queueArtistAlbums(artist) {
-        window.ipc.postMessage(JSON.stringify({ type: 'queueArtistAlbums', artist_id: artist.id, with_cover: false }));
+        window.ipc.send({ type: 'queueArtistAlbums', artistId: artist.id, withCover: false });
     },
 
     albumTracks(album) {

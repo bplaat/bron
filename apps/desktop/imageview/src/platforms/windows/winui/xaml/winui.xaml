@@ -87,7 +87,7 @@
                     x:Name="SidebarButton"
                     Style="{StaticResource PanelToggle}"
                     Visibility="Collapsed"
-                    ToolTipService.ToolTip="Show sidebar"
+                    ToolTipService.ToolTip="{tooltip:Sidebar}"
                 >
                     <FontIcon Glyph="&#xE8A0;" />
                 </ToggleButton>
@@ -97,7 +97,7 @@
                             x:Name="Previous"
                             Style="{StaticResource Segment}"
                             CornerRadius="3,0,0,3"
-                            ToolTipService.ToolTip="Previous image (Left)"
+                            ToolTipService.ToolTip="{tooltip:Previous}"
                         >
                             <FontIcon Glyph="&#xE76B;" />
                         </Button>
@@ -106,7 +106,7 @@
                             x:Name="Next"
                             Style="{StaticResource Segment}"
                             CornerRadius="0,3,3,0"
-                            ToolTipService.ToolTip="Next image (Right)"
+                            ToolTipService.ToolTip="{tooltip:Next}"
                         >
                             <FontIcon Glyph="&#xE76C;" />
                         </Button>
@@ -151,7 +151,7 @@
                             x:Name="ZoomOut"
                             Style="{StaticResource Segment}"
                             CornerRadius="3,0,0,3"
-                            ToolTipService.ToolTip="Zoom out (Ctrl+-)"
+                            ToolTipService.ToolTip="{tooltip:ZoomOut}"
                         >
                             <FontIcon Glyph="&#xE71F;" />
                         </Button>
@@ -160,7 +160,7 @@
                             x:Name="ResetZoom"
                             Style="{StaticResource Segment}"
                             Width="56"
-                            ToolTipService.ToolTip="Reset zoom (Ctrl+9)"
+                            ToolTipService.ToolTip="{tooltip:ZoomToFit}"
                         >
                             <TextBlock x:Name="Zoom" Style="{StaticResource CaptionTextBlockStyle}" />
                         </Button>
@@ -169,7 +169,7 @@
                             x:Name="ZoomIn"
                             Style="{StaticResource Segment}"
                             CornerRadius="0,3,3,0"
-                            ToolTipService.ToolTip="Zoom in (Ctrl+=)"
+                            ToolTipService.ToolTip="{tooltip:ZoomIn}"
                         >
                             <FontIcon Glyph="&#xE8A3;" />
                         </Button>
@@ -178,7 +178,7 @@
                 <ToggleButton
                     x:Name="InfoButton"
                     Style="{StaticResource PanelToggle}"
-                    ToolTipService.ToolTip="Show info (Ctrl+I)"
+                    ToolTipService.ToolTip="{tooltip:Info}"
                 >
                     <FontIcon Glyph="&#xE946;" />
                 </ToggleButton>

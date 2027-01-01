@@ -32,6 +32,20 @@ event_loop.run(move |event| {
 });
 ```
 
+## IPC
+
+Pages get a `window.ipc` bridge, `Webview::send_ipc_message` sends strings to it and the app
+receives `WebviewEvent::MessageReceive`. Next to `ipc.postMessage(string)` and `message` events it
+speaks typed JSON messages of the form `{ type, ...fields }`:
+
+```js
+ipc.send({ type: 'ready' });
+const stop = ipc.on('openFile', ({ path }) => open(path));
+// Adds an id to the message, the reply of the app must carry the same id
+const { path } = await ipc.request({ type: 'openFileDialog' });
+const reply = await ipc.request({ type: 'load' }, { timeout: 5000 }); // Rejects after 5 seconds
+```
+
 ## Background color
 
 Set the initial color with `WindowBuilder::background_color`. Use

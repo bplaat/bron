@@ -22,6 +22,9 @@ A small web framework made from [small-http](../small-http), [small-router](../s
       last 6 months, sessions of OIDC logins are checked with the provider every day with its
       refresh token (`offline_access` scope), which applies its roles and ends sessions it ended.
       OIDC users without such a check, like password logins of linked users, get 2 weeks
+    - Bearer tokens for API clients and an HttpOnly session cookie for web apps, which the login
+      routes set when the request has the `X-Requested-With` header. Changing requests with the
+      cookie need that header too, which other sites can't send
     - Rate limits for logins and password resets, per IPv4 address and IPv6 /64 network
     - Password reset links by mail
     - Mails about logins from new devices or countries
@@ -54,6 +57,7 @@ struct WebAssets;
 const AUTH_OPTIONS: AuthOptions = AuthOptions {
     app_name: "Notes",
     oidc_login_cookie: Some("notes_oidc_login"),
+    session_cookie: Some("notes_session"),
     app_logins: false,
     password_reset: true,
     login_alerts: true,

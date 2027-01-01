@@ -4,8 +4,7 @@
  * SPDX-License-Identifier: MIT
  */
 
-import { AppsIcon, EmptyState, LoadingText, Page, PageTitle, SectionLabel } from 'plaatui';
-import { useEffect, useState } from 'preact/hooks';
+import { AppsIcon, EmptyState, LoadingText, Page, PageTitle, SectionLabel, useLoad, useTitle } from 'plaatui';
 import { type LauncherApp } from '../../src-gen/api.ts';
 import { AppIcon } from '../components/app-icon.tsx';
 import { AppLayout } from '../components/app-layout.tsx';
@@ -23,16 +22,12 @@ function AppTile({ app }: { app: LauncherApp }) {
 }
 
 export function Home() {
-    const [apps, setApps] = useState<LauncherApp[] | null>(null);
-
-    useEffect(() => {
-        document.title = `PlaatAuth - ${t('page.apps')}`;
-        void listLauncherApps().then(setApps);
-    }, []);
+    const apps = useLoad<LauncherApp[] | null>(listLauncherApps, null);
+    useTitle(t('page.apps'));
 
     // Apps come sorted by category, group them in that order
     const categories = new Map<string, LauncherApp[]>();
-    for (const app of apps ?? []) {
+    for (const app of apps.value ?? []) {
         const category = app.category ?? '';
         categories.set(category, [...(categories.get(category) ?? []), app]);
     }
@@ -41,13 +36,15 @@ export function Home() {
         <AppLayout>
             <Page>
                 <PageTitle>{t('home.heading')}</PageTitle>
-                {apps === null && <LoadingText initial>{t('app.loading')}</LoadingText>}
-                {apps?.length === 0 && <EmptyState icon={<AppsIcon class="is-huge" />} message={t('home.empty')} />}
-                {[...categories].map(([category, apps]) => (
+                {apps.value === null && <LoadingText initial>{t('app.loading')}</LoadingText>}
+                {apps.value?.length === 0 && (
+                    <EmptyState icon={<AppsIcon class="is-huge" />} message={t('home.empty')} />
+                )}
+                {[...categories].map(([category, categoryApps]) => (
                     <section key={category} class="app-section">
                         {category && <SectionLabel>{category}</SectionLabel>}
                         <div class="app-grid">
-                            {apps.map((app) => (
+                            {categoryApps.map((app) => (
                                 <AppTile key={app.id} app={app} />
                             ))}
                         </div>

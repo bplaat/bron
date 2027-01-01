@@ -10,7 +10,6 @@ import java.util.List;
 
 import android.app.AlertDialog;
 import android.content.Context;
-import android.os.Looper;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;

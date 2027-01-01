@@ -5,10 +5,10 @@
  */
 
 import { FolderOutlineIcon, ShieldKeyIcon, SidebarLayout } from 'plaatui';
+import { RouteSidebarLink } from 'plaatui/router';
 import { type ComponentChildren } from 'preact';
 import { t } from '../services/i18n.service.ts';
 import { Plaat2faNavbar } from './navbar.tsx';
-import { SidebarLink } from './sidebar-link.tsx';
 
 export function AppLayout({ children, showSearch }: { children: ComponentChildren; showSearch?: boolean }) {
     return (
@@ -17,8 +17,8 @@ export function AppLayout({ children, showSearch }: { children: ComponentChildre
             version={__APP_VERSION__}
             sidebar={
                 <>
-                    <SidebarLink href="/" label={t('sidebar.accounts')} icon={ShieldKeyIcon} />
-                    <SidebarLink href="/groups" label={t('sidebar.groups')} icon={FolderOutlineIcon} />
+                    <RouteSidebarLink href="/" label={t('sidebar.accounts')} icon={ShieldKeyIcon} />
+                    <RouteSidebarLink href="/groups" label={t('sidebar.groups')} icon={FolderOutlineIcon} />
                 </>
             }
         >

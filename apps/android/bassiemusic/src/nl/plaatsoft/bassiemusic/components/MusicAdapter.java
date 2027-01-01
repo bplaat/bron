@@ -6,7 +6,11 @@
 
 package nl.plaatsoft.bassiemusic.components;
 
-import java.util.List;
+import static nl.plaatsoft.android.signals.Bindings.bind;
+import static nl.plaatsoft.android.signals.Bindings.text;
+import static nl.plaatsoft.android.signals.Signals.computed;
+import static nl.plaatsoft.android.signals.Signals.signal;
+
 import java.util.Locale;
 import java.util.function.Consumer;
 
@@ -16,115 +20,70 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.widget.ImageView;
 import android.widget.TextView;
-import androidx.recyclerview.widget.RecyclerView;
 
 import nl.plaatsoft.android.fetch.FetchImageTask;
+import nl.plaatsoft.android.signals.ItemAdapter;
+import nl.plaatsoft.android.signals.ReadSignal;
+import nl.plaatsoft.android.signals.Signal;
 import nl.plaatsoft.bassiemusic.R;
 import nl.plaatsoft.bassiemusic.models.Music;
 
-public class MusicAdapter extends RecyclerView.Adapter<MusicAdapter.ViewHolder> {
-    private static final Object SELECTION_CHANGED = new Object();
-
-    static class ViewHolder extends RecyclerView.ViewHolder {
-        private final TextView position;
-        private final ImageView cover;
-        private final TextView title;
-        private final TextView artists;
-        private final TextView album;
-        private final TextView duration;
-
-        ViewHolder(View view) {
-            super(view);
-            position = view.findViewById(R.id.music_position);
-            cover = view.findViewById(R.id.music_cover);
-            title = view.findViewById(R.id.music_title);
-            artists = view.findViewById(R.id.music_artists);
-            album = view.findViewById(R.id.music_album);
-            duration = view.findViewById(R.id.music_duration);
-        }
-    }
+public class MusicAdapter extends ItemAdapter<Music> {
+    private final Signal<Long> selectedId = signal(-1L);
 
     private final Consumer<Music> onMusicClick;
-    private List<Music> music = List.of();
-    private int selectedPosition = -1;
 
     public MusicAdapter(Consumer<Music> onMusicClick) {
+        super(Music::getId);
         this.onMusicClick = onMusicClick;
     }
 
-    public void setMusic(List<Music> music) {
-        this.music = music;
-        notifyDataSetChanged();
+    @Override
+    protected View render(ViewGroup parent, ReadSignal<Music> music) {
+        var context = parent.getContext();
+        var view = LayoutInflater.from(context).inflate(R.layout.item_music, parent, false);
+        text(view.findViewById(R.id.music_position), () -> String.valueOf(music.get().getPosition()));
+        // Music without album art keeps an empty cover
+        bind(view.<ImageView>findViewById(R.id.music_cover),
+            (cover, coverUri)
+                -> FetchImageTask.with(context)
+                    .load(coverUri)
+                    .width(cover.getLayoutParams().width)
+                    .fadeIn()
+                    .into(cover)
+                    .then(image -> {}, exception -> {})
+                    .fetch(),
+            () -> music.get().getCoverUri().toString());
+        TextView title = view.findViewById(R.id.music_title);
+        text(title, () -> music.get().getTitle());
+
+        TextView artists = view.findViewById(R.id.music_artists);
+        var displayMetrics = context.getResources().getDisplayMetrics();
+        if (displayMetrics.widthPixels / displayMetrics.density < 600) {
+            text(artists, () -> String.join(", ", music.get().getArtists()) + " - " + music.get().getAlbum());
+        } else {
+            text(artists, () -> String.join(", ", music.get().getArtists()));
+            text(view.findViewById(R.id.music_album), () -> music.get().getAlbum());
+        }
+        text(view.findViewById(R.id.music_duration), () -> Music.formatDuration(music.get().getDuration()));
+        view.setOnClickListener(v -> onMusicClick.accept(music.peek()));
+
+        var isSelected = computed(() -> music.get().getId() == selectedId.get());
+        bind(view, View::setSelected, isSelected);
+        bind(title, TextView::setEllipsize, () -> isSelected.get() ? TextUtils.TruncateAt.MARQUEE : null);
+        bind(artists, TextView::setEllipsize, () -> isSelected.get() ? TextUtils.TruncateAt.MARQUEE : null);
+        return view;
     }
 
-    public void setSelectedPosition(int selectedPosition) {
-        var oldSelectedPosition = this.selectedPosition;
-        this.selectedPosition = selectedPosition;
-        if (oldSelectedPosition != -1)
-            notifyItemChanged(oldSelectedPosition, SELECTION_CHANGED);
-        notifyItemChanged(selectedPosition, SELECTION_CHANGED);
+    /// Highlights the music that plays
+    public void setSelected(Music music) {
+        selectedId.set(music.getId());
     }
 
     // The first letter of the first artist, which the music is sorted by
     public String getSectionLabel(int position) {
-        var artists = music.get(position).getArtists();
+        var artists = getItems().get(position).getArtists();
         var artist = artists.isEmpty() ? "" : artists.get(0);
         return artist.isEmpty() ? "" : artist.substring(0, artist.offsetByCodePoints(0, 1)).toUpperCase(Locale.ROOT);
-    }
-
-    @Override
-    public int getItemCount() {
-        return music.size();
-    }
-
-    @Override
-    public ViewHolder onCreateViewHolder(ViewGroup parent, int viewType) {
-        return new ViewHolder(LayoutInflater.from(parent.getContext()).inflate(R.layout.item_music, parent, false));
-    }
-
-    @Override
-    public void onBindViewHolder(ViewHolder holder, int position) {
-        var musicItem = music.get(position);
-        var context = holder.itemView.getContext();
-
-        holder.position.setText(String.valueOf(musicItem.getPosition()));
-        // Music without album art keeps an empty cover
-        FetchImageTask.with(context)
-            .load(musicItem.getCoverUri().toString())
-            .width(holder.cover.getLayoutParams().width)
-            .fadeIn()
-            .into(holder.cover)
-            .then(image -> {}, exception -> {})
-            .fetch();
-        holder.title.setText(musicItem.getTitle());
-
-        var artists = String.join(", ", musicItem.getArtists());
-        var displayMetrics = context.getResources().getDisplayMetrics();
-        if (displayMetrics.widthPixels / displayMetrics.density < 600) {
-            holder.artists.setText(artists + " - " + musicItem.getAlbum());
-        } else {
-            holder.artists.setText(artists);
-            holder.album.setText(musicItem.getAlbum());
-        }
-
-        holder.duration.setText(Music.formatDuration(musicItem.getDuration()));
-        holder.itemView.setOnClickListener(view -> onMusicClick.accept(musicItem));
-        bindSelection(holder, position);
-    }
-
-    @Override
-    public void onBindViewHolder(ViewHolder holder, int position, List<Object> payloads) {
-        // Keep the cover when only the selection changes
-        if (payloads.isEmpty())
-            onBindViewHolder(holder, position);
-        else
-            bindSelection(holder, position);
-    }
-
-    private void bindSelection(ViewHolder holder, int position) {
-        var isSelected = position == selectedPosition;
-        holder.itemView.setSelected(isSelected);
-        holder.title.setEllipsize(isSelected ? TextUtils.TruncateAt.MARQUEE : null);
-        holder.artists.setEllipsize(isSelected ? TextUtils.TruncateAt.MARQUEE : null);
     }
 }

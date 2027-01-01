@@ -6,6 +6,12 @@
 
 package nl.plaatsoft.plaatplaces.activities;
 
+import static nl.plaatsoft.android.signals.Bindings.bind;
+import static nl.plaatsoft.android.signals.Bindings.text;
+import static nl.plaatsoft.android.signals.Signals.batch;
+import static nl.plaatsoft.android.signals.Signals.effect;
+import static nl.plaatsoft.android.signals.Signals.signal;
+
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
@@ -13,6 +19,7 @@ import java.time.format.FormatStyle;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
+import java.util.stream.Collectors;
 
 import android.app.AlertDialog;
 import android.app.DatePickerDialog;
@@ -26,6 +33,7 @@ import android.widget.TextView;
 
 import nl.plaatsoft.android.material.EdgeToEdgeUtils;
 import nl.plaatsoft.android.material.Snackbar;
+import nl.plaatsoft.android.signals.Signal;
 import nl.plaatsoft.plaatplaces.MapData;
 import nl.plaatsoft.plaatplaces.Places;
 import nl.plaatsoft.plaatplaces.R;
@@ -40,13 +48,12 @@ public class TripActivity extends BaseActivity {
     private @SuppressWarnings({"null", "NullAway.Init"}) Places places;
     private @SuppressWarnings({"null", "NullAway.Init"}) EditText nameInput;
     private @SuppressWarnings({"null", "NullAway.Init"}) EditText noteInput;
-    private @SuppressWarnings({"null", "NullAway.Init"}) LinearLayout countriesList;
-    private @Nullable MapData data;
+    private final Signal<@Nullable MapData> data = signal(null);
+    private final Signal<@Nullable LocalDate> startDate = signal(null);
+    private final Signal<@Nullable LocalDate> endDate = signal(null);
+    private final Signal<Integer> transport = signal(Trip.TRANSPORT_PLANE);
+    private final Signal<List<String>> countries = signal(List.of());
     private long tripId = 0;
-    private @Nullable LocalDate startDate;
-    private @Nullable LocalDate endDate;
-    private int transport = Trip.TRANSPORT_PLANE;
-    private final ArrayList<String> countries = new ArrayList<>();
 
     @Override
     public void onCreate(@Nullable Bundle savedInstanceState) {
@@ -56,33 +63,31 @@ public class TripActivity extends BaseActivity {
         places = Places.get(this);
         nameInput = findViewById(R.id.trip_name_input);
         noteInput = findViewById(R.id.trip_note_input);
-        countriesList = findViewById(R.id.trip_countries_list);
 
         findViewById(R.id.trip_back_button).setOnClickListener(view -> finish());
         findViewById(R.id.trip_save_button).setOnClickListener(view -> save());
-        findViewById(R.id.trip_start_button).setOnClickListener(view -> pickDate(startDate, date -> {
-            startDate = date;
-            var end = endDate;
+        findViewById(R.id.trip_start_button).setOnClickListener(view -> pickDate(startDate.get(), date -> batch(() -> {
+            startDate.set(date);
+            var end = endDate.get();
             if (end == null || end.isBefore(date))
-                endDate = date;
-            updateForm();
-        }));
-        findViewById(R.id.trip_end_button)
-            .setOnClickListener(view -> pickDate(endDate != null ? endDate : startDate, date -> {
-                endDate = date;
-                var start = startDate;
+                endDate.set(date);
+        })));
+        findViewById(R.id.trip_end_button).setOnClickListener(view -> {
+            var end = endDate.get();
+            pickDate(end != null ? end : startDate.get(), date -> batch(() -> {
+                endDate.set(date);
+                var start = startDate.get();
                 if (start == null || start.isAfter(date))
-                    startDate = date;
-                updateForm();
+                    startDate.set(date);
             }));
+        });
         findViewById(R.id.trip_transport_button).setOnClickListener(view -> {
             new AlertDialog.Builder(this)
                 .setTitle(R.string.trip_transport_button)
-                .setSingleChoiceItems(getResources().getStringArray(R.array.transports), transport,
+                .setSingleChoiceItems(getResources().getStringArray(R.array.transports), transport.get(),
                     (dialog, which) -> {
                         dialog.dismiss();
-                        transport = which;
-                        updateForm();
+                        transport.set(which);
                     })
                 .show();
         });
@@ -95,12 +100,12 @@ public class TripActivity extends BaseActivity {
         if (trip != null) {
             tripId = trip.id();
             nameInput.setText(trip.name());
-            startDate = trip.startDate();
-            endDate = trip.endDate();
-            transport = trip.transport();
+            startDate.set(trip.startDate());
+            endDate.set(trip.endDate());
+            transport.set(trip.transport());
             var note = trip.note();
             noteInput.setText(note != null ? note : "");
-            countries.addAll(trip.countries());
+            countries.set(trip.countries());
             var deleteButton = findViewById(R.id.trip_delete_button);
             deleteButton.setVisibility(View.VISIBLE);
             deleteButton.setOnClickListener(view -> {
@@ -118,29 +123,56 @@ public class TripActivity extends BaseActivity {
         if (savedInstanceState != null) {
             var start = savedInstanceState.getString("start_date");
             var end = savedInstanceState.getString("end_date");
-            startDate = start != null ? LocalDate.parse(start) : null;
-            endDate = end != null ? LocalDate.parse(end) : null;
-            transport = savedInstanceState.getInt("transport");
-            countries.clear();
+            startDate.set(start != null ? LocalDate.parse(start) : null);
+            endDate.set(end != null ? LocalDate.parse(end) : null);
+            transport.set(savedInstanceState.getInt("transport"));
             var savedCountries = savedInstanceState.getStringArrayList("countries");
-            if (savedCountries != null)
-                countries.addAll(savedCountries);
+            countries.set(savedCountries != null ? List.copyOf(savedCountries) : List.of());
         }
-        updateForm();
 
-        loadMapData(data -> {
-            this.data = data;
-            updateForm();
+        // Form
+        var formatter = DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM);
+        text(findViewById(R.id.trip_start_label), () -> formatDate(formatter, startDate.get()));
+        text(findViewById(R.id.trip_end_label), () -> formatDate(formatter, endDate.get()));
+        var transports = getResources().getStringArray(R.array.transports);
+        text(findViewById(R.id.trip_transport_label), () -> transports[transport.get()]);
+        bind(findViewById(R.id.trip_transport_icon), ImageView::setImageResource,
+            () -> TripsAdapter.transportIcon(transport.get()));
+        LinearLayout countriesList = findViewById(R.id.trip_countries_list);
+        effect(() -> {
+            countriesList.removeAllViews();
+            var data = this.data.get();
+            if (data == null)
+                return;
+            for (var code : countries.get()) {
+                var country = data.getCountry(code);
+                if (country == null)
+                    continue;
+                var view = LayoutInflater.from(this).inflate(R.layout.item_trip_country, countriesList, false);
+                ((TextView)view.findViewById(R.id.trip_country_flag)).setText(country.flag());
+                ((TextView)view.findViewById(R.id.trip_country_name)).setText(country.name(this));
+                view.findViewById(R.id.trip_country_remove_button)
+                    .setOnClickListener(button
+                        -> countries.set(countries.get()
+                                .stream()
+                                .filter(other -> !other.equals(code))
+                                .collect(Collectors.toList())));
+                countriesList.addView(view);
+            }
         });
+
+        loadMapData(data::set);
     }
 
     @Override
     public void onSaveInstanceState(Bundle savedInstanceState) {
         super.onSaveInstanceState(savedInstanceState);
-        savedInstanceState.putString("start_date", startDate != null ? startDate.toString() : null);
-        savedInstanceState.putString("end_date", endDate != null ? endDate.toString() : null);
-        savedInstanceState.putInt("transport", transport);
-        savedInstanceState.putStringArrayList("countries", countries);
+        var start = startDate.get();
+        var end = endDate.get();
+        savedInstanceState.putString("start_date", start != null ? start.toString() : null);
+        savedInstanceState.putString("end_date", end != null ? end.toString() : null);
+        savedInstanceState.putInt("transport", transport.get());
+        savedInstanceState.putStringArrayList("countries", new ArrayList<>(countries.get()));
     }
 
     private void pickDate(@Nullable LocalDate date, Consumer<LocalDate> callback) {
@@ -152,46 +184,15 @@ public class TripActivity extends BaseActivity {
             .show();
     }
 
-    private void showCountriesDialog() {
-        var data = this.data;
-        if (data == null)
-            return;
-        new CountriesDialogBuilder(this, data, countries, checked -> {
-            countries.clear();
-            countries.addAll(checked);
-            updateForm();
-        }).show();
+    private String formatDate(DateTimeFormatter formatter, @Nullable LocalDate date) {
+        return date != null ? formatter.format(date) : getString(R.string.trip_no_date);
     }
 
-    private void updateForm() {
-        var formatter = DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM);
-        var start = startDate;
-        var end = endDate;
-        ((TextView)findViewById(R.id.trip_start_label))
-            .setText(start != null ? formatter.format(start) : getString(R.string.trip_no_date));
-        ((TextView)findViewById(R.id.trip_end_label))
-            .setText(end != null ? formatter.format(end) : getString(R.string.trip_no_date));
-        ((TextView)findViewById(R.id.trip_transport_label))
-            .setText(getResources().getStringArray(R.array.transports)[transport]);
-        ((ImageView)findViewById(R.id.trip_transport_icon)).setImageResource(TripsAdapter.transportIcon(transport));
-
-        var data = this.data;
-        countriesList.removeAllViews();
+    private void showCountriesDialog() {
+        var data = this.data.get();
         if (data == null)
             return;
-        for (var code : new ArrayList<>(countries)) {
-            var country = data.getCountry(code);
-            if (country == null)
-                continue;
-            var view = LayoutInflater.from(this).inflate(R.layout.item_trip_country, countriesList, false);
-            ((TextView)view.findViewById(R.id.trip_country_flag)).setText(country.flag());
-            ((TextView)view.findViewById(R.id.trip_country_name)).setText(country.name(this));
-            view.findViewById(R.id.trip_country_remove_button).setOnClickListener(button -> {
-                countries.remove(code);
-                updateForm();
-            });
-            countriesList.addView(view);
-        }
+        new CountriesDialogBuilder(this, data, countries.get(), checked -> countries.set(List.copyOf(checked))).show();
     }
 
     private void save() {
@@ -201,8 +202,8 @@ public class TripActivity extends BaseActivity {
             return;
         }
         var note = noteInput.getText().toString().trim();
-        places.saveTrip(new Trip(
-            tripId, name, startDate, endDate, transport, note.isEmpty() ? null : note, List.copyOf(countries)));
+        places.saveTrip(new Trip(tripId, name, startDate.get(), endDate.get(), transport.get(),
+            note.isEmpty() ? null : note, countries.get()));
         finish();
     }
 }

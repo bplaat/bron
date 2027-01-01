@@ -105,10 +105,12 @@ dependencies = [
  "build-utils",
  "bwindow",
  "glib-ffi",
+ "gtk-ffi",
  "image",
  "jiff",
  "objc2",
  "vector",
+ "win32-ffi",
  "windows-strings",
 ]
 
@@ -132,6 +134,7 @@ dependencies = [
  "build-utils",
  "bwindow",
  "glib-ffi",
+ "gtk-ffi",
  "image",
  "jni",
  "ndk-context",
@@ -140,6 +143,7 @@ dependencies = [
  "wasm-bindgen",
  "web-sys",
  "web-time",
+ "win32-ffi",
  "windows-core",
  "windows-strings",
 ]
@@ -285,6 +289,7 @@ dependencies = [
  "build-utils",
  "bwindow",
  "glib-ffi",
+ "gtk-ffi",
  "image",
  "js-sys",
  "objc2",
@@ -312,6 +317,7 @@ dependencies = [
  "build-utils",
  "bwindow",
  "glib-ffi",
+ "gtk-ffi",
  "jni",
  "log",
  "mime_guess",
@@ -324,6 +330,7 @@ dependencies = [
  "sha2",
  "small-http",
  "tempfile",
+ "win32-ffi",
  "windows-core",
  "windows-strings",
  "zip",
@@ -337,6 +344,7 @@ dependencies = [
  "build-utils",
  "directories",
  "glib-ffi",
+ "gtk-ffi",
  "jni",
  "ndk-context",
  "objc2",
@@ -344,6 +352,7 @@ dependencies = [
  "tempfile",
  "wasm-bindgen",
  "web-sys",
+ "win32-ffi",
  "windows-core",
  "windows-strings",
 ]
@@ -692,6 +701,7 @@ dependencies = [
 name = "example-todo-app"
 version = "0.1.0"
 dependencies = [
+ "build-utils",
  "bwebview",
  "bwindow",
  "directories",
@@ -864,6 +874,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "gtk-ffi"
+version = "0.1.0"
+dependencies = [
+ "build-utils",
+ "glib-ffi",
+]
+
+[[package]]
 name = "gtxconv"
 version = "0.1.0"
 dependencies = [
@@ -984,11 +1002,13 @@ dependencies = [
  "build-utils",
  "bwindow",
  "glib-ffi",
+ "gtk-ffi",
  "image",
  "imageview-core",
  "objc2",
  "objc2-core-foundation",
  "tempfile",
+ "win32-ffi",
  "windows-core",
  "windows-strings",
 ]
@@ -1034,6 +1054,7 @@ version = "0.1.0"
 dependencies = [
  "bcanvas",
  "imageview-core",
+ "win32-ffi",
  "windows-core",
  "windows-strings",
 ]
@@ -1148,6 +1169,7 @@ name = "manexplorer"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "build-utils",
  "bwebview",
  "bwindow",
  "preferences",
@@ -2349,6 +2371,10 @@ checksum = "7265c9301c16a8711c992c2d8da90ee77ef54b1ed51482d6dfeb00dc756b1297"
 dependencies = [
  "rustls-pki-types",
 ]
+
+[[package]]
+name = "win32-ffi"
+version = "0.1.0"
 
 [[package]]
 name = "windows-core"

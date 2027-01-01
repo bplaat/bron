@@ -6,7 +6,7 @@
 
 #![allow(dead_code)]
 
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
 
 // Search
 #[derive(Deserialize)]
@@ -43,7 +43,7 @@ pub(crate) struct AlbumList {
     pub total: i64,
 }
 
-#[derive(Deserialize, Serialize, Clone)]
+#[derive(Deserialize, Clone)]
 pub(crate) struct AlbumSmall {
     pub id: i64,
     pub title: String,
@@ -86,7 +86,7 @@ pub(crate) struct ArtistList {
     pub total: i64,
 }
 
-#[derive(Deserialize, Serialize, Clone)]
+#[derive(Deserialize, Clone)]
 pub(crate) struct ArtistSmall {
     pub id: i64,
     pub name: String,

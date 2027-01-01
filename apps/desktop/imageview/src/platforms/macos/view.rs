@@ -31,6 +31,8 @@ use super::headers::*;
 use super::layers::Layers;
 #[cfg(feature = "edit")]
 use crate::AppEvent;
+#[cfg(feature = "edit")]
+use crate::action::Action;
 use crate::viewport::{Axis, Step, Viewport};
 
 // How long the view stays at a magnification or scroll position before a vector is drawn again
@@ -288,9 +290,9 @@ define_class!(
             let step = match code {
                 // Return applies the open tool and escape cancels it.
                 #[cfg(feature = "edit")]
-                KEY_RETURN | KEY_ENTER => return super::send(AppEvent::Action("tool.apply")),
+                KEY_RETURN | KEY_ENTER => return super::send(AppEvent::Action(Action::ApplyTool)),
                 #[cfg(feature = "edit")]
-                KEY_ESCAPE => return super::send(AppEvent::Action("tool.cancel")),
+                KEY_ESCAPE => return super::send(AppEvent::Action(Action::CancelTool)),
                 KEY_UP => Step::LineBack,
                 KEY_DOWN => Step::LineForward,
                 KEY_PAGE_UP => Step::PageBack,
@@ -308,13 +310,13 @@ define_class!(
         #[cfg(feature = "edit")]
         #[unsafe(method(copy:))]
         fn _copy(&self, _: *mut Object) {
-            super::send(AppEvent::Action("edit.copy"));
+            super::send(AppEvent::Action(Action::Copy));
         }
 
         #[cfg(feature = "edit")]
         #[unsafe(method(selectAll:))]
         fn _select_all(&self, _: *mut Object) {
-            super::send(AppEvent::Action("select.all"));
+            super::send(AppEvent::Action(Action::SelectAll));
         }
 
         // Undo and Redo of the Edit menu undo edits, text fields of popovers undo their typing
@@ -326,10 +328,10 @@ define_class!(
             // SAFETY: AppKit passes a valid menu item.
             let selector: Sel = unsafe { msg_send![item, action] };
             let action = match selector {
-                selector if selector == sel!(undo:) => "edit.undo",
-                selector if selector == sel!(redo:) => "edit.redo",
-                selector if selector == sel!(copy:) => "edit.copy",
-                selector if selector == sel!(selectAll:) => "select.all",
+                selector if selector == sel!(undo:) => Action::Undo,
+                selector if selector == sel!(redo:) => Action::Redo,
+                selector if selector == sel!(copy:) => Action::Copy,
+                selector if selector == sel!(selectAll:) => Action::SelectAll,
                 // NSView validates the other items of its responder chain when it implements
                 // the validation, an action without it is enabled.
                 _ => {
@@ -346,19 +348,19 @@ define_class!(
                     };
                 }
             };
-            objc_bool(bwindow::is_menu_item_enabled(action))
+            objc_bool(bwindow::is_menu_item_enabled(action.id()))
         }
 
         #[cfg(feature = "edit")]
         #[unsafe(method(undo:))]
         fn _undo(&self, _: *mut Object) {
-            super::send(AppEvent::Action("edit.undo"));
+            super::send(AppEvent::Action(Action::Undo));
         }
 
         #[cfg(feature = "edit")]
         #[unsafe(method(redo:))]
         fn _redo(&self, _: *mut Object) {
-            super::send(AppEvent::Action("edit.redo"));
+            super::send(AppEvent::Action(Action::Redo));
         }
 
         #[unsafe(method(advanceFrame))]
@@ -638,9 +640,9 @@ impl View {
         // A click without a drag goes back to editing the whole image, the menu follows a
         // drawn selection.
         if cleared {
-            super::send(AppEvent::Action("select.whole"));
+            super::send(AppEvent::Action(Action::SelectWhole));
         } else if marked {
-            super::send(AppEvent::Action("select.changed"));
+            super::send(AppEvent::Action(Action::SelectionChanged));
         }
         if marked {
             self.update(|_| {});

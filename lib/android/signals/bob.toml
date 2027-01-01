@@ -1,0 +1,13 @@
+[package]
+name = "signals"
+version = "0.1.0"
+authors = ["Bastiaan van der Plaat <bastiaan.v.d.plaat@gmail.com>"]
+id = "nl.plaatsoft.android.signals"
+license = "MIT"
+repository = "https://github.com/bplaat/bron"
+
+[lib]
+
+[dependencies]
+jspecify = { maven = "org.jspecify:jspecify:1.0.0" }
+recyclerview = { maven = "androidx.recyclerview:recyclerview:1.4.0" }

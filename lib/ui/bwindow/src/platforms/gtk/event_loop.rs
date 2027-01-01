@@ -13,6 +13,7 @@ use std::ptr::{null, null_mut};
 use std::sync::{Arc, Mutex};
 
 use super::headers::*;
+use super::theme::system_theme;
 use crate::mailbox::{Mailbox, Message};
 use crate::{
     AppId, EventLoopBuilder, LogicalInsets, LogicalPoint, LogicalSize, NativeEvent as Event, Theme,
@@ -188,30 +189,6 @@ extern "C" fn open_files(
         send_event(Event::OpenFiles(paths));
     }
     activate(application, null_mut());
-}
-
-// MARK: Theme
-pub(super) fn system_theme() -> Theme {
-    let settings = unsafe { gtk_settings_get_default() };
-    let mut prefer_dark = 0i32;
-    let mut theme_name: *mut c_char = null_mut();
-    unsafe {
-        g_object_get(
-            settings.cast(),
-            c"gtk-application-prefer-dark-theme".as_ptr(),
-            &mut prefer_dark,
-            c"gtk-theme-name".as_ptr(),
-            &mut theme_name,
-            null::<c_void>(),
-        );
-    }
-    let theme_name_is_dark = unsafe { OwnedString::from_raw(theme_name) }
-        .is_some_and(|name| name.to_string_lossy().to_ascii_lowercase().contains("dark"));
-    if prefer_dark != 0 || theme_name_is_dark {
-        Theme::Dark
-    } else {
-        Theme::Light
-    }
 }
 
 impl crate::EventLoopInterface for PlatformEventLoop {

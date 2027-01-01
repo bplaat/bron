@@ -10,36 +10,37 @@
         <StackPanel Orientation="Horizontal">
             <Button
                 x:Name="Crop"
-                Content="Crop"
+                Content="{title:Crop}"
                 Style="{StaticResource TextSegment}"
                 CornerRadius="3,0,0,3"
-                ToolTipService.ToolTip="Crop (Ctrl+K)"
+                ToolTipService.ToolTip="{tooltip:Crop}"
             />
             <Rectangle Style="{StaticResource Divider}" />
-            <Button x:Name="Resize" Content="Resize" Style="{StaticResource TextSegment}" />
+            <Button x:Name="Resize" Content="{title:Resize}" Style="{StaticResource TextSegment}" />
             <Rectangle Style="{StaticResource Divider}" />
-            <Button x:Name="Adjust" Content="Adjust" Style="{StaticResource TextSegment}" CornerRadius="0,3,3,0" />
+            <Button x:Name="Adjust" Content="{title:Adjust}" Style="{StaticResource TextSegment}"
+                CornerRadius="0,3,3,0" />
         </StackPanel>
     </Border>
     <DropDownButton x:Name="Filters" Content="Filters" Height="32" AllowFocusOnInteraction="False">
         <DropDownButton.Flyout>
             <MenuFlyout Placement="BottomEdgeAlignedRight">
-                <MenuFlyoutItem x:Name="AutoEnhance" Text="Auto Enhance" />
+                <MenuFlyoutItem x:Name="AutoEnhance" Text="{label:AutoEnhance}" />
                 <MenuFlyoutSeparator />
-                <MenuFlyoutItem x:Name="Grayscale" Text="Grayscale" />
-                <MenuFlyoutItem x:Name="Sepia" Text="Sepia" />
-                <MenuFlyoutItem x:Name="Invert" Text="Invert" />
-                <MenuFlyoutItem x:Name="Threshold" Text="Threshold..." />
-                <MenuFlyoutItem x:Name="Solarize" Text="Solarize..." />
+                <MenuFlyoutItem x:Name="Grayscale" Text="{label:Grayscale}" />
+                <MenuFlyoutItem x:Name="Sepia" Text="{label:Sepia}" />
+                <MenuFlyoutItem x:Name="Invert" Text="{label:Invert}" />
+                <MenuFlyoutItem x:Name="Threshold" Text="{label:Threshold}" />
+                <MenuFlyoutItem x:Name="Solarize" Text="{label:Solarize}" />
                 <MenuFlyoutSeparator />
-                <MenuFlyoutItem x:Name="GaussianBlur" Text="Gaussian Blur..." />
-                <MenuFlyoutItem x:Name="BoxBlur" Text="Box Blur..." />
-                <MenuFlyoutItem x:Name="MotionBlur" Text="Motion Blur..." />
-                <MenuFlyoutItem x:Name="RadialBlur" Text="Radial Blur..." />
+                <MenuFlyoutItem x:Name="GaussianBlur" Text="{label:GaussianBlur}" />
+                <MenuFlyoutItem x:Name="BoxBlur" Text="{label:BoxBlur}" />
+                <MenuFlyoutItem x:Name="MotionBlur" Text="{label:MotionBlur}" />
+                <MenuFlyoutItem x:Name="RadialBlur" Text="{label:RadialBlur}" />
                 <MenuFlyoutSeparator />
-                <MenuFlyoutItem x:Name="Sharpen" Text="Sharpen..." />
-                <MenuFlyoutItem x:Name="ReduceNoise" Text="Reduce Noise..." />
-                <MenuFlyoutItem x:Name="Pixelate" Text="Pixelate..." />
+                <MenuFlyoutItem x:Name="Sharpen" Text="{label:Sharpen}" />
+                <MenuFlyoutItem x:Name="ReduceNoise" Text="{label:ReduceNoise}" />
+                <MenuFlyoutItem x:Name="Pixelate" Text="{label:Pixelate}" />
             </MenuFlyout>
         </DropDownButton.Flyout>
     </DropDownButton>
@@ -57,35 +58,35 @@
         <FontIcon Glyph="&#xE712;" />
         <Button.Flyout>
             <MenuFlyout Placement="BottomEdgeAlignedRight">
-                <MenuFlyoutItem x:Name="MoreSelectWhole" Text="Whole Image" Visibility="Collapsed" />
-                <MenuFlyoutItem x:Name="MoreSelectRectangle" Text="Rectangle Selection" Visibility="Collapsed" />
-                <MenuFlyoutItem x:Name="MoreSelectEllipse" Text="Ellipse Selection" Visibility="Collapsed" />
+                <MenuFlyoutItem x:Name="MoreSelectWhole" Text="{label:SelectWhole}" Visibility="Collapsed" />
+                <MenuFlyoutItem x:Name="MoreSelectRectangle" Text="{label:SelectRectangle}" Visibility="Collapsed" />
+                <MenuFlyoutItem x:Name="MoreSelectEllipse" Text="{label:SelectEllipse}" Visibility="Collapsed" />
                 <MenuFlyoutSeparator x:Name="MoreSelectSeparator" Visibility="Collapsed" />
-                <MenuFlyoutItem x:Name="MoreRotateLeft" Text="Rotate Left" Visibility="Collapsed" />
-                <MenuFlyoutItem x:Name="MoreRotateRight" Text="Rotate Right" Visibility="Collapsed" />
-                <MenuFlyoutItem x:Name="MoreFlipHorizontal" Text="Flip Horizontal" Visibility="Collapsed" />
-                <MenuFlyoutItem x:Name="MoreFlipVertical" Text="Flip Vertical" Visibility="Collapsed" />
+                <MenuFlyoutItem x:Name="MoreRotateLeft" Text="{label:RotateLeft}" Visibility="Collapsed" />
+                <MenuFlyoutItem x:Name="MoreRotateRight" Text="{label:RotateRight}" Visibility="Collapsed" />
+                <MenuFlyoutItem x:Name="MoreFlipHorizontal" Text="{label:FlipHorizontal}" Visibility="Collapsed" />
+                <MenuFlyoutItem x:Name="MoreFlipVertical" Text="{label:FlipVertical}" Visibility="Collapsed" />
                 <MenuFlyoutSeparator x:Name="MoreTransformSeparator" Visibility="Collapsed" />
-                <MenuFlyoutItem x:Name="MoreCrop" Text="Crop" Visibility="Collapsed" />
-                <MenuFlyoutItem x:Name="MoreResize" Text="Resize" Visibility="Collapsed" />
-                <MenuFlyoutItem x:Name="MoreAdjust" Text="Adjust" Visibility="Collapsed" />
+                <MenuFlyoutItem x:Name="MoreCrop" Text="{title:Crop}" Visibility="Collapsed" />
+                <MenuFlyoutItem x:Name="MoreResize" Text="{title:Resize}" Visibility="Collapsed" />
+                <MenuFlyoutItem x:Name="MoreAdjust" Text="{title:Adjust}" Visibility="Collapsed" />
                 <MenuFlyoutSubItem x:Name="MoreFilters" Text="Filters" Visibility="Collapsed">
-                    <MenuFlyoutItem x:Name="MoreAutoEnhance" Text="Auto Enhance" />
+                    <MenuFlyoutItem x:Name="MoreAutoEnhance" Text="{label:AutoEnhance}" />
                     <MenuFlyoutSeparator />
-                    <MenuFlyoutItem x:Name="MoreGrayscale" Text="Grayscale" />
-                    <MenuFlyoutItem x:Name="MoreSepia" Text="Sepia" />
-                    <MenuFlyoutItem x:Name="MoreInvert" Text="Invert" />
-                    <MenuFlyoutItem x:Name="MoreThreshold" Text="Threshold..." />
-                    <MenuFlyoutItem x:Name="MoreSolarize" Text="Solarize..." />
+                    <MenuFlyoutItem x:Name="MoreGrayscale" Text="{label:Grayscale}" />
+                    <MenuFlyoutItem x:Name="MoreSepia" Text="{label:Sepia}" />
+                    <MenuFlyoutItem x:Name="MoreInvert" Text="{label:Invert}" />
+                    <MenuFlyoutItem x:Name="MoreThreshold" Text="{label:Threshold}" />
+                    <MenuFlyoutItem x:Name="MoreSolarize" Text="{label:Solarize}" />
                     <MenuFlyoutSeparator />
-                    <MenuFlyoutItem x:Name="MoreGaussianBlur" Text="Gaussian Blur..." />
-                    <MenuFlyoutItem x:Name="MoreBoxBlur" Text="Box Blur..." />
-                    <MenuFlyoutItem x:Name="MoreMotionBlur" Text="Motion Blur..." />
-                    <MenuFlyoutItem x:Name="MoreRadialBlur" Text="Radial Blur..." />
+                    <MenuFlyoutItem x:Name="MoreGaussianBlur" Text="{label:GaussianBlur}" />
+                    <MenuFlyoutItem x:Name="MoreBoxBlur" Text="{label:BoxBlur}" />
+                    <MenuFlyoutItem x:Name="MoreMotionBlur" Text="{label:MotionBlur}" />
+                    <MenuFlyoutItem x:Name="MoreRadialBlur" Text="{label:RadialBlur}" />
                     <MenuFlyoutSeparator />
-                    <MenuFlyoutItem x:Name="MoreSharpen" Text="Sharpen..." />
-                    <MenuFlyoutItem x:Name="MoreReduceNoise" Text="Reduce Noise..." />
-                    <MenuFlyoutItem x:Name="MorePixelate" Text="Pixelate..." />
+                    <MenuFlyoutItem x:Name="MoreSharpen" Text="{label:Sharpen}" />
+                    <MenuFlyoutItem x:Name="MoreReduceNoise" Text="{label:ReduceNoise}" />
+                    <MenuFlyoutItem x:Name="MorePixelate" Text="{label:Pixelate}" />
                 </MenuFlyoutSubItem>
             </MenuFlyout>
         </Button.Flyout>

@@ -10,7 +10,9 @@
 use std::sync::RwLock;
 
 use wasm_bindgen::prelude::*;
-use web_sys::{CanvasRenderingContext2d, Event, HtmlCanvasElement, HtmlFormElement, KeyboardEvent};
+use web_sys::{
+    CanvasRenderingContext2d, Element, Event, HtmlCanvasElement, HtmlFormElement, KeyboardEvent,
+};
 
 use crate::wall::{BondType, Wall};
 
@@ -26,11 +28,15 @@ fn wall_init(
     wall_height_input: &web_sys::HtmlInputElement,
     wall_bond_select: &web_sys::HtmlSelectElement,
 ) {
-    let wall = Wall::new(
-        wall_width_input.value().parse().unwrap(),
-        wall_height_input.value().parse().unwrap(),
-        wall_bond_select.value().parse::<BondType>().unwrap(),
-    );
+    // The browser validates the inputs, an invalid value keeps the current wall
+    let (Ok(width), Ok(height), Ok(bond)) = (
+        wall_width_input.value().parse(),
+        wall_height_input.value().parse(),
+        wall_bond_select.value().parse::<BondType>(),
+    ) else {
+        return;
+    };
+    let wall = Wall::new(width, height, bond);
     wall.draw(context);
     *WALL.write().unwrap() = Some(wall);
 }
@@ -126,7 +132,17 @@ pub fn main() -> Result<(), JsValue> {
     {
         let context = context.clone();
         let closure = Closure::wrap(Box::new(move |event: KeyboardEvent| {
-            if event.key() == " " || event.key() == "Enter" {
+            // Keys in the form controls type, submit or press them instead
+            let in_control = event
+                .target()
+                .and_then(|target| target.dyn_into::<Element>().ok())
+                .is_some_and(|element| {
+                    matches!(
+                        element.tag_name().as_str(),
+                        "INPUT" | "SELECT" | "TEXTAREA" | "BUTTON"
+                    )
+                });
+            if !in_control && (event.key() == " " || event.key() == "Enter") {
                 event.prevent_default();
                 wall_next_brick(&context);
             }

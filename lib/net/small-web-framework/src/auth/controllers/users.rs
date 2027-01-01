@@ -13,7 +13,7 @@ use uuid::Uuid;
 use validate::Validate;
 use zeroize::Zeroizing;
 
-use crate::auth::controllers::auth::create_session;
+use crate::auth::controllers::auth::{create_session, with_session_cookie};
 use crate::auth::models::user::validators::{
     has_password_complexity, has_password_complexity_ctx, is_unique_email,
     is_unique_email_or_target_user_email,
@@ -244,10 +244,15 @@ pub(crate) fn users_login(req: &Request, ctx: &Auth) -> Result<Response> {
 
     // Create a new session for the target user and return its token
     let token = create_session(req, ctx, &user, None)?;
-    Ok(Response::with_json(api::LoginResponse {
-        user_id: user.id,
-        token,
-    }))
+    Ok(with_session_cookie(
+        req,
+        ctx,
+        Response::with_json(api::LoginResponse {
+            user_id: user.id,
+            token: token.clone(),
+        }),
+        &token,
+    ))
 }
 
 // MARK: Utils

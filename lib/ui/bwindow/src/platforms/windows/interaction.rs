@@ -59,16 +59,6 @@ const HID_USAGE_PAGE_GENERIC: u16 = 0x01;
 const HID_USAGE_GENERIC_MOUSE: u16 = 0x02;
 
 #[repr(C)]
-#[derive(Default)]
-#[allow(non_snake_case, clippy::upper_case_acronyms)]
-struct TRACKMOUSEEVENT {
-    cbSize: u32,
-    dwFlags: u32,
-    hwndTrack: HWND,
-    dwHoverTime: u32,
-}
-
-#[repr(C)]
 #[allow(non_snake_case, clippy::upper_case_acronyms)]
 struct RAWINPUTDEVICE {
     usUsagePage: u16,
@@ -108,11 +98,6 @@ struct RAWINPUT {
 unsafe extern "system" {
     fn GetCursorPos(point: *mut POINT) -> BOOL;
     fn WindowFromPoint(point: POINT) -> HWND;
-    fn SetCursor(cursor: HCURSOR) -> HCURSOR;
-    fn LoadCursorW(instance: HMODULE, name: *const w_char) -> HCURSOR;
-    fn SetCapture(hwnd: HWND) -> HWND;
-    fn ReleaseCapture() -> BOOL;
-    fn TrackMouseEvent(event: *mut TRACKMOUSEEVENT) -> BOOL;
     fn ClipCursor(rect: *const RECT) -> BOOL;
     fn ShowCursor(show: BOOL) -> i32;
     fn RegisterRawInputDevices(devices: *const RAWINPUTDEVICE, count: u32, size: u32) -> BOOL;
@@ -150,7 +135,7 @@ impl Interaction {
             CursorIcon::Pointer => IDC_HAND,
             CursorIcon::Progress => IDC_APPSTARTING,
         };
-        unsafe { SetCursor(LoadCursorW(null(), name)) };
+        unsafe { SetCursor(LoadCursorW(null_mut(), name)) };
     }
 
     /// Hide the pointer, confine it to its position and receive raw mouse motion.

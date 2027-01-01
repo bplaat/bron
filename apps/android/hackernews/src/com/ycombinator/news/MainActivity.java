@@ -6,6 +6,11 @@
 
 package com.ycombinator.news;
 
+import static nl.plaatsoft.android.signals.Bindings.visible;
+import static nl.plaatsoft.android.signals.Signals.batch;
+import static nl.plaatsoft.android.signals.Signals.effect;
+import static nl.plaatsoft.android.signals.Signals.signal;
+
 import android.content.Intent;
 import android.content.res.Configuration;
 import android.graphics.Bitmap;
@@ -19,7 +24,6 @@ import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
-import android.widget.LinearLayout;
 import androidx.activity.ComponentActivity;
 import androidx.activity.EdgeToEdge;
 import androidx.activity.OnBackPressedCallback;
@@ -30,6 +34,7 @@ import androidx.webkit.WebSettingsCompat;
 import androidx.webkit.WebViewFeature;
 
 import nl.plaatsoft.android.alerts.UpdateAlert;
+import nl.plaatsoft.android.signals.Signal;
 
 import org.jspecify.annotations.Nullable;
 
@@ -43,7 +48,9 @@ public class MainActivity extends ComponentActivity {
     };
     private @SuppressWarnings("null") WebView webviewPage;
     private @SuppressWarnings("null") SwipeRefreshLayout swipeRefresh;
-    private @SuppressWarnings("null") LinearLayout disconnectedPage;
+    private final Signal<Boolean> disconnected = signal(false);
+    // The webview can go back to another page than the home page
+    private final Signal<Boolean> canGoBack = signal(false);
 
     @Override
     public void onCreate(@Nullable Bundle savedInstanceState) {
@@ -82,7 +89,10 @@ public class MainActivity extends ComponentActivity {
         swipeRefresh.setOnRefreshListener(() -> webviewPage.reload());
 
         // Disconnected page
-        disconnectedPage = findViewById(R.id.main_disconnected_page);
+        View disconnectedPage = findViewById(R.id.main_disconnected_page);
+        visible(webviewPage, () -> !disconnected.get());
+        visible(disconnectedPage, disconnected);
+        effect(() -> backCallback.setEnabled(!disconnected.get() && canGoBack.get()));
         findViewById(R.id.main_disconnected_refresh_button).setOnClickListener(view -> webviewPage.reload());
         findViewById(R.id.main_disconnected_hero_button).setOnClickListener(view -> webviewPage.reload());
 
@@ -128,21 +138,16 @@ public class MainActivity extends ComponentActivity {
                 view.stopLoading();
                 swipeRefresh.setRefreshing(false);
 
-                if (disconnectedPage.getVisibility() == View.GONE) {
-                    webviewPage.setVisibility(View.GONE);
-                    disconnectedPage.setVisibility(View.VISIBLE);
-                    updateBackListener();
-                }
+                disconnected.set(true);
             }
 
             @Override
             public void onPageStarted(@SuppressWarnings("null") WebView view, @SuppressWarnings("null") String url,
                 @SuppressWarnings("null") Bitmap favicon) {
-                if (disconnectedPage.getVisibility() == View.VISIBLE) {
-                    disconnectedPage.setVisibility(View.GONE);
-                    webviewPage.setVisibility(View.VISIBLE);
-                }
-                updateBackListener();
+                batch(() -> {
+                    disconnected.set(false);
+                    canGoBack.set(!"/".equals(Uri.parse(url).getPath()) && view.canGoBack());
+                });
 
                 super.onPageStarted(view, url, favicon);
             }
@@ -178,10 +183,5 @@ public class MainActivity extends ComponentActivity {
 
     private static @Nullable String getViewUrl(Intent intent) {
         return Intent.ACTION_VIEW.equals(intent.getAction()) ? intent.getDataString() : null;
-    }
-
-    private void updateBackListener() {
-        backCallback.setEnabled(disconnectedPage.getVisibility() != View.VISIBLE
-            && !"/".equals(Uri.parse(webviewPage.getUrl()).getPath()) && webviewPage.canGoBack());
     }
 }

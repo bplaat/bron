@@ -6,6 +6,10 @@
 
 package nl.bplaat.plaat2fa.activities;
 
+import static nl.plaatsoft.android.signals.Bindings.text;
+import static nl.plaatsoft.android.signals.Bindings.visible;
+import static nl.plaatsoft.android.signals.Signals.computed;
+
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
@@ -20,7 +24,6 @@ import android.os.Build;
 import android.os.Bundle;
 import android.text.format.DateUtils;
 import android.util.Log;
-import android.view.View;
 import android.widget.Switch;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -54,7 +57,6 @@ public class SettingsActivity extends BaseActivity {
         new ActivityResultContracts.CreateDocument("application/json"), uri -> export(uri, true));
     private final ActivityResultLauncher<String> exportOtpauthLauncher =
         registerForActivityResult(new ActivityResultContracts.CreateDocument("text/plain"), uri -> export(uri, false));
-    private final Runnable onVaultChange = this::updateSync;
 
     private @SuppressWarnings({"null", "NullAway.Init"}) Vault vault;
     private int versionButtonClickCounter = 0;
@@ -98,8 +100,7 @@ public class SettingsActivity extends BaseActivity {
                 .setNegativeButton(R.string.groups_cancel_button, null)
                 .show();
         });
-        vault.addListener(onVaultChange);
-        updateSync();
+        scope.run(this::bindSync);
 
         // App lock
         Switch appLockSwitch = findViewById(R.id.settings_app_lock_switch);
@@ -188,25 +189,26 @@ public class SettingsActivity extends BaseActivity {
         });
     }
 
-    @Override
-    public void onDestroy() {
-        super.onDestroy();
-        vault.removeListener(onVaultChange);
-    }
-
-    private void updateSync() {
-        var connected = vault.isConnected();
-        findViewById(R.id.settings_connect_button).setVisibility(connected ? View.GONE : View.VISIBLE);
+    private void bindSync() {
+        var connected = computed(() -> {
+            vault.version();
+            return vault.isConnected();
+        });
+        visible(findViewById(R.id.settings_connect_button), () -> !connected.get());
         for (var id : new int[] {R.id.settings_server_item, R.id.settings_sync_button, R.id.settings_disconnect_button})
-            findViewById(id).setVisibility(connected ? View.VISIBLE : View.GONE);
-        var serverUrl = vault.getServerUrl();
-        ((TextView)findViewById(R.id.settings_server_label))
-            .setText(serverUrl != null ? Uri.parse(serverUrl).getHost() : null);
-        var syncedAt = vault.getSyncedAt();
-        ((TextView)findViewById(R.id.settings_synced_label))
-            .setText(syncedAt != null ? DateUtils.getRelativeTimeSpanString(
-                                            Instant.parse(syncedAt).toEpochMilli(), System.currentTimeMillis(), 0)
-                                      : getString(R.string.settings_sync_never));
+            visible(findViewById(id), connected);
+        text(findViewById(R.id.settings_server_label), () -> {
+            vault.version();
+            var serverUrl = vault.getServerUrl();
+            return serverUrl != null ? Uri.parse(serverUrl).getHost() : null;
+        });
+        text(findViewById(R.id.settings_synced_label), () -> {
+            vault.version();
+            var syncedAt = vault.getSyncedAt();
+            return syncedAt != null ? DateUtils.getRelativeTimeSpanString(
+                                          Instant.parse(syncedAt).toEpochMilli(), System.currentTimeMillis(), 0)
+                                    : getString(R.string.settings_sync_never);
+        });
     }
 
     // A button that shows the chosen value and asks for another one in a dialog

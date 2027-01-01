@@ -14,8 +14,10 @@ import {
     Page,
     PageTitle,
     SecondaryButton,
+    useLoad,
+    useTitle,
 } from 'plaatui';
-import { useEffect, useState } from 'preact/hooks';
+import { useState } from 'preact/hooks';
 import { type Session } from '../../../src-gen/api.ts';
 import { SettingsLayout } from '../../components/settings-layout.tsx';
 import { listSessions, revokeSession } from '../../services/account.service.ts';
@@ -30,19 +32,16 @@ function clientLabel({ clientName, clientVersion, clientOs }: Session): string {
 }
 
 export function SettingsSessions() {
-    const [sessions, setSessions] = useState<Session[] | null>(null);
+    const sessions = useLoad<Session[] | null>(listSessions, null);
     const [confirmRevokeId, setConfirmRevokeId] = useState<string | null>(null);
     const currentSessionId = $currentSessionId.value;
 
-    useEffect(() => {
-        document.title = `PlaatAuth - ${t('page.sessions')}`;
-        void listSessions().then(setSessions);
-    }, []);
+    useTitle(t('page.sessions'));
 
     async function doRevoke() {
         if (!confirmRevokeId) return;
         if (await revokeSession(confirmRevokeId)) {
-            setSessions((ss) => ss?.filter((s) => s.id !== confirmRevokeId) ?? null);
+            sessions.value = sessions.value?.filter((s) => s.id !== confirmRevokeId) ?? null;
         }
         setConfirmRevokeId(null);
     }
@@ -51,10 +50,10 @@ export function SettingsSessions() {
         <SettingsLayout>
             <Page size="narrow">
                 <PageTitle>{t('settings.sessions.heading')}</PageTitle>
-                {sessions === null && <LoadingText initial>{t('app.loading')}</LoadingText>}
-                {sessions && (
+                {sessions.value === null && <LoadingText initial>{t('app.loading')}</LoadingText>}
+                {sessions.value && (
                     <div class="list">
-                        {sessions.map((session) => {
+                        {sessions.value.map((session) => {
                             const isCurrent = session.id === currentSessionId;
                             return (
                                 <Card key={session.id} class="item-card" padded={false}>

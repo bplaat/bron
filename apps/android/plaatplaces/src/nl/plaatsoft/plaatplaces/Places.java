@@ -6,6 +6,8 @@
 
 package nl.plaatsoft.plaatplaces;
 
+import static nl.plaatsoft.android.signals.Signals.signal;
+
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -26,6 +28,7 @@ import android.database.sqlite.SQLiteDatabase;
 import android.database.sqlite.SQLiteOpenHelper;
 import android.net.Uri;
 
+import nl.plaatsoft.android.signals.Signal;
 import nl.plaatsoft.plaatplaces.models.Place;
 import nl.plaatsoft.plaatplaces.models.Profile;
 import nl.plaatsoft.plaatplaces.models.Trip;
@@ -45,7 +48,7 @@ public class Places {
     private final Context context;
     private final Settings settings;
     private final SQLiteOpenHelper helper;
-    private final List<Runnable> listeners = new ArrayList<>();
+    private final Signal<Integer> version = signal(0);
     private List<Map<String, Place>> places = new ArrayList<>();
     private long profileId;
 
@@ -83,18 +86,14 @@ public class Places {
         selectProfile(settings.getProfileId());
     }
 
-    // MARK: Listeners
-    public void addListener(Runnable listener) {
-        listeners.add(listener);
-    }
-
-    public void removeListener(Runnable listener) {
-        listeners.remove(listener);
+    // MARK: Changes
+    /// Changes when the places change, read it in an effect or computed to rerun it then
+    public int version() {
+        return version.get();
     }
 
     private void notifyChanged() {
-        for (var listener : new ArrayList<>(listeners))
-            listener.run();
+        version.set(version.peek() + 1);
         WidgetProvider.updateAllWidgets(context);
     }
 

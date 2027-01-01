@@ -1,0 +1,18 @@
+{
+    "name": "petite-ui",
+    "private": true,
+    "version": "0.1.0",
+    "type": "module",
+    "exports": {
+        ".": "./src/index.js",
+        "./base.css": "./src/base.css",
+        "./controls.css": "./src/controls.css",
+        "./vite": "./src/vite.js"
+    },
+    "dependencies": {
+        "petite-vue": "0.4.1"
+    },
+    "peerDependencies": {
+        "vite": "^8.4.4"
+    }
+}

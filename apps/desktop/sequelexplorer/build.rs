@@ -7,6 +7,18 @@
 #![doc = include_str!("README.md")]
 
 fn main() {
+    build_utils::npm_build(
+        "../../..",
+        "web",
+        if cfg!(debug_assertions) {
+            "build-debug"
+        } else {
+            "build-release"
+        },
+    );
+    // The web app bundles the petite-ui package, which npm_build doesn't watch
+    println!("cargo:rerun-if-changed=../../../lib/ui/petite-ui/src");
+
     println!("cargo:rerun-if-env-changed=CARGO_BUNDLE");
 
     if std::env::var("CARGO_CFG_TARGET_OS").expect("CARGO_CFG_TARGET_OS not set") == "macos"

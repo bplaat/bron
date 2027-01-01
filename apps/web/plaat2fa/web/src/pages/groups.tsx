@@ -23,6 +23,8 @@ import {
     PencilIcon,
     PlusIcon,
     SmallIconButton,
+    useLoad,
+    useTitle,
 } from 'plaatui';
 import { useEffect, useState } from 'preact/hooks';
 import { type Account, type Group } from '../../src-gen/api.ts';
@@ -33,16 +35,16 @@ import { t } from '../services/i18n.service.ts';
 import './groups.css';
 
 export function GroupsPage() {
-    const [groups, setGroups] = useState<Group[] | null>(null);
+    const groups = useLoad<Group[] | null>(listGroups, null);
     const [accounts, setAccounts] = useState<Account[]>([]);
     const [name, setName] = useState('');
     const [editingId, setEditingId] = useState<string | null>(null);
     const [editName, setEditName] = useState('');
     const [deleting, setDeleting] = useState<Group | null>(null);
 
+    useTitle(t('page.groups'));
+
     useEffect(() => {
-        document.title = `Plaat2FA - ${t('page.groups')}`;
-        void listGroups().then(setGroups);
         void listAccounts().then((accounts) => setAccounts(accounts ?? []));
     }, []);
 
@@ -50,7 +52,7 @@ export function GroupsPage() {
         event.preventDefault();
         const { data } = await createGroup(name);
         if (!data) return;
-        setGroups((groups) => [...(groups ?? []), data]);
+        groups.value = [...(groups.value ?? []), data];
         setName('');
     }
 
@@ -58,22 +60,22 @@ export function GroupsPage() {
         event.preventDefault();
         const { data } = await renameGroup(group.id, editName);
         if (!data) return;
-        setGroups((groups) => groups!.map((g) => (g.id === data.id ? data : g)));
+        groups.value = groups.value!.map((g) => (g.id === data.id ? data : g));
         setEditingId(null);
     }
 
     async function handleMove(index: number, offset: number) {
-        const previous = groups!;
+        const previous = groups.value!;
         const reordered = [...previous];
         [reordered[index], reordered[index + offset]] = [reordered[index + offset], reordered[index]];
-        setGroups(reordered);
-        if (!(await reorderGroups(reordered.map((g) => g.id)))) setGroups(previous);
+        groups.value = reordered;
+        if (!(await reorderGroups(reordered.map((g) => g.id)))) groups.value = previous;
     }
 
     async function handleDelete() {
         const group = deleting!;
         setDeleting(null);
-        if (await deleteGroup(group.id)) setGroups((groups) => groups!.filter((g) => g.id !== group.id));
+        if (await deleteGroup(group.id)) groups.value = groups.value!.filter((g) => g.id !== group.id);
     }
 
     return (
@@ -98,14 +100,14 @@ export function GroupsPage() {
                     </Button>
                 </Form>
 
-                {groups === null && <LoadingText initial>{t('app.loading')}</LoadingText>}
-                {groups?.length === 0 && (
+                {groups.value === null && <LoadingText initial>{t('app.loading')}</LoadingText>}
+                {groups.value?.length === 0 && (
                     <EmptyState icon={<FolderOutlineIcon class="is-huge" />} message={t('groups.empty')} />
                 )}
-                {groups && groups.length > 0 && (
+                {groups.value && groups.value.length > 0 && (
                     <Card padded={false} clipped>
                         <ul class="group-list">
-                            {groups.map((group, index) => (
+                            {groups.value.map((group, index) => (
                                 <li key={group.id} class="group-item">
                                     <FolderOutlineIcon class="is-md has-text-muted" />
                                     {editingId === group.id ? (
@@ -144,7 +146,7 @@ export function GroupsPage() {
                                             <ChevronUpIcon class="is-sm" />
                                         </SmallIconButton>
                                         <SmallIconButton
-                                            disabled={index === groups.length - 1}
+                                            disabled={index === groups.value!.length - 1}
                                             onClick={() => handleMove(index, 1)}
                                             title={t('groups.move_down', group.name)}
                                         >

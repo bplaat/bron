@@ -4,8 +4,18 @@
  * SPDX-License-Identifier: MIT
  */
 
-import { Button, EmailOutlineIcon, Form, FormActions, FormField, FormInput, IconText, LoginIcon } from 'plaatui';
-import { useEffect, useState } from 'preact/hooks';
+import {
+    Button,
+    EmailOutlineIcon,
+    Form,
+    FormActions,
+    FormField,
+    FormInput,
+    IconText,
+    LoginIcon,
+    useTitle,
+} from 'plaatui';
+import { useState } from 'preact/hooks';
 import { Link, useLocation } from 'wouter-preact';
 import { AuthLayout } from '../../components/auth-layout.tsx';
 import { forgotPassword, type ForgotPasswordResult } from '../../services/auth.service.ts';
@@ -17,9 +27,7 @@ export function AuthForgotPassword() {
     const [result, setResult] = useState<ForgotPasswordResult | null>(null);
     const [loading, setLoading] = useState(false);
 
-    useEffect(() => {
-        document.title = `PlaatAuth - ${t('page.forgot_password')}`;
-    }, []);
+    useTitle(t('page.forgot_password'));
 
     async function handleSubmit(event: SubmitEvent) {
         event.preventDefault();

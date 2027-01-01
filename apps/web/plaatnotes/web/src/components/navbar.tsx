@@ -18,9 +18,9 @@ import {
     SearchInput,
     SecurityIcon,
 } from 'plaatui';
+import { $authUser, logout } from 'plaatui-account';
 import { useEffect } from 'preact/hooks';
 import { useLocation } from 'wouter-preact';
-import { $authUser, logout } from '../services/auth.service.ts';
 import { t } from '../services/i18n.service.ts';
 import { $searchQuery } from '../services/notes.service.ts';
 

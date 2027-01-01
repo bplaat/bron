@@ -48,8 +48,10 @@ web-sys = { version = "0.3.107", features = [
 
 [target.'cfg(not(any(target_vendor = "apple", windows, target_os = "android", target_family = "wasm")))'.dependencies]
 glib-ffi = { path = "../../sys/glib-ffi" }
+gtk-ffi = { path = "../../sys/gtk-ffi" }
 
 [target.'cfg(windows)'.dependencies]
+win32-ffi = { path = "../../sys/win32-ffi" }
 windows-core = "0.101.0"
 windows-strings = "0.101.0"
 

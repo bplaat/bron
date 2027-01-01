@@ -16,7 +16,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::{fs, mem, thread};
 
-use bwindow::{Accelerator, KeyCode, MenuBuilder, MenuItem, Modifiers, WindowId};
+use bwindow::{MenuBuilder, WindowId};
 #[cfg(not(windows))]
 use bwindow::{MessageButtons, MessageDialog, MessageDialogResult, MessageLevel};
 use imageview_core::edit::{
@@ -25,33 +25,34 @@ use imageview_core::edit::{
 };
 use imageview_core::{FileVersion, Info, Media, decode_pages};
 
+use crate::action::Action;
 use crate::save::{SaveRequest, ask_save};
 use crate::{App, AppEvent, ImageWindow, file_name, title};
 
 // The filters of their actions.
-const FILTERS: &[(&str, Filter)] = &[
-    ("filter.adjust", Filter::Adjust),
-    ("filter.auto_enhance", Filter::AutoEnhance),
-    ("filter.grayscale", Filter::Grayscale),
-    ("filter.sepia", Filter::Sepia),
-    ("filter.invert", Filter::Invert),
-    ("filter.threshold", Filter::Threshold),
-    ("filter.solarize", Filter::Solarize),
-    ("filter.gaussian_blur", Filter::GaussianBlur),
-    ("filter.box_blur", Filter::BoxBlur),
-    ("filter.motion_blur", Filter::MotionBlur),
-    ("filter.radial_blur", Filter::RadialBlur),
-    ("filter.sharpen", Filter::Sharpen),
-    ("filter.reduce_noise", Filter::ReduceNoise),
-    ("filter.pixelate", Filter::Pixelate),
+const FILTERS: &[(Action, Filter)] = &[
+    (Action::Adjust, Filter::Adjust),
+    (Action::AutoEnhance, Filter::AutoEnhance),
+    (Action::Grayscale, Filter::Grayscale),
+    (Action::Sepia, Filter::Sepia),
+    (Action::Invert, Filter::Invert),
+    (Action::Threshold, Filter::Threshold),
+    (Action::Solarize, Filter::Solarize),
+    (Action::GaussianBlur, Filter::GaussianBlur),
+    (Action::BoxBlur, Filter::BoxBlur),
+    (Action::MotionBlur, Filter::MotionBlur),
+    (Action::RadialBlur, Filter::RadialBlur),
+    (Action::Sharpen, Filter::Sharpen),
+    (Action::ReduceNoise, Filter::ReduceNoise),
+    (Action::Pixelate, Filter::Pixelate),
 ];
 
 // The turns of their actions.
-const ORIENTATIONS: &[(&str, Orientation)] = &[
-    ("image.rotate_left", Orientation::Rotate270),
-    ("image.rotate_right", Orientation::Rotate90),
-    ("image.flip_horizontal", Orientation::FlipHorizontal),
-    ("image.flip_vertical", Orientation::FlipVertical),
+const ORIENTATIONS: &[(Action, Orientation)] = &[
+    (Action::RotateLeft, Orientation::Rotate270),
+    (Action::RotateRight, Orientation::Rotate90),
+    (Action::FlipHorizontal, Orientation::FlipHorizontal),
+    (Action::FlipVertical, Orientation::FlipVertical),
 ];
 
 // A tool with its popover open.
@@ -123,13 +124,20 @@ impl ImageWindow {
 
 impl App {
     /// Runs an edit action in the active window, returns whether it is one.
-    pub(crate) fn edit_action(&mut self, action: &str) -> bool {
-        let edit = action.starts_with("edit.")
-            || action.starts_with("image.")
-            || action.starts_with("filter.")
-            || action.starts_with("tool.")
-            || action.starts_with("select.")
-            || matches!(action, "file.save" | "file.save_as");
+    pub(crate) fn edit_action(&mut self, action: Action) -> bool {
+        let edit = !matches!(
+            action,
+            Action::Open
+                | Action::Print
+                | Action::ZoomIn
+                | Action::ZoomOut
+                | Action::ActualSize
+                | Action::ZoomToFit
+                | Action::Previous
+                | Action::Next
+                | Action::Sidebar
+                | Action::Info
+        );
         if !edit {
             return false;
         }
@@ -145,35 +153,37 @@ impl App {
             return true;
         }
         match action {
-            "edit.toggle" => {
+            Action::ToggleEdit => {
                 if self.editing(id).is_some() {
                     self.finish_editing(id, AfterSave::FinishEditing);
                 } else {
                     self.start_editing(id);
                 }
             }
-            "edit.undo" | "edit.redo" => self.undo(id, action == "edit.redo"),
-            "edit.copy" => self.copy(id),
-            "tool.apply" => self.apply_tool(id),
+            Action::Undo | Action::Redo => self.undo(id, action == Action::Redo),
+            Action::Copy => self.copy(id),
+            Action::ApplyTool => self.apply_tool(id),
             // Escape closes the open tool, or else edits the whole image again.
-            "tool.cancel" => {
+            Action::CancelTool => {
                 if !self.cancel_tool(id) {
                     self.set_selecting(id, None);
                 }
             }
             // All of the image is selected without a selection.
-            "select.all" | "select.whole" | "select.none" => self.set_selecting(id, None),
-            "select.invert" => {
+            Action::SelectAll | Action::SelectWhole | Action::Deselect => {
+                self.set_selecting(id, None)
+            }
+            Action::InvertSelection => {
                 if let Some(window) = self.window(id)
                     && window.editing.is_some()
                 {
                     window.view.invert_selection();
                 }
             }
-            "file.save" => _ = self.save(id, false, AfterSave::Nothing),
+            Action::Save => _ = self.save(id, false, AfterSave::Nothing),
             // Saving a copy of a viewed image edits it for as long as that takes, vectors and
             // animations are saved as bitmaps.
-            "file.save_as" => {
+            Action::SaveAs => {
                 let viewing = self.editing(id).is_none();
                 if viewing && !self.is_editable(id) {
                     self.export_copy(id);
@@ -186,7 +196,7 @@ impl App {
                 }
             }
             // The menu follows a drawn selection after every event.
-            "select.changed" => {}
+            Action::SelectionChanged => {}
             _ => {
                 if self.editing(id).is_none() && !self.start_editing(id) {
                     return true;
@@ -199,11 +209,11 @@ impl App {
     }
 
     // Runs an action that changes the picture or opens a tool.
-    fn run(&mut self, id: WindowId, action: &str) {
+    fn run(&mut self, id: WindowId, action: Action) {
         let selection = self.window(id).and_then(|window| window.view.selection());
         let flip = match action {
-            "image.flip_horizontal" => Some(true),
-            "image.flip_vertical" => Some(false),
+            Action::FlipHorizontal => Some(true),
+            Action::FlipVertical => Some(false),
             _ => None,
         };
         if let (Some(horizontal), Some(selection)) =
@@ -214,16 +224,18 @@ impl App {
                 let flipped = selection.flip(editor.picture(), horizontal);
                 editor.apply(flipped);
             });
-        } else if let Some((_, orientation)) = ORIENTATIONS.iter().find(|(name, _)| *name == action)
+        } else if let Some((_, orientation)) = ORIENTATIONS
+            .iter()
+            .find(|(candidate, _)| *candidate == action)
         {
             self.change(id, true, |editor| editor.orient(*orientation));
         } else if let Some(shape) = match action {
-            "select.rectangle" => Some(Shape::Rectangle),
-            "select.ellipse" => Some(Shape::Ellipse),
+            Action::SelectRectangle => Some(Shape::Rectangle),
+            Action::SelectEllipse => Some(Shape::Ellipse),
             _ => None,
         } {
             self.set_selecting(id, Some(shape));
-        } else if action == "image.crop" {
+        } else if action == Action::Crop {
             // Cropping a selection keeps the rectangle around it right away, an ellipse with a
             // transparent background.
             match selection.filter(|selection| !selection.inverted) {
@@ -244,9 +256,10 @@ impl App {
                 }
                 None => self.open_tool(id, Tool::Crop, action),
             }
-        } else if action == "image.resize" {
+        } else if action == Action::Resize {
             self.open_tool(id, Tool::Resize, action);
-        } else if let Some((_, filter)) = FILTERS.iter().find(|(name, _)| *name == action) {
+        } else if let Some((_, filter)) = FILTERS.iter().find(|(candidate, _)| *candidate == action)
+        {
             if filter.parameters().is_empty() {
                 let Some(base) = self
                     .editing(id)
@@ -489,20 +502,20 @@ impl App {
         let keys =
             cfg!(target_os = "macos") || editing.is_none_or(|editing| editing.tool.is_none());
         let states = [
-            ("file.save", edit && modified),
-            ("file.save_as", idle),
-            ("edit.toggle", editable),
-            ("edit.undo", edit && undo && keys),
-            ("edit.redo", edit && redo && keys),
-            ("edit.copy", idle && keys),
-            ("select.all", edit && keys),
-            ("select.none", selected),
-            ("select.invert", selected),
-            ("select.whole", edit),
-            ("select.rectangle", edit),
-            ("select.ellipse", edit),
-            ("image.crop", edit),
-            ("image.resize", edit),
+            (Action::Save, edit && modified),
+            (Action::SaveAs, idle),
+            (Action::ToggleEdit, editable),
+            (Action::Undo, edit && undo && keys),
+            (Action::Redo, edit && redo && keys),
+            (Action::Copy, idle && keys),
+            (Action::SelectAll, edit && keys),
+            (Action::Deselect, selected),
+            (Action::InvertSelection, selected),
+            (Action::SelectWhole, edit),
+            (Action::SelectRectangle, edit),
+            (Action::SelectEllipse, edit),
+            (Action::Crop, edit),
+            (Action::Resize, edit),
         ];
         let tools = ORIENTATIONS
             .iter()
@@ -510,10 +523,10 @@ impl App {
             .chain(FILTERS.iter().map(|(action, _)| *action))
             .map(|action| (action, edit));
         for (action, enabled) in states.into_iter().chain(tools) {
-            bwindow::set_menu_item_enabled(action, enabled);
+            bwindow::set_menu_item_enabled(action.id(), enabled);
         }
         bwindow::set_menu_item_title(
-            "edit.toggle",
+            Action::ToggleEdit.id(),
             if editing.is_some() {
                 "Done Editing"
             } else {
@@ -524,7 +537,7 @@ impl App {
     }
 
     // Opens the popover of a tool, set up like the last change when it was made by the tool.
-    fn open_tool(&mut self, id: WindowId, tool: Tool, action: &str) {
+    fn open_tool(&mut self, id: WindowId, tool: Tool, action: Action) {
         let Some(window) = self.window(id) else {
             return;
         };
@@ -941,93 +954,50 @@ impl App {
 #[cfg(target_os = "macos")]
 pub(crate) fn edit_menu() -> MenuBuilder {
     MenuBuilder::new("Edit")
-        .item(
-            MenuItem::new("Deselect", "select.none")
-                .accelerator(Accelerator::new(Modifiers::PRIMARY, KeyCode::KeyD)),
-        )
-        .item(
-            MenuItem::new("Invert Selection", "select.invert").accelerator(Accelerator::new(
-                Modifiers::PRIMARY | Modifiers::SHIFT,
-                KeyCode::KeyI,
-            )),
-        )
+        .item(Action::Deselect.menu_item())
+        .item(Action::InvertSelection.menu_item())
 }
 
 // These take the place of the default items of the same names, which only reach text fields.
 #[cfg(not(target_os = "macos"))]
 pub(crate) fn edit_menu() -> MenuBuilder {
-    let primary = |key| Accelerator::new(Modifiers::PRIMARY, key);
     MenuBuilder::new("Edit")
-        .item(MenuItem::new("Undo", "edit.undo").accelerator(primary(KeyCode::KeyZ)))
-        .item(
-            MenuItem::new("Redo", "edit.redo").accelerator(Accelerator::new(
-                Modifiers::PRIMARY | Modifiers::SHIFT,
-                KeyCode::KeyZ,
-            )),
-        )
-        .item(MenuItem::new("Copy", "edit.copy").accelerator(primary(KeyCode::KeyC)))
-        .item(MenuItem::new("Select All", "select.all").accelerator(primary(KeyCode::KeyA)))
+        .item(Action::Undo.menu_item())
+        .item(Action::Redo.menu_item())
+        .item(Action::Copy.menu_item())
+        .item(Action::SelectAll.menu_item())
 }
 
 pub(crate) fn image_menu() -> MenuBuilder {
-    let primary = |key| Accelerator::new(Modifiers::PRIMARY, key);
     let menu = MenuBuilder::new("Image")
-        .item(MenuItem::new("Edit Image", "edit.toggle").accelerator(primary(KeyCode::KeyE)))
+        .item(Action::ToggleEdit.menu_item())
         .separator()
-        .item(MenuItem::new("Whole Image", "select.whole"))
-        .item(MenuItem::new("Rectangle Selection", "select.rectangle"))
-        .item(MenuItem::new("Ellipse Selection", "select.ellipse"));
+        .item(Action::SelectWhole.menu_item())
+        .item(Action::SelectRectangle.menu_item())
+        .item(Action::SelectEllipse.menu_item());
     // Elsewhere the Edit menu has no room for these, so they stay with the other selection items.
     #[cfg(not(target_os = "macos"))]
     let menu = menu
-        .item(
-            MenuItem::new("Deselect", "select.none")
-                .accelerator(Accelerator::new(Modifiers::PRIMARY, KeyCode::KeyD)),
-        )
-        .item(
-            MenuItem::new("Invert Selection", "select.invert").accelerator(Accelerator::new(
-                Modifiers::PRIMARY | Modifiers::SHIFT,
-                KeyCode::KeyI,
-            )),
-        );
-    menu.separator()
-        .item(MenuItem::new("Rotate Left", "image.rotate_left").accelerator(primary(KeyCode::KeyL)))
-        .item(
-            MenuItem::new("Rotate Right", "image.rotate_right").accelerator(primary(KeyCode::KeyR)),
-        )
-        .item(MenuItem::new("Flip Horizontal", "image.flip_horizontal"))
-        .item(MenuItem::new("Flip Vertical", "image.flip_vertical"))
+        .item(Action::Deselect.menu_item())
+        .item(Action::InvertSelection.menu_item());
+    let mut menu = menu
         .separator()
-        .item(MenuItem::new("Crop...", "image.crop").accelerator(primary(KeyCode::KeyK)))
-        .item(MenuItem::new("Resize...", "image.resize"))
+        .item(Action::RotateLeft.menu_item())
+        .item(Action::RotateRight.menu_item())
+        .item(Action::FlipHorizontal.menu_item())
+        .item(Action::FlipVertical.menu_item())
         .separator()
-        .item(
-            MenuItem::new("Adjust...", "filter.adjust").accelerator(Accelerator::new(
-                Modifiers::PRIMARY | Modifiers::OPTION,
-                KeyCode::KeyC,
-            )),
-        )
-        .item(
-            MenuItem::new("Auto Enhance", "filter.auto_enhance").accelerator(Accelerator::new(
-                Modifiers::PRIMARY | Modifiers::SHIFT,
-                KeyCode::KeyE,
-            )),
-        )
+        .item(Action::Crop.menu_item())
+        .item(Action::Resize.menu_item())
         .separator()
-        .item(MenuItem::new("Grayscale", "filter.grayscale"))
-        .item(MenuItem::new("Sepia", "filter.sepia"))
-        .item(MenuItem::new("Invert", "filter.invert"))
-        .item(MenuItem::new("Threshold...", "filter.threshold"))
-        .item(MenuItem::new("Solarize...", "filter.solarize"))
-        .separator()
-        .item(MenuItem::new("Gaussian Blur...", "filter.gaussian_blur"))
-        .item(MenuItem::new("Box Blur...", "filter.box_blur"))
-        .item(MenuItem::new("Motion Blur...", "filter.motion_blur"))
-        .item(MenuItem::new("Radial Blur...", "filter.radial_blur"))
-        .separator()
-        .item(MenuItem::new("Sharpen...", "filter.sharpen"))
-        .item(MenuItem::new("Reduce Noise...", "filter.reduce_noise"))
-        .item(MenuItem::new("Pixelate...", "filter.pixelate"))
+        .item(Action::Adjust.menu_item());
+    for (filter, section) in Action::FILTERS {
+        if *section {
+            menu = menu.separator();
+        }
+        menu = menu.item(filter.menu_item());
+    }
+    menu
 }
 
 // Writes a file through a temporary file next to it, so it is never half written.

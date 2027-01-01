@@ -103,7 +103,7 @@ impl PlatformEventLoop {
                 -3isize as HWND,
                 null_mut(),
                 instance,
-                Arc::as_ptr(&mailbox) as LPARAM,
+                Arc::as_ptr(&mailbox).cast_mut().cast(),
             );
             assert!(
                 !message_window.is_null(),

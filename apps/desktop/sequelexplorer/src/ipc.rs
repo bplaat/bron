@@ -26,7 +26,7 @@ pub(crate) enum IpcMessage {
     /// Performs the titlebar double click action from a custom titlebar area
     WindowDoubleClick,
     ShowMessage {
-        request_id: u64,
+        id: u64,
         title: String,
         description: String,
         #[serde(default)]
@@ -36,7 +36,7 @@ pub(crate) enum IpcMessage {
         confirm: Option<String>,
     },
     ShowMessageResponse {
-        request_id: u64,
+        id: u64,
         confirmed: bool,
     },
     MenuAction {
@@ -47,40 +47,40 @@ pub(crate) enum IpcMessage {
         path: String,
     },
     OpenFileDialog {
-        request_id: u64,
+        id: u64,
     },
     OpenFileDialogResponse {
-        request_id: u64,
+        id: u64,
         path: Option<String>,
     },
     OpenDatabase {
-        request_id: u64,
+        id: u64,
         path: String,
     },
     OpenDatabaseResponse {
-        request_id: u64,
+        id: u64,
         ok: bool,
         error: Option<String>,
     },
     ImportSql {
-        request_id: u64,
+        id: u64,
     },
     ImportSqlResponse {
-        request_id: u64,
+        id: u64,
         cancelled: bool,
         error: Option<String>,
     },
     ExportSql {
-        request_id: u64,
+        id: u64,
         file_name: String,
     },
     ExportSqlResponse {
-        request_id: u64,
+        id: u64,
         cancelled: bool,
         error: Option<String>,
     },
     OpenMysql {
-        request_id: u64,
+        id: u64,
         transport: String,
         host: String,
         port: u16,
@@ -92,33 +92,33 @@ pub(crate) enum IpcMessage {
         previous_connection: Option<MysqlCredentialIdentity>,
     },
     OpenMysqlResponse {
-        request_id: u64,
+        id: u64,
         ok: bool,
         error: Option<String>,
         credential_saved: bool,
         credential_error: Option<String>,
     },
     SelectMysqlDatabase {
-        request_id: u64,
+        id: u64,
         database: String,
     },
     SelectMysqlDatabaseResponse {
-        request_id: u64,
+        id: u64,
         ok: bool,
         error: Option<String>,
     },
     RunQuery {
-        request_id: u64,
+        id: u64,
         sql: String,
     },
     #[serde(skip_deserializing)]
     RunQueryResponse {
-        request_id: u64,
+        id: u64,
         #[serde(flatten)]
         result: QueryResponse,
     },
     ApiRequest {
-        request_id: u64,
+        id: u64,
         method: String,
         path: String,
         #[serde(default)]
@@ -126,16 +126,16 @@ pub(crate) enum IpcMessage {
     },
     #[serde(skip_deserializing)]
     ApiRequestResponse {
-        request_id: u64,
+        id: u64,
         data: serde_json::Value,
     },
     RunRawQuery {
-        request_id: u64,
+        id: u64,
         sql: String,
     },
     #[serde(skip_deserializing)]
     RunRawQueryResponse {
-        request_id: u64,
+        id: u64,
         #[serde(flatten)]
         result: RawQueryResponse,
     },

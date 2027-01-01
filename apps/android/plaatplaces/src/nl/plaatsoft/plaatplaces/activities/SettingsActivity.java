@@ -6,6 +6,8 @@
 
 package nl.plaatsoft.plaatplaces.activities;
 
+import static nl.plaatsoft.android.signals.Bindings.text;
+
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.function.Consumer;
@@ -42,7 +44,6 @@ public class SettingsActivity extends BaseActivity {
         registerForActivityResult(new ActivityResultContracts.CreateDocument("application/json"), this::exportBackup);
     private final ActivityResultLauncher<String[]> importLauncher =
         registerForActivityResult(new ActivityResultContracts.OpenDocument(), this::importBackup);
-    private final Runnable onPlacesChange = this::updateProfile;
 
     private @SuppressWarnings({"null", "NullAway.Init"}) Places places;
     private int versionButtonClickCounter = 0;
@@ -80,8 +81,10 @@ public class SettingsActivity extends BaseActivity {
                 .setNegativeButton(R.string.settings_cancel_button, null)
                 .show();
         });
-        places.addListener(onPlacesChange);
-        updateProfile();
+        scope.run(() -> text(findViewById(R.id.settings_profile_label), () -> {
+            places.version();
+            return places.getProfile().name();
+        }));
 
         // Backup
         findViewById(R.id.settings_export_button)
@@ -182,16 +185,6 @@ public class SettingsActivity extends BaseActivity {
         findViewById(R.id.settings_footer_button).setOnClickListener(view -> {
             startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(ABOUT_WEBSITE_URL)));
         });
-    }
-
-    @Override
-    protected void onDestroy() {
-        super.onDestroy();
-        places.removeListener(onPlacesChange);
-    }
-
-    private void updateProfile() {
-        ((TextView)findViewById(R.id.settings_profile_label)).setText(places.getProfile().name());
     }
 
     private void showNameDialog(int title, String name, Consumer<String> callback) {

@@ -6,6 +6,11 @@
 
 package nl.plaatsoft.redsquare.android.activities;
 
+import static nl.plaatsoft.android.signals.Bindings.text;
+import static nl.plaatsoft.android.signals.Bindings.visible;
+import static nl.plaatsoft.android.signals.Signals.batch;
+import static nl.plaatsoft.android.signals.Signals.signal;
+
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -16,13 +21,10 @@ import android.content.pm.PackageManager.NameNotFoundException;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
-import android.os.Looper;
 import android.util.Log;
-import android.view.View;
+import android.view.LayoutInflater;
 import android.view.inputmethod.EditorInfo;
 import android.widget.EditText;
-import android.widget.LinearLayout;
-import android.widget.RelativeLayout;
 import android.widget.TextView;
 import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
@@ -31,10 +33,11 @@ import androidx.recyclerview.widget.RecyclerView;
 
 import nl.plaatsoft.android.alerts.UpdateAlert;
 import nl.plaatsoft.android.fetch.FetchDataTask;
+import nl.plaatsoft.android.signals.ItemAdapter;
+import nl.plaatsoft.android.signals.Signal;
 import nl.plaatsoft.redsquare.android.Consts;
 import nl.plaatsoft.redsquare.android.R;
 import nl.plaatsoft.redsquare.android.components.GamePage;
-import nl.plaatsoft.redsquare.android.components.ScoreAdapter;
 import nl.plaatsoft.redsquare.android.models.Score;
 
 import org.json.JSONArray;
@@ -44,11 +47,24 @@ import org.jspecify.annotations.Nullable;
 
 public class MainActivity extends BaseActivity {
     private static final String ABOUT_WEBSITE_URL = "https://bplaat.nl/";
+    private static final int PAGE_MENU = 0;
+    private static final int PAGE_GAME = 1;
+    private static final int PAGE_LOCAL_HIGHSCORE = 2;
+    private static final int PAGE_GLOBAL_HIGHSCORE = 3;
+    private static final int PAGE_HELP = 4;
+    private static final int PAGE_SETTINGS = 5;
+    private static final int LOADING = 0;
+    private static final int LOADED = 1;
+    private static final int ERROR = 2;
 
+    private final Signal<Integer> page = signal(PAGE_MENU);
+    private final Signal<@Nullable Result> gameover = signal(null);
+    private final Signal<Integer> globalHighscoreState = signal(LOADING);
     private String versionName = "";
-    private @SuppressWarnings("null") RelativeLayout menuPage;
     private @SuppressWarnings("null") GamePage gamePage;
-    private @SuppressWarnings("null") LinearLayout settingsPage;
+
+    /// The result of a finished game
+    private record Result(int score, int seconds, int level) {}
 
     @Override
     public void onCreate(@Nullable Bundle savedInstanceState) {
@@ -56,13 +72,21 @@ public class MainActivity extends BaseActivity {
         WindowCompat.enableEdgeToEdge(getWindow());
         setContentView(R.layout.activity_main);
 
-        menuPage = findViewById(R.id.menu_page);
         gamePage = findViewById(R.id.game_page);
-        var gameoverPage = (LinearLayout)findViewById(R.id.gameover_page);
-        var localHighscorePage = (LinearLayout)findViewById(R.id.local_highscore_page);
-        var globalHighscorePage = (LinearLayout)findViewById(R.id.global_highscore_page);
-        var helpPage = findViewById(R.id.help_page);
-        settingsPage = findViewById(R.id.settings_page);
+        if (savedInstanceState != null && savedInstanceState.getBoolean("settingsPageOpen", false))
+            page.set(PAGE_SETTINGS);
+
+        // Pages
+        visible(findViewById(R.id.menu_page), () -> page.get() == PAGE_MENU);
+        visible(gamePage, () -> page.get() == PAGE_GAME);
+        visible(findViewById(R.id.gameover_page), () -> page.get() == PAGE_GAME && gameover.get() != null);
+        visible(findViewById(R.id.local_highscore_page), () -> page.get() == PAGE_LOCAL_HIGHSCORE);
+        visible(findViewById(R.id.global_highscore_page), () -> page.get() == PAGE_GLOBAL_HIGHSCORE);
+        visible(findViewById(R.id.help_page), () -> page.get() == PAGE_HELP);
+        visible(findViewById(R.id.settings_page), () -> page.get() == PAGE_SETTINGS);
+        for (var button : new int[] {R.id.gameover_back_button, R.id.local_highscore_back_button,
+                 R.id.global_highscore_back_button, R.id.help_back_button, R.id.settings_back_button})
+            findViewById(button).setOnClickListener(view -> page.set(PAGE_MENU));
 
         // Menu page
         try {
@@ -77,18 +101,29 @@ public class MainActivity extends BaseActivity {
 
         // Game page
         findViewById(R.id.menu_play_button).setOnClickListener(view -> {
-            menuPage.setVisibility(View.GONE);
-            gamePage.setVisibility(View.VISIBLE);
+            batch(() -> {
+                gameover.set(null);
+                page.set(PAGE_GAME);
+            });
             gamePage.post(() -> gamePage.start());
         });
 
         // Game Over page
-        var gameoverScoreLabel = (TextView)findViewById(R.id.gameover_score_label);
         var scoreLabelString = getResources().getString(R.string.gameover_score_label);
-        var gameoverTimeLabel = (TextView)findViewById(R.id.gameover_time_label);
         var timeLabelString = getResources().getString(R.string.gameover_time_label);
-        var gameoverLevelLabel = (TextView)findViewById(R.id.gameover_level_label);
         var levelLabelString = getResources().getString(R.string.gameover_level_label);
+        text(findViewById(R.id.gameover_score_label), () -> {
+            var result = gameover.get();
+            return result != null ? String.format(scoreLabelString, result.score()) : null;
+        });
+        text(findViewById(R.id.gameover_time_label), () -> {
+            var result = gameover.get();
+            return result != null ? String.format(timeLabelString, result.seconds() / 60, result.seconds() % 60) : null;
+        });
+        text(findViewById(R.id.gameover_level_label), () -> {
+            var result = gameover.get();
+            return result != null ? String.format(levelLabelString, result.level()) : null;
+        });
 
         gamePage.setOnEventListener((score, seconds, level) -> {
             // Get product id
@@ -131,20 +166,11 @@ public class MainActivity extends BaseActivity {
             scoresJSON.put(new Score(0, settings.getName(), seconds, score, level).toJSON());
             settings.setScores(scoresJSON);
 
-            gameoverScoreLabel.setText(String.format(scoreLabelString, score));
-            gameoverTimeLabel.setText(String.format(timeLabelString, seconds / 60, seconds % 60));
-            gameoverLevelLabel.setText(String.format(levelLabelString, level));
-            gameoverPage.setVisibility(View.VISIBLE);
-        });
-
-        findViewById(R.id.gameover_back_button).setOnClickListener(view -> {
-            gamePage.setVisibility(View.GONE);
-            gameoverPage.setVisibility(View.GONE);
-            menuPage.setVisibility(View.VISIBLE);
+            gameover.set(new Result(score, seconds, level));
         });
 
         // Local High Score page
-        var localHighscoreAdapter = new ScoreAdapter();
+        var localHighscoreAdapter = scoreAdapter();
         var localHighscoreList = (RecyclerView)findViewById(R.id.local_highscore_list);
         localHighscoreList.setAdapter(localHighscoreAdapter);
 
@@ -156,31 +182,26 @@ public class MainActivity extends BaseActivity {
                     scores.add(Score.fromJSON(scoresJSON.getJSONObject(i)));
                 }
                 scores.sort((a, b) -> b.score() - a.score());
-                localHighscoreAdapter.setScores(scores);
+                localHighscoreAdapter.submit(scores);
             } catch (JSONException exception) {
                 Log.e(getPackageName(), "Can't parse local highscores", exception);
             }
-
-            menuPage.setVisibility(View.GONE);
-            localHighscorePage.setVisibility(View.VISIBLE);
-        });
-
-        findViewById(R.id.local_highscore_back_button).setOnClickListener(view -> {
-            localHighscorePage.setVisibility(View.GONE);
-            menuPage.setVisibility(View.VISIBLE);
+            page.set(PAGE_LOCAL_HIGHSCORE);
         });
 
         // Global High Score page
-        var globalHighscoreAdapter = new ScoreAdapter();
+        var globalHighscoreAdapter = scoreAdapter();
         var globalHighscoreList = (RecyclerView)findViewById(R.id.global_highscore_list);
         globalHighscoreList.setAdapter(globalHighscoreAdapter);
-        var globalHighscoreListLoading = (TextView)findViewById(R.id.global_highscore_list_loading);
-        var globalHighscoreListError = (TextView)findViewById(R.id.global_highscore_list_error);
+        visible(globalHighscoreList, () -> globalHighscoreState.get() == LOADED);
+        visible(findViewById(R.id.global_highscore_list_loading), () -> globalHighscoreState.get() == LOADING);
+        visible(findViewById(R.id.global_highscore_list_error), () -> globalHighscoreState.get() == ERROR);
 
         findViewById(R.id.menu_global_highscore_button).setOnClickListener(view -> {
-            globalHighscoreList.setVisibility(View.GONE);
-            globalHighscoreListLoading.setVisibility(View.VISIBLE);
-            globalHighscoreListError.setVisibility(View.GONE);
+            batch(() -> {
+                globalHighscoreState.set(LOADING);
+                page.set(PAGE_GLOBAL_HIGHSCORE);
+            });
 
             // Get product id
             FetchDataTask.with(this)
@@ -203,20 +224,15 @@ public class MainActivity extends BaseActivity {
                                         for (var i = 0; i < scoresJSON.length(); i++) {
                                             scores.add(Score.fromPlaatServiceJSON(scoresJSON.getJSONObject(i)));
                                         }
-                                        globalHighscoreAdapter.setScores(scores);
-
-                                        globalHighscoreList.setVisibility(View.VISIBLE);
-                                        globalHighscoreListLoading.setVisibility(View.GONE);
-                                        globalHighscoreListError.setVisibility(View.GONE);
+                                        globalHighscoreAdapter.submit(scores);
+                                        globalHighscoreState.set(LOADED);
                                     } catch (JSONException exception) {
                                         Log.e(getPackageName(), "Can't parse global highscores", exception);
                                     }
                                 },
                                 exception -> {
                                     Log.e(getPackageName(), "Can't fetch global highscores", exception);
-                                    globalHighscoreList.setVisibility(View.GONE);
-                                    globalHighscoreListLoading.setVisibility(View.GONE);
-                                    globalHighscoreListError.setVisibility(View.VISIBLE);
+                                    globalHighscoreState.set(ERROR);
                                 })
                             .fetch();
                     } catch (JSONException exception) {
@@ -224,32 +240,11 @@ public class MainActivity extends BaseActivity {
                     }
                 })
                 .fetch();
-
-            menuPage.setVisibility(View.GONE);
-            globalHighscorePage.setVisibility(View.VISIBLE);
         });
 
-        findViewById(R.id.global_highscore_back_button).setOnClickListener(view -> {
-            globalHighscorePage.setVisibility(View.GONE);
-            menuPage.setVisibility(View.VISIBLE);
-        });
-
-        // Help page
-        findViewById(R.id.menu_help_button).setOnClickListener(view -> {
-            menuPage.setVisibility(View.GONE);
-            helpPage.setVisibility(View.VISIBLE);
-        });
-
-        findViewById(R.id.help_back_button).setOnClickListener(view -> {
-            helpPage.setVisibility(View.GONE);
-            menuPage.setVisibility(View.VISIBLE);
-        });
-
-        // Settings page
-        findViewById(R.id.menu_settings_button).setOnClickListener(view -> {
-            menuPage.setVisibility(View.GONE);
-            settingsPage.setVisibility(View.VISIBLE);
-        });
+        // Help and settings pages
+        findViewById(R.id.menu_help_button).setOnClickListener(view -> page.set(PAGE_HELP));
+        findViewById(R.id.menu_settings_button).setOnClickListener(view -> page.set(PAGE_SETTINGS));
 
         // Name input
         var settingsNameInput = (EditText)findViewById(R.id.settings_name_input);
@@ -303,11 +298,6 @@ public class MainActivity extends BaseActivity {
                 .show();
         });
 
-        findViewById(R.id.settings_back_button).setOnClickListener(view -> {
-            settingsPage.setVisibility(View.GONE);
-            menuPage.setVisibility(View.VISIBLE);
-        });
-
         // Show update alert
         UpdateAlert.checkAndShow(this,
             "https://raw.githubusercontent.com/bplaat/bron/refs/heads/master/apps/android/redsquare/bob.toml",
@@ -317,16 +307,7 @@ public class MainActivity extends BaseActivity {
     @Override
     public void onSaveInstanceState(@SuppressWarnings("null") Bundle savedInstanceState) {
         super.onSaveInstanceState(savedInstanceState);
-        savedInstanceState.putBoolean("settingsPageOpen", settingsPage.getVisibility() == View.VISIBLE);
-    }
-
-    @Override
-    public void onRestoreInstanceState(@SuppressWarnings("null") Bundle savedInstanceState) {
-        super.onRestoreInstanceState(savedInstanceState);
-        if (savedInstanceState.getBoolean("settingsPageOpen", false)) {
-            menuPage.setVisibility(View.GONE);
-            settingsPage.setVisibility(View.VISIBLE);
-        }
+        savedInstanceState.putBoolean("settingsPageOpen", page.get() == PAGE_SETTINGS);
     }
 
     @Override
@@ -339,7 +320,7 @@ public class MainActivity extends BaseActivity {
     @Override
     public void onResume() {
         super.onResume();
-        if (gamePage.getVisibility() == View.VISIBLE)
+        if (page.get() == PAGE_GAME)
             gamePage.start();
     }
 
@@ -364,5 +345,14 @@ public class MainActivity extends BaseActivity {
         var controller = WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView());
         controller.setSystemBarsBehavior(WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
         controller.hide(WindowInsetsCompat.Type.systemBars());
+    }
+
+    private ItemAdapter<Score> scoreAdapter() {
+        return new ItemAdapter<>(score -> score, (parent, score) -> {
+            var view = LayoutInflater.from(this).inflate(R.layout.item_score, parent, false);
+            text(view.findViewById(R.id.score_name), () -> score.get().name());
+            text(view.findViewById(R.id.score_score), () -> String.valueOf(score.get().score()));
+            return view;
+        });
     }
 }

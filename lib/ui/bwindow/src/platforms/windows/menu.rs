@@ -275,7 +275,7 @@ mod tests {
                 hwnd,
                 null_mut(),
                 null_mut(),
-                0,
+                null_mut(),
             )
         };
         assert!(!child.is_null(), "could not create focused child control");

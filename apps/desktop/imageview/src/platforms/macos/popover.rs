@@ -22,6 +22,7 @@ use objc2_core_foundation::{CFRetained, CFString, CGRect, CGSize, cfstr};
 use super::headers::*;
 use super::view::rect;
 use crate::AppEvent;
+use crate::action::Action;
 
 const NS_CONTROL_STATE_VALUE_ON: isize = 1;
 const NS_GRID_CELL_PLACEMENT_LEADING: isize = 2;
@@ -103,12 +104,12 @@ define_class!(
 
         #[unsafe(method(apply:))]
         fn _apply(&self, _: *mut Object) {
-            super::send(AppEvent::Action("tool.apply"));
+            super::send(AppEvent::Action(Action::ApplyTool));
         }
 
         #[unsafe(method(cancel:))]
         fn _cancel(&self, _: *mut Object) {
-            super::send(AppEvent::Action("tool.cancel"));
+            super::send(AppEvent::Action(Action::CancelTool));
         }
     }
 );

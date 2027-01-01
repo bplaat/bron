@@ -20,6 +20,7 @@ use zeroize::Zeroizing;
 use crate::RequestExt;
 use crate::auth::consts::{OIDC_UNCHECKED_SESSION_EXPIRY_SECONDS, SESSION_EXPIRY_SECONDS};
 use crate::auth::controllers::users::{get_user, revoke_user_sessions};
+use crate::auth::layers::CSRF_HEADER;
 use crate::auth::models::session::Session;
 use crate::auth::models::user::{User, UserRole};
 use crate::auth::oidc::OidcIdentity;
@@ -92,10 +93,15 @@ pub(crate) fn auth_login(req: &Request, ctx: &Auth) -> Result<Response> {
     ctx.forgive_ip_attempt(LOGIN_ATTEMPTS, &ip_address);
 
     // Return session token
-    Ok(Response::with_json(api::LoginResponse {
-        user_id: user.id,
-        token,
-    }))
+    Ok(with_session_cookie(
+        req,
+        ctx,
+        Response::with_json(api::LoginResponse {
+            user_id: user.id,
+            token: token.clone(),
+        }),
+        &token,
+    ))
 }
 
 #[derive(Deserialize)]
@@ -147,7 +153,11 @@ pub(crate) fn auth_oidc_callback(req: &Request, ctx: &Auth) -> Result<Response> 
 
     // A started login is used once, whatever the outcome
     let clear_cookie = oidc.clear_login_cookie();
-    let respond = |res: Response| Ok(res.header("Set-Cookie", clear_cookie.clone()));
+    let respond = |mut res: Response| {
+        res.headers
+            .append("Set-Cookie".to_string(), clear_cookie.clone());
+        Ok(res)
+    };
 
     // Check login rate limit
     let ip_address = ctx.client_ip(req);
@@ -183,12 +193,17 @@ pub(crate) fn auth_oidc_callback(req: &Request, ctx: &Auth) -> Result<Response> 
 
     // Create a new session for the user
     let token = create_session(req, ctx, &user, login.refresh_token)?;
-    respond(Response::with_json(api::OidcCallbackResponse {
-        user_id: Some(user.id),
-        token: Some(token),
-        app_code: None,
-        app_port: None,
-    }))
+    respond(with_session_cookie(
+        req,
+        ctx,
+        Response::with_json(api::OidcCallbackResponse {
+            user_id: Some(user.id),
+            token: Some(token.clone()),
+            app_code: None,
+            app_port: None,
+        }),
+        &token,
+    ))
 }
 
 #[derive(Validate, FromStruct)]
@@ -245,7 +260,7 @@ pub(crate) fn auth_validate(_req: &Request, ctx: &Auth) -> Result<Response> {
     }))
 }
 
-pub(crate) fn auth_logout(_req: &Request, ctx: &Auth) -> Result<Response> {
+pub(crate) fn auth_logout(req: &Request, ctx: &Auth) -> Result<Response> {
     let session = ctx
         .session
         .as_ref()
@@ -261,10 +276,31 @@ pub(crate) fn auth_logout(_req: &Request, ctx: &Auth) -> Result<Response> {
         }
     )?;
 
-    Ok(Response::with_status(Status::NoContent))
+    Ok(with_session_cookie(
+        req,
+        ctx,
+        Response::with_status(Status::NoContent),
+        "",
+    ))
 }
 
 // MARK: Utils
+/// Give the web app, which sends the CSRF header, the session token as HttpOnly cookie too, so its
+/// scripts never hold it. An empty token removes the cookie.
+pub(crate) fn with_session_cookie(
+    req: &Request,
+    ctx: &Auth,
+    mut res: Response,
+    token: &str,
+) -> Response {
+    if req.headers.get(CSRF_HEADER).is_some()
+        && let Some(cookie) = ctx.session_cookie(token)
+    {
+        res.headers.append("Set-Cookie".to_string(), cookie);
+    }
+    res
+}
+
 /// The rate limit key prefix of logins per client IP address
 const LOGIN_ATTEMPTS: &str = "login";
 
@@ -875,6 +911,67 @@ mod tests {
         assert_eq!(res.status, Status::Ok);
         let response = serde_json::from_slice::<api::LoginResponse>(&res.body).unwrap();
         assert!(!response.token.is_empty());
+    }
+
+    #[test]
+    fn test_auth_login_web_session_cookie() {
+        let ctx = Auth::with_test_database();
+        let router = router(ctx.clone());
+        insert_test_user(&ctx, "John", "Doe", "john@example.com");
+        let login = |csrf: bool| {
+            let req = Request::post("http://localhost/api/auth/login")
+                .header("Content-Type", "application/json")
+                .body(r#"{"email":"john@example.com","password":"password123"}"#);
+            router.handle(&if csrf {
+                req.header(CSRF_HEADER, "Test")
+            } else {
+                req
+            })
+        };
+
+        // Only the web app, which sends the CSRF header, gets the cookie
+        assert_eq!(login(false).headers.get("Set-Cookie"), None);
+        let res = login(true);
+        let token = serde_json::from_slice::<api::LoginResponse>(&res.body)
+            .unwrap()
+            .token;
+        assert_eq!(
+            res.headers.get("Set-Cookie"),
+            Some(
+                format!(
+                    "small_web_framework_session={token}; Path=/; Max-Age={SESSION_EXPIRY_SECONDS}; HttpOnly; SameSite=Lax"
+                )
+                .as_str()
+            )
+        );
+    }
+
+    #[test]
+    fn test_session_cookie_auth() {
+        let ctx = Auth::with_test_database();
+        let router = router(ctx.clone());
+        let user = insert_test_user(&ctx, "John", "Doe", "john@example.com");
+        insert_test_session(&ctx, user.id, "cookie-token");
+        let cookie = "small_web_framework_session=cookie-token";
+
+        let res = router
+            .handle(&Request::get("http://localhost/api/auth/validate").header("Cookie", cookie));
+        assert_eq!(res.status, Status::Ok);
+
+        // Other sites can send the cookie but not the CSRF header
+        let res = router
+            .handle(&Request::post("http://localhost/api/auth/logout").header("Cookie", cookie));
+        assert_eq!(res.status, Status::Unauthorized);
+        let res = router.handle(
+            &Request::post("http://localhost/api/auth/logout")
+                .header("Cookie", cookie)
+                .header(CSRF_HEADER, "Test"),
+        );
+        assert_eq!(res.status, Status::NoContent);
+        assert_eq!(
+            res.headers.get("Set-Cookie"),
+            Some("small_web_framework_session=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax")
+        );
     }
 
     #[test]

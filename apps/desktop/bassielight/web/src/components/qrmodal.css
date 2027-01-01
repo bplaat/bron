@@ -4,15 +4,26 @@
  * SPDX-License-Identifier: MIT
  */
 
-.modal {
+.modal[open] {
     position: fixed;
     inset: 0;
-    z-index: 999;
+    width: 100%;
+    max-width: none;
+    height: 100%;
+    max-height: none;
+    margin: 0;
+    padding: 0;
+    border: none;
+    color: inherit;
     background-color: rgba(0, 0, 0, 0.8);
     display: flex;
     flex-direction: column;
     align-items: center;
     justify-content: center;
+}
+
+.modal::backdrop {
+    background-color: transparent;
 }
 
 .modal-close {

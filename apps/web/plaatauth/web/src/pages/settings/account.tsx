@@ -22,8 +22,9 @@ import {
     Page,
     PageTitle,
     SecondaryButton,
+    useTitle,
 } from 'plaatui';
-import { useEffect, useState } from 'preact/hooks';
+import { useState } from 'preact/hooks';
 import { type Report, type UserTheme } from '../../../src-gen/api.ts';
 import { SettingsLayout } from '../../components/settings-layout.tsx';
 import { sendVerificationEmail, updateAccount, type VerificationResult } from '../../services/account.service.ts';
@@ -44,9 +45,7 @@ export function SettingsAccount() {
     const [report, setReport] = useState<Report | null>(null);
     const [verification, setVerification] = useState<VerificationResult | 'sending' | null>(null);
 
-    useEffect(() => {
-        document.title = `PlaatAuth - ${t('page.settings')}`;
-    }, []);
+    useTitle(t('page.settings'));
 
     // Whoever has the email can reset the password, so changing it needs the password
     const emailChanged = email.toLowerCase() !== user.email.toLowerCase();

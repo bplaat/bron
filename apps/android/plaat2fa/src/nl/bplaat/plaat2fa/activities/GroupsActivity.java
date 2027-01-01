@@ -6,19 +6,20 @@
 
 package nl.bplaat.plaat2fa.activities;
 
-import java.util.ArrayList;
-import java.util.List;
+import static nl.plaatsoft.android.signals.Bindings.text;
+import static nl.plaatsoft.android.signals.Bindings.visible;
+import static nl.plaatsoft.android.signals.Signals.computed;
+import static nl.plaatsoft.android.signals.Signals.effect;
 
-import android.annotation.SuppressLint;
+import java.util.ArrayList;
+
 import android.app.AlertDialog;
 import android.os.Bundle;
 import android.view.Gravity;
 import android.view.LayoutInflater;
 import android.view.View;
-import android.view.ViewGroup;
 import android.widget.EditText;
 import android.widget.PopupMenu;
-import android.widget.TextView;
 import androidx.recyclerview.widget.RecyclerView;
 
 import nl.bplaat.plaat2fa.R;
@@ -26,16 +27,24 @@ import nl.bplaat.plaat2fa.Sync;
 import nl.bplaat.plaat2fa.Vault;
 import nl.bplaat.plaat2fa.models.Group;
 import nl.plaatsoft.android.material.EdgeToEdgeUtils;
+import nl.plaatsoft.android.signals.ItemAdapter;
 
 import org.jspecify.annotations.Nullable;
 
 /// Add, rename, order and delete the groups of the accounts
 public class GroupsActivity extends BaseActivity {
-    private final GroupsAdapter adapter = new GroupsAdapter();
-    private final Runnable onVaultChange = this::updateGroups;
+    /// A group with how many accounts it has
+    private static record Row(Group group, long count) {}
+
+    private final ItemAdapter<Row> adapter = new ItemAdapter<>(row -> row.group().id, (parent, row) -> {
+        var view = LayoutInflater.from(this).inflate(R.layout.item_group, parent, false);
+        text(view.findViewById(R.id.group_name), () -> row.get().group().name);
+        text(view.findViewById(R.id.group_count), () -> getString(R.string.groups_accounts_label, row.get().count()));
+        view.setOnClickListener(v -> openGroupMenu(v, row.peek().group()));
+        return view;
+    });
 
     private @SuppressWarnings({"null", "NullAway.Init"}) Vault vault;
-    private @SuppressWarnings({"null", "NullAway.Init"}) View emptyPage;
 
     @Override
     public void onCreate(@Nullable Bundle savedInstanceState) {
@@ -47,21 +56,20 @@ public class GroupsActivity extends BaseActivity {
 
         findViewById(R.id.groups_back_button).setOnClickListener(view -> finish());
         findViewById(R.id.groups_add_button).setOnClickListener(view -> editGroup(null));
-        emptyPage = findViewById(R.id.groups_empty_page);
         groupsList.setAdapter(adapter);
-        vault.addListener(onVaultChange);
-        updateGroups();
-    }
-
-    @Override
-    public void onDestroy() {
-        super.onDestroy();
-        vault.removeListener(onVaultChange);
-    }
-
-    private void updateGroups() {
-        adapter.setGroups(vault.getGroups());
-        emptyPage.setVisibility(adapter.getItemCount() == 0 ? View.VISIBLE : View.GONE);
+        scope.run(() -> {
+            var rows = computed(() -> {
+                vault.version();
+                var accounts = vault.getAccounts();
+                var groups = new ArrayList<Row>();
+                for (var group : vault.getGroups())
+                    groups.add(
+                        new Row(group, accounts.stream().filter(account -> group.id.equals(account.groupId)).count()));
+                return groups;
+            });
+            effect(() -> adapter.submit(rows.get()));
+            visible(findViewById(R.id.groups_empty_page), () -> rows.get().isEmpty());
+        });
     }
 
     // Create a group or rename it
@@ -114,46 +122,5 @@ public class GroupsActivity extends BaseActivity {
             return true;
         });
         menu.show();
-    }
-
-    private class GroupsAdapter extends RecyclerView.Adapter<GroupsAdapter.ViewHolder> {
-        private List<Group> groups = new ArrayList<>();
-
-        private static class ViewHolder extends RecyclerView.ViewHolder {
-            private final TextView name;
-            private final TextView count;
-
-            ViewHolder(View view) {
-                super(view);
-                name = view.findViewById(R.id.group_name);
-                count = view.findViewById(R.id.group_count);
-            }
-        }
-
-        // The lists are small, so they are bound again completely
-        @SuppressLint("NotifyDataSetChanged")
-        void setGroups(List<Group> groups) {
-            this.groups = groups;
-            notifyDataSetChanged();
-        }
-
-        @Override
-        public int getItemCount() {
-            return groups.size();
-        }
-
-        @Override
-        public ViewHolder onCreateViewHolder(ViewGroup parent, int viewType) {
-            return new ViewHolder(LayoutInflater.from(parent.getContext()).inflate(R.layout.item_group, parent, false));
-        }
-
-        @Override
-        public void onBindViewHolder(ViewHolder holder, int position) {
-            var group = groups.get(position);
-            holder.name.setText(group.name);
-            var count = vault.getAccounts().stream().filter(account -> group.id.equals(account.groupId)).count();
-            holder.count.setText(getString(R.string.groups_accounts_label, count));
-            holder.itemView.setOnClickListener(view -> openGroupMenu(view, group));
-        }
     }
 }

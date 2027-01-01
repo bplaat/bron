@@ -22,7 +22,6 @@ unsafe extern "C" {
     fn gdk_seat_get_pointer(seat: *mut c_void) -> *mut c_void;
     fn gdk_window_get_screen(window: *mut c_void) -> *mut c_void;
     fn gdk_window_get_root_coords(window: *mut c_void, x: i32, y: i32, rx: *mut i32, ry: *mut i32);
-    fn gdk_event_get_root_coords(event: *const GdkEvent, x: *mut f64, y: *mut f64) -> i32;
     fn gdk_device_warp(device: *mut c_void, screen: *mut c_void, x: i32, y: i32);
 }
 

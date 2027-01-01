@@ -13,7 +13,9 @@ setup('authenticate as normal user', async ({ page }) => {
     await page.goto('/');
     await page.getByLabel(/email/i).fill('test@example.com');
     await page.getByLabel(/password/i).fill('password');
+    // The session is a cookie, it is there once the app loaded the user
+    const validated = page.waitForResponse((res) => res.url().endsWith('/api/auth/validate') && res.ok());
     await page.getByRole('button', { name: 'Sign in' }).click();
-    await page.waitForFunction(() => localStorage.getItem('token') !== null);
+    await validated;
     await page.context().storageState({ path: authFile });
 });

@@ -13,7 +13,6 @@
 
 #[cfg(any(target_vendor = "winxp", target_vendor = "win7"))]
 use std::cell::Cell;
-use std::cell::RefCell;
 
 use bwindow::EventLoopProxy;
 #[cfg(any(target_vendor = "winxp", target_vendor = "win7"))]
@@ -34,7 +33,10 @@ pub(crate) use self::save::SaveOptions;
 pub(crate) use self::winui::MIN_SIZE;
 #[cfg(not(any(target_vendor = "winxp", target_vendor = "win7")))]
 pub(crate) use self::winui::MediaView;
+use super::send;
 use crate::AppEvent;
+#[cfg(all(feature = "edit", any(target_vendor = "winxp", target_vendor = "win7")))]
+use crate::action::Action;
 
 mod headers;
 mod icon;
@@ -47,10 +49,6 @@ mod win32;
 mod winrt;
 mod winui;
 
-thread_local! {
-    static PROXY: RefCell<Option<EventLoopProxy<AppEvent>>> = const { RefCell::new(None) };
-}
-
 #[cfg(any(target_vendor = "winxp", target_vendor = "win7"))]
 thread_local! {
     // Whether the windows show the classic view, because WinUI could not load.
@@ -61,7 +59,7 @@ thread_local! {
 /// can not and exits.
 #[cfg(not(any(target_vendor = "winxp", target_vendor = "win7")))]
 pub(crate) fn init(proxy: EventLoopProxy<AppEvent>) {
-    PROXY.with(|stored| *stored.borrow_mut() = Some(proxy));
+    super::set_proxy(Some(proxy));
     winui::init();
 }
 
@@ -69,7 +67,7 @@ pub(crate) fn init(proxy: EventLoopProxy<AppEvent>) {
 /// common controls of the classic view without it.
 #[cfg(any(target_vendor = "winxp", target_vendor = "win7"))]
 pub(crate) fn init(proxy: EventLoopProxy<AppEvent>) {
-    PROXY.with(|stored| *stored.borrow_mut() = Some(proxy));
+    super::set_proxy(Some(proxy));
     if !winui::init() {
         CLASSIC.set(true);
         win32::init();
@@ -93,21 +91,12 @@ pub(crate) fn content_chrome() -> (f32, f32) {
 }
 
 pub(crate) fn shutdown() {
-    PROXY.with_borrow_mut(|proxy| *proxy = None);
+    super::set_proxy(None);
     #[cfg(any(target_vendor = "winxp", target_vendor = "win7"))]
     if CLASSIC.get() {
         return;
     }
     winui::shutdown();
-}
-
-// Sends an event to the application.
-fn send(event: AppEvent) {
-    PROXY.with(|proxy| {
-        if let Some(proxy) = proxy.borrow().as_ref() {
-            _ = proxy.send_user_event(event);
-        }
-    });
 }
 
 // Puts a PNG image on the clipboard for a window, in the format of that name.
@@ -231,7 +220,7 @@ impl MediaView {
         controls: &[Control],
         values: &[f32],
         defaults: &[f32],
-        action: &str,
+        action: Action,
     ) {
         forward!(self.show_tool(window, tool, controls, values, defaults, action));
     }

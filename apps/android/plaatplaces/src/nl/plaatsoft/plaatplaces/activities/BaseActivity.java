@@ -18,6 +18,7 @@ import android.os.PowerManager;
 import androidx.activity.ComponentActivity;
 import androidx.activity.EdgeToEdge;
 
+import nl.plaatsoft.android.signals.Scope;
 import nl.plaatsoft.plaatplaces.MapData;
 import nl.plaatsoft.plaatplaces.Places;
 import nl.plaatsoft.plaatplaces.R;
@@ -26,6 +27,8 @@ import nl.plaatsoft.plaatplaces.Settings;
 import org.jspecify.annotations.Nullable;
 
 public abstract class BaseActivity extends ComponentActivity {
+    /// Owns the effects of the activity, they stop when it is destroyed
+    protected final Scope scope = new Scope();
     protected @SuppressWarnings({"null", "NullAway.Init"}) Settings settings;
 
     @Override
@@ -62,6 +65,12 @@ public abstract class BaseActivity extends ComponentActivity {
         super.onCreate(savedInstanceState);
     }
 
+    @Override
+    protected void onDestroy() {
+        super.onDestroy();
+        scope.dispose();
+    }
+
     protected void showProfileDialog() {
         var places = Places.get(this);
         var profiles = places.getProfiles();
@@ -82,11 +91,11 @@ public abstract class BaseActivity extends ComponentActivity {
             .show();
     }
 
-    /// Loads the map data, the callback is skipped when the activity is gone by then
+    /// Loads the map data, the callback runs in the scope and is skipped when the activity is gone by then
     protected void loadMapData(Consumer<MapData> callback) {
         MapData.load(this, data -> {
             if (!isDestroyed())
-                callback.accept(data);
+                scope.run(() -> callback.accept(data));
         });
     }
 }

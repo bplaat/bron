@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: MIT
  */
 
-import { Button, CheckIcon, IconText, LoadingText } from 'plaatui';
+import { Button, CheckIcon, IconText, LoadingText, useTitle } from 'plaatui';
 import { useEffect, useState } from 'preact/hooks';
 import { useLocation } from 'wouter-preact';
 import { AuthLayout } from '../../components/auth-layout.tsx';
@@ -16,8 +16,9 @@ export function AuthVerifyEmail() {
     const [, navigate] = useLocation();
     const [result, setResult] = useState<'verifying' | 'verified' | 'failed'>('verifying');
 
+    useTitle(t('page.verify_email'));
+
     useEffect(() => {
-        document.title = `PlaatAuth - ${t('page.verify_email')}`;
         const token = window.location.hash.slice(1);
         history.replaceState(null, '', window.location.pathname);
         if (!token) {

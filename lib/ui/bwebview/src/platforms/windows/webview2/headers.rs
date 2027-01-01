@@ -28,7 +28,6 @@ pub(super) const E_FAIL: HRESULT = 0x80004005u32 as HRESULT;
 pub(super) const E_OUTOFMEMORY: HRESULT = 0x8007000eu32 as HRESULT;
 #[cfg(feature = "custom_protocol")]
 pub(super) const E_INVALIDARG: HRESULT = 0x80070057u32 as HRESULT;
-pub(crate) type HKEY = HANDLE;
 pub(crate) const HKEY_CURRENT_USER: HKEY = 0x80000001usize as HKEY;
 pub(crate) const HKEY_LOCAL_MACHINE: HKEY = 0x80000002usize as HKEY;
 pub(crate) const KEY_QUERY_VALUE: u32 = 0x0001;
@@ -47,42 +46,12 @@ unsafe extern "system" {
     pub(crate) fn FreeLibrary(hLibModule: HMODULE) -> BOOL;
 }
 
-#[link(name = "advapi32")]
-unsafe extern "system" {
-    pub(crate) fn RegOpenKeyExW(
-        hKey: HKEY,
-        lpSubKey: *const w_char,
-        ulOptions: u32,
-        samDesired: u32,
-        phkResult: *mut HKEY,
-    ) -> i32;
-    pub(crate) fn RegQueryValueExW(
-        hKey: HKEY,
-        lpValueName: *const w_char,
-        lpReserved: *mut u32,
-        lpType: *mut u32,
-        lpData: *mut u8,
-        lpcbData: *mut u32,
-    ) -> i32;
-    pub(crate) fn RegCloseKey(hKey: HKEY) -> i32;
-}
-
 pub(crate) const IDYES: i32 = 6;
 pub(crate) const COREWEBVIEW2_MOVE_FOCUS_REASON_PROGRAMMATIC: i32 = 0;
 pub(crate) const MB_OK: u32 = 0x00000000;
 pub(crate) const MB_YESNO: u32 = 0x00000004;
 pub(crate) const MB_ICONERROR: u32 = 0x00000010;
 pub(crate) const MB_ICONWARNING: u32 = 0x00000030;
-
-#[link(name = "user32")]
-unsafe extern "system" {
-    pub(crate) fn MessageBoxW(
-        hWnd: HWND,
-        lpText: *const w_char,
-        lpCaption: *const w_char,
-        uType: u32,
-    ) -> i32;
-}
 
 #[repr(C)]
 pub(crate) struct STATSTG {

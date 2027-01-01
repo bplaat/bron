@@ -28,8 +28,9 @@ import {
     SecondaryButton,
     ShieldKeyIcon,
     showToast,
+    useTitle,
 } from 'plaatui';
-import { useEffect, useState } from 'preact/hooks';
+import { useState } from 'preact/hooks';
 import { type MfaSetupResponse, type Report } from '../../../src-gen/api.ts';
 import { QrCode } from '../../components/qr-code.tsx';
 import { SettingsLayout } from '../../components/settings-layout.tsx';
@@ -363,9 +364,7 @@ function MfaCard() {
 }
 
 export function SettingsSecurity() {
-    useEffect(() => {
-        document.title = `PlaatAuth - ${t('page.security')}`;
-    }, []);
+    useTitle(t('page.security'));
 
     return (
         <SettingsLayout>

@@ -365,17 +365,11 @@ fn register_class() {
         unsafe {
             let atom = RegisterClassExW(&WNDCLASSEXW {
                 cbSize: size_of::<WNDCLASSEXW>() as u32,
-                style: 0,
-                lpfnWndProc: content_proc,
-                cbClsExtra: 0,
-                cbWndExtra: 0,
+                lpfnWndProc: Some(content_proc),
                 hInstance: GetModuleHandleW(null()),
-                hIcon: null_mut(),
                 hCursor: LoadCursorW(null_mut(), IDC_ARROW),
-                hbrBackground: null_mut(),
-                lpszMenuName: null(),
                 lpszClassName: class.as_ptr(),
-                hIconSm: null_mut(),
+                ..Default::default()
             });
             assert!(atom != 0, "could not register the media view class");
         }
@@ -1019,6 +1013,7 @@ mod tests {
     use imageview_core::edit::Picture;
 
     use super::*;
+    use crate::action::Action;
 
     #[repr(C)]
     struct Message {
@@ -1210,7 +1205,7 @@ mod tests {
             None,
         );
         let other_id = app.windows.last().unwrap().window.id();
-        app.edit_action("image.rotate_right");
+        app.edit_action(Action::RotateRight);
         assert_eq!(
             app.windows.last().unwrap().view.media().size(),
             (1.0, 2.0),
@@ -1247,7 +1242,7 @@ mod tests {
         );
         drop(dialog);
 
-        app.edit_action("image.rotate_right");
+        app.edit_action(Action::RotateRight);
         assert!(!app.finish_editing(id, crate::edit::AfterSave::Close));
         layout_frames();
         assert!(app.windows[0].is_modal());
@@ -1256,7 +1251,7 @@ mod tests {
             "save prompt must be a ContentDialog"
         );
         let size = app.windows[0].view.media().size();
-        app.action("image.rotate_right");
+        app.action(Action::RotateRight);
         assert_eq!(
             app.windows[0].view.media().size(),
             size,
@@ -1308,7 +1303,7 @@ mod tests {
             None,
         );
         let id = app.windows[0].window.id();
-        app.edit_action("image.rotate_right");
+        app.edit_action(Action::RotateRight);
         assert!(!app.finish_editing(id, crate::edit::AfterSave::Close));
         layout_frames();
         app.windows[0].view.dialog.as_ref().unwrap().hide();

@@ -11,11 +11,7 @@
 
 use std::ffi::c_void;
 
-pub(crate) type HWND = *mut c_void;
-pub(crate) type BOOL = i32;
-pub(crate) type WPARAM = usize;
-pub(crate) type LPARAM = isize;
-pub(crate) type LRESULT = isize;
+pub(crate) use win32_ffi::*;
 
 pub(crate) const WS_CLIPCHILDREN: u32 = 0x0200_0000;
 pub(crate) const WS_CHILD: u32 = 0x4000_0000;
@@ -51,54 +47,12 @@ pub(crate) const DIB_RGB_COLORS: u32 = 0;
 pub(crate) const GMEM_MOVEABLE: u32 = 0x0002;
 
 #[repr(C)]
-#[derive(Default)]
-pub(crate) struct RECT {
-    pub(crate) left: i32,
-    pub(crate) top: i32,
-    pub(crate) right: i32,
-    pub(crate) bottom: i32,
-}
-
-pub(crate) type WNDPROC = unsafe extern "system" fn(HWND, u32, WPARAM, LPARAM) -> LRESULT;
-
-#[repr(C)]
-pub(crate) struct WNDCLASSEXW {
-    pub(crate) cbSize: u32,
-    pub(crate) style: u32,
-    pub(crate) lpfnWndProc: WNDPROC,
-    pub(crate) cbClsExtra: i32,
-    pub(crate) cbWndExtra: i32,
-    pub(crate) hInstance: *mut c_void,
-    pub(crate) hIcon: *mut c_void,
-    pub(crate) hCursor: *mut c_void,
-    pub(crate) hbrBackground: *mut c_void,
-    pub(crate) lpszMenuName: *const u16,
-    pub(crate) lpszClassName: *const u16,
-    pub(crate) hIconSm: *mut c_void,
-}
-
-#[repr(C)]
 pub(crate) struct ICONINFO {
     pub(crate) fIcon: BOOL,
     pub(crate) xHotspot: u32,
     pub(crate) yHotspot: u32,
     pub(crate) hbmMask: *mut c_void,
     pub(crate) hbmColor: *mut c_void,
-}
-
-#[repr(C)]
-pub(crate) struct BITMAPINFOHEADER {
-    pub(crate) biSize: u32,
-    pub(crate) biWidth: i32,
-    pub(crate) biHeight: i32,
-    pub(crate) biPlanes: u16,
-    pub(crate) biBitCount: u16,
-    pub(crate) biCompression: u32,
-    pub(crate) biSizeImage: u32,
-    pub(crate) biXPelsPerMeter: i32,
-    pub(crate) biYPelsPerMeter: i32,
-    pub(crate) biClrUsed: u32,
-    pub(crate) biClrImportant: u32,
 }
 
 #[repr(C)]
@@ -111,51 +65,15 @@ pub(crate) struct MARGINS {
 
 #[link(name = "user32")]
 unsafe extern "system" {
-    pub(crate) fn ShowWindow(hwnd: HWND, command: i32) -> BOOL;
-    pub(crate) fn RegisterClassExW(class: *const WNDCLASSEXW) -> u16;
-    pub(crate) fn CreateWindowExW(
-        ex_style: u32,
-        class: *const u16,
-        name: *const u16,
-        style: u32,
-        x: i32,
-        y: i32,
-        width: i32,
-        height: i32,
-        parent: HWND,
-        menu: *mut c_void,
-        instance: *mut c_void,
-        param: *mut c_void,
-    ) -> HWND;
-    pub(crate) fn DestroyWindow(hwnd: HWND) -> BOOL;
-    pub(crate) fn IsWindow(hwnd: HWND) -> BOOL;
-    pub(crate) fn IsWindowVisible(hwnd: HWND) -> BOOL;
-    pub(crate) fn IsIconic(hwnd: HWND) -> BOOL;
-    pub(crate) fn DefWindowProcW(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT;
-    pub(crate) fn SetWindowLongW(hwnd: HWND, index: i32, value: i32) -> i32;
-    pub(crate) fn SetWindowLongPtrW(hwnd: HWND, index: i32, value: isize) -> isize;
-    pub(crate) fn GetWindowLongW(hwnd: HWND, index: i32) -> i32;
-    pub(crate) fn GetWindowLongPtrW(hwnd: HWND, index: i32) -> isize;
-    pub(crate) fn GetClientRect(hwnd: HWND, rect: *mut RECT) -> BOOL;
-    pub(crate) fn InvalidateRect(hwnd: HWND, rect: *const RECT, erase: BOOL) -> BOOL;
-    pub(crate) fn SetTimer(hwnd: HWND, id: usize, elapse: u32, function: *const c_void) -> usize;
-    pub(crate) fn KillTimer(hwnd: HWND, id: usize) -> BOOL;
-    pub(crate) fn LoadCursorW(instance: *mut c_void, name: *const u16) -> *mut c_void;
     pub(crate) fn GetWindowTextW(hwnd: HWND, text: *mut u16, max: i32) -> i32;
     pub(crate) fn GetWindowTextLengthW(hwnd: HWND) -> i32;
-    pub(crate) fn GetActiveWindow() -> HWND;
     pub(crate) fn OpenClipboard(hwnd: HWND) -> BOOL;
     pub(crate) fn EmptyClipboard() -> BOOL;
     pub(crate) fn CloseClipboard() -> BOOL;
     pub(crate) fn RegisterClipboardFormatW(name: *const u16) -> u32;
     pub(crate) fn SetClipboardData(format: u32, memory: *mut c_void) -> *mut c_void;
-    pub(crate) fn PostMessageW(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> BOOL;
     pub(crate) fn SetClassLongW(hwnd: HWND, index: i32, value: i32) -> u32;
     pub(crate) fn SetClassLongPtrW(hwnd: HWND, index: i32, value: isize) -> usize;
-    pub(crate) fn MessageBoxW(hwnd: HWND, text: *const u16, caption: *const u16, kind: u32) -> i32;
-    pub(crate) fn FillRect(hdc: *mut c_void, rect: *const RECT, brush: *mut c_void) -> i32;
-    pub(crate) fn GetDC(hwnd: HWND) -> *mut c_void;
-    pub(crate) fn ReleaseDC(hwnd: HWND, hdc: *mut c_void) -> i32;
     pub(crate) fn LoadImageW(
         instance: *mut c_void,
         name: *const u16,
@@ -166,31 +84,6 @@ unsafe extern "system" {
     ) -> *mut c_void;
     pub(crate) fn GetIconInfo(icon: *mut c_void, info: *mut ICONINFO) -> BOOL;
     pub(crate) fn DestroyIcon(icon: *mut c_void) -> BOOL;
-}
-
-/// # Safety
-/// The handle, index, and value must satisfy the Win32 SetWindowLongPtrW contract.
-/// Any stored pointer or window procedure must remain valid while installed.
-pub(crate) unsafe fn SetWindowLong(hwnd: HWND, index: i32, value: isize) -> isize {
-    cfg_select! {
-        target_pointer_width = "32" => {
-            // SAFETY: The caller guarantees valid arguments; Win32 uses LONG for pointers on 32-bit.
-            (unsafe { SetWindowLongW(hwnd, index, value as i32) }) as isize
-        }
-        // SAFETY: The caller guarantees the SetWindowLongPtrW contract.
-        _ => unsafe { SetWindowLongPtrW(hwnd, index, value) },
-    }
-}
-
-/// # Safety
-/// `hwnd` must be a live window handle; `index` must identify valid window data.
-pub(crate) unsafe fn GetWindowLong(hwnd: HWND, index: i32) -> isize {
-    cfg_select! {
-        // SAFETY: The caller guarantees a live window and valid data index.
-        target_pointer_width = "32" => (unsafe { GetWindowLongW(hwnd, index) }) as isize,
-        // SAFETY: The caller guarantees a live window and valid data index.
-        _ => unsafe { GetWindowLongPtrW(hwnd, index) },
-    }
 }
 
 /// # Safety
@@ -208,8 +101,6 @@ pub(crate) unsafe fn SetClassLong(hwnd: HWND, index: i32, value: isize) -> usize
 
 #[link(name = "gdi32")]
 unsafe extern "system" {
-    pub(crate) fn CreateSolidBrush(color: u32) -> *mut c_void;
-    pub(crate) fn DeleteObject(object: *mut c_void) -> BOOL;
     pub(crate) fn GetStockObject(object: i32) -> *mut c_void;
     pub(crate) fn GetDIBits(
         hdc: *mut c_void,
@@ -290,9 +181,6 @@ const APPMODEL_ERROR_NO_PACKAGE: i32 = 15700;
 fn system_dpi(hwnd: HWND) -> u32 {
     const LOGPIXELSX: i32 = 88;
     #[link(name = "gdi32")]
-    unsafe extern "system" {
-        fn GetDeviceCaps(hdc: *mut c_void, index: i32) -> i32;
-    }
     // SAFETY: The device context is released again.
     unsafe {
         let hdc = GetDC(hwnd);
@@ -307,9 +195,6 @@ fn system_dpi(hwnd: HWND) -> u32 {
 
 #[link(name = "kernel32")]
 unsafe extern "system" {
-    pub(crate) fn GetModuleHandleW(name: *const u16) -> *mut c_void;
-    pub(crate) fn LoadLibraryW(name: *const u16) -> *mut c_void;
-    pub(crate) fn GetProcAddress(module: *mut c_void, name: *const i8) -> *mut c_void;
     pub(crate) fn GetProcessHeap() -> *mut c_void;
     pub(crate) fn GlobalAlloc(flags: u32, bytes: usize) -> *mut c_void;
     pub(crate) fn GlobalLock(memory: *mut c_void) -> *mut c_void;

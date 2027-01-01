@@ -6,6 +6,13 @@
 
 package nl.plaatsoft.drankcounter.activities;
 
+import static nl.plaatsoft.android.signals.Bindings.visible;
+import static nl.plaatsoft.android.signals.Signals.batch;
+import static nl.plaatsoft.android.signals.Signals.effect;
+import static nl.plaatsoft.android.signals.Signals.signal;
+
+import java.util.List;
+
 import android.content.Intent;
 import android.os.Build;
 import android.os.Bundle;
@@ -13,7 +20,6 @@ import android.os.Handler;
 import android.os.Looper;
 import android.view.Gravity;
 import android.view.MenuItem;
-import android.view.View;
 import android.widget.PopupMenu;
 import android.widget.TextView;
 import androidx.activity.result.ActivityResultLauncher;
@@ -21,12 +27,10 @@ import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.recyclerview.widget.ConcatAdapter;
 import androidx.recyclerview.widget.RecyclerView;
 
-import nl.plaatsoft.android.alerts.RatingAlert;
 import nl.plaatsoft.android.alerts.UpdateAlert;
-import nl.plaatsoft.android.fetch.FetchDataTask;
-import nl.plaatsoft.android.fetch.FetchImageTask;
 import nl.plaatsoft.android.material.EdgeToEdgeUtils;
 import nl.plaatsoft.android.material.Snackbar;
+import nl.plaatsoft.android.signals.Signal;
 import nl.plaatsoft.drankcounter.DrinkDatabaseHelper;
 import nl.plaatsoft.drankcounter.R;
 import nl.plaatsoft.drankcounter.WidgetProvider;
@@ -44,6 +48,8 @@ public class MainActivity extends BaseActivity implements PopupMenu.OnMenuItemCl
     private int oldLanguage = -1;
     private int oldTheme = -1;
 
+    private final Signal<List<Drink>> drinks = signal(List.of());
+    private final Signal<List<Drink>> todaysDrinks = signal(List.of());
     private DrinkDatabaseHelper dbHelper;
     private DrinkAdapter drinkAdapter;
     private DrinkButtonsAdapter drinkButtonsAdapter;
@@ -65,6 +71,9 @@ public class MainActivity extends BaseActivity implements PopupMenu.OnMenuItemCl
         RecyclerView drinkList = findViewById(R.id.main_drink_list);
         EdgeToEdgeUtils.applyWindowInsets(getWindow(), drinkList);
         drinkList.setAdapter(new ConcatAdapter(drinkButtonsAdapter, drinkAdapter));
+        visible(emptyText, () -> drinks.get().isEmpty());
+        effect(() -> drinkAdapter.setDrinks(drinks.get()));
+        effect(() -> drinkButtonsAdapter.setTodaysDrinks(todaysDrinks.get()));
 
         // Options menu button
         findViewById(R.id.main_options_menu_button).setOnClickListener(view -> {
@@ -105,10 +114,10 @@ public class MainActivity extends BaseActivity implements PopupMenu.OnMenuItemCl
     }
 
     private void refreshDrinkList() {
-        var drinks = dbHelper.getAllDrinks();
-        emptyText.setVisibility(drinks.isEmpty() ? View.VISIBLE : View.GONE);
-        drinkAdapter.setDrinks(drinks);
-        drinkButtonsAdapter.setTodaysDrinks(dbHelper.getTodaysDrinks());
+        batch(() -> {
+            drinks.set(dbHelper.getAllDrinks());
+            todaysDrinks.set(dbHelper.getTodaysDrinks());
+        });
 
         WidgetProvider.updateAllWidgets(this);
     }

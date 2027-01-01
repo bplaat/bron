@@ -11,6 +11,7 @@ activity = { maven = "androidx.activity:activity:1.13.1" }
 alerts = { path = "../../../lib/android/alerts" }
 jspecify = { maven = "org.jspecify:jspecify:1.0.0" }
 material = { path = "../../../lib/android/material" }
+signals = { path = "../../../lib/android/signals" }
 
 [bundle.android]
 main_activity = ".activities.MainActivity"

@@ -4,20 +4,16 @@
  * SPDX-License-Identifier: MIT
  */
 
-import { createContext } from 'preact';
 import { Route, Switch } from 'wouter-preact';
 import { Menubar } from './components/menubar.tsx';
-import { Ipc } from './ipc.ts';
 import { EditorPage } from './pages/editor.tsx';
 import { NotFoundPage } from './pages/notfound.tsx';
 import { SettingsPage } from './pages/settings.tsx';
 import { StagePage } from './pages/stage.tsx';
 
-export const IpcContext = createContext<Ipc | null>(null);
-
 export function App() {
     return (
-        <IpcContext.Provider value={new Ipc()}>
+        <>
             <Menubar />
 
             <Switch>
@@ -26,6 +22,6 @@ export function App() {
                 <Route path="/settings" component={SettingsPage} />
                 <Route component={NotFoundPage} />
             </Switch>
-        </IpcContext.Provider>
+        </>
     );
 }

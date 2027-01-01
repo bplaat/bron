@@ -5,10 +5,10 @@
  */
 
 import { AppsIcon, LinkIcon, SidebarLayout } from 'plaatui';
+import { RouteSidebarLink } from 'plaatui/router';
 import { type ComponentChildren } from 'preact';
 import { t } from '../services/i18n.service.ts';
 import { PlaatAuthNavbar } from './navbar.tsx';
-import { SidebarLink } from './sidebar-link.tsx';
 
 export function AppLayout({ children }: { children: ComponentChildren }) {
     return (
@@ -17,8 +17,8 @@ export function AppLayout({ children }: { children: ComponentChildren }) {
             version={__APP_VERSION__}
             sidebar={
                 <>
-                    <SidebarLink href="/" label={t('sidebar.apps')} icon={AppsIcon} />
-                    <SidebarLink href="/connected-apps" label={t('sidebar.connected_apps')} icon={LinkIcon} />
+                    <RouteSidebarLink href="/" label={t('sidebar.apps')} icon={AppsIcon} />
+                    <RouteSidebarLink href="/connected-apps" label={t('sidebar.connected_apps')} icon={LinkIcon} />
                 </>
             }
         >

@@ -23,6 +23,7 @@ use windows_strings::{PCWSTR, w, wide};
 use super::headers::*;
 use super::{Font, create_child, register_class as register, send};
 use crate::AppEvent;
+use crate::action::Action;
 
 const TOOL_CLASS: PCWSTR = w!("ImageViewTool");
 // The identifiers of the buttons and of the first control, the others follow it.
@@ -187,7 +188,7 @@ impl ToolPanel {
                         [CONTROL_LEFT, y, wide_width - VALUE_WIDTH, ROW_HEIGHT],
                         false,
                     );
-                    let (_, count) = steps(parameter);
+                    let (_, count) = steps(*parameter);
                     // SAFETY: The trackbar is alive.
                     unsafe {
                         SendMessageW(slider, TBM_SETRANGEMIN, 0, 0);
@@ -565,7 +566,7 @@ unsafe extern "system" fn tool_proc(
                 }
             }
             WM_CLOSE => {
-                send(AppEvent::Action("tool.cancel"));
+                send(AppEvent::Action(Action::CancelTool));
                 return 0;
             }
             WM_COMMAND => {
@@ -575,8 +576,8 @@ unsafe extern "system" fn tool_proc(
                         state.set_values(&state.defaults);
                         state.changed(usize::MAX);
                     }
-                    _ if id == IDCANCEL as usize => send(AppEvent::Action("tool.cancel")),
-                    _ if id == IDOK as usize => send(AppEvent::Action("tool.apply")),
+                    _ if id == IDCANCEL as usize => send(AppEvent::Action(Action::CancelTool)),
+                    _ if id == IDOK as usize => send(AppEvent::Action(Action::ApplyTool)),
                     _ if matches!(code, EN_CHANGE | CBN_SELCHANGE | BN_CLICKED) => {
                         if let Some(index) = id.checked_sub(FIRST_CONTROL) {
                             state.changed(index);
@@ -660,9 +661,9 @@ unsafe extern "system" fn keys_proc(
     {
         if message == WM_KEYDOWN {
             send(AppEvent::Action(if wparam == VK_RETURN {
-                "tool.apply"
+                Action::ApplyTool
             } else {
-                "tool.cancel"
+                Action::CancelTool
             }));
         }
         return 0;

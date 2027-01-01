@@ -42,7 +42,7 @@ extern "C" fn window_on_monitors_changed(_: *mut GdkScreen, data: &WindowData) {
 }
 
 extern "C" fn window_on_style_updated(_: *mut GtkWidget, data: &WindowData) {
-    data.host.theme_changed(super::event_loop::system_theme());
+    data.host.theme_changed(super::theme::system_theme());
 }
 
 impl WindowData {

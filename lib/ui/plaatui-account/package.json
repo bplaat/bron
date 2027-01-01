@@ -1,0 +1,17 @@
+{
+    "name": "plaatui-account",
+    "private": true,
+    "version": "0.1.0",
+    "type": "module",
+    "exports": {
+        ".": "./src/index.ts"
+    },
+    "dependencies": {
+        "plaatui": "file:../plaatui"
+    },
+    "peerDependencies": {
+        "@preact/signals": "^2.12.0",
+        "preact": "^11.3.0",
+        "wouter-preact": "^3.13.0"
+    }
+}

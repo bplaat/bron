@@ -12,7 +12,7 @@
                 x:Name="Undo"
                 Style="{StaticResource Segment}"
                 CornerRadius="3,0,0,3"
-                ToolTipService.ToolTip="Undo (Ctrl+Z)"
+                ToolTipService.ToolTip="{tooltip:Undo}"
             >
                 <FontIcon Glyph="&#xE7A7;" />
             </Button>
@@ -21,7 +21,7 @@
                 x:Name="Redo"
                 Style="{StaticResource Segment}"
                 CornerRadius="0,3,3,0"
-                ToolTipService.ToolTip="Redo (Ctrl+Shift+Z)"
+                ToolTipService.ToolTip="{tooltip:Redo}"
             >
                 <FontIcon Glyph="&#xE7A6;" />
             </Button>
@@ -33,7 +33,7 @@
                 x:Name="SelectWhole"
                 Style="{StaticResource ToggleSegment}"
                 CornerRadius="3,0,0,3"
-                ToolTipService.ToolTip="Whole image"
+                ToolTipService.ToolTip="{tooltip:SelectWhole}"
             >
                 <FontIcon Glyph="&#xE8B9;" />
             </ToggleButton>
@@ -41,7 +41,7 @@
             <ToggleButton
                 x:Name="SelectRectangle"
                 Style="{StaticResource ToggleSegment}"
-                ToolTipService.ToolTip="Rectangle selection"
+                ToolTipService.ToolTip="{tooltip:SelectRectangle}"
             >
                 <FontIcon Glyph="&#xE739;" />
             </ToggleButton>
@@ -50,7 +50,7 @@
                 x:Name="SelectEllipse"
                 Style="{StaticResource ToggleSegment}"
                 CornerRadius="0,3,3,0"
-                ToolTipService.ToolTip="Ellipse selection"
+                ToolTipService.ToolTip="{tooltip:SelectEllipse}"
             >
                 <FontIcon Glyph="&#xEA3A;" />
             </ToggleButton>
@@ -62,7 +62,7 @@
                 x:Name="RotateLeft"
                 Style="{StaticResource Segment}"
                 CornerRadius="3,0,0,3"
-                ToolTipService.ToolTip="Rotate left (Ctrl+L)"
+                ToolTipService.ToolTip="{tooltip:RotateLeft}"
             >
                 <FontIcon Glyph="&#xE7AD;" RenderTransformOrigin="0.5,0.5">
                     <FontIcon.RenderTransform>
@@ -74,12 +74,13 @@
             <Button
                 x:Name="RotateRight"
                 Style="{StaticResource Segment}"
-                ToolTipService.ToolTip="Rotate right (Ctrl+R)"
+                ToolTipService.ToolTip="{tooltip:RotateRight}"
             >
                 <FontIcon Glyph="&#xE7AD;" />
             </Button>
             <Rectangle Style="{StaticResource Divider}" />
-            <Button x:Name="FlipHorizontal" Style="{StaticResource Segment}" ToolTipService.ToolTip="Flip horizontal">
+            <Button x:Name="FlipHorizontal" Style="{StaticResource Segment}"
+                ToolTipService.ToolTip="{tooltip:FlipHorizontal}">
                 <FontIcon Glyph="&#xE8AB;" />
             </Button>
             <Rectangle Style="{StaticResource Divider}" />
@@ -87,7 +88,7 @@
                 x:Name="FlipVertical"
                 Style="{StaticResource Segment}"
                 CornerRadius="0,3,3,0"
-                ToolTipService.ToolTip="Flip vertical"
+                ToolTipService.ToolTip="{tooltip:FlipVertical}"
             >
                 <FontIcon Glyph="&#xE8CB;" />
             </Button>

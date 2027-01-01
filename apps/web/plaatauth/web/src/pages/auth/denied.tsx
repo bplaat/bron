@@ -4,8 +4,7 @@
  * SPDX-License-Identifier: MIT
  */
 
-import { AppsIcon, Button, IconText } from 'plaatui';
-import { useEffect } from 'preact/hooks';
+import { AppsIcon, Button, IconText, useTitle } from 'plaatui';
 import { useLocation, useSearch } from 'wouter-preact';
 import { AuthLayout } from '../../components/auth-layout.tsx';
 import { t } from '../../services/i18n.service.ts';
@@ -14,9 +13,7 @@ export function AuthDenied() {
     const [, navigate] = useLocation();
     const app = new URLSearchParams(useSearch()).get('app') ?? '';
 
-    useEffect(() => {
-        document.title = `PlaatAuth - ${t('page.denied')}`;
-    }, []);
+    useTitle(t('page.denied'));
 
     return (
         <AuthLayout>

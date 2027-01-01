@@ -8,7 +8,6 @@ package nl.plaatsoft.bible.views;
 
 import android.content.Context;
 import android.graphics.Typeface;
-import android.os.Looper;
 import android.text.Spannable;
 import android.text.SpannableString;
 import android.text.SpannableStringBuilder;

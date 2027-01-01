@@ -15,8 +15,8 @@ import {
     PageTitle,
     SecondaryButton,
     showToast,
+    useTitle,
 } from 'plaatui';
-import { useEffect } from 'preact/hooks';
 import { SettingsLayout } from '../../components/settings-layout.tsx';
 import { downloadExport } from '../../services/accounts.service.ts';
 import { t } from '../../services/i18n.service.ts';
@@ -27,9 +27,7 @@ const FORMATS = [
 ] as const;
 
 export function SettingsExports() {
-    useEffect(() => {
-        document.title = `Plaat2FA - ${t('page.exports')}`;
-    }, []);
+    useTitle(t('page.exports'));
 
     async function handleDownload(format: '2fauth' | 'otpauth') {
         if (!(await downloadExport(format))) showToast(t('form.errors_occurred'), { error: true });

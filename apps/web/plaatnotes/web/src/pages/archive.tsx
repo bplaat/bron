@@ -4,8 +4,8 @@
  * SPDX-License-Identifier: MIT
  */
 
-import { EmptyState, LoadingText, PackageDownIcon, Page, SectionLabel, useInfiniteScroll } from 'plaatui';
-import { useEffect, useMemo } from 'preact/hooks';
+import { EmptyState, LoadingText, PackageDownIcon, Page, SectionLabel, useInfiniteScroll, useTitle } from 'plaatui';
+import { useMemo } from 'preact/hooks';
 import { type Note } from '../../src-gen/api.ts';
 import { AppLayout } from '../components/app-layout.tsx';
 import { DraggableNoteGrid } from '../components/draggable-note-grid.tsx';
@@ -17,9 +17,7 @@ export function ArchivePage() {
     const query = useSearchQuery();
     const { items, loading, hasMore, sentinelRef, setItems } = useInfiniteScroll(listArchivedNotes, query);
 
-    useEffect(() => {
-        document.title = `PlaatNotes - ${t('page.archive')}`;
-    }, []);
+    useTitle(t('page.archive'));
 
     async function handleUnarchive(note: Note) {
         if (await updateNote(note, { isArchived: false })) setItems((ns) => ns.filter((n) => n.id !== note.id));

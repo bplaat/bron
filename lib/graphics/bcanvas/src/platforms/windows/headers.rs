@@ -12,20 +12,9 @@
 
 use std::ffi::c_void;
 
-pub(crate) type BOOL = i32;
-pub(crate) type HANDLE = *mut c_void;
-pub(crate) type HDC = HANDLE;
-pub(crate) type HWND = HANDLE;
-pub(crate) type HRESULT = i32;
+pub(crate) use win32_ffi::*;
 
-#[repr(C)]
-#[derive(Default, Clone)]
-pub(crate) struct RECT {
-    pub(crate) left: i32,
-    pub(crate) top: i32,
-    pub(crate) right: i32,
-    pub(crate) bottom: i32,
-}
+pub(crate) type HRESULT = i32;
 
 pub(crate) const TRUE: BOOL = 1;
 pub(crate) const FALSE: BOOL = 0;
@@ -35,8 +24,6 @@ pub(crate) const E_NOTIMPL: HRESULT = 0x80004001u32 as i32;
 unsafe extern "system" {
     pub(crate) fn GetModuleHandleA(name: *const i8) -> HANDLE;
     pub(crate) fn GetSystemDirectoryW(buffer: *mut u16, size: u32) -> u32;
-    pub(crate) fn LoadLibraryW(name: *const u16) -> HANDLE;
-    pub(crate) fn GetProcAddress(module: HANDLE, name: *const i8) -> *const c_void;
 }
 
 /// Loads a DLL from the system directory by full path, so a missing DLL is never searched for in
@@ -57,11 +44,7 @@ pub(crate) fn load_system_library(name: &[u16]) -> HANDLE {
 
 #[link(name = "user32")]
 unsafe extern "system" {
-    pub(crate) fn GetClientRect(hwnd: HWND, rect: *mut RECT) -> BOOL;
-    pub(crate) fn InvalidateRect(hwnd: HWND, rect: *const RECT, erase: BOOL) -> BOOL;
     pub(crate) fn ValidateRect(hwnd: HWND, rect: *const RECT) -> BOOL;
-    pub(crate) fn GetDC(hwnd: HWND) -> HDC;
-    pub(crate) fn ReleaseDC(hwnd: HWND, dc: HDC) -> i32;
 }
 
 #[repr(C)]
@@ -93,7 +76,6 @@ pub(crate) const LOGPIXELSX: i32 = 88;
 
 #[link(name = "gdi32")]
 unsafe extern "system" {
-    pub(crate) fn GetDeviceCaps(dc: HDC, index: i32) -> i32;
     pub(crate) fn CreateCompatibleDC(dc: HDC) -> HDC;
     pub(crate) fn CreateDIBSection(
         dc: HDC,
@@ -105,7 +87,6 @@ unsafe extern "system" {
     ) -> HANDLE;
     pub(crate) fn SelectObject(dc: HDC, object: HANDLE) -> HANDLE;
     pub(crate) fn DeleteDC(dc: HDC) -> BOOL;
-    pub(crate) fn DeleteObject(object: HANDLE) -> BOOL;
     pub(crate) fn GdiFlush() -> BOOL;
     pub(crate) fn BitBlt(
         dest: HDC,

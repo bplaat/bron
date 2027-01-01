@@ -4,24 +4,14 @@
  * SPDX-License-Identifier: MIT
  */
 
-import { signal } from '@preact/signals';
-import { useContext, useEffect, useState } from 'preact/hooks';
+import { type ComponentChildren } from 'preact';
+import { useState } from 'preact/hooks';
 import { Link, useRoute } from 'wouter-preact';
-import { IpcContext } from '../app.tsx';
 import { ipcToken } from '../ipc.ts';
+import { $dmxLive, $usbStatus, type UsbStatus } from '../state.ts';
 import { CogIcon, MotionPlayOutlineIcon, QrcodeIcon, SquareEditOutlineIcon } from './icons.tsx';
 import { QrModal } from './qrmodal.tsx';
 import './menubar.css';
-
-export const $dmxLive = signal(false);
-
-type UsbStatus =
-    | { state: 'connected' }
-    | { state: 'disconnected' }
-    | {
-          state: 'error';
-          category: 'access' | 'busy' | 'noDevice' | 'timeout' | 'pipe' | 'unsupported' | 'other';
-      };
 
 const USB_ERRORS: Record<Extract<UsbStatus, { state: 'error' }>['category'], { label: string; detail: string }> = {
     access: { label: 'uDMX access denied', detail: 'Check USB permissions and reconnect.' },
@@ -43,7 +33,7 @@ function usbStatusContent(status: UsbStatus) {
     return USB_ERRORS[status.category];
 }
 
-function NavLink({ href, children }: { href: string; children: any }) {
+function NavLink({ href, children }: { href: string; children: ComponentChildren }) {
     const [isActive] = useRoute(href);
     return (
         <Link href={href} class={`menubar-item ${isActive ? 'is-active' : ''}`}>
@@ -53,21 +43,8 @@ function NavLink({ href, children }: { href: string; children: any }) {
 }
 
 export function Menubar() {
-    const ipc = useContext(IpcContext)!;
     const [showQrCode, setShowQrCode] = useState(false);
-    const [usbStatus, setUsbStatus] = useState<UsbStatus>({ state: 'disconnected' });
-
-    useEffect(() => {
-        const listeners = [
-            ipc.on('start', () => ($dmxLive.value = true)),
-            ipc.on('stop', () => ($dmxLive.value = false)),
-            ipc.on('usbStatusChanged', (data) => {
-                setUsbStatus((data as { status: UsbStatus }).status);
-            }),
-        ];
-        ipc.request('getUsbStatus').then(({ status }: any) => setUsbStatus(status));
-        return () => listeners.forEach((l) => l.remove());
-    }, []);
+    const usbStatus = $usbStatus.value;
 
     const statusContent = usbStatusContent(usbStatus);
     const usbStatusClass =

@@ -19,7 +19,7 @@ use small_http::{Request, Response, Status};
 use small_router::RouterBuilder;
 
 #[derive(Embed)]
-#[folder = "web"]
+#[folder = "$OUT_DIR/web"]
 struct WebAssets;
 
 #[derive(Serialize)]
@@ -95,7 +95,11 @@ const LAST_HASH: &str = "last_hash";
 
 // MARK: IPC messages
 #[derive(Deserialize, Serialize)]
-#[serde(tag = "type", rename_all = "camelCase")]
+#[serde(
+    tag = "type",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
 enum IpcMessage {
     Ready,
     HashChange { hash: String },

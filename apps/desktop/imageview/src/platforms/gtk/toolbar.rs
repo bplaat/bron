@@ -8,195 +8,98 @@
 //! which are swapped by their Edit and Done buttons. They run the same actions as the menu.
 //! Without the `edit` feature there are only the view controls.
 
-use std::cell::{Cell, RefCell};
+use std::cell::Cell;
 use std::ffi::{CStr, c_void};
 use std::ptr::{from_ref, null};
 
 use bwindow::EventLoopProxy;
 use imageview_core::Media;
 
-use super::c_string;
 use super::headers::*;
+use super::{c_string, send};
 use crate::AppEvent;
+use crate::action::Action;
 
 thread_local! {
-    static PROXY: RefCell<Option<EventLoopProxy<AppEvent>>> = const { RefCell::new(None) };
     // Whether a switch or toggled button is set by the application instead of the user.
     static SETTING: Cell<bool> = const { Cell::new(false) };
 }
 
+/// Keeps the proxy the controls send their actions with.
 pub(crate) fn init(proxy: EventLoopProxy<AppEvent>) {
-    PROXY.with_borrow_mut(|stored| *stored = Some(proxy));
-}
-
-/// Sends an event to the application.
-pub(super) fn send(event: AppEvent) {
-    PROXY.with_borrow(|proxy| {
-        if let Some(proxy) = proxy {
-            _ = proxy.send_user_event(event);
-        }
-    });
-}
-
-// A button with its tooltip, icon and menu action, without an icon its label is shown instead.
-struct Button {
-    label: &'static CStr,
-    icon: &'static CStr,
-    action: &'static str,
-}
-
-const fn icon(label: &'static CStr, icon: &'static CStr, action: &'static str) -> Button {
-    Button {
-        label,
-        icon,
-        action,
-    }
-}
-
-#[cfg(feature = "edit")]
-const fn text(label: &'static CStr, action: &'static str) -> Button {
-    icon(label, c"", action)
+    super::super::set_proxy(Some(proxy));
 }
 
 enum Item {
-    // Related buttons shown as one control.
-    Group(&'static [Button]),
+    // Related buttons shown as one control, with their icons or else their titles.
+    Group(&'static [Action]),
+    // A button with a title instead of an icon.
+    #[cfg(feature = "edit")]
+    Text(Action, &'static CStr),
     // Related buttons of which one is always on.
     #[cfg(feature = "edit")]
-    Toggled(&'static [Button]),
-    // A button with a label that opens a menu, with separators between its sections.
+    Toggled(&'static [Action]),
+    // A button with a label that opens a menu, with a separator before each action that starts
+    // a section.
     #[cfg(feature = "edit")]
-    Menu(&'static CStr, &'static [&'static [Button]]),
+    Menu(&'static CStr, &'static [(Action, bool)]),
     // A button that stays on while what it shows is open, like a sidebar.
-    Switch(Button),
+    Switch(Action),
 }
 
 // The items at the start and end, which are packed from the outer edge.
 const VIEW: &[(&[Item], bool)] = &[(VIEW_START, true), (VIEW_END, false)];
 const VIEW_START: &[Item] = &[
-    Item::Switch(icon(
-        c"Show Sidebar",
-        c"sidebar-show-symbolic",
-        "view.sidebar",
-    )),
-    Item::Group(&[
-        icon(c"Previous Image", c"go-previous-symbolic", "view.previous"),
-        icon(c"Next Image", c"go-next-symbolic", "view.next"),
-    ]),
+    Item::Switch(Action::Sidebar),
+    Item::Group(&[Action::Previous, Action::Next]),
 ];
 const VIEW_END: &[Item] = &[
     #[cfg(feature = "edit")]
-    Item::Group(&[text(c"Edit", "edit.toggle")]),
-    Item::Switch(icon(
-        c"Show Info",
-        c"dialog-information-symbolic",
-        "view.info",
-    )),
-    Item::Group(&[
-        icon(c"Zoom Out", c"zoom-out-symbolic", "view.zoom_out"),
-        icon(
-            c"Actual Size",
-            c"zoom-original-symbolic",
-            "view.actual_size",
-        ),
-        icon(c"Zoom In", c"zoom-in-symbolic", "view.zoom_in"),
-    ]),
+    Item::Text(Action::ToggleEdit, c"Edit"),
+    Item::Switch(Action::Info),
+    Item::Group(&[Action::ZoomOut, Action::ActualSize, Action::ZoomIn]),
 ];
 #[cfg(feature = "edit")]
 const EDIT: &[(&[Item], bool)] = &[(EDIT_START, true), (EDIT_END, false)];
 #[cfg(feature = "edit")]
 const EDIT_START: &[Item] = &[
-    Item::Group(&[
-        icon(c"Undo", c"edit-undo-symbolic", "edit.undo"),
-        icon(c"Redo", c"edit-redo-symbolic", "edit.redo"),
-    ]),
+    Item::Group(&[Action::Undo, Action::Redo]),
     Item::Toggled(&[
-        icon(c"Whole Image", c"image-x-generic-symbolic", "select.whole"),
-        icon(
-            c"Rectangle Selection",
-            c"media-playback-stop-symbolic",
-            "select.rectangle",
-        ),
-        icon(
-            c"Ellipse Selection",
-            c"media-record-symbolic",
-            "select.ellipse",
-        ),
+        Action::SelectWhole,
+        Action::SelectRectangle,
+        Action::SelectEllipse,
     ]),
     Item::Group(&[
-        icon(
-            c"Rotate Left",
-            c"object-rotate-left-symbolic",
-            "image.rotate_left",
-        ),
-        icon(
-            c"Rotate Right",
-            c"object-rotate-right-symbolic",
-            "image.rotate_right",
-        ),
-        icon(
-            c"Flip Horizontal",
-            c"object-flip-horizontal-symbolic",
-            "image.flip_horizontal",
-        ),
-        icon(
-            c"Flip Vertical",
-            c"object-flip-vertical-symbolic",
-            "image.flip_vertical",
-        ),
+        Action::RotateLeft,
+        Action::RotateRight,
+        Action::FlipHorizontal,
+        Action::FlipVertical,
     ]),
 ];
 #[cfg(feature = "edit")]
 const EDIT_END: &[Item] = &[
-    Item::Group(&[text(c"Done", "edit.toggle")]),
-    Item::Menu(
-        c"Filters",
-        &[
-            &[text(c"Auto Enhance", "filter.auto_enhance")],
-            &[
-                text(c"Grayscale", "filter.grayscale"),
-                text(c"Sepia", "filter.sepia"),
-                text(c"Invert", "filter.invert"),
-                text(c"Threshold...", "filter.threshold"),
-                text(c"Solarize...", "filter.solarize"),
-            ],
-            &[
-                text(c"Gaussian Blur...", "filter.gaussian_blur"),
-                text(c"Box Blur...", "filter.box_blur"),
-                text(c"Motion Blur...", "filter.motion_blur"),
-                text(c"Radial Blur...", "filter.radial_blur"),
-            ],
-            &[
-                text(c"Sharpen...", "filter.sharpen"),
-                text(c"Reduce Noise...", "filter.reduce_noise"),
-                text(c"Pixelate...", "filter.pixelate"),
-            ],
-        ],
-    ),
-    Item::Group(&[
-        text(c"Crop", "image.crop"),
-        text(c"Resize", "image.resize"),
-        text(c"Adjust", "filter.adjust"),
-    ]),
+    Item::Text(Action::ToggleEdit, c"Done"),
+    Item::Menu(c"Filters", Action::FILTERS),
+    Item::Group(&[Action::Crop, Action::Resize, Action::Adjust]),
 ];
 
-extern "C" fn clicked(_: *mut c_void, button: &Button) {
-    send(AppEvent::Action(button.action));
+extern "C" fn clicked(_: *mut c_void, action: &Action) {
+    send(AppEvent::Action(*action));
 }
 
 // Runs the action of a switch the user turned on or off.
-extern "C" fn switched(_: *mut c_void, button: &Button) {
+extern "C" fn switched(_: *mut c_void, action: &Action) {
     if !SETTING.get() {
-        send(AppEvent::Action(button.action));
+        send(AppEvent::Action(*action));
     }
 }
 
 // Runs the action of a toggled button the user turned on, its group turns the others off.
 #[cfg(feature = "edit")]
-extern "C" fn toggled(widget: *mut c_void, button: &Button) {
+extern "C" fn toggled(widget: *mut c_void, action: &Action) {
     // SAFETY: GTK passes the live toggle button.
     if !SETTING.get() && unsafe { gtk_toggle_button_get_active(widget) } != 0 {
-        send(AppEvent::Action(button.action));
+        send(AppEvent::Action(*action));
     }
 }
 
@@ -236,32 +139,51 @@ pub(crate) fn uses_header_bar() -> bool {
     desktop_uses_header_bar(&std::env::var("XDG_CURRENT_DESKTOP").unwrap_or_default())
 }
 
-// Connects a signal of a widget to the action of a static button.
-unsafe fn connect(widget: *mut c_void, signal: &CStr, handler: *const c_void, button: &Button) {
-    // SAFETY: The handlers take the static button description, which outlives the widget.
+// Connects a signal of a widget to a static action.
+unsafe fn connect(
+    widget: *mut c_void,
+    signal: &CStr,
+    handler: *const c_void,
+    action: &'static Action,
+) {
+    // SAFETY: The handlers take the static action, which outlives the widget.
     unsafe {
         g_signal_connect_data(
             widget,
             signal.as_ptr(),
             handler,
-            from_ref(button).cast(),
+            from_ref(action).cast(),
             null(),
             0,
         );
     }
 }
 
-// The button of a description, with its icon or label.
-unsafe fn new_button(button: &Button) -> *mut c_void {
+// Gives a control the tooltip of its action.
+unsafe fn set_tooltip(widget: *mut c_void, action: Action) {
+    // SAFETY: The caller supplies a live widget, GTK copies the text.
+    unsafe { gtk_widget_set_tooltip_text(widget, c_string(&action.tooltip()).as_ptr()) };
+}
+
+// The image of the icon of an action.
+unsafe fn icon_image(action: Action) -> *mut c_void {
+    let icon = c_string(action.icon().unwrap_or_default());
+    // SAFETY: GTK copies the icon name.
+    unsafe { gtk_image_new_from_icon_name(icon.as_ptr(), GTK_ICON_SIZE_BUTTON) }
+}
+
+// The button of an action, with its icon or else its title, and its tooltip.
+unsafe fn new_button(action: Action) -> *mut c_void {
     // SAFETY: GTK copies the strings.
     unsafe {
-        if button.icon.is_empty() {
-            gtk_button_new_with_label(button.label.as_ptr())
-        } else {
-            let widget = gtk_button_new_from_icon_name(button.icon.as_ptr(), GTK_ICON_SIZE_BUTTON);
-            gtk_widget_set_tooltip_text(widget, button.label.as_ptr());
-            widget
-        }
+        let widget = match action.icon() {
+            Some(icon) => {
+                gtk_button_new_from_icon_name(c_string(icon).as_ptr(), GTK_ICON_SIZE_BUTTON)
+            }
+            None => gtk_button_new_with_label(c_string(action.title()).as_ptr()),
+        };
+        set_tooltip(widget, action);
+        widget
     }
 }
 
@@ -276,12 +198,12 @@ pub(super) struct Toolbar {
     edit: Vec<*mut c_void>,
     // The widget of every action, which is the menu button of the items of a menu.
     #[cfg(feature = "edit")]
-    buttons: Vec<(&'static str, *mut c_void)>,
+    buttons: Vec<(Action, *mut c_void)>,
     // The toggled buttons by their action.
     #[cfg(feature = "edit")]
-    toggles: Vec<(&'static str, *mut c_void)>,
+    toggles: Vec<(Action, *mut c_void)>,
     // The switches by their action.
-    switches: Vec<(&'static str, *mut c_void)>,
+    switches: Vec<(Action, *mut c_void)>,
 }
 
 impl Toolbar {
@@ -386,67 +308,57 @@ impl Toolbar {
             let group = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 0);
             gtk_style_context_add_class(gtk_widget_get_style_context(group), c"linked".as_ptr());
             match item {
-                Item::Group(buttons) => {
-                    for button in *buttons {
-                        let widget = new_button(button);
-                        gtk_button_set_focus_on_click(widget, 0);
-                        connect(widget, c"clicked", clicked as *const c_void, button);
-                        gtk_container_add(group, widget);
-                        #[cfg(feature = "edit")]
-                        self.buttons.push((button.action, widget));
+                Item::Group(actions) => {
+                    for action in *actions {
+                        self.add_button(group, new_button(*action), action);
                     }
                 }
                 #[cfg(feature = "edit")]
-                Item::Toggled(buttons) => {
+                Item::Text(action, title) => {
+                    let widget = gtk_button_new_with_label(title.as_ptr());
+                    set_tooltip(widget, *action);
+                    self.add_button(group, widget, action);
+                }
+                #[cfg(feature = "edit")]
+                Item::Toggled(actions) => {
                     let mut first = std::ptr::null_mut();
-                    for button in *buttons {
+                    for action in *actions {
                         let widget = gtk_radio_button_new_from_widget(first);
                         gtk_toggle_button_set_mode(widget, 0);
-                        gtk_button_set_image(
-                            widget,
-                            gtk_image_new_from_icon_name(
-                                button.icon.as_ptr(),
-                                GTK_ICON_SIZE_BUTTON,
-                            ),
-                        );
-                        gtk_widget_set_tooltip_text(widget, button.label.as_ptr());
+                        gtk_button_set_image(widget, icon_image(*action));
+                        set_tooltip(widget, *action);
                         gtk_button_set_focus_on_click(widget, 0);
-                        connect(widget, c"toggled", toggled as *const c_void, button);
+                        connect(widget, c"toggled", toggled as *const c_void, action);
                         gtk_container_add(group, widget);
-                        self.toggles.push((button.action, widget));
+                        self.toggles.push((*action, widget));
                         if first.is_null() {
                             first = widget;
                         }
                     }
                 }
-                Item::Switch(button) => {
+                Item::Switch(action) => {
                     let widget = gtk_toggle_button_new();
-                    gtk_button_set_image(
-                        widget,
-                        gtk_image_new_from_icon_name(button.icon.as_ptr(), GTK_ICON_SIZE_BUTTON),
-                    );
-                    gtk_widget_set_tooltip_text(widget, button.label.as_ptr());
+                    gtk_button_set_image(widget, icon_image(*action));
+                    set_tooltip(widget, *action);
                     gtk_button_set_focus_on_click(widget, 0);
-                    connect(widget, c"toggled", switched as *const c_void, button);
+                    connect(widget, c"toggled", switched as *const c_void, action);
                     gtk_container_add(group, widget);
-                    self.switches.push((button.action, widget));
+                    self.switches.push((*action, widget));
                 }
                 #[cfg(feature = "edit")]
-                Item::Menu(label, sections) => {
+                Item::Menu(label, actions) => {
                     let widget = gtk_menu_button_new();
                     gtk_button_set_image(widget, gtk_label_new(label.as_ptr()));
                     gtk_button_set_focus_on_click(widget, 0);
                     let menu = gtk_menu_new();
-                    for (index, section) in sections.iter().enumerate() {
-                        if index > 0 {
+                    for (index, (action, section)) in actions.iter().enumerate() {
+                        if *section && index > 0 {
                             gtk_menu_shell_append(menu, gtk_separator_menu_item_new());
                         }
-                        for button in *section {
-                            let entry = gtk_menu_item_new_with_label(button.label.as_ptr());
-                            connect(entry, c"activate", clicked as *const c_void, button);
-                            gtk_menu_shell_append(menu, entry);
-                            self.buttons.push((button.action, widget));
-                        }
+                        let entry = gtk_menu_item_new_with_label(c_string(action.label()).as_ptr());
+                        connect(entry, c"activate", clicked as *const c_void, action);
+                        gtk_menu_shell_append(menu, entry);
+                        self.buttons.push((*action, widget));
                     }
                     gtk_widget_show_all(menu);
                     gtk_menu_button_set_popup(widget, menu);
@@ -457,8 +369,25 @@ impl Toolbar {
         }
     }
 
+    // Adds a button that runs an action to a group.
+    unsafe fn add_button(
+        &mut self,
+        group: *mut c_void,
+        widget: *mut c_void,
+        action: &'static Action,
+    ) {
+        // SAFETY: The group owns the button, the handler takes the static action.
+        unsafe {
+            gtk_button_set_focus_on_click(widget, 0);
+            connect(widget, c"clicked", clicked as *const c_void, action);
+            gtk_container_add(group, widget);
+        }
+        #[cfg(feature = "edit")]
+        self.buttons.push((*action, widget));
+    }
+
     /// Shows the switch of an action as on or off, without running the action.
-    pub(super) fn set_switch(&self, action: &str, on: bool) {
+    pub(super) fn set_switch(&self, action: Action, on: bool) {
         SETTING.set(true);
         for (_, widget) in self.switches.iter().filter(|(name, _)| *name == action) {
             // SAFETY: The bar owns its controls while the window is open.
@@ -468,7 +397,7 @@ impl Toolbar {
     }
 
     /// Shows or hides the switch of an action, like the sidebar one of a file with one page.
-    pub(super) fn set_switch_visible(&self, action: &str, visible: bool) {
+    pub(super) fn set_switch_visible(&self, action: Action, visible: bool) {
         for (_, widget) in self.switches.iter().filter(|(name, _)| *name == action) {
             // SAFETY: The bar owns its controls while the window is open.
             unsafe { gtk_widget_set_visible(*widget, i32::from(visible)) };
@@ -493,7 +422,7 @@ impl Toolbar {
         for (_, widget) in self
             .buttons
             .iter()
-            .filter(|(action, _)| *action == "edit.toggle")
+            .filter(|(action, _)| *action == Action::ToggleEdit)
         {
             // SAFETY: The bar owns its controls while the window is open.
             unsafe { gtk_widget_set_sensitive(*widget, i32::from(editable)) };
@@ -501,7 +430,7 @@ impl Toolbar {
     }
 
     /// Shows the toggled button of an action as on.
-    pub(super) fn set_toggled(&self, action: &str) {
+    pub(super) fn set_toggled(&self, action: Action) {
         SETTING.set(true);
         for (_, widget) in self.toggles.iter().filter(|(name, _)| *name == action) {
             // SAFETY: The bar owns its controls while the window is open.
@@ -511,7 +440,7 @@ impl Toolbar {
     }
 
     /// The control that runs an action, to show a popover at.
-    pub(super) fn button(&self, action: &str) -> Option<*mut c_void> {
+    pub(super) fn button(&self, action: Action) -> Option<*mut c_void> {
         self.buttons
             .iter()
             .find(|(name, _)| *name == action)

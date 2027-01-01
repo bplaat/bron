@@ -18,6 +18,7 @@
         style="@style/Flex">
         <ViewFlipper android:id="@+id/main_view_flipper"
             android:inAnimation="@anim/fade_in"
+            android:animateFirstView="false"
             style="@style/Fill">
             <androidx.recyclerview.widget.RecyclerView android:id="@+id/main_latest_articles_list"
                 style="@style/ArticleList" />

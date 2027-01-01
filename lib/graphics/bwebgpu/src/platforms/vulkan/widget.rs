@@ -118,7 +118,7 @@ extern "C" fn realize(widget: *mut c_void, _: *const Widget) {
         if g_type_check_instance_is_a(display, gdk_wayland_display_get_type()) != 0 {
             // GtkDrawingArea creates a non-native child on Wayland. Replace it
             // with a native subsurface so Vulkan never presents over GTK's CSD.
-            let mut allocation = Allocation::default();
+            let mut allocation = GdkRectangle::default();
             gtk_widget_get_allocation(widget, &mut allocation);
             let attributes = WindowAttributes {
                 event_mask: gtk_widget_get_events(widget) | (1 << 1),
@@ -176,8 +176,6 @@ mod tests {
 
     unsafe extern "C" {
         fn g_main_context_iteration(context: *mut c_void, may_block: i32) -> i32;
-        fn gtk_window_resize(window: *mut c_void, width: i32, height: i32);
-        fn gtk_widget_queue_draw(widget: *mut c_void);
     }
 
     fn settle() {

@@ -6,16 +6,19 @@
 
 package nl.plaatsoft.bassiemusic.activities;
 
-import java.util.ArrayList;
-import java.util.Locale;
+import static nl.plaatsoft.android.signals.Bindings.input;
+import static nl.plaatsoft.android.signals.Bindings.visible;
+import static nl.plaatsoft.android.signals.Signals.computed;
+import static nl.plaatsoft.android.signals.Signals.effect;
+import static nl.plaatsoft.android.signals.Signals.signal;
 
-import android.content.Intent;
+import java.util.List;
+import java.util.Locale;
+import java.util.stream.Collectors;
+
 import android.content.res.Configuration;
 import android.os.Bundle;
-import android.text.Editable;
-import android.text.TextWatcher;
 import android.view.KeyEvent;
-import android.view.View;
 import android.view.inputmethod.EditorInfo;
 import android.widget.EditText;
 import android.widget.ScrollView;
@@ -50,62 +53,35 @@ public class SearchActivity extends BaseActivity {
         });
         searchList.setAdapter(searchAdapter);
 
-        var searchInput = (EditText)findViewById(R.id.search_input);
-
+        EditText searchInput = findViewById(R.id.search_input);
         searchInput.setOnEditorActionListener((TextView view, int actionId, KeyEvent event) -> {
             if (actionId == EditorInfo.IME_ACTION_SEARCH)
                 return getResources().getConfiguration().orientation == Configuration.ORIENTATION_PORTRAIT;
             return false;
         });
+        var query = signal("");
+        input(searchInput, query);
+        findViewById(R.id.search_clear_button).setOnClickListener(view -> query.set(""));
+        findViewById(R.id.search_empty_hero_button).setOnClickListener(view -> query.set(""));
 
-        searchInput.addTextChangedListener(new TextWatcher() {
-            @Override
-            public void onTextChanged(
-                @SuppressWarnings("null") CharSequence charSequence, int start, int before, int count) {
-                var searchQuery = charSequence.toString().toLowerCase(Locale.ROOT);
-
-                var results = new ArrayList<Music>();
-
-                if (searchQuery.length() >= 1) {
-                    for (var musicItem : music) {
-                        if (String.join(", ", musicItem.getArtists()).toLowerCase(Locale.ROOT).contains(searchQuery)
-                            || musicItem.getAlbum().toLowerCase(Locale.ROOT).contains(searchQuery)
-                            || musicItem.getTitle().toLowerCase(Locale.ROOT).contains(searchQuery)) {
-                            results.add(musicItem);
-                        }
-                    }
-
-                    if (results.size() > 0) {
-                        startPage.setVisibility(View.GONE);
-                        searchList.setVisibility(View.VISIBLE);
-                        emptyPage.setVisibility(View.GONE);
-                    } else {
-                        startPage.setVisibility(View.GONE);
-                        searchList.setVisibility(View.GONE);
-                        emptyPage.setVisibility(View.VISIBLE);
-                    }
-                } else {
-                    startPage.setVisibility(View.VISIBLE);
-                    searchList.setVisibility(View.GONE);
-                    emptyPage.setVisibility(View.GONE);
-                }
-
-                searchAdapter.setMusic(results);
-                searchList.scrollToPosition(0);
-            }
-
-            @Override
-            public void beforeTextChanged(
-                @SuppressWarnings("null") CharSequence charSequence, int start, int count, int after) {}
-
-            @Override
-            public void afterTextChanged(@SuppressWarnings("null") Editable editable) {}
+        var search = computed(() -> query.get().toLowerCase(Locale.ROOT));
+        var results = computed(() -> {
+            var text = search.get();
+            if (text.isEmpty())
+                return List.<Music>of();
+            return music.stream()
+                .filter(musicItem
+                    -> String.join(", ", musicItem.getArtists()).toLowerCase(Locale.ROOT).contains(text)
+                        || musicItem.getAlbum().toLowerCase(Locale.ROOT).contains(text)
+                        || musicItem.getTitle().toLowerCase(Locale.ROOT).contains(text))
+                .collect(Collectors.toList());
         });
-
-        View.OnClickListener clearSearchInput = v -> {
-            searchInput.setText("");
-        };
-        findViewById(R.id.search_clear_button).setOnClickListener(clearSearchInput);
-        findViewById(R.id.search_empty_hero_button).setOnClickListener(clearSearchInput);
+        effect(() -> {
+            searchAdapter.submit(results.get());
+            searchList.scrollToPosition(0);
+        });
+        visible(startPage, () -> search.get().isEmpty());
+        visible(searchList, () -> !search.get().isEmpty() && !results.get().isEmpty());
+        visible(emptyPage, () -> !search.get().isEmpty() && results.get().isEmpty());
     }
 }

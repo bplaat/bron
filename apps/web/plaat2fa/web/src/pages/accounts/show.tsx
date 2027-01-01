@@ -35,6 +35,8 @@ import {
     SectionLabel,
     showToast,
     TextButton,
+    useLoad,
+    useTitle,
 } from 'plaatui';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { useLocation, useParams } from 'wouter-preact';
@@ -82,7 +84,7 @@ export function AccountsShow() {
     const accountId = params.account_id;
     const [, navigate] = useLocation();
     const [form, setForm] = useState<FormState | null>(accountId ? null : EMPTY_FORM);
-    const [groups, setGroups] = useState<Group[]>([]);
+    const groups = useLoad<Group[]>(listGroups, []);
     const [uri, setUri] = useState('');
     const [uriError, setUriError] = useState(false);
     const [scanOpen, setScanOpen] = useState(false);
@@ -92,9 +94,9 @@ export function AccountsShow() {
     const [iconError, setIconError] = useState(false);
     const iconInputRef = useRef<HTMLInputElement>(null);
 
+    useTitle(accountId ? t('page.edit_account') : t('page.create_account'));
+
     useEffect(() => {
-        document.title = `Plaat2FA - ${accountId ? t('page.edit_account') : t('page.create_account')}`;
-        void listGroups().then(setGroups);
         if (accountId) {
             void getAccount(accountId).then((account) => {
                 if (!account) return navigate('/', { replace: true });
@@ -340,7 +342,7 @@ export function AccountsShow() {
                                         onChange={(e) => update('groupId', (e.target as HTMLSelectElement).value)}
                                     >
                                         <option value="">{t('account_form.group_none')}</option>
-                                        {groups.map((group) => (
+                                        {groups.value.map((group) => (
                                             <option key={group.id} value={group.id}>
                                                 {group.name}
                                             </option>

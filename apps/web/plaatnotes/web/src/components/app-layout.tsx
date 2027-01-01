@@ -5,10 +5,10 @@
  */
 
 import { DeleteIcon, PackageDownIcon, SidebarLayout, TextBoxIcon } from 'plaatui';
+import { RouteSidebarLink } from 'plaatui/router';
 import { type ComponentChildren } from 'preact';
 import { t } from '../services/i18n.service.ts';
 import { PlaatNotesNavbar } from './navbar.tsx';
-import { SidebarLink } from './sidebar-link.tsx';
 
 export function AppLayout({ children, showSearch }: { children: ComponentChildren; showSearch?: boolean }) {
     return (
@@ -17,9 +17,9 @@ export function AppLayout({ children, showSearch }: { children: ComponentChildre
             version={__APP_VERSION__}
             sidebar={
                 <>
-                    <SidebarLink href="/" label={t('sidebar.notes')} icon={TextBoxIcon} />
-                    <SidebarLink href="/archive" label={t('sidebar.archive')} icon={PackageDownIcon} />
-                    <SidebarLink href="/trash" label={t('sidebar.trash')} icon={DeleteIcon} />
+                    <RouteSidebarLink href="/" label={t('sidebar.notes')} icon={TextBoxIcon} />
+                    <RouteSidebarLink href="/archive" label={t('sidebar.archive')} icon={PackageDownIcon} />
+                    <RouteSidebarLink href="/trash" label={t('sidebar.trash')} icon={DeleteIcon} />
                 </>
             }
         >

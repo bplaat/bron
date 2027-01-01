@@ -4,6 +4,11 @@
  * SPDX-License-Identifier: MIT
  */
 
+import 'petite-ui/base.css';
+import 'petite-ui/controls.css';
+import { createApp } from 'petite-ui';
+import './index.css';
+
 window.addEventListener('contextmenu', (event) => event.preventDefault());
 
 const nameCollator = new Intl.Collator(undefined, {
@@ -11,11 +16,7 @@ const nameCollator = new Intl.Collator(undefined, {
     sensitivity: 'base',
 });
 
-function ipcSend(type, data = {}) {
-    window.ipc.postMessage(JSON.stringify({ type, ...data }));
-}
-
-const app = PetiteVue.createApp({
+const app = createApp({
     catalog: null,
     items: [],
     activeGroup: 'all',
@@ -38,7 +39,7 @@ const app = PetiteVue.createApp({
 
     init() {
         window.ipc.addEventListener('message', (event) => this.handleMessage(JSON.parse(event.data)));
-        ipcSend('initialize');
+        window.ipc.send({ type: 'ready' });
     },
 
     handleMessage(message) {
@@ -137,20 +138,20 @@ const app = PetiteVue.createApp({
             item.result = null;
             item.selected = false;
         }
-        ipcSend('startScan');
+        window.ipc.send({ type: 'startScan' });
     },
 
     cancelScan() {
         if (this.cancelling) return;
         this.cancelling = true;
-        ipcSend('cancelScan');
+        window.ipc.send({ type: 'cancelScan' });
     },
 
     restartElevated() {
         if (this.elevating) return;
         this.elevating = true;
         this.elevationError = '';
-        ipcSend('restartElevated');
+        window.ipc.send({ type: 'restartElevated' });
     },
 
     startClean() {
@@ -161,7 +162,7 @@ const app = PetiteVue.createApp({
         this.progressIndex = 0;
         this.progressTotal = cleanupIds.length;
         this.currentCleanupId = cleanupIds[0] || '';
-        ipcSend('startClean', { cleanupIds });
+        window.ipc.send({ type: 'startClean', cleanupIds });
     },
 
     toggleVisible(event) {

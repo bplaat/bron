@@ -572,7 +572,7 @@ export function App() {
                         footer="Made with PlaatUI"
                     >
                         <FormActions flush>
-                            <a class="form-link" href="#">
+                            <a class="form-link" href="#forgot-password">
                                 Forgot password?
                             </a>
                             <Button>

@@ -7,10 +7,7 @@
 //! The Win32 scroll view: a child window with a native vertical scroll bar, dark in the dark
 //! theme, that bcanvas paints. It works on Windows XP too, the dark scroll bar needs Windows 10.
 
-#![allow(non_snake_case, clippy::upper_case_acronyms)]
-
 use std::cell::{Cell, RefCell};
-use std::ffi::c_void;
 use std::ptr::{null, null_mut};
 use std::rc::Rc;
 use std::sync::Once;
@@ -20,16 +17,12 @@ use bwindow::{
     LogicalPoint, Modifiers, MouseButton, MouseEvent, NativeViewHandle, NativeWindowHandle, Window,
     WindowAttachment, WindowEvent,
 };
+use win32_ffi::*;
 use windows_strings::{PCWSTR, w};
 
 use super::LINE;
 
 const CLASS_NAME: PCWSTR = w!("BastiaanScrollView");
-
-type HWND = *mut c_void;
-type WPARAM = usize;
-type LPARAM = isize;
-type LRESULT = isize;
 
 const WS_CHILD: u32 = 0x4000_0000;
 const WS_VISIBLE: u32 = 0x1000_0000;
@@ -71,111 +64,21 @@ const HTCLIENT: u16 = 1;
 const IDC_ARROW: *const u16 = 32512 as *const u16;
 const IDC_HAND: *const u16 = 32649 as *const u16;
 
-#[repr(C)]
-#[derive(Default)]
-struct RECT {
-    left: i32,
-    top: i32,
-    right: i32,
-    bottom: i32,
-}
-
-#[repr(C)]
-struct SCROLLINFO {
-    cbSize: u32,
-    fMask: u32,
-    nMin: i32,
-    nMax: i32,
-    nPage: u32,
-    nPos: i32,
-    nTrackPos: i32,
-}
-
-impl SCROLLINFO {
-    const fn new(mask: u32) -> Self {
-        Self {
-            cbSize: size_of::<Self>() as u32,
-            fMask: mask,
-            nMin: 0,
-            nMax: 0,
-            nPage: 0,
-            nPos: 0,
-            nTrackPos: 0,
-        }
+const fn scroll_info(mask: u32) -> SCROLLINFO {
+    SCROLLINFO {
+        cbSize: size_of::<SCROLLINFO>() as u32,
+        fMask: mask,
+        nMin: 0,
+        nMax: 0,
+        nPage: 0,
+        nPos: 0,
+        nTrackPos: 0,
     }
-}
-
-#[repr(C)]
-struct TRACKMOUSEEVENT {
-    cbSize: u32,
-    dwFlags: u32,
-    hwndTrack: HWND,
-    dwHoverTime: u32,
-}
-
-#[repr(C)]
-struct WNDCLASSEXW {
-    cbSize: u32,
-    style: u32,
-    lpfnWndProc: unsafe extern "system" fn(HWND, u32, WPARAM, LPARAM) -> LRESULT,
-    cbClsExtra: i32,
-    cbWndExtra: i32,
-    hInstance: *mut c_void,
-    hIcon: *mut c_void,
-    hCursor: *mut c_void,
-    hbrBackground: *mut c_void,
-    lpszMenuName: *const u16,
-    lpszClassName: *const u16,
-    hIconSm: *mut c_void,
-}
-
-#[link(name = "kernel32")]
-unsafe extern "system" {
-    fn GetModuleHandleW(name: *const u16) -> *mut c_void;
 }
 
 #[link(name = "user32")]
 unsafe extern "system" {
-    fn RegisterClassExW(class: *const WNDCLASSEXW) -> u16;
-    fn CreateWindowExW(
-        ex_style: u32,
-        class: *const u16,
-        name: *const u16,
-        style: u32,
-        x: i32,
-        y: i32,
-        width: i32,
-        height: i32,
-        parent: HWND,
-        menu: *mut c_void,
-        instance: *mut c_void,
-        param: *mut c_void,
-    ) -> HWND;
-    fn DestroyWindow(hwnd: HWND) -> i32;
-    fn IsWindow(hwnd: HWND) -> i32;
-    fn DefWindowProcW(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT;
-    // 32-bit Windows only has the 32-bit functions, of the same size there
-    #[cfg_attr(target_pointer_width = "32", link_name = "GetWindowLongW")]
-    fn GetWindowLongPtrW(hwnd: HWND, index: i32) -> isize;
-    #[cfg_attr(target_pointer_width = "32", link_name = "SetWindowLongW")]
-    fn SetWindowLongPtrW(hwnd: HWND, index: i32, value: isize) -> isize;
-    fn GetClientRect(hwnd: HWND, rect: *mut RECT) -> i32;
-    fn InvalidateRect(hwnd: HWND, rect: *const RECT, erase: i32) -> i32;
     fn ValidateRect(hwnd: HWND, rect: *const RECT) -> i32;
-    fn SetScrollInfo(hwnd: HWND, bar: i32, info: *const SCROLLINFO, redraw: i32) -> i32;
-    fn GetScrollInfo(hwnd: HWND, bar: i32, info: *mut SCROLLINFO) -> i32;
-    fn TrackMouseEvent(event: *mut TRACKMOUSEEVENT) -> i32;
-    fn SetFocus(hwnd: HWND) -> HWND;
-    fn SetCapture(hwnd: HWND) -> HWND;
-    fn GetCapture() -> HWND;
-    fn ReleaseCapture() -> i32;
-    fn LoadCursorW(instance: *mut c_void, name: *const u16) -> *mut c_void;
-    fn SetCursor(cursor: *mut c_void) -> *mut c_void;
-}
-
-#[link(name = "uxtheme")]
-unsafe extern "system" {
-    fn SetWindowTheme(hwnd: HWND, app_name: *const u16, id_list: *const u16) -> i32;
 }
 
 struct State {
@@ -235,7 +138,7 @@ impl ScrollView {
                 null_mut(),
             );
             assert!(!hwnd.is_null(), "could not create the scroll view");
-            SetWindowLongPtrW(hwnd, GWLP_USERDATA, Rc::as_ptr(&state) as isize);
+            SetWindowLong(hwnd, GWLP_USERDATA, Rc::as_ptr(&state) as isize);
             state.hwnd.set(hwnd);
             *state.canvas.borrow_mut() = Some(HwndCanvas::new(hwnd));
             state
@@ -308,7 +211,7 @@ impl Drop for ScrollView {
         // SAFETY: The window procedure forgets the state before it is freed.
         unsafe {
             if IsWindow(hwnd) != 0 {
-                SetWindowLongPtrW(hwnd, GWLP_USERDATA, 0);
+                SetWindowLong(hwnd, GWLP_USERDATA, 0);
                 DestroyWindow(hwnd);
             }
         }
@@ -322,17 +225,10 @@ fn register_class() {
         unsafe {
             let atom = RegisterClassExW(&WNDCLASSEXW {
                 cbSize: size_of::<WNDCLASSEXW>() as u32,
-                style: 0,
-                lpfnWndProc: window_proc,
-                cbClsExtra: 0,
-                cbWndExtra: 0,
+                lpfnWndProc: Some(window_proc),
                 hInstance: GetModuleHandleW(null()),
-                hIcon: null_mut(),
-                hCursor: null_mut(),
-                hbrBackground: null_mut(),
-                lpszMenuName: null(),
                 lpszClassName: CLASS_NAME.as_ptr(),
-                hIconSm: null_mut(),
+                ..Default::default()
             });
             assert!(atom != 0, "could not register the scroll view class");
         }
@@ -371,7 +267,7 @@ impl State {
             return;
         }
         let scale = self.scale();
-        let mut info = SCROLLINFO::new(SIF_RANGE | SIF_PAGE | SIF_POS);
+        let mut info = scroll_info(SIF_RANGE | SIF_PAGE | SIF_POS);
         info.nMax = (self.content_height.get() * scale).round() as i32 - 1;
         info.nPage = (self.view_height() * scale).round() as u32;
         info.nPos = (self.scroll.get() * scale).round() as i32;
@@ -391,7 +287,7 @@ impl State {
             SB_TOP => self.scroll_to(0.0),
             SB_BOTTOM => self.scroll_to(f32::MAX),
             SB_THUMBTRACK => {
-                let mut info = SCROLLINFO::new(SIF_TRACKPOS);
+                let mut info = scroll_info(SIF_TRACKPOS);
                 // SAFETY: The window is alive and the scroll info is valid.
                 unsafe { GetScrollInfo(self.hwnd.get(), SB_VERT, &mut info) };
                 self.scroll_to(info.nTrackPos as f32 / self.scale());
@@ -458,7 +354,7 @@ unsafe extern "system" fn window_proc(
     lparam: LPARAM,
 ) -> LRESULT {
     // SAFETY: The view clears the pointer before releasing its Rc.
-    let pointer = unsafe { GetWindowLongPtrW(hwnd, GWLP_USERDATA) } as *const State;
+    let pointer = unsafe { GetWindowLong(hwnd, GWLP_USERDATA) } as *const State;
     if pointer.is_null() {
         // SAFETY: Messages without state get the default handling.
         return unsafe { DefWindowProcW(hwnd, message, wparam, lparam) };
@@ -530,7 +426,7 @@ unsafe extern "system" fn window_proc(
         }
         WM_NCDESTROY => {
             // SAFETY: The window is going away, so it forgets the state.
-            unsafe { SetWindowLongPtrW(hwnd, GWLP_USERDATA, 0) };
+            unsafe { SetWindowLong(hwnd, GWLP_USERDATA, 0) };
             state.hwnd.set(null_mut());
             // SAFETY: Let Windows finish destroying its own window data.
             return unsafe { DefWindowProcW(hwnd, message, wparam, lparam) };

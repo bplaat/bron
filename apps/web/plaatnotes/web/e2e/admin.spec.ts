@@ -6,13 +6,13 @@
 
 import { expect, test, type Page } from '@playwright/test';
 
-async function authState(page: Page): Promise<{ token: string; userId: string; headers: Record<string, string> }> {
+async function authState(page: Page): Promise<{ userId: string; headers: Record<string, string> }> {
     if (!page.url().startsWith('http')) await page.goto('/');
-    const token = await page.evaluate(() => localStorage.getItem('token') ?? '');
-    const headers = { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' };
+    // The requests of the page share its session cookie, changing ones need the CSRF header
+    const headers = { 'X-Requested-With': 'e2e', 'Content-Type': 'application/json' };
     const res = await page.request.get('/api/auth/validate', { headers });
     const { user } = await res.json();
-    return { token, userId: user.id, headers };
+    return { userId: user.id, headers };
 }
 
 test.describe('Admin - Users', () => {
@@ -157,6 +157,8 @@ test.describe('Admin - Users', () => {
         const row = page.getByRole('row').filter({ hasText: email });
         await expect(row).toBeVisible();
 
+        // Logging in as the user replaces the session cookie of the admin
+        const adminCookies = await page.context().cookies();
         await row.getByTitle('Log in as user').click();
 
         // Confirm dialog and proceed
@@ -166,14 +168,12 @@ test.describe('Admin - Users', () => {
 
         // Should be redirected to the app, now authenticated as the target user
         await expect(page).toHaveURL('/');
-        const token = await page.evaluate(() => localStorage.getItem('token') ?? '');
-        const validateRes = await page.request.get('/api/auth/validate', {
-            headers: { Authorization: `Bearer ${token}` },
-        });
+        const validateRes = await page.request.get('/api/auth/validate');
         const { user } = await validateRes.json();
         expect(user.email).toBe(email);
 
-        // Cleanup with the original admin credentials
+        // Cleanup with the original admin session
+        await page.context().addCookies(adminCookies);
         await page.request.delete(`/api/users/${created.id}`, { headers });
     });
 

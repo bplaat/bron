@@ -28,6 +28,7 @@ import androidx.activity.result.contract.ActivityResultContracts;
 
 import nl.bplaat.plaat2fa.R;
 import nl.bplaat.plaat2fa.Settings;
+import nl.plaatsoft.android.signals.Scope;
 
 import org.jspecify.annotations.Nullable;
 
@@ -42,6 +43,8 @@ public abstract class BaseActivity extends ComponentActivity {
     private boolean unlocking = false;
     private @Nullable CancellationSignal unlockSignal;
 
+    /// Owns the effects of the activity, they stop when it is destroyed
+    protected final Scope scope = new Scope();
     protected @SuppressWarnings({"null", "NullAway.Init"}) Settings settings;
 
     private final ActivityResultLauncher<Intent> unlockLauncher =
@@ -88,6 +91,12 @@ public abstract class BaseActivity extends ComponentActivity {
         super.onCreate(savedInstanceState);
         // Keep the codes out of screenshots, screen recordings and the recent apps
         getWindow().setFlags(WindowManager.LayoutParams.FLAG_SECURE, WindowManager.LayoutParams.FLAG_SECURE);
+    }
+
+    @Override
+    protected void onDestroy() {
+        super.onDestroy();
+        scope.dispose();
     }
 
     @Override

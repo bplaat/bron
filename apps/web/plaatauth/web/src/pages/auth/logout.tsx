@@ -4,8 +4,8 @@
  * SPDX-License-Identifier: MIT
  */
 
-import { Button, IconText, LoginIcon, LogoutIcon, SecondaryButton } from 'plaatui';
-import { useEffect, useState } from 'preact/hooks';
+import { Button, IconText, LoginIcon, LogoutIcon, SecondaryButton, useTitle } from 'plaatui';
+import { useState } from 'preact/hooks';
 import { useLocation, useSearch } from 'wouter-preact';
 import { AuthLayout } from '../../components/auth-layout.tsx';
 import { $authUser, logout } from '../../services/auth.service.ts';
@@ -19,9 +19,7 @@ export function AuthLogout() {
     const [done, setDone] = useState(false);
     const [failed, setFailed] = useState(false);
 
-    useEffect(() => {
-        document.title = `PlaatAuth - ${t('page.logout')}`;
-    }, []);
+    useTitle(t('page.logout'));
 
     async function handleLogout() {
         setLoading(true);

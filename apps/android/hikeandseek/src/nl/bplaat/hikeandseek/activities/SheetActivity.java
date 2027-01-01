@@ -6,6 +6,14 @@
 
 package nl.bplaat.hikeandseek.activities;
 
+import static nl.plaatsoft.android.signals.Bindings.bind;
+import static nl.plaatsoft.android.signals.Bindings.input;
+import static nl.plaatsoft.android.signals.Bindings.text;
+import static nl.plaatsoft.android.signals.Bindings.visible;
+import static nl.plaatsoft.android.signals.Signals.computed;
+import static nl.plaatsoft.android.signals.Signals.effect;
+import static nl.plaatsoft.android.signals.Signals.signal;
+
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
@@ -19,6 +27,7 @@ import java.util.Objects;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 
 import android.app.AlertDialog;
 import android.content.ActivityNotFoundException;
@@ -26,9 +35,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.net.Uri;
 import android.os.Bundle;
-import android.text.Editable;
 import android.text.InputType;
-import android.text.TextWatcher;
 import android.view.Gravity;
 import android.view.LayoutInflater;
 import android.view.MenuItem;
@@ -56,6 +63,8 @@ import nl.plaatsoft.android.maps.MapView;
 import nl.plaatsoft.android.maps.Marker;
 import nl.plaatsoft.android.material.EdgeToEdgeUtils;
 import nl.plaatsoft.android.material.Snackbar;
+import nl.plaatsoft.android.signals.Computed;
+import nl.plaatsoft.android.signals.Signal;
 
 import org.jspecify.annotations.Nullable;
 
@@ -68,12 +77,16 @@ public class SheetActivity
         registerForActivityResult(new ActivityResultContracts.CreateDocument(GPX_TYPE), this::saveGpx);
 
     private @SuppressWarnings({"null", "NullAway.Init"}) Sheet sheet;
-    private @SuppressWarnings({"null", "NullAway.Init"}) Area area;
+    // Changes when the sheet is saved or loaded again, the area is resolved from the sheet then
+    private final Signal<Integer> version = signal(0);
+    private final Computed<Area> area = computed(() -> {
+        version.get();
+        return Native.resolve(sheet);
+    });
+    private final Signal<Boolean> onlyWarnings = signal(false);
     private @SuppressWarnings({"null", "NullAway.Init"}) RecyclerView list;
     private @SuppressWarnings({"null", "NullAway.Init"}) MapView mapView;
-    private @SuppressWarnings({"null", "NullAway.Init"}) View header;
     private @SuppressWarnings({"null", "NullAway.Init"}) PointsAdapter adapter;
-    private boolean onlyWarnings = false;
     private String shownOnMap = "";
 
     public static void open(Context context, long id) {
@@ -98,25 +111,68 @@ public class SheetActivity
         findViewById(R.id.sheet_options_button).setOnClickListener(view -> {
             var optionsMenu = new PopupMenu(this, view, Gravity.TOP | Gravity.RIGHT);
             optionsMenu.getMenuInflater().inflate(R.menu.sheet_options, optionsMenu.getMenu());
-            optionsMenu.getMenu().findItem(R.id.menu_sheet_digits).setVisible(!area.complete());
+            optionsMenu.getMenu().findItem(R.id.menu_sheet_digits).setVisible(!area.get().complete());
             optionsMenu.setOnMenuItemClickListener(this);
             optionsMenu.show();
         });
 
         mapView = findViewById(R.id.sheet_map);
-        header = LayoutInflater.from(this).inflate(R.layout.view_sheet_header, list, false);
+        var header = LayoutInflater.from(this).inflate(R.layout.view_sheet_header, list, false);
         var sideButton = header.findViewById(R.id.sheet_side_button);
         sideButton.setVisibility(Scanner.isAvailable(this) ? View.VISIBLE : View.GONE);
         sideButton.setOnClickListener(view -> ScanActivity.open(this, sheet.id));
         header.findViewById(R.id.sheet_area_button).setOnClickListener(view -> showAreaDialog());
-        header.findViewById(R.id.sheet_warnings_chip).setOnClickListener(view -> {
-            onlyWarnings = !onlyWarnings;
-            update();
-        });
+        TextView chip = header.findViewById(R.id.sheet_warnings_chip);
+        chip.setOnClickListener(view -> onlyWarnings.set(!onlyWarnings.get()));
         adapter = new PointsAdapter(header, this);
         list.setAdapter(adapter);
-        update();
-        if (area.town() == null)
+
+        // Header, map and checkpoints
+        text(findViewById(R.id.sheet_title), () -> {
+            version.get();
+            return sheet.name;
+        });
+        effect(this::updateMap);
+        var warnings = computed(() -> {
+            var places = area.get().places();
+            var indexes = new ArrayList<Integer>();
+            for (var i = 0; i < sheet.points.size(); i++) {
+                if (PointsAdapter.warningOf(sheet.points.get(i), places.get(i)) != 0)
+                    indexes.add(i);
+            }
+            return indexes;
+        });
+        effect(() -> {
+            if (warnings.get().isEmpty())
+                onlyWarnings.set(false);
+        });
+        effect(() -> {
+            var area = this.area.get();
+            var shown = onlyWarnings.get()
+                ? warnings.get()
+                : IntStream.range(0, sheet.points.size()).boxed().collect(Collectors.toList());
+            adapter.setPoints(sheet.points, area.places(), area.town() != null, shown);
+        });
+        text(header.findViewById(R.id.sheet_count_label), () -> {
+            version.get();
+            var count = sheet.points.size();
+            return getResources().getQuantityString(R.plurals.checkpoints, count, count);
+        });
+        text(chip, () -> getString(R.string.sheet_warnings_chip, warnings.get().size()));
+        visible(chip, () -> !warnings.get().isEmpty());
+        bind(chip, View::setSelected, onlyWarnings);
+        TextView missing = header.findViewById(R.id.sheet_missing_label);
+        text(missing, () -> getString(R.string.sheet_missing_label, String.join(", ", area.get().missing())));
+        visible(missing, () -> !area.get().missing().isEmpty());
+        text(header.findViewById(R.id.sheet_area_label), () -> {
+            var town = area.get().town();
+            return town == null ? getString(R.string.sheet_choose_label) : getString(R.string.sheet_area_label, town);
+        });
+        Button areaButton = header.findViewById(R.id.sheet_area_button);
+        text(areaButton,
+            () -> getText(area.get().town() == null ? R.string.sheet_choose_button : R.string.sheet_area_button));
+        visible(areaButton, () -> !area.get().complete());
+        if (area.get().town() == null)
             showAreaDialog();
     }
 
@@ -137,39 +193,7 @@ public class SheetActivity
     }
 
     private void update() {
-        area = Native.resolve(sheet);
-        ((TextView)findViewById(R.id.sheet_title)).setText(sheet.name);
-        updateMap();
-
-        var warnings = new ArrayList<Integer>();
-        var all = new ArrayList<Integer>();
-        for (var i = 0; i < sheet.points.size(); i++) {
-            all.add(i);
-            if (PointsAdapter.warningOf(sheet.points.get(i), area.places().get(i)) != 0)
-                warnings.add(i);
-        }
-        if (warnings.isEmpty())
-            onlyWarnings = false;
-        adapter.setPoints(sheet.points, area.places(), area.town() != null, onlyWarnings ? warnings : all);
-
-        var count = sheet.points.size();
-        ((TextView)header.findViewById(R.id.sheet_count_label))
-            .setText(getResources().getQuantityString(R.plurals.checkpoints, count, count));
-        TextView chip = header.findViewById(R.id.sheet_warnings_chip);
-        chip.setText(getString(R.string.sheet_warnings_chip, warnings.size()));
-        chip.setVisibility(warnings.isEmpty() ? View.GONE : View.VISIBLE);
-        chip.setSelected(onlyWarnings);
-        TextView missing = header.findViewById(R.id.sheet_missing_label);
-        missing.setText(getString(R.string.sheet_missing_label, String.join(", ", area.missing())));
-        missing.setVisibility(area.missing().isEmpty() ? View.GONE : View.VISIBLE);
-
-        var town = area.town();
-        ((TextView)header.findViewById(R.id.sheet_area_label))
-            .setText(
-                town == null ? getString(R.string.sheet_choose_label) : getString(R.string.sheet_area_label, town));
-        Button areaButton = header.findViewById(R.id.sheet_area_button);
-        areaButton.setText(town == null ? R.string.sheet_choose_button : R.string.sheet_area_button);
-        areaButton.setVisibility(area.complete() ? View.GONE : View.VISIBLE);
+        version.set(version.peek() + 1);
     }
 
     private void showMessage(int messageId) {
@@ -230,7 +254,7 @@ public class SheetActivity
     // MARK: Area
     // Without an area the coordinates are not complete
     private void withArea(Runnable action) {
-        if (area.town() != null)
+        if (area.get().town() != null)
             action.run();
         else
             showAreaDialog();
@@ -244,7 +268,7 @@ public class SheetActivity
                          .setView(view)
                          .setNegativeButton(R.string.dialog_cancel_button, null)
                          .show();
-        var regions = area.regions();
+        var regions = area.get().regions();
         Consumer<Region> choose = region -> {
             sheet.square = new int[] {region.squareX(), region.squareY()};
             save();
@@ -265,7 +289,7 @@ public class SheetActivity
 
     private void updateMap() {
         // Without an area the places of the checkpoints are not known
-        var places = area.town() != null ? area.places() : List.<Place>of();
+        var places = area.get().town() != null ? area.get().places() : List.<Place>of();
         var markers = new ArrayList<Marker>();
         for (var i = 0; i < places.size(); i++) {
             var place = places.get(i);
@@ -328,7 +352,7 @@ public class SheetActivity
     }
 
     private void openMap(int index) {
-        var position = area.places().get(index).position();
+        var position = area.get().places().get(index).position();
         var coordinates = String.format(Locale.ROOT, "%.6f,%.6f", position.latitude(), position.longitude());
         var uri = Uri.parse(
             "geo:" + coordinates + "?q=" + coordinates + "(" + Uri.encode(sheet.points.get(index).id()) + ")");
@@ -385,22 +409,16 @@ public class SheetActivity
 
     // Only allow to save when the text of the inputs is valid
     private static void enableWhen(AlertDialog dialog, BooleanSupplier isValid, EditText... inputs) {
-        var button = dialog.getButton(AlertDialog.BUTTON_POSITIVE);
-        var watcher = new TextWatcher() {
-            @Override
-            public void beforeTextChanged(CharSequence text, int start, int count, int after) {}
-
-            @Override
-            public void onTextChanged(CharSequence text, int start, int before, int count) {}
-
-            @Override
-            public void afterTextChanged(Editable text) {
-                button.setEnabled(isValid.getAsBoolean());
-            }
-        };
-        for (var input : inputs)
-            input.addTextChangedListener(watcher);
-        watcher.afterTextChanged(inputs[0].getText());
+        var texts = new ArrayList<Signal<String>>();
+        for (var input : inputs) {
+            var text = signal(input.getText().toString());
+            input(input, text);
+            texts.add(text);
+        }
+        bind(dialog.getButton(AlertDialog.BUTTON_POSITIVE), View::setEnabled, () -> {
+            texts.forEach(Signal::get);
+            return isValid.getAsBoolean();
+        });
     }
 
     // MARK: GPX

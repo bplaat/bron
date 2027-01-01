@@ -13,8 +13,9 @@ import {
     Page,
     SectionLabel,
     useInfiniteScroll,
+    useTitle,
 } from 'plaatui';
-import { useEffect, useState } from 'preact/hooks';
+import { useState } from 'preact/hooks';
 import { type Note } from '../../src-gen/api.ts';
 import { AppLayout } from '../components/app-layout.tsx';
 import { NoteCard } from '../components/note-card.tsx';
@@ -37,9 +38,7 @@ export function TrashPage() {
     } = useInfiniteScroll(listTrashedNotes, query);
     const [confirmAction, setConfirmAction] = useState<ConfirmAction>(null);
 
-    useEffect(() => {
-        document.title = `PlaatNotes - ${t('page.trash')}`;
-    }, []);
+    useTitle(t('page.trash'));
 
     async function handleRestore(note: Note) {
         if (await updateNote(note, { isTrashed: false })) setNotes((ns) => ns.filter((n) => n.id !== note.id));

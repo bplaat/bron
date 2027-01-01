@@ -13,17 +13,15 @@
 
 use std::ffi::{c_char, c_void};
 
+pub(crate) use win32_ffi::*;
 use windows_core::GUID;
 use windows_core::raw::{ComInterface, ComPtr, IUnknownVtbl};
 
 // MARK: Base types
 pub(crate) const MAX_PATH: usize = 260;
-pub(crate) type BOOL = i32;
 pub(crate) const TRUE: BOOL = 1;
 pub(crate) const FALSE: BOOL = 0;
 pub(crate) type w_char = u16;
-pub(crate) type HANDLE = *mut c_void;
-pub(crate) type HKEY = HANDLE;
 pub(crate) const HKEY_CURRENT_USER: HKEY = 0x80000001usize as HKEY;
 pub(crate) const REG_BINARY: u32 = 3;
 pub(crate) const REG_DWORD: u32 = 4;
@@ -34,7 +32,6 @@ pub(crate) const KEY_SET_VALUE: u32 = 0x0002;
 pub(crate) const ERROR_SUCCESS: i32 = 0;
 
 // MARK: kernel32.dll
-pub(crate) type HMODULE = *const c_void;
 
 pub(crate) const ERROR_ALREADY_EXISTS: u32 = 183;
 pub(crate) const ERROR_ACCESS_DENIED: u32 = 5;
@@ -51,7 +48,6 @@ pub(crate) const APPMODEL_ERROR_NO_PACKAGE: i32 = 15700;
 
 #[link(name = "kernel32")]
 unsafe extern "system" {
-    pub(crate) fn GetCurrentThreadId() -> u32;
     pub(crate) fn ReleaseMutex(handle: HANDLE) -> i32;
     pub(crate) fn CreateEventW(
         attributes: *const c_void,
@@ -87,10 +83,6 @@ unsafe extern "system" {
     pub(crate) fn UnmapViewOfFile(address: *const c_void) -> i32;
     pub(crate) fn GetSystemDirectoryW(buffer: *mut u16, size: u32) -> u32;
     pub(crate) fn GetWindowsDirectoryW(buffer: *mut u16, size: u32) -> u32;
-    pub(crate) fn LoadLibraryW(path: *const u16) -> HMODULE;
-    pub(crate) fn GetModuleHandleW(lpModuleName: *const w_char) -> HMODULE;
-    pub(crate) fn GetProcAddress(hModule: HMODULE, lpProcName: *const c_char) -> *const c_void;
-    pub(crate) fn GetLastError() -> u32;
     pub(crate) fn CreateMutexW(
         lpMutexAttributes: *mut c_void,
         bInitialOwner: BOOL,
@@ -123,13 +115,6 @@ unsafe extern "system" {
 // MARK: advapi32.dll
 #[link(name = "advapi32")]
 unsafe extern "system" {
-    pub(crate) fn RegOpenKeyExW(
-        hkey: HKEY,
-        lpSubKey: *const w_char,
-        ulOptions: u32,
-        samDesired: u32,
-        phkResult: *mut HKEY,
-    ) -> i32;
     pub(crate) fn RegCreateKeyExW(
         hkey: HKEY,
         lpSubKey: *const w_char,
@@ -141,14 +126,6 @@ unsafe extern "system" {
         phkResult: *mut HKEY,
         lpdwDisposition: *mut u32,
     ) -> i32;
-    pub(crate) fn RegQueryValueExW(
-        hkey: HKEY,
-        lpValueName: *const w_char,
-        lpReserved: *mut u32,
-        lpType: *mut u32,
-        lpData: *mut c_void,
-        lpcbData: *mut u32,
-    ) -> i32;
     pub(crate) fn RegSetValueExW(
         hkey: HKEY,
         lpValueName: *const w_char,
@@ -157,60 +134,17 @@ unsafe extern "system" {
         lpData: *const c_void,
         cbData: u32,
     ) -> i32;
-    pub(crate) fn RegCloseKey(hkey: HKEY) -> i32;
 }
 
 // MARK: gdi32.dll
-pub(crate) type HBRUSH = HANDLE;
-pub(crate) type HDC = HANDLE;
-
-#[link(name = "gdi32")]
-unsafe extern "system" {
-    pub(crate) fn GetDeviceCaps(dc: HDC, index: i32) -> i32;
-    pub(crate) fn FillRect(hdc: HDC, lprc: *const RECT, hbr: HBRUSH) -> i32;
-    pub(crate) fn CreateSolidBrush(color: u32) -> HBRUSH;
-    pub(crate) fn DeleteObject(ho: *mut c_void) -> BOOL;
-}
 
 // MARK: user32.dll
-pub(crate) type HWND = HANDLE;
-pub(crate) type HCURSOR = HANDLE;
-pub(crate) type HICON = HANDLE;
-pub(crate) type HMENU = HANDLE;
 pub(crate) type HMONITOR = HANDLE;
-pub(crate) type ATOM = u16;
-pub(crate) type WPARAM = usize;
-pub(crate) type LPARAM = isize;
-pub(crate) type LRESULT = isize;
 
 pub(crate) const IDOK: i32 = 1;
 pub(crate) const IDCANCEL: i32 = 2;
 pub(crate) const IDYES: i32 = 6;
 pub(crate) const IDNO: i32 = 7;
-
-#[repr(C)]
-#[derive(Default)]
-pub(crate) struct WNDCLASSEXW {
-    pub(crate) cbSize: u32,
-    pub(crate) style: u32,
-    pub(crate) lpfnWndProc: Option<
-        unsafe extern "system" fn(
-            window: HWND,
-            message: u32,
-            wparam: WPARAM,
-            lparam: LPARAM,
-        ) -> LRESULT,
-    >,
-    pub(crate) cbClsExtra: i32,
-    pub(crate) cbWndExtra: i32,
-    pub(crate) hInstance: HMODULE,
-    pub(crate) hIcon: HICON,
-    pub(crate) hCursor: HCURSOR,
-    pub(crate) hbrBackground: usize,
-    pub(crate) lpszMenuName: *const w_char,
-    pub(crate) lpszClassName: *const w_char,
-    pub(crate) hIconSm: HICON,
-}
 
 // MARK: comctl32.dll
 #[repr(C)]
@@ -302,21 +236,6 @@ pub(crate) struct MSG {
     pub(crate) time: u32,
     pub(crate) pt_x: i32,
     pub(crate) pt_y: i32,
-}
-
-#[repr(C)]
-pub(crate) struct POINT {
-    pub(crate) x: i32,
-    pub(crate) y: i32,
-}
-
-#[repr(C)]
-#[derive(Default, Clone)]
-pub(crate) struct RECT {
-    pub(crate) left: i32,
-    pub(crate) top: i32,
-    pub(crate) right: i32,
-    pub(crate) bottom: i32,
 }
 
 #[repr(C)]
@@ -442,14 +361,11 @@ unsafe extern "system" {
         callback: unsafe extern "system" fn(HWND, LPARAM) -> BOOL,
         data: LPARAM,
     ) -> BOOL;
-    pub(crate) fn IsWindowVisible(window: HWND) -> BOOL;
-    pub(crate) fn IsIconic(window: HWND) -> BOOL;
     pub(crate) fn AllowSetForegroundWindow(pid: u32) -> i32;
     pub(crate) fn CreateAcceleratorTableW(accels: *const ACCEL, count: i32) -> HANDLE;
     pub(crate) fn DestroyAcceleratorTable(table: HANDLE) -> BOOL;
     pub(crate) fn TranslateAcceleratorW(window: HWND, table: HANDLE, message: *mut MSG) -> i32;
     pub(crate) fn VkKeyScanW(character: u16) -> i16;
-    pub(crate) fn GetKeyState(key: i32) -> i16;
     pub(crate) fn GetKeyboardState(state: *mut u8) -> i32;
     pub(crate) fn GetKeyboardLayout(thread: u32) -> isize;
     pub(crate) fn ToUnicodeEx(
@@ -461,8 +377,6 @@ unsafe extern "system" {
         flags: u32,
         layout: isize,
     ) -> i32;
-    pub(crate) fn GetSysColorBrush(nIndex: i32) -> HBRUSH;
-    pub(crate) fn GetActiveWindow() -> HWND;
     pub(crate) fn ExtractIconExW(
         lpszFile: *const w_char,
         nIconIndex: i32,
@@ -475,36 +389,7 @@ unsafe extern "system" {
         lpClassName: *const w_char,
         lpWndClass: *mut WNDCLASSEXW,
     ) -> BOOL;
-    pub(crate) fn RegisterClassExW(lpWndClass: *const WNDCLASSEXW) -> ATOM;
-    pub(crate) fn CreateWindowExW(
-        dwExStyle: u32,
-        lpClassName: *const w_char,
-        lpWindowName: *const w_char,
-        dwStyle: u32,
-        X: i32,
-        Y: i32,
-        nWidth: i32,
-        nHeight: i32,
-        hWndParent: HWND,
-        hMenu: HMENU,
-        hInstance: HMODULE,
-        lpParam: LPARAM,
-    ) -> HWND;
-    pub(crate) fn SetWindowTextW(hWnd: HWND, lpString: *const w_char) -> i32;
-    pub(crate) fn ShowWindow(hWnd: HWND, nCmdShow: i32) -> i32;
     pub(crate) fn UpdateWindow(hWnd: HWND) -> i32;
-    pub(crate) fn SetFocus(hWnd: HWND) -> HWND;
-    pub(crate) fn GetWindowRect(hWnd: HWND, rect: *mut RECT) -> i32;
-    pub(crate) fn GetClientRect(hWnd: HWND, rect: *mut RECT) -> i32;
-    pub(crate) fn SetWindowPos(
-        hWnd: HWND,
-        hWndInsertAfter: HWND,
-        X: i32,
-        Y: i32,
-        cx: i32,
-        cy: i32,
-        uFlags: u32,
-    ) -> BOOL;
     pub(crate) fn GetMessageW(
         lpMsg: *mut MSG,
         hWnd: HWND,
@@ -513,27 +398,15 @@ unsafe extern "system" {
     ) -> i32;
     pub(crate) fn TranslateMessage(lpMsg: *const MSG) -> i32;
     pub(crate) fn DispatchMessageW(lpMsg: *const MSG) -> isize;
-    pub(crate) fn DefWindowProcW(hWnd: HWND, Msg: u32, wParam: WPARAM, lParam: LPARAM) -> isize;
     pub(crate) fn BeginPaint(hWnd: HWND, lpPaint: *mut PAINTSTRUCT) -> HDC;
     pub(crate) fn EndPaint(hWnd: HWND, lpPaint: *const PAINTSTRUCT) -> BOOL;
     pub(crate) fn PostQuitMessage(nExitCode: i32);
-    pub(crate) fn InvalidateRect(hWnd: HWND, lpRect: *const RECT, bErase: BOOL) -> BOOL;
     pub(crate) fn RedrawWindow(
         hWnd: HWND,
         lprcUpdate: *const RECT,
         hrgnUpdate: *mut c_void,
         flags: u32,
     ) -> BOOL;
-    pub(crate) fn MessageBoxW(
-        hWnd: HWND,
-        lpText: *const w_char,
-        lpCaption: *const w_char,
-        uType: u32,
-    ) -> i32;
-    pub(crate) fn GetWindowLongW(hwnd: HWND, index: i32) -> i32;
-    pub(crate) fn GetWindowLongPtrW(hwnd: HWND, index: i32) -> isize;
-    pub(crate) fn SetWindowLongW(hwnd: HWND, index: i32, value: i32) -> i32;
-    pub(crate) fn SetWindowLongPtrW(hwnd: HWND, index: i32, value: isize) -> isize;
     pub(crate) fn GetClassLongW(hwnd: HWND, index: i32) -> u32;
     pub(crate) fn GetClassLongPtrW(hwnd: HWND, index: i32) -> usize;
     pub(crate) fn MonitorFromPoint(pt: POINT, dwFlags: u32) -> *mut c_void;
@@ -549,33 +422,13 @@ unsafe extern "system" {
         ) -> BOOL,
         dwData: LPARAM,
     ) -> BOOL;
-    pub(crate) fn PostMessageW(hWnd: HWND, Msg: u32, wParam: WPARAM, lParam: LPARAM) -> BOOL;
-    pub(crate) fn SendMessageW(hWnd: HWND, Msg: u32, wParam: WPARAM, lParam: LPARAM) -> isize;
     pub(crate) fn RegisterWindowMessageW(lpString: *const w_char) -> u32;
     pub(crate) fn GetMonitorInfoW(hMonitor: HMONITOR, lpmi: *mut MONITORINFOEXW) -> BOOL;
-    pub(crate) fn GetDC(hwnd: HWND) -> HDC;
-    pub(crate) fn ReleaseDC(hwnd: HWND, dc: HDC) -> i32;
     pub(crate) fn GetSystemMetrics(nIndex: i32) -> i32;
-    pub(crate) fn AdjustWindowRectEx(
-        lpRect: *mut RECT,
-        dwStyle: u32,
-        bMenu: BOOL,
-        dwExStyle: u32,
-    ) -> BOOL;
-    pub(crate) fn DestroyWindow(hWnd: HWND) -> BOOL;
     pub(crate) fn GetWindowPlacement(hWnd: HWND, lpwndpl: *mut WINDOWPLACEMENT) -> BOOL;
     pub(crate) fn SetWindowPlacement(hWnd: HWND, lpwndpl: *const WINDOWPLACEMENT) -> BOOL;
     pub(crate) fn FindWindowW(lpClassName: *const w_char, lpWindowName: *const w_char) -> HWND;
     pub(crate) fn SetForegroundWindow(hWnd: HWND) -> BOOL;
-}
-
-/// # Safety
-/// `hwnd` must be a live window handle; `index` must identify valid window data.
-pub(crate) unsafe fn GetWindowLong(hwnd: HWND, index: i32) -> isize {
-    cfg_select! {
-        target_pointer_width = "32" => (unsafe { GetWindowLongW(hwnd, index) }) as isize,
-        _ => unsafe { GetWindowLongPtrW(hwnd, index) },
-    }
 }
 
 /// # Safety
@@ -584,18 +437,6 @@ pub(crate) unsafe fn GetClassLong(hwnd: HWND, index: i32) -> usize {
     cfg_select! {
         target_pointer_width = "32" => (unsafe { GetClassLongW(hwnd, index) }) as usize,
         _ => unsafe { GetClassLongPtrW(hwnd, index) },
-    }
-}
-
-/// # Safety
-/// The handle, index, and value must satisfy the Win32 SetWindowLongPtrW contract.
-/// Any stored pointer or window procedure must remain valid while installed.
-pub(crate) unsafe fn SetWindowLong(hwnd: HWND, index: i32, value: isize) -> isize {
-    cfg_select! {
-        target_pointer_width = "32" => {
-            (unsafe { SetWindowLongW(hwnd, index, value as i32) }) as isize
-        }
-        _ => unsafe { SetWindowLongPtrW(hwnd, index, value) },
     }
 }
 

@@ -143,7 +143,7 @@ impl Preview {
             unsafe {
                 let hwnd = view.hwnd.get();
                 if !hwnd.is_null() {
-                    SetWindowLongPtrW(hwnd, GWLP_USERDATA, 0);
+                    SetWindowLong(hwnd, GWLP_USERDATA, 0);
                     DestroyWindow(hwnd);
                 }
             }
@@ -297,7 +297,7 @@ unsafe extern "system" fn do_preview(this: *mut c_void) -> HRESULT {
         });
         // SAFETY: The boxed view outlives its window, which forgets it before it is freed.
         unsafe {
-            SetWindowLongPtrW(hwnd, GWLP_USERDATA, &*view as *const View as isize);
+            SetWindowLong(hwnd, GWLP_USERDATA, &*view as *const View as isize);
             InvalidateRect(hwnd, null(), 0);
         }
         view.advance();
@@ -474,17 +474,10 @@ fn register_class() {
         unsafe {
             RegisterClassExW(&WNDCLASSEXW {
                 cbSize: size_of::<WNDCLASSEXW>() as u32,
-                style: 0,
-                lpfnWndProc: window_proc,
-                cbClsExtra: 0,
-                cbWndExtra: 0,
+                lpfnWndProc: Some(window_proc),
                 hInstance: module(),
-                hIcon: null_mut(),
-                hCursor: null_mut(),
-                hbrBackground: null_mut(),
-                lpszMenuName: null(),
                 lpszClassName: class.as_ptr(),
-                hIconSm: null_mut(),
+                ..Default::default()
             })
         };
     });
@@ -497,7 +490,7 @@ unsafe extern "system" fn window_proc(
     lparam: LPARAM,
 ) -> LRESULT {
     // SAFETY: The user data is the view of the window, which is cleared before it is freed.
-    let view = unsafe { (GetWindowLongPtrW(hwnd, GWLP_USERDATA) as *const View).as_ref() };
+    let view = unsafe { (GetWindowLong(hwnd, GWLP_USERDATA) as *const View).as_ref() };
     match (message, view) {
         (WM_PAINT, Some(view)) => view.paint(),
         (WM_ERASEBKGND, _) => return 1,
@@ -507,7 +500,7 @@ unsafe extern "system" fn window_proc(
                 view.hwnd.set(null_mut());
             }
             // SAFETY: The window is going away, so it forgets the view.
-            unsafe { SetWindowLongPtrW(hwnd, GWLP_USERDATA, 0) };
+            unsafe { SetWindowLong(hwnd, GWLP_USERDATA, 0) };
         }
         // SAFETY: Other messages get the default handling.
         _ => return unsafe { DefWindowProcW(hwnd, message, wparam, lparam) },
@@ -545,8 +538,6 @@ mod tests {
     #[link(name = "user32")]
     unsafe extern "system" {
         fn GetParent(window: HWND) -> HWND;
-        fn IsWindow(window: HWND) -> BOOL;
-        fn SendMessageW(window: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT;
     }
 
     // A hidden standard window keeps the test on real HWNDs without displaying any UI.

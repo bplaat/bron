@@ -53,6 +53,16 @@ unsafe extern "C" {
     pub fn g_object_ref_sink(object: *mut c_void) -> *mut c_void;
     /// Releases a reference to an object.
     pub fn g_object_unref(object: *mut c_void);
+    /// The data an object keeps under a key, or null.
+    pub fn g_object_get_data(object: *mut c_void, key: *const c_char) -> *mut c_void;
+    /// Keeps data in an object under a key, replacing the data it had.
+    pub fn g_object_set_data(object: *mut c_void, key: *const c_char, data: *mut c_void);
+    /// The type of a registered type name, or zero.
+    pub fn g_type_from_name(name: *const c_char) -> usize;
+    /// Whether an instance is of a type or one derived from it.
+    pub fn g_type_check_instance_is_a(instance: *mut c_void, type_: usize) -> GBoolean;
+    /// Removes the main loop source of an ID, returns whether it found one.
+    pub fn g_source_remove(tag: u32) -> GBoolean;
     /// Connects a C handler, whose signature must match the signal, and returns its handler ID.
     /// GLib calls destroy_data with data and the closure when the handler is disconnected.
     pub fn g_signal_connect_data(

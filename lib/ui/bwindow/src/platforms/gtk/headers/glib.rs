@@ -11,21 +11,19 @@ use std::ffi::{c_char, c_void};
 
 pub(crate) use glib_ffi::{
     G_CONNECT_AFTER, G_CONNECT_DEFAULT, G_SIGNAL_MATCH_DATA, GBoolean, GError, GObject, OwnedError,
-    OwnedObject, OwnedString, g_error_free, g_free, g_object_ref, g_object_ref_sink,
-    g_object_unref, g_signal_connect_data, g_signal_handlers_disconnect_matched,
+    OwnedObject, OwnedString, g_error_free, g_free, g_object_get_data, g_object_ref,
+    g_object_ref_sink, g_object_set_data, g_object_unref, g_signal_connect_data,
+    g_signal_handlers_disconnect_matched, g_source_remove, g_type_check_instance_is_a,
+    g_type_from_name,
 };
 
 // MARK: GObject
 unsafe extern "C" {
     #[cfg(test)]
     pub(crate) fn g_object_notify(object: *mut GObject, property: *const c_char);
-    pub(crate) fn g_object_get_data(object: *mut GObject, key: *const c_char) -> *mut c_void;
-    pub(crate) fn g_object_set_data(object: *mut GObject, key: *const c_char, data: *mut c_void);
     pub(crate) fn g_signal_emit_by_name(instance: *mut GObject, signal: *const c_char, ...);
     pub(crate) fn g_object_get(instance: *mut GObject, first_property_name: *const c_char, ...);
     pub(crate) fn g_object_set(instance: *mut GObject, first_property_name: *const c_char, ...);
-    pub(crate) fn g_type_from_name(name: *const c_char) -> usize;
-    pub(crate) fn g_type_check_instance_is_a(instance: *mut c_void, type_: usize) -> i32;
 }
 
 // MARK: GLib
@@ -58,7 +56,6 @@ unsafe extern "C" {
         data: *mut c_void,
         notify: extern "C" fn(*mut c_void),
     ) -> u32;
-    pub(crate) fn g_source_remove(tag: u32) -> i32;
     pub(crate) fn g_key_file_new() -> *mut GKeyFile;
     pub(crate) fn g_key_file_load_from_file(
         key_file: *mut GKeyFile,
@@ -121,6 +118,11 @@ unsafe extern "C" {
     pub(crate) fn g_variant_new_double(value: f64) -> *mut GVariant;
     pub(crate) fn g_variant_ref_sink(value: *mut GVariant) -> *mut GVariant;
     pub(crate) fn g_variant_unref(value: *mut GVariant);
+    pub(crate) fn g_variant_get(value: *mut GVariant, format_string: *const c_char, ...);
+    pub(crate) fn g_variant_get_child_value(value: *mut GVariant, index: usize) -> *mut GVariant;
+    pub(crate) fn g_variant_get_variant(value: *mut GVariant) -> *mut GVariant;
+    pub(crate) fn g_variant_get_uint32(value: *mut GVariant) -> u32;
+    pub(crate) fn g_variant_is_of_type(value: *mut GVariant, type_: *const GVariantType) -> i32;
 }
 
 // MARK: GIO
@@ -133,6 +135,17 @@ pub(crate) struct GDBusMethodInvocation([u8; 0]);
 #[repr(C)]
 pub(crate) struct GDBusNodeInfo([u8; 0]);
 pub(crate) const G_BUS_TYPE_SESSION: i32 = 2;
+pub(crate) const G_DBUS_CALL_FLAGS_NONE: u32 = 0;
+pub(crate) const G_DBUS_SIGNAL_FLAGS_NONE: u32 = 0;
+pub(crate) type GDBusSignalCallback = extern "C" fn(
+    *mut GDBusConnection,
+    *const c_char,
+    *const c_char,
+    *const c_char,
+    *const c_char,
+    *mut GVariant,
+    *mut c_void,
+);
 pub(crate) type GDBusMethodCallFunc = extern "C" fn(
     *mut GDBusConnection,
     *const c_char,
@@ -156,8 +169,8 @@ unsafe impl Sync for GDBusInterfaceVTable {}
 pub(crate) struct GApplication([u8; 0]);
 #[repr(C)]
 pub(crate) struct GFile([u8; 0]);
-#[repr(C)]
-pub(crate) struct GSimpleAction([u8; 0]);
+// Untyped like in gtk-ffi, which has the functions these share.
+pub(crate) type GSimpleAction = c_void;
 pub(crate) const G_APPLICATION_HANDLES_OPEN: u32 = 1 << 2;
 pub(crate) const G_APPLICATION_NON_UNIQUE: u32 = 1 << 5;
 
@@ -185,8 +198,6 @@ unsafe extern "C" {
     pub(crate) fn g_application_hold(application: *mut GApplication);
     pub(crate) fn g_application_release(application: *mut GApplication);
     pub(crate) fn g_file_get_path(file: *mut GFile) -> *mut c_char;
-    pub(crate) fn g_simple_action_group_new() -> *mut c_void;
-    pub(crate) fn g_action_get_name(action: *mut GSimpleAction) -> *const c_char;
     pub(crate) fn g_action_group_get_action_enabled(group: *mut c_void, name: *const c_char)
     -> i32;
     pub(crate) fn g_action_group_activate_action(
@@ -194,22 +205,12 @@ unsafe extern "C" {
         name: *const c_char,
         parameter: *mut GVariant,
     );
-    pub(crate) fn g_action_map_lookup_action(
-        map: *mut c_void,
-        name: *const c_char,
-    ) -> *mut GSimpleAction;
-    pub(crate) fn g_simple_action_set_enabled(action: *mut GSimpleAction, enabled: i32);
     pub(crate) fn g_simple_action_new_stateful(
         name: *const c_char,
         parameter_type: *const GVariantType,
         state: *mut GVariant,
     ) -> *mut GSimpleAction;
     pub(crate) fn g_simple_action_set_state(action: *mut GSimpleAction, state: *mut GVariant);
-    pub(crate) fn g_simple_action_new(
-        name: *const c_char,
-        parameter_type: *const GVariantType,
-    ) -> *mut GSimpleAction;
-    pub(crate) fn g_action_map_add_action(map: *mut c_void, action: *mut GSimpleAction);
     pub(crate) fn g_menu_model_get_n_items(model: *mut GMenuModel) -> i32;
     pub(crate) fn g_menu_new() -> *mut GMenu;
     pub(crate) fn g_menu_append_section(
@@ -235,6 +236,31 @@ unsafe extern "C" {
         cancellable: *mut c_void,
         error: *mut *mut GError,
     ) -> *mut GDBusConnection;
+    pub(crate) fn g_dbus_connection_call_sync(
+        connection: *mut GDBusConnection,
+        bus_name: *const c_char,
+        object_path: *const c_char,
+        interface_name: *const c_char,
+        method_name: *const c_char,
+        parameters: *mut GVariant,
+        reply_type: *const GVariantType,
+        flags: u32,
+        timeout_msec: i32,
+        cancellable: *mut c_void,
+        error: *mut *mut GError,
+    ) -> *mut GVariant;
+    pub(crate) fn g_dbus_connection_signal_subscribe(
+        connection: *mut GDBusConnection,
+        sender: *const c_char,
+        interface_name: *const c_char,
+        member: *const c_char,
+        object_path: *const c_char,
+        arg0: *const c_char,
+        flags: u32,
+        callback: GDBusSignalCallback,
+        user_data: *mut c_void,
+        user_data_free_func: *const c_void,
+    ) -> u32;
     pub(crate) fn g_dbus_connection_emit_signal(
         connection: *mut GDBusConnection,
         destination_bus_name: *const c_char,

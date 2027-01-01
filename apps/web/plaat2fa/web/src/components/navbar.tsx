@@ -18,10 +18,10 @@ import {
     SearchInput,
     SecurityIcon,
 } from 'plaatui';
+import { $authUser, logout } from 'plaatui-account';
 import { useEffect } from 'preact/hooks';
 import { useLocation } from 'wouter-preact';
 import { $searchQuery } from '../services/accounts.service.ts';
-import { $authUser, logout } from '../services/auth.service.ts';
 import { t } from '../services/i18n.service.ts';
 
 export function Plaat2faNavbar({ showSearch = false }: { showSearch?: boolean }) {

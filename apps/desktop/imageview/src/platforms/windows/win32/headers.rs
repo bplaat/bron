@@ -99,18 +99,6 @@ pub(crate) const SIF_PAGE: u32 = 0x0002;
 pub(crate) const SIF_POS: u32 = 0x0004;
 pub(crate) const SIF_TRACKPOS: u32 = 0x0010;
 
-#[repr(C)]
-#[derive(Default)]
-pub(crate) struct SCROLLINFO {
-    pub(crate) cbSize: u32,
-    pub(crate) fMask: u32,
-    pub(crate) nMin: i32,
-    pub(crate) nMax: i32,
-    pub(crate) nPage: u32,
-    pub(crate) nPos: i32,
-    pub(crate) nTrackPos: i32,
-}
-
 // Menus
 pub(crate) const MF_STRING: u32 = 0x0000;
 pub(crate) const MF_GRAYED: u32 = 0x0001;
@@ -455,16 +443,8 @@ pub(crate) struct NONCLIENTMETRICSW {
     pub(crate) lfMessageFont: LOGFONTW,
 }
 
-#[repr(C)]
-#[derive(Clone, Copy, Default)]
-pub(crate) struct POINT {
-    pub(crate) x: i32,
-    pub(crate) y: i32,
-}
-
 #[link(name = "user32")]
 unsafe extern "system" {
-    pub(crate) fn SendMessageW(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT;
     pub(crate) fn MoveWindow(
         hwnd: HWND,
         x: i32,
@@ -473,36 +453,10 @@ unsafe extern "system" {
         height: i32,
         repaint: BOOL,
     ) -> BOOL;
-    pub(crate) fn GetWindowRect(hwnd: HWND, rect: *mut RECT) -> BOOL;
-    pub(crate) fn SetWindowTextW(hwnd: HWND, text: *const u16) -> BOOL;
     pub(crate) fn EnableWindow(hwnd: HWND, enable: BOOL) -> BOOL;
-    pub(crate) fn SetFocus(hwnd: HWND) -> HWND;
-    pub(crate) fn SetCapture(hwnd: HWND) -> HWND;
-    pub(crate) fn ReleaseCapture() -> BOOL;
-    pub(crate) fn GetCapture() -> HWND;
-    pub(crate) fn SetCursor(cursor: *mut c_void) -> *mut c_void;
-    pub(crate) fn GetKeyState(key: i32) -> i16;
     pub(crate) fn ScreenToClient(hwnd: HWND, point: *mut POINT) -> BOOL;
     pub(crate) fn ClientToScreen(hwnd: HWND, point: *mut POINT) -> BOOL;
     pub(crate) fn MapWindowPoints(from: HWND, to: HWND, points: *mut POINT, count: u32) -> i32;
-    pub(crate) fn SetScrollInfo(hwnd: HWND, bar: i32, info: *const SCROLLINFO, redraw: BOOL)
-    -> i32;
-    pub(crate) fn GetScrollInfo(hwnd: HWND, bar: i32, info: *mut SCROLLINFO) -> BOOL;
-    pub(crate) fn AdjustWindowRectEx(
-        rect: *mut RECT,
-        style: u32,
-        menu: BOOL,
-        ex_style: u32,
-    ) -> BOOL;
-    pub(crate) fn SetWindowPos(
-        hwnd: HWND,
-        after: HWND,
-        x: i32,
-        y: i32,
-        width: i32,
-        height: i32,
-        flags: u32,
-    ) -> BOOL;
     pub(crate) fn GetNextDlgTabItem(dialog: HWND, control: HWND, previous: BOOL) -> HWND;
     pub(crate) fn CreatePopupMenu() -> *mut c_void;
     pub(crate) fn AppendMenuW(menu: *mut c_void, flags: u32, id: usize, text: *const u16) -> BOOL;
@@ -522,23 +476,13 @@ unsafe extern "system" {
         value: *mut c_void,
         flags: u32,
     ) -> BOOL;
-    pub(crate) fn GetSysColorBrush(index: i32) -> *mut c_void;
     pub(crate) fn GetSysColor(index: i32) -> u32;
     pub(crate) fn IsChild(parent: HWND, hwnd: HWND) -> BOOL;
-    pub(crate) fn GetFocus() -> HWND;
 }
 
 #[link(name = "gdi32")]
 unsafe extern "system" {
     pub(crate) fn CreateFontIndirectW(font: *const LOGFONTW) -> *mut c_void;
-    pub(crate) fn CreateDIBSection(
-        hdc: *mut c_void,
-        info: *const BITMAPINFOHEADER,
-        usage: u32,
-        bits: *mut *mut c_void,
-        section: *mut c_void,
-        offset: u32,
-    ) -> *mut c_void;
     pub(crate) fn SetBkMode(hdc: *mut c_void, mode: i32) -> i32;
     pub(crate) fn SetTextColor(hdc: *mut c_void, color: u32) -> u32;
 }
@@ -555,9 +499,4 @@ unsafe extern "system" {
     ) -> *mut c_void;
     pub(crate) fn ImageList_Add(list: *mut c_void, image: *mut c_void, mask: *mut c_void) -> i32;
     pub(crate) fn ImageList_Destroy(list: *mut c_void) -> BOOL;
-}
-
-#[link(name = "uxtheme")]
-unsafe extern "system" {
-    pub(crate) fn SetWindowTheme(hwnd: HWND, name: *const u16, list: *const u16) -> i32;
 }

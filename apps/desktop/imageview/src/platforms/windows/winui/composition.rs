@@ -21,7 +21,7 @@ use std::ptr::{null, null_mut};
 use bcanvas::{CanvasRenderingContext2d, OffscreenCanvas, PixelFormat};
 use windows_strings::wide_literal as w;
 
-use super::headers::newer_imports;
+use super::headers::{POINT, newer_imports};
 use super::winrt::*;
 
 const IID_IELEMENT_COMPOSITION_PREVIEW_STATICS: GUID =
@@ -67,13 +67,6 @@ pub(super) struct Vector3 {
 
 /// A rectangle `(x, y, width, height)` in logical pixels.
 pub(crate) type Rect = (f64, f64, f64, f64);
-
-#[repr(C)]
-#[derive(Default)]
-pub(super) struct POINT {
-    x: i32,
-    y: i32,
-}
 
 /// `D3D11_BOX`
 #[repr(C)]

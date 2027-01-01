@@ -15,6 +15,7 @@ use windows_strings::{w, wide};
 
 use super::headers::*;
 use super::icons::ImageList;
+use crate::action::Action;
 
 // The command identifier of the first button, the others follow it.
 const FIRST_COMMAND: i32 = 100;
@@ -33,13 +34,45 @@ enum Mode {
     Editing,
 }
 
-// A button with the action it performs, its icon and its tooltip or text.
+// What a button does.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Command {
+    Separator,
+    Run(Action),
+    // Opens the menu of the filters.
+    #[cfg(feature = "edit")]
+    Filters,
+}
+
+// A button with its command, icon and style, it shows its text or else the tooltip of its
+// action.
 struct Button {
-    action: &'static str,
+    command: Command,
     icon: Option<Icon>,
-    label: &'static str,
+    text: Option<&'static str>,
     style: u8,
     mode: Mode,
+}
+
+impl Button {
+    // The text or tooltip of the button.
+    fn label(&self) -> String {
+        match (self.text, self.command) {
+            (Some(text), _) => text.to_owned(),
+            (None, Command::Run(action)) => action.tooltip(),
+            _ => String::new(),
+        }
+    }
+
+    // The action whose menu item the button follows, the first filter for the Filters menu.
+    fn action(&self) -> Option<Action> {
+        match self.command {
+            Command::Separator => None,
+            Command::Run(action) => Some(action),
+            #[cfg(feature = "edit")]
+            Command::Filters => Some(Action::FILTERS[0].0),
+        }
+    }
 }
 
 // The toolbar icons, resources 200 and on in the order of the build script, which also has those
@@ -74,24 +107,41 @@ pub(super) enum Icon {
     ZoomOut,
 }
 
-const fn button(
-    action: &'static str,
-    icon: Option<Icon>,
-    label: &'static str,
-    style: u8,
-    mode: Mode,
-) -> Button {
+const fn button(action: Action, icon: Icon, style: u8, mode: Mode) -> Button {
     Button {
-        action,
-        icon,
-        label,
+        command: Command::Run(action),
+        icon: Some(icon),
+        text: None,
         style,
         mode,
     }
 }
 
+// A button that shows its text beside its icon.
+const fn text_button(
+    command: Command,
+    icon: Icon,
+    text: &'static str,
+    style: u8,
+    mode: Mode,
+) -> Button {
+    Button {
+        command,
+        icon: Some(icon),
+        text: Some(text),
+        style: style | BTNS_SHOWTEXT,
+        mode,
+    }
+}
+
 const fn separator(mode: Mode) -> Button {
-    button("", None, "", BTNS_SEP, mode)
+    Button {
+        command: Command::Separator,
+        icon: None,
+        text: None,
+        style: BTNS_SEP,
+        mode,
+    }
 }
 
 // The buttons in their order, in groups like the header bars of the other views. While viewing:
@@ -99,159 +149,80 @@ const fn separator(mode: Mode) -> Button {
 // editing: undo and redo, the selection shapes and the turns, then the tools with the menu of
 // the filters and Done.
 fn buttons() -> Vec<Button> {
-    let view = |action, icon, label, style| button(action, icon, label, style, Mode::Viewing);
+    let view = |action, icon, style| button(action, icon, style, Mode::Viewing);
     #[cfg(feature = "edit")]
-    let edit = |action, icon, label, style| button(action, icon, label, style, Mode::Editing);
+    let edit = |action, icon, style| button(action, icon, style, Mode::Editing);
     let mut buttons = vec![
-        view("file.open", Some(Icon::Open), "Open", BTNS_SHOWTEXT),
+        text_button(
+            Command::Run(Action::Open),
+            Icon::Open,
+            "Open",
+            BTNS_BUTTON,
+            Mode::Viewing,
+        ),
         separator(Mode::Viewing),
-        view(
-            "view.previous",
-            Some(Icon::Previous),
-            "Previous Image (Left)",
-            BTNS_BUTTON,
-        ),
-        view(
-            "view.next",
-            Some(Icon::Next),
-            "Next Image (Right)",
-            BTNS_BUTTON,
-        ),
+        view(Action::Previous, Icon::Previous, BTNS_BUTTON),
+        view(Action::Next, Icon::Next, BTNS_BUTTON),
     ];
     #[cfg(feature = "edit")]
     buttons.extend([
-        edit("edit.undo", Some(Icon::Undo), "Undo (Ctrl+Z)", BTNS_BUTTON),
-        edit(
-            "edit.redo",
-            Some(Icon::Redo),
-            "Redo (Ctrl+Shift+Z)",
-            BTNS_BUTTON,
-        ),
+        edit(Action::Undo, Icon::Undo, BTNS_BUTTON),
+        edit(Action::Redo, Icon::Redo, BTNS_BUTTON),
         separator(Mode::Editing),
+        edit(Action::SelectWhole, Icon::SelectWhole, BTNS_CHECKGROUP),
         edit(
-            "select.whole",
-            Some(Icon::SelectWhole),
-            "Whole Image",
+            Action::SelectRectangle,
+            Icon::SelectRectangle,
             BTNS_CHECKGROUP,
         ),
-        edit(
-            "select.rectangle",
-            Some(Icon::SelectRectangle),
-            "Rectangle Selection",
-            BTNS_CHECKGROUP,
-        ),
-        edit(
-            "select.ellipse",
-            Some(Icon::SelectEllipse),
-            "Ellipse Selection",
-            BTNS_CHECKGROUP,
-        ),
+        edit(Action::SelectEllipse, Icon::SelectEllipse, BTNS_CHECKGROUP),
         separator(Mode::Editing),
-        edit(
-            "image.rotate_left",
-            Some(Icon::RotateLeft),
-            "Rotate Left (Ctrl+L)",
-            BTNS_BUTTON,
-        ),
-        edit(
-            "image.rotate_right",
-            Some(Icon::RotateRight),
-            "Rotate Right (Ctrl+R)",
-            BTNS_BUTTON,
-        ),
-        edit(
-            "image.flip_horizontal",
-            Some(Icon::FlipHorizontal),
-            "Flip Horizontal",
-            BTNS_BUTTON,
-        ),
-        edit(
-            "image.flip_vertical",
-            Some(Icon::FlipVertical),
-            "Flip Vertical",
-            BTNS_BUTTON,
-        ),
+        edit(Action::RotateLeft, Icon::RotateLeft, BTNS_BUTTON),
+        edit(Action::RotateRight, Icon::RotateRight, BTNS_BUTTON),
+        edit(Action::FlipHorizontal, Icon::FlipHorizontal, BTNS_BUTTON),
+        edit(Action::FlipVertical, Icon::FlipVertical, BTNS_BUTTON),
     ]);
     buttons.extend([
         separator(Mode::Always),
-        view(
-            "view.zoom_out",
-            Some(Icon::ZoomOut),
-            "Zoom Out (Ctrl+-)",
-            BTNS_BUTTON,
-        ),
-        view(
-            "view.zoom_to_fit",
-            Some(Icon::ZoomFit),
-            "Zoom to Fit (Ctrl+9)",
-            BTNS_BUTTON,
-        ),
-        view(
-            "view.actual_size",
-            Some(Icon::ActualSize),
-            "Actual Size (Ctrl+0)",
-            BTNS_BUTTON,
-        ),
-        view(
-            "view.zoom_in",
-            Some(Icon::ZoomIn),
-            "Zoom In (Ctrl+=)",
-            BTNS_BUTTON,
-        ),
+        view(Action::ZoomOut, Icon::ZoomOut, BTNS_BUTTON),
+        view(Action::ZoomToFit, Icon::ZoomFit, BTNS_BUTTON),
+        view(Action::ActualSize, Icon::ActualSize, BTNS_BUTTON),
+        view(Action::ZoomIn, Icon::ZoomIn, BTNS_BUTTON),
         separator(Mode::Viewing),
-        view("view.sidebar", Some(Icon::Sidebar), "Pages", BTNS_CHECK),
-        view(
-            "view.info",
-            Some(Icon::Info),
-            "Information (Ctrl+I)",
-            BTNS_CHECK,
-        ),
+        view(Action::Sidebar, Icon::Sidebar, BTNS_CHECK),
+        view(Action::Info, Icon::Info, BTNS_CHECK),
     ]);
     #[cfg(feature = "edit")]
     buttons.extend([
         separator(Mode::Viewing),
-        view("edit.toggle", Some(Icon::Edit), "Edit", BTNS_SHOWTEXT),
-        edit("image.crop", Some(Icon::Crop), "Crop (Ctrl+K)", BTNS_BUTTON),
-        edit("image.resize", Some(Icon::Resize), "Resize", BTNS_BUTTON),
-        edit(
-            "filter.adjust",
-            Some(Icon::Adjust),
-            "Adjust (Ctrl+Alt+C)",
+        text_button(
+            Command::Run(Action::ToggleEdit),
+            Icon::Edit,
+            "Edit",
             BTNS_BUTTON,
+            Mode::Viewing,
         ),
-        edit(
-            FILTERS_MENU,
-            Some(Icon::Filters),
+        edit(Action::Crop, Icon::Crop, BTNS_BUTTON),
+        edit(Action::Resize, Icon::Resize, BTNS_BUTTON),
+        edit(Action::Adjust, Icon::Adjust, BTNS_BUTTON),
+        text_button(
+            Command::Filters,
+            Icon::Filters,
             "Filters",
-            BTNS_WHOLEDROPDOWN | BTNS_SHOWTEXT,
+            BTNS_WHOLEDROPDOWN,
+            Mode::Editing,
         ),
         separator(Mode::Editing),
-        edit("edit.toggle", Some(Icon::Done), "Done", BTNS_SHOWTEXT),
+        text_button(
+            Command::Run(Action::ToggleEdit),
+            Icon::Done,
+            "Done",
+            BTNS_BUTTON,
+            Mode::Editing,
+        ),
     ]);
     buttons
 }
-
-/// The pseudo action of the button with the menu of the filters.
-pub(super) const FILTERS_MENU: &str = "filters";
-
-// The filters of the Filters menu with their actions, a separator before the ones that start a
-// group.
-#[cfg(feature = "edit")]
-const FILTERS: &[(&str, &str, bool)] = &[
-    ("filter.auto_enhance", "Auto Enhance", false),
-    ("filter.grayscale", "Grayscale", false),
-    ("filter.sepia", "Sepia", false),
-    ("filter.invert", "Invert", false),
-    ("filter.threshold", "Threshold...", false),
-    ("filter.solarize", "Solarize...", false),
-    ("filter.gaussian_blur", "Gaussian Blur...", true),
-    ("filter.box_blur", "Box Blur...", false),
-    ("filter.motion_blur", "Motion Blur...", false),
-    ("filter.radial_blur", "Radial Blur...", false),
-    ("filter.sharpen", "Sharpen...", true),
-    ("filter.reduce_noise", "Reduce Noise...", false),
-    ("filter.pixelate", "Pixelate...", false),
-];
 
 /// What a button shows: whether it is hidden, enabled and checked.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -279,7 +250,7 @@ impl Toolbar {
         let buttons = buttons();
         let ids: Vec<_> = buttons.iter().filter_map(|button| button.icon).collect();
         let icons = [false, true].map(|disabled| ImageList::icons(&ids, scale, disabled));
-        let labels: Vec<Vec<u16>> = buttons.iter().map(|button| wide(button.label)).collect();
+        let labels: Vec<Vec<u16>> = buttons.iter().map(|button| wide(&button.label())).collect();
         let mut image = 0;
         let native: Vec<TBBUTTON> = buttons
             .iter()
@@ -413,17 +384,17 @@ impl Toolbar {
     }
 
     /// The action of a clicked button.
-    pub(super) fn action(&self, command: usize) -> Option<&'static str> {
+    pub(super) fn action(&self, command: usize) -> Option<Action> {
         let index = command.checked_sub(FIRST_COMMAND as usize)?;
-        self.buttons
-            .get(index)
-            .map(|button| button.action)
-            .filter(|action| !action.is_empty() && *action != FILTERS_MENU)
+        match self.buttons.get(index)?.command {
+            Command::Run(action) => Some(action),
+            _ => None,
+        }
     }
 
     /// Shows the view or edit buttons, each in the state of its action, as `state` gives it
     /// for an action that shows.
-    pub(super) fn update(&self, editing: bool, state: impl Fn(&str) -> ButtonState) {
+    pub(super) fn update(&self, editing: bool, state: impl Fn(Action) -> ButtonState) {
         let mut states = self.states.borrow_mut();
         for (index, button) in self.buttons.iter().enumerate() {
             let shown = match button.mode {
@@ -432,14 +403,13 @@ impl Toolbar {
                 #[cfg(feature = "edit")]
                 Mode::Editing => editing,
             };
-            let new = if shown && button.style != BTNS_SEP {
-                state(button.action)
-            } else {
-                ButtonState {
+            let new = match button.action().filter(|_| shown) {
+                Some(action) => state(action),
+                None => ButtonState {
                     shown,
                     enabled: true,
                     checked: false,
-                }
+                },
             };
             if states[index] == Some(new) {
                 continue;
@@ -463,16 +433,16 @@ impl Toolbar {
     /// The bottom left corner on the screen of the button of an action, the Filters button for
     /// a filter, which a tool window opens at.
     #[cfg(feature = "edit")]
-    pub(super) fn button_corner(&self, action: &str) -> Option<POINT> {
-        let action = if FILTERS.iter().any(|(filter, _, _)| *filter == action) {
-            FILTERS_MENU
+    pub(super) fn button_corner(&self, action: Action) -> Option<POINT> {
+        let command = if Action::FILTERS.iter().any(|(filter, _)| *filter == action) {
+            Command::Filters
         } else {
-            action
+            Command::Run(action)
         };
         let index = self
             .buttons
             .iter()
-            .position(|button| button.action == action)?;
+            .position(|button| button.command == command)?;
         let mut rect = RECT::default();
         // SAFETY: The toolbar is alive and the rectangle is writable, a hidden button has none.
         let mut corner = unsafe {
@@ -492,21 +462,26 @@ impl Toolbar {
 
     /// Shows the menu of a dropdown button below it, returns the action of the chosen item.
     #[cfg(feature = "edit")]
-    pub(super) fn dropdown(&self, notify: &NMTOOLBARW) -> Option<&'static str> {
+    pub(super) fn dropdown(&self, notify: &NMTOOLBARW) -> Option<Action> {
         let mut corner = POINT {
             x: notify.rcButton.left,
             y: notify.rcButton.bottom,
         };
-        let labels: Vec<_> = FILTERS.iter().map(|(_, label, _)| wide(label)).collect();
+        let labels: Vec<_> = Action::FILTERS
+            .iter()
+            .map(|(filter, _)| wide(filter.label()))
+            .collect();
         // SAFETY: The menu is destroyed after it closed, its labels live through the calls.
         let chosen = unsafe {
             ClientToScreen(self.hwnd, &mut corner);
             let menu = CreatePopupMenu();
-            for (index, ((action, _, group), label)) in FILTERS.iter().zip(&labels).enumerate() {
-                if *group {
+            for (index, ((action, section), label)) in
+                Action::FILTERS.iter().zip(&labels).enumerate()
+            {
+                if *section && index > 0 {
                     AppendMenuW(menu, MF_SEPARATOR, 0, null());
                 }
-                let flags = if bwindow::is_menu_item_enabled(action) {
+                let flags = if bwindow::is_menu_item_enabled(action.id()) {
                     MF_STRING
                 } else {
                     MF_STRING | MF_GRAYED
@@ -526,7 +501,7 @@ impl Toolbar {
             chosen
         };
         let index = (chosen as usize).checked_sub(FIRST_FILTER)?;
-        FILTERS.get(index).map(|(action, _, _)| *action)
+        Action::FILTERS.get(index).map(|(action, _)| *action)
     }
 }
 
@@ -539,9 +514,9 @@ mod tests {
     fn buttons_have_icons_and_labels() {
         for button in buttons() {
             if button.style == BTNS_SEP {
-                assert!(button.icon.is_none() && button.action.is_empty());
+                assert!(button.icon.is_none() && button.command == Command::Separator);
             } else {
-                assert!(!button.label.is_empty());
+                assert!(!button.label().is_empty());
                 // Every icon has the toolbar size of each display scale.
                 let icon = image::decode(button.icon.expect("button without icon")).expect("icon");
                 let sizes: Vec<_> = icon
@@ -553,7 +528,7 @@ mod tests {
                     sizes,
                     [24, 30, 36, 48].map(|size| (size, size)),
                     "{}",
-                    button.action
+                    button.label()
                 );
             }
         }

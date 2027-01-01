@@ -16,6 +16,8 @@ import {
     Page,
     PlusIcon,
     ShieldKeyIcon,
+    useLoad,
+    useTitle,
 } from 'plaatui';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { useLocation } from 'wouter-preact';
@@ -38,18 +40,18 @@ export function Home() {
     const [, navigate] = useLocation();
     const [accounts, setAccounts] = useState<Account[] | null>(null);
     const [failed, setFailed] = useState(false);
-    const [groups, setGroups] = useState<Group[]>([]);
+    const groups = useLoad<Group[]>(listGroups, []);
     const [groupId, setGroupId] = useState<string | null>(null);
     const dragId = useRef<string | null>(null);
     const [draggingId, setDraggingId] = useState<string | null>(null);
 
+    useTitle();
+
     useEffect(() => {
-        document.title = 'Plaat2FA';
         void listAccounts().then((accounts) => {
             setAccounts(accounts ?? []);
             setFailed(accounts === null);
         });
-        void listGroups().then(setGroups);
     }, []);
 
     const query = $searchQuery.value.trim().toLowerCase();
@@ -91,12 +93,12 @@ export function Home() {
         <AppLayout showSearch>
             <Page>
                 <div class="home-toolbar">
-                    {groups.length > 0 ? (
+                    {groups.value.length > 0 ? (
                         <ChipGroup>
                             <Chip active={groupId === null} onClick={() => setGroupId(null)}>
                                 {t('home.all')}
                             </Chip>
-                            {groups.map((group) => (
+                            {groups.value.map((group) => (
                                 <Chip key={group.id} active={groupId === group.id} onClick={() => setGroupId(group.id)}>
                                     {group.name}
                                 </Chip>

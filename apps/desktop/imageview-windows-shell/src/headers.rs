@@ -12,15 +12,11 @@
 
 use std::ffi::c_void;
 
+pub(crate) use win32_ffi::*;
 use windows_core::GUID;
 use windows_core::raw::IUnknownVtbl;
 
 pub(crate) type HRESULT = i32;
-pub(crate) type HWND = *mut c_void;
-pub(crate) type BOOL = i32;
-pub(crate) type WPARAM = usize;
-pub(crate) type LPARAM = isize;
-pub(crate) type LRESULT = isize;
 
 pub(crate) const S_OK: HRESULT = 0;
 pub(crate) const S_FALSE: HRESULT = 1;
@@ -123,98 +119,10 @@ pub(crate) struct IInitializeWithStreamVtbl {
     pub(crate) Initialize: unsafe extern "system" fn(*mut c_void, *mut IStream, u32) -> HRESULT,
 }
 
-#[repr(C)]
-#[derive(Default)]
-pub(crate) struct RECT {
-    pub(crate) left: i32,
-    pub(crate) top: i32,
-    pub(crate) right: i32,
-    pub(crate) bottom: i32,
-}
-
-#[repr(C)]
-pub(crate) struct BITMAPINFOHEADER {
-    pub(crate) biSize: u32,
-    pub(crate) biWidth: i32,
-    pub(crate) biHeight: i32,
-    pub(crate) biPlanes: u16,
-    pub(crate) biBitCount: u16,
-    pub(crate) biCompression: u32,
-    pub(crate) biSizeImage: u32,
-    pub(crate) biXPelsPerMeter: i32,
-    pub(crate) biYPelsPerMeter: i32,
-    pub(crate) biClrUsed: u32,
-    pub(crate) biClrImportant: u32,
-}
-
-#[repr(C)]
-pub(crate) struct WNDCLASSEXW {
-    pub(crate) cbSize: u32,
-    pub(crate) style: u32,
-    pub(crate) lpfnWndProc: unsafe extern "system" fn(HWND, u32, WPARAM, LPARAM) -> LRESULT,
-    pub(crate) cbClsExtra: i32,
-    pub(crate) cbWndExtra: i32,
-    pub(crate) hInstance: *mut c_void,
-    pub(crate) hIcon: *mut c_void,
-    pub(crate) hCursor: *mut c_void,
-    pub(crate) hbrBackground: *mut c_void,
-    pub(crate) lpszMenuName: *const u16,
-    pub(crate) lpszClassName: *const u16,
-    pub(crate) hIconSm: *mut c_void,
-}
-
-#[link(name = "gdi32")]
-unsafe extern "system" {
-    pub(crate) fn CreateDIBSection(
-        dc: *mut c_void,
-        info: *const BITMAPINFOHEADER,
-        usage: u32,
-        bits: *mut *mut c_void,
-        section: *mut c_void,
-        offset: u32,
-    ) -> *mut c_void;
-    pub(crate) fn DeleteObject(object: *mut c_void) -> i32;
-}
-
 #[link(name = "user32")]
 unsafe extern "system" {
-    pub(crate) fn RegisterClassExW(class: *const WNDCLASSEXW) -> u16;
-    pub(crate) fn CreateWindowExW(
-        ex_style: u32,
-        class: *const u16,
-        name: *const u16,
-        style: u32,
-        x: i32,
-        y: i32,
-        width: i32,
-        height: i32,
-        parent: HWND,
-        menu: *mut c_void,
-        instance: *mut c_void,
-        param: *mut c_void,
-    ) -> HWND;
-    pub(crate) fn DestroyWindow(hwnd: HWND) -> BOOL;
     pub(crate) fn SetParent(hwnd: HWND, parent: HWND) -> HWND;
-    pub(crate) fn DefWindowProcW(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT;
     // On 32-bit Windows, LONG and pointers have the same ABI and only the LONG exports exist.
-    #[cfg_attr(target_pointer_width = "32", link_name = "SetWindowLongW")]
-    pub(crate) fn SetWindowLongPtrW(hwnd: HWND, index: i32, value: isize) -> isize;
-    #[cfg_attr(target_pointer_width = "32", link_name = "GetWindowLongW")]
-    pub(crate) fn GetWindowLongPtrW(hwnd: HWND, index: i32) -> isize;
-    pub(crate) fn SetWindowPos(
-        hwnd: HWND,
-        after: HWND,
-        x: i32,
-        y: i32,
-        width: i32,
-        height: i32,
-        flags: u32,
-    ) -> BOOL;
-    pub(crate) fn InvalidateRect(hwnd: HWND, rect: *const RECT, erase: BOOL) -> BOOL;
-    pub(crate) fn SetFocus(hwnd: HWND) -> HWND;
-    pub(crate) fn GetFocus() -> HWND;
-    pub(crate) fn SetTimer(hwnd: HWND, id: usize, elapse: u32, function: *const c_void) -> usize;
-    pub(crate) fn KillTimer(hwnd: HWND, id: usize) -> BOOL;
     pub(crate) fn SetThreadDpiAwarenessContext(context: isize) -> isize;
 }
 

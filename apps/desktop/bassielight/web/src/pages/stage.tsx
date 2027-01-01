@@ -5,8 +5,7 @@
  * SPDX-License-Identifier: MIT
  */
 
-import { useContext, useEffect, useRef, useState } from 'preact/hooks';
-import { IpcContext } from '../app.tsx';
+import { useEffect, useRef } from 'preact/hooks';
 import {
     AccountIcon,
     ChartBellCurveCumulativeIcon,
@@ -15,7 +14,8 @@ import {
     LightbulbOffIcon,
     MusicIcon,
 } from '../components/icons.tsx';
-import { $dmxLive } from '../components/menubar.tsx';
+import { ipc } from '../ipc.ts';
+import { $dmxLive, $switchesLabels, loadStage, setStage, stage } from '../state.ts';
 import { capitalize } from '../utils.ts';
 import './stage.css';
 
@@ -31,25 +31,6 @@ const MODES = [
     { type: 'manual', icon: AccountIcon },
     { type: 'auto', icon: MusicIcon },
 ];
-
-function useIpcState(key: string): [any, (value: any, isUserInitiated?: boolean) => void] {
-    const ipc = useContext(IpcContext)!;
-    const [value, setValue] = useState(undefined);
-    const setMessageType = `set${capitalize(key)}`;
-    useEffect(() => {
-        const listener = ipc.on(setMessageType, (data: { [key: string]: any }) => {
-            setValue(data[key]);
-        });
-        return () => listener.remove();
-    }, []);
-    const setIpcValue = (newValue: any, isUserInitiated = true) => {
-        setValue(newValue);
-        if (isUserInitiated) {
-            ipc.send(setMessageType, { [key]: newValue });
-        }
-    };
-    return [value, setIpcValue];
-}
 
 function TapTempoButton({
     selectedSpeed,
@@ -90,58 +71,35 @@ function TapTempoButton({
 }
 
 export function StagePage() {
-    const ipc = useContext(IpcContext)!;
-
-    const [selectedColor, setSelectedColor] = useIpcState('color');
-    const [selectedToggleColor, setSelectedToggleColor] = useIpcState('toggleColor');
-    const [intensity, setIntensity] = useIpcState('intensity');
-    const [selectedToggleTween, setSelectedToggleTween] = useIpcState('toggleTween');
-    const [selectedToggleSpeed, setSelectedToggleSpeed] = useIpcState('toggleSpeed');
-    const [selectedStrobeSpeed, setSelectedStrobeSpeed] = useIpcState('strobeSpeed');
-    const [switchesLabels, setSwitchesLabels] = useState<string[] | null>(null);
-    const [switchesToggle, setSwitchesToggle] = useIpcState('switchesToggle');
-    const [switchesPress, setSwitchesPress] = useIpcState('switchesPress');
-    const [selectedMode, setSelectedMode] = useIpcState('mode');
+    const currentMode = stage.mode.value;
+    const color = stage.color.value;
+    const toggleColor = stage.toggleColor.value;
+    const toggleTween = stage.toggleTween.value;
+    const toggleSpeed = stage.toggleSpeed.value ?? null;
+    const strobeSpeed = stage.strobeSpeed.value ?? null;
+    const switchesLabels = $switchesLabels.value;
+    const switchesToggle = stage.switchesToggle.value ?? [];
+    const switchesPress = stage.switchesPress.value ?? [];
 
     useEffect(() => {
         document.title = 'BassieLight - Stage';
-
-        // Load initial state
-        (async () => {
-            const { state } = (await ipc.request('getState')) as {
-                state: {
-                    color: number;
-                    toggleColor: number;
-                    intensity: number;
-                    toggleTween: string;
-                    toggleSpeed: number | null;
-                    strobeSpeed: number | null;
-                    mode: string;
-                    switchesLabels: string[] | null;
-                    switchesToggle: boolean[];
-                    switchesPress: boolean[];
-                };
-            };
-            setSelectedColor(state.color, false);
-            setSelectedToggleColor(state.toggleColor, false);
-            setIntensity(state.intensity, false);
-            setSelectedToggleTween(state.toggleTween, false);
-            setSelectedToggleSpeed(state.toggleSpeed, false);
-            setSelectedStrobeSpeed(state.strobeSpeed, false);
-            setSelectedMode(state.mode, false);
-            setSwitchesLabels(state.switchesLabels);
-            setSwitchesToggle(state.switchesToggle, false);
-            setSwitchesPress(state.switchesPress, false);
-        })();
+        void loadStage();
 
         // Start DMX on mount, stop on unmount
-        ipc.send('start');
+        void ipc.send('start');
         $dmxLive.value = true;
         return () => {
-            ipc.send('stop');
+            void ipc.send('stop');
             $dmxLive.value = false;
         };
     }, []);
+
+    // Sets one switch of a list
+    function setSwitch(key: 'switchesToggle' | 'switchesPress', index: number, value: boolean) {
+        const switches = [...(stage[key].peek() ?? [])];
+        switches[index] = value;
+        setStage(key, switches);
+    }
 
     return (
         <>
@@ -151,9 +109,9 @@ export function StagePage() {
                 <div class="buttons is-centered">
                     {MODES.map((mode) => (
                         <button
-                            key={mode}
-                            class={`button is-expanded ${mode.type === selectedMode ? 'is-selected' : ''}`}
-                            onClick={() => setSelectedMode(mode.type)}
+                            key={mode.type}
+                            class={`button is-expanded ${mode.type === currentMode ? 'is-selected' : ''}`}
+                            onClick={() => setStage('mode', mode.type)}
                         >
                             <mode.icon />
                             {capitalize(mode.type)}
@@ -165,24 +123,24 @@ export function StagePage() {
             <div class="sidebar">
                 <h2 class="title">Color</h2>
                 <div class="buttons">
-                    {COLORS.map((color) => (
+                    {COLORS.map((value) => (
                         <button
-                            key={color}
-                            class={`swatch ${color === selectedColor ? 'is-selected' : ''}`}
-                            style={{ backgroundColor: `#${color.toString(16).padStart(6, '0')}` }}
-                            onClick={() => setSelectedColor(color)}
+                            key={value}
+                            class={`swatch ${value === color ? 'is-selected' : ''}`}
+                            style={{ backgroundColor: `#${value.toString(16).padStart(6, '0')}` }}
+                            onClick={() => setStage('color', value)}
                         />
                     ))}
                 </div>
 
                 <h2 class="title">Toggle Color</h2>
                 <div class="buttons">
-                    {COLORS.map((color) => (
+                    {COLORS.map((value) => (
                         <button
-                            key={color}
-                            class={`swatch ${color === selectedToggleColor ? 'is-selected' : ''}`}
-                            style={{ backgroundColor: `#${color.toString(16).padStart(6, '0')}` }}
-                            onClick={() => setSelectedToggleColor(color)}
+                            key={value}
+                            class={`swatch ${value === toggleColor ? 'is-selected' : ''}`}
+                            style={{ backgroundColor: `#${value.toString(16).padStart(6, '0')}` }}
+                            onClick={() => setStage('toggleColor', value)}
                         />
                     ))}
                 </div>
@@ -194,8 +152,8 @@ export function StagePage() {
                     min="0"
                     max="1"
                     step="0.01"
-                    value={intensity ?? 0}
-                    onInput={(e) => setIntensity(parseFloat((e.target as HTMLInputElement).value))}
+                    value={stage.intensity.value ?? 0}
+                    onInput={(e) => setStage('intensity', parseFloat((e.target as HTMLInputElement).value))}
                 />
 
                 <h2 class="title">Toggle Tween</h2>
@@ -203,8 +161,8 @@ export function StagePage() {
                     {TWEENS.map((tween) => (
                         <button
                             key={tween.type}
-                            class={`button ${tween.type === selectedToggleTween ? 'is-selected' : ''}`}
-                            onClick={() => setSelectedToggleTween(tween.type)}
+                            class={`button ${tween.type === toggleTween ? 'is-selected' : ''}`}
+                            onClick={() => setStage('toggleTween', tween.type)}
                             title={capitalize(tween.type)}
                         >
                             <tween.icon />
@@ -217,13 +175,16 @@ export function StagePage() {
                     {SPEEDS.map((speed) => (
                         <button
                             key={speed}
-                            class={`button is-pill ${speed === selectedToggleSpeed ? 'is-selected' : ''}`}
-                            onClick={() => setSelectedToggleSpeed(speed)}
+                            class={`button is-pill ${speed === toggleSpeed ? 'is-selected' : ''}`}
+                            onClick={() => setStage('toggleSpeed', speed)}
                         >
                             {speed == null ? 'Off' : `${speed}ms`}
                         </button>
                     ))}
-                    <TapTempoButton selectedSpeed={selectedToggleSpeed} onSpeedChange={setSelectedToggleSpeed} />
+                    <TapTempoButton
+                        selectedSpeed={toggleSpeed}
+                        onSpeedChange={(speed) => setStage('toggleSpeed', speed)}
+                    />
                 </div>
 
                 <h2 class="title">Strobe Speed</h2>
@@ -231,13 +192,16 @@ export function StagePage() {
                     {SPEEDS.map((speed) => (
                         <button
                             key={speed}
-                            class={`button is-pill ${speed === selectedStrobeSpeed ? 'is-selected' : ''}`}
-                            onClick={() => setSelectedStrobeSpeed(speed)}
+                            class={`button is-pill ${speed === strobeSpeed ? 'is-selected' : ''}`}
+                            onClick={() => setStage('strobeSpeed', speed)}
                         >
                             {speed == null ? 'Off' : `${speed}ms`}
                         </button>
                     ))}
-                    <TapTempoButton selectedSpeed={selectedStrobeSpeed} onSpeedChange={setSelectedStrobeSpeed} />
+                    <TapTempoButton
+                        selectedSpeed={strobeSpeed}
+                        onSpeedChange={(speed) => setStage('strobeSpeed', speed)}
+                    />
                 </div>
 
                 {switchesLabels && (
@@ -249,11 +213,7 @@ export function StagePage() {
                                 <button
                                     key={`toggle-${index}`}
                                     class={`button is-pill ${switchesToggle[index] ? 'is-selected' : ''}`}
-                                    onClick={() => {
-                                        const newToggles = [...switchesToggle];
-                                        newToggles[index] = !newToggles[index];
-                                        setSwitchesToggle(newToggles);
-                                    }}
+                                    onClick={() => setSwitch('switchesToggle', index, !switchesToggle[index])}
                                 >
                                     {label || `Toggle ${index + 1}`}
                                 </button>
@@ -266,15 +226,9 @@ export function StagePage() {
                                 <button
                                     key={`press-${index}`}
                                     class={`button is-pill ${switchesPress[index] ? 'is-selected' : ''}`}
-                                    onMouseDown={() => {
-                                        const newPresses = [...switchesPress];
-                                        newPresses[index] = true;
-                                        setSwitchesPress(newPresses);
-                                    }}
+                                    onMouseDown={() => setSwitch('switchesPress', index, true)}
                                     onMouseUp={(event: MouseEvent) => {
-                                        const newPresses = [...switchesPress];
-                                        newPresses[index] = false;
-                                        setSwitchesPress(newPresses);
+                                        setSwitch('switchesPress', index, false);
                                         (event.currentTarget as HTMLElement).blur();
                                     }}
                                 >

@@ -27,8 +27,10 @@ import {
     SecondaryButton,
     showToast,
     UploadIcon,
+    useLoad,
+    useTitle,
 } from 'plaatui';
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useRef, useState } from 'preact/hooks';
 import { useLocation } from 'wouter-preact';
 import { type Group, type ImportedAccount, type ImportFormat } from '../../../src-gen/api.ts';
 import { AccountIcon } from '../../components/account-icon.tsx';
@@ -49,17 +51,14 @@ export function SettingsImports() {
     const [, navigate] = useLocation();
     const [content, setContent] = useState('');
     const [preview, setPreview] = useState<Preview | null>(null);
-    const [groups, setGroups] = useState<Group[]>([]);
+    const groups = useLoad<Group[]>(listGroups, []);
     const [groupId, setGroupId] = useState('');
     const [scanOpen, setScanOpen] = useState(false);
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const fileInputRef = useRef<HTMLInputElement>(null);
 
-    useEffect(() => {
-        document.title = `Plaat2FA - ${t('page.imports')}`;
-        void listGroups().then(setGroups);
-    }, []);
+    useTitle(t('page.imports'));
 
     async function handleFile(event: Event) {
         const input = event.target as HTMLInputElement;
@@ -212,7 +211,7 @@ export function SettingsImports() {
                             ))}
                         </ul>
                         <Form onSubmit={handleImport}>
-                            {groups.length > 0 && (
+                            {groups.value.length > 0 && (
                                 <FormField id="importGroup" label={t('settings.imports.group')}>
                                     <FormSelect
                                         id="importGroup"
@@ -220,7 +219,7 @@ export function SettingsImports() {
                                         onChange={(e) => setGroupId((e.target as HTMLSelectElement).value)}
                                     >
                                         <option value="">{t('account_form.group_none')}</option>
-                                        {groups.map((group) => (
+                                        {groups.value.map((group) => (
                                             <option key={group.id} value={group.id}>
                                                 {group.name}
                                             </option>

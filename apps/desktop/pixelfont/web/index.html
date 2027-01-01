@@ -8,12 +8,6 @@
     <head>
         <meta charset="UTF-8" />
         <title>8x8 Pixel Font Editor</title>
-        <style>
-            [v-cloak] {
-                display: none;
-            }
-        </style>
-        <link rel="stylesheet" href="/index.css" />
     </head>
     <body>
         <div id="app" v-cloak @vue:mounted="init">
@@ -135,7 +129,6 @@
             </div>
         </div>
 
-        <script src="/petite-vue.min.js"></script>
-        <script src="/index.js"></script>
+        <script type="module" src="/index.js"></script>
     </body>
 </html>

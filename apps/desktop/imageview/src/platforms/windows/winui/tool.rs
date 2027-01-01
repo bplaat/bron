@@ -22,6 +22,7 @@ use super::island::{
 };
 use super::winrt::*;
 use crate::AppEvent;
+use crate::action::Action;
 
 const SLIDER_WIDTH: f64 = 180.0;
 
@@ -348,7 +349,10 @@ impl ToolPanel {
             });
             add_event!(&button, IButtonBase::AddClick, &reset)?;
         }
-        for (name, action) in [(w!("Cancel"), "tool.cancel"), (w!("Apply"), "tool.apply")] {
+        for (name, action) in [
+            (w!("Cancel"), Action::CancelTool),
+            (w!("Apply"), Action::ApplyTool),
+        ] {
             let button = find_name(&content, name, &IID_IBUTTON_BASE)?;
             let clicked = event_handler(IID_ROUTED_EVENT_HANDLER, move |_, _| {
                 super::send(AppEvent::Action(action));

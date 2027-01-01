@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
     style="@style/Fill">
     <EditText android:id="@+id/countries_dialog_search_input"
         android:inputType="text"
@@ -8,7 +9,8 @@
         android:importantForAutofill="no"
         style="@style/CountriesDialogSearch" />
 
-    <ListView android:id="@+id/countries_dialog_list"
+    <androidx.recyclerview.widget.RecyclerView android:id="@+id/countries_dialog_list"
+        app:layoutManager="LinearLayoutManager"
         style="@style/CountriesDialogList" />
 
     <TextView android:id="@+id/countries_dialog_empty"

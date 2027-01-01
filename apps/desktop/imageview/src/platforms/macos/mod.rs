@@ -9,7 +9,6 @@
 
 #![allow(unsafe_code)]
 
-use std::cell::RefCell;
 use std::path::Path;
 use std::ptr::null_mut;
 
@@ -36,7 +35,9 @@ use self::sidebar::Sidebar;
 use self::toolbar::Mode;
 use self::toolbar::Toolbars;
 use self::view::{View, rect};
+use super::send;
 use crate::AppEvent;
+use crate::action::Action;
 use crate::viewport::Viewport;
 
 mod browse;
@@ -56,10 +57,6 @@ pub(crate) use self::save::SaveOptions;
 
 /// The smallest window.
 pub(crate) const MIN_SIZE: (f32, f32) = (240.0, 180.0);
-
-thread_local! {
-    static PROXY: RefCell<Option<EventLoopProxy<AppEvent>>> = const { RefCell::new(None) };
-}
 
 define_class!(
     // Opens the recent documents menu items in the application's own windows.
@@ -85,18 +82,9 @@ define_class!(
     }
 );
 
-// Sends an event to the application.
-fn send(event: AppEvent) {
-    PROXY.with_borrow(|proxy| {
-        if let Some(proxy) = proxy {
-            _ = proxy.send_user_event(event);
-        }
-    });
-}
-
 /// Sets up the recent documents menu.
 pub(crate) fn init(proxy: EventLoopProxy<AppEvent>) {
-    PROXY.with_borrow_mut(|stored| *stored = Some(proxy));
+    super::set_proxy(Some(proxy));
     // SAFETY: The first document controller becomes the shared one for the process lifetime, and
     // every menu object is retained by the menu it is added to.
     unsafe {
@@ -316,7 +304,7 @@ impl MediaView {
     pub(crate) fn toggle_info(&self) {
         self.inspector.toggle();
         self.toolbars
-            .set_switch("view.info", self.inspector.is_open());
+            .set_switch(Action::Info, self.inspector.is_open());
     }
 
     /// Lists the information about the image in the inspector.
@@ -397,7 +385,7 @@ impl MediaView {
         controls: &[Control],
         values: &[f32],
         defaults: &[f32],
-        action: &str,
+        action: Action,
     ) {
         self.close_tool();
         if tool == Tool::Crop {
@@ -434,9 +422,9 @@ impl MediaView {
     pub(crate) fn set_selecting(&self, shape: Option<Shape>) {
         self.view.set_selecting(shape);
         self.toolbars.set_toggled(match shape {
-            None => "select.whole",
-            Some(Shape::Rectangle) => "select.rectangle",
-            Some(Shape::Ellipse) => "select.ellipse",
+            None => Action::SelectWhole,
+            Some(Shape::Rectangle) => Action::SelectRectangle,
+            Some(Shape::Ellipse) => Action::SelectEllipse,
         });
     }
 

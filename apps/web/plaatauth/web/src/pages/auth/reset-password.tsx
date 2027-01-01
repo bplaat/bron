@@ -14,6 +14,7 @@ import {
     IconText,
     LockIcon,
     LoginIcon,
+    useTitle,
 } from 'plaatui';
 import { useEffect, useState } from 'preact/hooks';
 import { useLocation } from 'wouter-preact';
@@ -33,8 +34,9 @@ export function AuthResetPassword() {
     const [loading, setLoading] = useState(false);
     const mismatch = confirmPassword !== '' && password !== confirmPassword;
 
+    useTitle(t('page.reset_password'));
+
     useEffect(() => {
-        document.title = `PlaatAuth - ${t('page.reset_password')}`;
         history.replaceState(null, '', window.location.pathname);
     }, []);
 

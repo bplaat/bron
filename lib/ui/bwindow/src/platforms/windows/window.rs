@@ -216,7 +216,7 @@ impl PlatformWindow {
                     lpfnWndProc: Some(window_proc),
                     hInstance: instance,
                     hIcon: large_icon,
-                    hbrBackground: GetSysColorBrush(COLOR_WINDOW) as usize,
+                    hbrBackground: GetSysColorBrush(COLOR_WINDOW),
                     lpszClassName: class_name.as_ptr(),
                     hIconSm: small_icon,
                     ..Default::default()
@@ -266,7 +266,7 @@ impl PlatformWindow {
                 null_mut(),
                 null_mut(),
                 instance,
-                Rc::as_ptr(&window.data) as LPARAM,
+                Rc::as_ptr(&window.data).cast_mut().cast(),
             );
             window.data.hwnd.set(hwnd);
             // The window stays hidden from the screen until the application filled it, see

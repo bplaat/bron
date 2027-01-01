@@ -27,8 +27,10 @@ import {
     SecondaryButton,
     SmallIconButton,
     Table,
+    useLoad,
+    useTitle,
 } from 'plaatui';
-import { useEffect, useState } from 'preact/hooks';
+import { useState } from 'preact/hooks';
 import { type Group, type GroupBody, type Report, type User } from '../../../src-gen/api.ts';
 import { AdminLayout } from '../../components/admin-layout.tsx';
 import { MemberPicker } from '../../components/member-picker.tsx';
@@ -36,18 +38,14 @@ import { createGroup, deleteGroup, listGroups, listUsers, updateGroup } from '..
 import { errorText, t } from '../../services/i18n.service.ts';
 
 export function AdminGroups() {
-    const [groups, setGroups] = useState<Group[] | null>(null);
-    const [users, setUsers] = useState<User[]>([]);
+    const groups = useLoad<Group[] | null>(listGroups, null);
+    const users = useLoad<User[]>(listUsers, []);
     const [editing, setEditing] = useState<Group | 'new' | null>(null);
     const [form, setForm] = useState<GroupBody>({ name: '', userIds: [] });
     const [report, setReport] = useState<Report | null>(null);
     const [confirmDelete, setConfirmDelete] = useState<Group | null>(null);
 
-    useEffect(() => {
-        document.title = `PlaatAuth - ${t('admin.groups.heading')}`;
-        void listGroups().then(setGroups);
-        void listUsers().then(setUsers);
-    }, []);
+    useTitle(t('admin.groups.heading'));
 
     function open(group: Group | 'new') {
         setForm(group === 'new' ? { name: '', userIds: [] } : { name: group.name, userIds: group.userIds });
@@ -63,18 +61,21 @@ export function AdminGroups() {
             setReport(report ?? {});
             return;
         }
-        setGroups((gs) => (editing === 'new' ? [...(gs ?? []), data] : gs!.map((g) => (g.id === data.id ? data : g))));
+        groups.value =
+            editing === 'new'
+                ? [...(groups.value ?? []), data]
+                : groups.value!.map((g) => (g.id === data.id ? data : g));
         setEditing(null);
     }
 
     async function doDelete() {
         if (confirmDelete && (await deleteGroup(confirmDelete.id))) {
-            setGroups((gs) => gs!.filter((g) => g.id !== confirmDelete.id));
+            groups.value = groups.value!.filter((g) => g.id !== confirmDelete.id);
         }
         setConfirmDelete(null);
     }
 
-    const userName = (id: string) => users.find((u) => u.id === id)?.username ?? id;
+    const userName = (id: string) => users.value.find((u) => u.id === id)?.username ?? id;
 
     return (
         <AdminLayout>
@@ -89,11 +90,11 @@ export function AdminGroups() {
                     </Button>
                 </div>
 
-                {groups === null && <LoadingText initial>{t('app.loading')}</LoadingText>}
-                {groups?.length === 0 && (
+                {groups.value === null && <LoadingText initial>{t('app.loading')}</LoadingText>}
+                {groups.value?.length === 0 && (
                     <EmptyState icon={<FolderOutlineIcon class="is-huge" />} message={t('admin.groups.empty')} />
                 )}
-                {groups && groups.length > 0 && (
+                {groups.value && groups.value.length > 0 && (
                     <Card clipped padded={false}>
                         <Table>
                             <thead>
@@ -104,7 +105,7 @@ export function AdminGroups() {
                                 </tr>
                             </thead>
                             <tbody>
-                                {groups.map((group) => (
+                                {groups.value.map((group) => (
                                     <tr key={group.id}>
                                         <td class="cell-name-text">{group.name}</td>
                                         <td class="col-hide-sm has-text-muted">
@@ -154,7 +155,7 @@ export function AdminGroups() {
                         </FormField>
                         <FormField id="members" label={t('admin.groups.members')} error={errorText(report, 'user_ids')}>
                             <MemberPicker
-                                options={users.map((u) => ({ id: u.id, label: `${u.name} (${u.username})` }))}
+                                options={users.value.map((u) => ({ id: u.id, label: `${u.name} (${u.username})` }))}
                                 selected={form.userIds}
                                 empty={t('admin.no_users')}
                                 onChange={(userIds) => setForm({ ...form, userIds })}

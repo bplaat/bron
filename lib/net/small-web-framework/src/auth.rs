@@ -17,7 +17,7 @@ pub use self::{
     context::{Auth, AuthOptions, HasAuth},
     controllers::users::{find_target_user, get_user},
     controllers::{guest_routes, user_routes},
-    layers::{auth_optional_pre_layer, auth_required_pre_layer},
+    layers::{CSRF_HEADER, auth_optional_pre_layer, auth_required_pre_layer},
     models::session::Session,
     models::user::{User, UserRole, UserTheme, policies},
     password::password_hash,

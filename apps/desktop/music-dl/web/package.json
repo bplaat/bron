@@ -1,0 +1,16 @@
+{
+    "name": "music-dl",
+    "private": true,
+    "version": "0.1.0",
+    "type": "module",
+    "scripts": {
+        "build-debug": "vite build --mode debug --minify=false",
+        "build-release": "vite build --mode release"
+    },
+    "dependencies": {
+        "petite-ui": "file:../../../../lib/ui/petite-ui"
+    },
+    "devDependencies": {
+        "vite": "^8.4.4"
+    }
+}

@@ -6,6 +6,10 @@
 
 package nl.plaatsoft.rfidviewer.activities;
 
+import static nl.plaatsoft.android.signals.Bindings.visible;
+import static nl.plaatsoft.android.signals.Signals.effect;
+import static nl.plaatsoft.android.signals.Signals.signal;
+
 import java.util.Arrays;
 import java.util.Objects;
 
@@ -18,7 +22,6 @@ import android.nfc.tech.MifareClassic;
 import android.nfc.tech.NfcA;
 import android.os.Bundle;
 import android.util.Log;
-import android.view.View;
 import android.widget.EditText;
 import android.widget.ScrollView;
 import androidx.activity.OnBackPressedCallback;
@@ -27,6 +30,7 @@ import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
 
 import nl.plaatsoft.android.material.EdgeToEdgeUtils;
+import nl.plaatsoft.android.signals.Signal;
 import nl.plaatsoft.rfidviewer.R;
 import nl.plaatsoft.rfidviewer.tasks.MifareWriteTask;
 
@@ -35,30 +39,30 @@ import org.jspecify.annotations.Nullable;
 
 public class WriteActivity extends BaseActivity {
     private static final int PENDING_INTENT_REQUEST_CODE = 1;
+    private static final int PAGE_FORM = 0;
+    private static final int PAGE_WAITING = 1;
+    private static final int PAGE_WRITING = 2;
+    private static final int PAGE_SUCCESS = 3;
+    private static final int PAGE_ERROR = 4;
 
     private final OnBackPressedCallback backCallback = new OnBackPressedCallback(false) {
         @Override
         public void handleOnBackPressed() {
             // When a Mifare task is running cancel it
-            if (writingPage.getVisibility() == View.VISIBLE && mifareWriteTask != null)
+            if (page.get() == PAGE_WRITING && mifareWriteTask != null)
                 mifareWriteTask.cancel();
-            openPage(formPage);
+            page.set(PAGE_FORM);
         }
     };
 
-    private @SuppressWarnings("null") ScrollView formPage;
-    private @SuppressWarnings("null") EditText formBlockIdInput;
-    private @SuppressWarnings("null") ScrollView waitingPage;
-    private @SuppressWarnings("null") ScrollView writingPage;
-    private @SuppressWarnings("null") ScrollView successPage;
-    private @SuppressWarnings("null") ScrollView errorPage;
+    // A tag is written when it comes in on the waiting page
+    private final Signal<Integer> page = signal(PAGE_FORM);
 
     private @Nullable NfcAdapter nfcAdapter;
     private @Nullable PendingIntent pendingIntent;
     private @NonNull IntentFilter[] intentFiltersArray = new IntentFilter[0];
     private @NonNull String[][] techListsArray = new String[0][0];
     private @Nullable MifareWriteTask mifareWriteTask;
-    private boolean isWritePending;
     private int pendingBlockId;
     private byte[] pendingBlockData = new byte[16];
 
@@ -69,15 +73,31 @@ public class WriteActivity extends BaseActivity {
         setContentView(R.layout.activity_write);
 
         // Select all page views
-        formPage = findViewById(R.id.write_form_page);
-        formBlockIdInput = findViewById(R.id.write_form_block_id_input);
-        var formDataAsciiInput = (EditText)findViewById(R.id.write_form_data_ascii_input);
-        var formDataHexInput = (EditText)findViewById(R.id.write_form_data_hex_input);
-        waitingPage = findViewById(R.id.write_waiting_page);
-        writingPage = findViewById(R.id.write_writing_page);
-        successPage = findViewById(R.id.write_success_page);
-        errorPage = findViewById(R.id.write_error_page);
+        ScrollView formPage = findViewById(R.id.write_form_page);
+        EditText formBlockIdInput = findViewById(R.id.write_form_block_id_input);
+        EditText formDataAsciiInput = findViewById(R.id.write_form_data_ascii_input);
+        EditText formDataHexInput = findViewById(R.id.write_form_data_hex_input);
+        ScrollView waitingPage = findViewById(R.id.write_waiting_page);
+        ScrollView writingPage = findViewById(R.id.write_writing_page);
+        ScrollView successPage = findViewById(R.id.write_success_page);
+        ScrollView errorPage = findViewById(R.id.write_error_page);
         EdgeToEdgeUtils.applyWindowInsets(getWindow(), formPage, waitingPage, writingPage, successPage, errorPage);
+        visible(formPage, () -> page.get() == PAGE_FORM);
+        visible(waitingPage, () -> page.get() == PAGE_WAITING);
+        visible(writingPage, () -> page.get() == PAGE_WRITING);
+        visible(successPage, () -> page.get() == PAGE_SUCCESS);
+        visible(errorPage, () -> page.get() == PAGE_ERROR);
+        effect(() -> backCallback.setEnabled(page.get() != PAGE_FORM));
+        // Show the keyboard with focus on the block id input on the form page
+        effect(() -> {
+            var insetsController = WindowCompat.getInsetsController(getWindow(), formBlockIdInput);
+            if (page.get() == PAGE_FORM) {
+                formBlockIdInput.requestFocus();
+                insetsController.show(WindowInsetsCompat.Type.ime());
+            } else {
+                insetsController.hide(WindowInsetsCompat.Type.ime());
+            }
+        });
 
         // Set back button click listener
         findViewById(R.id.write_back_button).setOnClickListener(view -> { finish(); });
@@ -104,9 +124,7 @@ public class WriteActivity extends BaseActivity {
                     }
                 }
 
-                // Enable writing
-                isWritePending = true;
-                openPage(waitingPage);
+                page.set(PAGE_WAITING);
             } catch (Exception exception) {
                 Log.e(getPackageName(), "Can't parse input", exception);
             }
@@ -119,16 +137,11 @@ public class WriteActivity extends BaseActivity {
             formDataAsciiInput.getText().clear();
             formDataHexInput.getText().clear();
 
-            // Show form page
-            openPage(formPage);
+            page.set(PAGE_FORM);
         });
 
         // Set write error button click listener
-        findViewById(R.id.write_error_button).setOnClickListener(view -> {
-            // Enable writing
-            isWritePending = true;
-            openPage(waitingPage);
-        });
+        findViewById(R.id.write_error_button).setOnClickListener(view -> page.set(PAGE_WAITING));
 
         // Variables for NFC foreground intent dispatch
         nfcAdapter = NfcAdapter.getDefaultAdapter(this);
@@ -159,44 +172,25 @@ public class WriteActivity extends BaseActivity {
         super.onNewIntent(intent);
 
         // Handle new incoming RFID tag messages when a write is pending
-        if (NfcAdapter.ACTION_TECH_DISCOVERED.equals(intent.getAction()) && isWritePending) {
-            isWritePending = false;
+        if (NfcAdapter.ACTION_TECH_DISCOVERED.equals(intent.getAction()) && page.get() == PAGE_WAITING) {
             var tag = Objects.requireNonNull(IntentCompat.getParcelableExtra(intent, NfcAdapter.EXTRA_TAG, Tag.class));
 
             // Check if tag is Mifare Classic
             if (Arrays.asList(tag.getTechList()).contains(MifareClassic.class.getName())) {
-                openPage(writingPage);
+                page.set(PAGE_WRITING);
 
                 // Write Mifare Classic tag async
                 var mfc = MifareClassic.get(tag);
                 mifareWriteTask = MifareWriteTask.with(this, mfc)
                                       .writeBlock(pendingBlockId, pendingBlockData)
                                       .then(()
-                                                -> { openPage(successPage); },
+                                                -> page.set(PAGE_SUCCESS),
                                           exception -> {
                                               Log.e(getPackageName(), "Can't write Mifare Classic tag", exception);
-                                              openPage(errorPage);
+                                              page.set(PAGE_ERROR);
                                           })
                                       .write();
             }
-        }
-    }
-
-    private void openPage(ScrollView page) {
-        formPage.setVisibility(page.equals(formPage) ? View.VISIBLE : View.GONE);
-        waitingPage.setVisibility(page.equals(waitingPage) ? View.VISIBLE : View.GONE);
-        writingPage.setVisibility(page.equals(writingPage) ? View.VISIBLE : View.GONE);
-        successPage.setVisibility(page.equals(successPage) ? View.VISIBLE : View.GONE);
-        errorPage.setVisibility(page.equals(errorPage) ? View.VISIBLE : View.GONE);
-        backCallback.setEnabled(!page.equals(formPage));
-
-        var insetsController = WindowCompat.getInsetsController(getWindow(), formBlockIdInput);
-        if (page.equals(formPage)) {
-            // Show keyboard with focus on block id input
-            formBlockIdInput.requestFocus();
-            insetsController.show(WindowInsetsCompat.Type.ime());
-        } else {
-            insetsController.hide(WindowInsetsCompat.Type.ime());
         }
     }
 }

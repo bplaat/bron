@@ -10,27 +10,26 @@ use std::ffi::{c_char, c_int, c_void};
 
 pub(crate) use glib_ffi::{
     G_CONNECT_DEFAULT, G_SIGNAL_MATCH_DATA, GBoolean, GError, GObject, OwnedObject, OwnedString,
-    g_error_free, g_free, g_object_ref, g_object_unref, g_signal_connect_data,
-    g_signal_handlers_disconnect_matched,
+    g_error_free, g_free, g_object_get_data, g_object_ref, g_object_set_data, g_object_unref,
+    g_signal_connect_data, g_signal_handlers_disconnect_matched, g_source_remove, g_type_from_name,
 };
+pub(crate) use gtk_ffi::*;
 
 // MARK: GTK
+// Widgets, windows, displays, events and actions are untyped like in gtk-ffi.
 #[repr(C)]
 pub(crate) struct GVariantType([u8; 0]);
-#[repr(C)]
-pub(crate) struct GdkDisplay([u8; 0]);
+pub(crate) type GdkDisplay = c_void;
 #[repr(C)]
 pub(crate) struct GInputStream([u8; 0]);
 #[repr(C)]
 pub(crate) struct GBytes([u8; 0]);
-#[repr(C)]
-pub(crate) struct GSimpleAction([u8; 0]);
+pub(crate) type GSimpleAction = c_void;
 #[repr(C)]
 pub(crate) struct GVariant([u8; 0]);
 #[repr(C)]
 pub(crate) struct GdkDragContext([u8; 0]);
-#[repr(C)]
-pub(crate) struct GdkEvent([u8; 0]);
+pub(crate) type GdkEvent = c_void;
 #[repr(C)]
 pub(crate) struct GdkRGBA {
     pub(crate) red: f64,
@@ -40,10 +39,8 @@ pub(crate) struct GdkRGBA {
 }
 #[repr(C)]
 pub(crate) struct GtkSelectionData([u8; 0]);
-#[repr(C)]
-pub(crate) struct GtkWidget([u8; 0]);
-#[repr(C)]
-pub(crate) struct GtkWindow([u8; 0]);
+pub(crate) type GtkWidget = c_void;
+pub(crate) type GtkWindow = c_void;
 
 unsafe extern "C" {
     pub(crate) fn g_error_new_literal(
@@ -59,12 +56,6 @@ unsafe extern "C" {
         user_data: *mut c_void,
     ) -> *mut GBytes;
     pub(crate) fn g_bytes_unref(bytes: *mut GBytes);
-    pub(crate) fn g_action_get_name(action: *mut GSimpleAction) -> *const c_char;
-    pub(crate) fn g_action_map_add_action(map: *mut c_void, action: *mut GSimpleAction);
-    pub(crate) fn g_action_map_lookup_action(
-        map: *mut c_void,
-        name: *const c_char,
-    ) -> *mut GSimpleAction;
     pub(crate) fn g_input_stream_read_all(
         stream: *mut GInputStream,
         buffer: *mut c_void,
@@ -79,7 +70,6 @@ unsafe extern "C" {
         first_property_name: *const c_char,
         ...
     ) -> *mut GObject;
-    pub(crate) fn g_object_get_data(object: *mut GObject, key: *const c_char) -> *mut c_void;
     pub(crate) fn g_object_set_data_full(
         object: *mut GObject,
         key: *const c_char,
@@ -94,41 +84,12 @@ unsafe extern "C" {
         flags: i32,
     );
     pub(crate) fn g_signal_lookup(name: *const c_char, type_: usize) -> u32;
-    pub(crate) fn g_simple_action_group_new() -> *mut c_void;
-    pub(crate) fn g_simple_action_new(
-        name: *const c_char,
-        parameter_type: *const GVariantType,
-    ) -> *mut GSimpleAction;
-    pub(crate) fn g_simple_action_set_enabled(action: *mut GSimpleAction, enabled: i32);
-    pub(crate) fn g_type_from_name(name: *const c_char) -> usize;
-    pub(crate) fn g_type_check_instance_is_a(instance: *mut c_void, type_: usize) -> i32;
-    pub(crate) fn gdk_display_get_default() -> *mut GdkDisplay;
-    pub(crate) fn gdk_event_get_button(event: *const GdkEvent, button: *mut u32) -> GBoolean;
-    pub(crate) fn gtk_container_add(container: *mut GtkWidget, widget: *mut GtkWidget);
     pub(crate) fn gtk_drag_finish(
         context: *mut GdkDragContext,
         success: i32,
         delete: i32,
         time: u32,
     );
-    pub(crate) fn gtk_widget_destroy(widget: *mut GtkWidget);
-    pub(crate) fn gtk_widget_get_action_group(
-        widget: *mut GtkWidget,
-        prefix: *const c_char,
-    ) -> *mut c_void;
-    pub(crate) fn gtk_widget_hide(widget: *mut GtkWidget);
-    pub(crate) fn gtk_widget_insert_action_group(
-        widget: *mut GtkWidget,
-        prefix: *const c_char,
-        group: *mut c_void,
-    );
-    pub(crate) fn gtk_widget_show_all(window: *mut GtkWidget);
-    pub(crate) fn gtk_widget_show(widget: *mut GtkWidget);
-}
-
-pub(crate) unsafe fn gdk_display_is_wayland(display: *mut GdkDisplay) -> bool {
-    let type_ = unsafe { g_type_from_name(c"GdkWaylandDisplay".as_ptr()) };
-    type_ != 0 && unsafe { g_type_check_instance_is_a(display.cast(), type_) != 0 }
 }
 
 // MARK: Soup

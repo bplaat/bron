@@ -4,8 +4,18 @@
  * SPDX-License-Identifier: MIT
  */
 
-import { EmptyState, Fab, LoadingText, Page, PlusIcon, SectionLabel, TextBoxIcon, useInfiniteScroll } from 'plaatui';
-import { useEffect, useMemo } from 'preact/hooks';
+import {
+    EmptyState,
+    Fab,
+    LoadingText,
+    Page,
+    PlusIcon,
+    SectionLabel,
+    TextBoxIcon,
+    useInfiniteScroll,
+    useTitle,
+} from 'plaatui';
+import { useMemo } from 'preact/hooks';
 import { useLocation } from 'wouter-preact';
 import { type Note } from '../../src-gen/api.ts';
 import { AppLayout } from '../components/app-layout.tsx';
@@ -32,9 +42,7 @@ export function Home() {
         setItems: setOtherItems,
     } = useInfiniteScroll(listNotes, query);
 
-    useEffect(() => {
-        document.title = 'PlaatNotes';
-    }, []);
+    useTitle();
 
     async function handlePin(note: Note) {
         // Optimistic update

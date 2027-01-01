@@ -55,6 +55,7 @@ imageview-core = { path = "../imageview-core", default-features = false }
 
 [target.'cfg(not(any(target_vendor = "apple", windows)))'.dependencies]
 glib-ffi = { path = "../../../lib/sys/glib-ffi" }
+gtk-ffi = { path = "../../../lib/sys/gtk-ffi" }
 
 [target.'cfg(any(not(any(target_vendor = "apple", windows)), target_vendor = "winxp", target_vendor = "win7"))'.dependencies]
 image = { path = "../../../lib/graphics/image" }
@@ -65,6 +66,7 @@ objc2 = "0.6.5"
 objc2-core-foundation = "0.3.2"
 
 [target.'cfg(windows)'.dependencies]
+win32-ffi = { path = "../../../lib/sys/win32-ffi" }
 windows-core = "0.101.0"
 windows-strings = "0.101.0"
 

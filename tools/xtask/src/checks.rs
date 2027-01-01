@@ -27,6 +27,16 @@ use crate::{Os, Xtask};
 // tools/{wii,wiiu}-toolchain/build.sh, the GitHub workflow and tools/winxp-toolchain
 pub(crate) const NIGHTLY: &str = "+nightly-2026-11-14";
 
+// The Preact packages that oxlint checks with the hooks and accessibility rules
+const PREACT_PACKAGES: [&str; 6] = [
+    "apps/desktop/bassielight/web",
+    "apps/web/plaat2fa/web",
+    "apps/web/plaatauth/web",
+    "apps/web/plaatnotes/web",
+    "lib/ui/plaatui",
+    "lib/ui/plaatui-account",
+];
+
 pub(crate) const BACKEND_SWAP_PAIRS: [(&str, &str); 2] = [
     ("rustls-platform-verifier", "vendored"),
     ("bsql", "sqlite-bundled"),
@@ -386,6 +396,10 @@ impl Xtask {
     // The packages of the pages, which build the web backends of the libraries they use.
     pub(crate) fn check_web(&self) -> Result<()> {
         println!("Linting the web packages...");
+        self.ensure_npm_deps()?;
+        run(Command::new(npx_program(self.os))
+            .args(["--no-install", "oxlint", "--deny-warnings"])
+            .args(PREACT_PACKAGES))?;
         let mut command = Command::new("cargo");
         command.args(["clippy", "--locked", "--target", "wasm32-unknown-unknown"]);
         for app in web_apps(&self.cargo_metadata()?)? {

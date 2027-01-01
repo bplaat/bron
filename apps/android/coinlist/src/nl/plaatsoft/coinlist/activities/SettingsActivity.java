@@ -6,6 +6,9 @@
 
 package nl.plaatsoft.coinlist.activities;
 
+import static nl.plaatsoft.android.signals.Bindings.text;
+import static nl.plaatsoft.android.signals.Signals.signal;
+
 import android.app.AlertDialog;
 import android.content.Intent;
 import android.content.pm.PackageManager.NameNotFoundException;
@@ -38,16 +41,16 @@ public class SettingsActivity extends BaseActivity {
 
         // Currency button
         var currencies = getResources().getStringArray(R.array.settings_currencies);
-        var currencyLabel = (TextView)findViewById(R.id.settings_currency_label);
-        currencyLabel.setText(currencies[settings.getCurrency()]);
+        var currency = signal(settings.getCurrency());
+        text(findViewById(R.id.settings_currency_label), () -> currencies[currency.get()]);
         findViewById(R.id.settings_currency_button).setOnClickListener(view -> {
             var alertDialog = new AlertDialog.Builder(this)
                                   .setTitle(R.string.settings_currency_button)
-                                  .setSingleChoiceItems(currencies, settings.getCurrency(),
+                                  .setSingleChoiceItems(currencies, currency.get(),
                                       (dialog, which) -> {
                                           dialog.dismiss();
                                           settings.setCurrency(which);
-                                          currencyLabel.setText(currencies[which]);
+                                          currency.set(which);
                                       })
                                   .show();
             var density = getResources().getDisplayMetrics().density;

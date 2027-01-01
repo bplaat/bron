@@ -4,8 +4,7 @@
  * SPDX-License-Identifier: MIT
  */
 
-import { Badge, Card, LoadingText, Page, PageTitle, Table, useInfiniteScroll } from 'plaatui';
-import { useEffect } from 'preact/hooks';
+import { Badge, Card, LoadingText, Page, PageTitle, Table, useInfiniteScroll, useTitle } from 'plaatui';
 import { type EventKind } from '../../../src-gen/api.ts';
 import { AdminLayout } from '../../components/admin-layout.tsx';
 import { listEvents } from '../../services/admin.service.ts';
@@ -16,9 +15,7 @@ const WARNING_KINDS: EventKind[] = ['login_failed', 'mfa_failed', 'access_denied
 export function AdminEvents() {
     const { items: events, loading, hasMore, sentinelRef } = useInfiniteScroll(listEvents);
 
-    useEffect(() => {
-        document.title = `PlaatAuth - ${t('admin.events.heading')}`;
-    }, []);
+    useTitle(t('admin.events.heading'));
 
     return (
         <AdminLayout>

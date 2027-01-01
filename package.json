@@ -4,10 +4,12 @@
         "apps/*/*/web",
         "!apps/web/bassiemusic/web",
         "lib/*/*",
-        "lib/*/*/examples/*"
+        "lib/*/*/examples/*",
+        "lib/*/*/examples/*/web"
     ],
     "devDependencies": {
-        "esbuild": "0.28.2"
+        "esbuild": "0.28.2",
+        "oxlint": "1.100.0"
     },
     "overrides": {
         "css-select": "^7.0.0"

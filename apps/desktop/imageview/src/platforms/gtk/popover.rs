@@ -16,10 +16,10 @@ use std::rc::Rc;
 use bwindow::WindowId;
 use imageview_core::edit::{Control, MAXIMUM_LENGTH, Tool};
 
-use super::c_string;
 use super::headers::*;
-use super::toolbar::send;
+use super::{c_string, send};
 use crate::AppEvent;
+use crate::action::Action;
 
 const SPACING: u32 = 8;
 const INSET: i32 = 12;
@@ -161,11 +161,11 @@ extern "C" fn reset(_: *mut c_void, state: &State) {
 }
 
 extern "C" fn apply(_: *mut c_void, _: *mut c_void) {
-    send(AppEvent::Action("tool.apply"));
+    send(AppEvent::Action(Action::ApplyTool));
 }
 
 extern "C" fn cancel(_: *mut c_void, _: *mut c_void) {
-    send(AppEvent::Action("tool.cancel"));
+    send(AppEvent::Action(Action::CancelTool));
 }
 
 // Escape cancels the tool.
@@ -174,7 +174,7 @@ extern "C" fn key_press(_: *mut c_void, event: *const c_void, _: *mut c_void) ->
     // SAFETY: GTK passes a live key event.
     unsafe { gdk_event_get_keyval(event, &mut keyval) };
     if keyval == GDK_KEY_ESCAPE {
-        send(AppEvent::Action("tool.cancel"));
+        send(AppEvent::Action(Action::CancelTool));
         return 1;
     }
     0

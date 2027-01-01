@@ -8,12 +8,6 @@
     <head>
         <meta charset="UTF-8" />
         <title>Music Downloader</title>
-        <style>
-            [v-cloak] {
-                display: none;
-            }
-        </style>
-        <link rel="stylesheet" href="index.css" />
     </head>
     <body>
         <div id="app" v-cloak @vue:mounted="init()">
@@ -35,12 +29,12 @@
                 </div>
                 <div class="panel-content">
                     <!-- Breadcrumb when drilled into artist -->
-                    <div v-if="drilledArtist" class="breadcrumb" @click="clearArtist()">
-                        <svg class="breadcrumb-arrow" viewBox="0 0 24 24">
+                    <button v-if="drilledArtist" type="button" class="breadcrumb" @click="clearArtist()">
+                        <svg class="breadcrumb-arrow" viewBox="0 0 24 24" aria-hidden="true">
                             <path d="M20,11V13H8L13.5,18.5L12.08,19.92L4.16,12L12.08,4.08L13.5,5.5L8,11H20Z" />
                         </svg>
                         <span class="breadcrumb-label">{{ drilledArtist.name }}</span>
-                    </div>
+                    </button>
 
                     <div v-if="isSearching" class="placeholder">Searching…</div>
 
@@ -58,19 +52,20 @@
                     </div>
 
                     <!-- Mixed results: artists and albums interleaved by search rank -->
-                    <div v-for="result in visibleResults()">
+                    <div v-for="result in visibleResults()" :key="result.type + ':' + result.id">
                         <!-- Artist row -->
                         <div v-if="result.type === 'artist'" class="result-artist-row">
                             <img
-                                v-if="result.picture_small"
+                                v-if="result.pictureSmall"
                                 class="result-artist-thumb"
-                                :src="result.picture_small"
+                                :src="result.pictureSmall"
+                                alt=""
                                 loading="lazy"
                             />
-                            <div v-if="!result.picture_small" class="result-artist-thumb"></div>
-                            <div class="result-artist-info" @click="selectArtist(result)">
-                                <div class="result-artist-name">{{ result.name }}</div>
-                            </div>
+                            <div v-if="!result.pictureSmall" class="result-artist-thumb"></div>
+                            <button type="button" class="result-artist-info" @click="selectArtist(result)">
+                                <span class="result-artist-name">{{ result.name }}</span>
+                            </button>
                             <button class="button is-success is-small" @click="queueArtistAlbums(result)">
                                 Queue all
                             </button>
@@ -79,14 +74,14 @@
 
                         <!-- Album card -->
                         <div v-if="result.type === 'album'" class="album-card">
-                            <img class="album-thumb" :src="result.cover_small || result.cover" loading="lazy" />
+                            <img class="album-thumb" :src="result.coverSmall || result.cover" alt="" loading="lazy" />
                             <div class="album-card-info">
                                 <div class="album-card-title">{{ result.title }}</div>
                                 <div class="album-card-meta">
-                                    {{ result.artist_name || (drilledArtist ? drilledArtist.name : '') }}
-                                    <span v-if="result.nb_tracks">&middot; {{ result.nb_tracks }} tracks</span>
+                                    {{ result.artistName || (drilledArtist ? drilledArtist.name : '') }}
+                                    <span v-if="result.trackCount">&middot; {{ result.trackCount }} tracks</span>
                                 </div>
-                                <div v-if="result.record_type" class="album-card-type">{{ result.record_type }}</div>
+                                <div v-if="result.recordType" class="album-card-type">{{ result.recordType }}</div>
                             </div>
                             <button
                                 class="button is-primary is-small"
@@ -107,16 +102,16 @@
                 </div>
                 <div class="panel-content">
                     <div v-if="activeAlbums().length === 0" class="placeholder">No downloads in progress</div>
-                    <div v-for="album in activeAlbums()" class="queue-album">
+                    <div v-for="album in activeAlbums()" :key="album.id" class="queue-album">
                         <div class="queue-album-header">
-                            <img class="queue-album-thumb" :src="album.coverSmall" loading="lazy" />
+                            <img class="queue-album-thumb" :src="album.coverSmall" alt="" loading="lazy" />
                             <div class="queue-album-info">
                                 <div class="queue-album-title">{{ album.title }}</div>
                                 <div class="queue-album-meta">{{ album.artistName }}</div>
                             </div>
                             <div class="queue-album-count">{{ albumDoneCount(album) }}/{{ album.trackCount }}</div>
                         </div>
-                        <div v-for="track in albumTracks(album)" class="track-row">
+                        <div v-for="(track, index) in albumTracks(album)" :key="index" class="track-row">
                             <div class="track-label">{{ track ? trackTitle(track.label) : '' }}</div>
                             <div class="track-status" :class="'status-' + (track ? track.status : 'queued')">
                                 <span v-if="!track || track.status === 'queued'">Queued</span>
@@ -145,8 +140,8 @@
                 </div>
                 <div class="panel-content">
                     <div v-if="doneAlbums().length === 0" class="placeholder">No completed downloads</div>
-                    <div v-for="album in doneAlbums()" class="done-album">
-                        <img class="done-album-thumb" :src="album.coverSmall" loading="lazy" />
+                    <div v-for="album in doneAlbums()" :key="album.id" class="done-album">
+                        <img class="done-album-thumb" :src="album.coverSmall" alt="" loading="lazy" />
                         <div class="done-album-info">
                             <div class="done-album-title">{{ album.title }}</div>
                             <div class="done-album-meta">
@@ -158,7 +153,6 @@
             </div>
         </div>
 
-        <script src="petite-vue.min.js"></script>
-        <script src="index.js"></script>
+        <script type="module" src="/index.js"></script>
     </body>
 </html>

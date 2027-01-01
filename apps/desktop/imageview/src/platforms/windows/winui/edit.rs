@@ -24,6 +24,7 @@ use super::tool::ToolPanel;
 use super::winrt::*;
 use super::{MediaView, State, send};
 use crate::AppEvent;
+use crate::action::Action;
 use crate::viewport::Viewport;
 
 /// The edit state of a view.
@@ -58,7 +59,7 @@ impl MediaView {
         controls: &[Control],
         values: &[f32],
         defaults: &[f32],
-        _action: &str,
+        _action: Action,
     ) {
         self.close_tool();
         // Without a card there is no tool that closing would remove the crop rectangle of.
@@ -102,9 +103,9 @@ impl MediaView {
             .change_marks(|viewport| viewport.set_selecting(shape));
         if let Some(island) = self.state.island.borrow().as_ref() {
             island.set_toggled(match shape {
-                None => "select.whole",
-                Some(Shape::Rectangle) => "select.rectangle",
-                Some(Shape::Ellipse) => "select.ellipse",
+                None => Action::SelectWhole,
+                Some(Shape::Rectangle) => Action::SelectRectangle,
+                Some(Shape::Ellipse) => Action::SelectEllipse,
             });
         }
     }
@@ -186,9 +187,9 @@ impl State {
                     // A click without a drag goes back to editing the whole image, the menu
                     // follows a drawn selection.
                     if marked && viewport.selecting().is_some() && viewport.selection().is_none() {
-                        send(AppEvent::Action("select.whole"));
+                        send(AppEvent::Action(Action::SelectWhole));
                     } else if marked {
-                        send(AppEvent::Action("select.changed"));
+                        send(AppEvent::Action(Action::SelectionChanged));
                     }
                     marked
                 }
@@ -232,61 +233,61 @@ impl State {
 // MARK: Island
 
 // The edit buttons and menu items and the application actions they perform.
-pub(super) const EDIT_ACTIONS: &[(&[u16], &str)] = &[
-    (w!("Edit"), "edit.toggle"),
-    (w!("Done"), "edit.toggle"),
-    (w!("Undo"), "edit.undo"),
-    (w!("Redo"), "edit.redo"),
-    (w!("SelectWhole"), "select.whole"),
-    (w!("SelectRectangle"), "select.rectangle"),
-    (w!("SelectEllipse"), "select.ellipse"),
-    (w!("RotateLeft"), "image.rotate_left"),
-    (w!("RotateRight"), "image.rotate_right"),
-    (w!("FlipHorizontal"), "image.flip_horizontal"),
-    (w!("FlipVertical"), "image.flip_vertical"),
-    (w!("Crop"), "image.crop"),
-    (w!("Resize"), "image.resize"),
-    (w!("Adjust"), "filter.adjust"),
-    (w!("AutoEnhance"), "filter.auto_enhance"),
-    (w!("Grayscale"), "filter.grayscale"),
-    (w!("Sepia"), "filter.sepia"),
-    (w!("Invert"), "filter.invert"),
-    (w!("Threshold"), "filter.threshold"),
-    (w!("Solarize"), "filter.solarize"),
-    (w!("GaussianBlur"), "filter.gaussian_blur"),
-    (w!("BoxBlur"), "filter.box_blur"),
-    (w!("MotionBlur"), "filter.motion_blur"),
-    (w!("RadialBlur"), "filter.radial_blur"),
-    (w!("Sharpen"), "filter.sharpen"),
-    (w!("ReduceNoise"), "filter.reduce_noise"),
-    (w!("Pixelate"), "filter.pixelate"),
-    (w!("MoreAutoEnhance"), "filter.auto_enhance"),
-    (w!("MoreGrayscale"), "filter.grayscale"),
-    (w!("MoreSepia"), "filter.sepia"),
-    (w!("MoreInvert"), "filter.invert"),
-    (w!("MoreThreshold"), "filter.threshold"),
-    (w!("MoreSolarize"), "filter.solarize"),
-    (w!("MoreGaussianBlur"), "filter.gaussian_blur"),
-    (w!("MoreBoxBlur"), "filter.box_blur"),
-    (w!("MoreMotionBlur"), "filter.motion_blur"),
-    (w!("MoreRadialBlur"), "filter.radial_blur"),
-    (w!("MoreSharpen"), "filter.sharpen"),
-    (w!("MoreReduceNoise"), "filter.reduce_noise"),
-    (w!("MorePixelate"), "filter.pixelate"),
-    (w!("MoreRotateLeft"), "image.rotate_left"),
-    (w!("MoreRotateRight"), "image.rotate_right"),
-    (w!("MoreFlipHorizontal"), "image.flip_horizontal"),
-    (w!("MoreFlipVertical"), "image.flip_vertical"),
-    (w!("MoreSelectWhole"), "select.whole"),
-    (w!("MoreSelectRectangle"), "select.rectangle"),
-    (w!("MoreSelectEllipse"), "select.ellipse"),
-    (w!("MoreCrop"), "image.crop"),
-    (w!("MoreResize"), "image.resize"),
-    (w!("MoreAdjust"), "filter.adjust"),
+pub(super) const EDIT_ACTIONS: &[(&[u16], Action)] = &[
+    (w!("Edit"), Action::ToggleEdit),
+    (w!("Done"), Action::ToggleEdit),
+    (w!("Undo"), Action::Undo),
+    (w!("Redo"), Action::Redo),
+    (w!("SelectWhole"), Action::SelectWhole),
+    (w!("SelectRectangle"), Action::SelectRectangle),
+    (w!("SelectEllipse"), Action::SelectEllipse),
+    (w!("RotateLeft"), Action::RotateLeft),
+    (w!("RotateRight"), Action::RotateRight),
+    (w!("FlipHorizontal"), Action::FlipHorizontal),
+    (w!("FlipVertical"), Action::FlipVertical),
+    (w!("Crop"), Action::Crop),
+    (w!("Resize"), Action::Resize),
+    (w!("Adjust"), Action::Adjust),
+    (w!("AutoEnhance"), Action::AutoEnhance),
+    (w!("Grayscale"), Action::Grayscale),
+    (w!("Sepia"), Action::Sepia),
+    (w!("Invert"), Action::Invert),
+    (w!("Threshold"), Action::Threshold),
+    (w!("Solarize"), Action::Solarize),
+    (w!("GaussianBlur"), Action::GaussianBlur),
+    (w!("BoxBlur"), Action::BoxBlur),
+    (w!("MotionBlur"), Action::MotionBlur),
+    (w!("RadialBlur"), Action::RadialBlur),
+    (w!("Sharpen"), Action::Sharpen),
+    (w!("ReduceNoise"), Action::ReduceNoise),
+    (w!("Pixelate"), Action::Pixelate),
+    (w!("MoreAutoEnhance"), Action::AutoEnhance),
+    (w!("MoreGrayscale"), Action::Grayscale),
+    (w!("MoreSepia"), Action::Sepia),
+    (w!("MoreInvert"), Action::Invert),
+    (w!("MoreThreshold"), Action::Threshold),
+    (w!("MoreSolarize"), Action::Solarize),
+    (w!("MoreGaussianBlur"), Action::GaussianBlur),
+    (w!("MoreBoxBlur"), Action::BoxBlur),
+    (w!("MoreMotionBlur"), Action::MotionBlur),
+    (w!("MoreRadialBlur"), Action::RadialBlur),
+    (w!("MoreSharpen"), Action::Sharpen),
+    (w!("MoreReduceNoise"), Action::ReduceNoise),
+    (w!("MorePixelate"), Action::Pixelate),
+    (w!("MoreRotateLeft"), Action::RotateLeft),
+    (w!("MoreRotateRight"), Action::RotateRight),
+    (w!("MoreFlipHorizontal"), Action::FlipHorizontal),
+    (w!("MoreFlipVertical"), Action::FlipVertical),
+    (w!("MoreSelectWhole"), Action::SelectWhole),
+    (w!("MoreSelectRectangle"), Action::SelectRectangle),
+    (w!("MoreSelectEllipse"), Action::SelectEllipse),
+    (w!("MoreCrop"), Action::Crop),
+    (w!("MoreResize"), Action::Resize),
+    (w!("MoreAdjust"), Action::Adjust),
     // Opening the filters or More menu closes the card of the open tool, like opening a popover
     // closes the one that was open.
-    (w!("Filters"), "tool.cancel"),
-    (w!("More"), "tool.cancel"),
+    (w!("Filters"), Action::CancelTool),
+    (w!("More"), Action::CancelTool),
 ];
 
 // The toggle buttons of the selection shapes.
@@ -454,23 +455,20 @@ pub(super) struct EditElements {
     view_items: Vec<ComPtr>,
     edit_items: Vec<ComPtr>,
     edit_button: ComPtr,
-    toggles: Vec<(&'static str, ComPtr)>,
+    toggles: Vec<(Action, ComPtr)>,
     // The action of the toggle button that is on.
-    pub(super) toggled: Rc<Cell<&'static str>>,
+    pub(super) toggled: Rc<Cell<Option<Action>>>,
     // Whether the card of a tool shows.
     pub(super) tool_open: Rc<Cell<bool>>,
 }
 
 impl EditElements {
     pub(super) fn find(root: &ComPtr, composition: &Composition) -> Result<Self> {
-        let toggles = TOGGLES
+        let toggles = EDIT_ACTIONS
             .iter()
-            .map(|name| {
-                let action = EDIT_ACTIONS
-                    .iter()
-                    .find(|(button, _)| button == name)
-                    .map_or("", |(_, action)| *action);
-                find_name(root, name, &IID_ITOGGLE_BUTTON).map(|toggle| (action, toggle))
+            .filter(|(name, _)| TOGGLES.contains(name))
+            .map(|(name, action)| {
+                find_name(root, name, &IID_ITOGGLE_BUTTON).map(|toggle| (*action, toggle))
             })
             .collect::<Result<Vec<_>>>()?;
         Ok(Self {
@@ -480,7 +478,7 @@ impl EditElements {
             edit_items: elements(root, &EDIT_ITEMS)?,
             edit_button: find_name(root, w!("Edit"), &IID_ICONTROL)?,
             toggles,
-            toggled: Rc::new(Cell::new("")),
+            toggled: Rc::new(Cell::new(None)),
             tool_open: Rc::new(Cell::new(false)),
         })
     }
@@ -491,8 +489,8 @@ impl EditElements {
 pub(super) fn clicked(
     sender: &ComPtr,
     name: &[u16],
-    action: &str,
-    toggled: &Cell<&'static str>,
+    action: Action,
+    toggled: &Cell<Option<Action>>,
     opened: &Cell<bool>,
 ) -> bool {
     // A toggle button shows what the application selects rather than the click: it stays on
@@ -502,13 +500,13 @@ pub(super) fn clicked(
         .iter()
         .any(|toggle| toggle.strip_suffix(&[0]) == Some(name))
         && let Ok(toggle) = sender.query_iid(&IID_ITOGGLE_BUTTON)
-        && let Some(checked) = boxed_bool(action == toggled.get())
+        && let Some(checked) = boxed_bool(Some(action) == toggled.get())
     {
         // SAFETY: The sender was queried for IToggleButton and checked owns the boxed boolean.
         _ = unsafe { check(call!(toggle, IToggleButton::SetIsChecked, checked.as_raw())) };
     }
     // Canceling without an open tool would select the whole image again.
-    action != "tool.cancel" || opened.get()
+    action != Action::CancelTool || opened.get()
 }
 
 /// Escape in the image edits the whole image again, like on the other platforms. The card of an
@@ -516,7 +514,7 @@ pub(super) fn clicked(
 pub(super) fn add_escape(
     scroller: &ComPtr,
     opened: Rc<Cell<bool>>,
-    on_action: Rc<dyn Fn(&'static str)>,
+    on_action: Rc<dyn Fn(Action)>,
 ) -> Result<()> {
     let key_down = event_handler(IID_KEY_EVENT_HANDLER, move |_, args| {
         let Some(args) = args.and_then(|args| args.query_iid(&IID_IKEY_ROUTED_EVENT_ARGS).ok())
@@ -529,7 +527,7 @@ pub(super) fn add_escape(
             call!(args, IKeyRoutedEventArgs::GetKey, &mut key);
             if key == ESCAPE && !opened.get() {
                 call!(args, IKeyRoutedEventArgs::SetHandled, 1u8);
-                on_action("tool.cancel");
+                on_action(Action::CancelTool);
             }
         }
     });
@@ -623,10 +621,10 @@ impl Island {
     }
 
     /// Shows the toggle button of a selection action as on and the others as off.
-    pub(crate) fn set_toggled(&self, action: &str) {
+    pub(crate) fn set_toggled(&self, action: Action) {
         for (toggle_action, toggle) in &self.edit.toggles {
             if *toggle_action == action {
-                self.edit.toggled.set(toggle_action);
+                self.edit.toggled.set(Some(*toggle_action));
             }
             if let Some(checked) = boxed_bool(*toggle_action == action) {
                 // SAFETY: The queried toggle and its boxed boolean live through the call.

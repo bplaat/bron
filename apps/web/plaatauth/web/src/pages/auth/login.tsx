@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: MIT
  */
 
-import { Button, Form, FormActions, FormField, FormInput, IconText, LoginIcon } from 'plaatui';
+import { Button, Form, FormActions, FormField, FormInput, IconText, LoginIcon, useTitle } from 'plaatui';
 import { useEffect, useState } from 'preact/hooks';
 import { Link, useLocation, useSearch } from 'wouter-preact';
 import { AuthLayout } from '../../components/auth-layout.tsx';
@@ -35,9 +35,7 @@ export function AuthLogin() {
     const [error, setError] = useState<LoginError | null>(null);
     const [loading, setLoading] = useState(false);
 
-    useEffect(() => {
-        document.title = `PlaatAuth - ${t('page.login')}`;
-    }, []);
+    useTitle(t('page.login'));
 
     // Already logged in: continue, unless an app asks to log in again
     useEffect(() => {

@@ -6,6 +6,10 @@
 
 package nl.plaatsoft.bible.activities;
 
+import static nl.plaatsoft.android.signals.Bindings.bind;
+import static nl.plaatsoft.android.signals.Bindings.text;
+import static nl.plaatsoft.android.signals.Signals.signal;
+
 import java.util.Arrays;
 
 import android.app.AlertDialog;
@@ -25,6 +29,7 @@ import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
 
 import nl.plaatsoft.android.material.EdgeToEdgeUtils;
+import nl.plaatsoft.android.signals.Signal;
 import nl.plaatsoft.bible.R;
 import nl.plaatsoft.bible.Settings;
 import nl.plaatsoft.bible.services.DailyVerseService;
@@ -35,13 +40,14 @@ public class SettingsActivity extends BaseActivity {
     public static final String STORE_PAGE_URL = "https://github.com/bplaat/bron/tree/master/apps/android/bible";
     private static final String ABOUT_WEBSITE_URL = "https://bplaat.nl/";
 
+    private final Signal<Integer> font = signal(0);
+    private final Signal<Boolean> dailyNotification = signal(false);
     private final ActivityResultLauncher<String> notificationPermissionLauncher =
         registerForActivityResult(new ActivityResultContracts.RequestPermission(), granted -> {
             if (granted)
-                ((Switch)findViewById(R.id.settings_daily_notification_switch)).setChecked(true);
+                dailyNotification.set(true);
         });
 
-    private int font;
     private int versionButtonClickCounter = 0;
 
     @Override
@@ -59,20 +65,16 @@ public class SettingsActivity extends BaseActivity {
             getResources().getString(R.string.settings_font_sans_serif),
             getResources().getString(R.string.settings_font_monospace),
         };
-        font = settings.getFont();
-        var fontLabel = (TextView)findViewById(R.id.settings_font_label);
-        fontLabel.setText(fonts[font]);
+        font.set(settings.getFont());
+        text(findViewById(R.id.settings_font_label), () -> fonts[font.get()]);
         findViewById(R.id.settings_font_button).setOnClickListener(view -> {
             var alertDialog = new AlertDialog.Builder(this)
                                   .setTitle(R.string.settings_font_button)
-                                  .setSingleChoiceItems(fonts, font,
+                                  .setSingleChoiceItems(fonts, font.get(),
                                       (dialog, which) -> {
                                           dialog.dismiss();
-                                          if (font != which) {
-                                              font = which;
-                                              settings.setFont(font);
-                                              fontLabel.setText(fonts[font]);
-                                          }
+                                          settings.setFont(which);
+                                          font.set(which);
                                       })
                                   .show();
             var density = getResources().getDisplayMetrics().density;
@@ -131,12 +133,14 @@ public class SettingsActivity extends BaseActivity {
 
         // Daily notification switch
         var dailyNotificationSwitch = (Switch)findViewById(R.id.settings_daily_notification_switch);
-        dailyNotificationSwitch.setChecked(settings.isDailyNotification());
+        dailyNotification.set(settings.isDailyNotification());
+        bind(dailyNotificationSwitch, Switch::setChecked, dailyNotification);
         dailyNotificationSwitch.setOnCheckedChangeListener((CompoundButton buttonView, boolean isChecked) -> {
+            dailyNotification.set(isChecked);
             if (isChecked && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 if (checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)
                     != PackageManager.PERMISSION_GRANTED) {
-                    buttonView.setChecked(false);
+                    dailyNotification.set(false);
                     notificationPermissionLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS);
                     return;
                 }

@@ -15,6 +15,7 @@ use super::headers::{ClientToScreen, POINT};
 use super::tool::ToolPanel;
 use super::{MediaView, State, client_size, send};
 use crate::AppEvent;
+use crate::action::Action;
 use crate::viewport::Viewport;
 
 /// A step of a drag over the canvas, in logical pixels.
@@ -52,7 +53,7 @@ impl MediaView {
         controls: &[Control],
         values: &[f32],
         defaults: &[f32],
-        action: &str,
+        action: Action,
     ) {
         self.close_tool();
         let state = &self.state;
@@ -180,9 +181,9 @@ impl State {
                     // A click without a drag goes back to editing the whole image, the menu
                     // follows a drawn selection.
                     if marked && viewport.selecting().is_some() && viewport.selection().is_none() {
-                        send(AppEvent::Action("select.whole"));
+                        send(AppEvent::Action(Action::SelectWhole));
                     } else if marked {
-                        send(AppEvent::Action("select.changed"));
+                        send(AppEvent::Action(Action::SelectionChanged));
                     }
                     marked
                 }

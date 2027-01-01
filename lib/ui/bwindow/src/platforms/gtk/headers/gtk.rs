@@ -15,10 +15,9 @@ use super::glib::{GBoolean, GError, GSList};
 // MARK: GTK
 #[repr(C)]
 pub(crate) struct GtkApplication([u8; 0]);
-#[repr(C)]
-pub(crate) struct GtkWidget([u8; 0]);
-#[repr(C)]
-pub(crate) struct GtkWindow([u8; 0]);
+// Untyped like in gtk-ffi, which has the functions these share.
+pub(crate) type GtkWidget = c_void;
+pub(crate) type GtkWindow = c_void;
 #[repr(C)]
 pub(crate) struct GtkSettings([u8; 0]);
 #[repr(C)]
@@ -60,8 +59,6 @@ unsafe extern "C" {
     #[cfg(test)]
     pub(crate) fn gtk_entry_set_text(entry: *mut GtkWidget, text: *const c_char);
     #[cfg(test)]
-    pub(crate) fn gtk_entry_get_text(entry: *mut GtkWidget) -> *const c_char;
-    #[cfg(test)]
     pub(crate) fn gtk_window_set_focus(window: *mut GtkWindow, focus: *mut GtkWidget);
     pub(crate) fn gtk_window_close(window: *mut GtkWindow);
     pub(crate) fn gtk_window_get_focus(window: *mut GtkWindow) -> *mut GtkWidget;
@@ -69,16 +66,6 @@ unsafe extern "C" {
     pub(crate) fn gtk_window_unmaximize(window: *mut GtkWindow);
     pub(crate) fn gtk_window_unfullscreen(window: *mut GtkWindow);
     pub(crate) fn gtk_window_get_resizable(window: *mut GtkWindow) -> i32;
-    pub(crate) fn gtk_widget_get_window(widget: *mut GtkWidget) -> *mut c_void;
-    pub(crate) fn gtk_widget_get_action_group(
-        widget: *mut GtkWidget,
-        prefix: *const c_char,
-    ) -> *mut c_void;
-    pub(crate) fn gtk_widget_insert_action_group(
-        widget: *mut GtkWidget,
-        prefix: *const c_char,
-        group: *mut c_void,
-    );
     pub(crate) fn gtk_editable_select_region(editable: *mut GtkWidget, start: i32, end: i32);
     pub(crate) fn gtk_editable_get_editable(editable: *mut GtkWidget) -> i32;
     pub(crate) fn gtk_text_view_get_editable(view: *mut GtkWidget) -> i32;
@@ -96,26 +83,16 @@ unsafe extern "C" {
         modifiers: *mut u32,
     );
     pub(crate) fn gtk_accelerator_name(key: u32, modifiers: u32) -> *mut c_char;
-    pub(crate) fn gtk_widget_destroy(widget: *mut GtkWidget);
-    pub(crate) fn gtk_widget_get_allocated_width(widget: *mut GtkWidget) -> i32;
-    pub(crate) fn gtk_widget_get_allocated_height(widget: *mut GtkWidget) -> i32;
-    pub(crate) fn gtk_widget_get_scale_factor(widget: *mut GtkWidget) -> i32;
     pub(crate) fn gtk_window_set_default_icon_name(name: *const c_char);
-    pub(crate) fn gtk_widget_set_size_request(widget: *mut GtkWidget, width: i32, height: i32);
     pub(crate) fn gtk_window_fullscreen(window: *mut GtkWindow);
-    pub(crate) fn gtk_container_add(container: *mut GtkWidget, widget: *mut GtkWidget);
     pub(crate) fn gtk_window_get_position(window: *mut GtkWindow, x: *mut i32, y: *mut i32);
     pub(crate) fn gtk_window_set_title(window: *mut GtkWindow, title: *const c_char);
     pub(crate) fn gtk_window_set_position(window: *mut GtkWindow, position: i32);
     pub(crate) fn gtk_window_move(window: *mut GtkWindow, x: i32, y: i32);
     pub(crate) fn gtk_window_get_size(window: *mut GtkWindow, width: *mut i32, height: *mut i32);
-    pub(crate) fn gtk_window_set_default_size(window: *mut GtkWindow, width: i32, height: i32);
-    pub(crate) fn gtk_window_resize(window: *mut GtkWindow, width: i32, height: i32);
     pub(crate) fn gtk_window_set_resizable(window: *mut GtkWindow, resizable: GBoolean);
     pub(crate) fn gtk_window_is_maximized(window: *mut GtkWindow) -> GBoolean;
     pub(crate) fn gtk_window_maximize(window: *mut GtkWindow);
-    pub(crate) fn gtk_widget_show(widget: *mut GtkWidget);
-    pub(crate) fn gtk_widget_show_all(window: *mut GtkWidget);
     pub(crate) fn gtk_drag_dest_set(
         widget: *mut GtkWidget,
         flags: i32,
@@ -182,11 +159,6 @@ unsafe extern "C" {
         chooser: *mut c_void,
         folder: *const c_char,
     ) -> GBoolean;
-    pub(crate) fn gtk_file_chooser_set_current_name(chooser: *mut c_void, name: *const c_char);
-    pub(crate) fn gtk_file_chooser_set_do_overwrite_confirmation(
-        chooser: *mut c_void,
-        confirm: GBoolean,
-    );
     pub(crate) fn gtk_file_chooser_get_filenames(chooser: *mut c_void) -> *mut GSList;
     pub(crate) fn gtk_file_filter_new() -> *mut GtkFileFilter;
     pub(crate) fn gtk_file_filter_set_name(filter: *mut GtkFileFilter, name: *const c_char);

@@ -6,6 +6,17 @@
 
 package nl.bplaat.plaat2fa.activities;
 
+import static nl.plaatsoft.android.signals.Bindings.bind;
+import static nl.plaatsoft.android.signals.Bindings.input;
+import static nl.plaatsoft.android.signals.Bindings.text;
+import static nl.plaatsoft.android.signals.Bindings.visible;
+import static nl.plaatsoft.android.signals.Signals.computed;
+import static nl.plaatsoft.android.signals.Signals.effect;
+import static nl.plaatsoft.android.signals.Signals.signal;
+
+import java.util.List;
+import java.util.Objects;
+
 import android.app.AlertDialog;
 import android.content.ClipData;
 import android.content.ClipDescription;
@@ -16,8 +27,6 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.PersistableBundle;
-import android.text.Editable;
-import android.text.TextWatcher;
 import android.view.Gravity;
 import android.view.LayoutInflater;
 import android.view.MenuItem;
@@ -47,6 +56,8 @@ import nl.bplaat.plaat2fa.models.Account;
 import nl.plaatsoft.android.alerts.UpdateAlert;
 import nl.plaatsoft.android.material.EdgeToEdgeUtils;
 import nl.plaatsoft.android.material.Snackbar;
+import nl.plaatsoft.android.signals.Computed;
+import nl.plaatsoft.android.signals.Signal;
 
 import org.jspecify.annotations.Nullable;
 
@@ -70,25 +81,27 @@ public class MainActivity extends BaseActivity implements PopupMenu.OnMenuItemCl
             handler.postDelayed(this, TICK_INTERVAL - System.currentTimeMillis() % TICK_INTERVAL);
         }
     };
-    private final Runnable onVaultChange = this::updateAccounts;
+    private final Signal<Boolean> searchOpen = signal(false);
+    private final Signal<String> query = signal("");
+    // The selected group, null shows all accounts
+    private final Signal<@Nullable String> groupId = signal(null);
 
     private @SuppressWarnings({"null", "NullAway.Init"}) Vault vault;
+    private final Computed<List<Account>> accounts = computed(() -> {
+        vault.version();
+        var group = groupId.get();
+        var search = query.get().trim();
+        return vault.getAccounts()
+            .stream()
+            .filter(account -> group == null || group.equals(account.groupId))
+            .filter(account -> search.isEmpty() || account.matches(search))
+            .toList();
+    });
     private @SuppressWarnings({"null", "NullAway.Init"}) SwipeRefreshLayout swipeRefresh;
     private @SuppressWarnings({"null", "NullAway.Init"}) View addButton;
-    private @SuppressWarnings({"null", "NullAway.Init"}) TextView title;
-    private @SuppressWarnings({"null", "NullAway.Init"}) EditText searchInput;
-    private @SuppressWarnings({"null", "NullAway.Init"}) ImageButton searchButton;
     private @SuppressWarnings({"null", "NullAway.Init"}) RecyclerView accountsList;
-    private @SuppressWarnings({"null", "NullAway.Init"}) View groupsScroll;
-    private @SuppressWarnings({"null", "NullAway.Init"}) LinearLayout groupsList;
-    private @SuppressWarnings({"null", "NullAway.Init"}) View emptyPage;
-    private @SuppressWarnings({"null", "NullAway.Init"}) TextView emptyTitle;
-    private @SuppressWarnings({"null", "NullAway.Init"}) TextView emptyDescription;
     private @SuppressWarnings({"null", "NullAway.Init"}) AccountsAdapter accountsAdapter;
-    private @SuppressWarnings({"null", "NullAway.Init"}) OnBackPressedCallback closeSearchCallback;
 
-    // The selected group, null shows all accounts
-    private @Nullable String groupId;
     private int oldLanguage = -1;
     private int oldTheme = -1;
 
@@ -101,29 +114,34 @@ public class MainActivity extends BaseActivity implements PopupMenu.OnMenuItemCl
         EdgeToEdgeUtils.applyWindowInsets(getWindow(), accountsList);
 
         // Search
-        title = findViewById(R.id.main_title);
-        searchInput = findViewById(R.id.main_search_input);
-        searchButton = findViewById(R.id.main_search_button);
-        searchButton.setOnClickListener(view -> setSearchOpen(searchInput.getVisibility() != View.VISIBLE));
-        searchInput.addTextChangedListener(new TextWatcher() {
-            @Override
-            public void beforeTextChanged(CharSequence text, int start, int count, int after) {}
-
-            @Override
-            public void onTextChanged(CharSequence text, int start, int before, int count) {}
-
-            @Override
-            public void afterTextChanged(Editable text) {
-                updateAccounts();
-            }
-        });
-        closeSearchCallback = new OnBackPressedCallback(false) {
+        EditText searchInput = findViewById(R.id.main_search_input);
+        ImageButton searchButton = findViewById(R.id.main_search_button);
+        searchButton.setOnClickListener(view -> searchOpen.set(!searchOpen.get()));
+        var closeSearchCallback = new OnBackPressedCallback(false) {
             @Override
             public void handleOnBackPressed() {
-                setSearchOpen(false);
+                searchOpen.set(false);
             }
         };
         getOnBackPressedDispatcher().addCallback(this, closeSearchCallback);
+        visible(findViewById(R.id.main_title), () -> !searchOpen.get());
+        visible(searchInput, searchOpen);
+        input(searchInput, query);
+        bind(searchButton, ImageButton::setImageResource,
+            () -> searchOpen.get() ? R.drawable.ic_close : R.drawable.ic_magnify);
+        bind(searchButton, View::setContentDescription,
+            () -> getString(searchOpen.get() ? R.string.main_search_clear_button : R.string.main_search_button));
+        effect(() -> closeSearchCallback.setEnabled(searchOpen.get()));
+        effect(() -> {
+            var inputMethodManager = getSystemService(InputMethodManager.class);
+            if (searchOpen.get()) {
+                searchInput.requestFocus();
+                inputMethodManager.showSoftInput(searchInput, 0);
+            } else {
+                query.set("");
+                inputMethodManager.hideSoftInputFromWindow(searchInput.getWindowToken(), 0);
+            }
+        });
 
         // Options menu button
         findViewById(R.id.main_options_menu_button).setOnClickListener(view -> {
@@ -151,27 +169,15 @@ public class MainActivity extends BaseActivity implements PopupMenu.OnMenuItemCl
         addButton.setOnClickListener(view -> openAddDialog());
 
         // Groups and accounts
-        groupsScroll = findViewById(R.id.main_groups_scroll);
-        groupsList = findViewById(R.id.main_groups);
-        emptyPage = findViewById(R.id.main_empty_page);
-        emptyTitle = findViewById(R.id.main_empty_title);
-        emptyDescription = findViewById(R.id.main_empty_description);
         accountsAdapter = new AccountsAdapter(this::copyCode, this::openAccountMenu, this::generateHotpCode);
         accountsList.setItemAnimator(null);
         accountsList.setAdapter(accountsAdapter);
-        vault.addListener(onVaultChange);
-        updateAccounts();
+        scope.run(this::bindAccounts);
 
         // Show update alert
         UpdateAlert.checkAndShow(this, addButton,
             "https://raw.githubusercontent.com/bplaat/bron/refs/heads/master/apps/android/plaat2fa/bob.toml",
             "https://github.com/bplaat/bron/releases/tag/plaat2fa-android/v%s");
-    }
-
-    @Override
-    public void onDestroy() {
-        super.onDestroy();
-        vault.removeListener(onVaultChange);
     }
 
     @Override
@@ -231,78 +237,67 @@ public class MainActivity extends BaseActivity implements PopupMenu.OnMenuItemCl
                         scanLauncher.launch(new Intent(this, ScanActivity.class));
                     } else {
                         var intent = new Intent(this, AccountActivity.class);
-                        if (groupId != null)
-                            intent.putExtra(AccountActivity.EXTRA_GROUP_ID, groupId);
+                        var group = groupId.get();
+                        if (group != null)
+                            intent.putExtra(AccountActivity.EXTRA_GROUP_ID, group);
                         startActivity(intent);
                     }
                 })
             .show();
     }
 
-    private void setSearchOpen(boolean open) {
-        title.setVisibility(open ? View.GONE : View.VISIBLE);
-        searchInput.setVisibility(open ? View.VISIBLE : View.GONE);
-        searchButton.setImageResource(open ? R.drawable.ic_close : R.drawable.ic_magnify);
-        searchButton.setContentDescription(
-            getString(open ? R.string.main_search_clear_button : R.string.main_search_button));
-        closeSearchCallback.setEnabled(open);
-        var inputMethodManager = getSystemService(InputMethodManager.class);
-        if (open) {
-            searchInput.requestFocus();
-            inputMethodManager.showSoftInput(searchInput, 0);
-        } else {
-            searchInput.setText("");
-            inputMethodManager.hideSoftInputFromWindow(searchInput.getWindowToken(), 0);
-        }
+    /// Shows the groups and the accounts of the selected group that match the search query
+    private void bindAccounts() {
+        var groups = computed(() -> {
+            vault.version();
+            return vault.getGroups();
+        });
+        effect(() -> {
+            var group = groupId.get();
+            if (group != null && groups.get().stream().noneMatch(other -> other.id.equals(group)))
+                groupId.set(null);
+        });
+        visible(findViewById(R.id.main_groups_scroll), () -> !groups.get().isEmpty());
+        LinearLayout groupsList = findViewById(R.id.main_groups);
+        effect(() -> {
+            groupsList.removeAllViews();
+            addGroupChip(groupsList, getString(R.string.main_all_groups_chip), null);
+            for (var group : groups.get())
+                addGroupChip(groupsList, group.name, group.id);
+        });
+
+        bind(swipeRefresh, SwipeRefreshLayout::setEnabled, () -> {
+            vault.version();
+            return vault.isConnected();
+        });
+        effect(() -> accountsAdapter.submit(accounts.get()));
+        var isFiltered = computed(() -> !query.get().trim().isEmpty() || groupId.get() != null);
+        visible(findViewById(R.id.main_empty_page), () -> accounts.get().isEmpty());
+        text(findViewById(R.id.main_empty_title),
+            () -> getText(isFiltered.get() ? R.string.main_empty_search_title_label : R.string.main_empty_title_label));
+        text(findViewById(R.id.main_empty_description),
+            ()
+                -> getText(isFiltered.get() ? R.string.main_empty_search_description_label
+                                            : R.string.main_empty_description_label));
     }
 
-    private void updateGroups() {
-        var groups = vault.getGroups();
-        if (groupId != null && vault.findGroup(groupId) == null)
-            groupId = null;
-        groupsScroll.setVisibility(groups.isEmpty() ? View.GONE : View.VISIBLE);
-        groupsList.removeAllViews();
-        addGroupChip(getString(R.string.main_all_groups_chip), null);
-        for (var group : groups)
-            addGroupChip(group.name, group.id);
-    }
-
-    private void addGroupChip(String name, @Nullable String id) {
+    private void addGroupChip(LinearLayout groupsList, String name, @Nullable String id) {
         var chip = (TextView)LayoutInflater.from(this).inflate(R.layout.item_chip, groupsList, false);
         chip.setText(name);
         // A selected filter chip shows a check mark with less padding before it
-        if (id == null ? groupId == null : id.equals(groupId)) {
-            chip.setSelected(true);
-            chip.setCompoundDrawablesRelativeWithIntrinsicBounds(R.drawable.ic_chip_check, 0, 0, 0);
-            chip.setPaddingRelative((int)(8 * getResources().getDisplayMetrics().density), 0, chip.getPaddingEnd(), 0);
-        }
+        var padding = chip.getPaddingStart();
+        bind(chip, (view, selected) -> {
+            view.setSelected(selected);
+            view.setCompoundDrawablesRelativeWithIntrinsicBounds(selected ? R.drawable.ic_chip_check : 0, 0, 0, 0);
+            view.setPaddingRelative(
+                selected ? (int)(8 * getResources().getDisplayMetrics().density) : padding, 0, view.getPaddingEnd(), 0);
+        }, () -> Objects.equals(groupId.get(), id));
         chip.setOnClickListener(view -> {
-            groupId = id;
-            updateAccounts(() -> accountsList.scrollToPosition(0));
+            groupId.set(id);
+            // Submitting the same list again runs the callback once it is shown
+            accountsAdapter.submit(accounts.get(), () -> accountsList.scrollToPosition(0));
         });
         groupsList.addView(chip);
-    }
-
-    private void updateAccounts() {
-        updateAccounts(null);
-    }
-
-    /// Show the accounts of the selected group that match the search query, onShown runs once they are in the list
-    private void updateAccounts(@Nullable Runnable onShown) {
-        updateGroups();
-        swipeRefresh.setEnabled(vault.isConnected());
-        var query = searchInput.getText().toString().trim();
-        var accounts = vault.getAccounts()
-                           .stream()
-                           .filter(account -> groupId == null || groupId.equals(account.groupId))
-                           .filter(account -> query.isEmpty() || account.matches(query))
-                           .toList();
-        accountsAdapter.submitList(accounts, onShown);
-        var isFiltered = !query.isEmpty() || groupId != null;
-        emptyPage.setVisibility(accounts.isEmpty() ? View.VISIBLE : View.GONE);
-        emptyTitle.setText(isFiltered ? R.string.main_empty_search_title_label : R.string.main_empty_title_label);
-        emptyDescription.setText(
-            isFiltered ? R.string.main_empty_search_description_label : R.string.main_empty_description_label);
     }
 
     private void openAccountMenu(View view, Account account) {

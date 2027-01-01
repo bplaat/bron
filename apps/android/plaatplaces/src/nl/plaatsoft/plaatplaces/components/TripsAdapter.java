@@ -6,64 +6,66 @@
 
 package nl.plaatsoft.plaatplaces.components;
 
+import static nl.plaatsoft.android.signals.Bindings.bind;
+import static nl.plaatsoft.android.signals.Bindings.text;
+import static nl.plaatsoft.android.signals.Bindings.visible;
+import static nl.plaatsoft.android.signals.Signals.computed;
+
 import java.time.format.DateTimeFormatter;
 import java.time.format.FormatStyle;
-import java.util.ArrayList;
-import java.util.List;
+import java.util.function.Consumer;
 
-import android.annotation.SuppressLint;
 import android.content.Context;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.ImageView;
 import android.widget.TextView;
-import androidx.recyclerview.widget.RecyclerView;
 
+import nl.plaatsoft.android.signals.ItemAdapter;
+import nl.plaatsoft.android.signals.ReadSignal;
 import nl.plaatsoft.plaatplaces.MapData;
 import nl.plaatsoft.plaatplaces.R;
 import nl.plaatsoft.plaatplaces.models.Trip;
 
-public class TripsAdapter extends RecyclerView.Adapter<TripsAdapter.ViewHolder> {
+public class TripsAdapter extends ItemAdapter<Trip> {
     private static final int[] TRANSPORT_ICONS = {R.drawable.ic_airplane, R.drawable.ic_car, R.drawable.ic_train,
         R.drawable.ic_ferry, R.drawable.ic_bus, R.drawable.ic_bike, R.drawable.ic_walk};
 
-    public interface OnTripClickListener {
-        void onTripClick(Trip trip);
-    }
-
-    public static class ViewHolder extends RecyclerView.ViewHolder {
-        final ImageView icon;
-        final TextView name;
-        final TextView details;
-        final TextView flags;
-
-        ViewHolder(View view) {
-            super(view);
-            icon = view.findViewById(R.id.trip_icon);
-            name = view.findViewById(R.id.trip_name);
-            details = view.findViewById(R.id.trip_details);
-            flags = view.findViewById(R.id.trip_flags);
-        }
-    }
-
     private final Context context;
     private final MapData data;
-    private final OnTripClickListener listener;
-    private final String[] transports;
-    private List<Trip> trips = new ArrayList<>();
+    private final Consumer<Trip> onTripClick;
 
-    public TripsAdapter(Context context, MapData data, OnTripClickListener listener) {
+    public TripsAdapter(Context context, MapData data, Consumer<Trip> onTripClick) {
+        super(Trip::id);
         this.context = context;
         this.data = data;
-        this.listener = listener;
-        transports = context.getResources().getStringArray(R.array.transports);
+        this.onTripClick = onTripClick;
     }
 
-    @SuppressLint("NotifyDataSetChanged")
-    public void setTrips(List<Trip> trips) {
-        this.trips = trips;
-        notifyDataSetChanged();
+    @Override
+    protected View render(ViewGroup parent, ReadSignal<Trip> trip) {
+        var view = LayoutInflater.from(context).inflate(R.layout.item_trip, parent, false);
+        var transports = context.getResources().getStringArray(R.array.transports);
+        bind(view.<ImageView>findViewById(R.id.trip_icon), ImageView::setImageResource,
+            () -> TRANSPORT_ICONS[trip.get().transport()]);
+        text(view.findViewById(R.id.trip_name), () -> trip.get().name());
+        text(view.findViewById(R.id.trip_details),
+            () -> formatDates(context, trip.get()) + ", " + transports[trip.get().transport()]);
+        TextView flags = view.findViewById(R.id.trip_flags);
+        var flagsText = computed(() -> {
+            var text = new StringBuilder();
+            for (var code : trip.get().countries()) {
+                var country = data.getCountry(code);
+                if (country != null)
+                    text.append(country.flag()).append(' ');
+            }
+            return text.toString().trim();
+        });
+        text(flags, flagsText);
+        visible(flags, () -> !flagsText.get().isEmpty());
+        view.setOnClickListener(v -> onTripClick.accept(trip.peek()));
+        return view;
     }
 
     public static int transportIcon(int transport) {
@@ -82,32 +84,5 @@ public class TripsAdapter extends RecyclerView.Adapter<TripsAdapter.ViewHolder> 
             : formatter.format(startDate);
         var days = (int)trip.days();
         return dates + ", " + context.getResources().getQuantityString(R.plurals.days, days, days);
-    }
-
-    @Override
-    public int getItemCount() {
-        return trips.size();
-    }
-
-    @Override
-    public ViewHolder onCreateViewHolder(ViewGroup parent, int viewType) {
-        return new ViewHolder(LayoutInflater.from(parent.getContext()).inflate(R.layout.item_trip, parent, false));
-    }
-
-    @Override
-    public void onBindViewHolder(ViewHolder holder, int position) {
-        var trip = trips.get(position);
-        holder.icon.setImageResource(TRANSPORT_ICONS[trip.transport()]);
-        holder.name.setText(trip.name());
-        holder.details.setText(formatDates(context, trip) + ", " + transports[trip.transport()]);
-        var flags = new StringBuilder();
-        for (var code : trip.countries()) {
-            var country = data.getCountry(code);
-            if (country != null)
-                flags.append(country.flag()).append(' ');
-        }
-        holder.flags.setText(flags.toString().trim());
-        holder.flags.setVisibility(flags.length() > 0 ? View.VISIBLE : View.GONE);
-        holder.itemView.setOnClickListener(view -> listener.onTripClick(trip));
     }
 }

@@ -12,12 +12,6 @@
             content="width=device-width, initial-scale=1, minimum-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover"
         />
         <title>Todo App</title>
-        <style>
-            [v-cloak] {
-                display: none;
-            }
-        </style>
-        <link rel="stylesheet" href="/index.css" />
     </head>
     <body>
         <div id="app" class="app section" v-cloak @vue:mounted="loadTodos">
@@ -50,7 +44,6 @@
             </ul>
         </div>
 
-        <script src="/petite-vue.min.js"></script>
-        <script src="/index.js"></script>
+        <script type="module" src="/index.js"></script>
     </body>
 </html>

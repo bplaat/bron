@@ -25,15 +25,19 @@ struct Todo {
 }
 
 #[derive(Deserialize, Serialize)]
-#[serde(tag = "type", rename_all = "camelCase")]
+#[serde(
+    tag = "type",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
 enum IpcMessage {
-    GetTodos,
-    GetTodosResponse { todos: Vec<Todo> },
+    GetTodos { id: u64 },
+    GetTodosResponse { id: u64, todos: Vec<Todo> },
     UpdateTodos { todos: Vec<Todo> },
 }
 
 #[derive(Embed)]
-#[folder = "web"]
+#[folder = "$OUT_DIR/web"]
 struct WebAssets;
 
 enum AppEvent {
@@ -81,12 +85,12 @@ fn main() {
             if id == window_id =>
         {
             match serde_json::from_str(&message).expect("Can't parse message") {
-                IpcMessage::GetTodos => {
+                IpcMessage::GetTodos { id } => {
                     let todos: Vec<Todo> = fs::read_to_string(&todos_config_path)
                         .ok()
                         .and_then(|data| serde_json::from_str(&data).ok())
                         .unwrap_or_default();
-                    let response = IpcMessage::GetTodosResponse { todos };
+                    let response = IpcMessage::GetTodosResponse { id, todos };
                     webview.send_ipc_message(
                         serde_json::to_string(&response).expect("Failed to serialize response"),
                     );

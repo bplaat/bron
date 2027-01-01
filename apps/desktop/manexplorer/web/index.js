@@ -4,9 +4,10 @@
  * SPDX-License-Identifier: MIT
  */
 
-if (navigator.userAgent.includes('bwebview') && navigator.userAgent.includes('Macintosh')) {
-    document.body.classList.add('is-bwebview-macos');
-}
+import 'petite-ui/base.css';
+import 'petite-ui/controls.css';
+import { createApp, nextTick } from 'petite-ui';
+import './index.css';
 
 window.addEventListener('contextmenu', (event) => event.preventDefault());
 
@@ -22,7 +23,8 @@ const pageNames = {
     9: 'Kernel Routines',
 };
 
-PetiteVue.createApp({
+createApp({
+    pageNames,
     sidebarTitle: 'Man Explorer',
     currentHash: '',
     pages: [],
@@ -41,11 +43,8 @@ PetiteVue.createApp({
         if (window.location.hash.length > 1) {
             this.handleHashChange();
         } else {
-            window.ipc.addEventListener('message', (event) => {
-                const message = JSON.parse(event.data);
-                if (message.type === 'restoreHash') window.location.hash = message.hash;
-            });
-            window.ipc.postMessage(JSON.stringify({ type: 'ready' }));
+            window.ipc.on('restoreHash', ({ hash }) => (window.location.hash = hash));
+            window.ipc.send({ type: 'ready' });
         }
     },
 
@@ -61,12 +60,12 @@ PetiteVue.createApp({
         if (!currentPage) return;
 
         if (this.currentPage != page) {
-            PetiteVue.nextTick(() => (this.$refs.sidebarContent.scrollTop = 0));
+            nextTick(() => (this.$refs.sidebarContent.scrollTop = 0));
         }
         this.currentPage = currentPage.page;
         this.entries = currentPage.names;
 
-        window.ipc.postMessage(JSON.stringify({ type: 'hashChange', hash: window.location.hash }));
+        window.ipc.send({ type: 'hashChange', hash: window.location.hash });
 
         if (name !== undefined) {
             this.openManPage(currentPage.page, name);
@@ -90,7 +89,7 @@ PetiteVue.createApp({
         }
         results.sort((a, b) => a.name.localeCompare(b.name));
         this.searchResults = results;
-        PetiteVue.nextTick(() => (this.$refs.sidebarContent.scrollTop = 0));
+        nextTick(() => (this.$refs.sidebarContent.scrollTop = 0));
     },
 
     clearSearch() {
@@ -111,6 +110,6 @@ PetiteVue.createApp({
         const res = await fetch(`/api/man/${page}/${name}`);
         this.contentText = await res.text();
         this.contentState = 'loaded';
-        PetiteVue.nextTick(() => (this.$refs.content.scrollTop = 0));
+        nextTick(() => (this.$refs.content.scrollTop = 0));
     },
 }).mount('#app');

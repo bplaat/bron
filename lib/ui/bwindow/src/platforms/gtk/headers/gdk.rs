@@ -9,24 +9,17 @@
 
 use std::ffi::{c_char, c_void};
 
+pub(crate) use gtk_ffi::GdkRectangle;
+
 use super::glib::GBoolean;
 
 // MARK: GDK
 pub(crate) const GDK_WINDOW_STATE_FULLSCREEN: u32 = 1 << 4;
-#[repr(C)]
-pub(crate) struct GdkDisplay([u8; 0]);
+// Untyped like in gtk-ffi, which has the functions these share.
+pub(crate) type GdkDisplay = c_void;
 #[repr(C)]
 pub(crate) struct GdkDragContext([u8; 0]);
-#[repr(C)]
-pub(crate) struct GdkEvent([u8; 0]);
-#[repr(C)]
-#[derive(Clone, Copy, Default)]
-pub(crate) struct GdkRectangle {
-    pub(crate) x: i32,
-    pub(crate) y: i32,
-    pub(crate) width: i32,
-    pub(crate) height: i32,
-}
+pub(crate) type GdkEvent = c_void;
 #[repr(C)]
 pub(crate) struct GdkRGBA {
     pub(crate) red: f64,
@@ -51,7 +44,6 @@ pub(crate) struct GdkKeymapKey {
     pub(crate) level: i32,
 }
 unsafe extern "C" {
-    pub(crate) fn gdk_window_get_state(window: *mut c_void) -> u32;
     pub(crate) fn gdk_keymap_get_for_display(display: *mut GdkDisplay) -> *mut GdkKeymap;
     pub(crate) fn gdk_keymap_get_entries_for_keyval(
         keymap: *mut GdkKeymap,
@@ -69,23 +61,8 @@ unsafe extern "C" {
         level: *mut i32,
         consumed: *mut u32,
     ) -> i32;
-    pub(crate) fn gdk_event_get_event_type(event: *const GdkEvent) -> i32;
     pub(crate) fn gdk_event_get_keycode(event: *const GdkEvent, code: *mut u16) -> i32;
-    pub(crate) fn gdk_event_get_keyval(event: *const GdkEvent, keyval: *mut u32) -> i32;
-    pub(crate) fn gdk_event_get_coords(event: *const GdkEvent, x: *mut f64, y: *mut f64) -> i32;
-    pub(crate) fn gdk_event_get_state(event: *const GdkEvent, state: *mut u32) -> i32;
-    pub(crate) fn gdk_event_get_button(event: *const GdkEvent, button: *mut u32) -> i32;
-    pub(crate) fn gdk_event_get_scroll_direction(
-        event: *const GdkEvent,
-        direction: *mut i32,
-    ) -> i32;
-    pub(crate) fn gdk_event_get_scroll_deltas(
-        event: *const GdkEvent,
-        x: *mut f64,
-        y: *mut f64,
-    ) -> i32;
     pub(crate) fn gdk_keyval_to_unicode(keyval: u32) -> u32;
-    pub(crate) fn gdk_display_get_default() -> *mut GdkDisplay;
 
     // GTK < 3.22
     pub(crate) fn gdk_screen_get_default() -> *mut GdkScreen;
@@ -122,13 +99,4 @@ unsafe extern "C" {
     pub(crate) fn gdk_monitor_get_workarea(monitor: *mut GdkMonitor, workarea: *mut GdkRectangle);
     pub(crate) fn gdk_monitor_get_scale_factor(monitor: *mut GdkMonitor) -> i32;
     pub(crate) fn gdk_monitor_is_primary(monitor: *mut GdkMonitor) -> GBoolean;
-}
-
-/// Whether a display uses the Wayland backend.
-///
-/// # Safety
-/// `display` must be a live GdkDisplay on its UI thread.
-pub(crate) unsafe fn gdk_display_is_wayland(display: *mut GdkDisplay) -> bool {
-    let type_ = unsafe { super::glib::g_type_from_name(c"GdkWaylandDisplay".as_ptr()) };
-    type_ != 0 && unsafe { super::glib::g_type_check_instance_is_a(display.cast(), type_) != 0 }
 }

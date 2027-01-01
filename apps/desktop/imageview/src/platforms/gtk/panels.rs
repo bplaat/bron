@@ -18,9 +18,8 @@ use bcanvas::NativeContext;
 use bwindow::WindowId;
 use imageview_core::{InfoSection, Media, MediaRenderer};
 
-use super::c_string;
 use super::headers::*;
-use super::toolbar::send;
+use super::{c_string, send};
 use crate::AppEvent;
 
 const SIDEBAR_WIDTH: i32 = 168;

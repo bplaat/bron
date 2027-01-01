@@ -13,6 +13,7 @@ use small_http::{HttpError, Request, Status};
 use uuid::Uuid;
 use zeroize::Zeroizing;
 
+use crate::auth::consts::SESSION_EXPIRY_SECONDS;
 use crate::auth::models::session::Session;
 use crate::auth::models::user::{User, UserRole};
 use crate::auth::oidc::{AppLogins, AuthConfig};
@@ -28,6 +29,8 @@ pub struct AuthOptions {
     pub app_name: &'static str,
     /// Name of the cookie that holds a started OIDC login, `None` when the app has no OIDC login
     pub oidc_login_cookie: Option<&'static str>,
+    /// Name of the HttpOnly session cookie of the web app, `None` when only bearer tokens log in
+    pub session_cookie: Option<&'static str>,
     /// Whether native apps can log in with OIDC in the browser
     pub app_logins: bool,
     /// Whether users can reset their password by mail when `PASSWORD_RESET` isn't set
@@ -79,6 +82,34 @@ impl HasAuth for Auth {
 }
 
 impl Auth {
+    /// Name of the session cookie, host-only with the `__Host-` prefix when served over https
+    pub(crate) fn session_cookie_name(&self) -> Option<String> {
+        let name = self.options.session_cookie?;
+        Some(if self.server_origin.starts_with("https://") {
+            format!("__Host-{name}")
+        } else {
+            name.to_string()
+        })
+    }
+
+    /// The `Set-Cookie` value of the session cookie, an empty token removes it
+    pub(crate) fn session_cookie(&self, token: &str) -> Option<String> {
+        let max_age = if token.is_empty() {
+            0
+        } else {
+            SESSION_EXPIRY_SECONDS
+        };
+        let secure = if self.server_origin.starts_with("https://") {
+            "; Secure"
+        } else {
+            ""
+        };
+        Some(format!(
+            "{}={token}; Path=/; Max-Age={max_age}; HttpOnly; SameSite=Lax{secure}",
+            self.session_cookie_name()?
+        ))
+    }
+
     /// Configure the accounts with environment variables and create the first admin
     pub fn from_env(
         mut options: AuthOptions,

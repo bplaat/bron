@@ -99,6 +99,7 @@ mod crate_tests {
                 AuthOptions {
                     app_name: "Test",
                     oidc_login_cookie: Some("small_web_framework_oidc_login"),
+                    session_cookie: Some("small_web_framework_session"),
                     app_logins: true,
                     password_reset: true,
                     login_alerts: true,

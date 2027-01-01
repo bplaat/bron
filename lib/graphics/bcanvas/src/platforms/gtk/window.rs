@@ -14,24 +14,18 @@ use glib_ffi::{
     G_CONNECT_DEFAULT, G_SIGNAL_MATCH_DATA, OwnedObject, g_signal_connect_data,
     g_signal_handlers_disconnect_matched,
 };
+use gtk_ffi::{
+    gtk_widget_get_allocated_height, gtk_widget_get_allocated_width, gtk_widget_get_scale_factor,
+    gtk_widget_queue_draw,
+};
 
 use crate::CanvasRenderingContext2d;
 use crate::platforms::gtk::context::PlatformCanvasContext;
 
-#[repr(C)]
-struct GtkWidget([u8; 0]);
-
-unsafe extern "C" {
-    fn gtk_widget_get_allocated_width(widget: *mut GtkWidget) -> i32;
-    fn gtk_widget_get_allocated_height(widget: *mut GtkWidget) -> i32;
-    fn gtk_widget_get_scale_factor(widget: *mut GtkWidget) -> i32;
-    fn gtk_widget_queue_draw(widget: *mut GtkWidget);
-}
-
 // Draws the shared drawing area of the window with Cairo in its draw signal, the window
 // delivers the interaction and paces the animation frames.
 struct CanvasData {
-    widget: OwnedObject<GtkWidget>,
+    widget: OwnedObject<c_void>,
     sender: WindowEventSender,
     closed: Cell<bool>,
     painting: Cell<bool>,
@@ -91,7 +85,7 @@ impl PlatformCanvas {
             panic!("expected an open GTK window");
         };
         unsafe {
-            let widget = widget.cast::<GtkWidget>();
+            let widget = widget.cast::<c_void>();
             let data = Rc::new(CanvasData {
                 widget: OwnedObject::retain(widget).expect("live content widget"),
                 sender: attachment.event_sender(),
@@ -148,11 +142,7 @@ impl Drop for PlatformCanvas {
     }
 }
 
-extern "C" fn canvas_draw(
-    widget: *mut GtkWidget,
-    cr: *mut c_void,
-    pointer: *const CanvasData,
-) -> i32 {
+extern "C" fn canvas_draw(widget: *mut c_void, cr: *mut c_void, pointer: *const CanvasData) -> i32 {
     let data = unsafe { CanvasData::retain(pointer) };
     if data.closed.get() {
         return 0;

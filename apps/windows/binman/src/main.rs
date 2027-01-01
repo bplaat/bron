@@ -27,7 +27,7 @@ mod pattern;
 mod worker;
 
 #[derive(Embed)]
-#[folder = "web"]
+#[folder = "$OUT_DIR/web"]
 struct WebAssets;
 
 pub(crate) enum AppEvent {
@@ -103,14 +103,14 @@ fn main() {
         Event::UserEvent(AppEvent::Webview(_window_id, WebviewEvent::MessageReceive(message))) => {
             match serde_json::from_str::<IpcRequest>(&message) {
                 Ok(request) => match request {
-                    IpcRequest::Initialize => {
+                    IpcRequest::Ready => {
                         if sender.send(WorkerCommand::Initialize).is_err() {
-                            let push = IpcPush::FatalError {
-                                message: "The cleanup worker is unavailable".to_string(),
-                            };
-                            if let Ok(json) = serde_json::to_string(&push) {
-                                webview.send_ipc_message(json);
-                            }
+                            webview.send_ipc_message(
+                                IpcPush::FatalError {
+                                    message: "The cleanup worker is unavailable".to_string(),
+                                }
+                                .to_json(),
+                            );
                         }
                     }
                     IpcRequest::RestartElevated => {
@@ -124,12 +124,12 @@ fn main() {
                         match result {
                             Ok(()) => window.close(),
                             Err(error) => {
-                                let push = IpcPush::ElevationError {
-                                    message: error.to_string(),
-                                };
-                                if let Ok(json) = serde_json::to_string(&push) {
-                                    webview.send_ipc_message(json);
-                                }
+                                webview.send_ipc_message(
+                                    IpcPush::ElevationError {
+                                        message: error.to_string(),
+                                    }
+                                    .to_json(),
+                                );
                             }
                         }
                     }
@@ -146,12 +146,12 @@ fn main() {
                             cancelled.store(false, Ordering::Release);
                             if sender.send(WorkerCommand::Scan).is_err() {
                                 operation_state.store(OPERATION_IDLE, Ordering::Release);
-                                let push = IpcPush::FatalError {
-                                    message: "The cleanup worker is unavailable".to_string(),
-                                };
-                                if let Ok(json) = serde_json::to_string(&push) {
-                                    webview.send_ipc_message(json);
-                                }
+                                webview.send_ipc_message(
+                                    IpcPush::FatalError {
+                                        message: "The cleanup worker is unavailable".to_string(),
+                                    }
+                                    .to_json(),
+                                );
                             }
                         }
                     }
@@ -170,22 +170,22 @@ fn main() {
                             && sender.send(WorkerCommand::Clean(cleanup_ids)).is_err()
                         {
                             operation_state.store(OPERATION_IDLE, Ordering::Release);
-                            let push = IpcPush::FatalError {
-                                message: "The cleanup worker is unavailable".to_string(),
-                            };
-                            if let Ok(json) = serde_json::to_string(&push) {
-                                webview.send_ipc_message(json);
-                            }
+                            webview.send_ipc_message(
+                                IpcPush::FatalError {
+                                    message: "The cleanup worker is unavailable".to_string(),
+                                }
+                                .to_json(),
+                            );
                         }
                     }
                 },
                 Err(error) => {
-                    let push = IpcPush::FatalError {
-                        message: format!("Invalid application request: {error}"),
-                    };
-                    if let Ok(json) = serde_json::to_string(&push) {
-                        webview.send_ipc_message(json);
-                    }
+                    webview.send_ipc_message(
+                        IpcPush::FatalError {
+                            message: format!("Invalid application request: {error}"),
+                        }
+                        .to_json(),
+                    );
                 }
             }
         }

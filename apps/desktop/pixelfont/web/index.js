@@ -4,46 +4,13 @@
  * SPDX-License-Identifier: MIT
  */
 
-// Polyfills
-const mediaQueryListPrototype = Object.getPrototypeOf(window.matchMedia('all'));
-if (!mediaQueryListPrototype.addEventListener) {
-    mediaQueryListPrototype.addEventListener = function (type, listener) {
-        if (type === 'change') this.addListener(listener);
-    };
-}
-
-if (!window.PointerEvent) {
-    for (const type of ['down', 'move', 'up']) {
-        window.addEventListener(`mouse${type}`, (event) => {
-            const pointerEvent = new MouseEvent(`pointer${type}`, event);
-            event.target.dispatchEvent(pointerEvent);
-            if (pointerEvent.defaultPrevented) event.preventDefault();
-        });
-    }
-}
-
-if (!navigator.clipboard) {
-    Object.defineProperty(navigator, 'clipboard', {
-        value: {
-            writeText(text) {
-                const textarea = document.createElement('textarea');
-                textarea.value = text;
-                textarea.style.position = 'fixed';
-                textarea.style.opacity = '0';
-                document.body.appendChild(textarea);
-                textarea.select();
-                const copied = document.execCommand('copy');
-                textarea.remove();
-                return copied ? Promise.resolve() : Promise.reject(new Error('Copy to the clipboard failed'));
-            },
-        },
-    });
-}
+import 'petite-ui/base.css';
+import 'petite-ui/controls.css';
+import { createApp, isMacosBwebview, onMenuAction } from 'petite-ui';
+import './index.css';
 
 // App
 window.addEventListener('contextmenu', (e) => e.preventDefault());
-
-const isMacosBwebview = navigator.userAgent.includes('bwebview') && navigator.userAgent.includes('Macintosh');
 
 const ACTIONS = {
     new: 'newFile',
@@ -65,39 +32,6 @@ const ACTIONS = {
     mirrorHAll: 'opMirrorHAll',
     mirrorVAll: 'opMirrorVAll',
 };
-
-// IPC helpers
-function ipcSend(type, data = {}) {
-    window.ipc.postMessage(JSON.stringify({ type, ...data }));
-}
-
-// Requests of the same type are sent one at a time, so each response matches its request
-const pendingRequests = {};
-function ipcRequest(type, data = {}) {
-    const response = (pendingRequests[type] || Promise.resolve()).then(
-        () =>
-            new Promise((resolve, reject) => {
-                const listener = (event) => {
-                    let message;
-                    try {
-                        message = JSON.parse(event.data);
-                    } catch (e) {
-                        window.ipc.removeEventListener('message', listener);
-                        reject(e);
-                        return;
-                    }
-                    if (message.type === `${type}Response`) {
-                        window.ipc.removeEventListener('message', listener);
-                        resolve(message);
-                    }
-                };
-                window.ipc.addEventListener('message', listener);
-                ipcSend(type, data);
-            }),
-    );
-    pendingRequests[type] = response.catch(() => {});
-    return response;
-}
 
 // Font helpers
 function makeEmptyFont() {
@@ -200,7 +134,7 @@ let paintValue = true;
 let paintingPointerId;
 let replacementQueue = Promise.resolve();
 
-PetiteVue.createApp({
+createApp({
     fontFileName: '',
     fontFilePath: '',
     fontData: makeEmptyFont(),
@@ -219,12 +153,9 @@ PetiteVue.createApp({
     },
 
     async init() {
-        window.ipc.addEventListener('message', async (event) => {
-            const message = JSON.parse(event.data);
-            if (message.type === 'openFile') await this._openFont(message.path);
-            if (message.type === 'closeRequested') await this.closeWindow();
-            if (message.type === 'menuAction') this.performAction(message.action);
-        });
+        window.ipc.on('openFile', ({ path }) => this._openFont(path));
+        window.ipc.on('closeRequested', () => this.closeWindow());
+        onMenuAction(this, ACTIONS);
         window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
             this.renderAllChars();
             this._renderPreview();
@@ -262,13 +193,8 @@ PetiteVue.createApp({
             this._updateTitle();
             this.renderAllChars();
             this.selectChar(0);
-            ipcSend('ready');
+            window.ipc.send({ type: 'ready' });
         });
-    },
-
-    performAction(id) {
-        const action = ACTIONS[id];
-        if (action) this[action]();
     },
 
     // File operations
@@ -280,7 +206,7 @@ PetiteVue.createApp({
     _setDirty(dirty) {
         this.dirty = dirty;
         this._updateTitle();
-        if (isMacosBwebview) ipcSend('macosDocumentEdited', { edited: dirty });
+        if (isMacosBwebview) window.ipc.send({ type: 'macosDocumentEdited', edited: dirty });
     },
 
     _markDirty() {
@@ -290,7 +216,7 @@ PetiteVue.createApp({
     async _confirmSaveChanges() {
         if (!this.dirty) return true;
         const filename = this.fontFileName || 'Untitled';
-        const { choice } = await ipcRequest('confirmSaveChanges', { filename });
+        const { choice } = await window.ipc.request({ type: 'confirmSaveChanges', filename });
         if (choice === 'save') return await this.saveFile();
         return choice === 'discard';
     },
@@ -319,7 +245,7 @@ PetiteVue.createApp({
     },
 
     async openFile() {
-        const { path } = await ipcRequest('openFileDialog');
+        const { path } = await window.ipc.request({ type: 'openFileDialog' });
         if (!path) return;
         await this._openFont(path);
     },
@@ -329,9 +255,9 @@ PetiteVue.createApp({
     },
 
     async _loadFont(path) {
-        const { ok, data, error } = await ipcRequest('openFont', { path });
+        const { ok, data, error } = await window.ipc.request({ type: 'openFont', path });
         if (!ok) {
-            await ipcRequest('showError', { title: 'Failed to open font file', description: error });
+            await window.ipc.request({ type: 'showError', title: 'Failed to open font file', description: error });
             return false;
         }
         this.fontData = new Uint8Array(data);
@@ -355,7 +281,7 @@ PetiteVue.createApp({
 
     async saveFileAs() {
         const baseName = this.fontFileName || 'font.pf';
-        const { path } = await ipcRequest('saveFileDialog', { filename: baseName });
+        const { path } = await window.ipc.request({ type: 'saveFileDialog', filename: baseName });
         if (!path) return false;
         const saved = await this._writeFont(path);
         if (saved) {
@@ -368,9 +294,9 @@ PetiteVue.createApp({
 
     async _writeFont(path) {
         const data = Array.from(this.fontData);
-        const { ok, error } = await ipcRequest('saveFont', { path, data });
+        const { ok, error } = await window.ipc.request({ type: 'saveFont', path, data });
         if (!ok) {
-            await ipcRequest('showError', { title: 'Failed to save font file', description: error });
+            await window.ipc.request({ type: 'showError', title: 'Failed to save font file', description: error });
             return false;
         }
         this._setDirty(false);
@@ -382,7 +308,7 @@ PetiteVue.createApp({
         this.closePending = true;
         try {
             await this._replaceDocument(async () => {
-                ipcSend('closeWindow');
+                window.ipc.send({ type: 'closeWindow' });
                 return true;
             });
         } finally {
@@ -393,20 +319,20 @@ PetiteVue.createApp({
     // Export
     async exportAsm() {
         const filename = (this.fontFileName || 'font').replace(/\.pf$/i, '') + '.asm';
-        const { path } = await ipcRequest('exportFileDialog', { filename });
+        const { path } = await window.ipc.request({ type: 'exportFileDialog', filename });
         if (!path) return;
         const text = this._generateAsm();
-        const { ok, error } = await ipcRequest('exportFile', { path, text });
-        if (!ok) await ipcRequest('showError', { title: 'Failed to export', description: error });
+        const { ok, error } = await window.ipc.request({ type: 'exportFile', path, text });
+        if (!ok) await window.ipc.request({ type: 'showError', title: 'Failed to export', description: error });
     },
 
     async exportC() {
         const filename = (this.fontFileName || 'font').replace(/\.pf$/i, '') + '.h';
-        const { path } = await ipcRequest('exportFileDialog', { filename });
+        const { path } = await window.ipc.request({ type: 'exportFileDialog', filename });
         if (!path) return;
         const text = this._generateC();
-        const { ok, error } = await ipcRequest('exportFile', { path, text });
-        if (!ok) await ipcRequest('showError', { title: 'Failed to export', description: error });
+        const { ok, error } = await window.ipc.request({ type: 'exportFile', path, text });
+        if (!ok) await window.ipc.request({ type: 'showError', title: 'Failed to export', description: error });
     },
 
     _generateAsm() {

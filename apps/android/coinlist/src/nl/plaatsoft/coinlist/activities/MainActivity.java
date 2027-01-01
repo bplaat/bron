@@ -6,6 +6,12 @@
 
 package nl.plaatsoft.coinlist.activities;
 
+import static nl.plaatsoft.android.signals.Bindings.bind;
+import static nl.plaatsoft.android.signals.Bindings.visible;
+import static nl.plaatsoft.android.signals.Signals.computed;
+import static nl.plaatsoft.android.signals.Signals.effect;
+import static nl.plaatsoft.android.signals.Signals.signal;
+
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -26,7 +32,6 @@ import android.view.MenuItem;
 import android.view.View;
 import android.widget.ImageButton;
 import android.widget.PopupMenu;
-import android.widget.TextView;
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.recyclerview.widget.ConcatAdapter;
@@ -36,6 +41,7 @@ import androidx.swiperefreshlayout.widget.SwipeRefreshLayout;
 import nl.plaatsoft.android.alerts.UpdateAlert;
 import nl.plaatsoft.android.fetch.FetchDataTask;
 import nl.plaatsoft.android.material.EdgeToEdgeUtils;
+import nl.plaatsoft.android.signals.Signal;
 import nl.plaatsoft.coinlist.R;
 import nl.plaatsoft.coinlist.components.CoinsAdapter;
 import nl.plaatsoft.coinlist.components.GlobalInfoAdapter;
@@ -56,12 +62,11 @@ public class MainActivity extends BaseActivity implements PopupMenu.OnMenuItemCl
     private final Handler handler = new Handler(Looper.getMainLooper());
 
     private @SuppressWarnings("null") SwipeRefreshLayout swipeRefresh;
-    private @SuppressWarnings("null") TextView coinsEmpty;
     private @SuppressWarnings("null") GlobalInfoAdapter globalInfoAdapter;
     private @SuppressWarnings("null") CoinsAdapter coinsAdapter;
 
-    private List<Coin> coins = PLACEHOLDER_COINS;
-    private boolean starredOnly;
+    private final Signal<List<Coin>> coins = signal(PLACEHOLDER_COINS);
+    private final Signal<Boolean> starredOnly = signal(false);
     private @Nullable FetchDataTask globalInfoTask;
     private @Nullable FetchDataTask coinsTask;
     private int oldCurrency = -1;
@@ -76,14 +81,12 @@ public class MainActivity extends BaseActivity implements PopupMenu.OnMenuItemCl
         EdgeToEdgeUtils.applyWindowInsets(getWindow(), coinsList);
 
         // Starred button
-        starredOnly = settings.getStarredOnly();
+        starredOnly.set(settings.getStarredOnly());
         ImageButton starredButton = findViewById(R.id.main_starred_button);
-        starredButton.setSelected(starredOnly);
+        bind(starredButton, View::setSelected, starredOnly);
         starredButton.setOnClickListener(view -> {
-            starredOnly = !starredOnly;
-            settings.setStarredOnly(starredOnly);
-            starredButton.setSelected(starredOnly);
-            updateCoins();
+            starredOnly.set(!starredOnly.get());
+            settings.setStarredOnly(starredOnly.get());
         });
 
         // Refresh button
@@ -104,13 +107,20 @@ public class MainActivity extends BaseActivity implements PopupMenu.OnMenuItemCl
         swipeRefresh.setOnRefreshListener(this::refresh);
 
         // Coins list
-        coinsEmpty = findViewById(R.id.main_coins_empty);
         globalInfoAdapter = new GlobalInfoAdapter(settings, this::refresh);
         coinsAdapter = new CoinsAdapter(
             settings, coin -> updateCoin(coin.id(), Coin::withNextVisibleStat), coin -> toggleStarred(coin.id()));
         coinsList.setItemAnimator(null);
         coinsList.setAdapter(new ConcatAdapter(globalInfoAdapter, coinsAdapter));
-        updateCoins();
+        var visibleCoins =
+            computed(()
+                         -> starredOnly.get() ? coins.get()
+                                                    .stream()
+                                                    .filter(coin -> coin.isPlaceholder() || coin.starred())
+                                                    .collect(Collectors.toList())
+                                              : coins.get());
+        effect(() -> coinsAdapter.submit(visibleCoins.get()));
+        visible(findViewById(R.id.main_coins_empty), () -> visibleCoins.get().isEmpty());
 
         // Show update alert
         UpdateAlert.checkAndShow(this,
@@ -147,8 +157,7 @@ public class MainActivity extends BaseActivity implements PopupMenu.OnMenuItemCl
             settings.setGlobalLoadTime(0);
             settings.setCoinsLoadTime(0);
             globalInfoAdapter.setData(null);
-            coins = PLACEHOLDER_COINS;
-            updateCoins();
+            coins.set(PLACEHOLDER_COINS);
         }
 
         var languageChanged =
@@ -158,19 +167,12 @@ public class MainActivity extends BaseActivity implements PopupMenu.OnMenuItemCl
         oldCurrency = oldLanguage = oldTheme = -1;
     }
 
-    private void updateCoins() {
-        var visibleCoins = starredOnly
-            ? coins.stream().filter(coin -> coin.isPlaceholder() || coin.starred()).collect(Collectors.toList())
-            : coins;
-        coinsAdapter.submitList(visibleCoins);
-        coinsEmpty.setVisibility(visibleCoins.isEmpty() ? View.VISIBLE : View.GONE);
-    }
-
     // Look up the coin by id, the adapter can still hold an older copy before its diff is applied
     private void updateCoin(String id, UnaryOperator<Coin> update) {
-        coins =
-            coins.stream().map(coin -> coin.id().equals(id) ? update.apply(coin) : coin).collect(Collectors.toList());
-        updateCoins();
+        coins.set(coins.get()
+                .stream()
+                .map(coin -> coin.id().equals(id) ? update.apply(coin) : coin)
+                .collect(Collectors.toList()));
     }
 
     private void toggleStarred(String id) {
@@ -240,8 +242,7 @@ public class MainActivity extends BaseActivity implements PopupMenu.OnMenuItemCl
                                 var jsonCoin = jsonCoins.getJSONObject(i);
                                 newCoins.add(Coin.fromJSON(jsonCoin, starredIds.contains(jsonCoin.getString("id"))));
                             }
-                            coins = newCoins;
-                            updateCoins();
+                            coins.set(newCoins);
                             if (!loadFromCache)
                                 settings.setCoinsLoadTime(System.currentTimeMillis());
                         } catch (JSONException exception) {

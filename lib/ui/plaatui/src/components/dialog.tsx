@@ -50,6 +50,8 @@ export function Dialog({ title, closeLabel = 'Close', onClose, children }: Dialo
     }, []);
 
     return (
+        // The cancel event of a dialog is its Escape key, and a click on it is one on its backdrop
+        // oxlint-disable-next-line jsx-a11y/no-noninteractive-element-interactions
         <dialog
             ref={dialogRef}
             class="modal"

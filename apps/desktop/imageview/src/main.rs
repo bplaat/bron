@@ -16,9 +16,8 @@ use std::time::Duration;
 use std::{env, fs, thread};
 
 use bwindow::{
-    Accelerator, Event, EventLoopBuilder, EventLoopProxy, FileDialog, KeyCode, LogicalSize,
-    MenuBarBuilder, MenuBuilder, MenuItem, Modifiers, Theme, Window, WindowBuilder, WindowEvent,
-    WindowId,
+    Event, EventLoopBuilder, EventLoopProxy, FileDialog, LogicalSize, MenuBarBuilder, MenuBuilder,
+    Theme, Window, WindowBuilder, WindowEvent, WindowId,
 };
 #[cfg(not(windows))]
 use bwindow::{MessageDialog, MessageLevel};
@@ -27,8 +26,10 @@ use imageview_core::{
     preferred_content_size,
 };
 
+use crate::action::Action;
 use crate::platforms::MediaView;
 
+mod action;
 #[cfg(windows)]
 mod alert;
 #[cfg(feature = "edit")]
@@ -70,9 +71,8 @@ pub(crate) enum AppEvent {
     ShowPage(WindowId, usize),
     /// A file for a new window is still decoding after a while.
     SlowLoad(u64),
-    /// Run a menu action from a native toolbar.
-    #[cfg_attr(not(any(target_os = "macos", windows)), allow(dead_code))]
-    Action(&'static str),
+    /// Run an action from a native toolbar or key.
+    Action(Action),
     /// A control of the open edit tool of a window changed, with the values of all controls.
     #[cfg(feature = "edit")]
     ToolChanged(WindowId, usize, Vec<f32>),
@@ -556,7 +556,7 @@ impl App {
         }
     }
 
-    fn action(&mut self, action: &str) {
+    fn action(&mut self, action: Action) {
         if self.active_window().is_some_and(|window| window.is_modal()) {
             return;
         }
@@ -565,23 +565,23 @@ impl App {
             return;
         }
         match action {
-            "file.open" => self.show_open_dialog(),
-            "view.previous" => self.browse(-1),
-            "view.next" => self.browse(1),
+            Action::Open => self.show_open_dialog(),
+            Action::Previous => self.browse(-1),
+            Action::Next => self.browse(1),
             _ => {
                 let Some(window) = self.active_window() else {
                     return;
                 };
                 match action {
                     #[cfg(target_os = "macos")]
-                    "file.print" => window.view.print(),
+                    Action::Print => window.view.print(),
                     // The sidebar and inspector are hidden while editing.
-                    "view.info" if !window.is_editing() => window.view.toggle_info(),
-                    "view.sidebar" if !window.is_editing() => window.view.toggle_sidebar(),
-                    "view.zoom_in" => window.view.zoom_by(ZOOM_STEP),
-                    "view.zoom_out" => window.view.zoom_by(1.0 / ZOOM_STEP),
-                    "view.actual_size" => window.view.actual_size(),
-                    "view.zoom_to_fit" => window.view.zoom_to_fit(),
+                    Action::Info if !window.is_editing() => window.view.toggle_info(),
+                    Action::Sidebar if !window.is_editing() => window.view.toggle_sidebar(),
+                    Action::ZoomIn => window.view.zoom_by(ZOOM_STEP),
+                    Action::ZoomOut => window.view.zoom_by(1.0 / ZOOM_STEP),
+                    Action::ActualSize => window.view.actual_size(),
+                    Action::ZoomToFit => window.view.zoom_to_fit(),
                     _ => {}
                 }
             }
@@ -635,7 +635,11 @@ impl App {
             Event::UserEvent(AppEvent::Loaded(load, result)) => self.loaded(load, result),
             Event::UserEvent(AppEvent::SlowLoad(id)) => self.slow_load(id),
             Event::UserEvent(AppEvent::ShowPage(id, page)) => self.show_page(id, page),
-            Event::Action(action) => self.action(&action),
+            Event::Action(id) => {
+                if let Some(action) = Action::from_id(&id) {
+                    self.action(action);
+                }
+            }
             Event::UserEvent(AppEvent::Action(action)) => self.action(action),
             #[cfg(feature = "edit")]
             Event::UserEvent(AppEvent::ToolChanged(id, index, values)) => {
@@ -667,17 +671,17 @@ impl App {
         #[cfg(not(feature = "edit"))]
         let (idle, keys) = (shown, true);
         for (action, enabled) in [
-            ("file.open", !modal),
+            (Action::Open, !modal),
             #[cfg(target_os = "macos")]
-            ("file.print", shown),
-            ("view.previous", idle && keys),
-            ("view.next", idle && keys),
-            ("view.zoom_in", shown),
-            ("view.zoom_out", shown),
-            ("view.actual_size", shown),
-            ("view.zoom_to_fit", shown),
+            (Action::Print, shown),
+            (Action::Previous, idle && keys),
+            (Action::Next, idle && keys),
+            (Action::ZoomIn, shown),
+            (Action::ZoomOut, shown),
+            (Action::ActualSize, shown),
+            (Action::ZoomToFit, shown),
         ] {
-            bwindow::set_menu_item_enabled(action, enabled);
+            bwindow::set_menu_item_enabled(action.id(), enabled);
         }
     }
 }
@@ -739,49 +743,29 @@ fn title(path: &Path, media: Option<&Media>, edited: bool) -> String {
 }
 
 fn menu() -> MenuBarBuilder {
-    let primary = |key| Accelerator::new(Modifiers::PRIMARY, key);
-    let file = MenuBuilder::new("File")
-        .item(MenuItem::new("Open...", "file.open").accelerator(primary(KeyCode::KeyO)));
+    let file = MenuBuilder::new("File").item(Action::Open.menu_item());
     #[cfg(feature = "edit")]
     let file = file
         .separator()
-        .item(MenuItem::new("Save", "file.save").accelerator(primary(KeyCode::KeyS)))
-        .item(
-            MenuItem::new("Save As...", "file.save_as").accelerator(Accelerator::new(
-                Modifiers::PRIMARY | Modifiers::SHIFT,
-                KeyCode::KeyS,
-            )),
-        );
+        .item(Action::Save.menu_item())
+        .item(Action::SaveAs.menu_item());
     #[cfg(target_os = "macos")]
-    let file = file
-        .separator()
-        .item(MenuItem::new("Print...", "file.print").accelerator(primary(KeyCode::KeyP)));
+    let file = file.separator().item(Action::Print.menu_item());
     let menu_bar = MenuBarBuilder::new().menu(file.separator());
     #[cfg(feature = "edit")]
     let menu_bar = menu_bar.menu(edit::edit_menu()).menu(edit::image_menu());
     let view = MenuBuilder::new("View")
-        .item(MenuItem::new("Zoom In", "view.zoom_in").accelerator(primary(KeyCode::Equal)))
-        .item(MenuItem::new("Zoom Out", "view.zoom_out").accelerator(primary(KeyCode::Minus)))
+        .item(Action::ZoomIn.menu_item())
+        .item(Action::ZoomOut.menu_item())
         .separator()
-        .item(
-            MenuItem::new("Actual Size", "view.actual_size").accelerator(primary(KeyCode::Digit0)),
-        )
-        .item(
-            MenuItem::new("Zoom to Fit", "view.zoom_to_fit").accelerator(primary(KeyCode::Digit9)),
-        )
+        .item(Action::ActualSize.menu_item())
+        .item(Action::ZoomToFit.menu_item())
         .separator()
-        .item(
-            MenuItem::new("Previous Image", "view.previous")
-                .accelerator(Accelerator::new(Modifiers::NONE, KeyCode::ArrowLeft)),
-        )
-        .item(
-            MenuItem::new("Next Image", "view.next")
-                .accelerator(Accelerator::new(Modifiers::NONE, KeyCode::ArrowRight)),
-        );
-    let view = view
+        .item(Action::Previous.menu_item())
+        .item(Action::Next.menu_item())
         .separator()
-        .item(MenuItem::new("Show Sidebar", "view.sidebar"))
-        .item(MenuItem::new("Show Info", "view.info").accelerator(primary(KeyCode::KeyI)));
+        .item(Action::Sidebar.menu_item())
+        .item(Action::Info.menu_item());
     menu_bar.menu(view)
 }
 
