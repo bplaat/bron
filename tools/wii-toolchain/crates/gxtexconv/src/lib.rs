@@ -274,9 +274,9 @@ impl Texture {
     }
 }
 
-/// Encodes a level in the GX layout of a format. Levels smaller than a tile are padded with
-/// their edge pixels, GX always reads whole tiles.
-fn encode(format: Format, pixels: &[u8], width: usize, height: usize) -> Vec<u8> {
+/// Encodes a level of tightly packed RGBA8 pixels in the GX layout of a format. Levels smaller
+/// than a tile are padded with their edge pixels, GX always reads whole tiles.
+pub fn encode(format: Format, pixels: &[u8], width: usize, height: usize) -> Vec<u8> {
     let tile_size = format.tile_size() as usize;
     let (padded_width, padded_height) = (
         width.next_multiple_of(tile_size),

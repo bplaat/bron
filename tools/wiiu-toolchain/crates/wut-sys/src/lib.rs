@@ -167,6 +167,7 @@ pub const GX2_INVALIDATE_MODE_CPU_TEXTURE: u32 = 1 << 6 | 1 << 1;
 pub const GX2_COMPARE_FUNC_LESS: u32 = 1;
 pub const GX2_COMPARE_FUNC_LEQUAL: u32 = 3;
 pub const GX2_COMPARE_FUNC_GREATER: u32 = 4;
+pub const GX2_COMPARE_FUNC_GEQUAL: u32 = 6;
 pub const GX2_COMPARE_FUNC_ALWAYS: u32 = 7;
 pub const GX2_FRONT_FACE_CCW: u32 = 0;
 pub const GX2_FRONT_FACE_CW: u32 = 1;
@@ -235,6 +236,7 @@ unsafe extern "C" {
     pub fn GX2SetLineWidth(width: f32);
     pub fn GX2SetViewport(x: f32, y: f32, width: f32, height: f32, near: f32, far: f32);
     pub fn GX2SetScissor(x: u32, y: u32, width: u32, height: u32);
+    pub fn GX2SetRasterizerClipControlEx(rasterizer: BOOL, z_clip: BOOL, half_z: BOOL);
     /// Copies a color buffer to the screen's scan buffer, scaled to the screen's size.
     pub fn GX2CopyColorBufferToScanBuffer(buffer: *const GX2ColorBuffer, scan_target: u32);
 }
@@ -243,6 +245,11 @@ unsafe extern "C" {
 pub const GX2_SURFACE_FORMAT_UNORM_R8_G8_B8_A8: u32 = 0x1a;
 pub const GX2_SURFACE_FORMAT_SRGB_R8_G8_B8_A8: u32 = 0x41a;
 pub const GX2_SURFACE_FORMAT_SRGB_BC1: u32 = 0x431;
+pub const GX2_SURFACE_DIM_TEXTURE_2D: u32 = 1;
+pub const GX2_SURFACE_USE_TEXTURE: u32 = 1 << 0;
+pub const GX2_TILE_MODE_LINEAR_ALIGNED: u32 = 1;
+/// The identity component map, red, green, blue and alpha in their own channels.
+pub const GX2_COMP_MAP_RGBA: u32 = 0x0001_0203;
 pub const GX2_TEX_CLAMP_MODE_WRAP: u32 = 0;
 pub const GX2_TEX_CLAMP_MODE_CLAMP: u32 = 2;
 pub const GX2_TEX_XY_FILTER_MODE_POINT: u32 = 0;
@@ -294,6 +301,8 @@ pub struct GX2Sampler {
 unsafe extern "C" {
     pub fn GX2InitSampler(sampler: *mut GX2Sampler, clamp_mode: u32, min_mag_filter_mode: u32);
     pub fn GX2InitTextureRegs(texture: *mut GX2Texture);
+    /// Fills in the image size, alignment and pitch of a surface from its size and format.
+    pub fn GX2CalcSurfaceSizeAndAlignment(surface: *mut GX2Surface);
     pub fn GX2InitSamplerXYFilter(
         sampler: *mut GX2Sampler,
         mag_filter_mode: u32,
